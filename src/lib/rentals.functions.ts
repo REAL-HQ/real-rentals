@@ -1,4 +1,5 @@
 import { RECORD_RENTAL_CONTRACT_ENABLED } from "./record-rental-contract";
+import { rentalEndPastCap, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
 import { END_RENTAL_SAFE_V1_ENABLED } from "./record-rental-live-path";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -354,6 +355,9 @@ export async function activateRentalCore(
   input: ActivateRentalInput,
 ): Promise<ActivateResult> {
     const data = ActivateRentalInput.parse(input);
+    // Section 2.2: no rental runs past 11 months after its start. Not overridable.
+    if (rentalEndPastCap(data.startDate, data.endDate))
+      return { ok: false, blockers: [{ code: "end_date_past_cap", message: RENTAL_END_PAST_CAP_ERROR } as any] };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const readiness = await evaluateReadiness(supabaseAdmin, data.applicationId, data.vehicleId);

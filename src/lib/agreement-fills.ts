@@ -2,6 +2,7 @@
 // Client-safe: no database, no contract text. A value is saved only when the
 // source field is empty or invalid. A correction of a value already on file
 // stays on this agreement (the existing details overlay) and is not written back.
+import { rentalEndPastCap } from "@/lib/agreement-dates";
 import { usPhoneE164 } from "@/lib/us-phone";
 import type { AgreementDetails } from "@/lib/agreement-prep";
 import { normalizeDisplayField, isStorableColor } from "@/lib/display-normalize";
@@ -141,7 +142,8 @@ export function recordFillsFromDetails(
       endGap &&
       isoOk(endDate, 2020, 2035) &&
       endDate !== clean(ctx.endIso) &&
-      (!isoOk(startDate, 2020, 2035) || endDate > startDate)
+      (!isoOk(startDate, 2020, 2035) || endDate > startDate) &&
+      !rentalEndPastCap(isoOk(startDate, 2020, 2035) ? startDate : ctx.startIso, endDate)
     ) {
       put("contract_end_date", endDate);
     }

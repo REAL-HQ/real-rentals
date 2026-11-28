@@ -1,3 +1,4 @@
+import { maxRentalEndIso } from "@/lib/agreement-dates";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, inputCls } from "./modal";
 import { useServerFn } from "@tanstack/react-start";
@@ -356,6 +357,7 @@ export function ActivateRentalDialog({
               <input
                 type="date"
                 value={endDate}
+                max={maxRentalEndIso(startDate) ?? undefined}
                 onChange={(e) => setEndDate(e.target.value)}
                 className={`${inputCls} mt-1.5`}
               />

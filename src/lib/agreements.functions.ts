@@ -8,7 +8,7 @@ import {
   renderTemplate,
   type MergeData,
 } from "@/lib/agreement-merge";
-import { contractTodayIso, defaultRentalEndIso, fmtContractDate, fmtContractDateOnly, minTermEndIso, minTermWeeks, rentalEndBeforeMinimum } from "@/lib/agreement-dates";
+import { contractTodayIso, defaultRentalEndIso, fmtContractDate, fmtContractDateOnly, minTermEndIso, minTermWeeks, rentalEndBeforeMinimum, rentalEndPastCap, maxRentalEndIso, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
 import { readTerms, resolveTerms, stripTerms, writeTerms, missingTerms, ALL_TERM_FIELDS } from "@/lib/agreement-builder";
 import { homeAddressMissing, formatHomeAddress, HOME_ADDRESS_LABEL, HOME_ADDRESS_WHY } from "@/lib/agreement-home-address";
 import { libraryTemplate, DRAFT_STATUS_LABEL, LIBRARY_KEYS, DEFAULT_LIBRARY_KEY, OWNER_APPROVED_LIBRARY, type LibraryTemplate } from "@/lib/agreement-library";
@@ -283,6 +283,16 @@ async function buildMergeData(
         field: "contract_end_date",
         label: "Minimum four-week rental",
         why: `The scheduled end date must be at least ${fmtContractDate(minimumEnd)}. Staff can choose a later date.`,
+      });
+    }
+    // Section 2.2 ends every agreement 11 months after the Rental Start Date. This is the
+    // one validator for preview, send, auto-send and resend, so no path can send a later end.
+    const latestEnd = maxRentalEndIso(startDate);
+    if (rentalEndPastCap(startDate, endDate) && latestEnd) {
+      blockers.push({
+        field: "contract_end_date",
+        label: RENTAL_END_PAST_CAP_ERROR,
+        why: `The scheduled end date can be no later than ${fmtContractDate(latestEnd)}. After that, a new agreement is signed.`,
       });
     }
   }
@@ -640,7 +650,7 @@ function templateSendRefusal(meta: TemplateMeta): string | null {
 }
 
 /**
- * The agreement new sends use when no saved template is active: v1.19
+ * The agreement new sends use when no saved template is active: v1.20
  * (Insurance Included; agreement-library.ts DEFAULT_LIBRARY_KEY). Signed
  * agreements keep the text they were signed with.
  */
@@ -792,7 +802,7 @@ async function prepareAgreement(admin: any, applicationId: string, prep?: Agreem
     prep = amendment.prep ? forceNoFee(amendment.prep) : undefined;
     templateKey = amendment.templateKey ?? templateKey;
   }
-  // No template named: a saved, active template wins; otherwise the default (v1.19).
+  // No template named: a saved, active template wins; otherwise the default (v1.20).
   let key = templateKey;
   let saved: { body: string; meta: TemplateMeta } | null = null;
   if (!key) {

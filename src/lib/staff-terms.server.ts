@@ -81,10 +81,10 @@ export async function saveConfirmedTerms(
   if ((busy.data ?? []).some((r: any) => r.application_id !== input.applicationId))
     return { ok: false, status: 409, error: "That Vehicle Is On Another Driver's Active Rental. Choose Another." };
 
-  const { defaultRentalEndIso, rentalEndBeforeMinimum } = await import("@/lib/agreement-dates");
+  const { defaultRentalEndIso, rentalEndBeforeMinimum, rentalEndPastCap } = await import("@/lib/agreement-dates");
   const cur = app.data as Record<string, any>;
   const curEnd = cur.contract_end_date ? String(cur.contract_end_date).slice(0, 10) : null;
-  const endKeeps = curEnd && curEnd > terms.start_date && !rentalEndBeforeMinimum(terms.start_date, curEnd);
+  const endKeeps = curEnd && curEnd > terms.start_date && !rentalEndBeforeMinimum(terms.start_date, curEnd) && !rentalEndPastCap(terms.start_date, curEnd);
   const want: SavedTermsPatch = {
     vehicle_id: terms.vehicle_id,
     weekly_rent: terms.weekly_rate,

@@ -115,6 +115,6 @@ describe("vehicle detail presentation", () => {
     assert.match(view, /Vehicle Not Available/);
     assert.match(view, /This vehicle is no longer listed/);
     assert.match(view, /to="\/fleet"/);
-    assert.match(view, /Back To Fleet/);
+    assert.match(view, /Back To Vehicles/);
   });
 });

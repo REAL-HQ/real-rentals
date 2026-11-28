@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const nav = readFileSync("src/components/site/Nav.tsx", "utf8");
+const footer = readFileSync("src/components/site/Footer.tsx", "utf8");
+const detail = readFileSync("src/routes/fleet.$id.tsx", "utf8");
+const listing = readFileSync("src/routes/fleet.index.tsx", "utf8");
+const view = readFileSync("src/components/site/VehicleDetailView.tsx", "utf8");
+const card = readFileSync("src/components/site/VehicleCard.tsx", "utf8");
+const grid = readFileSync("src/components/site/VehicleSpecGrid.tsx", "utf8");
+const adminNav = readFileSync("src/components/admin/nav-config.ts", "utf8");
+
+assert.match(nav, /\{ to: "\/fleet", label: "Vehicles" \}/);
+assert.doesNotMatch(nav, /label: "Fleet"/);
+assert.match(detail, /← Back To Vehicles/);
+assert.match(detail, /Browse Vehicles/);
+assert.match(detail, /View Vehicles/);
+assert.match(view, /Back To Vehicles/);
+assert.doesNotMatch(`${nav}\n${detail}\n${view}`, /Back To Fleet|Browse Fleet|View Fleet|label: "Fleet"/);
+assert.match(listing, /title: "The Vehicles \| REAL RENTALS"/);
+assert.match(listing, /property: "og:title", content: "The Vehicles \| REAL RENTALS"/);
+assert.match(detail, /name: "Vehicles", item: "https:\/\/drivereal.com\/fleet"/);
+// Routes stay on /fleet
+assert.match(nav, /to: "\/fleet"/);
+assert.match(detail, /to="\/fleet"/);
+assert.match(detail, /createFileRoute\("\/fleet\/\$id"\)/);
+// Footer "Fleet Owners" and the admin FLEET section stay
+assert.match(footer, />Fleet Owners</);
+assert.match(adminNav, /FLEET/);
+
+assert.match(grid, /grid grid-cols-2/);
+assert.match(grid, /label: "Type"/);
+assert.match(grid, /label: "Seats"/);
+assert.match(grid, /label: "Doors"/);
+assert.match(grid, /label: "Fuel"/);
+assert.match(grid, /displayVehicleWord/);
+assert.match(card, /<VehicleSpecGrid/);
+assert.doesNotMatch(card, /grid-cols-3/);
+
+assert.match(detail, /lg:sticky lg:top-20 lg:self-start/);
+const stickyAt = detail.indexOf("lg:sticky lg:top-20 lg:self-start");
+const bookAt = detail.indexOf("Book This Car");
+const fadeRight = detail.indexOf("<FadeUp delay={80}>");
+assert.ok(stickyAt !== -1 && bookAt > stickyAt && bookAt < fadeRight, "Book This Car sits in the sticky left column, under the photo");
+assert.doesNotMatch(detail, /sticky bottom-4/);
+assert.doesNotMatch(detail, /l: "Status"|l: "MPG"|l: "Body"/);
+assert.match(detail, /<VehicleSpecGrid[\s\S]*variant="boxed"/);
+assert.match(detail, /VehicleStatusBadge status=\{status\}/);
+assert.match(detail, /aria-label="Previous Photo"/);
+assert.match(detail, /aria-label="Next Photo"/);
+assert.match(detail, /hasGallery \? \(/);
+assert.match(detail, /onKeyDown=\{hasGallery \? onKeyDown/);
+assert.match(detail, /onTouchStart=\{hasGallery \? onTouchStart/);
+assert.match(detail, /Photo \{index \+ 1\} Of \{count\}/);
+
+const includedStart = detail.indexOf("const INCLUDED");
+const includedEnd = detail.indexOf("] as const");
+assert.ok(includedStart !== -1 && includedEnd > includedStart);
+const included = detail.slice(includedStart, includedEnd);
+assert.match(included, /lead: "Insurance Included\."/);
+assert.match(included, /lead: "Add A Driver\."/);
+assert.match(included, /lead: "No Deposit\."/);
+assert.match(included, /lead: "Unlimited Miles\."/);
+assert.match(included, /lead: "Routine Maintenance\."/);
+assert.match(included, /lead: "Driver Support\."/);
+assert.doesNotMatch(included, /payment card on file|24\/7|No deposit —|—/);
+assert.match(detail, /What's Included/);
+assert.match(detail, /font-semibold text-foreground">\{item\.lead\}/);
+// Price-line card-on-file sentence is removed; No Deposit stays in the bullets only.
+assert.doesNotMatch(detail, /No deposit required\. A payment card on file authorizes/);
+assert.doesNotMatch(detail, /payment card on file authorizes/);
+
+console.log("PASS public vehicle page labels, specs grid, gallery, and included list");

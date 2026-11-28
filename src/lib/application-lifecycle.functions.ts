@@ -1,3 +1,4 @@
+import { rentalEndPastCap, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
 import { contactPeopleShape } from "@/lib/application-contacts";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -84,6 +85,19 @@ export const updateApplicationLifecycle = createServerFn({ method: "POST" })
       .maybeSingle();
     if (readError) throw new Error(readError.message);
     if (!before) throw new Error("Application not found");
+    // Section 2.2: a scheduled end can never be later than 11 months after the start. Checked on
+    // the dates as they will be after this save (a new start can pull the limit earlier).
+    if (data.patch.contract_start_date !== undefined || data.patch.contract_end_date !== undefined) {
+      const { data: dates, error: datesError } = await supabaseAdmin
+        .from("applications")
+        .select("contract_start_date,contract_end_date")
+        .eq("id", data.id)
+        .maybeSingle();
+      if (datesError) throw new Error(datesError.message);
+      const start = data.patch.contract_start_date ?? dates?.contract_start_date ?? null;
+      const end = data.patch.contract_end_date ?? dates?.contract_end_date ?? null;
+      if (rentalEndPastCap(start, end)) throw new Error(RENTAL_END_PAST_CAP_ERROR);
+    }
     const closing = data.patch.status === "closed" && before.status !== "closed";
     const reopening = before.status === "closed" && !!data.patch.status && data.patch.status !== "closed";
     if (data.patch.status && data.patch.status !== before.status) {
