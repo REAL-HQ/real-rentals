@@ -15,12 +15,12 @@ import { PUBLIC_AVAILABILITY_ENABLED, publicAvailability } from "@/lib/public-av
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
 
 const INCLUDED = [
+  { lead: "No Deposit.", rest: "" },
+  { lead: "Maintenance Included.", rest: "" },
   { lead: "Insurance Included.", rest: "Policy in your name, and approved drivers are covered too." },
   { lead: "Add A Driver.", rest: "Share the car for $100/week, insurance included for both." },
-  { lead: "No Deposit.", rest: "" },
   // Agreement v1.20 Section 10.1: unlimited miles only within 100 miles of Tampa.
   { lead: "Unlimited Miles.", rest: "No per-mile charge within 100 miles of Tampa." },
-  { lead: "Routine Maintenance.", rest: "Included." },
   { lead: "Driver Support.", rest: "" },
 ] as const;
 

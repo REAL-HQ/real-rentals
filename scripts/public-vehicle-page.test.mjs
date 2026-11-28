@@ -57,13 +57,17 @@ const includedStart = detail.indexOf("const INCLUDED");
 const includedEnd = detail.indexOf("] as const");
 assert.ok(includedStart !== -1 && includedEnd > includedStart);
 const included = detail.slice(includedStart, includedEnd);
-assert.match(included, /lead: "Insurance Included\."/);
-assert.match(included, /lead: "Add A Driver\."/);
-assert.match(included, /lead: "No Deposit\."/);
-assert.match(included, /lead: "Unlimited Miles\."/);
-assert.match(included, /lead: "Routine Maintenance\."/);
-assert.match(included, /lead: "Driver Support\."/);
-assert.doesNotMatch(included, /payment card on file|24\/7|No deposit —|—/);
+const includedLeads = [...included.matchAll(/lead: "([^"]+)"/g)].map((m) => m[1]);
+assert.deepEqual(includedLeads, [
+  "No Deposit.",
+  "Maintenance Included.",
+  "Insurance Included.",
+  "Add A Driver.",
+  "Unlimited Miles.",
+  "Driver Support.",
+]);
+assert.match(included, /lead: "Maintenance Included\.", rest: ""/);
+assert.doesNotMatch(included, /Routine Maintenance|payment card on file|24\/7|No deposit —|—/);
 assert.match(detail, /What's Included/);
 assert.match(detail, /font-semibold text-foreground">\{item\.lead\}/);
 // Price-line card-on-file sentence is removed; No Deposit stays in the bullets only.
