@@ -90,6 +90,13 @@ export const FIXED_COSTS_COPY = {
   goalIncomplete: "Missing Cost",
   totalRow: "All Cars",
   expenses: "Expenses",
+  commercial: "Commercial",
+  split: "Split",
+  add: "Add",
+  noPolicyYet: "No Policy Yet",
+  noRenterPolicies: "No Renter Policies Yet",
+  commercialHint: "The Roamly policy is split evenly across every car. The policy lists no premium per car.",
+  gpsHint: "One tracker fee per car, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
   spareTrackers: "Spare Trackers",
   spareHint: "Billed trackers beyond one per car. Fleet overhead, not charged to any one car.",
   afterOverhead: "After Overhead",
@@ -205,7 +212,8 @@ export type FixedCostCar = {
   /** This car's even share of the fleet insurance lines (Roamly). */
   roamly: number | null;
   /** The renter's own policy on this car. 0 when nobody is renting it. */
-  renterPolicy: number | null;
+  /** Sum of this car's renter policy lines. 0 when its renter has none. */
+  renterPolicy: number;
   /** This car's tracker plus its even share of fleet tracker lines. */
   gps: number | null;
   /** Reserve target for this car: $100, or the owner's override. */
@@ -224,6 +232,8 @@ export type FixedCostsReport = {
   today: string;
   rows: FixedCostRow[];
   cars: FixedCostCar[];
+  /** Renters in an insured rental with no policy line. Not an error: not every renter has a policy we pay for. */
+  rentersWithoutPolicy: { rentalId: string; vehicleId: string | null; vehicle: FixedCostRow["vehicle"]; renter: string | null }[];
   defaults: Record<FixedCostKind, FixedCostItem | null>;
   totals: FixedCostTotals;
 };
@@ -330,6 +340,7 @@ export function buildFixedCosts(input: {
   const rows: FixedCostRow[] = [];
   const insured = input.rentals.filter((r) => (INSURED_RENTAL_STATUSES as readonly string[]).includes(r.status));
   const rentalsById = new Map(input.rentals.map((r) => [r.id, r]));
+  const withoutPolicy: FixedCostsReport["rentersWithoutPolicy"] = [];
 
   // ---- Insurance: one row per active renter.
   for (const r of insured) {
@@ -346,10 +357,9 @@ export function buildFixedCosts(input: {
     if (own) {
       used.add(own.id);
       rows.push({ ...base, ...priced(own, "set") });
-    } else if (defaults.insurance) {
-      rows.push({ ...base, ...priced(defaults.insurance, "default") });
     } else {
-      rows.push({ ...base, ...UNPRICED, status: "missing" });
+      // Not every renter has a policy we pay for. No placeholder row: they are listed apart.
+      withoutPolicy.push({ rentalId: r.id, vehicleId: r.vehicle_id, vehicle: base.vehicle, renter: r.renter });
     }
   }
   // Insurance lines not matched to an active renter still bill: show them flagged.
@@ -435,6 +445,7 @@ export function buildFixedCosts(input: {
     today: input.today,
     rows,
     cars,
+    rentersWithoutPolicy: withoutPolicy,
     defaults,
     totals: {
       insuranceMonthly: round2(insuranceMonthly),
@@ -477,10 +488,10 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
   return fleet.map((v, idx) => {
     const policies = rows.filter((r) => r.kind === "insurance" && r.target.scope !== "fleet" && r.vehicleId === v.id);
     const tracker = rows.find((r) => r.kind === "gps" && r.target.scope !== "fleet" && r.vehicleId === v.id);
-    const renterPolicy = policies.some((r) => r.monthly == null) ? null : round2(policies.reduce((sum, r) => sum + (r.monthly ?? 0), 0));
+    const renterPolicy = round2(policies.reduce((sum, r) => sum + (r.monthly ?? 0), 0));
     const roamly = roamlyShares ? roamlyShares[idx] : null;
     const gps = tracker?.monthly == null ? null : round2(tracker.monthly);
-    const parts = [roamly, renterPolicy, gps];
+    const parts = [roamly, gps];
     const ov = overrides[v.id];
     const reserve = ov?.reserve != null && Number.isFinite(ov.reserve) && ov.reserve >= 0 ? round2(ov.reserve) : MAINTENANCE_RESERVE_PER_CAR;
     const goalOverride = ov?.goal != null && Number.isFinite(ov.goal) && ov.goal >= 0 ? round2(ov.goal) : null;
@@ -494,7 +505,7 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
       reserve,
       reserveOverridden: ov?.reserve != null && reserve === round2(ov.reserve),
       goalOverride,
-      total: round2(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) + reserve),
+      total: round2(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) + renterPolicy + reserve),
       complete: parts.every((p) => p != null),
     };
   });
@@ -505,6 +516,9 @@ export type CarNetStatus = "met" | "below" | "unknown" | "incomplete";
 export type CarNetRow = {
   vehicleId: string;
   revenue: number | null;
+  roamlyCost: number;
+  renterCost: number;
+  gpsCost: number;
   /** Monthly Cost with the reserve that was applied. */
   cost: number;
   /** Reserve target for the car. */
@@ -525,10 +539,63 @@ export type CarNetRow = {
 };
 
 /**
+ * One car's net for a month, or a part of one. `fraction` is the share of the
+ * month covered (1 for a whole month). Costs, the reserve target and the goal
+ * all scale by it, so Fixed Costs and the P&L use the same math. Revenue is
+ * collections after refunds (null when unknown). `expenses` are the car's
+ * other expenses (insurance and GPS already covered by Fixed Costs are not in it).
+ * The reserve is what is left above the goal, from $0 up to its target,
+ * unless the owner set it by hand.
+ */
+export function computeCarNet(input: { car: FixedCostCar; revenue: number | null | undefined; expenses: number | null | undefined; goal?: number; fraction?: number }): CarNetRow {
+  const car = input.car;
+  const f = input.fraction ?? 1;
+  const goal = round2((car.goalOverride ?? input.goal ?? NET_GOAL_PER_CAR) * f);
+  const revenue = input.revenue == null ? null : round2(input.revenue);
+  const expenses = input.expenses == null ? null : round2(input.expenses);
+  const roamlyCost = round2((car.roamly ?? 0) * f);
+  const renterCost = round2(car.renterPolicy * f);
+  const gpsCost = round2((car.gps ?? 0) * f);
+  const reserveTarget = round2(car.reserve * f);
+  const costBeforeReserve = round2(roamlyCost + renterCost + gpsCost);
+  const beforeReserve = revenue != null && expenses != null ? round2(revenue - costBeforeReserve - expenses) : null;
+  const applied = beforeReserve == null
+    ? reserveTarget
+    : car.reserveOverridden
+      ? reserveTarget
+      : round2(Math.min(reserveTarget, Math.max(0, beforeReserve - goal)));
+  const net = beforeReserve == null ? null : round2(beforeReserve - applied);
+  let status: CarNetStatus;
+  if (net == null) status = "unknown";
+  else if (net < goal) status = "below";
+  else status = car.complete ? "met" : "incomplete";
+  return {
+    vehicleId: car.vehicleId,
+    revenue,
+    roamlyCost,
+    renterCost,
+    gpsCost,
+    cost: round2(costBeforeReserve + applied),
+    reserveTarget,
+    reserveApplied: applied,
+    reserveReduced: !car.reserveOverridden && applied < reserveTarget,
+    reserveOverridden: car.reserveOverridden,
+    goalOverridden: car.goalOverride != null,
+    expenses,
+    net,
+    goal,
+    gap: net == null ? null : round2(net - goal),
+    status,
+  };
+}
+
+export type CarNetTotals = { revenue: number | null; cost: number; expenses: number | null; reserveApplied: number; reserveTarget: number; net: number | null; overhead: number; netAfterOverhead: number | null; goal: number; met: number; below: number };
+
+/**
  * Net per car against the monthly goal. Revenue is the verified collections for
  * the month (null when it could not be read). Net is revenue minus the car's
- * Monthly Cost, which already includes the maintenance reserve. A car with a
- * Missing Cost only reports Met as Missing Cost, because its real net is lower.
+ * costs minus other car expenses. The Reserve shrinks as needed, down to $0, to
+ * keep a car at its goal, unless an Override sets it.
  */
 export function buildCarNet(input: {
   cars: FixedCostCar[];
@@ -538,45 +605,18 @@ export function buildCarNet(input: {
   /** Car expenses other than insurance and GPS (those are already in Monthly Cost). */
   expensesByVehicle?: Record<string, number | null | undefined>;
   goal?: number;
-}): { rows: CarNetRow[]; totals: { revenue: number | null; cost: number; expenses: number | null; reserveApplied: number; reserveTarget: number; net: number | null; overhead: number; netAfterOverhead: number | null; goal: number; met: number; below: number } } {
-  const defaultGoal = input.goal ?? NET_GOAL_PER_CAR;
-  const rows = input.cars.map((car): CarNetRow => {
-    const goal = car.goalOverride ?? defaultGoal;
-    const raw = input.revenueByVehicle[car.vehicleId];
-    const revenue = raw == null ? null : round2(raw);
-    const rawExp = input.expensesByVehicle ? input.expensesByVehicle[car.vehicleId] : 0;
-    const expenses = rawExp == null ? null : round2(rawExp);
-    const costBeforeReserve = round2(car.total - car.reserve);
-    const known = revenue != null && expenses != null;
-    // Net before any reserve. The reserve is what is left above the goal, up to its target.
-    const beforeReserve = known ? round2(revenue - costBeforeReserve - expenses) : null;
-    const applied = beforeReserve == null
-      ? car.reserve
-      : car.reserveOverridden
-        ? car.reserve
-        : round2(Math.min(car.reserve, Math.max(0, beforeReserve - goal)));
-    const net = beforeReserve == null ? null : round2(beforeReserve - applied);
-    let status: CarNetStatus;
-    if (net == null) status = "unknown";
-    else if (net < goal) status = "below";
-    else status = car.complete ? "met" : "incomplete";
-    return {
-      vehicleId: car.vehicleId,
-      revenue,
-      cost: round2(costBeforeReserve + applied),
-      reserveTarget: car.reserve,
-      reserveApplied: applied,
-      reserveReduced: !car.reserveOverridden && applied < car.reserve,
-      reserveOverridden: car.reserveOverridden,
-      goalOverridden: car.goalOverride != null,
-      expenses,
-      net,
-      goal,
-      gap: net == null ? null : round2(net - goal),
-      status,
-    };
-  });
+  /** Share of the month covered. */
+  fraction?: number;
+}): { rows: CarNetRow[]; totals: CarNetTotals } {
+  const rows = input.cars.map((car) => computeCarNet({
+    car,
+    revenue: input.revenueByVehicle[car.vehicleId],
+    expenses: input.expensesByVehicle ? input.expensesByVehicle[car.vehicleId] : 0,
+    goal: input.goal,
+    fraction: input.fraction,
+  }));
   const known = rows.every((r) => r.revenue != null && r.expenses != null);
+  const overhead = round2((input.overheadMonthly ?? 0) * (input.fraction ?? 1));
   return {
     rows,
     totals: {
@@ -586,13 +626,24 @@ export function buildCarNet(input: {
       reserveApplied: round2(rows.reduce((sum, r) => sum + r.reserveApplied, 0)),
       reserveTarget: round2(rows.reduce((sum, r) => sum + r.reserveTarget, 0)),
       net: known ? round2(rows.reduce((sum, r) => sum + (r.net ?? 0), 0)) : null,
-      overhead: round2(input.overheadMonthly ?? 0),
-      netAfterOverhead: known ? round2(rows.reduce((sum, r) => sum + (r.net ?? 0), 0) - (input.overheadMonthly ?? 0)) : null,
+      overhead,
+      netAfterOverhead: known ? round2(rows.reduce((sum, r) => sum + (r.net ?? 0), 0) - overhead) : null,
       goal: round2(rows.reduce((sum, r) => sum + r.goal, 0)),
       met: rows.filter((r) => r.status === "met").length,
       below: rows.filter((r) => r.status === "below").length,
     },
   };
+}
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 2026-12-24 becomes Dec 24, 2026. Anything that is not a date comes back unchanged. */
+export function formatDateUs(ymd: string | null | undefined): string {
+  if (!ymd) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
+  if (!m) return ymd;
+  const month = MONTH_SHORT[Number(m[2]) - 1];
+  if (!month) return ymd;
+  return `${month} ${Number(m[3])}, ${m[1]}`;
 }
 
 export const ROW_STATUS_LABELS: Record<FixedCostRowStatus, string> = {

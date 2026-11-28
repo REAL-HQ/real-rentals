@@ -7,11 +7,13 @@ import { rowOpenProps } from "@/lib/row-click";
 import { FIXED_COSTS_ENABLED } from "@/lib/fixed-costs-flag";
 import { endFixedCost, getFixedCosts, getFixedCostsNet, saveCarOverride, saveFixedCost, type FixedCostsNetResponse, type FixedCostsResponse } from "@/lib/fixed-costs.functions";
 import { currentEtMonth, previousMonth } from "@/lib/owner-pnl";
+import { FIXED_COSTS_SINCE } from "@/lib/owner-pnl-fixed";
 import {
   FIXED_COST_FREQUENCIES,
   FIXED_COSTS_COPY as C,
   FREQUENCY_LABELS,
   KIND_LABELS,
+  formatDateUs,
   NET_GOAL_PER_CAR,
   type CarNetRow,
   type CarNetStatus,
@@ -98,7 +100,7 @@ export function FixedCostsPanel() {
   const months = useMemo(() => {
     const out: string[] = [];
     let m: string | null = thisMonth;
-    while (m && out.length < 4) { out.push(m); m = previousMonth(m); }
+    while (m && out.length < 4 && (out.length === 0 || m >= FIXED_COSTS_SINCE.slice(0, 7))) { out.push(m); m = previousMonth(m); }
     return out;
   }, [thisMonth]);
   const [month, setMonth] = useState(thisMonth);
@@ -129,10 +131,12 @@ export function FixedCostsPanel() {
   const report = res?.report ?? null;
   const groups = useMemo(() => {
     const rows = report?.rows ?? [];
-    return (["insurance", "gps"] as const).map((kind) => ({
-      kind,
-      rows: rows.filter((r) => r.kind === kind).sort((a, b) => Number(b.status === "missing") - Number(a.status === "missing")),
-    }));
+    const byMissing = (a: FixedCostRow, b: FixedCostRow) => Number(b.status === "missing") - Number(a.status === "missing");
+    return [
+      { id: "commercial" as const, kind: "insurance" as const, title: C.commercial, rows: rows.filter((r) => r.kind === "insurance" && r.target.scope === "fleet") },
+      { id: "renter" as const, kind: "insurance" as const, title: C.renterPolicy, rows: rows.filter((r) => r.kind === "insurance" && r.target.scope !== "fleet").sort(byMissing) },
+      { id: "gps" as const, kind: "gps" as const, title: KIND_LABELS.gps, rows: rows.filter((r) => r.kind === "gps").sort(byMissing) },
+    ];
   }, [report]);
 
   if (!FIXED_COSTS_ENABLED) return null;
@@ -408,24 +412,76 @@ export function FixedCostsPanel() {
         )}
       </section>
 
-      {groups.map(({ kind, rows }) => (
-        <section key={kind} className="rounded-xl border border-[#EDEDF0] bg-white" data-testid={`fixed-costs-${kind}`}>
+      {groups.map(({ id, kind, title, rows }) => id === "commercial" ? (
+        <section key={id} className="rounded-xl border border-[#EDEDF0] bg-white" data-testid="fixed-costs-commercial">
           <header className="flex items-center justify-between gap-2 border-b border-[#EDEDF0] px-4 py-3">
-            <h2 className="text-[15px] font-semibold">{KIND_LABELS[kind]}</h2>
+            <h2 className="text-[15px] font-semibold">{title}</h2>
             <div className="flex items-center gap-3">
-              <span className="text-[13px] tabular-nums text-[#55555E]">{money(kind === "gps" ? t.gpsMonthly : t.insuranceMonthly)} / mo</span>
+              <span className="text-[13px] tabular-nums text-[#55555E]">{money(t.roamlyMonthly)} / mo</span>
               <button
                 type="button"
                 disabled={setupNeeded}
-                onClick={() => setDraft(fleetDraft(kind))}
+                onClick={() => (rows[0] ? setDraft(draftFromRow(rows[0])) : setDraft(fleetDraft("insurance")))}
                 className="h-8 rounded-full bg-[#D03020] px-3 text-[13px] font-semibold text-white hover:bg-[#B5281A] disabled:opacity-50"
               >
-                {C.addFleetLine}
+                {rows[0] ? C.editCost : C.addFleetLine}
               </button>
             </div>
           </header>
+          <p className="border-b border-[#F0F0F2] px-4 py-2 text-[12px] text-[#55555E]">{C.commercialHint}</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-[12px] text-[#55555E]">
+                <tr>
+                  <th className="px-4 py-2 font-medium">{C.vehicle}</th>
+                  <th className="px-4 py-2 font-medium">{C.renter}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.monthly}</th>
+                  <th className="px-4 py-2 font-medium">{C.dueDate}</th>
+                  <th className="px-4 py-2 font-medium">{C.status}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.cars.map((car) => (
+                  <tr
+                    key={car.vehicleId}
+                    {...(setupNeeded || !rows[0] ? {} : rowOpenProps(() => setDraft(draftFromRow(rows[0]))))}
+                    data-testid="fixed-cost-commercial-row"
+                    className={`border-t border-[#F0F0F2] ${setupNeeded || !rows[0] ? "" : "cursor-pointer hover:bg-[#FAFAFB]"}`}
+                  >
+                    <td className="px-4 py-2">
+                      <LinkedVehicleCell vehicleId={car.vehicleId} size="sm" fallback={car.vehicle ? { year: car.vehicle.year, make: car.vehicle.make, model: car.vehicle.model, plate: car.vehicle.plate, vin: car.vehicle.vin } : undefined} />
+                    </td>
+                    <td className="px-4 py-2">{car.renter ?? "-"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums font-medium">{money(car.roamly)}</td>
+                    <td className="px-4 py-2 tabular-nums">{rows[0]?.nextDueOn ? formatDateUs(rows[0].nextDueOn) : "-"}</td>
+                    <td className="px-4 py-2">{car.roamly == null ? <StatusPill status="missing" /> : <span className="inline-flex rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[12px] font-medium text-[#55555E]">{C.split}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : (
+        <section key={id} className="rounded-xl border border-[#EDEDF0] bg-white" data-testid={`fixed-costs-${id === "gps" ? "gps" : "renter"}`}>
+          <header className="flex items-center justify-between gap-2 border-b border-[#EDEDF0] px-4 py-3">
+            <h2 className="text-[15px] font-semibold">{title}</h2>
+            <div className="flex items-center gap-3">
+              <span className="text-[13px] tabular-nums text-[#55555E]">{money(id === "gps" ? t.gpsMonthly : t.renterPolicyMonthly)} / mo</span>
+              {id === "gps" ? (
+                <button
+                  type="button"
+                  disabled={setupNeeded}
+                  onClick={() => setDraft(fleetDraft(kind))}
+                  className="h-8 rounded-full bg-[#D03020] px-3 text-[13px] font-semibold text-white hover:bg-[#B5281A] disabled:opacity-50"
+                >
+                  {C.addFleetLine}
+                </button>
+              ) : null}
+            </div>
+          </header>
+          {id === "gps" ? <p className="border-b border-[#F0F0F2] px-4 py-2 text-[12px] text-[#55555E]">{C.gpsHint}</p> : null}
           {rows.length === 0 ? (
-            <p className="px-4 py-4 text-[13px] text-[#55555E]">No {KIND_LABELS[kind]} Rows</p>
+            <p className="px-4 py-4 text-[13px] text-[#55555E]">{id === "renter" ? C.noRenterPolicies : `No ${title} Rows`}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
@@ -460,7 +516,7 @@ export function FixedCostsPanel() {
                       <td className="px-4 py-2">{row.frequency ? FREQUENCY_LABELS[row.frequency] : "-"}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{money(row.amount)}</td>
                       <td className="px-4 py-2 text-right tabular-nums font-medium">{money(row.monthly)}</td>
-                      <td className="px-4 py-2 tabular-nums">{row.nextDueOn ?? "-"}</td>
+                      <td className="px-4 py-2 tabular-nums">{row.nextDueOn ? formatDateUs(row.nextDueOn) : "-"}</td>
                       <td className="px-4 py-2">
                         <StatusPill status={row.status} />
                       </td>
@@ -470,6 +526,26 @@ export function FixedCostsPanel() {
               </table>
             </div>
           )}
+          {id === "renter" && report.rentersWithoutPolicy.length > 0 ? (
+            <div className="border-t border-[#F0F0F2] px-4 py-3" data-testid="fixed-costs-no-policy">
+              <p className="text-[12px] font-medium text-[#55555E]">{C.noPolicyYet} ({report.rentersWithoutPolicy.length})</p>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {report.rentersWithoutPolicy.map((r) => (
+                  <li key={r.rentalId} className="inline-flex items-center gap-2 rounded-full border border-[#EDEDF0] px-3 py-1 text-[13px]">
+                    <span>{r.renter ?? C.unnamed}{r.vehicle?.plate ? ` · ${r.vehicle.plate}` : ""}</span>
+                    <button
+                      type="button"
+                      disabled={setupNeeded}
+                      onClick={() => setDraft({ id: null, kind: "insurance", scope: "rental", vehicleId: r.vehicleId, rentalId: r.rentalId, title: C.addCost, label: "", provider: "", amount: "", frequency: "monthly", nextDueOn: "", notes: "" })}
+                      className="h-6 rounded-full border border-[#E4E4E8] bg-white px-2 text-[12px] hover:bg-[#F4F4F6] disabled:opacity-50"
+                    >
+                      {C.add}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
       ))}
 

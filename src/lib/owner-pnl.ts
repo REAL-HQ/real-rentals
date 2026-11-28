@@ -177,6 +177,8 @@ export type OwnerPnlChange = {
   expenseCents: number | null;
   feesCents: number | null;
   netCents: number | null;
+  /** Fixed Costs change. Set only when the P&L charges Fixed Costs. */
+  fixedCents?: number | null;
 };
 export type OwnerPnlReport = {
   current: OwnerPnlMonth;

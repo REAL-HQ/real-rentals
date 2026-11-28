@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { FIXED_COSTS_ENABLED } from "./fixed-costs-flag";
-import { buildVehiclePnl, vehiclePnlWindow } from "./vehicle-pnl";
 import {
   buildCarNet,
   buildFixedCosts,
@@ -30,83 +29,8 @@ export type FixedCostsResponse =
   | { status: "setup_needed"; report: FixedCostsReport }
   | { status: "ok"; report: FixedCostsReport };
 
-const FETCH_LIMIT = 2000;
-
-/** PostgREST / Postgres "relation does not exist" (migration not applied yet). */
-export function isMissingTable(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
-  if (!error) return false;
-  if (error.code === "42P01" || error.code === "PGRST205") return true;
-  return /fixed_cost_items/.test(String(error.message ?? "")) && /(does not exist|could not find)/i.test(String(error.message ?? ""));
-}
-
-function easternToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-
-/** Read the stored per-car overrides, dropping anything that is not a non-negative number. */
-export function cleanOverrides(value: unknown): Record<string, CarOverride> {
-  const out: Record<string, CarOverride> = {};
-  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
-  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (!raw || typeof raw !== "object") continue;
-    const r = raw as { reserve?: unknown; goal?: unknown };
-    const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 100000 ? Math.round(x * 100) / 100 : null);
-    const reserve = num(r.reserve);
-    const goal = num(r.goal);
-    if (reserve != null || goal != null) out[id] = { reserve, goal };
-  }
-  return out;
-}
-
-async function loadReport(): Promise<FixedCostsResponse> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  // fixed_cost_items is new (migration 20261128170000); typed loosely until generated types include it.
-  const admin = supabaseAdmin as unknown as { from: (t: string) => any };
-
-  const overridesQ = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
-  const overrides = cleanOverrides(overridesQ.data?.value);
-  const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
-    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").limit(FETCH_LIMIT),
-    supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").eq("status", "active").limit(FETCH_LIMIT),
-    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes").eq("active", true).limit(FETCH_LIMIT),
-  ]);
-  if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
-  if (rentalsQ.error) throw new Error(rentalsQ.error.message);
-  const setupNeeded = isMissingTable(itemsQ.error);
-  if (itemsQ.error && !setupNeeded) throw new Error(itemsQ.error.message);
-  const items = (setupNeeded ? [] : (itemsQ.data ?? [])) as FixedCostItem[];
-
-  // Rentals referenced by cost lines (an ended rental whose policy still bills, or a reserved rental with a bound policy).
-  const extraRentalIds = [...new Set(items.map((i) => i.rental_id).filter((id): id is string => !!id))]
-    .filter((id) => !(rentalsQ.data ?? []).some((r) => r.id === id));
-  const extraQ = extraRentalIds.length
-    ? await supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").in("id", extraRentalIds.slice(0, 500))
-    : { data: [], error: null };
-  if (extraQ.error) throw new Error(extraQ.error.message);
-  const allRentals = [...(rentalsQ.data ?? []), ...(extraQ.data ?? [])];
-
-  const appIds = [...new Set(allRentals.map((r) => r.application_id).filter((id): id is string => !!id))];
-  const names = new Map<string, string | null>();
-  for (let i = 0; i < appIds.length; i += 200) {
-    const q = await supabaseAdmin.from("applications").select("id,full_name").in("id", appIds.slice(i, i + 200));
-    if (q.error) throw new Error(q.error.message);
-    for (const a of q.data ?? []) names.set(a.id, a.full_name);
-  }
-  const rentals: FixedCostRental[] = allRentals.map((r) => ({
-    id: r.id,
-    vehicle_id: r.vehicle_id,
-    status: r.status,
-    renter: r.application_id ? names.get(r.application_id) ?? null : null,
-  }));
-  const report = buildFixedCosts({
-    today: easternToday(),
-    vehicles: (vehiclesQ.data ?? []) as FixedCostVehicle[],
-    rentals,
-    items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
-    overrides,
-  });
-  return setupNeeded ? { status: "setup_needed", report } : { status: "ok", report };
-}
+import { cleanOverrides, easternToday, FETCH_LIMIT, isMissingTable } from "./fixed-costs-util";
+export { cleanOverrides, isMissingTable };
 
 export const getFixedCosts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -114,27 +38,28 @@ export const getFixedCosts = createServerFn({ method: "POST" })
     if (!FIXED_COSTS_ENABLED) return { status: "disabled", report: null };
     const { requireOwner } = await import("@/lib/roles.server");
     await requireOwner(context.userId);
-    return loadReport();
+    const { loadFixedCostsReport } = await import("./fixed-costs.server");
+    return loadFixedCostsReport();
   });
 
 export type FixedCostsNetMonth = {
   month: string;
   rows: CarNetRow[];
   totals: ReturnType<typeof buildCarNet>["totals"];
+  /** Share of the month counted (a month still running counts the days so far). */
+  fraction: number;
   note: string | null;
 };
 
-export type FixedCostsNetResponse = { status: "disabled" } | { status: "ok"; months: FixedCostsNetMonth[] };
-
-/** Expense categories already counted in Monthly Cost (insurance, GPS), so they are not subtracted twice. */
-const COUNTED_IN_FIXED = new Set(["insurance", "gps"]);
+export type FixedCostsNetResponse = { status: "disabled" } | { status: "ok"; since: string; months: FixedCostsNetMonth[] };
 
 /**
- * Net per car for each of the given Eastern Time months: verified revenue (the
- * same read the Vehicle Profit report uses, so Stripe net after refunds and
- * fees plus recorded payments) minus each car's Monthly Cost from Fixed Costs
- * and the car's other expenses and maintenance that month. Read only. When a
- * month cannot be read its rows come back Unknown instead of failing.
+ * Net per car for each of the given Eastern Time months. It reads the Owner
+ * P&L, so revenue (Stripe net plus recorded payments, after refunds), the
+ * expenses, and the Fixed Costs proration are exactly what the P&L shows. A
+ * recorded Insurance or GPS expense that Fixed Costs already charge is not
+ * counted twice. Months before the start date, or ones that cannot be read,
+ * come back Unknown. Read only.
  */
 export const getFixedCostsNet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -143,41 +68,55 @@ export const getFixedCostsNet = createServerFn({ method: "POST" })
     if (!FIXED_COSTS_ENABLED) return { status: "disabled" };
     const { requireOwner } = await import("@/lib/roles.server");
     await requireOwner(context.userId);
-    const loaded = await loadReport();
+    const { loadFixedCostsReport, loadFixedPnlBasis } = await import("./fixed-costs.server");
+    const loaded = await loadFixedCostsReport();
     const cars = loaded.report?.cars ?? [];
-    const overheadMonthly = loaded.report?.totals.spareMonthly ?? 0;
-    const { loadVehiclePnl } = await import("./vehicle-pnl.server");
-    const { readVehiclePnlStripe } = await import("./vehicle-pnl-stripe.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const months: FixedCostsNetMonth[] = [];
-    for (const month of data.months) {
-      const window = vehiclePnlWindow(month);
-      if (!window) throw new Error("Invalid Month");
+    const { loadOwnerPnlDirectory, runOwnerPnlView } = await import("./owner-pnl.server");
+    const { readLivePartnerChargesTimed } = await import("./partner-statement-read.server");
+    const { readLiveOwnerPnlFeeLines } = await import("./owner-pnl-fees-read.server");
+    let since = "";
+    let byMonth = new Map<string, import("./owner-pnl-fixed").FixedMonth>();
+    let spareMonthly = 0;
+    let failure: string | null = null;
+    try {
+      const res = await runOwnerPnlView({
+        enabled: true,
+        userId: context.userId,
+        tier: "owner",
+        preset: "all_time",
+        filter: {},
+        load: () => loadOwnerPnlDirectory(supabaseAdmin),
+        readCharges: (window) => readLivePartnerChargesTimed(window, 45_000),
+        readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
+        loadFixed: loadFixedPnlBasis,
+      });
+      if (res.status !== "ready" || !res.view.fixed) failure = res.status === "ready" ? "Fixed Costs are not set up" : res.status === "unavailable" ? res.reason : "The P&L is off";
+      else {
+        since = res.view.fixed.since;
+        spareMonthly = res.view.fixed.spareMonthly;
+        byMonth = new Map(res.view.fixed.months.map((m) => [m.month, m]));
+      }
+    } catch {
+      failure = "Revenue could not be read";
+    }
+    const months: FixedCostsNetMonth[] = data.months.map((month) => {
+      const seg = byMonth.get(month);
       const revenueByVehicle: Record<string, number | null> = {};
       const expensesByVehicle: Record<string, number | null> = {};
-      let note: string | null = null;
-      try {
-        const dir = await loadVehiclePnl(supabaseAdmin as unknown as Parameters<typeof loadVehiclePnl>[0], readVehiclePnlStripe, month);
-        if (!dir) {
-          note = "Revenue records were incomplete";
-        } else {
-          const pnl = buildVehiclePnl({ window, ...dir });
-          for (const row of pnl.rows) {
-            revenueByVehicle[row.vehicleId] = row.revenueCents == null ? null : row.revenueCents / 100;
-            const counted = row.expenses.filter((l) => COUNTED_IN_FIXED.has(l.category)).reduce((sum, l) => sum + (l.cents ?? 0), 0);
-            expensesByVehicle[row.vehicleId] =
-              row.expenseCents == null || row.maintenanceCents == null ? null : (row.expenseCents - counted + row.maintenanceCents) / 100;
-          }
-          if (pnl.truncated) note = "Read was cut short";
+      let note: string | null = failure;
+      if (seg) {
+        for (const c of seg.cars) {
+          revenueByVehicle[c.vehicleId] = c.revenue;
+          expensesByVehicle[c.vehicleId] = c.expenses;
         }
-      } catch {
-        note = "Revenue could not be read";
-      }
-      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle, overheadMonthly });
-      months.push({ month, rows: net.rows, totals: net.totals, note });
-    }
-    return { status: "ok", months };
+      } else if (!failure) note = "Before Fixed Costs start";
+      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle, overheadMonthly: spareMonthly, fraction: seg?.fraction ?? 1 });
+      return { month, rows: net.rows, totals: net.totals, fraction: seg?.fraction ?? 1, note };
+    });
+    return { status: "ok", since, months };
   });
+
 
 const saveSchema = z.object({
   id: z.string().uuid().nullable().optional(),
