@@ -1,17 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  DoorOpen,
-  Car,
   BadgeCheck,
-  Users,
   ArrowRight,
-  Fuel,
-  Zap,
-  Leaf,
 } from "lucide-react";
 import { representativePhoto, type PublicVehicleCardModel } from "@/lib/marketing-fleet";
 import { inventoryCardModel, type PublicVehicle } from "@/lib/public-vehicle-card";
+import { VehicleSpecGrid, fuelDisplay } from "@/components/site/VehicleSpecGrid";
 import { VEHICLE_DETAIL_PAGE_ENABLED } from "@/lib/vehicle-detail";
 
 /**
@@ -35,12 +30,16 @@ export function VehicleCard({ model }: { model: PublicVehicleCardModel }) {
   // call" is not a price and must not sit in the price slot at price size —
   // it collides with the title and reads like one.
   const hasRate = model.priceLabel.includes("$");
-  const fuelMeta =
-    model.fuel === "ev"
-      ? { label: "Electric", Icon: Zap, cls: "bg-blue-50 text-blue-700 border-blue-200" }
-      : model.fuel === "hybrid"
-        ? { label: "Hybrid", Icon: Leaf, cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
-        : { label: "Gas", Icon: Fuel, cls: "bg-gray-100 text-gray-600 border-gray-200" };
+  const fuelKind = fuelDisplay(model.fuel);
+  const fuelMeta = {
+    ...fuelKind,
+    cls:
+      model.fuel === "ev"
+        ? "bg-blue-50 text-blue-700 border-blue-200"
+        : model.fuel === "hybrid"
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : "bg-gray-100 text-gray-600 border-gray-200",
+  };
 
   const body = (
     <>
@@ -110,26 +109,12 @@ export function VehicleCard({ model }: { model: PublicVehicleCardModel }) {
         <div className="text-[12px] font-medium text-foreground mt-0.5">{model.greatFor}</div>
       </div>
       <div className="mt-4 space-y-2 text-[13px] sm:text-sm text-muted-foreground">
-        {model.kind === "inventory" && (
-          <div className="flex items-center gap-2 min-w-0">
-            <Car className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="truncate">Type: {model.bodyTypeLabel}</span>
-          </div>
-        )}
-        <div className="grid grid-cols-3 gap-x-1.5 sm:gap-x-3">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Users className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="truncate">Seats: {model.seatsLabel}</span>
-          </div>
-          <div className="flex items-center gap-1.5 min-w-0">
-            <DoorOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="truncate">Doors: {model.doorsLabel}</span>
-          </div>
-          <div className="flex items-center gap-1.5 min-w-0">
-            <fuelMeta.Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="truncate">{model.rangeLabel ?? fuelMeta.label}</span>
-          </div>
-        </div>
+        <VehicleSpecGrid
+          bodyTypeLabel={model.bodyTypeLabel}
+          seatsLabel={model.seatsLabel}
+          doorsLabel={model.doorsLabel}
+          fuel={model.fuel}
+        />
         {model.eligibility && (
           <div className="flex items-start gap-2 min-w-0">
             <BadgeCheck className="w-4 h-4 mt-0.5 shrink-0" strokeWidth={1.75} />
