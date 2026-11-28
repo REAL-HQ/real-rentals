@@ -80,7 +80,7 @@ export type PnlFixedBlock = {
   current: FixedLineCents | null;
   previous: FixedLineCents | null;
   allTime: FixedLineCents;
-  /** Recorded Insurance and GPS expenses left out of Expenses because Fixed Costs already charge them. */
+  /** Recorded GPS expenses left out of Expenses because Fixed Costs already charge a tracker fee to every car. */
   excludedCents: number;
   excludedCount: number;
   /** Per car, per month from `since` to today. Company wide, ignores filters. */
@@ -368,7 +368,7 @@ export function buildOwnerPnlView(input: {
   if (fixedBasis) {
     notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, by the day. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`);
     notes.push("The Maintenance Reserve is a set-aside. It shrinks, down to $0, to keep each car at its net goal, and real repairs still show in Expenses.");
-    if (coveredExpenses && coveredExpenses.excludedCount > 0) notes.push(`${coveredExpenses.excludedCount} recorded Insurance or GPS ${coveredExpenses.excludedCount === 1 ? "expense is" : "expenses are"} left out of Expenses because Fixed Costs already charge the same cost to that car.`);
+    if (coveredExpenses && coveredExpenses.excludedCount > 0) notes.push(`${coveredExpenses.excludedCount} recorded GPS ${coveredExpenses.excludedCount === 1 ? "expense is" : "expenses are"} left out of Expenses because Fixed Costs already charge a tracker fee to every car. Recorded Insurance expenses stay in Expenses.`);
     if (!fixedOn) notes.push("A renter, source, or category filter is on, so this net does not subtract Fixed Costs.");
   }
   if (!feesInNet) notes.push("A car, renter, or category filter is on, so this net does not subtract company Stripe fees.");

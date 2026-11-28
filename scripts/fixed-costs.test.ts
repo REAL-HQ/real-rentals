@@ -547,20 +547,19 @@ describe("Fixed Costs on the Owner P&L", () => {
     expect(v.current.netCents).toBe(view({ preset: "last_month", fixed: null }).current.netCents);
   });
 
-  test("a recorded Insurance or GPS expense is dropped only where Fixed Costs already charge it", () => {
+  test("a recorded GPS expense is dropped (Fixed Costs charge every car a tracker fee); Insurance expenses stay", () => {
     const extra = [
       { id: "g1", vehicleId: "v1", category: "gps", amount: "13.95", incurredOn: "2026-11-09", maintenanceRecordId: null },
+      { id: "g2", vehicleId: "v1", category: "gps", amount: "9.00", incurredOn: "2026-10-09", maintenanceRecordId: null },
       { id: "i1", vehicleId: "v1", category: "insurance", amount: "361.44", incurredOn: "2026-11-10", maintenanceRecordId: null },
-      { id: "i2", vehicleId: "v2", category: "insurance", amount: "100.00", incurredOn: "2026-11-11", maintenanceRecordId: null },
-      { id: "i3", vehicleId: "v1", category: "insurance", amount: "55.00", incurredOn: "2026-10-11", maintenanceRecordId: null },
     ];
     const v = view({ expenses: extra });
-    // g1 (GPS on a fleet car) and i1 (Insurance on a car with a Renter Policy line) are covered. i2 (no renter policy on v2) stays. i3 is before the start date and stays.
-    expect(v.fixed!.excludedCount).toBe(2);
-    expect(v.fixed!.excludedCents).toBe(1395 + 36144);
-    expect(v.current.expenseCents).toBe(5000 + 10000);
+    // g1 is covered. g2 is before the start date and stays. Insurance stays: it is a different cost from the policy lines.
+    expect(v.fixed!.excludedCount).toBe(1);
+    expect(v.fixed!.excludedCents).toBe(1395);
+    expect(v.current.expenseCents).toBe(5000 + 36144);
     expect(v.notes.some((n) => n.includes("left out of Expenses"))).toBe(true);
-    expect(view({ fixed: null, expenses: extra }).current.expenseCents).toBe(5000 + 1395 + 36144 + 10000);
+    expect(view({ fixed: null, expenses: extra }).current.expenseCents).toBe(5000 + 1395 + 36144);
   });
 
   test("a car filter charges only that car; a renter filter charges nothing but the company totals still show it", () => {

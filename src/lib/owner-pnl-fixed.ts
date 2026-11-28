@@ -20,10 +20,12 @@ import {
  * months were never priced. The per car math is the one the Fixed Costs page
  * uses (computeCarNet), so the reserve shrinks to protect the $1,000 goal.
  *
- * No double counting: a recorded Insurance or GPS expense is left out of
- * Expenses only when Fixed Costs already charge that same cost to that car
- * (GPS on any fleet car, Insurance on a car with a Renter Policy line). Any
- * other recorded cost stays in Expenses.
+ * No double counting: a recorded GPS expense on a fleet car is left out of
+ * Expenses because Fixed Costs already charge a tracker fee to every car. A
+ * recorded Insurance expense stays in Expenses: renter policies are paid by
+ * different renters at different times, so a recorded payment (for example a
+ * past renter's down payment) is a different cost from the policy line that
+ * Fixed Costs charge. Any other recorded cost stays in Expenses.
  */
 
 export const FIXED_COSTS_SINCE = "2026-11-01";
@@ -90,7 +92,7 @@ export function fixedSegments(from: string, through: string, since: string): Fix
   return out;
 }
 
-/** Drop recorded Insurance and GPS expenses that Fixed Costs already charge to the same car. */
+/** Drop recorded GPS expenses on fleet cars: Fixed Costs already charge each car a tracker fee. */
 export function excludeCoveredExpenses(expenses: OwnerExpenseRow[], basis: FixedPnlBasis): { kept: OwnerExpenseRow[]; excludedCents: number; excludedCount: number } {
   const cars = new Map(basis.cars.map((car) => [car.vehicleId, car]));
   const kept: OwnerExpenseRow[] = [];
@@ -101,7 +103,7 @@ export function excludeCoveredExpenses(expenses: OwnerExpenseRow[], basis: Fixed
     const car = row.vehicleId ? cars.get(row.vehicleId) : undefined;
     const dated = !!row.incurredOn && row.incurredOn >= basis.since;
     const covered = !!car && dated && !row.maintenanceRecordId
-      && ((category === "gps" && car.gps != null) || (category === "insurance" && car.renterPolicy > 0));
+      && category === "gps" && car.gps != null;
     if (!covered) {
       kept.push(row);
       continue;
