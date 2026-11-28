@@ -20,6 +20,8 @@ import {
   billingLine,
   decideBillingStart,
   prepaidThrough,
+  prorationCents,
+  prorationGapDays,
 } from "../src/lib/add-driver-billing";
 import { approveAddDriverRequest } from "../src/lib/add-driver-requests.server";
 import {
@@ -65,12 +67,28 @@ function seed(over: { rental?: Record<string, any>; request?: Record<string, any
 /** A weekly subscription with the rent line. nextRenewal in epoch seconds. */
 function fakeStripe(nextRenewalSec: number, opts: { status?: string; failUpdate?: boolean } = {}) {
   const items: any[] = [{ id: "si_rent", price: { unit_amount: 35000 }, current_period_end: nextRenewalSec, metadata: {} }];
-  const calls: { update: any[]; del: any[]; retrieve: number } = { update: [], del: [], retrieve: 0 };
+  const calls: { update: any[]; del: any[]; retrieve: number; invoiceItems: any[]; invoiceItemDel: string[] } = { update: [], del: [], retrieve: 0, invoiceItems: [], invoiceItemDel: [] };
+  const invoiceItems: any[] = [];
+  const seenKeys = new Set<string>();
   let n = 0;
-  const sub = () => JSON.parse(JSON.stringify({ id: SUB, status: opts.status ?? "active", items: { data: items } }));
+  const sub = () => JSON.parse(JSON.stringify({ id: SUB, customer: "cus_test", status: opts.status ?? "active", items: { data: items } }));
   return {
     calls,
     items,
+    invoiceItems: {
+      list: async (p: any) => ({ data: invoiceItems.filter((i) => (!p.customer || i.customer === p.customer) && (!p.pending || !i.invoice)) }),
+      create: async (b: any, o: any) => {
+        calls.invoiceItems.push({ body: b, opts: o });
+        const key = o?.idempotencyKey as string;
+        if (key && seenKeys.has(key)) return invoiceItems.find((i) => i.key === key);
+        const row = { id: `ii_${invoiceItems.length + 1}`, key, ...b, invoice: null, metadata: b.metadata ?? {} };
+        if (key) seenKeys.add(key);
+        invoiceItems.push(row);
+        return row;
+      },
+      del: async (id: string) => { calls.invoiceItemDel.push(id); const i = invoiceItems.findIndex((x) => x.id === id); if (i >= 0) invoiceItems.splice(i, 1); return { id, deleted: true }; },
+    },
+    invoiceItemRows: invoiceItems,
     products: {
       retrieve: async (id: string) => ({ id, active: true }),
       create: async (b: any) => ({ id: b.id, active: true }),
@@ -487,5 +505,126 @@ describe("subscription lines use a product id (Stripe rejects product_data on su
     // Any other Stripe error is not swallowed.
     const down = { products: { retrieve: async () => { throw new Error("stripe down"); }, create: async () => ({}), update: async () => ({}) } };
     await expect(ensureWeeklyProduct(down, "p", "n", "k")).rejects.toThrow("stripe down");
+  });
+});
+
+
+// ---- Proration of the gap days ($100 / 7 per day, one combined renewal invoice) ----------
+
+describe("proration of the gap days", () => {
+  const through = Date.parse(PAID_AT) + 7 * DAY; // Dec 4, 11 AM ET
+  test("math: cents come from days x $100 / 7, rounded once on the total", () => {
+    expect(prorationCents(0, 10000)).toBe(0);
+    expect(prorationCents(1, 10000)).toBe(1429);
+    expect(prorationCents(2, 10000)).toBe(2857);
+    expect(prorationCents(3, 10000)).toBe(4286);
+    expect(prorationCents(6, 10000)).toBe(8571);
+    // Rounded once, not per day: 6 x $14.29 would be $85.74.
+    expect(prorationCents(6, 10000)).not.toBe(6 * 1429);
+  });
+  test("gap days are Eastern calendar days from the prepaid end to the first charge; outside 1 to 6 means none", () => {
+    expect(prorationGapDays(through, through + 3 * 3600_000)).toBe(0); // same Eastern day
+    expect(prorationGapDays(through, through + DAY)).toBe(1);
+    expect(prorationGapDays(through, through + 6 * DAY)).toBe(6);
+    expect(prorationGapDays(through, through + 7 * DAY)).toBe(0); // a whole later cycle, never billed here
+    expect(prorationGapDays(through, through - DAY)).toBe(0);
+  });
+
+  const run = async (renewalIso: string) => {
+    const db = seed();
+    const stripe = fakeStripe(sec(renewalIso));
+    const res = await approveAddDriverRequest(db, STAFF, REQ, { insuranceCardPath: CARD }, deps(stripe));
+    return { db, stripe, res };
+  };
+
+  test("gap 0: the renewal is the day the paid week ends, so nothing is prorated", async () => {
+    const { stripe, res, db } = await run("2026-12-04T20:00:00Z");
+    expect(res.billing.status).toBe("billed");
+    expect(stripe.calls.invoiceItems.length).toBe(0);
+    expect(res.billing.prorationCents ?? 0).toBe(0);
+    expect(db.state.additional_driver_requests[0].billing_note ?? null).toBeNull();
+  });
+  test("gap 1 day: $14.29 is added to the renewal invoice", async () => {
+    const { stripe, res, db } = await run("2026-12-05T16:00:00Z");
+    expect(stripe.calls.invoiceItems.length).toBe(1);
+    const b = stripe.calls.invoiceItems[0].body;
+    expect(b).toMatchObject({ customer: "cus_test", subscription: SUB, amount: 1429, currency: "usd", description: "Add Driver Proration, 1 Day" });
+    expect(res.billing).toMatchObject({ prorationCents: 1429, prorationDays: 1 });
+    expect(db.state.additional_driver_requests[0].billing_note).toBe("Prorated $14.29 for 1 day.");
+  });
+  test("gap 6 days: $85.71 is added, tagged with all required metadata", async () => {
+    const { stripe, res } = await run("2026-12-10T16:00:00Z");
+    expect(stripe.calls.invoiceItems.length).toBe(1);
+    const b = stripe.calls.invoiceItems[0].body;
+    expect(b.amount).toBe(8571);
+    expect(b.metadata).toMatchObject({
+      rental_id: RENTAL, lead_id: APP, reason: "add_driver_proration", renter: "Pat Renter", plate: "ABC123",
+      add_driver_request_id: REQ, proration_days: "6", for_date: "2026-12-10",
+    });
+    expect(b.metadata.additional_driver_id).toBeTruthy();
+    expect(res.billing).toMatchObject({ prorationCents: 8571, prorationDays: 6 });
+    // The weekly line itself is unchanged: $100, proration off.
+    expect(stripe.calls.update[0].body.proration_behavior).toBe("none");
+    expect(stripe.calls.update[0].body.items[0].price_data.unit_amount).toBe(10000);
+  });
+  test("idempotent: a repeat Bill Weekly, a retry and a replayed webhook never prorate twice", async () => {
+    const { db, stripe } = await run("2026-12-06T16:00:00Z");
+    expect(stripe.calls.invoiceItems.length).toBe(1);
+    await billApprovedAddDriver(db, STAFF, REQ, deps(stripe));
+    await billApprovedAddDriver(db, STAFF, REQ, deps(stripe));
+    expect(stripe.invoiceItemRows.length).toBe(1);
+    expect(stripe.calls.invoiceItems.length).toBe(1);
+  });
+  test("a Stripe retry of the same create reuses the first item (idempotency key)", async () => {
+    const { stripe } = await run("2026-12-06T16:00:00Z");
+    const first = stripe.calls.invoiceItems[0];
+    expect(first.opts.idempotencyKey).toBe(`add-driver-prorate:${REQ}`);
+    await stripe.invoiceItems.create(first.body, first.opts);
+    expect(stripe.invoiceItemRows.length).toBe(1);
+  });
+  test("a failed gap charge never blocks the weekly line; the repeat press adds it once", async () => {
+    const db = seed();
+    const stripe = fakeStripe(sec("2026-12-06T16:00:00Z"));
+    const real = stripe.invoiceItems.create;
+    let boom = true;
+    stripe.invoiceItems.create = async (b: any, o: any) => { if (boom) throw new Error("stripe blip"); return real(b, o); };
+    const res = await approveAddDriverRequest(db, STAFF, REQ, { insuranceCardPath: CARD }, deps(stripe));
+    expect(res.billing.status).toBe("billed");
+    expect(res.billing.prorationCents ?? 0).toBe(0);
+    boom = false;
+    const again = await billApprovedAddDriver(db, STAFF, REQ, deps(stripe));
+    expect(again.prorationCents).toBe(2857);
+    expect(stripe.invoiceItemRows.length).toBe(1);
+  });
+  test("Scheduled: the gap is billed when the invoice hook adds the line (first charge is the next renewal)", async () => {
+    const db = seed();
+    // Renewal Nov 30 is inside the prepaid week; the line starts after it, first charge Dec 7.
+    const stripe = fakeStripe(sec("2026-11-30T16:00:00Z"));
+    await approveAddDriverRequest(db, STAFF, REQ, { insuranceCardPath: CARD }, deps(stripe));
+    expect(stripe.calls.invoiceItems.length).toBe(0);
+    // After the Nov 30 renewal Stripe moves the period end to Dec 7.
+    for (const i of stripe.items) i.current_period_end = sec("2026-12-07T16:00:00Z");
+    const decided = Date.parse(db.state.additional_driver_requests[0].decided_at);
+    await settleScheduledAddDriverBilling(db, { id: "in_r", subscription: SUB, created: Math.floor((decided + 2 * DAY) / 1000) }, deps(stripe, decided + 2 * DAY));
+    expect(stripe.calls.invoiceItems.length).toBe(1);
+    expect(stripe.calls.invoiceItems[0].body.amount).toBe(4286); // Dec 4 -> Dec 7 = 3 days
+    expect(db.state.additional_driver_requests[0].billing_note).toBe("Prorated $42.86 for 3 days.");
+  });
+  test("Stop Billing removes a gap charge that has not been invoiced yet, and leaves an invoiced one alone", async () => {
+    const { db, stripe } = await run("2026-12-06T16:00:00Z");
+    await stopAddDriverBilling(db, STAFF, REQ, deps(stripe));
+    expect(stripe.calls.invoiceItemDel.length).toBe(1);
+    expect(stripe.invoiceItemRows.length).toBe(0);
+    const again = await run("2026-12-06T16:00:00Z");
+    again.stripe.invoiceItemRows[0].invoice = "in_done";
+    await stopAddDriverBilling(again.db, STAFF, REQ, deps(again.stripe));
+    expect(again.stripe.calls.invoiceItemDel.length).toBe(0);
+  });
+  test("staff copy states the proration", () => {
+    const text = billingConfirmation({ status: "billed", cents: 10000, firstChargeMs: Date.parse("2026-12-06T16:00:00Z"), note: null, prorationCents: 2857, prorationDays: 2 });
+    expect(text).toContain("Prorated $28.57 for 2 days added to that charge.");
+    expect(text).not.toMatch(/—|deposit/i);
+    expect(billingConfirmation({ status: "scheduled", cents: 10000, firstChargeMs: null, note: null })).toContain("billed by the day");
+    expect(billingLine({ status: "billed", cents: 10000, note: "Prorated $28.57 for 2 days.", startAtMs: null })).toBe("$100/Week on weekly billing. Prorated $28.57 for 2 days.");
   });
 });

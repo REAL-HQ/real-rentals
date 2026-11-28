@@ -47,14 +47,15 @@ The database guard (`public.guard_additional_driver_request`) refuses a skipped 
 
 - Nothing here auto-bills a rejected or unpaid request. Billing starts only from an Approved request.
 
-## Weekly billing (migration 20261128190000, not applied)
+## Weekly billing (migration 20261128190000, applied)
 
 Approve now bills automatically. No staff step.
 
 - **Roster.** Approve copies the driver into `rental_additional_drivers` (no text consent, not marked insured or signed). The roster blacklist and under-23 checks run first, so a refused driver blocks the approval.
 - **Charge.** One $100 weekly line is added to the rental's weekly Stripe subscription, proration off. Product `add_driver_weekly`, line name "Add Driver $100/Week". The line carries rental_id, lead_id, reason=add_driver, for_date, renter, plate and the request id as item metadata. Stripe copies only subscription metadata onto the weekly charge itself, so the combined weekly charge shows the rent metadata and the Add Driver line is a separate named line on the invoice.
 - **Start rule.** The first week is prepaid by Checkout. Prepaid through = paid_at + 7 days. If the next renewal is on or after that, the line is added now. Otherwise the request shows Starts Later and the `invoice.paid` webhook adds the line after the next renewal. The first $100 is always on the first renewal on or after the prepaid week ends.
-- **Stop.** Stop Billing (staff) or the FLEET route removes the line, no proration. Removing a driver stops the charge.
+- **Proration (t798u).** The days between the end of the prepaid week and the first weekly charge are billed by the day at $100/7 per day, only when the gap is 1 to 6 days (Eastern calendar dates). Cents are computed on the total and rounded once: 1 day $14.29, 2 days $28.57, 3 days $42.86, 6 days $85.71. It is a one-time Stripe invoice item on the subscription, so it lands on the next renewal invoice as one combined charge with a separate line named Add Driver Proration. Metadata: rental_id, lead_id, reason=add_driver_proration, for_date, renter, plate, driver id and the request id. Repeat safe: found again by metadata and created with a fixed idempotency key. A zero gap creates nothing. Stop Billing removes a gap charge that is not invoiced yet.
+- **Stop.** Stop Billing (staff) or the FLEET route removes the line, no proration credit. Removing a driver stops the charge.
 - **Repeat safe.** The line is found again by its metadata, so pressing Bill Weekly twice or replaying a webhook never adds a second line.
 - **Failures never undo an approval.** They show as Needs Retry with a plain note and a Bill Weekly button.
 - **FLEET.** `POST /api/public/fleet/add-driver-billing` with `status`, `add` or `remove`. Bearer auth. Add and remove are gated by the default-off switch `fleet_add_driver_billing`.

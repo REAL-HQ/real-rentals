@@ -22,6 +22,9 @@ import {
   decideBillingStart,
   isAddDriverBillingStatus,
   prepaidThrough,
+  prorationCents,
+  prorationGapDays,
+  ADD_DRIVER_PRORATION_REASON,
   type AddDriverBillingStatus,
   type BillingOutcome,
 } from "@/lib/add-driver-billing";
@@ -35,6 +38,11 @@ type StripeLike = {
     update: (id: string, body: any, opts?: any) => Promise<any>;
   };
   subscriptionItems: { del: (id: string, body?: any) => Promise<any> };
+  invoiceItems: {
+    list: (params: any) => Promise<any>;
+    create: (body: any, opts?: any) => Promise<any>;
+    del: (id: string) => Promise<any>;
+  };
   products: {
     retrieve: (id: string) => Promise<any>;
     create: (body: any) => Promise<any>;
@@ -143,13 +151,14 @@ async function saveBilling(
 function outcome(
   status: AddDriverBillingStatus,
   req: Record<string, any>,
-  extra: { firstChargeMs?: number | null; note?: string | null } = {},
+  extra: { firstChargeMs?: number | null; note?: string | null; prorationCents?: number; prorationDays?: number } = {},
 ): BillingOutcome {
   return {
     status,
     cents: Number(req.fee_cents ?? 10000),
     firstChargeMs: extra.firstChargeMs ?? null,
     note: extra.note ?? null,
+    ...(extra.prorationCents ? { prorationCents: extra.prorationCents, prorationDays: extra.prorationDays } : {}),
   };
 }
 
@@ -270,6 +279,99 @@ function activeItems(sub: any): any[] {
 }
 
 
+// ---- Proration of the gap days ----------------------------------------------------
+
+type Proration = { cents: number; days: number; created: boolean };
+
+function prorationNote(p: Proration | null): string | null {
+  if (!p || !p.cents) return null;
+  return `Prorated $${(p.cents / 100).toFixed(2)} for ${p.days} ${p.days === 1 ? "day" : "days"}.`;
+}
+
+function customerOfSubscription(sub: any): string | null {
+  const c = sub?.customer;
+  return typeof c === "string" ? c : c?.id ? String(c.id) : null;
+}
+
+async function findProrationItem(stripe: StripeLike, customerId: string, requestId: string): Promise<any | null> {
+  const list = await stripe.invoiceItems.list({ customer: customerId, limit: 100 });
+  return (
+    ((list?.data ?? []) as any[]).find(
+      (i) => !i?.deleted && i?.metadata?.reason === ADD_DRIVER_PRORATION_REASON && String(i?.metadata?.add_driver_request_id ?? "") === requestId,
+    ) ?? null
+  );
+}
+
+/**
+ * Bill the days between the end of the prepaid week and the first weekly charge, by the day
+ * ($100 / 7 per day, cents rounded once on the total). One invoice item on the rental's
+ * subscription, so it lands on that renewal invoice as one combined charge. Safe to repeat:
+ * the item is found again by request id, and Stripe's idempotency key covers a double click.
+ * Zero gap days means nothing is created. Never throws; a problem returns null and the
+ * weekly line is still on.
+ */
+async function ensureProration(
+  admin: Admin,
+  stripe: StripeLike,
+  input: { requestId: string; rosterId: string; rentalId: string; sub: any; subId: string; weeklyCents: number; prepaidThroughMs: number | null; firstChargeMs: number | null },
+): Promise<Proration | null> {
+  try {
+    const customerId = customerOfSubscription(input.sub);
+    if (!customerId || input.prepaidThroughMs == null || input.firstChargeMs == null) return null;
+    const existing = await findProrationItem(stripe, customerId, input.requestId);
+    if (existing) {
+      const cents = Number(existing.amount ?? 0);
+      const days = Number(existing.metadata?.proration_days ?? 0);
+      return { cents, days, created: false };
+    }
+    const days = prorationGapDays(input.prepaidThroughMs, input.firstChargeMs);
+    const cents = prorationCents(days, input.weeklyCents);
+    if (!days || !cents) return null;
+    const { chargeMetadataForRental } = await import("@/lib/stripe-charge-metadata.server");
+    const meta = {
+      ...(await chargeMetadataForRental(admin, input.rentalId, ADD_DRIVER_PRORATION_REASON, easternDate(input.firstChargeMs))),
+      add_driver_request_id: input.requestId,
+      additional_driver_id: input.rosterId,
+      proration_days: String(days),
+    };
+    await stripe.invoiceItems.create(
+      {
+        customer: customerId,
+        subscription: input.subId,
+        amount: cents,
+        currency: "usd",
+        description: `Add Driver Proration, ${days} ${days === 1 ? "Day" : "Days"}`,
+        metadata: meta,
+      },
+      { idempotencyKey: `add-driver-prorate:${input.requestId}` },
+    );
+    return { cents, days, created: true };
+  } catch (e) {
+    console.error("[add-driver] proration failed", e);
+    return null;
+  }
+}
+
+/** Stop Billing: a gap charge that is still waiting for its invoice is removed with the driver. */
+async function removePendingProration(admin: Admin, stripe: StripeLike, rentalId: string | null, requestId: string): Promise<void> {
+  try {
+    if (!rentalId) return;
+    const { data: rental } = await admin.from("rentals").select("stripe_subscription_id").eq("id", rentalId).maybeSingle();
+    const subId = (rental?.stripe_subscription_id as string | null) ?? null;
+    if (!subId) return;
+    const customerId = customerOfSubscription(await stripe.subscriptions.retrieve(subId));
+    if (!customerId) return;
+    const list = await stripe.invoiceItems.list({ customer: customerId, limit: 100 });
+    for (const i of (list?.data ?? []) as any[]) {
+      if (i?.metadata?.reason === ADD_DRIVER_PRORATION_REASON && String(i?.metadata?.add_driver_request_id ?? "") === requestId && !i.invoice) {
+        await stripe.invoiceItems.del(String(i.id));
+      }
+    }
+  } catch (e) {
+    console.error("[add-driver] pending proration cleanup failed", e);
+  }
+}
+
 export const ADD_DRIVER_PRODUCT_ID = "add_driver_weekly";
 async function addDriverProductId(stripe: StripeLike): Promise<string> {
   const { ensureWeeklyProduct } = await import("@/lib/stripe-weekly-product.server");
@@ -371,12 +473,17 @@ export async function billApprovedAddDriver(
   const tagged = activeItems(sub).find((i) => String(i?.metadata?.add_driver_request_id ?? "") === id);
   if (tagged?.id) {
     await admin.from("rental_additional_drivers").update({ stripe_subscription_item_id: tagged.id }).eq("id", rosterId);
+    const taggedFirst = subscriptionRenewalMs(sub);
+    const taggedPro = await ensureProration(admin, stripe, {
+      requestId: id, rosterId, rentalId, sub, subId,
+      weeklyCents: Number(req.fee_cents ?? 10000), prepaidThroughMs: prepaidThrough(req.paid_at), firstChargeMs: taggedFirst,
+    });
     await saveBilling(admin, id, {
       billing_status: "billed",
       billed_at: req.billed_at ?? new Date(deps.now?.() ?? Date.now()).toISOString(),
-      billing_note: null,
+      billing_note: prorationNote(taggedPro) ?? req.billing_note ?? null,
     });
-    return outcome("billed", req, { firstChargeMs: subscriptionRenewalMs(sub) });
+    return outcome("billed", req, { firstChargeMs: taggedFirst, prorationCents: taggedPro?.cents, prorationDays: taggedPro?.days });
   }
 
   const nowMs = deps.now?.() ?? Date.now();
@@ -441,18 +548,28 @@ export async function billApprovedAddDriver(
     activeItems(updated).find((i) => !before.has(String(i.id)));
   if (!item?.id) return fail("Stripe Did Not Confirm The Line. Check The Subscription.");
   await admin.from("rental_additional_drivers").update({ stripe_subscription_item_id: item.id }).eq("id", rosterId);
+  const pro = await ensureProration(admin, stripe, {
+    requestId: id, rosterId, rentalId, sub, subId,
+    weeklyCents: cents, prepaidThroughMs: prepaidThrough(req.paid_at), firstChargeMs: decision.firstChargeMs,
+  });
   await saveBilling(admin, id, {
     billing_status: "billed",
     billed_at: new Date(nowMs).toISOString(),
-    billing_note: null,
+    billing_note: prorationNote(pro),
   });
   await audit(deps, actor, {
     action: "add_driver.billed",
     summary: `Added $${(cents / 100).toFixed(2)} per week to the rental's weekly subscription for an added driver.`,
     entityId: id,
-    metadata: { rental_id: rentalId, subscription_item_id: String(item.id), proration: "none" },
+    metadata: {
+      rental_id: rentalId,
+      subscription_item_id: String(item.id),
+      line_proration: "none",
+      gap_days: pro?.days ?? 0,
+      gap_cents: pro?.cents ?? 0,
+    },
   });
-  return outcome("billed", req, { firstChargeMs: decision.firstChargeMs });
+  return outcome("billed", req, { firstChargeMs: decision.firstChargeMs, prorationCents: pro?.cents, prorationDays: pro?.days });
 }
 
 /**
@@ -486,6 +603,10 @@ export async function stopAddDriverBilling(
       if (!missing)
         throw new AddDriverBillingError("Stripe could not remove the weekly line. Nothing changed.", "stripe");
     }
+  }
+  if (itemId || req.billing_status === "billed") {
+    const stripe = await stripeFor(deps).catch(() => null);
+    if (stripe) await removePendingProration(admin, stripe, req.rental_id ? String(req.rental_id) : null, id);
   }
   const at = new Date(deps.now?.() ?? Date.now()).toISOString();
   if (rosterId) {
