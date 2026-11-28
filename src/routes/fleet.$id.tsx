@@ -1,17 +1,40 @@
 import { createFileRoute, Link, useParams, notFound } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { FadeUp } from "@/components/site/FadeUp";
-import { Check, Gauge, Fuel, Wrench } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { galleryFallbackUrl } from "@/lib/gallery-photo";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
 import { representativePhoto } from "@/lib/marketing-fleet";
 import { PublicAvailabilityBadge } from "@/components/site/PublicAvailability";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { VehicleSpecGrid, fuelKind } from "@/components/site/VehicleSpecGrid";
 import { PUBLIC_AVAILABILITY_ENABLED, publicAvailability } from "@/lib/public-availability";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
+
+const INCLUDED = [
+  { lead: "Insurance Included.", rest: "Policy in your name, and approved drivers are covered too." },
+  { lead: "Add A Driver.", rest: "Share the car for $100/week, insurance included for both." },
+  { lead: "No Deposit.", rest: "" },
+  // Agreement v1.20 Section 10.1: unlimited miles only within 100 miles of Tampa.
+  { lead: "Unlimited Miles.", rest: "No per-mile charge within 100 miles of Tampa." },
+  { lead: "Routine Maintenance.", rest: "Included." },
+  { lead: "Driver Support.", rest: "" },
+] as const;
+
+export function listingPhotoUrls(photos: string[] | null | undefined): string[] {
+  return (photos ?? []).flatMap((item) => {
+    const url = resolvePhotoUrl(item);
+    return url ? [url] : [];
+  });
+}
+
+export function wrapPhotoIndex(index: number, count: number, delta: number): number {
+  if (count <= 0) return 0;
+  return (index + delta + count) % count;
+}
 
 export const Route = createFileRoute("/fleet/$id")({
   loader: async ({ params }) => {
@@ -50,7 +73,7 @@ export const Route = createFileRoute("/fleet/$id")({
           "@type": "BreadcrumbList",
           itemListElement: [
             { "@type": "ListItem", position: 1, name: "Home", item: "https://drivereal.com/" },
-            { "@type": "ListItem", position: 2, name: "Fleet", item: "https://drivereal.com/fleet" },
+            { "@type": "ListItem", position: 2, name: "Vehicles", item: "https://drivereal.com/fleet" },
             { "@type": "ListItem", position: 3, name: name || "Vehicle", item: url },
           ],
         }),
@@ -111,7 +134,7 @@ function VehicleNotFound() {
         <h1 className="text-3xl font-semibold">Vehicle Not Available</h1>
         <p className="mt-3 text-muted-foreground">This vehicle is no longer listed.</p>
         <Link to="/fleet" className="mt-8 inline-flex rounded-lg bg-real-red px-6 py-3 text-sm font-medium text-white">
-          Browse Fleet
+          Browse Vehicles
         </Link>
       </section>
     </SiteLayout>
@@ -167,7 +190,7 @@ function VehicleDetail() {
             to="/fleet"
             className="mt-6 inline-flex items-center justify-center rounded-lg bg-real-red px-5 py-2.5 text-sm font-medium text-white"
           >
-            View Fleet
+            View Vehicles
           </Link>
         </div>
       </SiteLayout>
@@ -175,24 +198,32 @@ function VehicleDetail() {
   }
 
   const price = term === "weekly" ? v.weekly_rate : v.monthly_rate ?? Number(v.weekly_rate) * 4;
+  const photos = listingPhotoUrls(v.photos);
 
   return (
     <SiteLayout>
       <section className="container-real pt-12 md:pt-20">
         <FadeUp>
-          <Link to="/fleet" className="text-sm text-muted-foreground hover:text-foreground">← Back To Fleet</Link>
+          <Link to="/fleet" className="text-sm text-muted-foreground hover:text-foreground">← Back To Vehicles</Link>
         </FadeUp>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mt-8">
-          <FadeUp>
-            <div className="rounded-2xl bg-soft overflow-hidden aspect-[4/3]">
-              <ListingPhoto
-                src={resolvePhotoUrl(v.photos?.[0]) ?? (v.id ? galleryFallbackUrl(v.id) : null)}
-                fallback={representativePhoto(v.body_type)}
-                name={`${v.make} ${v.model}`}
-                bodyType={v.body_type}
-              />
-            </div>
-          </FadeUp>
+        <div className="mt-8 grid grid-cols-1 gap-12 lg:grid-cols-2 lg:items-start">
+          <div className="lg:sticky lg:top-20 lg:self-start">
+            <ListingGallery
+              photos={photos}
+              fallback={representativePhoto(v.body_type)}
+              name={`${v.make} ${v.model}`}
+              bodyType={v.body_type}
+              vehicleId={v.id}
+              status={v.status}
+            />
+            <Link
+              to="/apply"
+              search={{ vehicle: v.id ?? undefined }}
+              className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-real-red px-8 py-4 text-sm font-medium text-white hover:opacity-90 transition active:scale-95"
+            >
+              Book This Car
+            </Link>
+          </div>
           <FadeUp delay={80}>
             <h1 className="text-4xl md:text-5xl font-semibold">{v.make} {v.model}</h1>
             {PUBLIC_AVAILABILITY_ENABLED ? (
@@ -217,41 +248,29 @@ function VehicleDetail() {
               <span className="text-5xl font-semibold">${Number(price)}</span>
               <span className="text-muted-foreground text-sm">/{term === "weekly" ? "week" : "month"}</span>
             </div>
-            <div className="text-sm text-muted-foreground mt-1">No deposit required. A payment card on file authorizes tolls, citations, damage, cleaning, and unpaid rent per your rental agreement.</div>
 
-            <div className="mt-8 grid grid-cols-2 gap-4 text-sm">
-              {[
-                { I: Gauge, l: "MPG", v: v.mpg ?? "—" },
-                { I: Fuel, l: "Body", v: v.body_type ?? "—" },
-                { I: Wrench, l: "Status", v: v.status },
-              ].map((s) => (
-                <div key={s.l} className="flex items-center gap-3 rounded-xl bg-soft p-4">
-                  <s.I className="w-5 h-5 text-real-red" strokeWidth={1.75} />
-                  <div>
-                    <div className="text-[10px] tracking-wider text-muted-foreground">{s.l}</div>
-                    <div className="font-medium">{s.l === "Status" ? <VehicleStatusBadge status={v.status} /> : String(s.v)}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <VehicleSpecGrid
+              className="mt-8"
+              variant="boxed"
+              bodyTypeLabel={v.body_type ?? "—"}
+              seatsLabel={v.seats ? String(v.seats) : "—"}
+              doorsLabel={v.doors ? String(v.doors) : "—"}
+              fuel={fuelKind(v.fuel_type)}
+            />
 
             <div className="mt-8">
-              <div className="text-sm font-medium mb-3">What's included</div>
+              <div className="text-sm font-medium mb-3">What's Included</div>
               <ul className="space-y-2 text-sm text-muted-foreground">
-                {["Insurance is included, with the policy in your name. Approved additional drivers are covered too.", "Need to share the car? Add an approved driver for $100/week. Insurance is included for both of you.", "No deposit — payment card on file", "Routine maintenance included", "24/7 driver support"].map((i) => (
-                  <li key={i} className="flex gap-2 items-start"><Check className="w-4 h-4 text-real-red mt-0.5" /> {i}</li>
+                {INCLUDED.map((item) => (
+                  <li key={item.lead} className="flex gap-2 items-start">
+                    <Check className="w-4 h-4 text-real-red mt-0.5 shrink-0" />
+                    <span>
+                      <span className="font-semibold text-foreground">{item.lead}</span>
+                      {item.rest ? ` ${item.rest}` : ""}
+                    </span>
+                  </li>
                 ))}
               </ul>
-            </div>
-
-            <div className="mt-8 sticky bottom-4">
-              <Link
-                to="/apply"
-                search={{ vehicle: v.id ?? undefined }}
-                className="inline-flex w-full sm:w-auto justify-center items-center rounded-lg bg-real-red px-8 py-4 text-sm font-medium text-white hover:opacity-90 transition active:scale-95"
-              >
-                Book This Car
-              </Link>
             </div>
           </FadeUp>
         </div>
@@ -261,25 +280,150 @@ function VehicleDetail() {
   );
 }
 
+function ListingGallery({
+  photos,
+  fallback,
+  name,
+  bodyType,
+  vehicleId,
+  status,
+}: {
+  photos: string[];
+  fallback: string;
+  name: string;
+  bodyType: string | null;
+  vehicleId: string | null;
+  status: string | null;
+}) {
+  const [index, setIndex] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const touchX = useRef<number | null>(null);
+  const count = photos.length;
+  const hasGallery = count > 1;
+  const current = photos[index] ?? photos[0] ?? null;
+  const emptyFallback = vehicleId ? galleryFallbackUrl(vehicleId) : fallback;
+  const src = current && !failed ? current : (current ? fallback : emptyFallback);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [index, current]);
+
+  const go = (delta: number) => {
+    if (!hasGallery) return;
+    setIndex((i) => wrapPhotoIndex(i, count, delta));
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      go(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      go(1);
+    }
+  };
+
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    touchX.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchX.current;
+    touchX.current = null;
+    if (start == null) return;
+    const dx = (event.changedTouches[0]?.clientX ?? start) - start;
+    if (dx > 40) go(-1);
+    else if (dx < -40) go(1);
+  };
+
+  return (
+    <div
+      className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-soft outline-none"
+      tabIndex={hasGallery ? 0 : undefined}
+      role={hasGallery ? "region" : undefined}
+      aria-label={hasGallery ? "Vehicle Photos" : undefined}
+      onKeyDown={hasGallery ? onKeyDown : undefined}
+      onTouchStart={hasGallery ? onTouchStart : undefined}
+      onTouchEnd={hasGallery ? onTouchEnd : undefined}
+    >
+      <ListingPhoto
+        src={src}
+        fallback={fallback}
+        name={name}
+        bodyType={bodyType}
+        onFailed={() => setFailed(true)}
+      />
+      {status ? (
+        <div className="absolute left-3 top-3 z-10">
+          <VehicleStatusBadge status={status} className="shadow-sm" />
+        </div>
+      ) : null}
+      {hasGallery ? (
+        <>
+          <button
+            type="button"
+            aria-label="Previous Photo"
+            onClick={() => go(-1)}
+            className="absolute left-2 top-1/2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-foreground shadow-sm hover:bg-white"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next Photo"
+            onClick={() => go(1)}
+            className="absolute right-2 top-1/2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-foreground shadow-sm hover:bg-white"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+          <div className="absolute bottom-3 left-0 right-0 z-10 flex items-center justify-center gap-1.5">
+            {photos.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Photo ${i + 1}`}
+                aria-current={i === index}
+                onClick={() => setIndex(i)}
+                className={`h-2 w-2 rounded-full ${i === index ? "bg-white" : "bg-white/50"}`}
+              />
+            ))}
+          </div>
+          <div className="sr-only" aria-live="polite">
+            Photo {index + 1} Of {count}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function ListingPhoto({
   src,
   fallback,
   name,
   bodyType,
+  onFailed,
 }: {
   src: string | null;
   fallback: string;
   name: string;
   bodyType: string | null;
+  onFailed?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
   const real = src && !failed ? src : null;
   return (
     <img
       src={real ?? fallback}
       alt={real ? name : `${name}, representative ${bodyType ?? "sedan"}`}
-      className="w-full h-full object-cover"
-      onError={() => setFailed(true)}
+      className="h-full w-full object-cover"
+      onError={() => {
+        setFailed(true);
+        onFailed?.();
+      }}
     />
   );
 }

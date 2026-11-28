@@ -76,7 +76,7 @@ export function VehicleDetailView({ id }: { id: string }) {
             to="/fleet"
             className="mt-8 inline-flex min-h-11 items-center justify-center rounded-lg bg-real-red px-6 text-sm font-medium text-white"
           >
-            Back To Fleet
+            Back To Vehicles
           </Link>
         </section>
       </SiteLayout>
@@ -90,7 +90,7 @@ export function VehicleDetailView({ id }: { id: string }) {
     <SiteLayout>
       <section className="container-real px-4 pt-6 pb-10 md:pt-12">
         <Link to="/fleet" className="inline-flex min-h-11 items-center text-sm text-muted-foreground">
-          Back To Fleet
+          Back To Vehicles
         </Link>
 
         <div className="mt-2 overflow-hidden rounded-2xl bg-soft">

@@ -17,7 +17,7 @@ import {
 import { isPublicSitePath, publicDashboardHref } from "./public-dashboard";
 
 const menuLinks = [
-  { to: "/fleet", label: "Fleet" },
+  { to: "/fleet", label: "Vehicles" },
   { to: "/how-it-works", label: "How It Works" },
   { to: "/faq", label: "FAQ" },
   { to: "/partners", label: "Partners" },
