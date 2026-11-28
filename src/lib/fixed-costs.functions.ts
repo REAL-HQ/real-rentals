@@ -145,6 +145,7 @@ export const getFixedCostsNet = createServerFn({ method: "POST" })
     await requireOwner(context.userId);
     const loaded = await loadReport();
     const cars = loaded.report?.cars ?? [];
+    const overheadMonthly = loaded.report?.totals.spareMonthly ?? 0;
     const { loadVehiclePnl } = await import("./vehicle-pnl.server");
     const { readVehiclePnlStripe } = await import("./vehicle-pnl-stripe.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -172,7 +173,7 @@ export const getFixedCostsNet = createServerFn({ method: "POST" })
       } catch {
         note = "Revenue could not be read";
       }
-      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle });
+      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle, overheadMonthly });
       months.push({ month, rows: net.rows, totals: net.totals, note });
     }
     return { status: "ok", months };

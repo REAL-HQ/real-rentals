@@ -166,7 +166,7 @@ describe("per car costs and net goal", () => {
   const items = [
     I({ kind: "insurance", scope: "fleet", amount: 666.4, label: "Roamly Fleet Policy" }),
     I({ kind: "gps", scope: "default", amount: 13.95 }),
-    I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Extra Devices" }),
+    I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Spare Trackers" }),
     I({ kind: "insurance", scope: "rental", rental_id: "r1", vehicle_id: "1", amount: 345.19 }),
   ];
 
@@ -191,7 +191,8 @@ describe("per car costs and net goal", () => {
     expect(c.renterPolicy).toBe(0);
     expect(c.complete).toBe(true);
     expect(r.cars.reduce((s, x) => s + (x.roamly ?? 0), 0)).toBeCloseTo(666.4, 10);
-    expect(a.gps).toBe(Math.round((13.95 + 27.9) * 100) / 100);
+    // every car carries exactly one tracker fee; spare trackers are not spread onto cars
+    expect(r.cars.every((c) => c.gps === 13.95)).toBe(true);
     expect(a.reserve).toBe(100);
     expect(a.total).toBe(Math.round(((a.roamly ?? 0) + 345.19 + (a.gps ?? 0) + 100) * 100) / 100);
   });
@@ -202,6 +203,24 @@ describe("per car costs and net goal", () => {
     expect(r.totals.insuranceMonthly).toBe(1011.59);
     expect(r.totals.gpsMonthly).toBe(Math.round((13.95 * 3 + 83.7) * 100) / 100);
     expect(r.totals.withReserveMonthly).toBe(Math.round((r.totals.grandMonthly + 300) * 100) / 100);
+  });
+
+  test("Spare Trackers are fleet overhead: in the GPS total, never charged to a car", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    expect(r.totals.spareMonthly).toBe(83.7);
+    // 17 billed trackers: 11 cars (here 3) at 13.95 plus the spares add up to the bill
+    expect(r.totals.gpsMonthly).toBe(Math.round((13.95 * 3 + 83.7) * 100) / 100);
+    expect(r.cars.reduce((sum, c) => sum + (c.gps ?? 0), 0)).toBeCloseTo(13.95 * 3, 10);
+    const [a, b, c] = r.cars;
+    const out = buildCarNet({ cars: r.cars, revenueByVehicle: { "1": a.total + 1500, "2": b.total + 1500, "3": c.total + 1500 }, overheadMonthly: r.totals.spareMonthly });
+    expect(out.rows[0].net).toBe(1500);
+    expect(out.totals.overhead).toBe(83.7);
+    expect(out.totals.netAfterOverhead).toBe(Math.round((out.totals.net! - 83.7) * 100) / 100);
+  });
+
+  test("without a default tracker fee a car's tracker is a Missing Cost, not a guess", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items: items.filter((i) => !(i.kind === "gps" && i.scope === "default")) });
+    expect(r.cars.every((c) => c.gps === null)).toBe(true);
   });
 
   test("with no Roamly line a car's Roamly share is a Missing Cost", () => {

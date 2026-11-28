@@ -227,6 +227,7 @@ export function FixedCostsPanel() {
         <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
         <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
         <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={t.missingGps ? `${t.missingGps} ${C.missingCost}` : undefined} />
+        <Total label={C.spareTrackers} value={money(t.spareMonthly)} hint={C.spareHint} />
         <Total label={C.reserveTotal} value={money(t.reserveMonthly)} hint={`${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
         <Total label={C.withReserve} value={money(t.withReserveMonthly)} strong />
         <Total label={C.next30} value={money(t.next30)} hint={t.undatedLines ? `${t.undatedLines} ${C.undatedNote}` : undefined} />
@@ -334,6 +335,13 @@ export function FixedCostsPanel() {
                     <td className="px-4 py-2 text-right tabular-nums">{money(selected.totals.net)}</td>
                     <td className="px-4 py-2 tabular-nums">{selected.totals.met} / {report.cars.length} {C.goalMet}</td>
                   </tr>
+                  {selected.totals.overhead > 0 ? (
+                    <tr className="font-semibold" data-testid="fixed-cost-overhead">
+                      <td className="px-4 py-2" colSpan={9}>{C.spareTrackers}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">-{money(selected.totals.overhead)}</td>
+                      <td className="px-4 py-2 text-[12px] font-normal text-[#55555E]">{C.afterOverhead} {money(selected.totals.netAfterOverhead)}</td>
+                    </tr>
+                  ) : null}
                 </tfoot>
               ) : null}
             </table>
@@ -386,6 +394,14 @@ export function FixedCostsPanel() {
                     </td>
                   ))}
                 </tr>
+                {t.spareMonthly > 0 ? (
+                  <tr className="text-[12px] text-[#55555E]" data-testid="fixed-cost-overhead-month">
+                    <td className="px-4 py-2">{C.spareTrackers}</td>
+                    {netMonths.map((m) => (
+                      <td key={m.month} className="px-4 py-2 text-right tabular-nums">{C.afterOverhead} {money(m.totals.netAfterOverhead)}</td>
+                    ))}
+                  </tr>
+                ) : null}
               </tfoot>
             </table>
           </div>
