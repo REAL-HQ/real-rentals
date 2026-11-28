@@ -965,6 +965,11 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       }
       await upsertPaymentFromInvoice(event.data.object, 'paid');
       await welcomeAfterPaid({ invoiceId: stripeId(event.data.object?.id) });
+      // Add Driver weekly line: a request approved before this renewal starts billing after it. Never throws.
+      {
+        const { settleScheduledAddDriverBilling } = await import('@/lib/add-driver-billing.server');
+        await settleScheduledAddDriverBilling(getSupabase(), event.data.object, { env, ...(webhookDeps.stripe ? { stripe: webhookDeps.stripe } : {}) });
+      }
       break;
     }
     case 'invoice.payment_failed':

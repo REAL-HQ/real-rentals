@@ -114,9 +114,9 @@ export const ADD_DRIVER_CONSENT_VERSION = "2026-11-28.v1";
 export const ADD_DRIVER_PAY_LABEL = "Pay $100/Week";
 export const ADD_DRIVER_SENT = "Request sent. Pay $100/Week to move it forward.";
 
-/** Shown to staff on Approve. Weekly billing still needs a staff update on the rental. */
-export const ADD_DRIVER_STAFF_BILLING_REMINDER =
-  "Add $100/Week to this rental's weekly billing. The first week is already paid.";
+/** Shown to staff on Approve. Weekly billing is automatic; the result is confirmed after Approve. */
+export const ADD_DRIVER_STAFF_BILLING_NOTE =
+  "Approving adds $100/Week to this rental's weekly billing. The first week is already paid, so billing starts after it.";
 
 /** What the renter sees for each status. */
 export const ADD_DRIVER_RENTER_STATUS_LINE: Record<AddDriverStatus, string> = {

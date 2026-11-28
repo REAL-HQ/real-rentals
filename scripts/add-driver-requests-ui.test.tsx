@@ -12,6 +12,7 @@ mock.module("@/lib/add-driver-requests.functions", () => ({
   getMyAddDriverState: stub, createAddDriverUploadUrl: stub, submitAddDriver: stub, payAddDriver: stub,
   listAddDriverRequests: stub, getAddDriverFileUrl: stub, startAddDriverInsuranceStep: stub,
   createAddDriverCardUploadUrl: stub, approveAddDriver: stub, denyAddDriver: stub,
+  billAddDriverWeekly: stub, stopAddDriverWeekly: stub,
 }));
 
 const { AddDriverInfo, DifferentAddressNotice } = await import("../src/components/portal/AddDriverCard");
@@ -46,9 +47,12 @@ describe("back office", () => {
   });
 });
 
-test("Approve reminds staff to add $100/Week to weekly billing", () => {
+test("Approve confirms what was billed instead of asking staff to add it by hand", () => {
   const src = readFileSync(new URL("../src/components/admin/AddDriverRequests.tsx", import.meta.url), "utf8");
-  expect(src).toContain("ADD_DRIVER_STAFF_BILLING_REMINDER");
-  expect(src).toContain("add-driver-billing-reminder");
-  expect(src).toContain("$100/Week");
+  expect(src).toContain("ADD_DRIVER_STAFF_BILLING_NOTE");
+  expect(src).toContain("add-driver-billing-note");
+  expect(src).toContain("billingConfirmation(res.billing)");
+  expect(src).not.toMatch(/by hand|weekly billing\. The insurance card/i);
+  expect(src).toContain("Bill Weekly");
+  expect(src).toContain("Stop Billing");
 });

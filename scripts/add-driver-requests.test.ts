@@ -21,7 +21,7 @@ import {
   ADD_DRIVER_NO_RENTAL,
   ADD_DRIVER_SENT,
   ADD_DRIVER_PAY_LABEL,
-  ADD_DRIVER_STAFF_BILLING_REMINDER,
+  ADD_DRIVER_STAFF_BILLING_NOTE,
   APPLY_OWN_CAR_URL,
   addDriverFormError,
   canMoveAddDriver,
@@ -416,7 +416,7 @@ describe("renter copy", () => {
     const all = copy.join(" ");
     expect(all).toContain("$100/Week");
     expect(ADD_DRIVER_PAY_LABEL).toBe("Pay $100/Week");
-    expect(ADD_DRIVER_STAFF_BILLING_REMINDER).toContain("$100/Week");
+    expect(ADD_DRIVER_STAFF_BILLING_NOTE).toContain("$100/Week");
     expect(all).toMatch(/insurance policy/);
     expect(all).toMatch(/driving record/);
     expect(all).toMatch(/same address/);

@@ -92,7 +92,7 @@ export async function includedAdditionalDriverCount(
   });
 }
 
-async function driverFeeIncludedFor(
+export async function driverFeeIncludedFor(
   admin: any,
   input: { applicationId: string | null; rentalId: string; rentalWeekly: unknown; vehicleId: string | null; driverId: string },
 ): Promise<boolean> {

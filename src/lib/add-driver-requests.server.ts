@@ -48,6 +48,11 @@ import {
   type RenterAddDriverRequest,
 } from "@/lib/add-driver-requests";
 import {
+  ADD_DRIVER_BILLING_LABEL,
+  billingLine,
+  type AddDriverBillingStatus,
+} from "@/lib/add-driver-billing";
+import {
   addressFromApplication,
   normalizeUsState,
   normalizeZip,
@@ -730,6 +735,10 @@ export type StaffAddDriverRequest = AddDriverRequest & {
   renterName: string | null;
   plate: string | null;
   paymentStatus: string | null;
+  billingStatus: AddDriverBillingStatus;
+  billingLabel: string;
+  /** One plain sentence for staff. Empty when nothing has been billed yet. */
+  billingLine: string;
 };
 
 export async function listStaffAddDriverRequests(
@@ -777,6 +786,16 @@ export async function listStaffAddDriverRequests(
     ((pays?.data ?? []) as any[]).map((p) => [String(p.id), String(p.status)]),
   );
   const { ADD_DRIVER_STATUS_LABEL } = await import("@/lib/add-driver-requests");
+  let billing = new Map<string, import("@/lib/add-driver-billing.server").AddDriverBillingView>();
+  try {
+    const { billingViews } = await import("@/lib/add-driver-billing.server");
+    billing = await billingViews(
+      admin,
+      rows.filter((r) => r.status === "approved").map((r) => String(r.id)),
+    );
+  } catch {
+    // Billing columns are not on every database yet. The list still loads.
+  }
   return rows
     .map((raw) => {
       const r = mapRequest(raw);
@@ -794,6 +813,20 @@ export async function listStaffAddDriverRequests(
         renterName: names.get(r.applicationId) ?? null,
         plate: r.rentalId ? (plates.get(r.rentalId) ?? null) : null,
         paymentStatus: r.paymentId ? (payStatus.get(r.paymentId) ?? null) : null,
+        ...(() => {
+          const b = billing.get(r.id);
+          const status: AddDriverBillingStatus = b?.status ?? "none";
+          return {
+            billingStatus: status,
+            billingLabel: ADD_DRIVER_BILLING_LABEL[status],
+            billingLine: billingLine({
+              status,
+              cents: r.feeCents,
+              note: b?.note ?? null,
+              startAtMs: b?.startAt ? Date.parse(b.startAt) : null,
+            }),
+          };
+        })(),
       };
     })
     .sort(
@@ -920,8 +953,20 @@ export async function approveAddDriverRequest(
   const card = input.insuranceCardPath;
   if (!ownAddDriverPath(r.applicationId, card) || !/\/insurance_card-/.test(card))
     throw new AddDriverError("Upload the insurance card before approving.", "no_card");
+  const billingDeps = { stripe: deps.stripe, now: deps.now, audit: deps.audit };
+  const billing = await import("@/lib/add-driver-billing.server");
+  // The driver must clear the roster guards (blacklist, age) before the request is Approved.
+  if (r.status === "insurance_pending") {
+    try {
+      await billing.prepareRosterForApproval(admin, id);
+    } catch (e) {
+      if (e instanceof billing.AddDriverBillingError)
+        throw new AddDriverError(e.message, "roster");
+      throw e;
+    }
+  }
   const at = new Date(deps.now?.() ?? Date.now()).toISOString();
-  return moveRequest(
+  const moved = await moveRequest(
     admin,
     actor,
     id,
@@ -937,6 +982,20 @@ export async function approveAddDriverRequest(
     deps,
     "Staff approved an added driver and filed their insurance card.",
   );
+  // Weekly billing is automatic. A billing problem never undoes the approval:
+  // it is recorded as Needs Retry and shown to staff with a Bill Weekly button.
+  let result;
+  try {
+    result = await billing.billApprovedAddDriver(admin, actor, id, billingDeps);
+  } catch (e) {
+    result = {
+      status: "failed" as const,
+      cents: r.feeCents,
+      firstChargeMs: null,
+      note: e instanceof Error ? e.message : "Press Bill Weekly to retry.",
+    };
+  }
+  return { ...moved, billing: result };
 }
 
 export async function denyAddDriverRequest(
