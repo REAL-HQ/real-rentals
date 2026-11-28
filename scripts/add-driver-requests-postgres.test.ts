@@ -1,5 +1,5 @@
 /**
- * 20261128170000_add_driver_requests.sql against a throwaway Postgres. Never reads production env.
+ * 20261128170100_add_driver_requests.sql against a throwaway Postgres. Never reads production env.
  * Run: bun test scripts/add-driver-requests-postgres.test.ts
  * Uses PG_BIN, else pg_config --bindir, else /usr/lib/postgresql/<v>/bin. Skips when no initdb.
  */
@@ -67,7 +67,7 @@ const A1 = "aaaaaaaa-1111-4111-8111-111111111111";
 const A2 = "aaaaaaaa-2222-4222-8222-222222222222";
 const R1 = "bbbbbbbb-1111-4111-8111-111111111111";
 const P1 = "cccccccc-1111-4111-8111-111111111111";
-const MIGRATION = readFileSync(new URL("../supabase/migrations/20261128170000_add_driver_requests.sql", import.meta.url), "utf8");
+const MIGRATION = readFileSync(new URL("../supabase/migrations/20261128170100_add_driver_requests.sql", import.meta.url), "utf8");
 
 function insertSql(id: string, app: string, by: string, extra = "") {
   return `INSERT INTO public.additional_driver_requests (id, application_id, rental_id, requested_by, full_name, dob, phone, email, relationship,

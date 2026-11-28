@@ -323,7 +323,7 @@ describe("request and payment", () => {
 
 describe("status order and staff steps", () => {
   test("transition table matches the guard trigger in the migration", () => {
-    const sql = readFileSync(new URL("../supabase/migrations/20261128170000_add_driver_requests.sql", import.meta.url), "utf8");
+    const sql = readFileSync(new URL("../supabase/migrations/20261128170100_add_driver_requests.sql", import.meta.url), "utf8");
     expect(sql).toContain("(OLD.status = 'requested' AND NEW.status IN ('paid', 'denied'))");
     expect(sql).toContain("(OLD.status = 'paid' AND NEW.status IN ('insurance_pending', 'denied'))");
     expect(sql).toContain("(OLD.status = 'insurance_pending' AND NEW.status IN ('approved', 'denied'))");

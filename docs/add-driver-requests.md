@@ -7,7 +7,7 @@ Dolmar, Nov 28 2026 11:41 AM ET: make it easy for a renter to ask to add a drive
 Automations → **Add Driver (Portal)**, key `renter_add_driver` in `app_settings.automation_controls`. Off until an Owner turns it on.
 Off hides the Add Driver button and refuses new uploads, requests and payments. Requests that already exist stay visible to the renter and staff can keep working them.
 
-Needs migration `supabase/migrations/20261128170000_add_driver_requests.sql` (not applied).
+Needs migration `supabase/migrations/20261128170100_add_driver_requests.sql` (not applied).
 
 ## Renter (Driver Portal → Documents → Additional Drivers)
 

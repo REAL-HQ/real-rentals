@@ -636,7 +636,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     control: { kind: "setting" },
     previews: [],
     defaultOn: false,
-    note: "Off until turned on. Off hides the Add Driver button and refuses new requests and payments; staff can still work requests that exist. A paid request waits in Drivers → Add Driver for staff to start the insurance step, then record Approved (with the insurance card, which then shows in the renter's portal) or Denied (with a note). Nothing is sent to an insurer automatically and no text or email is added. A refund after a denial is a staff action in Payments. Needs migration 20261128170000_add_driver_requests.sql.",
+    note: "Off until turned on. Off hides the Add Driver button and refuses new requests and payments; staff can still work requests that exist. A paid request waits in Drivers → Add Driver for staff to start the insurance step, then record Approved (with the insurance card, which then shows in the renter's portal) or Denied (with a note). Nothing is sent to an insurer automatically and no text or email is added. A refund after a denial is a staff action in Payments. Needs migration 20261128170100_add_driver_requests.sql.",
   },
 ];
 
