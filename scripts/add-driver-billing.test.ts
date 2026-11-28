@@ -458,3 +458,34 @@ describe("wiring and copy", () => {
     expect(sql).not.toMatch(/deposit|—/i);
   });
 });
+
+describe("subscription lines use a product id (Stripe rejects product_data on subscriptions)", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  test("neither weekly driver line passes product_data", () => {
+    for (const f of ["../src/lib/additional-drivers.server.ts", "../src/lib/add-driver-billing.server.ts"]) {
+      const src = read(f);
+      expect(src).not.toMatch(/recurring:\s*\{\s*interval:\s*"week"\s*\},\s*product_data/);
+      expect(src).toContain("product:");
+    }
+  });
+  test("the roster custom-price branch creates or reuses a fixed product", async () => {
+    const { ensureWeeklyProduct } = await import("../src/lib/stripe-weekly-product.server");
+    const made: any[] = [];
+    const missing = Object.assign(new Error("No such product"), { code: "resource_missing" });
+    const fresh = { products: { retrieve: async () => { throw missing; }, create: async (b: any) => { made.push(b); return b; }, update: async () => ({}) } };
+    expect(await ensureWeeklyProduct(fresh, "additional_driver_weekly", "Additional Driver", "k")).toBe("additional_driver_weekly");
+    expect(made).toEqual([{ id: "additional_driver_weekly", name: "Additional Driver", metadata: { kind: "k" } }]);
+    // Reused when present; re-activated when archived.
+    const updates: any[] = [];
+    const have = { products: { retrieve: async (id: string) => ({ id, active: false }), create: async () => { throw new Error("no create"); }, update: async (id: string, b: any) => { updates.push([id, b]); return {}; } } };
+    expect(await ensureWeeklyProduct(have, "p", "n", "k")).toBe("p");
+    expect(updates).toEqual([["p", { active: true }]]);
+    // A lost race falls back to the product the other request made.
+    let n = 0;
+    const race = { products: { retrieve: async (id: string) => { if (n++ === 0) throw missing; return { id, active: true }; }, create: async () => { throw new Error("already exists"); }, update: async () => ({}) } };
+    expect(await ensureWeeklyProduct(race, "p", "n", "k")).toBe("p");
+    // Any other Stripe error is not swallowed.
+    const down = { products: { retrieve: async () => { throw new Error("stripe down"); }, create: async () => ({}), update: async () => ({}) } };
+    await expect(ensureWeeklyProduct(down, "p", "n", "k")).rejects.toThrow("stripe down");
+  });
+});

@@ -270,23 +270,10 @@ function activeItems(sub: any): any[] {
 }
 
 
-/** Stripe subscriptions take a product id (not product_data). One fixed product, created on first use. */
 export const ADD_DRIVER_PRODUCT_ID = "add_driver_weekly";
 async function addDriverProductId(stripe: StripeLike): Promise<string> {
-  try {
-    const p = await stripe.products.retrieve(ADD_DRIVER_PRODUCT_ID);
-    if (p && p.active === false) await stripe.products.update(ADD_DRIVER_PRODUCT_ID, { active: true });
-    return ADD_DRIVER_PRODUCT_ID;
-  } catch (e: any) {
-    if (e?.code !== "resource_missing" && e?.statusCode !== 404) throw e;
-  }
-  try {
-    await stripe.products.create({ id: ADD_DRIVER_PRODUCT_ID, name: ADD_DRIVER_LINE_NAME, metadata: { kind: "add_driver_weekly" } });
-  } catch (e: any) {
-    // A parallel request made it first.
-    await stripe.products.retrieve(ADD_DRIVER_PRODUCT_ID);
-  }
-  return ADD_DRIVER_PRODUCT_ID;
+  const { ensureWeeklyProduct } = await import("@/lib/stripe-weekly-product.server");
+  return ensureWeeklyProduct(stripe, ADD_DRIVER_PRODUCT_ID, ADD_DRIVER_LINE_NAME, "add_driver_weekly");
 }
 
 /**

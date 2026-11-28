@@ -179,7 +179,7 @@ export async function markAdditionalDriverInsured(admin: any, actor: Actor, id: 
 }
 
 /** Explicit staff action. Does nothing when the Stripe price setting is missing. */
-export async function billAdditionalDriver(admin: any, actor: Actor, id: string, stripe: { subscriptions: { retrieve: (id: string) => Promise<any>; update: (id: string, body: any) => Promise<any> } }): Promise<AdditionalDriverRow> {
+export async function billAdditionalDriver(admin: any, actor: Actor, id: string, stripe: { subscriptions: { retrieve: (id: string) => Promise<any>; update: (id: string, body: any) => Promise<any> }; products: { retrieve: (id: string) => Promise<any>; create: (body: any) => Promise<any>; update: (id: string, body: any) => Promise<any> } }): Promise<AdditionalDriverRow> {
   const { data: row, error } = await admin.from("rental_additional_drivers").select(COLS).eq("id", id).maybeSingle();
   if (error || !row) throw new Error("Driver not found.");
   if (row.screening_status !== "approved" || row.removed_at) throw new Error("Only an approved driver can be added to the weekly bill.");
@@ -211,9 +211,14 @@ export async function billAdditionalDriver(admin: any, actor: Actor, id: string,
     if (problem) throw new Error(problem);
     priceId = String((setting.value as { price_id: string }).price_id);
   }
+  let productId = "";
+  if (custom) {
+    const { ensureWeeklyProduct } = await import("@/lib/stripe-weekly-product.server");
+    productId = await ensureWeeklyProduct(stripe, "additional_driver_weekly", "Additional Driver", "additional_driver_weekly");
+  }
   const updated = await stripe.subscriptions.update(subId, custom
     ? {
-        items: [{ price_data: { currency: "usd", unit_amount: cents, recurring: { interval: "week" }, product_data: { name: "Additional Driver" } } }],
+        items: [{ price_data: { currency: "usd", unit_amount: cents, recurring: { interval: "week" }, product: productId } }],
         proration_behavior: "none",
         metadata: { additional_driver_id: id, additional_driver_weekly_cents: String(cents) },
       }
