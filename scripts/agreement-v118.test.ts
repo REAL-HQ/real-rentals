@@ -1,6 +1,6 @@
 /**
  * v1.18 (v1.17 with Section 13 GPS history and photos, and Section 15
- * remote-disable wording) is the default agreement. Fake data only; no
+ * remote-disable wording) stays selectable. The default is now v1.19. Fake data only; no
  * database, no email, no Stripe, nothing sent.
  * Run: bunx vitest run scripts/agreement-v118.test.ts
  */
@@ -95,13 +95,14 @@ const resolved = resolveTerms(writeTerms(V118_SOURCE, V118_TERM_DEFAULTS));
 const section13 = resolved.slice(resolved.indexOf("## 13. Tolls"), resolved.indexOf("## 14. GPS"));
 const section15 = resolved.slice(resolved.indexOf("## 15. Vehicle Recovery"), resolved.indexOf("## 16. Default"));
 
-describe("v1.18 is the default; older families stay unchanged", () => {
-  it("v1.17 stays approved; new sends, amendments, and swaps use v1.18", () => {
-    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v118");
+describe("v1.18 stays selectable; older families stay unchanged", () => {
+  it("v1.17 and v1.18 stay approved; new sends, amendments, and swaps use v1.19", () => {
+    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v119");
     expect(AMENDMENT_TEMPLATE_KEY).toBe(DEFAULT_LIBRARY_KEY);
-    expect(SWAP_TERMS_VERSION).toBe("v1.18");
+    expect(SWAP_TERMS_VERSION).toBe("v1.19");
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v117).toEqual({ at: "2026-11-25", by: "Dolmar Cross (Owner), on merging the v1.17 PR" });
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v118).toEqual({ at: "2026-11-28", by: "Dolmar Cross (Owner), on merging the v1.18 PR" });
+    expect(OWNER_APPROVED_LIBRARY.insurance_included_v119).toEqual({ at: "2026-11-28", by: "Dolmar Cross (Owner), on merging the v1.19 PR" });
     expect(v118.displayVersion).toBe("1.18");
     expect(v118.insuranceIncluded).toBe(true);
     expect(v118.compareWith).toBe("insurance_included_v117");
@@ -163,12 +164,12 @@ describe("v1.18 is the default; older families stay unchanged", () => {
     expect(acknowledgmentsOf(v118.body)).toContain("Section 15: Starter-Interrupt Device.");
   });
 
-  it("the default send stores v1.18 and leaves an explicit v1.17 send on v1.17", async () => {
+  it("the default send stores v1.19 and leaves an explicit v1.17 send on v1.17", async () => {
     const db = fakeDb(seed());
     const sent = await issueAgreement(db as any, APP.id, { createdBy: null, prep: fleetAgreementPrep({ enabled: true, amount: 50 }, null) });
     const row = db.state.agreements.find((a: any) => a.id === sent.id);
-    expect(row.metadata.template_key).toBe("insurance_included_v118");
-    expect(row.body).toContain("(v1.18)");
+    expect(row.metadata.template_key).toBe("insurance_included_v119");
+    expect(row.body).toContain("(v1.19)");
     expect(row.body).toContain("GPS history, and photos");
     expect(row.body).toContain("we may activate it to remotely disable the Vehicle");
     expect(row.body).not.toContain("engine is turned off");
@@ -186,7 +187,7 @@ describe("v1.18 is the default; older families stay unchanged", () => {
   it("a preview of the default has no blockers and one agreement", async () => {
     const p = await prepare(fakeDb(seed()) as any, APP.id);
     expect(p.blockers).toEqual([]);
-    expect(p.tpl.meta.key).toBe("insurance_included_v118");
+    expect(p.tpl.meta.key).toBe("insurance_included_v119");
     expect(plain(p.body)).toContain("GPS history, and photos");
     expect(plain(p.body)).toContain("we may activate it to remotely disable the Vehicle");
     expect(parseLayout(p.body).filter((b) => b.k === "sig")).toHaveLength(1);
@@ -198,7 +199,7 @@ describe("v1.18 is the default; older families stay unchanged", () => {
     expect(FL_ADDENDUM_SOURCE).toContain(CLAUSE_STARTER_INTERRUPT_V118);
     expect(FL_ADDENDUM_SOURCE).not.toContain("engine is turned off");
     expect(FL_ADDENDUM_SOURCE).not.toContain("We will not activate it to stop a moving vehicle");
-    for (const f of ["src/lib/agreements.functions.ts", "src/lib/agreement-v118.ts", "src/lib/vehicle-swap.server.ts", "src/lib/rental-amendment.ts"]) {
+    for (const f of ["src/lib/agreements.functions.ts", "src/lib/agreement-v118.ts", "src/lib/agreement-v119.ts", "src/lib/vehicle-swap.server.ts", "src/lib/rental-amendment.ts"]) {
       expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).not.toMatch(/agreement-fl-addendum|FL_ADDENDUM/);
     }
   });
