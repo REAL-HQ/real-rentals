@@ -1,3 +1,4 @@
+import { rentalEndPastCap, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
 import { applicationStatusMenu } from "./application-status";
 import type { StaffTier } from "./roles";
 import type { ActivationBlocker } from "./activation-readiness";
@@ -40,6 +41,7 @@ export function activationAgreementPatch(draft: ActivationDraft) {
   if (!Number.isFinite(draft.depositAmount) || draft.depositAmount < 0) throw new Error("Enter a valid deposit amount.");
   const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
   if (!validDay(draft.startDate) || (draft.endDate && (!validDay(draft.endDate) || draft.endDate <= draft.startDate))) throw new Error("Check the rental dates. The end date must be after the start date.");
+  if (rentalEndPastCap(draft.startDate, draft.endDate)) throw new Error(RENTAL_END_PAST_CAP_ERROR);
   return { vehicle_id: draft.vehicleId, weekly_rent: draft.weeklyRate, deposit_amount: draft.depositAmount,
     contract_start_date: draft.startDate, contract_end_date: draft.endDate };
 }

@@ -7,6 +7,7 @@
 // read did not load, every renter stays Unavailable — a guess from the stored
 // date would disagree with the board.
 
+import { newAgreementDue } from "@/lib/agreement-dates";
 import { dateOnly, inRenewalWindow } from "@/lib/renewals-due";
 
 /** Same cap the Recent Applications list uses. */
@@ -29,6 +30,8 @@ export const ACTIVE_RENTER_COPY = {
   weeklyRent: "Weekly Rent",
   autopayOn: "Autopay On",
   returnsDueSoon: "Returns Due Soon",
+  newAgreementDue: "New Agreement Due",
+  newAgreementBy: "By",
   overdueReturns: "Overdue Returns",
   openSwaps: "Open Swaps",
   viewAll: "View All",
@@ -56,10 +59,22 @@ export type ActiveRenterFact = {
   weeklyRate: number | null;
   autopayOn: boolean;
   endDate: string | null;
+  /** rentals.start_date. The 11-month agreement limit counts from here, even for an open-ended rental. */
+  startDate?: string | null;
   /** Standing next due when payments loaded; otherwise the stored next due, for the date line only. */
   nextDue: string | null;
   /** From rentStanding. Ignored unless paymentsLoaded is true. */
   overdueDays: number | null;
+};
+
+/** A rental within 30 days of its 11-month mark, or past it. */
+export type NewAgreementAlert = {
+  id: string;
+  name: string;
+  vehicle: string;
+  /** The 11-month mark: start date plus 11 months. */
+  dueOn: string;
+  overdue: boolean;
 };
 
 export type StandingCounts = {
@@ -92,6 +107,10 @@ export type ActiveRentersSummary = {
   returnsDueSoon: number;
   /** Active rentals whose end date is before today. */
   overdueReturns: number;
+  /** Active rentals within 30 days of their 11-month mark, or past it. Computed from start dates, so it needs no job. */
+  newAgreementsDue: number;
+  /** The soonest few, earliest mark first. */
+  newAgreementAlerts: NewAgreementAlert[];
   /** Null when the open-swap read failed. Zero is a real empty result. */
   openSwaps: number | null;
   renters: ActiveRenterListItem[];
@@ -198,6 +217,7 @@ export function summarizeActiveRenters(args: {
   let autopayOn = 0;
   let returnsDueSoon = 0;
   let overdueReturns = 0;
+  const agreementAlerts: NewAgreementAlert[] = [];
   const ranked = args.renters.map((renter) => {
     const rate = knownWeeklyRate(renter.weeklyRate);
     if (rate == null) ratesNotSet += 1;
@@ -209,6 +229,16 @@ export function summarizeActiveRenters(args: {
     if (inRenewalWindow(renter.endDate, today)) returnsDueSoon += 1;
     const end = dateOnly(renter.endDate);
     if (end && end < today) overdueReturns += 1;
+    const due = newAgreementDue(renter.startDate, today);
+    if (due) {
+      agreementAlerts.push({
+        id: renter.id,
+        name: renter.name.trim(),
+        vehicle: activeRenterVehicleLine(renter.plate, renter.vinLast6),
+        dueOn: due.dueOn,
+        overdue: due.overdue,
+      });
+    }
     const standing = classifyRentStanding({
       today,
       paymentsLoaded: args.paymentsLoaded,
@@ -228,6 +258,7 @@ export function summarizeActiveRenters(args: {
     if (aDue !== bDue) return aDue < bDue ? -1 : 1;
     return a.renter.name.localeCompare(b.renter.name);
   });
+  agreementAlerts.sort((a, b) => (a.dueOn === b.dueOn ? a.name.localeCompare(b.name) : a.dueOn < b.dueOn ? -1 : 1));
   const shown = ranked.slice(0, ACTIVE_RENTER_LIST_CAP);
   return {
     today,
@@ -239,6 +270,8 @@ export function summarizeActiveRenters(args: {
     autopayOn,
     returnsDueSoon,
     overdueReturns,
+    newAgreementsDue: agreementAlerts.length,
+    newAgreementAlerts: agreementAlerts.slice(0, ACTIVE_RENTER_LIST_CAP),
     openSwaps: args.openSwaps,
     renters: shown.map((row) => ({
       id: row.renter.id,

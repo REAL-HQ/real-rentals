@@ -31,6 +31,7 @@ import { SectionCard, MicroLabel, StatusPill, EmptyState } from "./ui";
 import { Row, TwoCol } from "./VehicleProfileFields";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
+import { contractTodayIso, newAgreementDue } from "@/lib/agreement-dates";
 import { BOOKING_PHASE_LABEL, autopayBadge, bookingDates, bookingVehicleName } from "@/lib/bookings-list";
 import { persistedNumber } from "@/lib/record-numbers";
 import { RecordNumber } from "@/components/admin/RecordNumber";
@@ -302,6 +303,19 @@ function Overview({
                 label="End Date"
                 value={b.endDate ? fmtDate(b.endDate) : b.openEnded ? "Open-ended" : "Not Recorded"}
               />
+              {(() => {
+                const due = b.phase === "active" ? newAgreementDue(b.startDate, contractTodayIso()) : null;
+                return due ? (
+                  <Row
+                    label="New Agreement Due"
+                    value={
+                      <StatusPill tone={due.overdue ? "red" : "amber"} className="px-2 py-0 text-[10px]">
+                        {fmtDate(due.dueOn)}
+                      </StatusPill>
+                    }
+                  />
+                ) : null;
+              })()}
             </div>
             <div>
               <Row label="Pickup Mileage" value={miles(d.mileage.pickup) ?? "Not Recorded"} />
