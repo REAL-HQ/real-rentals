@@ -101,6 +101,68 @@ export function rentalEndBeforeMinimum(startIso: unknown, endIso: unknown): bool
   return Boolean(minimum && endIso < minimum);
 }
 
+/**
+ * The longest a single rental agreement can run: 11 calendar months after the
+ * Rental Start Date (Section 2.2 of the agreement, v1.20). After that the
+ * renter and REAL RENTALS sign a new agreement.
+ */
+export const MAX_RENTAL_MONTHS = 11;
+
+/** Staff are alerted this many days before the 11-month mark. */
+export const NEW_AGREEMENT_ALERT_DAYS = 30;
+
+/** Shown wherever an end date past the 11-month mark is refused. */
+export const RENTAL_END_PAST_CAP_ERROR = "End Date Can't Be More Than 11 Months After Start";
+
+function daysInMonth(y: number, m: number): number {
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * The start date plus `months` calendar months. A day that does not exist in the
+ * target month lands on that month's last day (Jan 31 + 1 month is Feb 28, or
+ * Feb 29 in a leap year), so the result never rolls into the next month.
+ */
+export function addCalendarMonthsIso(startIso: unknown, months: number): string | null {
+  const p = parseDateOnly(startIso);
+  if (!p || !Number.isInteger(months)) return null;
+  const index = p.y * 12 + (p.m - 1) + months;
+  const y = Math.floor(index / 12);
+  const m = (index % 12) + 1;
+  return isoOf(new Date(Date.UTC(y, m - 1, Math.min(p.d, daysInMonth(y, m)))));
+}
+
+/** The last day a rental starting on `startIso` may run to: start + 11 months. */
+export function maxRentalEndIso(startIso: unknown): string | null {
+  return addCalendarMonthsIso(startIso, MAX_RENTAL_MONTHS);
+}
+
+/** True only when both dates are real and the end is later than the 11-month mark. */
+export function rentalEndPastCap(startIso: unknown, endIso: unknown): boolean {
+  if (typeof endIso !== "string" || !parseDateOnly(endIso)) return false;
+  const cap = maxRentalEndIso(startIso);
+  return Boolean(cap && endIso.trim() > cap);
+}
+
+/**
+ * Staff alert for a rental: a new agreement is due once today is within 30 days
+ * of the 11-month mark (or past it). Open-ended rentals count from the start
+ * date. Null when the start date is missing or today is still earlier than that.
+ * Pure date arithmetic, so the alert needs no job and no stored column.
+ */
+export function newAgreementDue(
+  startIso: unknown,
+  todayIso: string,
+): { dueOn: string; alertFrom: string; overdue: boolean } | null {
+  const dueOn = maxRentalEndIso(startIso);
+  const today = parseDateOnly(todayIso);
+  if (!dueOn || !today) return null;
+  const d = parseDateOnly(dueOn)!;
+  const alertFrom = isoOf(new Date(Date.UTC(d.y, d.m - 1, d.d - NEW_AGREEMENT_ALERT_DAYS)));
+  if (todayIso.trim() < alertFrom) return null;
+  return { dueOn, alertFrom, overdue: todayIso.trim() > dueOn };
+}
+
 export function minTermWeeks(raw: unknown): number {
   const n = Number(String(raw ?? "").replace(/[^0-9]/g, ""));
   return Number.isFinite(n) && n > 0 ? n : 0;

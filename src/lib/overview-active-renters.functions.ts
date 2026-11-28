@@ -165,6 +165,7 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
         weeklyRate: rental.weekly_rate == null ? null : Number(rental.weekly_rate),
         autopayOn: rental.autopay_active === true,
         endDate: rental.end_date,
+        startDate: rental.start_date,
         nextDue: owed ? owed.nextDue : dateOnly(rental.next_payment_due),
         overdueDays: owed ? owed.overdueDays : null,
       };

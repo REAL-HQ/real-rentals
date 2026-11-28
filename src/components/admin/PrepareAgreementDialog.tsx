@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AgreementPdfViewer } from "@/components/admin/AgreementPdfViewer";
 import { previewAgreement, sendAgreement } from "@/lib/agreements.functions";
 import { EMPTY_PREP, PAYMENT_METHODS, PAYMENT_SCHEDULES, fillBlankAgreementDetails, parseUsd, paymentRows, type AgreementDetails, type AgreementPrep, type AdditionalDriver } from "@/lib/agreement-prep";
-import { defaultRentalEndIso } from "@/lib/agreement-dates";
+import { defaultRentalEndIso, maxRentalEndIso } from "@/lib/agreement-dates";
 import { layoutToText } from "@/lib/agreement-layout";
 import { readAgreementLicense, readWrittenAgreement } from "@/lib/agreement-license.functions";
 import { LIBRARY, DRAFT_STATUS_LABEL, OWNER_APPROVED_LIBRARY, acknowledgmentsOf } from "@/lib/agreement-library";
@@ -400,7 +400,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label>Start Date<input type="date" className={input} value={values.startDate} onChange={(e) => updateDetails({ startDate: e.target.value, endDate: defaultRentalEndIso(e.target.value) ?? "" })} /></label>
-                <label>End Date<input type="date" min={defaultRentalEndIso(values.startDate) ?? undefined} className={input} value={values.endDate} onChange={(e) => updateDetails({ endDate: e.target.value })} /></label>
+                <label>End Date<input type="date" min={defaultRentalEndIso(values.startDate) ?? undefined} max={maxRentalEndIso(values.startDate) ?? undefined} className={input} value={values.endDate} onChange={(e) => updateDetails({ endDate: e.target.value })} /></label>
                 <label className="col-span-2">Weekly Rent ($)
                   <span className="mb-1 flex items-center gap-2">
                     {defaults?.weeklyRent != null && values.weeklyRate.trim() !== "" && Number(values.weeklyRate) !== defaults.weeklyRent ? <EditedTag /> : null}

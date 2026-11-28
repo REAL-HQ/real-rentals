@@ -33,6 +33,7 @@
  * Nothing here reserves the car, sends anything, or touches insurance,
  * screening or verification. Audited as "FLEET (automated)".
  */
+import { rentalEndPastCap, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
 import { fleetAdmin, fleetAudit, fleetJson, fleetRequestBody, idempotencyKey, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
 import { isCalendarDate, type PickupScheduleSettings } from "@/lib/pickup-schedule";
@@ -181,11 +182,15 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
     return { ok: true, weekly: r.weekly, surcharge: r.surcharge };
   };
 
-  const appRes = await admin.from("applications").select("id,status,deleted_at,vehicle_id,weekly_rent,deposit_amount,contract_start_date,full_name").eq("id", leadId).maybeSingle();
+  const appRes = await admin.from("applications").select("id,status,deleted_at,vehicle_id,weekly_rent,deposit_amount,contract_start_date,contract_end_date,full_name").eq("id", leadId).maybeSingle();
   if (appRes.error) return fleetJson(503, { ok: false, error: "Database unavailable." });
   const app = appRes.data;
   if (!app || app.deleted_at) return fleetJson(404, { ok: false, error: "Applicant not found." });
   if (String(app.status) !== "approved") return fleetJson(409, { ok: false, error: `Only an Approved applicant can be assigned a car (this one is ${app.status}).` });
+
+  // Section 2.2: moving the start earlier must not leave a scheduled end past the 11-month mark.
+  if (startDate && rentalEndPastCap(startDate, (app as { contract_end_date?: string | null }).contract_end_date))
+    return fleetJson(409, { ok: false, error: RENTAL_END_PAST_CAP_ERROR });
 
   if (startDate) {
     // The contract start is the pickup day: it must have an open pickup slot.

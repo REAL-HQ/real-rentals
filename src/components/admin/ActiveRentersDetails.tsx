@@ -69,12 +69,37 @@ export function ActiveRentersDetails({
       <DetailRow label={ACTIVE_RENTER_COPY.autopayOn} value={summary.autopayOn} />
       <DetailRow label={ACTIVE_RENTER_COPY.returnsDueSoon} value={summary.returnsDueSoon} />
       <DetailRow label={ACTIVE_RENTER_COPY.overdueReturns} value={summary.overdueReturns} />
+      <DetailRow label={ACTIVE_RENTER_COPY.newAgreementDue} value={summary.newAgreementsDue} />
       <DetailRow
         label={ACTIVE_RENTER_COPY.openSwaps}
         value={summary.openSwaps == null ? ACTIVE_RENTER_COPY.unavailable : summary.openSwaps}
       />
       {summary.rentalsCapped ? (
         <p className="text-[11px] text-muted-foreground">{ACTIVE_RENTER_COPY.moreNotShown}</p>
+      ) : null}
+      {summary.newAgreementAlerts.length > 0 ? (
+        <ul className="space-y-2 border-t border-border pt-2" data-testid="new-agreement-alerts">
+          {summary.newAgreementAlerts.map((row) => (
+            <li key={row.id}>
+              <Link
+                to="/admin"
+                search={{ tab: "bookings", view: "past", id: row.id }}
+                data-testid="new-agreement-alert-link"
+                className="flex items-start justify-between gap-2 rounded-md text-left hover:text-destructive"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-[12px] font-medium text-foreground">
+                    {row.name ? displayPersonName(row.name) : ACTIVE_RENTER_COPY.unnamed}
+                  </span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{row.vehicle}</span>
+                </span>
+                <StatusPill tone={row.overdue ? "red" : "amber"} className="shrink-0 px-2 py-0 text-[10px]">
+                  {ACTIVE_RENTER_COPY.newAgreementDue} {fmtDate(row.dueOn)}
+                </StatusPill>
+              </Link>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {summary.renters.length === 0 ? (
         <p className="pt-1 text-[11px] text-muted-foreground">{ACTIVE_RENTER_COPY.none}</p>

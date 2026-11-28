@@ -22,6 +22,7 @@ import { BookingConversion } from "./BookingConversion";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { EmptyState, StatusPill } from "./ui";
 import { fmtDate } from "@/lib/date-format";
+import { contractTodayIso, newAgreementDue } from "@/lib/agreement-dates";
 import { toast } from "sonner";
 import {
   Select,
@@ -87,6 +88,20 @@ function DriverCell({ b }: { b: BookingRow }) {
 function BookingVehicleCell({ b }: { b: BookingRow }) {
   if (!b.vehicleId) return <span className="text-muted-foreground">Unknown</span>;
   return <VehicleCell vehicleId={b.vehicleId} vehicle={b} thumbnailPath={b.thumbnailPath ?? null} />;
+}
+
+/** Active rentals only: the 11-month mark, shown from 30 days before it. Computed from the start date. */
+function NewAgreementDueBadge({ phase, startDate }: { phase: string; startDate: string | null }) {
+  if (phase !== "active") return null;
+  const due = newAgreementDue(startDate, contractTodayIso());
+  if (!due) return null;
+  return (
+    <span className="mt-1 block" data-testid="new-agreement-due">
+      <StatusPill tone={due.overdue ? "red" : "amber"} className="px-2 py-0 text-[10px]">
+        New Agreement Due {fmtDate(due.dueOn)}
+      </StatusPill>
+    </span>
+  );
 }
 
 function RentalLength({ label }: { label: string | null | undefined }) {
@@ -462,6 +477,7 @@ export function BookingsPanel({
                       → {b.endDate ? fmtDate(b.endDate) : b.openEnded ? "Open-ended" : "Not recorded"}
                     </span>
                     <RentalLength label={b.lengthLabel} />
+                    <NewAgreementDueBadge phase={b.phase} startDate={b.startDate} />
                   </td>
                   <td className="px-2 py-2 align-top">
                     <StatusPill status={b.phase} tone={PHASE_TONE[b.phase]}>
