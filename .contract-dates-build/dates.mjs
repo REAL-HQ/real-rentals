@@ -43,37 +43,6 @@ function rentalEndBeforeMinimum(startIso, endIso) {
   const minimum = defaultRentalEndIso(startIso);
   return Boolean(minimum && endIso < minimum);
 }
-var MAX_RENTAL_MONTHS = 11;
-var NEW_AGREEMENT_ALERT_DAYS = 30;
-var RENTAL_END_PAST_CAP_ERROR = "End Date Can't Be More Than 11 Months After Start";
-function daysInMonth(y, m) {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-}
-function addCalendarMonthsIso(startIso, months) {
-  const p = parseDateOnly(startIso);
-  if (!p || !Number.isInteger(months)) return null;
-  const index = p.y * 12 + (p.m - 1) + months;
-  const y = Math.floor(index / 12);
-  const m = index % 12 + 1;
-  return isoOf(new Date(Date.UTC(y, m - 1, Math.min(p.d, daysInMonth(y, m)))));
-}
-function maxRentalEndIso(startIso) {
-  return addCalendarMonthsIso(startIso, MAX_RENTAL_MONTHS);
-}
-function rentalEndPastCap(startIso, endIso) {
-  if (typeof endIso !== "string" || !parseDateOnly(endIso)) return false;
-  const cap = maxRentalEndIso(startIso);
-  return Boolean(cap && endIso.trim() > cap);
-}
-function newAgreementDue(startIso, todayIso) {
-  const dueOn = maxRentalEndIso(startIso);
-  const today = parseDateOnly(todayIso);
-  if (!dueOn || !today) return null;
-  const d = parseDateOnly(dueOn);
-  const alertFrom = isoOf(new Date(Date.UTC(d.y, d.m - 1, d.d - NEW_AGREEMENT_ALERT_DAYS)));
-  if (todayIso.trim() < alertFrom) return null;
-  return { dueOn, alertFrom, overdue: todayIso.trim() > dueOn };
-}
 function minTermWeeks(raw) {
   const n = Number(String(raw ?? "").replace(/[^0-9]/g, ""));
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -102,20 +71,13 @@ function fmtContractDateOnly(v) {
 }
 export {
   CONTRACT_TIME_ZONE,
-  MAX_RENTAL_MONTHS,
   MINIMUM_RENTAL_WEEKS,
-  NEW_AGREEMENT_ALERT_DAYS,
-  RENTAL_END_PAST_CAP_ERROR,
-  addCalendarMonthsIso,
   contractTodayIso,
   defaultRentalEndIso,
   fmtContractDate,
   fmtContractDateOnly,
-  maxRentalEndIso,
   minTermEndIso,
   minTermWeeks,
-  newAgreementDue,
   parseDateOnly,
-  rentalEndBeforeMinimum,
-  rentalEndPastCap
+  rentalEndBeforeMinimum
 };
