@@ -26,7 +26,7 @@ import {
   type FixedCostItem,
   type FixedCostVehicle,
 } from "../src/lib/fixed-costs";
-import { isMissingTable } from "../src/lib/fixed-costs.functions";
+import { cleanOverrides, isMissingTable } from "../src/lib/fixed-costs.functions";
 
 const V = (id: string, extra: Partial<FixedCostVehicle> = {}): FixedCostVehicle => ({
   id, year: 2015, make: "Toyota", model: "Camry", license_plate: `P${id}`, vin: `VIN0000000000${id}`, status: "available", archived_at: null, ...extra,
@@ -216,10 +216,34 @@ describe("per car costs and net goal", () => {
     const out = buildCarNet({ cars: r.cars, revenueByVehicle: { "1": a.total + 1500, "2": b.total + 1200, "3": c.total + 400 } });
     expect(out.rows.map((x) => x.status)).toEqual(["met", "incomplete", "below"]);
     expect(out.rows[0]).toMatchObject({ net: 1500, gap: 500 });
-    expect(out.rows[2]).toMatchObject({ net: 400, gap: -600 });
+    expect(out.rows[2]).toMatchObject({ net: 500, gap: -500, reserveApplied: 0, status: "below" });
     expect(out.totals.met).toBe(1);
     expect(out.totals.below).toBe(1);
     expect(out.totals.goal).toBe(3000);
+  });
+
+  test("other car expenses come off net; unreadable expenses leave net Unknown", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    const [a, b, c] = r.cars;
+    const out = buildCarNet({
+      cars: r.cars,
+      revenueByVehicle: { "1": a.total + 1800, "2": b.total + 1800, "3": c.total + 1800 },
+      expensesByVehicle: { "1": 500, "2": 0, "3": null },
+    });
+    expect(out.rows[0]).toMatchObject({ expenses: 500, net: 1300, status: "met" });
+    expect(out.rows[1]).toMatchObject({ net: 1800, status: "incomplete" });
+    expect(out.rows[2]).toMatchObject({ expenses: null, net: null, status: "unknown" });
+    expect(out.totals.expenses).toBeNull();
+  });
+
+  test("the net by month table and per month server read are wired", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("fixed-costs-by-month");
+    expect(panel).toContain("<AppSelect");
+    expect(panel).not.toMatch(/<select[\s>]/);
+    const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
+    expect(fns).toContain("getFixedCostsNet");
+    expect(fns).toMatch(/max\(6\)/);
   });
 
   test("unknown revenue stays Unknown, never a guessed $0", () => {
@@ -228,6 +252,85 @@ describe("per car costs and net goal", () => {
     expect(out.rows.every((x) => x.status === "unknown" && x.net === null && x.revenue === null)).toBe(true);
     expect(out.totals.net).toBeNull();
   });
+
+  describe("reserve shrinks to protect the goal", () => {
+    const base = () => buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    // Revenue that leaves exactly `before` after every cost except the reserve.
+    const rev = (car: { total: number; reserve: number }, before: number) => Math.round((car.total - car.reserve + before) * 100) / 100;
+
+    test("plenty of room: the full $100 reserve is kept", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1500) } }).rows[0];
+      expect(row).toMatchObject({ reserveTarget: 100, reserveApplied: 100, reserveReduced: false, net: 1400, status: "met" });
+    });
+
+    test("tight: the reserve is cut by the shortfall so net lands exactly on $1,000", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1040) } }).rows[0];
+      expect(row).toMatchObject({ reserveApplied: 40, reserveReduced: true, net: 1000, gap: 0, status: "met" });
+      expect(row.cost).toBe(Math.round((a.total - 100 + 40) * 100) / 100);
+    });
+
+    test("floors at $0, never negative, and never above the target", () => {
+      const [a] = base().cars;
+      const at = (before: number) => buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, before) } }).rows[0];
+      expect(at(1000).reserveApplied).toBe(0);
+      expect(at(1000)).toMatchObject({ net: 1000, status: "met" });
+      expect(at(900).reserveApplied).toBe(0);
+      expect(at(100000).reserveApplied).toBe(100);
+    });
+
+    test("below the goal even with a $0 reserve is flagged Below Goal", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 900) } }).rows[0];
+      expect(row).toMatchObject({ reserveApplied: 0, net: 900, gap: -100, status: "below" });
+    });
+
+    test("other car expenses count before the reserve is cut", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1300) }, expensesByVehicle: { "1": 280 } }).rows[0];
+      expect(row).toMatchObject({ reserveApplied: 20, net: 1000, status: "met" });
+    });
+
+    test("owner reserve override is fixed, labeled and never cut", () => {
+      const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { reserve: 250 } } });
+      const [a] = r.cars;
+      expect(a).toMatchObject({ reserve: 250, reserveOverridden: true });
+      expect(r.totals.reserveMonthly).toBe(250 + 100 + 100);
+      const tight = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1100) } }).rows[0];
+      expect(tight).toMatchObject({ reserveApplied: 250, reserveReduced: false, reserveOverridden: true, net: 850, status: "below" });
+      const zero = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { reserve: 0 } } }).cars[0];
+      expect(buildCarNet({ cars: [zero], revenueByVehicle: { "1": rev(zero, 1100) } }).rows[0]).toMatchObject({ reserveApplied: 0, net: 1100, reserveOverridden: true });
+    });
+
+    test("owner goal override changes that car only", () => {
+      const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { goal: 600 } } });
+      const [a, b] = r.cars;
+      expect(a.goalOverride).toBe(600);
+      const out = buildCarNet({ cars: [a, b], revenueByVehicle: { "1": rev(a, 650), "2": rev(b, 650) } });
+      expect(out.rows[0]).toMatchObject({ goal: 600, goalOverridden: true, reserveApplied: 50, net: 600, status: "met" });
+      expect(out.rows[1]).toMatchObject({ goal: 1000, goalOverridden: false, reserveApplied: 0, net: 650, status: "below" });
+      expect(out.totals.goal).toBe(1600);
+    });
+
+    test("bad override values are ignored", () => {
+      const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { reserve: -5, goal: Number.NaN } } });
+      expect(r.cars[0]).toMatchObject({ reserve: 100, reserveOverridden: false, goalOverride: null });
+    });
+
+    test("unknown revenue shows the target reserve and stays Unknown", () => {
+      const [a] = base().cars;
+      expect(buildCarNet({ cars: [a], revenueByVehicle: { "1": null } }).rows[0]).toMatchObject({ reserveApplied: 100, net: null, status: "unknown" });
+    });
+
+    test("overrides are owner-only, stored without a migration, and sanitized", () => {
+      const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
+      expect(fns).toContain("saveCarOverride");
+      expect(fns).toContain("app_settings");
+      expect(cleanOverrides({ a: { reserve: "x", goal: 5 }, b: "no", c: { reserve: -1 }, d: { reserve: 12.345 } })).toEqual({ a: { reserve: null, goal: 5 }, d: { reserve: 12.35, goal: null } });
+    });
+  });
+
 });
 
 describe("save validation", () => {
@@ -282,7 +385,7 @@ describe("Accounting section: Owner only", () => {
     expect(admin).toMatch(/FIXED_COSTS_ENABLED && tab === "fixed_costs" && tierAllows\(tier, "owner"\) && <FixedCostsPanel \/>/);
     expect(admin).toMatch(/tab === "owner_pnl" && tierAllows\(tier, "owner"\) && <OwnerPnlPanel \/>/);
     const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
-    expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(4);
+    expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(5);
   });
   test("migration: owner-only RLS, no anon access", () => {
     const sql = readFileSync(new URL("../supabase/migrations/20261128170000_fixed_costs.sql", import.meta.url), "utf8");

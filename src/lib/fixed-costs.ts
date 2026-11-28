@@ -15,6 +15,15 @@
 export const MAINTENANCE_RESERVE_PER_CAR = 100;
 export const NET_GOAL_PER_CAR = 1000;
 
+/**
+ * Owner override for one car. reserve: a fixed monthly reserve for this car (it
+ * is not reduced automatically). goal: this car's own monthly net goal. A blank
+ * (null) part means use the rule: $100 reserve that shrinks as needed to keep
+ * the car at the goal.
+ */
+export type CarOverride = { reserve?: number | null; goal?: number | null };
+export const CAR_OVERRIDES_SETTING = "fixed_costs_car_overrides";
+
 export type FixedCostKind = "insurance" | "gps";
 export type FixedCostScope = "vehicle" | "rental" | "fleet" | "default";
 export type FixedCostFrequency = "weekly" | "monthly" | "quarterly" | "semiannual" | "annual";
@@ -80,7 +89,17 @@ export const FIXED_COSTS_COPY = {
   goalUnknown: "Unknown",
   goalIncomplete: "Missing Cost",
   totalRow: "All Cars",
-  netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost, which includes the Reserve. Costs are today's monthly amounts.",
+  expenses: "Expenses",
+  override: "Override",
+  overrideReserve: "Reserve Override",
+  overrideGoal: "Goal Override",
+  overrideHint: "Leave blank to use the rule. A reserve override stays fixed and is never cut.",
+  clearOverride: "Clear Override",
+  reduced: "Reduced",
+  target: "Target",
+  byMonth: "Net By Month",
+  byMonthHint: "Net per car for each month against the goal",
+  netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
 
 export const FREQUENCY_LABELS: Record<FixedCostFrequency, string> = {
@@ -184,7 +203,12 @@ export type FixedCostCar = {
   renterPolicy: number | null;
   /** This car's tracker plus its even share of fleet tracker lines. */
   gps: number | null;
+  /** Reserve target for this car: $100, or the owner's override. */
   reserve: number;
+  /** True when the owner set this car's reserve by hand. */
+  reserveOverridden: boolean;
+  /** The owner's goal for this car, when it differs from the $1,000 default. */
+  goalOverride: number | null;
   /** Sum of the known parts. */
   total: number;
   /** False when any part is a Missing Cost. */
@@ -289,6 +313,7 @@ export function buildFixedCosts(input: {
   vehicles: FixedCostVehicle[];
   rentals: FixedCostRental[];
   items: FixedCostItem[];
+  overrides?: Record<string, CarOverride>;
 }): FixedCostsReport {
   const items = input.items.filter((i) => i.active);
   const vehicles = new Map(input.vehicles.map((v) => [v.id, v]));
@@ -395,8 +420,8 @@ export function buildFixedCosts(input: {
     next30 += due.amount;
     if (!due.dated) undatedLines++;
   }
-  const cars = buildCars(rows, input.vehicles, insured);
-  const reserveMonthly = round2(cars.length * MAINTENANCE_RESERVE_PER_CAR);
+  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {});
+  const reserveMonthly = round2(cars.reduce((sum, c) => sum + c.reserve, 0));
   return {
     today: input.today,
     rows,
@@ -434,7 +459,7 @@ export function evenShares(total: number, n: number): number[] {
  * of fleet tracker lines, and the maintenance reserve. A car that is not in the
  * fleet is left out. Archived cars with a bill still show in the line tables.
  */
-function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[]): FixedCostCar[] {
+function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[], overrides: Record<string, CarOverride>): FixedCostCar[] {
   const fleet = vehicles.filter(isInFleet);
   const fleetLines = (kind: FixedCostKind) => rows.filter((r) => r.kind === kind && r.target.scope === "fleet");
   const fleetTotal = (kind: FixedCostKind) => round2(fleetLines(kind).reduce((sum, r) => sum + (r.monthly ?? 0), 0));
@@ -447,6 +472,9 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
     const roamly = roamlyShares ? roamlyShares[idx] : null;
     const gps = tracker?.monthly == null ? null : round2(tracker.monthly + (gpsShares ? gpsShares[idx] : 0));
     const parts = [roamly, renterPolicy, gps];
+    const ov = overrides[v.id];
+    const reserve = ov?.reserve != null && Number.isFinite(ov.reserve) && ov.reserve >= 0 ? round2(ov.reserve) : MAINTENANCE_RESERVE_PER_CAR;
+    const goalOverride = ov?.goal != null && Number.isFinite(ov.goal) && ov.goal >= 0 ? round2(ov.goal) : null;
     return {
       vehicleId: v.id,
       vehicle: vehicleOf(v),
@@ -454,8 +482,10 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
       roamly,
       renterPolicy,
       gps,
-      reserve: MAINTENANCE_RESERVE_PER_CAR,
-      total: round2(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) + MAINTENANCE_RESERVE_PER_CAR),
+      reserve,
+      reserveOverridden: ov?.reserve != null && reserve === round2(ov.reserve),
+      goalOverride,
+      total: round2(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) + reserve),
       complete: parts.every((p) => p != null),
     };
   });
@@ -466,8 +496,18 @@ export type CarNetStatus = "met" | "below" | "unknown" | "incomplete";
 export type CarNetRow = {
   vehicleId: string;
   revenue: number | null;
-  /** Monthly Cost including the reserve. */
+  /** Monthly Cost with the reserve that was applied. */
   cost: number;
+  /** Reserve target for the car. */
+  reserveTarget: number;
+  /** Reserve actually set aside: the target, cut as needed (down to $0) to protect the goal, unless the owner overrode it. */
+  reserveApplied: number;
+  /** True when the rule cut the reserve below its target. */
+  reserveReduced: boolean;
+  reserveOverridden: boolean;
+  goalOverridden: boolean;
+  /** Other car expenses in the month (repairs, registration, maintenance). Null when they could not be read. */
+  expenses: number | null;
   net: number | null;
   goal: number;
   /** Net minus the goal (negative when short). */
@@ -484,27 +524,58 @@ export type CarNetRow = {
 export function buildCarNet(input: {
   cars: FixedCostCar[];
   revenueByVehicle: Record<string, number | null | undefined>;
+  /** Car expenses other than insurance and GPS (those are already in Monthly Cost). */
+  expensesByVehicle?: Record<string, number | null | undefined>;
   goal?: number;
-}): { rows: CarNetRow[]; totals: { revenue: number | null; cost: number; net: number | null; goal: number; met: number; below: number } } {
-  const goal = input.goal ?? NET_GOAL_PER_CAR;
+}): { rows: CarNetRow[]; totals: { revenue: number | null; cost: number; expenses: number | null; reserveApplied: number; reserveTarget: number; net: number | null; goal: number; met: number; below: number } } {
+  const defaultGoal = input.goal ?? NET_GOAL_PER_CAR;
   const rows = input.cars.map((car): CarNetRow => {
+    const goal = car.goalOverride ?? defaultGoal;
     const raw = input.revenueByVehicle[car.vehicleId];
     const revenue = raw == null ? null : round2(raw);
-    const net = revenue == null ? null : round2(revenue - car.total);
+    const rawExp = input.expensesByVehicle ? input.expensesByVehicle[car.vehicleId] : 0;
+    const expenses = rawExp == null ? null : round2(rawExp);
+    const costBeforeReserve = round2(car.total - car.reserve);
+    const known = revenue != null && expenses != null;
+    // Net before any reserve. The reserve is what is left above the goal, up to its target.
+    const beforeReserve = known ? round2(revenue - costBeforeReserve - expenses) : null;
+    const applied = beforeReserve == null
+      ? car.reserve
+      : car.reserveOverridden
+        ? car.reserve
+        : round2(Math.min(car.reserve, Math.max(0, beforeReserve - goal)));
+    const net = beforeReserve == null ? null : round2(beforeReserve - applied);
     let status: CarNetStatus;
     if (net == null) status = "unknown";
     else if (net < goal) status = "below";
     else status = car.complete ? "met" : "incomplete";
-    return { vehicleId: car.vehicleId, revenue, cost: car.total, net, goal, gap: net == null ? null : round2(net - goal), status };
+    return {
+      vehicleId: car.vehicleId,
+      revenue,
+      cost: round2(costBeforeReserve + applied),
+      reserveTarget: car.reserve,
+      reserveApplied: applied,
+      reserveReduced: !car.reserveOverridden && applied < car.reserve,
+      reserveOverridden: car.reserveOverridden,
+      goalOverridden: car.goalOverride != null,
+      expenses,
+      net,
+      goal,
+      gap: net == null ? null : round2(net - goal),
+      status,
+    };
   });
-  const known = rows.every((r) => r.revenue != null);
+  const known = rows.every((r) => r.revenue != null && r.expenses != null);
   return {
     rows,
     totals: {
       revenue: known ? round2(rows.reduce((sum, r) => sum + (r.revenue ?? 0), 0)) : null,
       cost: round2(rows.reduce((sum, r) => sum + r.cost, 0)),
+      expenses: known ? round2(rows.reduce((sum, r) => sum + (r.expenses ?? 0), 0)) : null,
+      reserveApplied: round2(rows.reduce((sum, r) => sum + r.reserveApplied, 0)),
+      reserveTarget: round2(rows.reduce((sum, r) => sum + r.reserveTarget, 0)),
       net: known ? round2(rows.reduce((sum, r) => sum + (r.net ?? 0), 0)) : null,
-      goal: round2(goal * rows.length),
+      goal: round2(rows.reduce((sum, r) => sum + r.goal, 0)),
       met: rows.filter((r) => r.status === "met").length,
       below: rows.filter((r) => r.status === "below").length,
     },

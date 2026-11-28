@@ -6,6 +6,8 @@ import { buildVehiclePnl, vehiclePnlWindow } from "./vehicle-pnl";
 import {
   buildCarNet,
   buildFixedCosts,
+  CAR_OVERRIDES_SETTING,
+  type CarOverride,
   type CarNetRow,
   FIXED_COST_FREQUENCIES,
   FIXED_COST_KINDS,
@@ -41,11 +43,28 @@ function easternToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+/** Read the stored per-car overrides, dropping anything that is not a non-negative number. */
+export function cleanOverrides(value: unknown): Record<string, CarOverride> {
+  const out: Record<string, CarOverride> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as { reserve?: unknown; goal?: unknown };
+    const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 100000 ? Math.round(x * 100) / 100 : null);
+    const reserve = num(r.reserve);
+    const goal = num(r.goal);
+    if (reserve != null || goal != null) out[id] = { reserve, goal };
+  }
+  return out;
+}
+
 async function loadReport(): Promise<FixedCostsResponse> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // fixed_cost_items is new (migration 20261128170000); typed loosely until generated types include it.
   const admin = supabaseAdmin as unknown as { from: (t: string) => any };
 
+  const overridesQ = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
+  const overrides = cleanOverrides(overridesQ.data?.value);
   const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
     supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").eq("status", "active").limit(FETCH_LIMIT),
@@ -84,6 +103,7 @@ async function loadReport(): Promise<FixedCostsResponse> {
     vehicles: (vehiclesQ.data ?? []) as FixedCostVehicle[],
     rentals,
     items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
+    overrides,
   });
   return setupNeeded ? { status: "setup_needed", report } : { status: "ok", report };
 }
@@ -97,46 +117,65 @@ export const getFixedCosts = createServerFn({ method: "POST" })
     return loadReport();
   });
 
-export type FixedCostsNetResponse =
-  | { status: "disabled" }
-  | { status: "ok"; month: string; rows: CarNetRow[]; totals: ReturnType<typeof buildCarNet>["totals"]; note: string | null };
+export type FixedCostsNetMonth = {
+  month: string;
+  rows: CarNetRow[];
+  totals: ReturnType<typeof buildCarNet>["totals"];
+  note: string | null;
+};
+
+export type FixedCostsNetResponse = { status: "disabled" } | { status: "ok"; months: FixedCostsNetMonth[] };
+
+/** Expense categories already counted in Monthly Cost (insurance, GPS), so they are not subtracted twice. */
+const COUNTED_IN_FIXED = new Set(["insurance", "gps"]);
 
 /**
- * Net per car for one Eastern Time month: verified revenue (the same read the
- * Vehicle Profit report uses, so Stripe net after refunds and fees plus
- * recorded payments) minus each car's Monthly Cost from Fixed Costs. Read only.
- * When revenue cannot be read the rows come back Unknown instead of failing.
+ * Net per car for each of the given Eastern Time months: verified revenue (the
+ * same read the Vehicle Profit report uses, so Stripe net after refunds and
+ * fees plus recorded payments) minus each car's Monthly Cost from Fixed Costs
+ * and the car's other expenses and maintenance that month. Read only. When a
+ * month cannot be read its rows come back Unknown instead of failing.
  */
 export const getFixedCostsNet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ months: z.array(z.string().regex(/^\d{4}-\d{2}$/)).min(1).max(6) }).parse(d))
   .handler(async ({ data, context }): Promise<FixedCostsNetResponse> => {
     if (!FIXED_COSTS_ENABLED) return { status: "disabled" };
     const { requireOwner } = await import("@/lib/roles.server");
     await requireOwner(context.userId);
-    const window = vehiclePnlWindow(data.month);
-    if (!window) throw new Error("Invalid Month");
     const loaded = await loadReport();
     const cars = loaded.report?.cars ?? [];
-    const revenueByVehicle: Record<string, number | null> = {};
-    let note: string | null = null;
-    try {
-      const { loadVehiclePnl } = await import("./vehicle-pnl.server");
-      const { readVehiclePnlStripe } = await import("./vehicle-pnl-stripe.server");
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const dir = await loadVehiclePnl(supabaseAdmin as unknown as Parameters<typeof loadVehiclePnl>[0], readVehiclePnlStripe, data.month);
-      if (!dir) {
-        note = "Revenue records were incomplete";
-      } else {
-        const pnl = buildVehiclePnl({ window, ...dir });
-        for (const row of pnl.rows) revenueByVehicle[row.vehicleId] = row.revenueCents == null ? null : row.revenueCents / 100;
-        if (pnl.truncated) note = "Revenue read was cut short";
+    const { loadVehiclePnl } = await import("./vehicle-pnl.server");
+    const { readVehiclePnlStripe } = await import("./vehicle-pnl-stripe.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const months: FixedCostsNetMonth[] = [];
+    for (const month of data.months) {
+      const window = vehiclePnlWindow(month);
+      if (!window) throw new Error("Invalid Month");
+      const revenueByVehicle: Record<string, number | null> = {};
+      const expensesByVehicle: Record<string, number | null> = {};
+      let note: string | null = null;
+      try {
+        const dir = await loadVehiclePnl(supabaseAdmin as unknown as Parameters<typeof loadVehiclePnl>[0], readVehiclePnlStripe, month);
+        if (!dir) {
+          note = "Revenue records were incomplete";
+        } else {
+          const pnl = buildVehiclePnl({ window, ...dir });
+          for (const row of pnl.rows) {
+            revenueByVehicle[row.vehicleId] = row.revenueCents == null ? null : row.revenueCents / 100;
+            const counted = row.expenses.filter((l) => COUNTED_IN_FIXED.has(l.category)).reduce((sum, l) => sum + (l.cents ?? 0), 0);
+            expensesByVehicle[row.vehicleId] =
+              row.expenseCents == null || row.maintenanceCents == null ? null : (row.expenseCents - counted + row.maintenanceCents) / 100;
+          }
+          if (pnl.truncated) note = "Read was cut short";
+        }
+      } catch {
+        note = "Revenue could not be read";
       }
-    } catch {
-      note = "Revenue could not be read";
+      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle });
+      months.push({ month, rows: net.rows, totals: net.totals, note });
     }
-    const net = buildCarNet({ cars, revenueByVehicle });
-    return { status: "ok", month: data.month, rows: net.rows, totals: net.totals, note };
+    return { status: "ok", months };
   });
 
 const saveSchema = z.object({
@@ -230,6 +269,45 @@ export const endFixedCost = createServerFn({ method: "POST" })
       entityType: "fixed_cost_item",
       entityId: data.id,
       metadata: { ended_on: today },
+    });
+    return { ok: true };
+  });
+
+/**
+ * Owner override for one car: a fixed monthly reserve and/or its own monthly
+ * net goal. Both blank clears the override and the car follows the rule again.
+ * Stored in app_settings (no migration) and audit logged.
+ */
+export const saveCarOverride = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({
+      vehicleId: z.string().uuid(),
+      reserve: z.number().min(0).max(100000).nullable(),
+      goal: z.number().min(0).max(100000).nullable(),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    if (!FIXED_COSTS_ENABLED) throw new Error("Fixed Costs is off");
+    const { requireOwner } = await import("@/lib/roles.server");
+    const actor = await requireOwner(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const cur = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
+    if (cur.error) throw new Error(cur.error.message);
+    const all = cleanOverrides(cur.data?.value);
+    const reserve = data.reserve == null ? null : Math.round(data.reserve * 100) / 100;
+    const goal = data.goal == null ? null : Math.round(data.goal * 100) / 100;
+    if (reserve == null && goal == null) delete all[data.vehicleId];
+    else all[data.vehicleId] = { reserve, goal };
+    const up = await supabaseAdmin.from("app_settings").upsert({ key: CAR_OVERRIDES_SETTING, value: all } as never, { onConflict: "key" });
+    if (up.error) throw new Error(up.error.message);
+    const { logAudit } = await import("@/lib/audit.server");
+    await logAudit(actor, {
+      action: "fixed_cost.car_override",
+      summary: reserve == null && goal == null ? "Cleared car reserve and goal override" : `Set car override (reserve ${reserve ?? "rule"}, goal ${goal ?? "default"})`,
+      entityType: "vehicle",
+      entityId: data.vehicleId,
+      metadata: { reserve, goal },
     });
     return { ok: true };
   });
