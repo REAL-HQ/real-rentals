@@ -10,6 +10,11 @@
 // Lines still marked active on an ended rental or an archived car keep
 // counting, flagged, because the bill keeps coming until someone ends it.
 
+// Per car targets set by Dolmar (Nov 28 2026): keep at least $100 a month per car
+// for maintenance, and every car should net at least $1,000 a month.
+export const MAINTENANCE_RESERVE_PER_CAR = 100;
+export const NET_GOAL_PER_CAR = 1000;
+
 export type FixedCostKind = "insurance" | "gps";
 export type FixedCostScope = "vehicle" | "rental" | "fleet" | "default";
 export type FixedCostFrequency = "weekly" | "monthly" | "quarterly" | "semiannual" | "annual";
@@ -55,6 +60,27 @@ export const FIXED_COSTS_COPY = {
   vehicle: "Vehicle",
   status: "Status",
   undatedNote: "lines with no due date are counted at their monthly amount",
+  roamlyTotal: "Roamly",
+  renterTotal: "Renter Policies",
+  reserveTotal: "Reserve",
+  withReserve: "With Reserve",
+  perCar: "Per Car",
+  perCarHint: "Roamly and fleet lines are split evenly across cars in the fleet",
+  roamly: "Roamly",
+  renterPolicy: "Renter Policy",
+  reserve: "Reserve",
+  monthlyCost: "Monthly Cost",
+  revenue: "Revenue",
+  net: "Net",
+  goal: "Goal",
+  netGoal: "Net Goal",
+  month: "Month",
+  goalMet: "Met",
+  goalBelow: "Below",
+  goalUnknown: "Unknown",
+  goalIncomplete: "Missing Cost",
+  totalRow: "All Cars",
+  netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost, which includes the Reserve. Costs are today's monthly amounts.",
 } as const;
 
 export const FREQUENCY_LABELS: Record<FixedCostFrequency, string> = {
@@ -128,7 +154,17 @@ export type FixedCostRow = {
 };
 
 export type FixedCostTotals = {
+  /** Roamly plus renter policies. */
   insuranceMonthly: number;
+  /** Fleet-wide insurance lines (Roamly). */
+  roamlyMonthly: number;
+  /** One policy per renter. */
+  renterPolicyMonthly: number;
+  /** Maintenance reserve for every car in the fleet. */
+  reserveMonthly: number;
+  /** Bills plus the reserve. */
+  withReserveMonthly: number;
+  carCount: number;
   gpsMonthly: number;
   grandMonthly: number;
   next30: number;
@@ -137,9 +173,28 @@ export type FixedCostTotals = {
   missingGps: number;
 };
 
+/** One car in the fleet: every monthly cost that lands on it. A null part is a Missing Cost. */
+export type FixedCostCar = {
+  vehicleId: string;
+  vehicle: FixedCostRow["vehicle"];
+  renter: string | null;
+  /** This car's even share of the fleet insurance lines (Roamly). */
+  roamly: number | null;
+  /** The renter's own policy on this car. 0 when nobody is renting it. */
+  renterPolicy: number | null;
+  /** This car's tracker plus its even share of fleet tracker lines. */
+  gps: number | null;
+  reserve: number;
+  /** Sum of the known parts. */
+  total: number;
+  /** False when any part is a Missing Cost. */
+  complete: boolean;
+};
+
 export type FixedCostsReport = {
   today: string;
   rows: FixedCostRow[];
+  cars: FixedCostCar[];
   defaults: Record<FixedCostKind, FixedCostItem | null>;
   totals: FixedCostTotals;
 };
@@ -245,7 +300,6 @@ export function buildFixedCosts(input: {
   const rows: FixedCostRow[] = [];
   const insured = input.rentals.filter((r) => (INSURED_RENTAL_STATUSES as readonly string[]).includes(r.status));
   const rentalsById = new Map(input.rentals.map((r) => [r.id, r]));
-  const hasFleetInsurance = items.some((i) => i.kind === "insurance" && i.scope === "fleet");
 
   // ---- Insurance: one row per active renter.
   for (const r of insured) {
@@ -264,8 +318,6 @@ export function buildFixedCosts(input: {
       rows.push({ ...base, ...priced(own, "set") });
     } else if (defaults.insurance) {
       rows.push({ ...base, ...priced(defaults.insurance, "default") });
-    } else if (hasFleetInsurance) {
-      rows.push({ ...base, ...UNPRICED, status: "fleet" });
     } else {
       rows.push({ ...base, ...UNPRICED, status: "missing" });
     }
@@ -284,7 +336,7 @@ export function buildFixedCosts(input: {
       vehicleId: vid,
       vehicle: vehicleOf(v),
       renter: rental?.renter ?? null,
-      ...priced(i, i.scope === "rental" ? "rental_ended" : v && !isInFleet(v) ? "archived" : "set"),
+      ...priced(i, i.scope === "rental" ? (rental?.status === "reserved" ? "set" : "rental_ended") : v && !isInFleet(v) ? "archived" : "set"),
     });
   }
 
@@ -327,29 +379,134 @@ export function buildFixedCosts(input: {
   }
 
   let insuranceMonthly = 0;
+  let roamlyMonthly = 0;
+  let renterPolicyMonthly = 0;
   let gpsMonthly = 0;
   let next30 = 0;
   let undatedLines = 0;
   for (const row of rows) {
     if (row.monthly == null) continue;
-    if (row.kind === "insurance") insuranceMonthly += row.monthly;
-    else gpsMonthly += row.monthly;
+    if (row.kind === "insurance") {
+      insuranceMonthly += row.monthly;
+      if (row.target.scope === "fleet") roamlyMonthly += row.monthly;
+      else renterPolicyMonthly += row.monthly;
+    } else gpsMonthly += row.monthly;
     const due = amountDueWithin(row, input.today);
     next30 += due.amount;
     if (!due.dated) undatedLines++;
   }
+  const cars = buildCars(rows, input.vehicles, insured);
+  const reserveMonthly = round2(cars.length * MAINTENANCE_RESERVE_PER_CAR);
   return {
     today: input.today,
     rows,
+    cars,
     defaults,
     totals: {
       insuranceMonthly: round2(insuranceMonthly),
+      roamlyMonthly: round2(roamlyMonthly),
+      renterPolicyMonthly: round2(renterPolicyMonthly),
       gpsMonthly: round2(gpsMonthly),
       grandMonthly: round2(insuranceMonthly + gpsMonthly),
+      reserveMonthly,
+      withReserveMonthly: round2(insuranceMonthly + gpsMonthly + reserveMonthly),
+      carCount: cars.length,
       next30: round2(next30),
       undatedLines,
       missingInsurance: rows.filter((r) => r.kind === "insurance" && r.status === "missing").length,
       missingGps: rows.filter((r) => r.kind === "gps" && r.status === "missing").length,
+    },
+  };
+}
+
+/** Split a total evenly into `n` shares that add back to the total to the cent. */
+export function evenShares(total: number, n: number): number[] {
+  if (n <= 0) return [];
+  const cents = Math.round(total * 100);
+  const base = Math.floor(cents / n);
+  const extra = cents - base * n;
+  return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
+}
+
+/**
+ * Every monthly cost that lands on each car in the fleet: its share of the
+ * fleet insurance lines (Roamly), its renter's policy, its tracker plus a share
+ * of fleet tracker lines, and the maintenance reserve. A car that is not in the
+ * fleet is left out. Archived cars with a bill still show in the line tables.
+ */
+function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[]): FixedCostCar[] {
+  const fleet = vehicles.filter(isInFleet);
+  const fleetLines = (kind: FixedCostKind) => rows.filter((r) => r.kind === kind && r.target.scope === "fleet");
+  const fleetTotal = (kind: FixedCostKind) => round2(fleetLines(kind).reduce((sum, r) => sum + (r.monthly ?? 0), 0));
+  const roamlyShares = fleetLines("insurance").length ? evenShares(fleetTotal("insurance"), fleet.length) : null;
+  const gpsShares = fleetLines("gps").length ? evenShares(fleetTotal("gps"), fleet.length) : null;
+  return fleet.map((v, idx) => {
+    const policies = rows.filter((r) => r.kind === "insurance" && r.target.scope !== "fleet" && r.vehicleId === v.id);
+    const tracker = rows.find((r) => r.kind === "gps" && r.target.scope !== "fleet" && r.vehicleId === v.id);
+    const renterPolicy = policies.some((r) => r.monthly == null) ? null : round2(policies.reduce((sum, r) => sum + (r.monthly ?? 0), 0));
+    const roamly = roamlyShares ? roamlyShares[idx] : null;
+    const gps = tracker?.monthly == null ? null : round2(tracker.monthly + (gpsShares ? gpsShares[idx] : 0));
+    const parts = [roamly, renterPolicy, gps];
+    return {
+      vehicleId: v.id,
+      vehicle: vehicleOf(v),
+      renter: insured.find((r) => r.vehicle_id === v.id)?.renter ?? null,
+      roamly,
+      renterPolicy,
+      gps,
+      reserve: MAINTENANCE_RESERVE_PER_CAR,
+      total: round2(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) + MAINTENANCE_RESERVE_PER_CAR),
+      complete: parts.every((p) => p != null),
+    };
+  });
+}
+
+export type CarNetStatus = "met" | "below" | "unknown" | "incomplete";
+
+export type CarNetRow = {
+  vehicleId: string;
+  revenue: number | null;
+  /** Monthly Cost including the reserve. */
+  cost: number;
+  net: number | null;
+  goal: number;
+  /** Net minus the goal (negative when short). */
+  gap: number | null;
+  status: CarNetStatus;
+};
+
+/**
+ * Net per car against the monthly goal. Revenue is the verified collections for
+ * the month (null when it could not be read). Net is revenue minus the car's
+ * Monthly Cost, which already includes the maintenance reserve. A car with a
+ * Missing Cost only reports Met as Missing Cost, because its real net is lower.
+ */
+export function buildCarNet(input: {
+  cars: FixedCostCar[];
+  revenueByVehicle: Record<string, number | null | undefined>;
+  goal?: number;
+}): { rows: CarNetRow[]; totals: { revenue: number | null; cost: number; net: number | null; goal: number; met: number; below: number } } {
+  const goal = input.goal ?? NET_GOAL_PER_CAR;
+  const rows = input.cars.map((car): CarNetRow => {
+    const raw = input.revenueByVehicle[car.vehicleId];
+    const revenue = raw == null ? null : round2(raw);
+    const net = revenue == null ? null : round2(revenue - car.total);
+    let status: CarNetStatus;
+    if (net == null) status = "unknown";
+    else if (net < goal) status = "below";
+    else status = car.complete ? "met" : "incomplete";
+    return { vehicleId: car.vehicleId, revenue, cost: car.total, net, goal, gap: net == null ? null : round2(net - goal), status };
+  });
+  const known = rows.every((r) => r.revenue != null);
+  return {
+    rows,
+    totals: {
+      revenue: known ? round2(rows.reduce((sum, r) => sum + (r.revenue ?? 0), 0)) : null,
+      cost: round2(rows.reduce((sum, r) => sum + r.cost, 0)),
+      net: known ? round2(rows.reduce((sum, r) => sum + (r.net ?? 0), 0)) : null,
+      goal: round2(goal * rows.length),
+      met: rows.filter((r) => r.status === "met").length,
+      below: rows.filter((r) => r.status === "below").length,
     },
   };
 }

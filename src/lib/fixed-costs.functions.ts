@@ -2,8 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { FIXED_COSTS_ENABLED } from "./fixed-costs-flag";
+import { buildVehiclePnl, vehiclePnlWindow } from "./vehicle-pnl";
 import {
+  buildCarNet,
   buildFixedCosts,
+  type CarNetRow,
   FIXED_COST_FREQUENCIES,
   FIXED_COST_KINDS,
   fixedCostInputError,
@@ -38,56 +41,102 @@ function easternToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+async function loadReport(): Promise<FixedCostsResponse> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // fixed_cost_items is new (migration 20261128170000); typed loosely until generated types include it.
+  const admin = supabaseAdmin as unknown as { from: (t: string) => any };
+
+  const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
+    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").limit(FETCH_LIMIT),
+    supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").eq("status", "active").limit(FETCH_LIMIT),
+    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes").eq("active", true).limit(FETCH_LIMIT),
+  ]);
+  if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
+  if (rentalsQ.error) throw new Error(rentalsQ.error.message);
+  const setupNeeded = isMissingTable(itemsQ.error);
+  if (itemsQ.error && !setupNeeded) throw new Error(itemsQ.error.message);
+  const items = (setupNeeded ? [] : (itemsQ.data ?? [])) as FixedCostItem[];
+
+  // Rentals referenced by cost lines (an ended rental whose policy still bills, or a reserved rental with a bound policy).
+  const extraRentalIds = [...new Set(items.map((i) => i.rental_id).filter((id): id is string => !!id))]
+    .filter((id) => !(rentalsQ.data ?? []).some((r) => r.id === id));
+  const extraQ = extraRentalIds.length
+    ? await supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").in("id", extraRentalIds.slice(0, 500))
+    : { data: [], error: null };
+  if (extraQ.error) throw new Error(extraQ.error.message);
+  const allRentals = [...(rentalsQ.data ?? []), ...(extraQ.data ?? [])];
+
+  const appIds = [...new Set(allRentals.map((r) => r.application_id).filter((id): id is string => !!id))];
+  const names = new Map<string, string | null>();
+  for (let i = 0; i < appIds.length; i += 200) {
+    const q = await supabaseAdmin.from("applications").select("id,full_name").in("id", appIds.slice(i, i + 200));
+    if (q.error) throw new Error(q.error.message);
+    for (const a of q.data ?? []) names.set(a.id, a.full_name);
+  }
+  const rentals: FixedCostRental[] = allRentals.map((r) => ({
+    id: r.id,
+    vehicle_id: r.vehicle_id,
+    status: r.status,
+    renter: r.application_id ? names.get(r.application_id) ?? null : null,
+  }));
+  const report = buildFixedCosts({
+    today: easternToday(),
+    vehicles: (vehiclesQ.data ?? []) as FixedCostVehicle[],
+    rentals,
+    items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
+  });
+  return setupNeeded ? { status: "setup_needed", report } : { status: "ok", report };
+}
+
 export const getFixedCosts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<FixedCostsResponse> => {
     if (!FIXED_COSTS_ENABLED) return { status: "disabled", report: null };
     const { requireOwner } = await import("@/lib/roles.server");
     await requireOwner(context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // fixed_cost_items is new (migration 20261128170000); typed loosely until generated types include it.
-    const admin = supabaseAdmin as unknown as { from: (t: string) => any };
+    return loadReport();
+  });
 
-    const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
-      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").limit(FETCH_LIMIT),
-      supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").eq("status", "active").limit(FETCH_LIMIT),
-      admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes").eq("active", true).limit(FETCH_LIMIT),
-    ]);
-    if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
-    if (rentalsQ.error) throw new Error(rentalsQ.error.message);
-    const setupNeeded = isMissingTable(itemsQ.error);
-    if (itemsQ.error && !setupNeeded) throw new Error(itemsQ.error.message);
-    const items = (setupNeeded ? [] : (itemsQ.data ?? [])) as FixedCostItem[];
+export type FixedCostsNetResponse =
+  | { status: "disabled" }
+  | { status: "ok"; month: string; rows: CarNetRow[]; totals: ReturnType<typeof buildCarNet>["totals"]; note: string | null };
 
-    // Rentals referenced by cost lines (an ended rental whose policy still bills).
-    const extraRentalIds = [...new Set(items.map((i) => i.rental_id).filter((id): id is string => !!id))]
-      .filter((id) => !(rentalsQ.data ?? []).some((r) => r.id === id));
-    const extraQ = extraRentalIds.length
-      ? await supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").in("id", extraRentalIds.slice(0, 500))
-      : { data: [], error: null };
-    if (extraQ.error) throw new Error(extraQ.error.message);
-    const allRentals = [...(rentalsQ.data ?? []), ...(extraQ.data ?? [])];
-
-    const appIds = [...new Set(allRentals.map((r) => r.application_id).filter((id): id is string => !!id))];
-    const names = new Map<string, string | null>();
-    for (let i = 0; i < appIds.length; i += 200) {
-      const q = await supabaseAdmin.from("applications").select("id,full_name").in("id", appIds.slice(i, i + 200));
-      if (q.error) throw new Error(q.error.message);
-      for (const a of q.data ?? []) names.set(a.id, a.full_name);
+/**
+ * Net per car for one Eastern Time month: verified revenue (the same read the
+ * Vehicle Profit report uses, so Stripe net after refunds and fees plus
+ * recorded payments) minus each car's Monthly Cost from Fixed Costs. Read only.
+ * When revenue cannot be read the rows come back Unknown instead of failing.
+ */
+export const getFixedCostsNet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(d))
+  .handler(async ({ data, context }): Promise<FixedCostsNetResponse> => {
+    if (!FIXED_COSTS_ENABLED) return { status: "disabled" };
+    const { requireOwner } = await import("@/lib/roles.server");
+    await requireOwner(context.userId);
+    const window = vehiclePnlWindow(data.month);
+    if (!window) throw new Error("Invalid Month");
+    const loaded = await loadReport();
+    const cars = loaded.report?.cars ?? [];
+    const revenueByVehicle: Record<string, number | null> = {};
+    let note: string | null = null;
+    try {
+      const { loadVehiclePnl } = await import("./vehicle-pnl.server");
+      const { readVehiclePnlStripe } = await import("./vehicle-pnl-stripe.server");
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const dir = await loadVehiclePnl(supabaseAdmin as unknown as Parameters<typeof loadVehiclePnl>[0], readVehiclePnlStripe, data.month);
+      if (!dir) {
+        note = "Revenue records were incomplete";
+      } else {
+        const pnl = buildVehiclePnl({ window, ...dir });
+        for (const row of pnl.rows) revenueByVehicle[row.vehicleId] = row.revenueCents == null ? null : row.revenueCents / 100;
+        if (pnl.truncated) note = "Revenue read was cut short";
+      }
+    } catch {
+      note = "Revenue could not be read";
     }
-    const rentals: FixedCostRental[] = allRentals.map((r) => ({
-      id: r.id,
-      vehicle_id: r.vehicle_id,
-      status: r.status,
-      renter: r.application_id ? names.get(r.application_id) ?? null : null,
-    }));
-    const report = buildFixedCosts({
-      today: easternToday(),
-      vehicles: (vehiclesQ.data ?? []) as FixedCostVehicle[],
-      rentals,
-      items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
-    });
-    return setupNeeded ? { status: "setup_needed", report } : { status: "ok", report };
+    const net = buildCarNet({ cars, revenueByVehicle });
+    return { status: "ok", month: data.month, rows: net.rows, totals: net.totals, note };
   });
 
 const saveSchema = z.object({
