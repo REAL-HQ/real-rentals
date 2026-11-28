@@ -12,9 +12,9 @@ Needs migration `supabase/migrations/20261128170000_add_driver_requests.sql` (no
 ## Renter (Driver Portal → Documents → Additional Drivers)
 
 1. **Add Driver** opens a form: full name, date of birth, phone, email, relationship, home address (prefilled with the renter's address on file), license number, state and expiration, years licensed, license front and back (drag and drop, browse or camera), and the driver's agreement to the insurance use of their information.
-2. Shown before sending: $100 cost, the driver is added to the insurance policy, approval depends on the driving record, and only a driver at the same address can be added.
+2. Shown before sending: $100/Week cost, the driver is added to the insurance policy, approval depends on the driving record, and only a driver at the same address can be added.
 3. Same address only. The address is compared after normalizing (street words such as Street/St, unit markers such as Apt/#/Unit, state names, ZIP+4). A different address blocks sending and shows the Apply For A Car link (`/apply`). The server checks again.
-4. After sending, the renter is taken to Stripe Checkout for $100. The request shows **Requested** until paid.
+4. After sending, the renter is taken to Stripe Checkout for the first $100/Week. The request shows **Requested** until paid.
 5. Approved shows the driver with an **Insurance Card** link. Denied shows a short status. Staff notes are never shown to the renter.
 
 Needs an active rental and a home address on file. Uploads go to the private `driver-docs` bucket under `<application id>/additional-driver/` through signed upload URLs; the renter's own documents (license, insurance) are not touched.
@@ -39,11 +39,11 @@ Manager or Owner only.
 | Approved | Staff, with the insurance card | Final |
 | Denied | Staff, with a note | Final |
 
-Nothing is sent to an insurer automatically. Staff or the bot apply for the driver's insurance outside the app and record the outcome here. A denied request that was paid is **not** refunded automatically; refund it in Payments and note it on the request. A denied request that was not yet paid has its $100 row voided and its open Checkout closed.
+Nothing is sent to an insurer automatically. Staff or the bot apply for the driver's insurance outside the app and record the outcome here. A denied request that was paid is **not** refunded automatically; refund it in Payments and note it on the request. A denied request that was not yet paid has its first $100/Week row voided and its open Checkout closed.
 
 The database guard (`public.guard_additional_driver_request`) refuses a skipped or backward step, an Approved without a staff decision and an insurance card, a Denied without a note, and any change to the submitted details. Browser sessions can only read (renter: own rows; Manager+: all).
 
 ## Not in this change
 
-- Approved requests are not copied into `rental_additional_drivers` (the agreement signer roster and weekly billing). Staff add them there as today if the agreement needs updating.
+- Approved requests are not copied into `rental_additional_drivers` (the agreement signer roster and weekly billing). On Approve, staff are reminded to add $100/Week to the rental's weekly billing. The first week is already paid. Staff add the driver to weekly billing on the rental as they do today.
 - No texts or emails to the renter or the driver.

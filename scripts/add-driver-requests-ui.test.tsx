@@ -4,6 +4,7 @@
  */
 import { describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
 
 // Server functions are not called by these static renders.
 const stub = async () => ({});
@@ -20,7 +21,7 @@ const { TABS, visibleWorkspaceTabs, navOwner } = await import("../src/components
 describe("renter screens", () => {
   test("info block lists cost, insurance, approval and same address", () => {
     const html = renderToStaticMarkup(<AddDriverInfo />);
-    for (const t of ["Cost:", "Insurance:", "Approval:", "Same Address:", "$100", "driving record"]) expect(html).toContain(t);
+    for (const t of ["Cost:", "Insurance:", "Approval:", "Same Address:", "$100/Week", "driving record"]) expect(html).toContain(t);
   });
   test("different address notice links to the apply flow", () => {
     const html = renderToStaticMarkup(<DifferentAddressNotice />);
@@ -43,4 +44,11 @@ describe("back office", () => {
     expect(visibleWorkspaceTabs("drivers", "manager").map((t) => t.id)).toContain("add_drivers");
     expect(visibleWorkspaceTabs("drivers", "coordinator").map((t) => t.id)).not.toContain("add_drivers");
   });
+});
+
+test("Approve reminds staff to add $100/Week to weekly billing", () => {
+  const src = readFileSync(new URL("../src/components/admin/AddDriverRequests.tsx", import.meta.url), "utf8");
+  expect(src).toContain("ADD_DRIVER_STAFF_BILLING_REMINDER");
+  expect(src).toContain("add-driver-billing-reminder");
+  expect(src).toContain("$100/Week");
 });

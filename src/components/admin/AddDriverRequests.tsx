@@ -14,6 +14,7 @@ import {
 } from "@/lib/add-driver-requests.functions";
 import {
   ADD_DRIVER_MAX_BYTES,
+  ADD_DRIVER_STAFF_BILLING_REMINDER,
   ADD_DRIVER_STATUS_LABEL,
   type AddDriverStatus,
 } from "@/lib/add-driver-requests";
@@ -321,7 +322,7 @@ function ApproveDialog({
     setBusy(true);
     try {
       await approve({ data: { id: row.id, insuranceCardPath: path, notes: notes || undefined } });
-      toast.success("Driver approved. The insurance card is in the renter's portal.");
+      toast.success("Driver approved. Add $100/Week to this rental's weekly billing. The insurance card is in the renter's portal.");
       onDone();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not approve.");
@@ -337,6 +338,9 @@ function ApproveDialog({
         onClose={onClose}
       />
       <ModalBody>
+        <p className="text-[13px] text-[#55555E]" data-testid="add-driver-billing-reminder">
+          {ADD_DRIVER_STAFF_BILLING_REMINDER}
+        </p>
         <FileUploader
           variant="zone"
           accept="image/*,application/pdf"
@@ -407,7 +411,7 @@ function DenyDialog({
         {paid ? (
           <>
             <p className="rounded-lg bg-[#FFF4E5] p-3 text-[13px] text-[#8A4B00]">
-              The $100 was paid. Denying does not refund it. Refund it in Payments if needed, and
+              The first $100/Week was paid. Denying does not refund it. Refund it in Payments if needed, and
               note it here.
             </p>
             <Field label="Refund Note">

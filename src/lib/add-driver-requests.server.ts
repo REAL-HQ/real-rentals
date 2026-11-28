@@ -4,7 +4,7 @@
  * has the whole flow.
  *
  * Money safety (same shape as the Reservation Fee, reservation-fee.server.ts):
- *   - The $100 charge row (payments: type fee, reason add_driver, notes
+ *   - The first $100/Week charge row (payments: type fee, reason add_driver, notes
  *     add_driver:<request id>) is written BEFORE Stripe is called, with no
  *     rental_id so rent balance, Pay Now and reminders never pick it up.
  *   - One row per request. A paid row is never charged again. A still-open
@@ -244,7 +244,7 @@ async function signedUrl(admin: Admin, path: string | null | undefined): Promise
 }
 
 /**
- * A request still on Requested whose $100 row is already paid (the webhook's
+ * A request still on Requested whose first $100/Week row is already paid (the webhook's
  * request update was missed) moves to Paid here. Same conditional update as
  * the webhook, so running both is harmless.
  */
@@ -301,7 +301,7 @@ async function markRequestPaid(
   }
   await audit(deps, null, {
     action: "add_driver.paid",
-    summary: "Add Driver $100 paid. Waiting for staff to start the insurance step.",
+    summary: "Add Driver $100/Week paid. Waiting for staff to start the insurance step.",
     entityId: requestId,
     metadata: { payment_id: paymentId },
   });
@@ -506,7 +506,7 @@ export type AddDriverCheckoutResult =
   | { status: "already_paid" }
   | { status: "processing" };
 
-/** Charge metadata for the $100: rental_id, lead_id, reason add_driver, for_date, renter, plate. */
+/** Charge metadata for the first $100/Week: rental_id, lead_id, reason add_driver, for_date, renter, plate. */
 export async function addDriverChargeMetadata(
   admin: Admin,
   input: {
@@ -646,13 +646,13 @@ export async function startAddDriverCheckout(
               currency: "usd",
               unit_amount: req.feeCents,
               product_data: {
-                name: "Add Driver",
-                description: `Request to add ${req.fullName} to your rental`,
+                name: "Add Driver $100/Week",
+                description: `First week to add ${req.fullName} to your rental`,
               },
             },
           },
         ],
-        payment_intent_data: { description: "Add Driver", metadata: meta },
+        payment_intent_data: { description: "Add Driver $100/Week", metadata: meta },
         metadata: meta,
         success_url: `${site}/portal?add_driver=paid`,
         cancel_url: `${site}/portal?add_driver=canceled`,
@@ -964,7 +964,7 @@ export async function denyAddDriverRequest(
     deps,
     "Staff denied an added driver. Any refund is a separate staff action.",
   );
-  // Not paid yet: the $100 is no longer owed, and its open Checkout is closed so it can't be paid.
+  // Not paid yet: the first $100/Week is no longer owed, and its open Checkout is closed so it can't be paid.
   if (before.status === "requested") {
     if (before.paymentId) {
       await admin

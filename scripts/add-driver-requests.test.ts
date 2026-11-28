@@ -20,6 +20,8 @@ import {
   ADD_DRIVER_NO_ADDRESS,
   ADD_DRIVER_NO_RENTAL,
   ADD_DRIVER_SENT,
+  ADD_DRIVER_PAY_LABEL,
+  ADD_DRIVER_STAFF_BILLING_REMINDER,
   APPLY_OWN_CAR_URL,
   addDriverFormError,
   canMoveAddDriver,
@@ -260,6 +262,8 @@ describe("request and payment", () => {
     }
     expect(created.mode).toBe("payment");
     expect(created.line_items[0].price_data.unit_amount).toBe(10000);
+    expect(created.line_items[0].price_data.product_data.name).toBe("Add Driver $100/Week");
+    expect(created.payment_intent_data.description).toBe("Add Driver $100/Week");
     expect(opts.idempotencyKey).toBe(`add-driver-checkout:${pay.id}:attempt:1`);
     expect(created.success_url).toBe("https://drivereal.com/portal?add_driver=paid");
 
@@ -355,7 +359,7 @@ describe("status order and staff steps", () => {
     await expect(denyAddDriverRequest(admin, actor, req.id, { notes: "x" }, on)).rejects.toThrow(/can't move/);
   });
 
-  test("Deny needs a note; an unpaid $100 is voided, never refunded automatically", async () => {
+  test("Deny needs a note; an unpaid first $100/Week is voided, never refunded automatically", async () => {
     const admin = seed();
     const actor = { userId: "eeeeeeee-0000-4000-8000-000000000001" };
     const req = await submitAddDriverRequest(admin, USER, goodForm(), on);
@@ -392,7 +396,7 @@ describe("payments webhook", () => {
     expect(src).toContain("settleAddDriverPayment(getSupabase(), event.data.object)");
     expect(src).toContain("if (status === 'failed' && pi?.metadata?.reason === 'add_driver') return;");
   });
-  test("adds no renter email: no receipt and no portal welcome for the $100", () => {
+  test("adds no renter email: no receipt and no portal welcome for the first $100/Week", () => {
     expect(src).toContain("const driver = reason === 'add_driver' ? null :");
     expect(src).toContain("if (event.data.object?.metadata?.reason !== 'add_driver') await welcomeAfterPaid({");
   });
@@ -408,9 +412,11 @@ describe("renter copy", () => {
     ADD_DRIVER_DIFFERENT_ADDRESS, ADD_DRIVER_APPLY_LABEL, ADD_DRIVER_CONSENT_LABEL, ADD_DRIVER_CARD_INTRO, ADD_DRIVER_NO_ADDRESS, ADD_DRIVER_NO_RENTAL, ADD_DRIVER_SENT,
   ];
   const card = readFileSync(new URL("../src/components/portal/AddDriverCard.tsx", import.meta.url), "utf8");
-  test("says $100, the policy, the driving record and same address", () => {
+  test("says $100/Week, the policy, the driving record and same address", () => {
     const all = copy.join(" ");
-    expect(all).toContain("$100");
+    expect(all).toContain("$100/Week");
+    expect(ADD_DRIVER_PAY_LABEL).toBe("Pay $100/Week");
+    expect(ADD_DRIVER_STAFF_BILLING_REMINDER).toContain("$100/Week");
     expect(all).toMatch(/insurance policy/);
     expect(all).toMatch(/driving record/);
     expect(all).toMatch(/same address/);

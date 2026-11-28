@@ -4,7 +4,7 @@
  * form check. No database, no Stripe, no sending.
  *
  * Flow: the renter fills in the driver and uploads the license front and
- * back → Requested → pays $100 by Stripe Checkout → Paid (payments webhook) →
+ * back → Requested → pays the first $100/Week by Stripe Checkout → Paid (payments webhook) →
  * staff start the insurance step → Insurance Pending → staff record Approved
  * (with the insurance card) or Denied (with a note). Nothing is sent to an
  * insurer automatically. Refunds after a denial are a staff action.
@@ -90,7 +90,7 @@ export const ADD_DRIVER_CARD_INTRO =
 
 /** Shown before the form can be sent. Keep it short and plain. */
 export const ADD_DRIVER_INFO_POINTS: readonly { title: string; text: string }[] = [
-  { title: "Cost", text: "Adding a driver costs $100. You pay it after you send this request." },
+  { title: "Cost", text: "Adding a driver costs $100/Week. You pay the first week after you send this request." },
   {
     title: "Insurance",
     text: "If approved, the driver is added to the insurance policy on your rental.",
@@ -111,12 +111,16 @@ export const ADD_DRIVER_NO_RENTAL = "You can add a driver once you have an activ
 export const ADD_DRIVER_CONSENT_LABEL =
   "The driver agrees that we and our insurance agency may use this information, including their driving record, to add them to the policy.";
 export const ADD_DRIVER_CONSENT_VERSION = "2026-11-28.v1";
-export const ADD_DRIVER_PAY_LABEL = "Pay $100";
-export const ADD_DRIVER_SENT = "Request sent. Pay $100 to move it forward.";
+export const ADD_DRIVER_PAY_LABEL = "Pay $100/Week";
+export const ADD_DRIVER_SENT = "Request sent. Pay $100/Week to move it forward.";
+
+/** Shown to staff on Approve. Weekly billing still needs a staff update on the rental. */
+export const ADD_DRIVER_STAFF_BILLING_REMINDER =
+  "Add $100/Week to this rental's weekly billing. The first week is already paid.";
 
 /** What the renter sees for each status. */
 export const ADD_DRIVER_RENTER_STATUS_LINE: Record<AddDriverStatus, string> = {
-  requested: "Waiting for your $100 payment.",
+  requested: "Waiting for your $100/Week payment.",
   paid: "Payment received. We're getting the insurance started.",
   insurance_pending: "We're adding this driver to the insurance. We'll update you here.",
   approved: "Approved. This driver is on your insurance.",
