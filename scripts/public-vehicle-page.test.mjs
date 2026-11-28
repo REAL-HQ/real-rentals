@@ -66,7 +66,8 @@ assert.match(included, /lead: "Driver Support\."/);
 assert.doesNotMatch(included, /payment card on file|24\/7|No deposit —|—/);
 assert.match(detail, /What's Included/);
 assert.match(detail, /font-semibold text-foreground">\{item\.lead\}/);
-// Price-line card-on-file sentence is left in place (not part of the bullets).
-assert.match(detail, /No deposit required\. A payment card on file authorizes/);
+// Price-line card-on-file sentence is removed; No Deposit stays in the bullets only.
+assert.doesNotMatch(detail, /No deposit required\. A payment card on file authorizes/);
+assert.doesNotMatch(detail, /payment card on file authorizes/);
 
 console.log("PASS public vehicle page labels, specs grid, gallery, and included list");

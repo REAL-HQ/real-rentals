@@ -248,7 +248,6 @@ function VehicleDetail() {
               <span className="text-5xl font-semibold">${Number(price)}</span>
               <span className="text-muted-foreground text-sm">/{term === "weekly" ? "week" : "month"}</span>
             </div>
-            <div className="text-sm text-muted-foreground mt-1">No deposit required. A payment card on file authorizes tolls, citations, damage, cleaning, and unpaid rent per your rental agreement.</div>
 
             <VehicleSpecGrid
               className="mt-8"
