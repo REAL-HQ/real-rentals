@@ -110,6 +110,7 @@ export const FIXED_COSTS_COPY = {
   target: "Target",
   byMonth: "Net By Month",
   byMonthHint: "Net per car for each month against the goal",
+  colRent: "Rent",
   colRevenue: "Revenue",
   colGps: "GPS",
   colCommercial: "Insurance (Commercial)",
@@ -528,8 +529,17 @@ export function budgetTotals(cars: FixedCostCar[], goal?: number) {
     renter: sum((r) => r.renterCost),
     reserve: sum((r) => r.reserveApplied),
     cost: sum((r) => r.cost),
+    /** Rent from every car that has a rate. */
+    rent: sum((r) => r.revenue ?? 0),
+    /** What is left after every car's Monthly Cost, cars with no rent included. */
+    leftover: round2(sum((r) => r.revenue ?? 0) - sum((r) => r.cost)),
     met: rows.filter((r) => r.status === "met").length,
   };
+}
+
+/** Revenue column (Dolmar, Nov 29 2026): the car's Rent minus its Monthly Cost. Null when the car has no rent. */
+export function carLeftover(row: Pick<CarNetRow, "revenue" | "cost">): number | null {
+  return row.revenue == null ? null : round2(row.revenue - row.cost);
 }
 
 /**
