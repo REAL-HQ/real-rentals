@@ -40,8 +40,25 @@ assert.doesNotMatch(card, /grid-cols-3/);
 assert.match(detail, /lg:sticky lg:top-20 lg:self-start/);
 const stickyAt = detail.indexOf("lg:sticky lg:top-20 lg:self-start");
 const bookAt = detail.indexOf("Book This Car");
-const fadeRight = detail.indexOf("<FadeUp delay={80}>");
+const fadeRight = detail.indexOf("<FadeUp delay={80}");
 assert.ok(stickyAt !== -1 && bookAt > stickyAt && bookAt < fadeRight, "Book This Car sits in the sticky left column, under the photo");
+const titleAt = detail.indexOf("{v.make} {v.model}</h1>");
+const gridAt = detail.indexOf("lg:grid-cols-2");
+assert.ok(titleAt !== -1 && titleAt < gridAt, "Car title sits above the two-column grid so long names can span both panels");
+assert.ok(gridAt !== -1 && titleAt < stickyAt, "Title is full width, above the photo column");
+assert.match(detail, /flex items-center justify-between/);
+const priceRowAt = detail.indexOf("flex items-center justify-between");
+const toggleAt = detail.indexOf('(["weekly", "monthly"]');
+const priceAt = detail.indexOf("${Number(price)}");
+assert.ok(
+  fadeRight !== -1 &&
+    priceRowAt > fadeRight &&
+    toggleAt > priceRowAt &&
+    priceAt > toggleAt,
+  "Weekly/Monthly toggle and the price share one row in the right column",
+);
+assert.match(detail, /lg:items-stretch/);
+assert.match(detail, /← Back To Vehicles/);
 assert.doesNotMatch(detail, /sticky bottom-4/);
 assert.doesNotMatch(detail, /l: "Status"|l: "MPG"|l: "Body"/);
 assert.match(detail, /<VehicleSpecGrid[\s\S]*variant="boxed"/);

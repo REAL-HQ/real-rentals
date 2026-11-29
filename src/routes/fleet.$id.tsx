@@ -202,11 +202,14 @@ function VehicleDetail() {
 
   return (
     <SiteLayout>
-      <section className="container-real pt-12 md:pt-20">
+      <section className="container-real pt-8 md:pt-10">
         <FadeUp>
           <Link to="/fleet" className="text-sm text-muted-foreground hover:text-foreground">← Back To Vehicles</Link>
         </FadeUp>
-        <div className="mt-8 grid grid-cols-1 gap-12 lg:grid-cols-2 lg:items-start">
+        <FadeUp delay={40}>
+          <h1 className="mt-4 max-w-none text-4xl font-semibold md:text-5xl">{v.make} {v.model}</h1>
+        </FadeUp>
+        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-stretch lg:gap-10">
           <div className="lg:sticky lg:top-20 lg:self-start">
             <ListingGallery
               photos={photos}
@@ -224,33 +227,36 @@ function VehicleDetail() {
               Book This Car
             </Link>
           </div>
-          <FadeUp delay={80}>
-            <h1 className="text-4xl md:text-5xl font-semibold">{v.make} {v.model}</h1>
+          <FadeUp delay={80} className="lg:flex lg:h-full lg:flex-col">
             {PUBLIC_AVAILABILITY_ENABLED ? (
-              <div className="mt-4">
+              <div className="mb-4">
                 <PublicAvailabilityBadge availability={publicAvailability(v)} />
               </div>
             ) : null}
-            <p className="mt-4 text-muted-foreground leading-relaxed">{v.description}</p>
+            {v.description ? (
+              <p className="text-muted-foreground leading-relaxed">{v.description}</p>
+            ) : null}
 
-            <div className="mt-8 inline-flex rounded-lg bg-soft p-1 text-sm">
-              {(["weekly", "monthly"] as const).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTerm(t)}
-                  className={`px-5 py-2 rounded-lg transition ${term === t ? "bg-white shadow text-foreground" : "text-muted-foreground"}`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <div className="mt-5 flex items-baseline gap-2">
-              <span className="text-5xl font-semibold">${Number(price)}</span>
-              <span className="text-muted-foreground text-sm">/{term === "weekly" ? "week" : "month"}</span>
+            <div className="mt-5 flex items-center justify-between gap-x-3">
+              <div className="inline-flex shrink-0 rounded-lg bg-soft p-1 text-sm">
+                {(["weekly", "monthly"] as const).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setTerm(t)}
+                    className={`rounded-lg px-3 py-2 transition sm:px-5 ${term === t ? "bg-white shadow text-foreground" : "text-muted-foreground"}`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="flex shrink-0 items-baseline gap-1.5 sm:gap-2">
+                <span className="text-3xl font-semibold sm:text-4xl md:text-5xl">${Number(price)}</span>
+                <span className="text-muted-foreground text-sm">/{term === "weekly" ? "week" : "month"}</span>
+              </div>
             </div>
 
             <VehicleSpecGrid
-              className="mt-8"
+              className="mt-6"
               variant="boxed"
               bodyTypeLabel={v.body_type ?? "—"}
               seatsLabel={v.seats ? String(v.seats) : "—"}
@@ -258,9 +264,9 @@ function VehicleDetail() {
               fuel={fuelKind(v.fuel_type)}
             />
 
-            <div className="mt-8">
+            <div className="mt-6 lg:mt-auto lg:pt-4">
               <div className="text-sm font-medium mb-3">What's Included</div>
-              <ul className="space-y-2 text-sm text-muted-foreground">
+              <ul className="space-y-1.5 text-sm text-muted-foreground">
                 {INCLUDED.map((item) => (
                   <li key={item.lead} className="flex gap-2 items-start">
                     <Check className="w-4 h-4 text-real-red mt-0.5 shrink-0" />
@@ -275,7 +281,6 @@ function VehicleDetail() {
           </FadeUp>
         </div>
       </section>
-      <div className="h-20" />
     </SiteLayout>
   );
 }
