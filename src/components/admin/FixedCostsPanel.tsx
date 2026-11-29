@@ -23,6 +23,7 @@ import {
   type FixedCostKind,
   type FixedCostRow,
   type FixedCostScope,
+  gpsCarsLabel,
 } from "@/lib/fixed-costs";
 import { LinkedVehicleCell } from "./VehicleCell";
 
@@ -230,7 +231,7 @@ export function FixedCostsPanel() {
         <Total label={C.grandTotal} value={money(t.grandMonthly)} strong />
         <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
         <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
-        <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={t.missingGps ? `${t.missingGps} ${C.missingCost}` : undefined} />
+        <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
         <Total label={C.spareTrackers} value={money(t.spareMonthly)} hint={C.spareHint} />
         <Total label={C.reserveTotal} value={money(t.reserveMonthly)} hint={`${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
         <Total label={C.withReserve} value={money(t.withReserveMonthly)} strong />

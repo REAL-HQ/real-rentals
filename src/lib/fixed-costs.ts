@@ -69,14 +69,14 @@ export const FIXED_COSTS_COPY = {
   vehicle: "Vehicle",
   status: "Status",
   undatedNote: "lines with no due date are counted at their monthly amount",
-  roamlyTotal: "Roamly",
-  renterTotal: "Renter Policies",
+  roamlyTotal: "Commercial Insurance",
+  renterTotal: "Renter Insurance",
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
   perCar: "Per Car",
-  perCarHint: "Roamly and fleet lines are split evenly across cars in the fleet",
-  roamly: "Roamly",
-  renterPolicy: "Renter Policy",
+  perCarHint: "Commercial insurance and fleet lines are split evenly across cars in the fleet",
+  roamly: "Commercial Insurance",
+  renterPolicy: "Renter Insurance",
   reserve: "Reserve",
   monthlyCost: "Monthly Cost",
   revenue: "Revenue",
@@ -94,8 +94,8 @@ export const FIXED_COSTS_COPY = {
   split: "Split",
   add: "Add",
   noPolicyYet: "No Policy Yet",
-  noRenterPolicies: "No Renter Policies Yet",
-  commercialHint: "The Roamly policy is split evenly across every car. The policy lists no premium per car.",
+  noRenterPolicies: "No Renter Insurance Yet",
+  commercialHint: "The commercial insurance policy is split evenly across every car. The policy lists no premium per car.",
   gpsHint: "One tracker fee per car, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
   spareTrackers: "Spare Trackers",
   spareHint: "Billed trackers beyond one per car. Fleet overhead, not charged to any one car.",
@@ -111,6 +111,13 @@ export const FIXED_COSTS_COPY = {
   byMonthHint: "Net per car for each month against the goal",
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
+
+/** GPS tile subline: "11 Cars", "1 Car", or "" when no car has a tracker fee counted. */
+export function gpsCarsLabel(count: number | null | undefined): string {
+  const n = Number(count ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return `${n} ${n === 1 ? "Car" : "Cars"}`;
+}
 
 export const FREQUENCY_LABELS: Record<FixedCostFrequency, string> = {
   weekly: "Weekly",
@@ -202,6 +209,8 @@ export type FixedCostTotals = {
   undatedLines: number;
   missingInsurance: number;
   missingGps: number;
+  /** Cars whose GPS tracker fee is counted in gpsMonthly (one per car; Spare Trackers are not cars). */
+  gpsCars: number;
 };
 
 /** One car in the fleet: every monthly cost that lands on it. A null part is a Missing Cost. */
@@ -425,6 +434,7 @@ export function buildFixedCosts(input: {
   let spareMonthly = 0;
   let next30 = 0;
   let undatedLines = 0;
+  const gpsCarIds = new Set<string>();
   for (const row of rows) {
     if (row.monthly == null) continue;
     if (row.kind === "insurance") {
@@ -434,6 +444,7 @@ export function buildFixedCosts(input: {
     } else {
       gpsMonthly += row.monthly;
       if (row.target.scope === "fleet") spareMonthly += row.monthly;
+      else if (row.target.vehicleId) gpsCarIds.add(row.target.vehicleId);
     }
     const due = amountDueWithin(row, input.today);
     next30 += due.amount;
@@ -461,6 +472,7 @@ export function buildFixedCosts(input: {
       undatedLines,
       missingInsurance: rows.filter((r) => r.kind === "insurance" && r.status === "missing").length,
       missingGps: rows.filter((r) => r.kind === "gps" && r.status === "missing").length,
+      gpsCars: gpsCarIds.size,
     },
   };
 }

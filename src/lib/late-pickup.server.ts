@@ -48,6 +48,8 @@ export type LatePickupDeps = {
   dryRun?: boolean;
   /** Skips the settings read. Absent reads app_settings (default: case by case). */
   creditPolicy?: { mode: "auto" | "case_by_case" | "off"; days: number };
+  /** Staff-text pause check by the renter's phone. True = do not message the renter. */
+  staffPaused?: (admin: Admin, phone: string | null, now: Date) => Promise<boolean>;
 };
 
 export function latePickupSms(f: { time: string; feeKept: number | null }): string {
@@ -132,7 +134,12 @@ export async function runLatePickups(admin: Admin, deps: LatePickupDeps = {}): P
     if (!(rel?.data ?? []).length) { await admin.from("renter_reminder_sends").update({ status: "skipped", detail: "no longer reserved" }).eq("key", key); continue; }
     if (r.vehicle_id) {
       const still = await admin.from("rentals").select("id").eq("vehicle_id", r.vehicle_id).in("status", ["reserved", "on_hold", "pending_reservation", "active"]).limit(1);
-      if (!(still?.data ?? []).length) await admin.from("vehicles").update({ status: "available" }).eq("id", r.vehicle_id).eq("status", "reserved");
+      if (!(still?.data ?? []).length) {
+        const { aroundCapacityChange } = await import("@/lib/fleet-capacity.server");
+        await aroundCapacityChange(admin, r.vehicle_id, () =>
+          admin.from("vehicles").update({ status: "available" }).eq("id", r.vehicle_id).eq("status", "reserved"),
+        );
+      }
       if (r.application_id) await admin.from("applications").update({ vehicle_id: null }).eq("id", r.application_id).eq("vehicle_id", r.vehicle_id).eq("status", "approved");
     }
 
@@ -180,7 +187,17 @@ export async function runLatePickups(admin: Admin, deps: LatePickupDeps = {}): P
 
     // 5. Renter.
     let renter = "skipped";
-    if (app && textingHours(now)) {
+    // Staff are texting this renter from Quo (staff-text-pause.server.ts): the
+    // release still happens and the team alert above still goes, but the bot
+    // does not text or email the renter; staff tell them.
+    const staffPaused = app && textingHours(now)
+      ? await (deps.staffPaused ?? (async (a: Admin, phone: string | null, at: Date) => {
+          const m = await import("@/lib/staff-text-pause.server");
+          return m.holds(await m.activeStaffTextPause(a, phone, at));
+        }))(admin, app.phone ?? null, now).catch(() => true)
+      : false;
+    if (staffPaused) renter = "paused_staff_texting";
+    else if (app && textingHours(now)) {
       const sendSms = deps.sendSms ?? (async (a: any) => (await import("@/lib/sms.server")).sendSms(a));
       const sendEmail = deps.sendEmail ?? (async (a: any) => (await import("@/lib/email.server")).sendEmail(a));
       const { sendRenterSms, sendRenterEmail } = await import("@/lib/driver-contacts.server");

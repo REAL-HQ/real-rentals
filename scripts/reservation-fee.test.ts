@@ -33,7 +33,7 @@ function fakeDb(seed: Record<string, Row[]> = {}, opts: { missing?: string[]; un
       then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej),
     };
     function run() {
-      if (opts.missing?.includes(table)) return { data: null, error: { code: "42P01", message: `relation "${table}" does not exist` } };
+      if (opts.missing?.includes(table) || (table === "license_dmv_checks" && !("license_dmv_checks" in seed))) return { data: null, error: { code: "42P01", message: `relation "${table}" does not exist` } };
       const rows = state[table];
       if (op === "insert") {
         if ((opts.uniqueKey ?? ["renter_reminder_sends"]).includes(table) && rows.some((r) => r.key === payload.key)) return { data: null, error: { code: "23505", message: "duplicate key" } };
@@ -168,13 +168,23 @@ describe("charge after signing", () => {
 });
 
 describe("week 1 credit", () => {
-  test("paid fee: one -$50 customer balance credit at activation, once", async () => {
+  test("paid fee: counted toward week 1 once in the app, with no Stripe customer balance", async () => {
     const db = fakeDb({ rentals: [{ id: "r1", application_id: "app1", stripe_customer_id: "cus_1", status: "active" }], payments: [{ id: "p1", driver_id: "app1", reason: "reservation_fee", status: "paid", amount: 50, notes: "reservation_fee:ag1" }] });
     const s = stripe();
     expect((await rfs.applyReservationFeeCredit(db, "r1", { settings: ON, stripe: s, ...noAudit })).status).toBe("credited");
-    expect(s.credits[0]).toMatchObject({ c: "cus_1", a: { amount: -5000, currency: "usd" }, o: { idempotencyKey: "reservation-fee-credit:p1" } });
+    expect(s.credits).toEqual([]);
+    expect(db.state.payments[0]).toMatchObject({ rental_id: "r1" });
+    expect(db.state.payments[0].notes).toContain("credited_week1:r1");
+    expect(db.state.payments[0].notes).toContain("week1_credit_app:r1");
     expect((await rfs.applyReservationFeeCredit(db, "r1", { settings: ON, stripe: s, ...noAudit })).status).toBe("already");
-    expect(s.credits.length).toBe(1);
+    expect(s.credits).toEqual([]);
+  });
+  test("an autopay renter with a saved customer still gets no Stripe balance at activation", async () => {
+    const db = fakeDb({ rentals: [{ id: "r1", application_id: "app1", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1", status: "active" }], payments: [{ id: "p1", driver_id: "app1", reason: "reservation_fee", status: "paid", amount: 50, notes: "reservation_fee:ag1" }] });
+    const s = stripe();
+    expect((await rfs.applyReservationFeeCredit(db, "r1", { settings: ON, stripe: s, ...noAudit })).status).toBe("credited");
+    expect(s.credits).toEqual([]);
+    expect(readFileSync("src/lib/reservation-fee-core.server.ts", "utf8")).not.toMatch(/createBalanceTransaction/);
   });
   test("a fee kept for a missed pickup is never credited or reused", async () => {
     const db = fakeDb({ rentals: [{ id: "r1", application_id: "app1", stripe_customer_id: "cus_1" }], payments: [{ id: "p1", driver_id: "app1", reason: "reservation_fee", status: "paid", amount: 50, notes: "reservation_fee:ag1 kept:late_pickup:r0" }] });
@@ -271,6 +281,14 @@ describe("late pickup release", () => {
     expect(db.state.payments[0].notes).toMatch(/credit:next_rental:r1/);
     expect(x.sms[0].body).not.toMatch(/credit/i);
     expect(JSON.stringify(x.alerts)).not.toMatch(/credit/i);
+  });
+  test("staff are texting the renter (staff-text pause): released and staff alerted, but no renter text or email", async () => {
+    const db = fakeDb(lateSeed({ bot_text_pauses: [{ phone_key: "5555550100", paused_until: "2026-11-21T15:00:00Z", cleared_at: null }] })); const x = io();
+    const out = await lp.runLatePickups(db, { ...x, gate: "send", now: at("2026-11-20T15:31:00Z") });
+    expect(out.outcomes).toEqual([{ rental_id: "r1", status: "released", detail: "paused_staff_texting" }]);
+    expect(db.state.rentals[0].status).toBe("cancelled");
+    expect(x.alerts.map((a) => a.kind)).toEqual(["late_pickup"]);
+    expect(x.sms.length + x.emails.length).toBe(0);
   });
   test("the rep started the pickup checklist: never released", async () => {
     const db = fakeDb(lateSeed({ pickup_handovers: [{ rental_id: "r1" }] })); const x = io();

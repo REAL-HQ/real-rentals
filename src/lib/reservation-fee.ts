@@ -10,7 +10,7 @@
  *     renter pays the $50 through Stripe Checkout, which saves that card on
  *     file for the rental balance. A card already saved from an earlier rental
  *     is never charged automatically for the fee (card t315s1710).
- *   - Applied in full to week 1 (a Stripe balance credit at activation).
+ *   - Applied in full to week 1, once, in the app at activation (no Stripe balance credit).
  *   - The car is held only once the fee is paid: FLEET cannot book the pickup
  *     before that, and a staff reservation shows the fee as pending.
  *   - Kept if the renter is 30+ minutes late and the car is released (D25; 30
@@ -71,10 +71,12 @@ export function signedReservationFee(ag: { body?: string | null; merge_data?: Re
 
 export type ReservationFeeOutcome =
   | { status: "off" | "no_fee_on_agreement" | "not_found" }
+  | { status: "dmv_check_required"; amount: number; message: string }
   | { status: "already_paid"; amount: number; paymentId: string }
   | { status: "no_card"; amount: number; paymentId: string | null }
   | { status: "checkout"; amount: number; paymentId: string; url: string }
   | { status: "paid" | "pending"; amount: number; paymentId: string; last4: string | null }
+  | { status: "covered"; amount: number; paymentId: string }
   | { status: "failed"; amount: number; paymentId: string | null; error: string };
 
 /** Renter-facing line in the Agreement Signed email. */
@@ -96,15 +98,17 @@ export function reservationFeeEmailLine(o: ReservationFeeOutcome): string | null
 export function reservationFeeLinkProblem(o: ReservationFeeOutcome): { amount: number; reason: string } | null {
   if (o.status === "no_card") return { amount: o.amount, reason: "card checkout could not be created" };
   if (o.status === "failed") return { amount: o.amount > 0 ? o.amount : 50, reason: o.error || "unexpected error" };
+  if (o.status === "dmv_check_required") return { amount: o.amount, reason: "a Valid state DMV license check under 24 hours old is needed first" };
   return null;
 }
 
 /** What the staff "Copy Reservation Fee Link" action returns for an outcome. Client-safe. */
 export function staffReservationFeeLinkResult(o: ReservationFeeOutcome): { ok: true; url: string; amount: number } | { ok: false; message: string } {
   if (o.status === "checkout") return { ok: true, url: o.url, amount: o.amount };
-  if (o.status === "already_paid" || o.status === "paid") return { ok: false, message: "The Reservation Fee Is Already Paid." };
+  if (o.status === "already_paid" || o.status === "paid" || o.status === "covered") return { ok: false, message: "The Reservation Fee Is Already Paid." };
   if (o.status === "pending") return { ok: false, message: "The Reservation Fee Payment Is Still Processing." };
   if (o.status === "off") return { ok: false, message: "The Reservation Fee Is Turned Off." };
+  if (o.status === "dmv_check_required") return { ok: false, message: o.message };
   if (o.status === "no_fee_on_agreement" || o.status === "not_found") return { ok: false, message: "No Signed Agreement With A Reservation Fee." };
   return { ok: false, message: "Card Checkout Could Not Be Created. Try Again, Or Record A Manual Payment." };
 }
@@ -150,7 +154,7 @@ export function reservationFeeSigningStep(o: ReservationFeeOutcome | null | unde
     const url = safeCheckoutUrl(o.url);
     return url ? { state: "pay", amount: o.amount, url } : null;
   }
-  if (o.status === "paid" || o.status === "already_paid") return { state: "paid", amount: o.amount };
+  if (o.status === "paid" || o.status === "already_paid" || o.status === "covered") return { state: "paid", amount: o.amount };
   if (o.status === "pending") return { state: "processing", amount: o.amount };
   return null;
 }

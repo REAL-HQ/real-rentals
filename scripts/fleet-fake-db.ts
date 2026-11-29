@@ -3,6 +3,8 @@
 export type Row = Record<string, any>;
 export function fakeDb(seed: Record<string, Row[]>, opts: { unique?: Record<string, string>; missing?: string[] } = {}) {
   const state: Record<string, Row[]> = JSON.parse(JSON.stringify(seed));
+  // The State DMV check table behaves as "migration not installed" unless a test seeds it.
+  if (!("license_dmv_checks" in seed)) opts = { ...opts, missing: [...(opts.missing ?? []), "license_dmv_checks"] };
   let n = 1;
   const unique = opts.unique ?? {};
   function from(table: string) {
@@ -31,6 +33,7 @@ export function fakeDb(seed: Record<string, Row[]>, opts: { unique?: Record<stri
         f.push((r) => re.test(String(r[c] ?? "")));
         return q;
       },
+      or: (expr: string) => { if (expr === "kind.is.null,kind.not.like.inbound_*") f.push((r) => r.kind == null || !String(r.kind).startsWith("inbound_")); return q; },
       not: (c: string, o: string, v: string) => {
         if (o === "in") { const list = v.replace(/^\(|\)$/g, "").split(","); f.push((r) => !list.includes(String(r[c]))); }
         else if (o === "is") f.push((r) => (r[c] ?? null) !== null);
