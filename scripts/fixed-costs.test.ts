@@ -28,6 +28,7 @@ import {
   FIXED_COSTS_COPY,
   fixedCostInputError,
   fixedCostSummary,
+  carMonthlyRent,
   FREQUENCY_LABELS,
   monthlyAmount,
   ROW_STATUS_LABELS,
@@ -812,5 +813,51 @@ describe("top cards match the Per Car table (Dolmar t837u, Nov 29 2026)", () => 
     expect(panel).toContain('data-testid="fixed-cost-overhead"');
     expect(panel).toContain('data-testid="fixed-cost-grand-total"');
     expect(panel).not.toContain("t.grandMonthly + budget.reserve");
+  });
+});
+
+describe("Rent is each car's set monthly price (Dolmar t840u, Nov 29 2026)", () => {
+  const items = [
+    I({ kind: "gps", scope: "default", amount: 13.95 }),
+    I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Spare Trackers" }),
+    I({ kind: "insurance", scope: "fleet", amount: 666.4 }),
+  ];
+  test("a set monthly price is the Rent; no monthly price falls back to weekly x 52 / 12, From Weekly", () => {
+    expect(carMonthlyRent({ monthly_rate: "1400" }, 350)).toEqual({ amount: 1400, monthlyRate: 1400, source: "monthly" });
+    expect(carMonthlyRent({ monthly_rate: null }, 350)).toEqual({ amount: 1516.67, monthlyRate: null, source: "weekly" });
+    expect(carMonthlyRent({ monthly_rate: 0 }, 350).source).toBe("weekly");
+    expect(carMonthlyRent({ monthly_rate: null }, null)).toEqual({ amount: null, monthlyRate: null, source: null });
+  });
+  test("the car's monthly price wins over the rental's weekly rate, and a price change shows on the next build", () => {
+    const vehicles = [V("a", { status: "rented", weekly_rate: 350, monthly_rate: 1400 } as any), V("b", { weekly_rate: 350 })];
+    const rentals = [{ id: "ra", vehicle_id: "a", status: "active", renter: "Ana Diaz", weekly_rate: 350 }];
+    const r = buildFixedCosts({ today: "2026-11-29", vehicles, rentals, items });
+    const by = Object.fromEntries(r.cars.map((c) => [c.vehicleId, c]));
+    expect([by.a.expectedRevenue, by.a.rentSource]).toEqual([1400, "monthly"]);
+    expect([by.b.expectedRevenue, by.b.rentSource]).toEqual([1516.67, "weekly"]);
+    const changed = buildFixedCosts({ today: "2026-11-29", vehicles: [V("a", { status: "rented", weekly_rate: 350, monthly_rate: 1500 } as any), vehicles[1]], rentals, items });
+    expect(changed.cars.find((c) => c.vehicleId === "a")!.expectedRevenue).toBe(1500);
+  });
+  test("totals stay one calculation: Rent, Revenue, net goal and reserve all use the monthly price", () => {
+    const cars = Array.from({ length: 11 }, (_, i) => V(`m${i}`, { weekly_rate: 350, monthly_rate: 1400 } as any));
+    const report = buildFixedCosts({ today: "2026-11-29", vehicles: cars, rentals: [], items });
+    const s = fixedCostSummary(report);
+    expect(s.budget.rent).toBe(15400);
+    expect(s.total.rent).toBe(15400);
+    expect(s.budget.rows.every((row) => row.revenue === 1400)).toBe(true);
+    expect(s.total.leftover).toBe(Math.round((15400 - s.budget.cost - 83.7) * 100) / 100);
+    expect(s.total.withoutReserve).toBe(report.totals.grandMonthly);
+  });
+  test("Fixed Costs reloads when a vehicle is saved, and the server reads monthly_rate", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    const server = readFileSync(new URL("../src/lib/fixed-costs.server.ts", import.meta.url), "utf8");
+    const profile = readFileSync(new URL("../src/components/admin/VehicleProfile.tsx", import.meta.url), "utf8");
+    const drawer = readFileSync(new URL("../src/components/admin/VehicleEditorDrawer.tsx", import.meta.url), "utf8");
+    expect(server).toContain("weekly_rate,monthly_rate");
+    expect(panel).toContain("window.addEventListener(VEHICLE_SAVED_EVENT, onChange)");
+    expect(panel).toContain("C.rentFromWeekly");
+    expect(profile).toContain("notifyVehicleSaved(vehicleId)");
+    expect(drawer).toContain("notifyVehicleSaved(profile.id)");
+    expect(FIXED_COSTS_COPY.rentFromWeekly).toBe("From Weekly");
   });
 });

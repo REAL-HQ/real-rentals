@@ -113,6 +113,8 @@ export const FIXED_COSTS_COPY = {
   byMonth: "Net By Month",
   byMonthHint: "Net per car for each month against the goal",
   colRent: "Rent",
+  rentMonthly: "Monthly Price",
+  rentFromWeekly: "From Weekly",
   colRevenue: "Revenue",
   colGps: "GPS",
   colCommercial: "Insurance (Commercial)",
@@ -169,6 +171,8 @@ export type FixedCostVehicle = {
   archived_at: string | null;
   /** Listed weekly rate, used for expected revenue when nobody is renting the car. */
   weekly_rate?: number | null;
+  /** The car's set monthly price (Vehicles > Pricing). When set, it is the car's monthly Rent. */
+  monthly_rate?: number | string | null;
 };
 
 export type FixedCostRental = {
@@ -246,7 +250,11 @@ export type FixedCostCar = {
   goalOverride: number | null;
   /** Weekly rate for the budget: the active rental's, else the car's listed rate. Null when neither is set. */
   weeklyRate: number | null;
-  /** Expected monthly rent: weeklyRate x 52 / 12. Null when there is no rate. */
+  /** The car's set monthly price, when one is set. */
+  monthlyRate: number | null;
+  /** Where Rent comes from: the car's monthly price, or weeklyRate x 52 / 12 when no monthly price is set. */
+  rentSource: "monthly" | "weekly" | null;
+  /** Expected monthly rent: the car's monthly price, else weeklyRate x 52 / 12. Null when there is no rate. */
   expectedRevenue: number | null;
   /** Sum of the known parts. */
   total: number;
@@ -503,6 +511,18 @@ export function evenShares(total: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
 }
 
+/**
+ * A car's monthly Rent on Fixed Costs (Dolmar t840u, Nov 29 2026): the car's own set monthly
+ * price, read live from the vehicle record, so a price change shows on the next load. A car
+ * with no monthly price falls back to its weekly rate x 52 / 12, marked From Weekly.
+ */
+export function carMonthlyRent(v: Pick<FixedCostVehicle, "monthly_rate">, weeklyRate: number | null): { amount: number | null; monthlyRate: number | null; source: "monthly" | "weekly" | null } {
+  const monthlyRate = positiveRate(v.monthly_rate);
+  if (monthlyRate != null) return { amount: monthlyRate, monthlyRate, source: "monthly" };
+  if (weeklyRate != null) return { amount: monthlyAmount(weeklyRate, "weekly"), monthlyRate: null, source: "weekly" };
+  return { amount: null, monthlyRate: null, source: null };
+}
+
 function positiveRate(n: number | string | null | undefined): number | null {
   const v = Number(n);
   return n != null && Number.isFinite(v) && v > 0 ? round2(v) : null;
@@ -615,12 +635,15 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
     const goalOverride = ov?.goal != null && Number.isFinite(ov.goal) && ov.goal >= 0 ? round2(ov.goal) : null;
     const rental = insured.find((r) => r.vehicle_id === v.id);
     const weeklyRate = positiveRate(rental?.weekly_rate) ?? positiveRate(v.weekly_rate);
+    const rent = carMonthlyRent(v, weeklyRate);
     return {
       vehicleId: v.id,
       vehicle: vehicleOf(v),
       renter: rental?.renter ?? null,
       weeklyRate,
-      expectedRevenue: weeklyRate == null ? null : monthlyAmount(weeklyRate, "weekly"),
+      monthlyRate: rent.monthlyRate,
+      rentSource: rent.source,
+      expectedRevenue: rent.amount,
       roamly,
       renterPolicy,
       gps,

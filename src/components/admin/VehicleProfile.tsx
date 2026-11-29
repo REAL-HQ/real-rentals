@@ -1,3 +1,4 @@
+import { notifyVehicleSaved } from "@/lib/vehicle-saved-event";
 import { VehicleBodyTypeSelect } from "./VehicleBodyTypeSelect";
 import { AdditionalDriverBadgeSlot, AdditionalDriversSection } from "./AdditionalDriversSection";
 import { AddDriverRequestsSection } from "./AddDriverRequests";
@@ -882,6 +883,7 @@ function SectionDrawer({
         if (!res.field) toast.error(res.error ?? "Could not save.");
         return;
       }
+      notifyVehicleSaved(vehicleId);
       const saved = res.saved ?? [];
       const names = (xs: Array<{ label: string }>) => xs.map((x) => titleCase(x.label)).join(", ");
       // A field the operator edited that the server would not write is not a

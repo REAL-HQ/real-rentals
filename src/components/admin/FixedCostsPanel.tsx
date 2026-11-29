@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { AppSelect } from "@/components/ui/app-select";
@@ -105,6 +106,18 @@ export function FixedCostsPanel() {
       .catch((e) => setError(e instanceof Error ? e.message : "Could Not Load Fixed Costs"));
   }, [load]);
   useEffect(() => { refresh(); }, [refresh]);
+  // A car's price can change on another page or in a vehicle drawer: reload so Rent stays live.
+  useEffect(() => {
+    const onChange = () => refresh();
+    window.addEventListener(VEHICLE_SAVED_EVENT, onChange);
+    window.addEventListener("vehicle-profile-refresh", onChange);
+    window.addEventListener("focus", onChange);
+    return () => {
+      window.removeEventListener(VEHICLE_SAVED_EVENT, onChange);
+      window.removeEventListener("vehicle-profile-refresh", onChange);
+      window.removeEventListener("focus", onChange);
+    };
+  }, [refresh]);
 
   const report = res?.report ?? null;
   const groups = useMemo(() => {
@@ -275,7 +288,11 @@ export function FixedCostsPanel() {
                       <td className="px-4 py-2 whitespace-nowrap">{car.renter ?? "-"}</td>
                       <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-rent">
                         {car.expectedRevenue == null ? "-" : money(car.expectedRevenue)}
-                        {car.weeklyRate != null ? <span className="block whitespace-nowrap text-[12px] text-[#55555E]">{money(car.weeklyRate)} / wk</span> : null}
+                        {car.rentSource === "monthly" ? (
+                          <span className="block whitespace-nowrap text-[12px] text-[#55555E]" data-testid="fixed-cost-rent-source">{C.rentMonthly}</span>
+                        ) : car.rentSource === "weekly" && car.weeklyRate != null ? (
+                          <span className="block whitespace-nowrap text-[12px] text-[#8A6A00]" data-testid="fixed-cost-rent-source">{money(car.weeklyRate)} / wk, {C.rentFromWeekly}</span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : money(car.gps)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.roamly == null ? "-" : money(car.roamly)}</td>
