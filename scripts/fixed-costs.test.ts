@@ -694,9 +694,9 @@ describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
     expect(panel).not.toContain("{C.expenses}");
     expect(panel).not.toContain("{C.net}");
     expect(panel).not.toContain("aria-label={C.month}");
-    expect(panel).toContain("{C.grandTotal}");
-    expect(panel).toContain("{C.withReserve}");
-    expect(FIXED_COSTS_COPY.grandTotal).toBe("Monthly Costs");
+    expect(panel).toContain("hint={C.withoutReserve}");
+    expect(panel).toContain("hint={C.withReserve}");
+    expect(FIXED_COSTS_COPY.withoutReserve).toBe("Without Reserve");
     expect(FIXED_COSTS_COPY.withReserve).toBe("With Reserve");
     expect(FIXED_COSTS_COPY.perCarHint).not.toMatch(/roamly/i);
   });
@@ -722,5 +722,22 @@ describe("Fixed Costs goal cell and footnote (Dolmar, Nov 29 2026)", () => {
     expect(panel).not.toContain("budgetNote");
     expect(Object.keys(FIXED_COSTS_COPY)).not.toContain("budgetNote");
     expect(panel).not.toContain("Revenue is the weekly rate");
+  });
+});
+
+describe("Fixed Costs top cards (Dolmar, Nov 29 2026)", () => {
+  const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+  const block = (id: string) => panel.slice(panel.indexOf(`data-testid="${id}"`), panel.indexOf("</div>", panel.indexOf(`data-testid="${id}"`)));
+  test("row 1 is two Monthly Cost cards, Without Reserve and With Reserve", () => {
+    const row = block("fixed-costs-monthly");
+    expect((row.match(/<Total /g) ?? []).length).toBe(2);
+    expect((row.match(/label=\{C\.monthlyCost\}/g) ?? []).length).toBe(2);
+    expect(FIXED_COSTS_COPY.monthlyCost).toBe("Monthly Cost");
+  });
+  test("row 2 is GPS, Commercial Insurance, Renter Insurance and Reserve, 2 x 2 on mobile", () => {
+    const row = block("fixed-costs-parts");
+    expect([...row.matchAll(/<Total label=\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY])).toEqual(["GPS", "Commercial Insurance", "Renter Insurance", "Reserve"]);
+    expect(panel).toContain('className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts"');
+    expect((panel.match(/<Total /g) ?? []).length).toBe(6);
   });
 });

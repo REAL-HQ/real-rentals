@@ -203,13 +203,17 @@ export function FixedCostsPanel() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-testid="fixed-costs-totals">
-        <Total label={C.grandTotal} value={money(t.grandMonthly)} hint="Without Reserve" strong />
-        <Total label={C.withReserve} value={money(round2(t.grandMonthly + budget.reserve))} hint="Bills Plus Reserve" strong />
-        <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
-        <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
-        <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
-        <Total label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}, reduced to protect the goal` : `${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
+      <div className="space-y-3" data-testid="fixed-costs-totals">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="fixed-costs-monthly">
+          <Total label={C.monthlyCost} value={money(t.grandMonthly)} hint={C.withoutReserve} strong />
+          <Total label={C.monthlyCost} value={money(round2(t.grandMonthly + budget.reserve))} hint={C.withReserve} strong />
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
+          <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
+          <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
+          <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
+          <Total label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} Cars At ${money(report.cars[0]?.reserve ?? 0)}`} />
+        </div>
       </div>
 
       {missing > 0 ? (

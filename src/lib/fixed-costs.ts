@@ -73,6 +73,7 @@ export const FIXED_COSTS_COPY = {
   renterTotal: "Renter Insurance",
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
+  withoutReserve: "Without Reserve",
   perCar: "Per Car",
   perCarHint: "Commercial insurance and fleet lines are split evenly across cars",
   roamly: "Commercial Insurance",
