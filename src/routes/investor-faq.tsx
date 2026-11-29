@@ -22,7 +22,7 @@ const faqs = [
   { q: "Who is responsible for maintenance?", a: "We handle scheduling and oversight of routine maintenance and most repairs. Maintenance costs are deducted before the split or billed transparently depending on the agreement." },
   { q: "How do you screen drivers?", a: "Every driver passes a background check, motor vehicle record review, identity verification, and platform eligibility check before being placed in a vehicle." },
   { q: "What happens if a driver stops paying?", a: "We handle collections and, if needed, recovery of the vehicle. GPS tracking is installed on every fleet car so we can locate and recover quickly." },
-  { q: "Do I need to live in Tampa to invest?", a: "No. Most of our fleet partners are out-of-state. We handle all local operations, driver handoffs, inspections, and maintenance." },
+  { q: "Do I need to live in Tampa to invest?", a: "No. Most of our partners are not local. We handle all local operations, driver handoffs, inspections, and maintenance." },
   { q: "What types of vehicles do you accept?", a: "Rideshare-eligible sedans, SUVs, and minivans — typically 2018 or newer with under 80,000 miles. We can advise on what's currently in demand." },
   { q: "How long until my vehicle is earning?", a: "Most vehicles are inspected, onboarded, and placed with a driver within one to two weeks of arriving in the fleet." },
   { q: "What insurance is in place on my vehicle?", a: "After a renter signs, we handle the insurance quote and set up the policy in the renter's name. We can share the policy details on request." },
