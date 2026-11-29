@@ -29,7 +29,7 @@ Base: `https://drivereal.com/api/public/fleet/`
 | `insurance-card` | hand over an insurance ID card found in team@ Gmail (Inbox or Spam) for Fleet Inbox to read; filed to a renter only on an exact VIN + name match, never verified (switch "Insurance ID Cards To Portal", On) | [renter-insurance-cards.md](renter-insurance-cards.md) |
 | `insurance-applied` | check off Insurance Quote as Applied (yellow) on an approved applicant once insurance is applied for; one audit row, never a checkmark or insurance verification; the uploaded quote (`driver-document`, category insurance_quote) turns it green | [fleet-insurance-applied.md](fleet-insurance-applied.md) |
 | `pickup-slots` | open pickup slots; book one | [fleet-pickup-schedule.md](fleet-pickup-schedule.md) |
-| `resend-link` | resend the signing link or the missing-files upload link (switch, Off) | [fleet-resend-link.md](fleet-resend-link.md) |
+| `resend-link` | resend the signing link or the missing-files upload link (switch `fleet_link_resends`, On since Nov 16) | [fleet-resend-link.md](fleet-resend-link.md) |
 | `handoff` | hand a person to staff (complaint, injury, payment dispute, ...); bots pause | [fleet-handoff.md](fleet-handoff.md) |
 | `missing-items` | preview / run the one-time missing-items message | [missing-items-outreach.md](missing-items-outreach.md) |
 | `payment-text-pause` | pause rent texts for an approved payment deal; status; cancel | [fleet-payment-text-pause.md](fleet-payment-text-pause.md) |
@@ -45,6 +45,24 @@ Base: `https://drivereal.com/api/public/fleet/`
 | `rental-pickup-odometer` | `PATCH` set a rental's pickup odometer; lowering needs `force` and a note (switch, Off) | [below](#rental-pickup-odometer) |
 
 Events the site sends FLEET (signed webhooks): [fleet-webhooks.md](fleet-webhooks.md).
+
+## Staff texting someone pauses the bots (switch `staff_text_pause`, Off)
+
+When a person on the team texts someone from the 888 or 813 Quo line, the
+site pauses automatic outreach to that person for 48 hours after the latest
+staff text ([staff-text-pause.md](staff-text-pause.md)). It is a light pause,
+not a handoff: nothing is flagged and `next` does not change. FLEET must:
+
+- read `bots_paused` / `bot_text_pause` in `status` (`action: "lead"`) before
+  it texts or calls anyone, and send nothing while it is set;
+- expect `resend-link` to answer `423`, `reason: "staff_texting"`;
+- send its own Quo texts as its own Quo user (`senderUserId`), listed in the
+  `bot_user_ids` setting, so the site never mistakes a FLEET text for a staff
+  text. Texts FLEET sends through the site, and any text carrying "Reply STOP
+  to opt out", are always treated as bot texts.
+
+FLEET cannot set or clear this pause; staff clear it on the driver profile
+(**Resume Bots**) or add 48 hours.
 
 ## What FLEET still cannot do (staff only, by design)
 

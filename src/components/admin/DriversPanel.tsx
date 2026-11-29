@@ -279,6 +279,7 @@ import { DocumentsExpiringList } from "./DocumentsExpiring";
 import { FleetNeedsStaffBanner } from "./FleetNeedsStaffBanner";
 import { DANGER_BADGE, DANGER_BADGE_BORDERED } from "@/lib/badge-tone";
 import { driverStatusDisplay } from "@/lib/driver-status-display";
+import { BotTextPauseBanner } from "./BotTextPauseBanner";
 import { listFleetNeedsStaff, type FleetNeedsStaffFlag } from "@/lib/fleet-review.functions";
 import { listBlacklist } from "@/lib/blacklist.functions";
 import type { BlacklistEntry } from "@/lib/blacklist";
@@ -3033,6 +3034,7 @@ function DriverDetail({
         <div className="bg-[#FAFAFB] border-b border-[#EDEDF0] px-4 sm:px-8 pt-3 pb-3">
           <BlacklistMatchAlert applicationId={driver.id} canClear={isOwner} />
           <FleetNeedsStaffBanner applicationId={driver.id} canResolve={isManager || isOwner} canClearBlacklistMatch={isOwner} />
+          <BotTextPauseBanner applicationId={driver.id} />
           {/* Identity: its own box, with the record tabs directly below it */}
           <div className="rounded-xl border border-[#EDEDF0] bg-white p-4 shadow-[0_1px_2px_rgba(17,17,20,0.05)]">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:flex max-lg:flex-wrap">
