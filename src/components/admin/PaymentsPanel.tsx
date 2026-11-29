@@ -20,9 +20,10 @@ import {
 import { AdminTableScroll } from "./AdminTableScroll";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { cycleColumnSort, sortRows, type ColumnSort } from "@/lib/admin-table-sort";
-import { etDateISO, sortPaymentsByActivity } from "@/lib/payments-list-sort";
+import { etDateISO, paidOnDate, paidOnSortValue, sortPaymentsByActivity } from "@/lib/payments-list-sort";
+import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
-import { StatusPill, EmptyState } from "./ui";
+import { StatusPill, EmptyState, paymentStatusTone } from "./ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,6 +95,7 @@ const SORT_OPTIONS = [
   { value: "oldest", label: "Oldest First" },
   { value: "due_asc", label: "Due Date: Earliest" },
   { value: "due_desc", label: "Due Date: Latest" },
+  { value: "paid_desc", label: "Paid On: Latest" },
   { value: "amount_desc", label: "Amount: Highest" },
 ] as const;
 const TYPES = ["rent", "deposit", "late_fee", "toll", "damage", "fee", "other"] as const;
@@ -104,6 +106,7 @@ type PaymentSortKey =
   | "type"
   | "amount"
   | "due"
+  | "paid_on"
   | "status"
   | "method"
   | "late_fees"
@@ -115,6 +118,7 @@ const PAYMENT_SORT_KIND: Record<PaymentSortKey, "text" | "number" | "date"> = {
   type: "text",
   amount: "number",
   due: "date",
+  paid_on: "date",
   status: "text",
   method: "text",
   late_fees: "number",
@@ -125,7 +129,7 @@ const PAYMENT_SORT_KIND: Record<PaymentSortKey, "text" | "number" | "date"> = {
  *  Every other column starts ascending. A third click clears the header
  *  and restores the default: newest activity first, no arrow.
  *  Activity date is defined in payments-list-sort.ts. */
-const PAYMENT_FIRST_DIR: Partial<Record<PaymentSortKey, "asc" | "desc">> = { due: "desc" };
+const PAYMENT_FIRST_DIR: Partial<Record<PaymentSortKey, "asc" | "desc">> = { due: "desc", paid_on: "desc" };
 
 // Date-only values (due_date, paid_date) are calendar dates: formatDate reads
 // "2026-11-05" as Nov 5. new Date() would read it as UTC midnight, a day early in ET.
@@ -173,7 +177,10 @@ export function PaymentsPanel({
   // unresolved at once, which no single status covers.
   const [statusFilter, setStatusFilter] = useState<string>(initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
   const [typeFilter, setTypeFilter] = useState<PaymentCategory | "all">("all");
-  const [columnSort, setColumnSort] = useState<ColumnSort<PaymentSortKey> | null>(null);
+  // Opening straight on a tab uses that tab's order (see selectTab).
+  const [columnSort, setColumnSort] = useState<ColumnSort<PaymentSortKey> | null>(
+    initialFilter === DUE_TAB_FILTER ? { key: "due", dir: "asc" } : initialFilter === "paid" ? { key: "paid_on", dir: "desc" } : null,
+  );
   const [listSort, setListSort] = useState<"newest" | "oldest">("newest");
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
   const [showManual, setShowManual] = useState(false);
@@ -317,6 +324,8 @@ export function PaymentsPanel({
         return Number(p.amount);
       case "due":
         return p.due_date || "";
+      case "paid_on":
+        return paidOnDate(p as any) ? paidOnSortValue(p as any) : "";
       case "status":
         return STATUS_LABEL[p.status as string] ?? formatStatusLabel(p.status);
       case "method":
@@ -341,6 +350,8 @@ export function PaymentsPanel({
   const byStatus = (
     statusFilter === "all"
       ? ledgerPayments
+      : statusFilter === DUE_TAB_FILTER
+        ? ledgerPayments.filter((p) => isDueTabRow(p))
       : statusFilter === "overdue"
         ? ledgerPayments.filter((p) => isOverdueRow(p))
         : statusFilter === FAILED_RECENT_FILTER
@@ -377,6 +388,8 @@ export function PaymentsPanel({
         ? "due_asc"
         : columnSort.key === "due" && columnSort.dir === "desc"
           ? "due_desc"
+          : columnSort.key === "paid_on" && columnSort.dir === "desc"
+            ? "paid_desc"
           : columnSort.key === "amount" && columnSort.dir === "desc"
             ? "amount_desc"
             : null;
@@ -387,7 +400,12 @@ export function PaymentsPanel({
   // shared with the summary cards so the cards and the rows always agree).
   // A covered rent row still owes its late fees when only fees are left on it.
   const feesOnly = (p: Payment) => feesOnlyLeft(p as any);
-  const totalDue = filtered
+  // The Paid tab lists money in, so Outstanding there still reads every open balance
+  // for the chosen type instead of dropping to $0.
+  const outstandingBase = statusFilter === "paid"
+    ? (typeFilter === "all" ? ledgerPayments : ledgerPayments.filter((p) => paymentCategory(p) === typeFilter))
+    : filtered;
+  const totalDue = outstandingBase
     .filter((p) => countsAsOwed(p as any, coveredIds))
     .reduce((s, p) => s + rowOwed(p as any), 0);
   const summary = useMemo(
@@ -397,11 +415,24 @@ export function PaymentsPanel({
 
   const statusCount = (status: string) => {
     if (status === "all") return ledgerPayments.length;
+    if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment)).length;
     if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment)).length;
     if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any)).length;
     return ledgerPayments.filter((payment) => payment.status === status).length;
   };
-  const statusLabel = (status: string) => status === "all" ? "All" : status === FAILED_RECENT_FILTER ? "Failed (Last 3 Days)" : STATUS_LABEL[status] ?? formatStatusLabel(status);
+  const statusLabel = (status: string) => status === "all" ? "All" : status === DUE_TAB_FILTER ? "Due" : status === FAILED_RECENT_FILTER ? "Failed (Last 3 Days)" : STATUS_LABEL[status] ?? formatStatusLabel(status);
+
+  // A tab already shows All, Due or Paid, so the Filters button only names a narrower status.
+  const menuStatus = isTabFilter(statusFilter) ? "all" : statusFilter;
+  const activeTab = quickTabForFilter(statusFilter);
+  // Each tab opens in its natural order: Due soonest first, Paid newest Paid On first,
+  // All newest activity first. A header click or the Sort menu still overrides it.
+  const selectTab = (tab: PaymentQuickTab) => {
+    setStatusFilter(statusFilterForTab(tab));
+    if (tab === "due") setColumnSort({ key: "due", dir: "asc" });
+    else if (tab === "paid") setColumnSort({ key: "paid_on", dir: "desc" });
+    else { setColumnSort(null); setListSort("newest"); }
+  };
 
   return (
     <div className="max-lg:min-w-0">
@@ -415,7 +446,7 @@ export function PaymentsPanel({
         onFailed={() => { setPaymentsSection("ledger"); setTypeFilter("all"); setStatusFilter(FAILED_RECENT_FILTER); }}
       />
       <div className="admin-sticky-bar mb-4 grid grid-cols-1 gap-2 pb-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Select value={paymentsSection} onValueChange={(value) => setPaymentsSection(value as "ledger" | "stripe" | "collections")}>
             <SelectTrigger aria-label="Payment View" className="h-8 w-36 shrink-0 bg-white text-xs text-foreground">
               <SelectValue />
@@ -428,16 +459,31 @@ export function PaymentsPanel({
           </Select>
           {paymentsSection === "ledger" ? (
             <>
+              <div role="tablist" aria-label="Payment Status" data-testid="payments-quick-tabs" className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md border border-border bg-white p-0.5">
+                {PAYMENT_QUICK_TABS.map((tab) => (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.value}
+                    data-testid={`payments-quick-tab-${tab.value}`}
+                    onClick={() => selectTab(tab.value)}
+                    className={`h-full rounded px-3 text-xs font-medium transition-colors ${activeTab === tab.value ? "bg-[#111114] text-white" : "bg-white text-[#55555E] hover:bg-soft hover:text-foreground"}`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label={`Payment Filters${statusFilter === "all" ? "" : `: ${statusLabel(statusFilter)}`}`}
+                    aria-label={`Payment Filters${menuStatus === "all" ? "" : `: ${statusLabel(menuStatus)}`}`}
                     title="Filter And Sort Payments"
-                    className={`inline-flex h-8 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-md border bg-white px-3 text-xs font-medium text-foreground hover:bg-soft ${statusFilter === "all" && typeFilter === "all" ? "border-border" : "border-foreground"}`}
+                    className={`inline-flex h-8 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-md border bg-white px-3 text-xs font-medium text-foreground hover:bg-soft ${menuStatus === "all" && typeFilter === "all" ? "border-border" : "border-foreground"}`}
                   >
                     <ListFilter className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">Filters{statusFilter === "all" ? "" : `: ${statusLabel(statusFilter)} (${statusCount(statusFilter)})`}{typeFilter === "all" ? "" : `${statusFilter === "all" ? ":" : " ·"} ${PAYMENT_CATEGORY_LABEL[typeFilter]}`}</span>
+                    <span className="truncate">Filters{menuStatus === "all" ? "" : `: ${statusLabel(menuStatus)} (${statusCount(menuStatus)})`}{typeFilter === "all" ? "" : `${menuStatus === "all" ? ":" : " ·"} ${PAYMENT_CATEGORY_LABEL[typeFilter]}`}</span>
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   </button>
                 </DropdownMenuTrigger>
@@ -476,6 +522,7 @@ export function PaymentsPanel({
                         else if (option.value === "oldest") { setListSort("oldest"); setColumnSort(null); }
                         else if (option.value === "due_asc") setColumnSort({ key: "due", dir: "asc" });
                         else if (option.value === "due_desc") setColumnSort({ key: "due", dir: "desc" });
+                        else if (option.value === "paid_desc") setColumnSort({ key: "paid_on", dir: "desc" });
                         else setColumnSort({ key: "amount", dir: "desc" });
                       }}
                       className="flex items-center justify-between gap-3 bg-white text-xs text-foreground focus:bg-muted"
@@ -536,6 +583,7 @@ export function PaymentsPanel({
                 ["type", "Type", "left"],
                 ["amount", "Amount", "right"],
                 ["due", "Due", "left"],
+                ["paid_on", "Paid On", "left"],
                 ["status", "Status", "left"],
                 ["method", "Method", "left"],
                 ["late_fees", "Late Fees", "right"],
@@ -583,9 +631,12 @@ export function PaymentsPanel({
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums">
                     {fmtDate(p.due_date)}
                   </td>
+                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
+                    {fmtDate(paidOnDate(p as any))}
+                  </td>
                   <td className="px-3">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={p.status}>{paymentStatusLabel(p)}</StatusPill>
+                      <StatusPill status={p.status} tone={paymentStatusTone(p.status)}>{paymentStatusLabel(p)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -593,7 +644,7 @@ export function PaymentsPanel({
                     >
                       <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
                         <span className="inline-flex items-center gap-1">
-                          <StatusPill status={p.status}>
+                          <StatusPill status={p.status} tone={paymentStatusTone(p.status)}>
                             {paymentStatusLabel(p)}
                           </StatusPill>
                           <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />
@@ -699,7 +750,7 @@ export function PaymentsPanel({
             })}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={10} className="p-4">
+                <td colSpan={11} className="p-4">
                   <EmptyState
                     title="No Payments Yet"
                     hint="Payments appear here once a driver is charged or a rental invoice is created."
