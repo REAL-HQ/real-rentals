@@ -117,10 +117,11 @@ describe("assign-vehicle", () => {
     // Replay is a no-op.
     const again = await (await asg.handleFleetAssignVehicle(req({ action: "assign", lead_id: A }), deps(db))).json();
     expect(again).toMatchObject({ duplicate: true, vehicle_id: V2 });
-    // One car, one person: B gets the next car, and cannot take V2.
-    expect((await asg.handleFleetAssignVehicle(req({ action: "assign", lead_id: B, vehicle_id: V2 }), deps(db))).status).toBe(409);
-    const b = await (await asg.handleFleetAssignVehicle(req({ action: "assign", lead_id: B }), deps(db))).json();
-    expect(b.vehicle_id).toBe(V1);
+    // First To Pay: B can be assigned the same car (several agreements may go
+    // out on one car; the first to pay the Reservation Fee gets it).
+    const b = await asg.handleFleetAssignVehicle(req({ action: "assign", lead_id: B, vehicle_id: V2 }), deps(db));
+    expect(b.status).toBe(201);
+    expect((await b.json()).vehicle_id).toBe(V2);
     // A cannot switch cars through FLEET.
     expect((await asg.handleFleetAssignVehicle(req({ action: "assign", lead_id: A, vehicle_id: V1 }), deps(db))).status).toBe(409);
   });

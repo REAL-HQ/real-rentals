@@ -13,7 +13,9 @@ export function canAssign(
   if (!ASSIGNABLE_DRIVER_STATUSES.has(String(driver.status))) return { ok: false, error: "Only approved drivers can be assigned a car." };
   if (!vehicle || vehicle.archived_at) return { ok: false, error: "Car not found." };
   if (String(vehicle.status).toLowerCase() !== "available") return { ok: false, error: "This car is not available." };
-  if (vehicle.assignedTo && vehicle.assignedTo !== driverId) return { ok: false, error: "This car is already assigned to another driver." };
+  // First To Pay (docs/first-to-pay.md): another applicant with this car on an
+  // agreement does not block it. Whoever pays the Reservation Fee first gets it.
+  void driverId;
   if (driver.vehicle_id && driver.vehicle_id !== null) return { ok: false, error: "This driver already has a car. Unassign it first." };
   return { ok: true };
 }

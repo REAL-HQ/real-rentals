@@ -64,7 +64,19 @@ const audit = (deps: ReservationFeeDeps) => deps.audit ?? (async (e: any) => (aw
  */
 export async function holdReservationForFee(admin: Admin, applicationId: string, fee: { id: string; amount: number }): Promise<string | null> {
   const { holdVehicleForPaidReservationFee } = await import("@/lib/pending-reservation.server");
-  return holdVehicleForPaidReservationFee(admin, applicationId, fee);
+  const rentalId = await holdVehicleForPaidReservationFee(admin, applicationId, fee);
+  // First To Pay: this payer holds the car, so every other agreement still
+  // out on it becomes Car Taken (and gets the text when the switch is on).
+  // Idempotent; never fails the payment.
+  if (rentalId) {
+    try {
+      const { settleAfterHold } = await import("@/lib/first-to-pay.server");
+      await settleAfterHold(admin, rentalId);
+    } catch (e) {
+      console.error("[reservation-fee] car taken settle failed", (e as Error)?.message ?? e);
+    }
+  }
+  return rentalId;
 }
 
 /**
@@ -157,6 +169,15 @@ export async function chargeReservationFeeAfterSigning(admin: Admin, agreementId
       return { status: "already_paid", amount: Number(row.amount), paymentId: row.id };
     }
     if (row && row.status === "pending") return { status: "pending", amount: Number(row.amount), paymentId: row.id, last4: null };
+    // First To Pay: no Reservation Fee link (new or reused) once the car is
+    // held for someone else or this agreement is Car Taken.
+    {
+      const { carTakenRefusal } = await import("@/lib/first-to-pay.server");
+      if (await carTakenRefusal(admin, ag)) {
+        const { CAR_TAKEN_FEE_MESSAGE } = await import("@/lib/first-to-pay");
+        return { status: "car_taken", amount, message: CAR_TAKEN_FEE_MESSAGE };
+      }
+    }
     // State DMV license check (Dolmar, Nov 20 2026): no Reservation Fee link (new
     // or reused) without a Valid check under 24 hours old. Fails closed.
     {

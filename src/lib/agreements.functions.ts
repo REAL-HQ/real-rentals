@@ -1485,11 +1485,13 @@ export async function hasOpenOrSignedAgreement(
 ): Promise<boolean> {
   const { data } = await admin
     .from("agreements")
-    .select("id")
+    .select("id,metadata")
     .eq("application_id", applicationId)
     .in("status", ["sent", "viewed", "signed"])
-    .limit(1);
-  return !!(data && data.length);
+    .limit(20);
+  // First To Pay: a Car Taken agreement (someone else paid first) is not one
+  // they can act on, so staff and FLEET can send an updated one for another car.
+  return ((data ?? []) as { metadata?: { car_taken?: unknown } | null }[]).some((a) => !a?.metadata?.car_taken);
 }
 
 export const sendAgreement = createServerFn({ method: "POST" })
@@ -1865,7 +1867,8 @@ async function sendSignedEmails(
     feeHandled = reservationFeeLine !== null || fee.status === "covered";
     feeProblem = reservationFeeLinkProblem(fee);
     if (fee.status === "already_paid") reservationFeeAlreadyPaid = true;
-    dmvBlocked = fee.status === "dmv_check_required";
+    // A Car Taken agreement (First To Pay) gets no fee link and no fallback pay link either.
+    dmvBlocked = fee.status === "dmv_check_required" || fee.status === "car_taken";
     if (feeProblem) {
       // The usual pay-link fallback below still runs (docs/reservation-fee.md).
       const { logAudit } = await import("@/lib/audit.server");
@@ -1931,6 +1934,16 @@ async function signingSmsOffer(
   return finishSigningSmsConsent(admin, args);
 }
 
+/**
+ * First To Pay: an agreement marked Car Taken (someone else paid the
+ * Reservation Fee first) cannot be signed. Status stays as it was (never
+ * voided); staff send an updated agreement for another car.
+ */
+async function refuseCarTaken(ag: unknown): Promise<void> {
+  const { isCarTaken, CAR_TAKEN_SIGN_MESSAGE } = await import("@/lib/first-to-pay");
+  if (isCarTaken(ag as { metadata?: unknown })) throw new Error(CAR_TAKEN_SIGN_MESSAGE);
+}
+
 function claimError(result: string): never {
   if (result === "voided") throw new Error("This agreement was cancelled");
   if (result === "expired") throw new Error("This signing link has expired — please ask us to resend it");
@@ -1956,7 +1969,7 @@ export const signAgreement = createServerFn({ method: "POST" })
     const hash = await hashToken(data.token);
     const { data: byAgreement } = await supabaseAdmin
       .from("agreements")
-      .select("id,application_id,body,source,status,token_expires_at")
+      .select("id,application_id,body,source,status,token_expires_at,metadata")
       .eq("token_hash", hash)
       .maybeSingle();
     let ag = byAgreement;
@@ -1970,7 +1983,7 @@ export const signAgreement = createServerFn({ method: "POST" })
         .maybeSingle();
       if (!recipient || recipient.token_revoked_at || recipient.status === "signed") throw new Error("This signing link is no longer valid");
       if (recipient.token_expires_at && new Date(recipient.token_expires_at as string).getTime() < Date.now()) throw new Error("This signing link has expired — please ask us to resend it");
-      const { data: doc } = await supabaseAdmin.from("agreements").select("id,application_id,body,status,source,token_expires_at").eq("id", recipient.document_id).maybeSingle();
+      const { data: doc } = await supabaseAdmin.from("agreements").select("id,application_id,body,status,source,token_expires_at,metadata").eq("id", recipient.document_id).maybeSingle();
       if (!doc || doc.status === "voided" || doc.status === "signed") throw new Error("This signing link is no longer valid");
       ag = doc;
       recipientId = recipient.id as string;
@@ -1979,6 +1992,7 @@ export const signAgreement = createServerFn({ method: "POST" })
       recipientId = (recipient?.id as string | undefined) ?? null;
     }
     if (!ag) throw new Error("This signing link is no longer valid");
+    await refuseCarTaken(ag);
     const standalone = (ag as { source?: string }).source === "standalone";
     if (standalone) refuseStandaloneLink(ag as { status?: string | null; token_expires_at?: string | null });
     if (!standalone && data.adoption && !data.adoption.initials) {
@@ -2104,10 +2118,11 @@ export const signMyAgreement = createServerFn({ method: "POST" })
     // to someone else simply isn't found. The emailed link is left intact.
     const { data: own } = await context.supabase
       .from("agreements")
-      .select("id,status,application_id,body,source,token_expires_at")
+      .select("id,status,application_id,body,source,token_expires_at,metadata")
       .eq("id", data.agreementId)
       .maybeSingle();
     if (!own) throw new Error("Agreement not found");
+    await refuseCarTaken(own);
     const standalone = (own as { source?: string }).source === "standalone";
     if (standalone) refuseStandaloneLink(own as { status?: string | null; token_expires_at?: string | null });
     if (!standalone && data.adoption && !data.adoption.initials) {

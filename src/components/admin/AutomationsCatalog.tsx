@@ -155,7 +155,7 @@ function AutomationCard({ def, row, isOwner, busy, onFlip, preview }: { def: Aut
           <Switch aria-label={def.title} checked={row.on} disabled={!isOwner || busy} onCheckedChange={(v) => onFlip(v)} />
         )}
       </div>
-      {(def.previews.length > 0 || row.smsSteps.length > 0 || row.emailSteps.length > 0) && (
+      {(def.previews.length > 0 || (def.smsPreviews?.length ?? 0) > 0 || row.smsSteps.length > 0 || row.emailSteps.length > 0) && (
         <button type="button" className="text-[12px] font-medium text-[#D03020]" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           {open ? "Hide Templates" : "Templates"}
         </button>
@@ -171,6 +171,13 @@ function AutomationCard({ def, row, isOwner, busy, onFlip, preview }: { def: Aut
               ))}
             </div>
           )}
+          {(def.smsPreviews ?? []).map((p) => (
+            <div key={p.label} className="rounded-md bg-[#F7F7F9] p-2 text-[12px]" data-sms-preview={p.label}>
+              <p className="font-medium text-[#111114]">SMS · {p.label}</p>
+              <p className="whitespace-pre-wrap text-[#55555E]">{p.body}</p>
+            </div>
+          ))}
+          {(def.smsPreviews?.length ?? 0) > 0 && <p className="text-[11px] text-[#8A8A93]">Exact text. Nothing was sent.</p>}
           {shown && (shown.html ? (
             <div className="space-y-1">
               <p className="text-[12px] text-[#55555E]"><span className="font-medium text-[#111114]">Subject:</span> {shown.subject}</p>

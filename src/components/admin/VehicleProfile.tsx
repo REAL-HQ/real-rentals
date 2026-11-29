@@ -41,6 +41,7 @@ import {
 import { getVehicleFinance, saveVehicleFinance } from "@/lib/vehicle-finance.functions";
 import { readStoredExperience } from "@/lib/experience";
 import { SectionCard, MicroLabel, StatusPill, EmptyState } from "./ui";
+import { SameCarAgreements } from "./SameCarAgreements";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { Row, TwoCol, Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
 import { VehicleEditDrawer } from "./VehicleEditDrawer";
@@ -585,6 +586,8 @@ function Overview({
           <Row label="Inspections" value={<Elsewhere tab="inspections" count={p.counts.inspections} label="View Inspections" />} />
           <Row label="Rentals To Date" value={<Elsewhere tab="drivers" count={p.counts.rentals} label="View Rental History" />} />
         </SectionCard>
+
+        <SameCarAgreements vehicleId={v.id} />
 
         {p.currentRental ? <AdditionalDriversSection applicationId={p.currentRental.application_id} rentalId={p.currentRental.id} /> : null}
         {p.currentRental?.application_id ? <AddDriverRequestsSection applicationId={p.currentRental.application_id} /> : null}

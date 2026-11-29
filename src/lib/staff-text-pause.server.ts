@@ -370,5 +370,6 @@ export function isBotOutreachKind(kind: string | null | undefined): boolean {
     || k.startsWith("pickup_reminder_")
     || k.startsWith("agreement_sign_")
     || k.startsWith("fleet_")
-    || k === "late_pickup_release";
+    || k === "late_pickup_release"
+    || k === "car_taken_notice";
 }

@@ -172,10 +172,13 @@ describe("staff release inside the window", () => {
     expect(result).toMatchObject({ released: false, reason: "still_open" });
     expect(db.state.applications[0].vehicle_id).toBe(CAR);
     expect(db.state.payments[0].status).toBe("current");
-    await expect(createReservationCore(db as any, {
+    // First To Pay (t842u): an unpaid Reservation Fee no longer holds the car.
+    db.state.app_settings.push({ key: "automation_controls", value: { off: { booking_login_email: true } } });
+    const booked = await createReservationCore(db as any, {
       applicationId: NEXT, vehicleId: CAR, pickupDate: "2026-11-27", pickupTime: "10:00",
       pickupLocation: "3500 E Hillsborough Ave, Tampa, FL",
-    })).rejects.toThrow(/unpaid Reservation Fee/);
+    });
+    expect(booked.id).toBeTruthy();
   });
 
   test("the cron releases once 24 hours have passed", async () => {
@@ -223,8 +226,8 @@ describe("hold wiring", () => {
   test("cron, booking, fleet, checklist and the signed email use the shared release", () => {
     const read = (p: string) => readFileSync(p, "utf8");
     expect(read("src/routes/api/public/cron/automations.ts")).toContain("releaseExpiredReservationHolds");
-    expect(read("src/lib/reservations.functions.ts")).toContain("reservationFeeHoldConflict");
-    expect(read("src/lib/fleet-assign.server.ts")).toContain("assignmentStillBlocks");
+    expect(read("src/lib/reservations.functions.ts")).toContain("otherAgreementsOut");
+    expect(read("src/lib/fleet-assign.server.ts")).toContain("rentals_one_holding_per_vehicle_idx");
     expect(read("src/components/admin/ReservationsPanel.tsx")).toContain("release-reservation-fee");
     expect(read("src/components/admin/ReleaseReservationFeeDialog.tsx")).toContain("releaseConfirmMessage");
     expect(read("src/components/admin/checklist-actions.ts")).toContain("release_reservation_fee");

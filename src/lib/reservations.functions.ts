@@ -384,9 +384,17 @@ export async function createReservationCore(
   if (["sold", "retired", "archived", "rented", "unavailable"].includes(vStatus) || isForSaleVehicleStatus(vStatus)) {
     throw new Error("That Vehicle Is Not Free To Reserve.");
   }
-  const { reservationFeeHoldConflict } = await import("@/lib/reservation-fee-hold.server");
-  const heldByFee = await reservationFeeHoldConflict(admin, { vehicleId: data.vehicleId, requesterApplicationId: data.applicationId });
-  if (heldByFee) throw new Error(heldByFee);
+  // First To Pay (docs/first-to-pay.md): an unpaid Reservation Fee no longer
+  // holds a car. While the fee is on, a reservation for someone who has not
+  // paid cannot jump ahead of other applicants who have this car on an
+  // agreement: the first to pay gets it.
+  if (feeOn && !feePaymentId) {
+    const { otherAgreementsOut } = await import("@/lib/first-to-pay.server");
+    if (await otherAgreementsOut(admin, { vehicleId: data.vehicleId, applicationId: data.applicationId })) {
+      const { OTHER_AGREEMENTS_OUT_MESSAGE } = await import("@/lib/first-to-pay");
+      throw new Error(OTHER_AGREEMENTS_OUT_MESSAGE);
+    }
+  }
 
   // A Pending Reservation or an On Hold row for this lead is reused. A
   // reserved row that already has a pickup time still refuses, so a second
