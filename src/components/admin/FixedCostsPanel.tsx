@@ -5,9 +5,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { rowOpenProps } from "@/lib/row-click";
 import { FIXED_COSTS_ENABLED } from "@/lib/fixed-costs-flag";
-import { endFixedCost, getFixedCosts, getFixedCostsNet, saveCarOverride, saveFixedCost, type FixedCostsNetResponse, type FixedCostsResponse } from "@/lib/fixed-costs.functions";
-import { currentEtMonth, previousMonth } from "@/lib/owner-pnl";
-import { FIXED_COSTS_SINCE } from "@/lib/owner-pnl-fixed";
+import { endFixedCost, getFixedCosts, saveCarOverride, saveFixedCost, type FixedCostsResponse } from "@/lib/fixed-costs.functions";
 import {
   FIXED_COST_FREQUENCIES,
   FIXED_COSTS_COPY as C,
@@ -24,7 +22,10 @@ import {
   type FixedCostRow,
   type FixedCostScope,
   gpsCarsLabel,
+  budgetTotals,
 } from "@/lib/fixed-costs";
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 import { LinkedVehicleCell } from "./VehicleCell";
 
 const money = (n: number | null | undefined) =>
@@ -93,33 +94,8 @@ export function FixedCostsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const loadNet = useServerFn(getFixedCostsNet);
   const saveOverride = useServerFn(saveCarOverride);
   const [ov, setOv] = useState<{ vehicleId: string; label: string; reserve: string; goal: string } | null>(null);
-  const thisMonth = currentEtMonth(new Date()) ?? "";
-  // This month and the three before it, newest first.
-  const months = useMemo(() => {
-    const out: string[] = [];
-    let m: string | null = thisMonth;
-    while (m && out.length < 4 && (out.length === 0 || m >= FIXED_COSTS_SINCE.slice(0, 7))) { out.push(m); m = previousMonth(m); }
-    return out;
-  }, [thisMonth]);
-  const [month, setMonth] = useState(thisMonth);
-  const [net, setNet] = useState<FixedCostsNetResponse | null>(null);
-  const [netKey, setNetKey] = useState(0);
-
-  useEffect(() => {
-    if (!months.length) return;
-    let cancelled = false;
-    setNet(null);
-    loadNet({ data: { months } })
-      .then((r) => { if (!cancelled) setNet(r); })
-      .catch(() => { if (!cancelled) setNet(null); });
-    return () => { cancelled = true; };
-  }, [loadNet, months, netKey]);
-  const netMonths = net?.status === "ok" ? net.months : [];
-  const selected = netMonths.find((m) => m.month === month) ?? null;
-  const netByCar = useMemo(() => new Map((selected?.rows ?? []).map((r) => [r.vehicleId, r])), [selected]);
 
   const refresh = useCallback(() => {
     setError(null);
@@ -146,6 +122,7 @@ export function FixedCostsPanel() {
   const setupNeeded = res.status === "setup_needed";
   const t = report.totals;
   const missing = t.missingInsurance + t.missingGps;
+  const budget = budgetTotals(report.cars);
 
   const submit = async () => {
     if (!draft) return;
@@ -196,7 +173,6 @@ export function FixedCostsPanel() {
       toast.success(clear ? "Override Cleared" : "Override Saved");
       setOv(null);
       refresh();
-      setNetKey((k) => k + 1);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could Not Save");
     } finally {
@@ -227,15 +203,13 @@ export function FixedCostsPanel() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-totals">
-        <Total label={C.grandTotal} value={money(t.grandMonthly)} strong />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-testid="fixed-costs-totals">
+        <Total label={C.grandTotal} value={money(t.grandMonthly)} hint="Without Reserve" strong />
+        <Total label={C.withReserve} value={money(round2(t.grandMonthly + budget.reserve))} hint="Bills Plus Reserve" strong />
+        <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
         <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
         <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
-        <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
-        <Total label={C.spareTrackers} value={money(t.spareMonthly)} hint={C.spareHint} />
-        <Total label={C.reserveTotal} value={money(t.reserveMonthly)} hint={`${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
-        <Total label={C.withReserve} value={money(t.withReserveMonthly)} strong />
-        <Total label={C.next30} value={money(t.next30)} hint={t.undatedLines ? `${t.undatedLines} ${C.undatedNote}` : undefined} />
+        <Total label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}, reduced to protect the goal` : `${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
       </div>
 
       {missing > 0 ? (
@@ -260,16 +234,9 @@ export function FixedCostsPanel() {
       </div>
 
       <section className="rounded-xl border border-[#EDEDF0] bg-white" data-testid="fixed-costs-per-car">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDEDF0] px-4 py-3">
-          <div>
-            <h2 className="text-[15px] font-semibold">{C.perCar}</h2>
-            <p className="text-[12px] text-[#55555E]">{C.netGoal}: {money(NET_GOAL_PER_CAR)} Per Car. {C.perCarHint}.</p>
-          </div>
-          <div className="w-44">
-            <AppSelect aria-label={C.month} value={month} onChange={(e) => setMonth(e.target.value)}>
-              {months.map((m, i) => <option key={m} value={m}>{monthLabel(m)}{i === 0 ? " (So Far)" : ""}</option>)}
-            </AppSelect>
-          </div>
+        <header className="border-b border-[#EDEDF0] px-4 py-3">
+          <h2 className="text-[15px] font-semibold">{C.perCar}</h2>
+          <p className="text-[12px] text-[#55555E]">{C.netGoal}: {money(NET_GOAL_PER_CAR)} Per Car. {C.perCarHint}.</p>
         </header>
         {report.cars.length === 0 ? (
           <p className="px-4 py-4 text-[13px] text-[#55555E]">No Cars</p>
@@ -277,45 +244,43 @@ export function FixedCostsPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-left text-[12px] text-[#55555E]">
-                <tr>
+                <tr data-testid="fixed-cost-columns">
                   <th className="px-4 py-2 font-medium">{C.vehicle}</th>
                   <th className="px-4 py-2 font-medium">{C.renter}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.roamly}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.renterPolicy}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.gpsTotal}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.reserve}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colRevenue}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colGps}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colCommercial}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colRenter}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colReserve}</th>
                   <th className="px-4 py-2 text-right font-medium">{C.monthlyCost}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.revenue}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.expenses}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.net}</th>
                   <th className="px-4 py-2 font-medium">{C.goal}</th>
                 </tr>
               </thead>
               <tbody>
-                {report.cars.map((car) => {
-                  const n = netByCar.get(car.vehicleId);
+                {report.cars.map((car, i) => {
+                  const n = budget.rows[i];
                   return (
-                    <tr key={car.vehicleId} data-testid="fixed-cost-car" data-goal={n?.status ?? "loading"} className="border-t border-[#F0F0F2]">
+                    <tr key={car.vehicleId} data-testid="fixed-cost-car" data-goal={n.status} className="border-t border-[#F0F0F2]">
                       <td className="px-4 py-2">
                         <LinkedVehicleCell vehicleId={car.vehicleId} size="sm" fallback={car.vehicle ? { year: car.vehicle.year, make: car.vehicle.make, model: car.vehicle.model, plate: car.vehicle.plate, vin: car.vehicle.vin } : undefined} />
                       </td>
                       <td className="px-4 py-2">{car.renter ?? "-"}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(car.roamly)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(car.renterPolicy)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(car.gps)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-reserve">
-                        {money(n ? n.reserveApplied : car.reserve)}
-                        {n && (n.reserveReduced || n.reserveApplied !== n.reserveTarget) ? <span className="block text-[12px] text-[#55555E]">{C.target} {money(n.reserveTarget)}</span> : null}
-                        {n?.reserveReduced ? <span className="ml-1 inline-flex rounded-full bg-[#FFF8E1] px-2 py-0.5 text-[12px] font-medium text-[#5C4A00]">{C.reduced}</span> : null}
+                      <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue">
+                        {car.expectedRevenue == null ? "-" : money(car.expectedRevenue)}
+                        {car.weeklyRate != null ? <span className="block whitespace-nowrap text-[12px] text-[#55555E]">{money(car.weeklyRate)} / wk</span> : null}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums font-medium">{money(n ? n.cost : car.total)}{car.complete ? "" : "+"}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(n?.revenue)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(n?.expenses)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums font-medium">{money(n?.net)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : money(car.gps)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{car.roamly == null ? "-" : money(car.roamly)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{money(car.renterPolicy)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-reserve">
+                        {money(n.reserveApplied)}
+                        {n.reserveReduced ? <span className="block text-[12px] text-[#55555E]">{C.target} {money(n.reserveTarget)}</span> : null}
+                      </td>
+                      <td className="px-4 py-2 text-right tabular-nums font-medium">{money(n.cost)}{car.complete ? "" : "+"}</td>
                       <td className="px-4 py-2">
                         <span className="inline-flex flex-wrap items-center gap-2">
-                          <GoalPill row={n} />
-                          {n?.goalOverridden || car.reserveOverridden ? <span className="inline-flex rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[12px] font-medium text-[#55555E]">{C.override}</span> : null}
+                          <GoalPill row={car.expectedRevenue == null ? undefined : n} />
+                          {n.goalOverridden || car.reserveOverridden ? <span className="inline-flex rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[12px] font-medium text-[#55555E]">{C.override}</span> : null}
                           <button
                             type="button"
                             onClick={() => setOv({ vehicleId: car.vehicleId, label: car.vehicle?.plate ?? "Car", reserve: car.reserveOverridden ? String(car.reserve) : "", goal: car.goalOverride != null ? String(car.goalOverride) : "" })}
@@ -329,88 +294,22 @@ export function FixedCostsPanel() {
                   );
                 })}
               </tbody>
-              {selected ? (
-                <tfoot>
-                  <tr className="border-t border-[#EDEDF0] font-semibold" data-testid="fixed-cost-car-total">
-                    <td className="px-4 py-2" colSpan={5}>{C.totalRow}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{money(selected.totals.reserveApplied)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{money(selected.totals.cost)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{money(selected.totals.revenue)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{money(selected.totals.expenses)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{money(selected.totals.net)}</td>
-                    <td className="px-4 py-2 tabular-nums">{selected.totals.met} / {report.cars.length} {C.goalMet}</td>
-                  </tr>
-                  {selected.totals.overhead > 0 ? (
-                    <tr className="font-semibold" data-testid="fixed-cost-overhead">
-                      <td className="px-4 py-2" colSpan={9}>{C.spareTrackers}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">-{money(selected.totals.overhead)}</td>
-                      <td className="px-4 py-2 text-[12px] font-normal text-[#55555E]">{C.afterOverhead} {money(selected.totals.netAfterOverhead)}</td>
-                    </tr>
-                  ) : null}
-                </tfoot>
-              ) : null}
-            </table>
-          </div>
-        )}
-        <p className="border-t border-[#F0F0F2] px-4 py-2 text-[12px] text-[#55555E]">{C.netNote}{selected?.note ? ` ${selected.note}.` : ""}</p>
-      </section>
-
-      <section className="rounded-xl border border-[#EDEDF0] bg-white" data-testid="fixed-costs-by-month">
-        <header className="border-b border-[#EDEDF0] px-4 py-3">
-          <h2 className="text-[15px] font-semibold">{C.byMonth}</h2>
-          <p className="text-[12px] text-[#55555E]">{C.byMonthHint}. {C.netGoal}: {money(NET_GOAL_PER_CAR)}.</p>
-        </header>
-        {netMonths.length === 0 ? (
-          <p className="px-4 py-4 text-[13px] text-[#55555E]">Loading {C.byMonth}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead className="text-left text-[12px] text-[#55555E]">
-                <tr>
-                  <th className="px-4 py-2 font-medium">{C.vehicle}</th>
-                  {netMonths.map((m) => <th key={m.month} className="px-4 py-2 text-right font-medium">{monthLabel(m.month)}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {report.cars.map((car) => (
-                  <tr key={car.vehicleId} data-testid="fixed-cost-month-row" className="border-t border-[#F0F0F2]">
-                    <td className="px-4 py-2">
-                      <LinkedVehicleCell vehicleId={car.vehicleId} size="sm" fallback={car.vehicle ? { year: car.vehicle.year, make: car.vehicle.make, model: car.vehicle.model, plate: car.vehicle.plate, vin: car.vehicle.vin } : undefined} />
-                    </td>
-                    {netMonths.map((m) => {
-                      const r = m.rows.find((x) => x.vehicleId === car.vehicleId);
-                      return (
-                        <td key={m.month} data-goal={r?.status ?? "unknown"} className="px-4 py-2 text-right">
-                          <span className="tabular-nums font-medium">{money(r?.net)}</span>
-                          <span className="ml-2 align-middle"><GoalPill row={r} compact /></span>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
               <tfoot>
-                <tr className="border-t border-[#EDEDF0] font-semibold">
-                  <td className="px-4 py-2">{C.totalRow}</td>
-                  {netMonths.map((m) => (
-                    <td key={m.month} className="px-4 py-2 text-right tabular-nums">
-                      {money(m.totals.net)}
-                      <span className="ml-2 text-[12px] font-medium text-[#55555E]">{m.totals.met} / {report.cars.length} {C.goalMet}</span>
-                    </td>
-                  ))}
+                <tr className="border-t border-[#EDEDF0] font-semibold" data-testid="fixed-cost-car-total">
+                  <td className="px-4 py-2" colSpan={2}>{C.totalRow}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{budget.revenue == null ? "-" : money(budget.revenue)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{money(budget.gps)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{money(budget.commercial)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{money(budget.renter)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{money(budget.reserve)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{money(budget.cost)}</td>
+                  <td className="px-4 py-2 tabular-nums">{budget.met} / {report.cars.length} {C.goalMet}</td>
                 </tr>
-                {t.spareMonthly > 0 ? (
-                  <tr className="text-[12px] text-[#55555E]" data-testid="fixed-cost-overhead-month">
-                    <td className="px-4 py-2">{C.spareTrackers}</td>
-                    {netMonths.map((m) => (
-                      <td key={m.month} className="px-4 py-2 text-right tabular-nums">{C.afterOverhead} {money(m.totals.netAfterOverhead)}</td>
-                    ))}
-                  </tr>
-                ) : null}
               </tfoot>
             </table>
           </div>
         )}
+        <p className="border-t border-[#F0F0F2] px-4 py-2 text-[12px] text-[#55555E]">{C.budgetNote}</p>
       </section>
 
       {groups.map(({ id, kind, title, rows }) => id === "commercial" ? (
@@ -657,11 +556,6 @@ function StatusPill({ status }: { status: FixedCostRow["status"] }) {
     : status === "default" || status === "fleet" ? "bg-[#F0F0F2] text-[#55555E]"
     : "bg-[#EAF7EE] text-[#1E7A3C]";
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-medium ${tone}`}>{ROW_STATUS_LABELS[status]}</span>;
-}
-
-function monthLabel(m: string): string {
-  const [y, mo] = m.split("-").map(Number);
-  return new Date(Date.UTC(y, (mo || 1) - 1, 1, 12)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 const GOAL_LABEL: Record<CarNetStatus, string> = { met: C.goalMet, below: C.goalBelow, unknown: C.goalUnknown, incomplete: C.goalIncomplete };

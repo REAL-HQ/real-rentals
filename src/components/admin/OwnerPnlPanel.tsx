@@ -16,6 +16,15 @@ import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
  * all-time company totals. CSV and Print are built in the browser.
  */
 
+/** View switch (Dolmar, Nov 28 2026): one report at a time, same filters. */
+export const PNL_VIEWS = [
+  { id: "summary", label: "Summary" },
+  { id: "by_car", label: "By Car" },
+  { id: "by_category", label: "By Category" },
+  { id: "by_month", label: "By Month" },
+] as const;
+type PnlViewId = (typeof PNL_VIEWS)[number]["id"];
+
 const PRESETS: { id: PnlPreset; label: string }[] = [
   { id: "this_month", label: "This Month" },
   { id: "last_month", label: "Last Month" },
@@ -28,7 +37,7 @@ const PRESETS: { id: PnlPreset; label: string }[] = [
 type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "utilizationPct" | "paybackPct";
 
 function money(cents: number | null): string {
-  if (cents === null) return "—";
+  if (cents === null) return "-";
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
@@ -62,6 +71,7 @@ export function OwnerPnlPanel() {
   const [driverId, setDriverId] = useState("");
   const [source, setSource] = useState("");
   const [category, setCategory] = useState("");
+  const [pnlView, setPnlView] = useState<PnlViewId>("summary");
   const [sort, setSort] = useState<CarSort>("netCents");
   const [sortDesc, setSortDesc] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -99,8 +109,8 @@ export function OwnerPnlPanel() {
     ["Refunds", money(view.current.refundsCents), money(view.previous?.refundsCents ?? null), money(view.change?.refundsCents ?? null)],
     ["Expenses", money(view.current.expenseCents), money(view.previous?.expenseCents ?? null), money(view.change?.expenseCents ?? null)],
     ...fixedLines(view),
-    ["Fees", view.companyFeesCents === null ? "Unavailable" : money(view.companyFeesCents), view.priorCompanyFeesCents === null ? "—" : money(view.priorCompanyFeesCents), feeChange(view)],
-    ["Net", netCell(view.current), view.previous ? netCell(view.previous) : "—", money(view.change?.netCents ?? null)],
+    ["Fees", view.companyFeesCents === null ? "Unavailable" : money(view.companyFeesCents), view.priorCompanyFeesCents === null ? "-" : money(view.priorCompanyFeesCents), feeChange(view)],
+    ["Net", netCell(view.current), view.previous ? netCell(view.previous) : "-", money(view.change?.netCents ?? null)],
   ] as const : [];
 
   function toggleSort(key: CarSort) {
@@ -163,6 +173,20 @@ export function OwnerPnlPanel() {
 
       {view && (
         <div className="space-y-5">
+          <div role="tablist" aria-label="View" className="flex flex-wrap gap-2 print:hidden" data-testid="pnl-views">
+            {PNL_VIEWS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={pnlView === item.id}
+                onClick={() => setPnlView(item.id)}
+                className={`rounded-full border px-3 py-1.5 text-sm ${pnlView === item.id ? "border-[#D03020] bg-[#D03020] text-white" : "border-[#EDEDF0] bg-white text-[#111114]"}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
           <div className={`grid grid-cols-2 gap-3 ${view.fixed ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
             <Headline label="All-Time Revenue" value={money(view.allTime.revenueCents)} />
             <Headline label="All-Time Expenses" value={money(view.allTime.expenseCents)} />
@@ -181,6 +205,8 @@ export function OwnerPnlPanel() {
           {(netIsPartial(view.current) || (view.previous && netIsPartial(view.previous))) && <p className="text-sm text-[#D03020]">Stripe fees are Unavailable, so the net is Partial.</p>}
           {!view.feesInNet && <p className="text-sm text-[#55555E]">Stripe fees stay on the company total. This filtered net does not subtract them.</p>}
 
+          {pnlView === "summary" && (
+            <>
           <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
             <table className="w-full text-sm">
               <thead className="bg-[#FAFAFB] text-left">
@@ -207,22 +233,32 @@ export function OwnerPnlPanel() {
             Unattributed Revenue {money(view.current.unattributedRevenueCents)} · Deposits Excluded {money(view.current.depositsExcludedCents)} · Deposit Refunds Excluded {money(view.current.depositRefundsExcludedCents)}
           </p>
 
-          <Section title="Month By Month" hint={view.trendCapped ? "The latest 36 months. Flat bars, no fill between them." : "Revenue, expenses, fixed costs, and net for each month in view."}>
-            <TrendChart points={view.trend} />
-          </Section>
-
           <Section title="Income By Source" hint="Stripe is the verified charge. Cash App, Zelle, Venmo, wire, and cash are recorded payments. A shared reference is counted once.">
             {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : (
               <SimpleTable headers={["Source", "This Range"]} rows={view.current.sources.map((row) => [row.label, money(row.cents)])} />
             )}
           </Section>
+            </>
+          )}
+          {pnlView === "by_month" && (
+            <>
+          <Section title="Month By Month" hint={view.trendCapped ? "The latest 36 months. Flat bars, no fill between them." : "Revenue, expenses, fixed costs, and net for each month in view."}>
+            <TrendChart points={view.trend} />
+          </Section>
 
+            </>
+          )}
+          {pnlView === "by_category" && (
+            <>
           <Section title="Expenses By Category" hint="Grouped by the category on each vehicle expense. A linked service and its expense count once.">
             {view.current.expenses.length === 0 ? <Empty>No Expenses In This Range</Empty> : (
               <SimpleTable headers={["Category", "This Range"]} rows={view.current.expenses.map((row) => [row.label, money(row.cents)])} />
             )}
           </Section>
-
+            </>
+          )}
+          {pnlView === "by_car" && (
+            <>
           <Section title="By Car" hint="Range totals, then all-time revenue and net. Days rented and idle are inside the selected range. Stripe fees are not split by car. Payback is all-time net divided by purchase price.">
             {cars.length === 0 ? <Empty>No Car Totals In This Range</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
@@ -255,14 +291,14 @@ export function OwnerPnlPanel() {
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.expenseCents)}</td>
                         {view.fixed ? <td className="px-3 py-3 text-right tabular-nums">{money(row.fixedCents ?? 0)}</td> : null}
-                        <td className="px-3 py-3 text-right tabular-nums">—</td>
+                        <td className="px-3 py-3 text-right tabular-nums">-</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.netCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.allTimeRevenueCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.allTimeNetCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{row.daysRented}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{row.daysIdle}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{row.utilizationPct === null ? "—" : `${row.utilizationPct}%`}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{row.paybackPct === null ? "—" : `${row.paybackPct}%`}</td>
+                        <td className="px-3 py-3 text-right tabular-nums">{row.utilizationPct === null ? "-" : `${row.utilizationPct}%`}</td>
+                        <td className="px-3 py-3 text-right tabular-nums">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -270,7 +306,11 @@ export function OwnerPnlPanel() {
               </AdminTableScroll>
             )}
           </Section>
+            </>
+          )}
 
+          {pnlView === "summary" && (
+            <>
           <Section title="Revenue By Renter" hint="Renter name only. Income in this range that could be tied to one renter.">
             {view.renters.length === 0 ? <Empty>No Renter Totals In This Range</Empty> : (
               <SimpleTable headers={["Renter", "Revenue"]} rows={view.renters.map((row) => [row.name, money(row.revenueCents)])} />
@@ -291,6 +331,8 @@ export function OwnerPnlPanel() {
               <SimpleTable headers={["Date", "Amount", "Source", "Reference"]} rows={view.unattributed.map((row) => [row.date, money(row.amountCents), row.source, row.reference])} />
             )}
           </Section>
+            </>
+          )}
 
           {view.notes.length > 0 && (
             <Section title="Notes">
@@ -438,8 +480,8 @@ function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, str
   const row = (label: string, pick: (line: NonNullable<typeof cur>) => number) => [
     label,
     money(pick(cur)),
-    prev ? money(pick(prev)) : "—",
-    prev ? money(pick(cur) - pick(prev)) : "—",
+    prev ? money(pick(prev)) : "-",
+    prev ? money(pick(cur) - pick(prev)) : "-",
   ] as const;
   return [
     row("Fixed Costs", (l) => l.totalCents),
@@ -451,7 +493,7 @@ function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, str
 }
 
 function feeChange(view: OwnerPnlView): string {
-  if (view.companyFeesCents === null || view.priorCompanyFeesCents === null) return "—";
+  if (view.companyFeesCents === null || view.priorCompanyFeesCents === null) return "-";
   return money(view.companyFeesCents - view.priorCompanyFeesCents);
 }
 
