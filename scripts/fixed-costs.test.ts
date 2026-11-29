@@ -576,7 +576,7 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("CSV carries the Fixed Costs lines only when they are on", () => {
     const csv = ownerPnlViewCsv(view());
-    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Policy,", "GPS,", "Maintenance Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Insurance,", "GPS,", "Maintenance Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
     expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
   });
 
@@ -597,7 +597,29 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("the P&L panel shows the lines, the Month By Month bar, and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Policy", "Maintenance Reserve", "All-Time Fixed Costs", "formatDateUs(view.from)"]) expect(panel).toContain(text);
+    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve", "All-Time Fixed Costs", "formatDateUs(view.from)"]) expect(panel).toContain(text);
     expect(panel).not.toContain("{view.from} –");
+  });
+});
+
+describe("insurance labels (Dolmar, Nov 28 2026)", () => {
+  test("Fixed Costs says Commercial Insurance and Renter Insurance, never the insurer name", async () => {
+    const { FIXED_COSTS_COPY } = await import("../src/lib/fixed-costs");
+    expect(FIXED_COSTS_COPY.roamlyTotal).toBe("Commercial Insurance");
+    expect(FIXED_COSTS_COPY.roamly).toBe("Commercial Insurance");
+    expect(FIXED_COSTS_COPY.renterTotal).toBe("Renter Insurance");
+    expect(FIXED_COSTS_COPY.renterPolicy).toBe("Renter Insurance");
+    expect(FIXED_COSTS_COPY.noRenterPolicies).toBe("No Renter Insurance Yet");
+    const copy = JSON.stringify(FIXED_COSTS_COPY);
+    expect(copy).not.toMatch(/Roamly/i);
+    expect(copy).not.toMatch(/Renter Polic/);
+  });
+  test("the P&L Fixed Costs rows say Renter Insurance", () => {
+    for (const file of ["src/components/admin/OwnerPnlPanel.tsx", "src/lib/owner-pnl-range.ts"]) {
+      const src = readFileSync(file, "utf8");
+      expect(src).toContain('"Renter Insurance"');
+      expect(src).not.toContain('"Renter Policy"');
+      expect(src).not.toMatch(/Roamly/);
+    }
   });
 });
