@@ -12,7 +12,7 @@ const EXISTING = [
   { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage. Exact limits, deductibles, and terms are provided in writing in the management agreement and policy documents." },
   { q: "How do you screen the drivers?", a: "Every driver passes a background check, MVR review, ID verification, and platform eligibility check before they're placed in a vehicle." },
   { q: "What if a driver stops paying or disappears?", a: "Every car is GPS-tracked. We handle collections and, if needed, recover the vehicle ourselves." },
-  { q: "Can I pull my car out of the program?", a: "Yes. If your vehicle is currently rented, we need 30 days' notice so we can move the driver into a comparable vehicle. If it is not rented, removal can happen quickly, though reasonable notice is still preferred. Removal of the GPS tracker and kill switch is $150." },
+  { q: "Can I pull my car out of the program?", a: "Yes. If your vehicle is currently rented, we need 30 days' notice so we can move the driver into a comparable vehicle. If it is not rented, removal can happen quickly, though reasonable notice is still preferred. We remove the GPS tracker and kill switch when the vehicle leaves the program." },
   { q: "Do I need to live in Tampa?", a: "No. Most owners are out-of-state. We handle all local operations, handoffs, inspections, and maintenance." },
 ] as const;
 
@@ -94,7 +94,17 @@ describe("owner FAQ", () => {
     expect(byQ["Who pays for maintenance and repairs?"]).toContain("All expenses are shared 50/50");
     expect(byQ["Is insurance included for my vehicle?"]).toContain("full coverage with rideshare, including liability and physical damage");
     expect(byQ["Can I pull my car out of the program?"]).toContain("30 days' notice");
+    expect(byQ["Do You Accept My Vehicle?"]).toContain("you pay for a mechanic inspection");
+    expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and GPS tracker and kill switch installation and removal");
     expect(byQ["What Does Fully Managed Include?"]).toContain("You keep ownership and collect monthly payments.");
+  });
+
+
+  test("partner FAQ answers do not disclose prices", () => {
+    for (const item of OWNER_FAQS) {
+      expect(item.q.includes("$")).toBe(false);
+      expect(item.a.includes("$")).toBe(false);
+    }
   });
 
   test("the partners page renders this list", () => {
