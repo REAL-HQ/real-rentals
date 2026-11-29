@@ -84,13 +84,13 @@ Text holds it; STOP, DNC and Blacklist suppress it).
 
 Other cars available (1):
 
-> Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is now reserved. But don't worry, we have another car available for you! Reply here and we will send you an updated agreement for it. Cars go to whoever pays first, so don't let this one get away! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.
+> Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is now reserved. But don't worry, we have another car available for you! If you still want to move forward and reserve it, just reply to this text and we'll send you an updated agreement. Don't let this one get away! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.
 
-Two or more: "But don't worry, we have 3 other cars available for you!" and "an updated agreement for one of them."
+Two or more: "But don't worry, we have 3 other cars available for you!" and "If you still want to move forward and reserve one of them, just reply to this text..."
 
 No other cars:
 
-> Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is now reserved. We don't have another car open right now, but reply here and we will send you an updated agreement as soon as one opens up. Cars go to whoever pays first, so be ready to move fast next time! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.
+> Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is now reserved. We don't have another car open right now. If you still want to move forward, just reply to this text and we'll send you an updated agreement as soon as a car opens up. Be ready to move fast next time! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.
 
 The count is Available cars with a listed rate and no hold, other than the taken
 car, worked out when the text is sent. No plate, no other renter, no insurer.
