@@ -27,6 +27,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import type { StaffSubmission } from "@/lib/partner-admin.functions";
+import { PartnerSubmissions, RecordPayoutButton } from "./PartnerSubmissions";
 
 const PARTNER_STATUSES = ["prospect","active","paused","closed"] as const;
 
@@ -118,12 +120,13 @@ export function PartnersPanel({
   preview?: {
     owners?: FleetOwner[];
     investors?: InvestorLead[];
+    partners?: Partner[];
+    submissions?: { submissions: StaffSubmission[]; schema: "v2" | "legacy" };
     photoUrls?: Record<string, string>;
     expandedOwnerId?: string | null;
     /** Opens one legacy row's menu. The detail test uses this. */
     menuOwnerId?: string | null;
-    /** Skip the partners read and render these rows. Filter tests use this. */
-    partners?: Partner[];
+    /** Preselects a partner filter. Filter tests use this with partners. */
     filter?: string;
     showAdd?: boolean;
     /** Opens the add-form type menu. The screenshot uses this. */
@@ -260,6 +263,7 @@ export function PartnersPanel({
                 onStored={(partner_type) => update(p.id, { partner_type })}
                 triggerClassName="h-8 w-36 bg-white text-foreground"
               />
+              {p.status === "active" && <RecordPayoutButton partnerId={p.id} partnerName={p.name} />}
               <button onClick={() => remove(p.id)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-real-red hover:text-white hover:border-real-red">Delete</button>
             </div>
             <LinkLoginRow partner={p} onLinked={refresh} />
@@ -275,6 +279,12 @@ export function PartnersPanel({
         ))}
         {filtered.length === 0 && <EmptyState title="No Partners" hint="Add a fleet partner to start assigning vehicles and tracking payouts." />}
       </div>
+
+      {(!preview || preview.submissions) && (
+        <div className="mt-10">
+          <PartnerSubmissions onChanged={refresh} preview={preview?.submissions} />
+        </div>
+      )}
 
       <div className="mt-10">
         <h3 className="text-sm font-semibold tracking-wider text-muted-foreground mb-3">Legacy Submissions</h3>
