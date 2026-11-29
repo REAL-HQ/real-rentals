@@ -34,6 +34,7 @@ import {
   missingItems,
   outreachEmail,
   outreachSms,
+  insuranceIsNews,
   readOutreachSettings,
   redactContact,
   toUsE164,
@@ -72,7 +73,7 @@ const phoneKey10 = (phone: unknown): string | null => {
   return ten.length === 10 ? ten : null;
 };
 
-export type PlannedSend = { app: OutreachApp; items: MissingItemKey[]; step: 1 | 2 | 3; key: string; email: boolean; sms: boolean };
+export type PlannedSend = { app: OutreachApp; items: MissingItemKey[]; step: 1 | 2 | 3; key: string; email: boolean; sms: boolean; insuranceNews: boolean };
 
 export type OutreachSummary = {
   ok: boolean;
@@ -243,7 +244,8 @@ export async function runMissingItemsOutreach(
       summary.skipped.email_suppressed = (summary.skipped.email_suppressed ?? 0) + 1;
       if (!d.sms) continue;
     }
-    plan.push({ app, items, step: d.step, key: d.key, email, sms: d.sms });
+    const insuranceNews = insuranceIsNews({ createdAt: app.created_at, priorOutreach: (logBy.get(app.id) ?? []).length > 0, mode: opts.mode });
+    plan.push({ app, items, step: d.step, key: d.key, email, sms: d.sms, insuranceNews });
   }
   summary.eligible = plan.length;
   const cap = Math.max(1, Math.min(opts.limit ?? (opts.mode === "ongoing" ? settings.batchLimit : 50), 500));
@@ -266,7 +268,7 @@ export async function runMissingItemsOutreach(
   if (dryRun) {
     const pick = batch.slice(0, Math.max(0, opts.sampleCount ?? 3));
     summary.samples = pick.map((p) => {
-      const vars = { firstName: "[First Name]", items: p.items, link: PREVIEW_LINK, companyPhone: phone, closeInDays: closeInDays(p.step), notDrivingYet: notDrivingGigYet(p.app) };
+      const vars = { firstName: "[First Name]", items: p.items, link: PREVIEW_LINK, companyPhone: phone, closeInDays: closeInDays(p.step), notDrivingYet: notDrivingGigYet(p.app), insuranceNews: p.insuranceNews };
       return { step: p.step, contact: redactContact(p.app), items: p.items, email: p.email ? outreachEmail(p.step, vars) : null, sms: p.sms ? outreachSms(p.step, vars) : null };
     });
     return summary;
@@ -312,7 +314,7 @@ async function sendOne(admin: any, p: PlannedSend, mode: "ongoing" | "backfill",
     throw e;
   }
 
-  const vars = { firstName: firstNameOf(p.app.full_name), items: p.items, link, companyPhone, closeInDays, notDrivingYet: notDrivingGigYet(p.app) };
+  const vars = { firstName: firstNameOf(p.app.full_name), items: p.items, link, companyPhone, closeInDays, notDrivingYet: notDrivingGigYet(p.app), insuranceNews: p.insuranceNews };
   const channels: string[] = [];
   const errors: string[] = [];
   const { sendRenterEmail, sendRenterSms } = await import("@/lib/driver-contacts.server");

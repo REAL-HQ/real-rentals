@@ -8,7 +8,7 @@ import { AUTOMATIONS, isAutomationOn, isDefaultOff, settingKeyForEmailWorkflow }
 import {
   DEFAULT_OUTREACH_SETTINGS, MISSING_ITEMS_AUTOMATION_KEY, MISSING_ITEMS_BACKFILL_KEY, MISSING_ITEMS_BACKFILL_WORKFLOW,
   MISSING_ITEMS_EMAIL_WORKFLOW, MISSING_ITEM_COPY, MISSING_ITEM_COPY_NOT_YET_INCOME, MISSING_ITEM_KEYS, canText, decideOutreach,
-  decideAutoClose, comeBackEmail, comeBackSms, MISSING_ITEMS_AUTOCLOSE_KEY, MISSING_ITEMS_AUTOCLOSE_WORKFLOW, itemCopy, missingItems, missingKey, outreachEmail, outreachSms, readOutreachSettings, redactContact,
+  decideAutoClose, comeBackEmail, comeBackSms, MISSING_ITEMS_AUTOCLOSE_KEY, MISSING_ITEMS_AUTOCLOSE_WORKFLOW, itemCopy, insuranceIsNews, INSURANCE_INCLUDED_SINCE, missingItems, missingKey, outreachEmail, outreachSms, readOutreachSettings, redactContact,
   type DecisionInput, type OutreachApp, type OutreachLogRow,
 } from "@/lib/missing-items";
 import { easternHour, isSuppressedEmail, handleFleetMissingItems, reopenAutoClosed, runMissingItemsAutoClose, runMissingItemsOutreach } from "@/lib/missing-items-outreach.server";
@@ -151,16 +151,39 @@ describe("copy", () => {
         expect(t.toLowerCase()).not.toMatch(/broker|carrier|no extra cost|no surprise fee|free insurance|insured/);
         expect(t.toLowerCase()).not.toMatch(/\bproof of insurance|insurance (card|proof|document)/); // never asks for insurance
       }
-      // The approved insurance line is in every step, text and email.
-      expect(sms).toMatch(/insurance (with a rideshare endorsement )?is now INCLUDED in your weekly rental\./i);
-      expect(email.body).toMatch(/insurance is now INCLUDED in your weekly rental, rideshare endorsement and all\./);
+      // The plain insurance line is in every step, text and email, upfront, with no "now" or "Big news".
+      expect(sms).toContain("Insurance is included in your weekly rental.");
+      expect(email.body).toContain("Insurance is included in your weekly rental, rideshare endorsement and all.");
+      for (const t of [sms, email.body]) expect(t).not.toMatch(/big news|now included/i);
     }
   });
-  test("step 1 opens with the approved insurance news, then the list and the quote", () => {
+  test("step 1 for someone who applied since insurance was included: plain line upfront, then the list and the quote", () => {
     const e = outreachEmail(1, vars).body;
-    expect(e).toContain("Hi Jordan,\n\nBig news, Jordan: insurance is now INCLUDED in your weekly rental, rideshare endorsement and all. No shopping around for coverage. Just grab the keys and start earning. You're almost there: finish your application and you could be driving this week.\n\nTo finish qualifying you and get you a quote to rent the car, we still need:\n\n•");
-    expect(outreachSms(1, vars)).toMatch(/^Hi Jordan, it's REAL RENTALS\. Big news: insurance with a rideshare endorsement is now INCLUDED in your weekly rental\. No shopping for coverage, just grab the keys and start earning\. To finish qualifying and get your quote, we still need your /);
+    expect(e).toContain("Hi Jordan,\n\nInsurance is included in your weekly rental, rideshare endorsement and all. No shopping around for coverage. You're almost there: finish your application and you could be driving this week.\n\nTo finish qualifying you and get you a quote to rent the car, we still need:\n\n•");
+    expect(outreachSms(1, vars)).toMatch(/^Hi Jordan, it's REAL RENTALS\. Insurance is included in your weekly rental\. No shopping for coverage\. To finish qualifying and get your quote, we still need your /);
     expect(outreachEmail(2, vars).body).toMatch(/still interested/i);
+  });
+  test("step 1 for an older applicant hearing it for the first time keeps the Big news opener", () => {
+    const news = { ...vars, insuranceNews: true };
+    const e = outreachEmail(1, news).body;
+    expect(e).toContain("Hi Jordan,\n\nBig news, Jordan: insurance is now INCLUDED in your weekly rental, rideshare endorsement and all. No shopping around for coverage. Just grab the keys and start earning. You're almost there: finish your application and you could be driving this week.\n\nTo finish qualifying you and get you a quote to rent the car, we still need:\n\n•");
+    expect(outreachSms(1, news)).toMatch(/^Hi Jordan, it's REAL RENTALS\. Big news: insurance with a rideshare endorsement is now INCLUDED in your weekly rental\. No shopping for coverage, just grab the keys and start earning\. To finish qualifying and get your quote, we still need your /);
+    // Reminders and the closed message never repeat the news.
+    for (const st of [2, 3] as const) {
+      expect(outreachSms(st, news)).not.toMatch(/big news|now included/i);
+      expect(outreachEmail(st, news).body).not.toMatch(/big news|now included/i);
+    }
+  });
+  test("insuranceIsNews: only applied before Nov 16, 2026 and never messaged, or the one-time message", () => {
+    expect(INSURANCE_INCLUDED_SINCE).toBe("2026-11-16T05:00:00.000Z");
+    expect(insuranceIsNews({ createdAt: "2026-11-15T20:00:00Z", priorOutreach: false })).toBe(true);
+    expect(insuranceIsNews({ createdAt: "2026-11-16T04:59:59Z", priorOutreach: false })).toBe(true); // 11:59 PM ET Nov 15
+    expect(insuranceIsNews({ createdAt: "2026-11-16T05:00:00Z", priorOutreach: false })).toBe(false);
+    expect(insuranceIsNews({ createdAt: "2026-11-28T15:00:00Z", priorOutreach: false })).toBe(false);
+    expect(insuranceIsNews({ createdAt: "2026-11-01T15:00:00Z", priorOutreach: true })).toBe(false); // already heard it
+    expect(insuranceIsNews({ createdAt: null, priorOutreach: false })).toBe(false);
+    expect(insuranceIsNews({ createdAt: "2026-11-28T15:00:00Z", priorOutreach: false, mode: "backfill" })).toBe(true);
+    expect(insuranceIsNews({ createdAt: "2026-11-01T15:00:00Z", priorOutreach: true, mode: "backfill" })).toBe(false);
   });
   test("one item reads naturally", () => {
     const one = { ...vars, items: ["income" as const] };
@@ -390,6 +413,30 @@ describe("engine", () => {
     const r3 = await runMissingItemsOutreach(db2.admin, { mode: "ongoing" }, h3.d);
     expect(r3.sent).toBe(2);
   });
+  test("ongoing message 1: Big news only for an older applicant never messaged; anyone who applied since Nov 16 gets the plain line", async () => {
+    const later = new Date("2026-11-28T15:00:00.000Z"); // 10:00 AM ET
+    const seed: any = SEED();
+    seed.applications = [
+      app({ id: "a1", created_at: "2026-11-20T15:00:00.000Z", updated_at: "2026-11-21T15:00:00.000Z" }),
+      app({ id: "a5", full_name: "Pat Old", phone: "(404) 555-0111", email: "pat.old@example.com", created_at: "2026-11-01T15:00:00.000Z", updated_at: "2026-11-02T15:00:00.000Z" }),
+      app({ id: "a6", full_name: "Lee Heard", phone: "(404) 555-0122", email: "lee@example.com", created_at: "2026-11-01T15:00:00.000Z", updated_at: "2026-11-02T15:00:00.000Z" }),
+    ];
+    seed.automation_enrollments = [];
+    seed.applicant_outreach_log.push({ id: "bf", application_id: "zz", missing_key: "income", step: 1, source: "backfill", created_at: "2026-11-16T15:39:00.000Z" });
+    // a6 already finished a round for a different missing set, so the insurance news is not news.
+    for (const st of [1, 2, 3]) seed.applicant_outreach_log.push({ id: `o${st}`, application_id: "a6", missing_key: "old_set", step: st, source: "ongoing", created_at: "2026-11-05T15:00:00.000Z" });
+    const db = fakeDb(seed);
+    const h = deps("send", { missing_items_backfill: "off" });
+    h.d.now = () => later;
+    const r = await runMissingItemsOutreach(db.admin, { mode: "ongoing" }, h.d);
+    expect(r.sent).toBe(3);
+    const sms = (id: string) => h.texts.find((x) => x.applicationId === id).body as string;
+    expect(sms("a1")).toMatch(/^Hi Jordan, it's REAL RENTALS\. Insurance is included in your weekly rental\. No shopping for coverage\. /);
+    expect(sms("a5")).toMatch(/^Hi Pat, it's REAL RENTALS\. Big news: insurance with a rideshare endorsement is now INCLUDED/);
+    expect(sms("a6")).toMatch(/^Hi Lee, it's REAL RENTALS\. Insurance is included in your weekly rental\. /);
+    expect(h.emails.find((x) => x.to === "jordan@example.com").html).not.toMatch(/Big news/);
+    expect(h.emails.find((x) => x.to === "pat.old@example.com").html).toMatch(/Big news, Pat/);
+  });
   test("backfill with Auto-Close on: step-1 email and text carry the 14-day close line", async () => {
     const db = fakeDb(SEED());
     const h = deps("send");
@@ -533,8 +580,9 @@ describe("auto-close after 14 days with no reply", () => {
     expect(e.body).toMatch(/come back anytime and pick up right where you left off/);
     expect(e.body).toContain(v.link);
     expect(e.body.toLowerCase()).not.toMatch(/declin|broker|carrier|no extra cost|no surprise fee/);
-    expect(e.body).toContain("insurance is now INCLUDED in your weekly rental, rideshare endorsement and all.");
-    expect(comeBackSms(v)).toContain("Insurance is now INCLUDED in your weekly rental.");
+    expect(e.body).toContain("insurance is included in your weekly rental, rideshare endorsement and all.");
+    expect(comeBackSms(v)).toContain("Insurance is included in your weekly rental.");
+    expect(e.body + comeBackSms(v)).not.toMatch(/big news|now included/i);
     expect(comeBackSms(v)).toContain("Reply STOP to opt out.");
     expect(comeBackSms(v)).toContain(v.link);
     expect(outreachEmail(3, { ...vars, closeInDays: 14 }).body).toContain("If we don't hear from you in the next 14 days, we'll close your application.");
