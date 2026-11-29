@@ -665,6 +665,19 @@ export const AUTOMATIONS: AutomationDef[] = [
     defaultOn: false,
     note: "Off until turned on. Tells them no cars are available, their spot number, and that they will be first contacted when a car comes back or we add one. Never awards a car. Staff alerts when a car opens up are a separate Team Alert switch.",
   },
+  {
+    key: "staff_text_pause",
+    title: "Pause Bots When Staff Text",
+    audience: "Team",
+    channels: ["SMS", "Email"],
+    trigger: "A person on the team texts someone from the 888 or 813 Quo line (not the site's or FLEET's own texts).",
+    cadence: "Sends nothing. Holds that person's automatic messages for 48 hours after the latest staff text: missing-items messages, the Follow-Up, pickup and agreement reminders, rent and late-fee notices, the late-pickup release message, and FLEET link resends. FLEET is told to hold its own texts too.",
+    emailWorkflows: [],
+    control: { kind: "setting" },
+    previews: [],
+    defaultOn: false,
+    note: "Off until turned on. A light pause, not a Needs Staff flag. Staff can resume the bots or add 48 hours on the driver profile. Staff texts, receipts, team alerts and roadside replies are never held.",
+  },
 ];
 
 export const AUTOMATION_KEYS = AUTOMATIONS.map((a) => a.key);
