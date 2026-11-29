@@ -147,7 +147,7 @@ export function Field({ label, value, onChange, type = "text", error, inputMode,
 
 export function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
   return (
-    <label className="block">
+    <label className="relative block">
       <span className="text-[10px] tracking-wider text-muted-foreground">{label}</span>
       <AppSelect aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 h-auto w-full rounded-lg border-border bg-soft px-5 py-3 text-sm text-foreground">
         <option value="">Select…</option>

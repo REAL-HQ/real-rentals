@@ -201,7 +201,7 @@ function money(n: number | null | undefined) {
   return `$${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 function fmtDate(d: string | null | undefined) {
-  if (!d) return "—";
+  if (!d) return "Not Set";
   const dt = new Date(`${d.slice(0, 10)}T12:00:00Z`);
   return Number.isNaN(dt.getTime()) ? d : dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
 }
@@ -275,7 +275,7 @@ function VehicleCard({ v }: { v: PartnerPortalVehicle }) {
           <div className="font-medium">{v.label}</div>
           <span className={`rounded-md px-2 py-0.5 text-[11px] whitespace-nowrap ${STATUS_STYLE[v.status]}`}>{v.statusLabel}</span>
         </div>
-        <div className="text-xs text-muted-foreground mt-1">{v.color || "—"} · VIN {v.vin || "—"}{v.plate ? ` · Plate ${v.plate}` : ""}</div>
+        <div className="text-xs text-muted-foreground mt-1">{[v.color, v.vin ? `VIN ${v.vin}` : "", v.plate ? `Plate ${v.plate}` : ""].filter(Boolean).join(" · ")}</div>
         {v.weeklyRate ? <div className="text-xs text-muted-foreground mt-1">Listed at {money(v.weeklyRate)}/week</div> : null}
         <div className="mt-4 pt-4 border-t border-border">
           <div className="text-[11px] tracking-wider text-muted-foreground mb-2">Rental Activity</div>

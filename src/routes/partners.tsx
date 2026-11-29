@@ -19,7 +19,7 @@ export const Route = createFileRoute("/partners")({
       { title: "Partner Program — REAL RENTALS" },
       { name: "description", content: "You own the car, we run everything. Place your idle vehicle in the Real Rentals fleet and earn monthly payouts. Fully managed. You keep the title." },
       { property: "og:title", content: "You Own The Car. We Run Everything." },
-      { property: "og:description", content: "Real Rentals's Partner Program — we screen drivers, GPS-track every car, and handle maintenance and recovery. You keep the title." },
+      { property: "og:description", content: "Real Rentals Partner Program. We screen drivers, GPS-track every car, and handle maintenance and recovery. You keep the title." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -33,7 +33,7 @@ const BENEFITS = [
   { I: ShieldCheck, t: "We Screen Drivers", d: "Background, MVR, identity, and platform checks on every renter." },
   { I: Umbrella, t: "Insurance Included", d: "Every vehicle in our program is covered by insurance we include and set up." },
   { I: MapPin, t: "GPS & Recovery", d: "Every car is GPS-tracked, with recovery and asset protection included." },
-  { I: Wrench, t: "Full-Service Ops", d: "Maintenance, registration help, claims, and collections — handled." },
+  { I: Wrench, t: "Full-Service Ops", d: "Maintenance, registration help, claims, and collections, all handled." },
 ];
 
 const TRUST = [
@@ -180,7 +180,7 @@ function Partners() {
               700+ Five-Star Rentals.
             </h2>
             <p className="mt-4 text-muted-foreground leading-relaxed">
-              Our founder has personally completed 700+ five-star rentals on Turo — a public,
+              Our founder has personally completed 700+ five-star rentals on Turo, a public,
               verifiable track record of running rental vehicles safely, profitably, and at
               scale. The same operating discipline runs the Real Rentals fleet your car
               joins.
