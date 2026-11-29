@@ -1,6 +1,6 @@
 // Owner FAQ on /partners#faq. The first eight question titles stay as live.
-// Payouts, maintenance, insurance, and pull-out answers match the approved
-// Nov 28 2026 wording. The twelve later questions are unchanged.
+// Public answers stay general: no prices, no kill switch, and no claim
+// that most owners live out of state.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { EXISTING_OWNER_FAQ_COUNT, OWNER_FAQS } from "../src/lib/owner-faq";
@@ -10,10 +10,10 @@ const EXISTING = [
   { q: "How do payouts work?", a: "Compensation is a revenue share only. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50 between you and Real Rentals. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
   { q: "Who pays for maintenance and repairs?", a: "We coordinate maintenance and repairs. All expenses are shared 50/50 between you and Real Rentals before payout, and each one is itemized on your monthly statement. When the vehicle is down, there is no revenue to share for that time." },
   { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage. Exact limits, deductibles, and terms are provided in writing in the management agreement and policy documents." },
-  { q: "How do you screen the drivers?", a: "Every driver passes a background check, MVR review, ID verification, and platform eligibility check before they're placed in a vehicle." },
-  { q: "What if a driver stops paying or disappears?", a: "Every car is GPS-tracked. We handle collections and, if needed, recover the vehicle ourselves." },
-  { q: "Can I pull my car out of the program?", a: "Yes. If your vehicle is currently rented, we need 30 days' notice so we can move the driver into a comparable vehicle. If it is not rented, removal can happen quickly, though reasonable notice is still preferred. We remove the GPS tracker and kill switch when the vehicle leaves the program." },
-  { q: "Do I need to live in Tampa?", a: "No. Most owners are out-of-state. We handle all local operations, handoffs, inspections, and maintenance." },
+  { q: "How do you screen the drivers?", a: "We carefully screen every driver before they're placed in a vehicle." },
+  { q: "What if a driver stops paying or disappears?", a: "We handle it, including collections and, if needed, recovery of the vehicle." },
+  { q: "Can I pull my car out of the program?", a: "Yes. We ask for ample notice, at least 30 days." },
+  { q: "Do I need to live in Tampa?", a: "No. Most of our partners are not local. We handle all local operations, handoffs, inspections, and maintenance." },
 ] as const;
 
 const ADDED = [
@@ -51,7 +51,7 @@ const FORBIDDEN = [
 ];
 
 describe("owner FAQ", () => {
-  test("the original eight question titles stay first, with the four approved answer updates", () => {
+  test("the original eight question titles stay first, with the approved public answers", () => {
     expect(EXISTING_OWNER_FAQ_COUNT).toBe(8);
     expect(OWNER_FAQS.slice(0, 8)).toEqual([...EXISTING]);
   });
@@ -67,14 +67,7 @@ describe("owner FAQ", () => {
   });
 
   test("updated and new answers use approved wording, with no dashes, deposits, or carrier names", () => {
-    const updatedTitles = new Set([
-      "How do payouts work?",
-      "Who pays for maintenance and repairs?",
-      "Is insurance included for my vehicle?",
-      "Can I pull my car out of the program?",
-    ]);
-    const checked = OWNER_FAQS.filter((item, i) => i >= 8 || updatedTitles.has(item.q));
-    for (const item of checked) {
+    for (const item of OWNER_FAQS) {
       expect(item.a.length).toBeGreaterThan(40);
       expect(item.q).toMatch(/^[A-Z]/);
       for (const re of FORBIDDEN) {
@@ -93,17 +86,23 @@ describe("owner FAQ", () => {
     );
     expect(byQ["Who pays for maintenance and repairs?"]).toContain("All expenses are shared 50/50");
     expect(byQ["Is insurance included for my vehicle?"]).toContain("full coverage with rideshare, including liability and physical damage");
-    expect(byQ["Can I pull my car out of the program?"]).toContain("30 days' notice");
+    expect(byQ["Can I pull my car out of the program?"]).toBe("Yes. We ask for ample notice, at least 30 days.");
     expect(byQ["Do You Accept My Vehicle?"]).toContain("you pay for a mechanic inspection");
-    expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and GPS tracker and kill switch installation and removal");
+    expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and GPS tracking installation and removal");
     expect(byQ["What Does Fully Managed Include?"]).toContain("You keep ownership and collect monthly payments.");
+    expect(byQ["Do I need to live in Tampa?"]).toContain("Most of our partners are not local");
+    expect(byQ["Where Are Vehicles Managed?"]).toContain("Most of our partners are not local");
+    expect(byQ["How do you screen the drivers?"]).toBe("We carefully screen every driver before they're placed in a vehicle.");
+    expect(byQ["What if a driver stops paying or disappears?"]).toBe("We handle it, including collections and, if needed, recovery of the vehicle.");
+    expect(byQ["What Documents Do I Need To Get Started?"]).not.toContain("You do not need to send it up front.");
   });
 
-
-  test("partner FAQ answers do not disclose prices", () => {
+  test("partner FAQ answers stay vague and do not disclose prices, kill switches, or out-of-state residency", () => {
     for (const item of OWNER_FAQS) {
-      expect(item.q.includes("$")).toBe(false);
-      expect(item.a.includes("$")).toBe(false);
+      const text = `${item.q} ${item.a}`;
+      expect(text.includes("$")).toBe(false);
+      expect(/kill switch/i.test(text)).toBe(false);
+      expect(/out-of-state|out of state/i.test(text)).toBe(false);
     }
   });
 
