@@ -487,13 +487,6 @@ export function ReservationsPanel({
                     <td className="px-2 py-2 align-middle text-[#55555E]">—</td>
                     <td className="px-2 py-2 align-middle sticky right-0 bg-white">
                       <div className="flex items-center justify-end">
-                        <Link
-                          to="/admin"
-                          search={{ tab: "drivers", id: fee.applicationId } as never}
-                          className="inline-flex h-8 items-center justify-center rounded-md border border-[#D6D6DB] bg-white px-2.5 text-xs font-medium text-[#111114] hover:bg-[#FAFAFB]"
-                        >
-                          Open
-                        </Link>
                         {canManage ? (
                           <button
                             type="button"
