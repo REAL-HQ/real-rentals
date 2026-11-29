@@ -651,6 +651,20 @@ export const AUTOMATIONS: AutomationDef[] = [
     defaultOn: false,
     note: "Off until turned on. Off hides the Add Driver button and refuses new requests and payments; staff can still work requests that exist. A paid request waits in Drivers → Add Driver for staff to start the insurance step, then record Approved (with the insurance card, which then shows in the renter's portal) or Denied (with a note). Nothing is sent to an insurer automatically and no text or email is added. A refund after a denial is a staff action in Payments. Needs migration 20261128170100_add_driver_requests.sql.",
   },
+  {
+    key: "waitlist_joined_notice",
+    title: "Waitlist Joined Notice",
+    audience: "Applicants",
+    channels: ["Email", "SMS"],
+    trigger: "An approved or ready applicant is added to the waitlist because no cars are Available.",
+    cadence: "Once when they join. Email goes out right away. Texts need SMS consent and wait for 8 AM–9 PM ET.",
+    emailWorkflows: ["application_waitlist_joined"],
+    cronJob: "automations-every-5-min",
+    control: { kind: "setting" },
+    previews: [],
+    defaultOn: false,
+    note: "Off until turned on. Tells them no cars are available, their spot number, and that they will be first contacted when a car comes back or we add one. Never awards a car. Staff alerts when a car opens up are a separate Team Alert switch.",
+  },
 ];
 
 export const AUTOMATION_KEYS = AUTOMATIONS.map((a) => a.key);
