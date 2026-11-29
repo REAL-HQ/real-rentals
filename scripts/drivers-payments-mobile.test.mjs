@@ -115,8 +115,8 @@ const pairs = [
     "drivers table min width at lg",
   ],
   [
-    "inline-flex items-center gap-1.5 max-w-[105px]",
-    "inline-flex items-center gap-1.5 max-w-[105px] max-lg:max-w-[12rem]",
+    "flex min-w-0 items-center gap-2",
+    "flex min-w-0 items-center gap-2 max-lg:max-w-[12rem]",
     "drivers name width at lg",
   ],
   [
