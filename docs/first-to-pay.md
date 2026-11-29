@@ -84,13 +84,13 @@ Text holds it; STOP, DNC and Blacklist suppress it).
 
 Other cars available (1):
 
-> Real Rentals: The car on your rental agreement was just rented by someone else. We have another car available. If you still want to move forward, reply here and we can send you an updated agreement for that car. It is first come, first serve since our cars are limited. Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.
+> Real Rentals: Quick update on your rental. Another driver paid the Reservation Fee first on the car in your agreement, so it is now reserved. Good news, we have another car available for you! Reply here and we will send you an updated agreement for it. Cars go to whoever pays the Reservation Fee first, so reply soon to claim the next one. Once it is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.
 
-Two or more: "We have 3 other cars available." and "an updated agreement for one of them."
+Two or more: "Good news, we have 3 other cars available for you!" and "an updated agreement for one of them."
 
 No other cars:
 
-> Real Rentals: The car on your rental agreement was just rented by someone else. We have no other cars available right now. If you still want to move forward, reply here and we can send you an updated agreement when a car opens up. It is first come, first serve since our cars are limited. Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.
+> Real Rentals: Quick update on your rental. Another driver paid the Reservation Fee first on the car in your agreement, so it is now reserved. We don't have another car open right now, but reply here and we will send you an updated agreement as soon as one opens up. Cars go to whoever pays the Reservation Fee first, so reply soon to claim the next one. Once it is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.
 
 The count is Available cars with a listed rate and no hold, other than the taken
 car, worked out when the text is sent. No plate, no other renter, no insurer.

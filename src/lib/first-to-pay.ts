@@ -97,14 +97,14 @@ export function inSameCarRace(a: AgreementLike, now: Date = new Date()): boolean
  */
 export function carTakenSms(otherCars: number): string {
   const n = Number.isFinite(otherCars) && otherCars > 0 ? Math.floor(otherCars) : 0;
-  const head = "Real Rentals: The car on your rental agreement was just rented by someone else.";
-  const tail = "Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.";
+  const head = "Real Rentals: Quick update on your rental. Another driver paid the Reservation Fee first on the car in your agreement, so it is now reserved.";
+  const tail = "Cars go to whoever pays the Reservation Fee first, so reply soon to claim the next one. Once it is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.";
   if (n === 0) {
-    return `${head} We have no other cars available right now. If you still want to move forward, reply here and we can send you an updated agreement when a car opens up. It is first come, first serve since our cars are limited. ${tail}`;
+    return `${head} We don't have another car open right now, but reply here and we will send you an updated agreement as soon as one opens up. ${tail}`;
   }
-  const have = n === 1 ? "We have another car available." : `We have ${n} other cars available.`;
-  const which = n === 1 ? "that car" : "one of them";
-  return `${head} ${have} If you still want to move forward, reply here and we can send you an updated agreement for ${which}. It is first come, first serve since our cars are limited. ${tail}`;
+  const have = n === 1 ? "Good news, we have another car available for you!" : `Good news, we have ${n} other cars available for you!`;
+  const which = n === 1 ? "it" : "one of them";
+  return `${head} ${have} Reply here and we will send you an updated agreement for ${which}. ${tail}`;
 }
 
 /** Sample texts for the Automations card (both variants). */
