@@ -78,7 +78,10 @@ export const getRenewalsDue = createServerFn({ method: "POST" })
     const horizon = renewalHorizon(today, windowDays);
     // The 7/14 window and the Good Payment History filter apply to Renewal Due rows only.
     // Overdue Return stays every active rental whose end_date is before today.
-    const [billingQ, endQ, overdueQ] = await Promise.all([
+    // Next billing is the shared ledger's next rent date (rental-ledger.ts), the date Bookings and
+    // Payments show. A stored next_payment_due already behind today can roll forward into the
+    // window once paid weeks are applied, so those rentals are read too.
+    const [billingQ, endQ, overdueQ, behindQ] = await Promise.all([
       supabaseAdmin
         .from("rentals")
         .select(RENTAL_COLUMNS, { count: "exact" })
@@ -101,7 +104,14 @@ export const getRenewalsDue = createServerFn({ method: "POST" })
         .lt("end_date", today)
         .order("end_date", { ascending: true })
         .limit(RENEWALS_FETCH_LIMIT + 1),
+      supabaseAdmin
+        .from("rentals")
+        .select(RENTAL_COLUMNS)
+        .eq("status", "active")
+        .lt("next_payment_due", today)
+        .limit(RENEWALS_FETCH_LIMIT),
     ]);
+    if (behindQ.error) throw new Error(behindQ.error.message);
     if (billingQ.error) throw new Error(billingQ.error.message);
     if (endQ.error) throw new Error(endQ.error.message);
     if (overdueQ.error) throw new Error(overdueQ.error.message);
@@ -114,7 +124,7 @@ export const getRenewalsDue = createServerFn({ method: "POST" })
     const overdueRentals = overduePage.slice(0, RENEWALS_FETCH_LIMIT);
 
     const byId = new Map<string, RenewalRental>();
-    for (const row of [...(billingQ.data ?? []), ...endRows]) {
+    for (const row of [...(billingQ.data ?? []), ...endRows, ...(behindQ.data ?? [])]) {
       if (!byId.has(row.id)) byId.set(row.id, row);
     }
     const rentals = [...byId.values()];
@@ -189,6 +199,28 @@ export const getRenewalsDue = createServerFn({ method: "POST" })
     const vehicles: RenewalVehicle[] = vehiclesQ.rows;
     const payments: RenewalPayment[] = paymentsQ.rows;
 
+    // Shared ledger next rent date per listed rental.
+    const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+    const { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, rentalLedger } = await import("@/lib/rental-ledger");
+    const [plans, ledgerPayQ, ledgerRentalQ] = await Promise.all([
+      loadDailyRentPlans(supabaseAdmin),
+      rowsInBatches(rentalIds, (batch) =>
+        supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS, { count: "exact" }).in("rental_id", batch).limit(RENEWALS_FETCH_LIMIT),
+      ),
+      rowsInBatches(rentalIds, (batch) =>
+        supabaseAdmin.from("rentals").select(LEDGER_RENTAL_COLUMNS, { count: "exact" }).in("id", batch).limit(RENEWALS_FETCH_LIMIT),
+      ),
+    ]);
+    const ledgerNextDue = new Map<string, string | null>();
+    if (!ledgerPayQ.truncated) {
+      const ledgerPayments = (ledgerPayQ.rows as unknown as Record<string, unknown>[]).map(ledgerPaymentFromRow);
+      for (const row of ledgerRentalQ.rows as unknown as Record<string, unknown>[]) {
+        const rental = ledgerRentalFromRow(row);
+        const ledger = rentalLedger({ today, rental, payments: ledgerPayments.filter((p) => p.rentalId === rental.id), dailyPlan: plans.get(rental.id) ?? null });
+        ledgerNextDue.set(rental.id, ledger.nextRentDue);
+      }
+    }
+
     return buildRenewalsDue({
       today,
       rentals: liveRentals,
@@ -205,5 +237,6 @@ export const getRenewalsDue = createServerFn({ method: "POST" })
       historyEnabled,
       windowDays,
       goodHistoryOnly,
+      ledgerNextDue,
     });
   });

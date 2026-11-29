@@ -539,6 +539,16 @@ function Stub({ label }: { label: string }) {
   );
 }
 
+type DueRental = { weekly_rate: number; next_payment_due: string | null; next_due?: { date: string; amount: number } | null };
+/** The shared ledger's next due amount (rental-ledger.ts), else the weekly rate. */
+function nextDueAmount(rental: DueRental): number {
+  return rental.next_due?.amount ?? rental.weekly_rate;
+}
+/** The shared ledger's next due date, else the rental's own date. */
+function nextDueDate(rental: DueRental): string | null {
+  return rental.next_due?.date ?? rental.next_payment_due;
+}
+
 function fmt(amount: number) {
   return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
@@ -1985,10 +1995,10 @@ function DashboardView({
             <div className="text-xs tracking-wider text-muted-foreground">
               Next Payment Due
             </div>
-            <div className="mt-2 text-3xl font-semibold">{fmt(rental.weekly_rate)}</div>
+            <div className="mt-2 text-3xl font-semibold">{fmt(nextDueAmount(rental))}</div>
             <div className="mt-1 text-sm text-muted-foreground">
-              {rental.next_payment_due
-                ? `Due ${fmtDate(rental.next_payment_due)}`
+              {nextDueDate(rental)
+                ? `Due ${fmtDate(nextDueDate(rental)!)}`
                 : "Scheduled by your rental agreement"}
             </div>
             <button
@@ -2009,9 +2019,9 @@ function DashboardView({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <MetricTile
             label="Next Payment Due"
-            value={fmt(rental.weekly_rate)}
+            value={fmt(nextDueAmount(rental))}
             sub={
-              rental.next_payment_due ? fmtDate(rental.next_payment_due) : "—"
+              nextDueDate(rental) ? fmtDate(nextDueDate(rental)!) : "—"
             }
           />
           <MetricTile

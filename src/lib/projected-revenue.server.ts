@@ -10,6 +10,7 @@ import {
   type ProjectedRevenueSummary,
 } from "./projected-revenue";
 import { tierAllows, type StaffTier } from "./roles";
+import type { DailyRentPlan } from "./rent-standing";
 
 export type ProjectedRevenueResponse =
   | { status: "forbidden"; summary: null }
@@ -38,7 +39,7 @@ export async function runProjectedRevenueSummary(input: {
   tier: StaffTier | null;
   today?: string;
   load: () => Promise<
-    | { ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[] }
+    | { ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans?: Map<string, DailyRentPlan> }
     | { ok: false; reason: string }
   >;
 }): Promise<ProjectedRevenueResponse> {
@@ -51,6 +52,7 @@ export async function runProjectedRevenueSummary(input: {
     today: input.today ?? etToday(),
     rentals: loaded.rentals,
     collected: loaded.collected,
+    plans: loaded.plans ?? null,
   });
   if (!summary) return { status: "unavailable", reason: "Could not build the week or month window", summary: null };
   return { status: "ready", summary };
@@ -59,7 +61,7 @@ export async function runProjectedRevenueSummary(input: {
 export async function loadProjectedRevenue(
   supabase: ProjectedRevenueClient,
   today: string,
-): Promise<{ ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[] } | { ok: false; reason: string }> {
+): Promise<{ ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans: Map<string, DailyRentPlan> } | { ok: false; reason: string }> {
   const { weekRange, monthRange } = await import("./projected-revenue");
   const week = weekRange(today);
   const month = monthRange(today);
@@ -92,7 +94,7 @@ export async function loadProjectedRevenue(
   let payQuery = supabase
     .from("payments")
     .select(PAYMENT_COLUMNS)
-    .eq("type", "rent")
+    .in("type", ["rent", "reservation"])
     .in("status", ["paid", "refunded"])
     .gte("paid_date", month.from)
     .lte("paid_date", month.through)
@@ -110,7 +112,9 @@ export async function loadProjectedRevenue(
       type: text(row.type),
     });
   }
-  return { ok: true, rentals, collected };
+  const { loadDailyRentPlans } = await import("./daily-rent-plans.server");
+  const plans = await loadDailyRentPlans(supabase);
+  return { ok: true, rentals, collected, plans };
 }
 
 function mapRental(row: Record<string, unknown>): PeriodRental | null {

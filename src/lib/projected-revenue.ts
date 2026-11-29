@@ -8,9 +8,16 @@
  * weeks already due still count. Nothing is counted before start_date or after
  * end_date.
  *
- * Collected is rent only (type rent, net_collected, paid_date in the window).
- * Deposits, late fees, and reservation fees are not included. No database access.
+ * Charge dates and amounts come from the shared ledger (rental-ledger.ts
+ * scheduledRent), so a daily rent plan's days are charged by the day here too,
+ * the same as Payments > Collected vs Expected.
+ *
+ * Collected is rent paid in the window (net_collected, paid_date in the window),
+ * like for like with Payments: a Reservation Fee counts as rent, because it is
+ * credited to the first week. Deposits and late fees are not included. No database access.
  */
+import { scheduledRent } from "./rental-ledger";
+import type { DailyRentPlan } from "./rent-standing";
 import {
   addCalendarDays,
   dollarsToCents,
@@ -73,6 +80,7 @@ export function projectedRentCents(
   rentals: PeriodRental[],
   from: string,
   through: string,
+  plans?: ReadonlyMap<string, DailyRentPlan> | null,
 ): { cents: number; excludedMissingDue: number } {
   let cents = 0;
   let excludedMissingDue = 0;
@@ -87,19 +95,25 @@ export function projectedRentCents(
     if (amount === null) continue;
     const end = dateOnly(rental.endDate);
     if (rental.endDate && !end) continue;
-    const start = dateOnly(rental.startDate ?? null);
-    for (const date of chargeDates(due, from, through, end, start)) {
-      cents += amount;
-    }
+    const plan = plans?.get(rental.id) ?? null;
+    const scheduled = scheduledRent(
+      { id: rental.id, status: rental.status, weeklyRate: rental.weeklyRate, nextPaymentDue: due, startDate: rental.startDate ?? null, endDate: end },
+      from,
+      through,
+      plan,
+    );
+    cents += dollarsToCents(scheduled.amount) ?? 0;
   }
   return { cents, excludedMissingDue };
 }
 
-/** Sum of rent (type === "rent") net_collected with paid_date in the window. */
+const RENT_LIKE = new Set(["rent", "reservation"]);
+
+/** Sum of rent and Reservation Fee net_collected with paid_date in the window. */
 export function collectedRentCents(rows: CollectedRentRow[], from: string, through: string): number {
   let cents = 0;
   for (const row of rows) {
-    if (String(row.type ?? "").trim().toLowerCase() !== "rent") continue;
+    if (!RENT_LIKE.has(String(row.type ?? "").trim().toLowerCase())) continue;
     const paid = dateOnly(row.paidDate);
     if (!paid || paid < from || paid > through) continue;
     if (row.netCollected == null || !Number.isFinite(row.netCollected)) continue;
@@ -114,13 +128,14 @@ export function buildProjectedRevenueSummary(input: {
   today?: string;
   rentals: PeriodRental[];
   collected: CollectedRentRow[];
+  plans?: ReadonlyMap<string, DailyRentPlan> | null;
 }): ProjectedRevenueSummary | null {
   const today = input.today ?? etToday();
   const week = weekRange(today);
   const month = monthRange(today);
   if (!week || !month) return null;
-  const weekProj = projectedRentCents(input.rentals, week.from, week.through);
-  const monthProj = projectedRentCents(input.rentals, month.from, month.through);
+  const weekProj = projectedRentCents(input.rentals, week.from, week.through, input.plans);
+  const monthProj = projectedRentCents(input.rentals, month.from, month.through, input.plans);
   return {
     today,
     week: {
@@ -144,51 +159,12 @@ export function centsToDollars(cents: number): number {
   return cents / 100;
 }
 
-function chargeDates(
-  due: string,
-  windowStart: string,
-  windowEnd: string,
-  end: string | null,
-  start: string | null,
-): string[] {
-  // A start date lets the cadence run back to the later of the window start
-  // and the rental start, so a paid week still counts. Without a start date
-  // the next due date is the earliest known point — do not invent earlier weeks.
-  const floor = start && start > windowStart ? start : windowStart;
-  const notBefore = start ? floor : (due > windowStart ? due : windowStart);
-  let cursor = firstCadenceOnOrAfter(due, notBefore);
-  const dates: string[] = [];
-  // A calendar month holds at most five weekly dates. The cap sits above that.
-  for (let step = 0; cursor && step < 10 && cursor <= windowEnd; step++) {
-    if (end && cursor > end) break;
-    if (cursor >= windowStart && (!start || cursor >= start)) dates.push(cursor);
-    cursor = addCalendarDays(cursor, 7);
-  }
-  return dates;
-}
-
-/** Earliest date on `due`'s 7-day cadence that is on or after `notBefore`. */
-function firstCadenceOnOrAfter(due: string, notBefore: string): string | null {
-  const delta = calendarDays(due, notBefore);
-  if (delta === null) return null;
-  if (delta <= 0) {
-    const stepsBack = Math.floor(-delta / 7);
-    return addCalendarDays(due, -stepsBack * 7);
-  }
-  return addCalendarDays(due, Math.ceil(delta / 7) * 7);
-}
-
 function mondayOf(ymd: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
   const [year, month, day] = ymd.split("-").map(Number);
   const weekday = new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
   const delta = weekday === 0 ? -6 : 1 - weekday;
   return addCalendarDays(ymd, delta);
-}
-
-function calendarDays(from: string, to: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null;
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 }
 
 function dateOnly(value: string | null): string | null {

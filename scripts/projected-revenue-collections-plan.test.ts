@@ -111,10 +111,12 @@ describe("projected revenue windows", () => {
 
     // This week is one charge ($100 projected) and the rent paid on Monday ($100).
     expect(summary?.week.projectedCents).toBe(10000);
-    expect(summary?.week.collectedCents).toBe(10000);
+    expect(summary?.week.collectedCents).toBe(15000);
     // This month is all five charge dates ($500), not the single date still ahead.
     expect(summary?.month.projectedCents).toBe(50000);
-    expect(summary?.month.collectedCents).toBe(40000);
+    // Like for like with Payments (rental-ledger.ts): the $50 Reservation Fee is
+    // credited to rent, so it counts; fees, late fees and deposits do not.
+    expect(summary?.month.collectedCents).toBe(45000);
     // Same field order on both rows: projected, then collected.
     expect(summary?.week.projectedCents).toBeGreaterThan(0);
     expect(Object.keys(summary!.week)).toEqual(Object.keys(summary!.month));

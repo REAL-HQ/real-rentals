@@ -734,3 +734,34 @@ export function buildLedgerSnapshot(input: {
 export function ledgerToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
+
+// ---------------------------------------------------------------------------
+// A booking's balance (Bookings > All / Past, the driver profile)
+
+/**
+ * What a rental owes from its rows alone, for a booking that is not active (no
+ * rent schedule is assumed after it ended): open charges, net of rent a later
+ * payment covered, plus a return balance. Reservation Fee holds, deposits and
+ * Collections rows are not part of it. An active rental reads rentalLedger instead.
+ */
+export function rowsOwedTotal(payments: readonly LedgerPayment[], opts?: { balanceDueCents?: unknown; dailyPlan?: DailyRentPlan | null; rentalId?: string }): number {
+  const plans = opts?.dailyPlan && opts.rentalId ? new Map([[opts.rentalId, opts.dailyPlan]]) : null;
+  const covered = coveredRentIds(payments, plans);
+  let total = 0;
+  for (const p of payments) {
+    const kind = chargeKindOf(p);
+    if (kind === "deposit" || kind === "reservation") continue;
+    if (p.id && covered.has(p.id) && !onlyLateFeesLeft(standingOf(p))) continue;
+    total += openRowOwed(p);
+  }
+  return money(total + Math.max(0, n(opts?.balanceDueCents) / 100));
+}
+
+/** The balance a Bookings row and the driver profile show: the full ledger while active, rows alone after. */
+export function bookingBalance(args: { today: string; rental: LedgerRental; payments: readonly LedgerPayment[]; dailyPlan?: DailyRentPlan | null }): number {
+  const rows = args.payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id);
+  if (String(args.rental.status ?? "").trim().toLowerCase() === "active") {
+    return rentalLedger({ today: args.today, rental: args.rental, payments: rows, dailyPlan: args.dailyPlan ?? null }).owedNow;
+  }
+  return rowsOwedTotal(rows, { balanceDueCents: args.rental.balanceDueCents, dailyPlan: args.dailyPlan ?? null, rentalId: args.rental.id });
+}

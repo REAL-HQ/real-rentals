@@ -33,6 +33,10 @@ export type DriverDashboard = {
     deposit_amount: number | null;
     deposit_held: boolean | null;
     next_payment_due: string | null;
+    /** From the shared ledger (rental-ledger.ts): the earliest date money is due and everything due by then. */
+    next_due: { date: string; amount: number } | null;
+    /** From the shared ledger: what is owed today (rent, fees, tolls), the same figure staff see as Owes. */
+    owed_now: number | null;
     start_date: string | null;
     status: string;
     weeks_rented: number;
@@ -307,6 +311,34 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
       .eq("is_active", true)
       .limit(20);
 
+    // The shared ledger for this renter's own active rental (checked above by
+    // driver_id), read as the service role and scoped to that one rental id, so
+    // the portal shows the same next due date and amount as Bookings and Payments.
+    let ledgerDue: { next_due: { date: string; amount: number } | null; owed_now: number | null } = { next_due: null, owed_now: null };
+    if (rental?.id) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+        const { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday, rentalLedger } = await import("@/lib/rental-ledger");
+        const [{ data: lr }, { data: lp }, plans] = await Promise.all([
+          (supabaseAdmin as any).from("rentals").select(LEDGER_RENTAL_COLUMNS).eq("id", rental.id).maybeSingle(),
+          (supabaseAdmin as any).from("payments").select(LEDGER_PAYMENT_COLUMNS).eq("rental_id", rental.id).limit(1000),
+          loadDailyRentPlans(supabaseAdmin),
+        ]);
+        if (lr) {
+          const ledger = rentalLedger({
+            today: ledgerToday(),
+            rental: ledgerRentalFromRow(lr),
+            payments: ((lp ?? []) as any[]).map(ledgerPaymentFromRow),
+            dailyPlan: plans.get(rental.id) ?? null,
+          });
+          ledgerDue = { next_due: ledger.nextDue, owed_now: ledger.owedNow };
+        }
+      } catch {
+        // Fall back to the rental's own date and weekly rate.
+      }
+    }
+
     let weeks = 0;
     if (rental?.start_date) {
       const start = new Date(rental.start_date).getTime();
@@ -333,6 +365,8 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
             deposit_amount: rental.deposit_amount == null ? null : Number(rental.deposit_amount),
             deposit_held: rental.deposit_held == null ? null : Boolean(rental.deposit_held),
             next_payment_due: rental.next_payment_due,
+            next_due: ledgerDue.next_due,
+            owed_now: ledgerDue.owed_now,
             start_date: rental.start_date,
             status: rental.status,
             weeks_rented: weeks,
