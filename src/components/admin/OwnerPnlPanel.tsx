@@ -444,7 +444,7 @@ function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, str
   return [
     row("Fixed Costs", (l) => l.totalCents),
     row("Commercial Insurance", (l) => l.commercialCents),
-    row("Renter Policy", (l) => l.renterCents),
+    row("Renter Insurance", (l) => l.renterCents),
     row("GPS", (l) => l.gpsCents),
     row("Maintenance Reserve", (l) => l.reserveCents),
   ];

@@ -229,7 +229,13 @@ async function markRentalRefunded(admin: Admin, rentalId: string | null, applica
 }
 
 async function maybeReverseWeek1Credit(admin: Admin, stripe: StripeLike, payment: any, applicationId: string | null): Promise<void> {
-  if (!/credited_week1/.test(String(payment.notes ?? "")) || /credit_reversed:/.test(String(payment.notes ?? ""))) return;
+  const notes = String(payment.notes ?? "");
+  if (!/credited_week1/.test(notes) || /credit_reversed:/.test(notes)) return;
+  // Only a fee that put a -$50 Stripe balance on the customer has anything to
+  // reverse. An app-only week 1 credit (week1_credit_app) or a fee moved to a
+  // renter credit (credited_week1:credit:) never touched Stripe, so reversing
+  // it would charge the renter $50.
+  if (/week1_credit_app:/.test(notes) || /credited_week1:credit:/.test(notes)) return;
   let customer: string | null = null;
   if (payment.rental_id) {
     const { data: rental } = await admin.from("rentals").select("stripe_customer_id").eq("id", payment.rental_id).maybeSingle();

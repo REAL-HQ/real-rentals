@@ -27,11 +27,6 @@ function DetailRow({ label, value }: { label: string; value: string | number }) 
   );
 }
 
-function dueLine(nextDue: string | null): string {
-  const formatted = fmtDate(nextDue);
-  return formatted ? `${ACTIVE_RENTER_COPY.due} ${formatted}` : ACTIVE_RENTER_COPY.noDueDate;
-}
-
 export function ActiveRentersDetails({
   summary,
   failed,
@@ -117,8 +112,8 @@ export function ActiveRentersDetails({
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[12px] font-medium text-foreground">{name}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground" title={`${row.vehicle} · ${dueLine(row.nextDue)}`}>
-                      {row.vehicle} · {dueLine(row.nextDue)}
+                    <span className="block truncate text-[11px] text-muted-foreground" title={row.vehicle} data-testid="active-renter-vehicle">
+                      {row.vehicle}
                     </span>
                   </span>
                   <StatusPill tone={standingTone(row.standing)} className="shrink-0 px-2 py-0 text-[10px]">

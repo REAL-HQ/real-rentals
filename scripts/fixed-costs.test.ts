@@ -213,6 +213,20 @@ describe("per car costs and net goal", () => {
     expect(r.totals.withReserveMonthly).toBe(Math.round((r.totals.grandMonthly + 300) * 100) / 100);
   });
 
+  test("the GPS tile counts the cars whose tracker fee is in the GPS total, not Spare Trackers", async () => {
+    const { gpsCarsLabel } = await import("../src/lib/fixed-costs");
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    const perCarGps = r.rows.filter((row) => row.kind === "gps" && row.monthly != null && row.target.scope !== "fleet");
+    expect(r.totals.gpsCars).toBe(new Set(perCarGps.map((row) => row.target.vehicleId)).size);
+    expect(r.totals.gpsCars).toBeGreaterThan(0);
+    expect(gpsCarsLabel(r.totals.gpsCars)).toBe(`${r.totals.gpsCars} Cars`);
+    expect(gpsCarsLabel(11)).toBe("11 Cars");
+    expect(gpsCarsLabel(1)).toBe("1 Car");
+    expect(gpsCarsLabel(0)).toBe("");
+    const panel = readFileSync("src/components/admin/FixedCostsPanel.tsx", "utf8");
+    expect(panel).toMatch(/label=\{C\.gpsTotal\}[^\n]*gpsCarsLabel\(t\.gpsCars\)/);
+  });
+
   test("Spare Trackers are fleet overhead: in the GPS total, never charged to a car", () => {
     const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
     expect(r.totals.spareMonthly).toBe(83.7);
@@ -576,7 +590,7 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("CSV carries the Fixed Costs lines only when they are on", () => {
     const csv = ownerPnlViewCsv(view());
-    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Policy,", "GPS,", "Maintenance Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Insurance,", "GPS,", "Maintenance Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
     expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
   });
 
@@ -597,7 +611,29 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("the P&L panel shows the lines, the Month By Month bar, and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Policy", "Maintenance Reserve", "All-Time Fixed Costs", "formatDateUs(view.from)"]) expect(panel).toContain(text);
+    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve", "All-Time Fixed Costs", "formatDateUs(view.from)"]) expect(panel).toContain(text);
     expect(panel).not.toContain("{view.from} –");
+  });
+});
+
+describe("insurance labels (Dolmar, Nov 28 2026)", () => {
+  test("Fixed Costs says Commercial Insurance and Renter Insurance, never the insurer name", async () => {
+    const { FIXED_COSTS_COPY } = await import("../src/lib/fixed-costs");
+    expect(FIXED_COSTS_COPY.roamlyTotal).toBe("Commercial Insurance");
+    expect(FIXED_COSTS_COPY.roamly).toBe("Commercial Insurance");
+    expect(FIXED_COSTS_COPY.renterTotal).toBe("Renter Insurance");
+    expect(FIXED_COSTS_COPY.renterPolicy).toBe("Renter Insurance");
+    expect(FIXED_COSTS_COPY.noRenterPolicies).toBe("No Renter Insurance Yet");
+    const copy = Object.values(FIXED_COSTS_COPY).join(" | ");
+    expect(copy).not.toMatch(/Roamly/i);
+    expect(copy).not.toMatch(/Renter Polic/);
+  });
+  test("the P&L Fixed Costs rows say Renter Insurance", () => {
+    for (const file of ["src/components/admin/OwnerPnlPanel.tsx", "src/lib/owner-pnl-range.ts"]) {
+      const src = readFileSync(file, "utf8");
+      expect(src).toContain('"Renter Insurance"');
+      expect(src).not.toContain('"Renter Policy"');
+      expect(src).not.toMatch(/Roamly/);
+    }
   });
 });

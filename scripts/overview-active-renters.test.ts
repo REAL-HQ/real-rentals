@@ -206,3 +206,25 @@ describe("active renter card copy", () => {
     expect(panel).not.toContain("No active rentals");
   });
 });
+
+describe("active renter row subtitle", () => {
+  // Dolmar (Nov 28, 2026): each renter row shows only the plate and VIN, for
+  // example "CZO6DA · VIN …392223". No Due text. The status pill stays.
+  const component = readFileSync("src/components/admin/ActiveRentersDetails.tsx", "utf8");
+  const rowBlock = component.slice(component.indexOf('data-testid="active-renter-link"'), component.indexOf("</Link>", component.indexOf('data-testid="active-renter-link"')));
+
+  it("renders the plate and VIN line only", () => {
+    expect(rowBlock).toContain("{row.vehicle}");
+    expect(rowBlock).not.toMatch(/dueLine|nextDue|ACTIVE_RENTER_COPY\.due\b|noDueDate/);
+    expect(component).not.toMatch(/function dueLine/);
+  });
+
+  it("keeps the status pill", () => {
+    expect(rowBlock).toMatch(/<StatusPill tone=\{standingTone\(row\.standing\)\}/);
+    expect(rowBlock).toContain("{standingLabel(row.standing)}");
+  });
+
+  it("the vehicle line is plate and VIN only", () => {
+    expect(activeRenterVehicleLine("czo6da", "1HGCM82633A392223")).toBe("CZO6DA · VIN …392223");
+  });
+});

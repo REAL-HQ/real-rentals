@@ -434,7 +434,7 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     const rows: [string, (l: FixedLineCents) => number][] = [
       ["Fixed Costs", (l) => l.totalCents],
       ["Commercial Insurance", (l) => l.commercialCents],
-      ["Renter Policy", (l) => l.renterCents],
+      ["Renter Insurance", (l) => l.renterCents],
       ["GPS", (l) => l.gpsCents],
       ["Maintenance Reserve", (l) => l.reserveCents],
     ];

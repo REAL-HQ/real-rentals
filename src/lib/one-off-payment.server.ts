@@ -232,16 +232,24 @@ export async function recordOneOffPayment(
 
 /**
  * The Reservation Fee credited to week 1 at activation (credited_week1:<rental>)
- * counts toward week 1 for a manual payer, so a pickup-balance link for the
- * rest of week 1 ($350 less $50) pays the week in full. Autopay renters get the
- * credit on their Stripe invoice instead, so nothing is counted here for them.
+ * counts toward week 1 here, so a pickup-balance link for the rest of week 1
+ * ($350 less $50) pays the week in full. A fee marked week1_credit_app:<rental>
+ * has no Stripe customer balance behind it, so it counts for every renter,
+ * autopay included. An older fee without that mark put a -$50 Stripe balance
+ * on the customer at activation; for an autopay renter Stripe applies that one
+ * to an invoice, so it is not counted here too.
  */
 async function week1Credits(admin: Admin, r: any): Promise<Record<string, number>> {
   const start = String(r?.start_date ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || r?.stripe_subscription_id) return {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return {};
   try {
     const fees = await rows<{ amount: unknown; notes: string | null }>(admin.from("payments").select("amount, notes").eq("rental_id", r.id).eq("type", "reservation").eq("status", "paid"));
-    const total = fees.filter((f) => String(f.notes ?? "").includes(`credited_week1:${r.id}`)).reduce((s, f) => s + (Number(f.amount) || 0), 0);
+    const counted = fees.filter((f) => {
+      const notes = String(f.notes ?? "");
+      if (!notes.includes(`credited_week1:${r.id}`)) return false;
+      return notes.includes(`week1_credit_app:${r.id}`) || !r?.stripe_subscription_id;
+    });
+    const total = counted.reduce((s, f) => s + (Number(f.amount) || 0), 0);
     return total > 0 ? { [start]: Math.round(total * 100) / 100 } : {};
   } catch {
     return {};
