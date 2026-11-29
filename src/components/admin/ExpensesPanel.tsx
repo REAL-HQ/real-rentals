@@ -12,6 +12,7 @@ import {
   X,
   Receipt,
   Trash2,
+  Pencil,
   Paperclip,
   TrendingUp,
   TrendingDown,
@@ -23,6 +24,7 @@ import { FileUploader } from "@/components/FileUploader";
 import {
   listExpenses,
   createExpense,
+  updateExpense,
   deleteExpense,
   getVehiclePL,
   EXPENSE_CATEGORIES,
@@ -42,6 +44,7 @@ import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT, formatVehicleLabel } from "@/lib/vehicle-label";
 import { BulkReceiptUpload } from "@/components/admin/BulkReceiptUpload";
 import { RenterReimbursements } from "@/components/admin/RenterReimbursements";
+import { EXPENSES_CHANGED_EVENT, EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 
 // Expenses and per-vehicle P&L.
 //
@@ -164,6 +167,13 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
   const [totals, setTotals] = useState({ revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 });
   const [loading, setLoading] = useState(true);
 
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const onChange = () => setTick((n) => n + 1);
+    window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(EXPENSES_CHANGED_EVENT, onChange);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -178,7 +188,7 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
     return () => {
       cancelled = true;
     };
-  }, [load, from, to]);
+  }, [load, from, to, tick]);
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>;
 
@@ -315,6 +325,7 @@ function Ledger({
   const [missingOnly, setMissingOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(!!autoOpenAdd);
+  const [editing, setEditing] = useState<Expense | null>(null);
   const [vehicleFilter, setVehicleFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const showGaps = receiptGaps && missingOnly;
@@ -401,6 +412,11 @@ function Ledger({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useEffect(() => {
+    const onChange = () => void refresh();
+    window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(EXPENSES_CHANGED_EVENT, onChange);
+  }, [refresh]);
 
   const total = rows.reduce((s, r) => s + r.amount, 0);
 
@@ -408,7 +424,7 @@ function Ledger({
     if (!confirm(`Delete this ${r.category} expense of ${money2(r.amount)}?\n\n${r.description}`)) return;
     await del({ data: { id: r.id } });
     toast.success("Deleted");
-    void refresh();
+    notifyExpensesChanged(r.id);
   }
 
   return (
@@ -562,16 +578,26 @@ function Ledger({
                         href={r.receipt_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-[#D03020] underline"
+                        title={r.receipt_name ?? "Receipt"}
+                        data-testid="expense-receipt-link"
+                        className="inline-flex items-center gap-1.5 text-xs text-[#D03020] underline"
                       >
-                        <Paperclip className="w-3.5 h-3.5" /> View
+                        {isImageReceipt(r.receipt_mime, r.receipt_name) ? (
+                          <img src={r.receipt_url} alt="" className="h-8 w-8 rounded border border-border object-cover" loading="lazy" />
+                        ) : (
+                          <Paperclip className="w-3.5 h-3.5" />
+                        )}
+                        View
                       </a>
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">-</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => onDelete(r)} className="text-muted-foreground hover:text-[#D03020]">
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button type="button" onClick={() => setEditing(r)} aria-label="Edit Expense" title="Edit" data-testid="expense-edit" className="mr-3 text-muted-foreground hover:text-[#111114]">
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button type="button" onClick={() => onDelete(r)} aria-label="Delete Expense" title="Delete" className="text-muted-foreground hover:text-[#D03020]">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </td>
@@ -588,8 +614,16 @@ function Ledger({
           onClose={() => setShowForm(false)}
           onSaved={() => {
             setShowForm(false);
-            void refresh();
           }}
+        />
+      )}
+      {editing && (
+        <ExpenseForm
+          key={editing.id}
+          vehicles={vehicles}
+          expense={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => setEditing(null)}
         />
       )}
     </div>
@@ -610,27 +644,36 @@ function categoryLabel(value: string): string {
 
 // ------------------------------------------------------------------ form
 
-function ExpenseForm({
+export function ExpenseForm({
   vehicles,
+  expense,
   onClose,
   onSaved,
 }: {
   vehicles: VehicleOption[];
+  /** Set to edit an existing row; omit to record a new one. */
+  expense?: Expense | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const save = useServerFn(createExpense);
-  const [vehicleId, setVehicleId] = useState(vehicles[0]?.id ?? "");
-  const [category, setCategory] = useState("maintenance");
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [incurredOn, setIncurredOn] = useState(() => new Date().toISOString().slice(0, 10));
-  const [reference, setReference] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("");
-  const [notes, setNotes] = useState("");
-  const [isRecurring, setIsRecurring] = useState(false);
+  const update = useServerFn(updateExpense);
+  const editing = !!expense;
+  const [vehicleId, setVehicleId] = useState(expense?.vehicle_id ?? vehicles[0]?.id ?? "");
+  const [category, setCategory] = useState(expense?.category ?? "maintenance");
+  const [description, setDescription] = useState(expense?.description ?? "");
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
+  const [incurredOn, setIncurredOn] = useState(() => expense?.incurred_on ?? new Date().toISOString().slice(0, 10));
+  const [reference, setReference] = useState(expense?.reference ?? "");
+  const [paymentMethod, setPaymentMethod] = useState(expense?.payment_method ?? "");
+  const [notes, setNotes] = useState(expense?.notes ?? "");
+  const [isRecurring, setIsRecurring] = useState(expense?.is_recurring ?? false);
 
-  const [receipt, setReceipt] = useState<{ path: string; name: string; mime: string } | null>(null);
+  // The receipt on file when editing; a new upload or Remove replaces it on save.
+  const [receipt, setReceipt] = useState<{ path: string; name: string; mime: string } | null>(
+    expense?.receipt_path ? { path: expense.receipt_path, name: expense.receipt_name ?? "Receipt", mime: expense.receipt_mime ?? "" } : null,
+  );
+  const [uploaded, setUploaded] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -638,16 +681,16 @@ function ExpenseForm({
     setUploading(true);
     try {
       onProgress(10);
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
       // Same shape as every other upload in the app: unique key, never an
       // overwrite, so two receipts in the same second cannot collide.
-      const path = `${vehicleId || "unassigned"}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const path = expenseReceiptPath(vehicleId, file.name);
       const { error } = await supabase.storage
-        .from("receipts")
+        .from(EXPENSE_RECEIPT_BUCKET)
         .upload(path, file, { contentType: file.type || undefined });
       if (error) throw error;
       onProgress(90);
       setReceipt({ path, name: file.name, mime: file.type || "application/octet-stream" });
+      setUploaded((xs) => [...xs, path]);
       toast.success("Receipt attached");
     } catch (e: any) {
       console.error("[receipt] upload failed", e);
@@ -667,6 +710,31 @@ function ExpenseForm({
 
     setSaving(true);
     try {
+      if (expense) {
+        const receiptChanged = (receipt?.path ?? null) !== (expense.receipt_path ?? null);
+        const res = await update({
+          data: {
+            id: expense.id,
+            category: category as any,
+            description: description.trim(),
+            amount: amt,
+            incurredOn,
+            reference: reference.trim() || null,
+            paymentMethod: paymentMethod.trim() || null,
+            notes: notes.trim() || null,
+            isRecurring,
+            ...(receiptChanged ? { receiptPath: receipt?.path ?? null, receiptName: receipt?.name ?? null, receiptMime: receipt?.mime ?? null } : {}),
+          },
+        });
+        if (!res.ok) return toast.error(res.error);
+        // Uploads replaced before saving point at nothing; clear them.
+        const orphans = uploaded.filter((p) => p !== receipt?.path);
+        if (orphans.length) void supabase.storage.from(EXPENSE_RECEIPT_BUCKET).remove(orphans);
+        toast.success("Expense Updated");
+        notifyExpensesChanged(expense.id);
+        onSaved();
+        return;
+      }
       const res = await save({
         data: {
           vehicleId,
@@ -685,6 +753,7 @@ function ExpenseForm({
       });
       if (!res.ok) return toast.error(res.error);
       toast.success("Expense recorded");
+      notifyExpensesChanged();
       onSaved();
     } catch (e: any) {
       toast.error(e?.message === "Forbidden" ? "Expenses are Manager-only." : "Could not save the expense.");
@@ -697,7 +766,7 @@ function ExpenseForm({
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
       <form onSubmit={submit} className="bg-white rounded-xl p-6 max-w-lg w-full space-y-3 my-8 max-lg:min-w-0">
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Record An Expense</h3>
+          <h3 className="font-semibold">{editing ? "Edit Expense" : "Record An Expense"}</h3>
           <button type="button" onClick={onClose} aria-label="Close">
             <X className="w-4 h-4" />
           </button>
@@ -705,13 +774,19 @@ function ExpenseForm({
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 max-lg:min-w-0">
           <Field label="Vehicle" full>
-            <VehicleCombobox
-              vehicles={vehicles}
-              value={vehicleId || null}
-              onChange={(id) => setVehicleId(id ?? "")}
-              allowNone={false}
-              aria-label="Vehicle"
-            />
+            {editing ? (
+              <div className="rounded-lg border border-border bg-[#FAFAFB] px-3 py-2" data-testid="expense-edit-vehicle">
+                <LinkedVehicleCell vehicleId={vehicleId} size="sm" fallback={{ label: expense?.vehicle_label ?? null }} />
+              </div>
+            ) : (
+              <VehicleCombobox
+                vehicles={vehicles}
+                value={vehicleId || null}
+                onChange={(id) => setVehicleId(id ?? "")}
+                allowNone={false}
+                aria-label="Vehicle"
+              />
+            )}
           </Field>
 
           <Field label="Category">
@@ -792,6 +867,21 @@ function ExpenseForm({
 
         <div>
           <MicroLabel>Receipt</MicroLabel>
+          {receipt ? (
+            <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm" data-testid="expense-receipt-current">
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                {expense?.receipt_url && receipt.path === expense.receipt_path ? (
+                  <a href={expense.receipt_url} target="_blank" rel="noreferrer" className="truncate text-[#D03020] underline">{receipt.name}</a>
+                ) : (
+                  <span className="truncate">{receipt.name}</span>
+                )}
+              </span>
+              <button type="button" onClick={() => setReceipt(null)} disabled={saving || uploading} className="shrink-0 text-xs text-muted-foreground hover:text-[#D03020]">
+                Remove
+              </button>
+            </div>
+          ) : null}
           <FileUploader
             className="mt-1"
             variant="zone"
@@ -811,7 +901,7 @@ function ExpenseForm({
           disabled={saving || uploading}
           className="w-full rounded-lg bg-real-red text-white py-2.5 text-sm font-medium disabled:opacity-60"
         >
-          {saving ? "Saving…" : "Save Expense"}
+          {saving ? "Saving…" : editing ? "Save Changes" : "Save Expense"}
         </button>
       </form>
     </div>
