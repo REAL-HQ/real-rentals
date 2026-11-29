@@ -34,6 +34,7 @@ import {
   railEntries,
   resolveTollsTicketsTab,
   WORKSPACE_TABS,
+  WORKSPACE_ACTION_TABS,
   visibleWorkspaceTabs,
   LEGACY_TABS,
   resolveSettingsSection,
@@ -882,17 +883,37 @@ function Admin() {
       );
     });
 
+  // Drivers | DNC stay one segmented toggle; Add Driver is its own button beside it.
+  const toggleTabs = workspaceTabs.filter((v) => !WORKSPACE_ACTION_TABS.has(v.id));
+  const actionTabs = workspaceTabs.filter((v) => WORKSPACE_ACTION_TABS.has(v.id));
   const sectionToggle = workspaceTabs.length > 1 && !recordParent ? (
-    <div role="tablist" aria-label={`${workspace.label} sections`} className="inline-flex rounded-lg bg-[#F0F0F2] p-0.5 w-max">
-      {workspaceTabs.map((v) => (
+    <div className="flex max-w-full flex-wrap items-center justify-end gap-2" data-testid="workspace-section-controls">
+      {toggleTabs.length > 1 ? (
+        <div role="tablist" aria-label={`${workspace.label} sections`} className="inline-flex rounded-lg bg-[#F0F0F2] p-0.5 w-max">
+          {toggleTabs.map((v) => (
+            <Link
+              key={v.id}
+              to="/admin"
+              search={rootSearch(v.id)}
+              role="tab"
+              aria-selected={tab === v.id}
+              className={`px-3 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap ${tab === v.id ? "bg-white text-[#111114] shadow-sm" : "text-[#55555E] hover:text-[#111114]"}`}
+            >
+              {v.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+      {actionTabs.map((v) => (
         <Link
           key={v.id}
           to="/admin"
           search={rootSearch(v.id)}
-          role="tab"
-          aria-selected={tab === v.id}
-          className={`px-3 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap ${tab === v.id ? "bg-white text-[#111114] shadow-sm" : "text-[#55555E] hover:text-[#111114]"}`}
+          aria-current={tab === v.id ? "page" : undefined}
+          data-testid={`workspace-action-${v.id}`}
+          className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border bg-white px-3 text-[13px] font-medium text-[#111114] hover:bg-[#FAFAFB] ${tab === v.id ? "border-[#111114]" : "border-[#EDEDF0]"}`}
         >
+          <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
           {v.label}
         </Link>
       ))}
