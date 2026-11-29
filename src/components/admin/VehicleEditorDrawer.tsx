@@ -1,3 +1,4 @@
+import { notifyVehicleSaved } from "@/lib/vehicle-saved-event";
 import { VehicleBodyTypeSelect } from "./VehicleBodyTypeSelect";
 import { setUnsaved } from "@/lib/unsaved-changes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -262,6 +263,7 @@ export function VehicleEditorDrawer({
           return;
         }
         savedFields = res.saved ?? [];
+        notifyVehicleSaved(profile.id);
         refused = [...(res.rejected ?? []), ...(res.ignored ?? [])];
       }
 

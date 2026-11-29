@@ -13,7 +13,7 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
   const overridesQ = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
   const overrides = cleanOverrides(overridesQ.data?.value);
   const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
-    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").limit(FETCH_LIMIT),
+    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
     admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes").eq("active", true).limit(FETCH_LIMIT),
   ]);
