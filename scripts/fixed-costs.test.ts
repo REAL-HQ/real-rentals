@@ -27,6 +27,7 @@ import {
   dueDatesWithin,
   FIXED_COSTS_COPY,
   fixedCostInputError,
+  fixedCostSummary,
   FREQUENCY_LABELS,
   monthlyAmount,
   ROW_STATUS_LABELS,
@@ -764,5 +765,52 @@ describe("Rent and Revenue columns (Dolmar, Nov 29 2026)", () => {
     expect(lo).toContain('value < 0 ? "-" : ""');
     expect(lo).toContain(">-</span>");
     expect(panel).toContain('data-testid="fixed-cost-revenue-total"');
+  });
+});
+
+describe("top cards match the Per Car table (Dolmar t837u, Nov 29 2026)", () => {
+  const cars = Array.from({ length: 11 }, (_, i) => V(`c${i}`, { weekly_rate: 350 }));
+  const items = [
+    I({ kind: "gps", scope: "default", amount: 13.95, label: "Default GPS" }),
+    I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Spare Trackers" }),
+    I({ kind: "insurance", scope: "fleet", amount: 666.4, label: "Commercial" }),
+  ];
+  test("Spare Trackers show as their own line and the cards equal the table Total", () => {
+    const report = buildFixedCosts({ today: "2026-11-29", vehicles: cars, rentals: [], items });
+    const s = fixedCostSummary(report);
+    expect(s.budget.gps).toBe(153.45);
+    expect(s.overhead.map((l) => [l.label, l.gps, l.monthly])).toEqual([["Spare Trackers", 83.7, 83.7]]);
+    expect(s.total.gps).toBe(237.15);
+    expect(s.total.gps).toBe(report.totals.gpsMonthly);
+    expect(s.total.commercial).toBe(report.totals.roamlyMonthly);
+    expect(s.total.renter).toBe(report.totals.renterPolicyMonthly);
+    expect(s.total.withoutReserve).toBe(report.totals.grandMonthly);
+    expect(s.total.withReserve).toBe(Math.round((s.budget.cost + s.overheadTotals.monthly) * 100) / 100);
+    expect(s.total.withReserve).toBe(Math.round((s.total.withoutReserve + s.total.reserve) * 100) / 100);
+  });
+  test("a tracker still billing on an archived car is an Overhead line, not hidden", () => {
+    const gone = V("old", { status: "sold", license_plate: "OLD1" });
+    const report = buildFixedCosts({ today: "2026-11-29", vehicles: [...cars, gone], rentals: [], items: [...items, I({ kind: "gps", scope: "vehicle", vehicle_id: "old", amount: 13.95 })] });
+    const s = fixedCostSummary(report);
+    expect(s.overhead.map((l) => l.label)).toEqual(["GPS OLD1", "Spare Trackers"]);
+    expect(s.total.gps).toBe(report.totals.gpsMonthly);
+    expect(s.total.withoutReserve).toBe(report.totals.grandMonthly);
+  });
+  test("no Overhead lines means the cards equal the All Cars row", () => {
+    const report = buildFixedCosts({ today: "2026-11-29", vehicles: cars, rentals: [], items: items.filter((i) => i.scope !== "fleet" || i.kind !== "gps") });
+    const s = fixedCostSummary(report);
+    expect(s.overhead).toEqual([]);
+    expect(s.total.withReserve).toBe(s.budget.cost);
+    expect(s.total.gps).toBe(s.budget.gps);
+  });
+  test("the panel cards and Total row read the one shared summary", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("const summary = fixedCostSummary(report);");
+    expect(panel).toContain("value={money(all.withoutReserve)}");
+    expect(panel).toContain("value={money(all.withReserve)}");
+    expect(panel).toContain("value={money(all.gps)}");
+    expect(panel).toContain('data-testid="fixed-cost-overhead"');
+    expect(panel).toContain('data-testid="fixed-cost-grand-total"');
+    expect(panel).not.toContain("t.grandMonthly + budget.reserve");
   });
 });

@@ -22,7 +22,7 @@ import {
   type FixedCostRow,
   type FixedCostScope,
   gpsCarsLabel,
-  budgetTotals,
+  fixedCostSummary,
   carLeftover,
 } from "@/lib/fixed-costs";
 
@@ -123,7 +123,9 @@ export function FixedCostsPanel() {
   const setupNeeded = res.status === "setup_needed";
   const t = report.totals;
   const missing = t.missingInsurance + t.missingGps;
-  const budget = budgetTotals(report.cars);
+  const summary = fixedCostSummary(report);
+  const budget = summary.budget;
+  const all = summary.total;
 
   const submit = async () => {
     if (!draft) return;
@@ -206,13 +208,13 @@ export function FixedCostsPanel() {
 
       <div className="space-y-3" data-testid="fixed-costs-totals">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="fixed-costs-monthly">
-          <Total label={C.monthlyCost} value={money(t.grandMonthly)} hint={C.withoutReserve} strong />
-          <Total label={C.monthlyCost} value={money(round2(t.grandMonthly + budget.reserve))} hint={C.withReserve} strong />
+          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong />
+          <Total label={C.monthlyCost} value={money(all.withReserve)} hint={C.withReserve} strong />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
-          <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
-          <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
-          <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
+          <Total label={C.gpsTotal} value={money(all.gps)} hint={[`${gpsCarsLabel(t.gpsCars)}${summary.overheadTotals.gps ? ` + ${C.spares}` : ""}`, t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
+          <Total label={C.roamlyTotal} value={money(all.commercial)} />
+          <Total label={C.renterTotal} value={money(all.renter)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
           <Total label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} Cars At ${money(report.cars[0]?.reserve ?? 0)}`} />
         </div>
       </div>
@@ -313,6 +315,32 @@ export function FixedCostsPanel() {
                   <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue-total"><Leftover value={budget.leftover} /></td>
                   <td className="px-4 py-2 tabular-nums">{budget.met} / {report.cars.length} {C.goalMet}</td>
                 </tr>
+                {summary.overhead.map((line) => (
+                  <tr key={line.key} className="border-t border-[#F0F0F2] text-[#55555E]" data-testid="fixed-cost-overhead">
+                    <td className="px-4 py-2" colSpan={2}>{line.label}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">-</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{line.gps ? money(line.gps) : "-"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{line.commercial ? money(line.commercial) : "-"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{line.renter ? money(line.renter) : "-"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">-</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(line.monthly)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums"><Leftover value={round2(-line.monthly)} /></td>
+                    <td className="px-4 py-2">-</td>
+                  </tr>
+                ))}
+                {summary.overhead.length ? (
+                  <tr className="border-t border-[#EDEDF0] font-semibold" data-testid="fixed-cost-grand-total">
+                    <td className="px-4 py-2" colSpan={2}>{C.grandTotalRow}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(all.rent)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(all.gps)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(all.commercial)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(all.renter)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(all.reserve)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(all.withReserve)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue-grand-total"><Leftover value={all.leftover} /></td>
+                    <td className="px-4 py-2" />
+                  </tr>
+                ) : null}
               </tfoot>
             </table>
           </div>
