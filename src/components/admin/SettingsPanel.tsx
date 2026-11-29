@@ -7,6 +7,7 @@ import { getEmailDiagnostics, sendTestAlert, getEmailDeliveryStatus, type EmailD
 import { CheckCircle2, AlertTriangle, Send, Loader2, Plus, X, Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { saveSettingsSection, changedFields } from "@/lib/settings-save";
+import { cleanEmailList, isValidEmail } from "@/lib/email-list";
 import { Switch } from "@/components/ui/switch";
 import { useUnsavedGuard } from "@/lib/unsaved-changes";
 import { useBlocker } from "@tanstack/react-router";
@@ -40,9 +41,11 @@ const SECTIONS: {
     { key: "default_method", label: "Default Payment Method", type: "text" },
   ]},
   { key: "notifications", title: "Notifications",
-    hint: "Where applicant alerts are sent. Leave the email blank to fall back to the address configured in the environment.",
+    hint: "Where staff alerts are sent. New Lead and New Applicant use their own list when it has an email, otherwise All Alerts. Empty lists fall back to team@drivereal.com.",
     fields: [
-    { key: "admin_email", label: "Applicant Alert Email", type: "emails" },
+    { key: "lead_alert_emails", label: "New Lead", type: "emails" },
+    { key: "applicant_alert_emails", label: "New Applicant", type: "emails" },
+    { key: "admin_email", label: "All Alerts", type: "emails" },
     { key: "alert_on_new", label: "Email Me When Someone Starts Or Returns To An Application", type: "boolean" },
     { key: "alert_on_complete", label: "Email Me When Someone Completes An Application", type: "boolean" },
     { key: "sms_number", label: "Admin SMS Number", type: "tel" },
@@ -328,11 +331,11 @@ function EmailDeliveryStatus() {
               </>
             )}
             <p className="text-muted-foreground mt-1">
-              Alerts go to <strong>{diag.recipients.join(", ")}</strong>
+              All Alerts go to <strong>{diag.recipients.join(", ")}</strong>
               {diag.source === "settings"
                 ? " (from the list below)."
                 : diag.source === "environment"
-                  ? " (from the LEAD_ALERT_TO environment variable — nothing set below)."
+                  ? " (from the LEAD_ALERT_TO environment variable, nothing set below)."
                   : " (built-in fallback — nothing is configured)."}
             </p>
           </div>
@@ -416,7 +419,7 @@ function EmailList({
 
   const commit = (next: string[]) => {
     setRows(next);
-    onChange(next.map((r) => r.trim()).filter(Boolean).join(", "));
+    onChange(cleanEmailList(next).join(", "));
   };
 
   const update = (i: number, v: string) => setRows(rows.map((r, n) => (n === i ? v : r)));
@@ -430,7 +433,8 @@ function EmailList({
       <label className="text-[10px] tracking-wider text-muted-foreground">{label}</label>
       <div className="mt-1 space-y-2">
         {rows.map((r, i) => {
-          const invalid = r.trim().length > 0 && !r.includes("@");
+          const invalid = r.trim().length > 0 && !isValidEmail(r);
+          const dupe = !invalid && rows.findIndex((x) => x.trim().toLowerCase() === r.trim().toLowerCase()) < i;
           return (
             <div key={i} className="flex items-center gap-2">
               <input
@@ -439,10 +443,12 @@ function EmailList({
                 placeholder="name@example.com"
                 onChange={(e) => update(i, e.target.value)}
                 onBlur={() => commit(rows)}
+                aria-invalid={invalid || undefined}
                 className={`flex-1 bg-white border rounded-md px-3 py-2 text-sm ${
                   invalid ? "border-[#D03020]" : "border-border"
                 }`}
               />
+              {invalid ? <span className="shrink-0 text-[11px] text-[#D03020]">Check Email</span> : dupe ? <span className="shrink-0 text-[11px] text-muted-foreground">Already Added</span> : null}
               {/* Keep the last row in place so the field never disappears. */}
               {rows.length > 1 && (
                 <button
@@ -463,10 +469,10 @@ function EmailList({
         onClick={() => setRows([...rows, ""])}
         className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#D03020] hover:underline"
       >
-        <Plus className="w-3.5 h-3.5" /> Add Another Email
+        <Plus className="w-3.5 h-3.5" /> Add Email
       </button>
       <p className="mt-1 text-[11px] text-muted-foreground">
-        Every address here gets each applicant alert. Leave empty to fall back to the environment.
+        Every email here gets this alert. Invalid or repeated emails are not saved.
       </p>
     </div>
   );
