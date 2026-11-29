@@ -1,9 +1,9 @@
 /**
  * Owner FAQ on /partners#faq.
- * The first eight entries are the live questions, kept word-for-word.
- * The rest are the approved additions from the Nov 28 2026 partner-program
- * review. Overlapping draft items were not added, and existing answers were
- * not rewritten.
+ * The first eight question titles stay as they appear on the live page.
+ * Four of those answers (payouts, maintenance, insurance, and pull-out)
+ * were updated to the approved Nov 28 2026 wording. The other four first-eight
+ * answers and the twelve later additions are unchanged.
  */
 export type OwnerFaq = { q: string; a: string };
 
@@ -11,12 +11,12 @@ export const EXISTING_OWNER_FAQ_COUNT = 8;
 
 export const OWNER_FAQS: OwnerFaq[] = [
   { q: "Do I keep the title to my vehicle?", a: "Yes. The title stays in your name at all times. We operate the vehicle on your behalf under a written management agreement." },
-  { q: "How do payouts work?", a: "Rent is collected weekly from the driver. After pass-through costs, you receive a monthly payout and a statement showing what was collected and what was deducted." },
-  { q: "Who pays for maintenance and repairs?", a: "We coordinate routine maintenance and most repairs. Costs are itemized on your monthly statement and deducted before the payout." },
-  { q: "Is insurance included for my vehicle?", a: "Yes. We include insurance for every vehicle in our program. Once a renter signs their contract, we handle the insurance quote and set up the policy, issued in the renter's name." },
+  { q: "How do payouts work?", a: "Compensation is a revenue share only. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50 between you and Real Rentals. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
+  { q: "Who pays for maintenance and repairs?", a: "We coordinate maintenance and repairs. All expenses are shared 50/50 between you and Real Rentals before payout, and each one is itemized on your monthly statement. When the vehicle is down, there is no revenue to share for that time." },
+  { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage. Exact limits, deductibles, and terms are provided in writing in the management agreement and policy documents." },
   { q: "How do you screen the drivers?", a: "Every driver passes a background check, MVR review, ID verification, and platform eligibility check before they're placed in a vehicle." },
   { q: "What if a driver stops paying or disappears?", a: "Every car is GPS-tracked. We handle collections and, if needed, recover the vehicle ourselves." },
-  { q: "Can I pull my car out of the program?", a: "Yes. Cancel with reasonable notice and we'll transition the driver and return your vehicle in the agreed condition." },
+  { q: "Can I pull my car out of the program?", a: "Yes. If your vehicle is currently rented, we need 30 days' notice so we can move the driver into a comparable vehicle. If it is not rented, removal can happen quickly, though reasonable notice is still preferred. Removal of the GPS tracker and kill switch is $150." },
   { q: "Do I need to live in Tampa?", a: "No. Most owners are out-of-state. We handle all local operations, handoffs, inspections, and maintenance." },
   { q: "Do You Accept My Vehicle?", a: "We accept rideshare-eligible sedans, SUVs, and minivans that are 2015 or newer. There is no mileage cutoff. What matters is that the vehicle is reliable. Before it joins the fleet, you pay $100 for a mechanic inspection that confirms its condition." },
   { q: "Can I Enroll A Financed Vehicle?", a: "Yes. You keep ownership, even if there is a loan. You are responsible for getting written lender consent for this kind of rental use before we take the car in, and we will not start management until any required consents are in place." },
