@@ -1,4 +1,5 @@
 import { isRentRowCovered, type StandingPayment } from "@/lib/rent-standing";
+import { ledgerToday } from "@/lib/rental-ledger";
 
 /**
  * The single driver Payment / Deposit status calculation. Derived only from
@@ -48,7 +49,9 @@ const ACTIVE_RENTAL = new Set(["active", "pending", "reserved"]);
  * A problem anywhere on the account wins over good standing elsewhere.
  */
 export function derivePaymentStatus(rentals: PayRental[], payments: PayRow[], today = new Date()): PaymentStatus {
-  const day = today.toISOString().slice(0, 10);
+  // The America/New_York calendar day, the same "today" the shared ledger uses
+  // (rental-ledger.ts), so a row due today is not Overdue after 7 PM ET.
+  const day = ledgerToday(today);
   const rows = payments.filter((p) => (p.type ?? "rent") !== "deposit" && !EXCLUDED.has(p.status ?? ""));
   // A payments row is one charge; a retry that succeeds moves the same row to
   // paid. A row still marked failed but with nothing left owing is resolved too.

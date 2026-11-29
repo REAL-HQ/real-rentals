@@ -20,6 +20,7 @@ import {
   undoRentalLateFeeForgiveness,
   type LateFeeLedgerResponse,
 } from "@/lib/late-fee-forgiveness.functions";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 // Manage Late Fees: every late fee on a rental, one line per late day, with
 // Forgive Selected, Forgive An Amount (oldest first, part of a fee allowed) and
@@ -86,6 +87,7 @@ export function ManageLateFeesDialog({
     try {
       const res = await forgive({ data: { rentalId, mode, reason, note: note.trim() || null, expectedOpen: openTotal } });
       toast.success(`Forgave ${usd(res.total)} In Late Fees. Nothing Was Sent To The Renter.`);
+      invalidateLedger();
       for (const w of res.warnings) toast.warning(w);
       setAmount(""); setNote(""); setReason(""); setKind("selected");
       setReload((n) => n + 1);
@@ -104,6 +106,7 @@ export function ManageLateFeesDialog({
     try {
       await undo({ data: { forgivenessId: c.forgivenessId, note: null } });
       toast.success("Forgiveness Undone");
+      invalidateLedger();
       setReload((n) => n + 1);
       onChanged?.();
     } catch (e) {

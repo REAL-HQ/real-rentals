@@ -27,7 +27,7 @@ export const PAYMENT_STATUS_LABEL: Record<string, string> = {
 
 export const RENEWALS_DUE_OMITTED = [
   "There is no paid-through or coverage-through column on rentals or payments. payments.late_fee_applied_through is a late-fee watermark and is not used as paid-through.",
-  "Next billing is rentals.next_payment_due. End is rentals.end_date. A rental is listed when status is active and at least one of those dates is on the Eastern today through seven days later, inclusive.",
+  "Next billing is the shared ledger's next rent date (rental-ledger.ts: rentals.next_payment_due moved past every week already paid, daily plans honored), the date Bookings and Payments show. End is rentals.end_date. A rental is listed when status is active and at least one of those dates is on the Eastern today through seven days later, inclusive.",
   "Dates before the Eastern today are not in the next 7 days. A date eight or more days out is not in the next 7 days.",
   "Overdue Return is a separate list of active rentals whose end_date is before the Eastern today. It is not the next 7 days. That read and the due-soon end-date read are capped on their own, so an overdue row cannot push a due-soon row past the cap.",
   "Active means rentals.status is active, the spelling activate_rental_tx writes. Other statuses are omitted.",
@@ -305,6 +305,8 @@ export type RenewalsDueInput = {
   historyEnabled?: boolean;
   windowDays?: 7 | 14;
   goodHistoryOnly?: boolean;
+  /** Next rent date from the shared ledger (rental-ledger.ts) by rental id. Falls back to next_payment_due. */
+  ledgerNextDue?: ReadonlyMap<string, string | null>;
 };
 
 export type RenewalsDueBoard = {
@@ -359,7 +361,7 @@ export function buildRenewalsDue(input: RenewalsDueInput): RenewalsDueBoard {
     if (seen.has(rental.id)) continue;
     seen.add(rental.id);
     if (rental.status !== "active") continue;
-    const nextPaymentDue = dateOnly(rental.next_payment_due);
+    const nextPaymentDue = input.ledgerNextDue?.has(rental.id) ? dateOnly(input.ledgerNextDue.get(rental.id) ?? null) : dateOnly(rental.next_payment_due);
     const endDate = dateOnly(rental.end_date);
     const nextInWindow = nextPaymentDue != null && inRenewalWindow(nextPaymentDue, today, windowDays);
     const endInWindow = endDate != null && inRenewalWindow(endDate, today, windowDays);

@@ -8,7 +8,8 @@ import { SigningPanel } from "@/components/esign/SigningPanel";
 import { StandaloneDocumentView } from "@/components/esign/StandaloneDocumentView";
 import { layoutToText } from "@/lib/agreement-layout";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { QueryClientContext, useQuery } from "@tanstack/react-query";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyPortalGate } from "@/lib/portal-access.functions";
@@ -537,6 +538,16 @@ function Stub({ label }: { label: string }) {
       </div>
     </div>
   );
+}
+
+type DueRental = { weekly_rate: number; next_payment_due: string | null; next_due?: { date: string; amount: number } | null };
+/** The shared ledger's next due amount (rental-ledger.ts), else the weekly rate. */
+function nextDueAmount(rental: DueRental): number {
+  return rental.next_due?.amount ?? rental.weekly_rate;
+}
+/** The shared ledger's next due date, else the rental's own date. */
+function nextDueDate(rental: DueRental): string | null {
+  return rental.next_due?.date ?? rental.next_payment_due;
 }
 
 function fmt(amount: number) {
@@ -1985,10 +1996,10 @@ function DashboardView({
             <div className="text-xs tracking-wider text-muted-foreground">
               Next Payment Due
             </div>
-            <div className="mt-2 text-3xl font-semibold">{fmt(rental.weekly_rate)}</div>
+            <div className="mt-2 text-3xl font-semibold">{fmt(nextDueAmount(rental))}</div>
             <div className="mt-1 text-sm text-muted-foreground">
-              {rental.next_payment_due
-                ? `Due ${fmtDate(rental.next_payment_due)}`
+              {nextDueDate(rental)
+                ? `Due ${fmtDate(nextDueDate(rental)!)}`
                 : "Scheduled by your rental agreement"}
             </div>
             <button
@@ -2009,9 +2020,9 @@ function DashboardView({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <MetricTile
             label="Next Payment Due"
-            value={fmt(rental.weekly_rate)}
+            value={fmt(nextDueAmount(rental))}
             sub={
-              rental.next_payment_due ? fmtDate(rental.next_payment_due) : "—"
+              nextDueDate(rental) ? fmtDate(nextDueDate(rental)!) : "—"
             }
           />
           <MetricTile
@@ -2299,6 +2310,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   const [billing, setBilling] = useState<RentalBilling | null>(null);
   const [busy, setBusy] = useState(false);
   const previewId = usePreviewDriver();
+  const queryClient = useContext(QueryClientContext) ?? null;
   const loadBilling = () => getRentalBilling({ data: previewId ? { previewDriverId: previewId } : {} });
 
   useEffect(() => {
@@ -2321,6 +2333,10 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
       });
       if ("error" in res) throw new Error(res.error);
       toast.success("Payment submitted");
+      // The dashboard's Next Payment Due and the banner read the shared ledger too.
+      void queryClient?.invalidateQueries({ queryKey: ["driver-dashboard"] });
+      void queryClient?.invalidateQueries({ queryKey: ["renter-payment-banner"] });
+      invalidateLedger(queryClient);
       const b = await loadBilling();
       setBilling(b);
     } catch (e) {

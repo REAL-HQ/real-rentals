@@ -1,6 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 import type { PaymentsSummary } from "@/lib/payments-summary";
 import { fmtDate } from "@/lib/date-format";
+import { CHARGE_KINDS, CHARGE_KIND_LABEL } from "@/lib/rental-ledger";
 
 const usd = (v: number) => `$${v.toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -27,6 +28,12 @@ export function PaymentSummaryCards({
 }) {
   const { overdue, dueThisWeek, collectedThisWeek, inCollections, failedRecent } = summary;
   const pct = collectedThisWeek.expected > 0 ? Math.round((collectedThisWeek.collected / collectedThisWeek.expected) * 100) : null;
+  // Itemized: Rent $1,750 · Tolls $135.23 · Other $100 (one-off charges are part of what is due).
+  const dueParts = CHARGE_KINDS.filter((k) => (dueThisWeek.byKind?.[k] ?? 0) > 0).map((k) => `${CHARGE_KIND_LABEL[k]} ${usd(dueThisWeek.byKind[k])}`);
+  const dueTitle = (dueThisWeek.items ?? [])
+    .map((i) => `${fmtDate(i.dueDate)} · ${i.label} ${usd(i.amount)}${i.upcoming ? " · Upcoming" : ""}${i.autopay ? " · Autopay" : ""}`)
+    .join("\n");
+  const expectedParts = CHARGE_KINDS.filter((k) => (collectedThisWeek.expectedByKind?.[k] ?? 0) > 0).map((k) => `${CHARGE_KIND_LABEL[k]} ${usd(collectedThisWeek.expectedByKind[k])}`);
   return (
     <div className="mb-4 space-y-3" data-testid="payment-summary">
       {failedRecent.count > 0 ? (
@@ -63,13 +70,17 @@ export function PaymentSummaryCards({
           testId="payment-card-due-week"
           label="Due This Week"
           value={usd(dueThisWeek.total)}
-          hint={dueThisWeek.count === 0 ? "Nothing due in the next 7 days" : `Autopay ${usd(dueThisWeek.autopay)} · Link/Manual ${usd(dueThisWeek.manual)}`}
+          hint={dueThisWeek.count === 0 ? "Nothing due in the next 7 days" : dueParts.join(" · ")}
+          detail={dueThisWeek.count === 0 ? undefined : `Autopay ${usd(dueThisWeek.autopay)} · Link/Manual ${usd(dueThisWeek.manual)}`}
+          title={dueTitle || undefined}
         />
         <PaymentStatCard
           testId="payment-card-collected-week"
           label="Collected This Week"
           value={usd(collectedThisWeek.collected)}
           hint={`Of ${usd(collectedThisWeek.expected)} expected${pct != null ? ` (${pct}%)` : ""} · Since ${fmtDate(collectedThisWeek.weekStart)}`}
+          detail={expectedParts.length ? `Expected ${expectedParts.join(" · ")}` : undefined}
+          title="Money in since Monday (every type but deposits; Reservation Fees count as rent) against this week's scheduled rent plus fees, tolls and other charges due this week."
         />
         <PaymentStatCard
           testId="payment-card-collections"
@@ -92,10 +103,14 @@ function PaymentStatCard({
   tone,
   onClick,
   testId,
+  detail,
+  title,
 }: {
   label: string;
   value: string;
   hint?: string;
+  detail?: string;
+  title?: string;
   active?: boolean;
   tone?: "red";
   onClick?: () => void;
@@ -109,11 +124,12 @@ function PaymentStatCard({
       <div className="text-[10px] font-semibold text-muted-foreground">{label}</div>
       <div className={`mt-1 text-[18px] font-semibold tabular-nums ${tone === "red" ? "text-[#D03020]" : ""}`}>{value}</div>
       {hint ? <div className="mt-0.5 truncate text-[11px] text-[#55555E]">{hint}</div> : null}
+      {detail ? <div className="truncate text-[11px] text-muted-foreground">{detail}</div> : null}
     </>
   );
-  if (!onClick) return <div className={className} data-testid={testId}>{body}</div>;
+  if (!onClick) return <div className={className} data-testid={testId} title={title}>{body}</div>;
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} aria-label={`${label} ${value}`} className={className} data-testid={testId}>
+    <button type="button" onClick={onClick} aria-pressed={active} aria-label={`${label} ${value}`} className={className} data-testid={testId} title={title}>
       {body}
     </button>
   );

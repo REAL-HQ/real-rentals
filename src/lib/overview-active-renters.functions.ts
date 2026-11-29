@@ -94,7 +94,7 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
     const paymentsQuery = money
       ? supabaseAdmin
           .from("payments")
-          .select("rental_id,type,reason,notes,amount,status,paid_date,due_date,created_at,stripe_invoice_id,stripe_payment_intent_id")
+          .select("id,rental_id,type,reason,notes,amount,balance_due,late_fees,status,paid_date,due_date,created_at,stripe_invoice_id,stripe_payment_intent_id")
           .in("rental_id", rentalIds)
           .order("created_at", { ascending: false })
           .limit(PAYMENT_LIMIT)
@@ -112,6 +112,9 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
               reason: row.reason,
               notes: row.notes,
               amount: row.amount,
+              id: row.id,
+              balanceDue: row.balance_due,
+              lateFees: row.late_fees,
             })),
           }))
       : null;

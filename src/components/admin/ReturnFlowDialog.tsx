@@ -31,6 +31,7 @@ import {
 } from "@/lib/return-flow.functions";
 import { MicroLabel } from "./ui";
 import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 /**
  * Guided Return for an active rental. Manager+ only (server re-checks).
@@ -219,6 +220,7 @@ export function ReturnFlowDialog({
       });
       setInvoiceUrl(res.hostedUrl);
       toast.success("Final invoice created. Nothing was sent yet.");
+      invalidateLedger();
       setStep("billing");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the invoice.");
@@ -238,6 +240,7 @@ export function ReturnFlowDialog({
       const res = await cancelSub({ data: { rentalId, mode: subMode, confirm: true as const } });
       setSubDone(res.mode);
       toast.success(res.message);
+      invalidateLedger();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not cancel the subscription.");
     } finally {
@@ -272,6 +275,7 @@ export function ReturnFlowDialog({
       });
       setResultBadge(res.badge);
       toast.success(res.badge === "Balance Due" ? "Return complete — balance due." : "Return complete.");
+      invalidateLedger();
       onCompleted();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not complete the return.");

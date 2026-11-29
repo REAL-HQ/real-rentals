@@ -127,30 +127,48 @@ const SWAP_COLUMNS =
 type UnpaidQuery = {
   from: (table: string) => {
     select: (cols: string) => {
-      in: (col: string, ids: string[]) => {
-        neq: (col: string, value: string) => PromiseLike<{ data: Array<Record<string, unknown>> | null }>;
-      };
+      in: (col: string, ids: string[]) => PromiseLike<{ data: Array<Record<string, unknown>> | null }>;
     };
   };
 };
 
-/** Same sum as the red "$600 due" line: unpaid rows, balance_due or amount. */
+/**
+ * Balance per rental from the shared ledger (rental-ledger.ts bookingBalance): the
+ * full ledger while a rental is active (the same Owes as Bookings > Active), its
+ * open rows after it ended. Void, waived, refunded, Collections rows, Reservation
+ * Fee holds and rent a later payment covered are not owed.
+ */
 async function unpaidBalances(sb: UnpaidQuery, ids: string[]): Promise<Map<string, number>> {
-  const balance = new Map<string, number>();
+  const { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, bookingBalance, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday } = await import("@/lib/rental-ledger");
+  const today = ledgerToday();
+  const byRental = new Map<string, ReturnType<typeof ledgerPaymentFromRow>[]>();
+  const rentals: Array<Record<string, unknown>> = [];
   for (let i = 0; i < ids.length; i += 150) {
     const slice = ids.slice(i, i + 150);
     if (!slice.length) continue;
-    const { data: due } = await sb
-      .from("payments")
-      .select("rental_id,balance_due,amount,status")
-      .in("rental_id", slice)
-      .neq("status", "paid");
-    for (const p of (due ?? []) as Array<Record<string, unknown>>) {
-      const id = String(p.rental_id ?? "");
-      if (!id) continue;
-      const owed = Number(p.balance_due ?? p.amount ?? 0);
-      balance.set(id, (balance.get(id) ?? 0) + (Number.isFinite(owed) ? owed : 0));
+    const [{ data }, { data: rentalRows }] = await Promise.all([
+      sb.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", slice),
+      sb.from("rentals").select(LEDGER_RENTAL_COLUMNS).in("id", slice),
+    ]);
+    rentals.push(...((rentalRows ?? []) as Array<Record<string, unknown>>));
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const p = ledgerPaymentFromRow(row);
+      if (!p.rentalId) continue;
+      (byRental.get(p.rentalId) ?? byRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
     }
+  }
+  let plans = new Map<string, import("@/lib/rent-standing").DailyRentPlan>();
+  try {
+    const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    plans = await loadDailyRentPlans(supabaseAdmin);
+  } catch {
+    // No plans: every rental reads as weekly.
+  }
+  const balance = new Map<string, number>();
+  for (const r of rentals) {
+    const rental = ledgerRentalFromRow(r);
+    balance.set(rental.id, bookingBalance({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null }));
   }
   return balance;
 }
@@ -416,24 +434,10 @@ export const listBookings = createServerFn({ method: "POST" })
     const appById = new Map((apps.data ?? []).map((a) => [String(a.id), a]));
     const vehById = new Map((vehicles.data ?? []).map((v) => [String(v.id), v]));
 
-    // Outstanding balance per rental, Manager+ only.
-    const balance = new Map<string, number>();
-    if (canSeeMoney && rows.length) {
-      const { data: due } = await sb
-        .from("payments")
-        .select("rental_id,balance_due,amount,status")
-        .in(
-          "rental_id",
-          rows.map((r) => String(r.id)),
-        )
-        .neq("status", "paid");
-      for (const p of (due ?? []) as Array<Record<string, unknown>>) {
-        const id = String(p.rental_id ?? "");
-        if (!id) continue;
-        const owed = Number(p.balance_due ?? p.amount ?? 0);
-        balance.set(id, (balance.get(id) ?? 0) + (Number.isFinite(owed) ? owed : 0));
-      }
-    }
+    // Outstanding balance per rental, Manager+ only, from the shared ledger.
+    const balance = canSeeMoney && rows.length
+      ? await unpaidBalances(sb as unknown as UnpaidQuery, rows.map((r) => String(r.id)))
+      : new Map<string, number>();
 
     // Money each of these drivers has paid us to date, Manager+ only.
     let revenue: Awaited<ReturnType<typeof import("@/lib/driver-revenue.server").loadDriverRevenue>> | null = null;

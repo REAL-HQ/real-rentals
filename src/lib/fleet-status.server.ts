@@ -16,7 +16,7 @@
 import { cleanText, fleetAdmin, fleetJson, fleetRequestBody, tableMissing, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { paymentOwed, reportedOwes, standingFromPaymentRow } from "@/lib/rental-owes";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
-import { activeDailyPlan, type DailyRentPlan } from "@/lib/rent-standing";
+import { type DailyRentPlan } from "@/lib/rent-standing";
 import { fleetContactsFor, lookupLeadByContact } from "@/lib/driver-contacts.server";
 import { missingItems, type MissingItemKey } from "@/lib/missing-items";
 import { readReservationDetails } from "@/lib/reservations";
@@ -69,22 +69,20 @@ function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments
     rental,
     dailyPlan: plan,
   });
-  // The reservation-fee step already shows an unpaid Reservation Fee. It is not overdue money.
-  const hold = money(payments.reduce((sum, p) => {
-    if (!isUnpaidReservationFee(p)) return sum;
-    const due = /^(\d{4}-\d{2}-\d{2})/.exec(String(p.due_date ?? "").trim())?.[1];
-    return due && due < today ? sum + owed(p) : sum;
-  }, 0));
+  // Unpaid Reservation Fees are holds on the shared ledger: never owed or overdue here.
   return {
     ...summary,
     total_owed: reported.total_owed,
-    overdue_owed: money(Math.max(0, reported.overdue_owed - hold)),
+    overdue_owed: reported.overdue_owed,
     late_fees_owed: reported.late_fees_owed,
     return_balance: reported.return_balance,
     rent_owed: reported.rent_owed,
     overdue_days: reported.overdue_days,
     next_due: reported.next_due,
     cadence: reported.cadence,
+    owed_by_kind: reported.owed_by_kind,
+    upcoming: reported.upcoming,
+    next_due_amount: reported.next_due_amount,
   };
 }
 
@@ -93,7 +91,10 @@ async function planFor(admin: Admin, rentalId: string | null | undefined, now: D
   try {
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     const plans = await loadDailyRentPlans(admin);
-    return activeDailyPlan(plans.get(rentalId) ?? null, easternDate(now));
+    // The raw plan, active or ended: the shared ledger decides what is in force on today
+    // and an ended plan still decides which payments count toward the week after it.
+    void now;
+    return plans.get(rentalId) ?? null;
   } catch {
     return null;
   }
@@ -360,7 +361,7 @@ export async function fleetDigest(admin: Admin, now: Date) {
     dailyPlans = await loadDailyRentPlans(admin);
   } catch { /* a missing setting reads as weekly */ }
   const pastDue = active
-    .map((r) => ({ r, b: withReportedOwes(summarizeBalance(payByRental.get(r.id) ?? [], r, now), payByRental.get(r.id) ?? [], r, now, activeDailyPlan(dailyPlans.get(r.id) ?? null, today)) }))
+    .map((r) => ({ r, b: withReportedOwes(summarizeBalance(payByRental.get(r.id) ?? [], r, now), payByRental.get(r.id) ?? [], r, now, dailyPlans.get(r.id) ?? null) }))
     .filter((x) => x.b.overdue_owed > 0 || String(x.r.payment_status) === "past_due")
     .map((x) => ({ rental_id: x.r.id, lead_id: x.r.application_id, name: name(x.r.application_id), overdue_owed: x.b.overdue_owed, late_fees_owed: x.b.late_fees_owed, oldest_due: x.b.oldest_overdue_due_date, autopay: x.r.autopay_active === true }));
   const failedRecent = payments.filter((p) => String(p.status).toLowerCase() === "failed" && String(p.last_attempt_at ?? p.created_at ?? "") >= since7d);

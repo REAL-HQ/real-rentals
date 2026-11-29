@@ -31,6 +31,7 @@ import {
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 type VehicleLite = {
   id: string;
@@ -145,6 +146,7 @@ export function ChargesPanel() {
     try {
       await escalate({ data: pendingEscalation });
       toast.success(pendingEscalation.escalation === "disputed" ? "Marked Disputed" : "Affidavit Filed");
+      invalidateLedger();
       setPendingEscalation(null);
       await load();
     } catch (e) {
@@ -402,6 +404,7 @@ export function ChargesPanel() {
                           onClick={async () => {
                             await setStatus({ data: { id: r.id, status: "written_off" } });
                             toast.success("Written off");
+                            invalidateLedger();
                             load();
                           }}
                           className={actionClass}
