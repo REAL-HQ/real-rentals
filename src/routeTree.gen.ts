@@ -50,6 +50,7 @@ import { Route as ApiPublicCronOpsRemindersRouteImport } from './routes/api/publ
 import { Route as ApiPublicCronRentRemindersRouteImport } from './routes/api/public/cron/rent-reminders'
 import { Route as ApiPublicCronRenterRemindersRouteImport } from './routes/api/public/cron/renter-reminders'
 import { Route as ApiPublicCronWizardRecoveryRouteImport } from './routes/api/public/cron/wizard-recovery'
+import { Route as ApiPublicFleetAddDriverBillingRouteImport } from './routes/api/public/fleet/add-driver-billing'
 import { Route as ApiPublicFleetAgreementSignersRouteImport } from './routes/api/public/fleet/agreement-signers'
 import { Route as ApiPublicFleetAmendAgreementRouteImport } from './routes/api/public/fleet/amend-agreement'
 import { Route as ApiPublicFleetApplicantDecisionRouteImport } from './routes/api/public/fleet/applicant-decision'
@@ -300,6 +301,12 @@ const ApiPublicCronWizardRecoveryRoute =
   ApiPublicCronWizardRecoveryRouteImport.update({
     id: '/api/public/cron/wizard-recovery',
     path: '/api/public/cron/wizard-recovery',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicFleetAddDriverBillingRoute =
+  ApiPublicFleetAddDriverBillingRouteImport.update({
+    id: '/api/public/fleet/add-driver-billing',
+    path: '/api/public/fleet/add-driver-billing',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicFleetAgreementSignersRoute =
@@ -572,6 +579,7 @@ export interface FileRoutesByFullPath {
   '/api/public/cron/rent-reminders': typeof ApiPublicCronRentRemindersRoute
   '/api/public/cron/renter-reminders': typeof ApiPublicCronRenterRemindersRoute
   '/api/public/cron/wizard-recovery': typeof ApiPublicCronWizardRecoveryRoute
+  '/api/public/fleet/add-driver-billing': typeof ApiPublicFleetAddDriverBillingRoute
   '/api/public/fleet/agreement-signers': typeof ApiPublicFleetAgreementSignersRoute
   '/api/public/fleet/amend-agreement': typeof ApiPublicFleetAmendAgreementRoute
   '/api/public/fleet/applicant-decision': typeof ApiPublicFleetApplicantDecisionRoute
@@ -654,6 +662,7 @@ export interface FileRoutesByTo {
   '/api/public/cron/rent-reminders': typeof ApiPublicCronRentRemindersRoute
   '/api/public/cron/renter-reminders': typeof ApiPublicCronRenterRemindersRoute
   '/api/public/cron/wizard-recovery': typeof ApiPublicCronWizardRecoveryRoute
+  '/api/public/fleet/add-driver-billing': typeof ApiPublicFleetAddDriverBillingRoute
   '/api/public/fleet/agreement-signers': typeof ApiPublicFleetAgreementSignersRoute
   '/api/public/fleet/amend-agreement': typeof ApiPublicFleetAmendAgreementRoute
   '/api/public/fleet/applicant-decision': typeof ApiPublicFleetApplicantDecisionRoute
@@ -737,6 +746,7 @@ export interface FileRoutesById {
   '/api/public/cron/rent-reminders': typeof ApiPublicCronRentRemindersRoute
   '/api/public/cron/renter-reminders': typeof ApiPublicCronRenterRemindersRoute
   '/api/public/cron/wizard-recovery': typeof ApiPublicCronWizardRecoveryRoute
+  '/api/public/fleet/add-driver-billing': typeof ApiPublicFleetAddDriverBillingRoute
   '/api/public/fleet/agreement-signers': typeof ApiPublicFleetAgreementSignersRoute
   '/api/public/fleet/amend-agreement': typeof ApiPublicFleetAmendAgreementRoute
   '/api/public/fleet/applicant-decision': typeof ApiPublicFleetApplicantDecisionRoute
@@ -821,6 +831,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/rent-reminders'
     | '/api/public/cron/renter-reminders'
     | '/api/public/cron/wizard-recovery'
+    | '/api/public/fleet/add-driver-billing'
     | '/api/public/fleet/agreement-signers'
     | '/api/public/fleet/amend-agreement'
     | '/api/public/fleet/applicant-decision'
@@ -903,6 +914,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/rent-reminders'
     | '/api/public/cron/renter-reminders'
     | '/api/public/cron/wizard-recovery'
+    | '/api/public/fleet/add-driver-billing'
     | '/api/public/fleet/agreement-signers'
     | '/api/public/fleet/amend-agreement'
     | '/api/public/fleet/applicant-decision'
@@ -985,6 +997,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/rent-reminders'
     | '/api/public/cron/renter-reminders'
     | '/api/public/cron/wizard-recovery'
+    | '/api/public/fleet/add-driver-billing'
     | '/api/public/fleet/agreement-signers'
     | '/api/public/fleet/amend-agreement'
     | '/api/public/fleet/applicant-decision'
@@ -1068,6 +1081,7 @@ export interface RootRouteChildren {
   ApiPublicCronRentRemindersRoute: typeof ApiPublicCronRentRemindersRoute
   ApiPublicCronRenterRemindersRoute: typeof ApiPublicCronRenterRemindersRoute
   ApiPublicCronWizardRecoveryRoute: typeof ApiPublicCronWizardRecoveryRoute
+  ApiPublicFleetAddDriverBillingRoute: typeof ApiPublicFleetAddDriverBillingRoute
   ApiPublicFleetAgreementSignersRoute: typeof ApiPublicFleetAgreementSignersRoute
   ApiPublicFleetAmendAgreementRoute: typeof ApiPublicFleetAmendAgreementRoute
   ApiPublicFleetApplicantDecisionRoute: typeof ApiPublicFleetApplicantDecisionRoute
@@ -1398,6 +1412,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCronWizardRecoveryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/add-driver-billing': {
+      id: '/api/public/fleet/add-driver-billing'
+      path: '/api/public/fleet/add-driver-billing'
+      fullPath: '/api/public/fleet/add-driver-billing'
+      preLoaderRoute: typeof ApiPublicFleetAddDriverBillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/agreement-signers': {
       id: '/api/public/fleet/agreement-signers'
       path: '/api/public/fleet/agreement-signers'
@@ -1716,6 +1737,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCronRentRemindersRoute: ApiPublicCronRentRemindersRoute,
   ApiPublicCronRenterRemindersRoute: ApiPublicCronRenterRemindersRoute,
   ApiPublicCronWizardRecoveryRoute: ApiPublicCronWizardRecoveryRoute,
+  ApiPublicFleetAddDriverBillingRoute: ApiPublicFleetAddDriverBillingRoute,
   ApiPublicFleetAgreementSignersRoute: ApiPublicFleetAgreementSignersRoute,
   ApiPublicFleetAmendAgreementRoute: ApiPublicFleetAmendAgreementRoute,
   ApiPublicFleetApplicantDecisionRoute: ApiPublicFleetApplicantDecisionRoute,

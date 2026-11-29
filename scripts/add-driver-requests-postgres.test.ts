@@ -56,6 +56,7 @@ CREATE FUNCTION public.set_updated_at() RETURNS trigger LANGUAGE plpgsql AS 'beg
 CREATE TABLE public.applications (id uuid PRIMARY KEY, user_id uuid, full_name text);
 CREATE TABLE public.rentals (id uuid PRIMARY KEY, application_id uuid);
 CREATE TABLE public.payments (id uuid PRIMARY KEY, status text);
+CREATE TABLE public.rental_additional_drivers (id uuid PRIMARY KEY);
 GRANT SELECT ON public.applications TO authenticated;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 `;
@@ -68,6 +69,8 @@ const A2 = "aaaaaaaa-2222-4222-8222-222222222222";
 const R1 = "bbbbbbbb-1111-4111-8111-111111111111";
 const P1 = "cccccccc-1111-4111-8111-111111111111";
 const MIGRATION = readFileSync(new URL("../supabase/migrations/20261128170100_add_driver_requests.sql", import.meta.url), "utf8");
+const BILLING_MIGRATION = readFileSync(new URL("../supabase/migrations/20261128190000_add_driver_billing.sql", import.meta.url), "utf8");
+const ROSTER1 = "eeeeeeee-1111-4111-8111-111111111111";
 
 function insertSql(id: string, app: string, by: string, extra = "") {
   return `INSERT INTO public.additional_driver_requests (id, application_id, rental_id, requested_by, full_name, dob, phone, email, relationship,
@@ -87,6 +90,9 @@ beforeAll(() => {
   must(STUBS);
   must(MIGRATION);
   must(MIGRATION); // re-runnable
+  must(BILLING_MIGRATION);
+  must(BILLING_MIGRATION); // re-runnable
+  must(`INSERT INTO public.rental_additional_drivers VALUES ('${ROSTER1}');`);
   must(`INSERT INTO public.applications VALUES ('${A1}', '${U1}', 'Pat Renter'), ('${A2}', '${U2}', 'Other Renter');
         INSERT INTO public.rentals VALUES ('${R1}', '${A1}');
         INSERT INTO public.payments VALUES ('${P1}', 'paid');`);
@@ -146,5 +152,38 @@ describe.skipIf(skip)("add driver requests in Postgres", () => {
     expect(step(`full_name = 'Someone Else'`).err).toContain("add_driver_request_details_locked");
     expect(step(`status = 'denied', decided_at = now(), decided_by = '${STAFF}'`).err).toContain("add_driver_request_deny_needs_note");
     expect(step(`status = 'denied', decided_at = now(), decided_by = '${STAFF}', decision_notes = 'Different household'`).ok).toBe(true);
+  });
+});
+
+describe.skipIf(skip)("add driver billing columns in Postgres (20261128190000)", () => {
+  test("a request starts at billing none with no roster driver", () => {
+    expect(must(`SELECT billing_status || ',' || coalesce(roster_driver_id::text, 'null') FROM public.additional_driver_requests WHERE id = '${REQ1}'`)).toBe("none,null");
+  });
+  test("the status list is enforced", () => {
+    const bad = asService(`UPDATE public.additional_driver_requests SET billing_status = 'maybe' WHERE id = '${REQ1}'`);
+    expect(bad.ok).toBe(false);
+    expect(bad.err).toContain("additional_driver_requests_billing_chk");
+  });
+  test("an Approved (closed) request can still record billing, and keeps its decision", () => {
+    expect(must(`SELECT status FROM public.additional_driver_requests WHERE id = '${REQ1}'`)).toBe("approved");
+    const up = asService(`UPDATE public.additional_driver_requests SET roster_driver_id = '${ROSTER1}', billing_status = 'billed', billed_at = now(), billing_note = NULL WHERE id = '${REQ1}'`);
+    expect(up.ok).toBe(true);
+    expect(must(`SELECT status || ',' || billing_status FROM public.additional_driver_requests WHERE id = '${REQ1}'`)).toBe("approved,billed");
+    expect(asService(`UPDATE public.additional_driver_requests SET billing_status = 'stopped' WHERE id = '${REQ1}'`).ok).toBe(true);
+  });
+  test("billing columns do not unlock the locked details or the closed status", () => {
+    expect(asService(`UPDATE public.additional_driver_requests SET full_name = 'X Y', billing_status = 'billed' WHERE id = '${REQ1}'`).err).toContain("add_driver_request_details_locked");
+    expect(asService(`UPDATE public.additional_driver_requests SET status = 'denied', decided_at = now(), decided_by = '${STAFF}', decision_notes = 'x' WHERE id = '${REQ1}'`).err).toContain("add_driver_request_closed");
+  });
+  test("a renter's browser session still cannot write billing", () => {
+    expect(asUser(U1, false, `UPDATE public.additional_driver_requests SET billing_status = 'billed' WHERE id = '${REQ1}'`).ok).toBe(false);
+    expect(asUser(STAFF, true, `UPDATE public.additional_driver_requests SET billing_status = 'billed' WHERE id = '${REQ1}'`).ok).toBe(false);
+  });
+  test("removing the roster row clears the link instead of blocking", () => {
+    expect(asService(`DELETE FROM public.rental_additional_drivers WHERE id = '${ROSTER1}'`).ok).toBe(true);
+    expect(must(`SELECT coalesce(roster_driver_id::text, 'null') FROM public.additional_driver_requests WHERE id = '${REQ1}'`)).toBe("null");
+  });
+  test("the Scheduled index only covers Scheduled rows", () => {
+    expect(must("SELECT indexdef FROM pg_indexes WHERE indexname = 'additional_driver_requests_billing_idx'")).toContain("WHERE (billing_status = 'scheduled'::text)");
   });
 });

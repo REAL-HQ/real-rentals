@@ -202,3 +202,31 @@ export const denyAddDriver = createServerFn({ method: "POST" })
     const { denyAddDriverRequest } = await import("@/lib/add-driver-requests.server");
     return friendly(() => denyAddDriverRequest(admin, actor, data.id, data));
   });
+
+export const billAddDriverWeekly = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { admin, actor } = await managerActor(context.userId);
+    const { billApprovedAddDriver, AddDriverBillingError } = await import("@/lib/add-driver-billing.server");
+    try {
+      return { billing: await billApprovedAddDriver(admin, actor, data.id) };
+    } catch (e) {
+      if (e instanceof AddDriverBillingError) throw new Error(e.message);
+      throw new Error("Could not bill this driver. Try again.");
+    }
+  });
+
+export const stopAddDriverWeekly = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { admin, actor } = await managerActor(context.userId);
+    const { stopAddDriverBilling, AddDriverBillingError } = await import("@/lib/add-driver-billing.server");
+    try {
+      return { billing: await stopAddDriverBilling(admin, actor, data.id) };
+    } catch (e) {
+      if (e instanceof AddDriverBillingError) throw new Error(e.message);
+      throw new Error("Could not stop billing. Try again.");
+    }
+  });

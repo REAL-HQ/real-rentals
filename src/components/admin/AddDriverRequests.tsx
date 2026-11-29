@@ -6,18 +6,21 @@ import { supabase } from "@/integrations/supabase/client";
 import { FileUploader } from "@/components/FileUploader";
 import {
   approveAddDriver,
+  billAddDriverWeekly,
   createAddDriverCardUploadUrl,
   denyAddDriver,
   getAddDriverFileUrl,
   listAddDriverRequests,
   startAddDriverInsuranceStep,
+  stopAddDriverWeekly,
 } from "@/lib/add-driver-requests.functions";
 import {
   ADD_DRIVER_MAX_BYTES,
-  ADD_DRIVER_STAFF_BILLING_REMINDER,
+  ADD_DRIVER_STAFF_BILLING_NOTE,
   ADD_DRIVER_STATUS_LABEL,
   type AddDriverStatus,
 } from "@/lib/add-driver-requests";
+import { billingConfirmation } from "@/lib/add-driver-billing";
 import { formatAddress } from "@/lib/driver-addresses";
 import { fmtDate } from "@/lib/date-format";
 import { rowNav } from "@/lib/row-click";
@@ -168,6 +171,8 @@ function RequestRow({
 }) {
   const fileUrl = useServerFn(getAddDriverFileUrl);
   const start = useServerFn(startAddDriverInsuranceStep);
+  const billWeekly = useServerFn(billAddDriverWeekly);
+  const stopWeekly = useServerFn(stopAddDriverWeekly);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<null | "approve" | "deny">(null);
 
@@ -187,6 +192,20 @@ function RequestRow({
       onChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not update this request.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function runBilling(kind: "bill" | "stop") {
+    setBusy(true);
+    try {
+      const { billing } = await (kind === "bill" ? billWeekly : stopWeekly)({ data: { id: row.id } });
+      const message = billingConfirmation(billing);
+      if (billing.status === "failed") toast.error(message);
+      else toast.success(message);
+      onChanged();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update billing.");
     } finally {
       setBusy(false);
     }
@@ -223,6 +242,12 @@ function RequestRow({
           Payment {row.paymentStatus ? row.paymentStatus.replace(/_/g, " ") : "Not Started"}
           {row.paidAt ? ` · ${fmtDate(row.paidAt)}` : ""}
         </div>
+        {row.status === "approved" ? (
+          <div className="sm:col-span-2" data-testid="add-driver-billing-status">
+            Weekly Billing {row.billingLabel}
+            {row.billingLine ? ` · ${row.billingLine}` : ""}
+          </div>
+        ) : null}
         {row.decisionNotes ? <div className="sm:col-span-2">Notes {row.decisionNotes}</div> : null}
         {row.refundNote ? <div className="sm:col-span-2">Refund {row.refundNote}</div> : null}
       </dl>
@@ -251,6 +276,17 @@ function RequestRow({
         {row.status === "insurance_pending" ? (
           <button type="button" className={solid} onClick={() => setDialog("approve")}>
             Approve
+          </button>
+        ) : null}
+        {row.status === "approved" &&
+        (row.billingStatus === "failed" || row.billingStatus === "none" || row.billingStatus === "stopped") ? (
+          <button type="button" className={solid} disabled={busy} onClick={() => void runBilling("bill")}>
+            Bill Weekly
+          </button>
+        ) : null}
+        {row.status === "approved" && (row.billingStatus === "billed" || row.billingStatus === "scheduled") ? (
+          <button type="button" className={btn} disabled={busy} onClick={() => void runBilling("stop")}>
+            Stop Billing
           </button>
         ) : null}
         {!closed ? (
@@ -321,8 +357,10 @@ function ApproveDialog({
     if (!path) return;
     setBusy(true);
     try {
-      await approve({ data: { id: row.id, insuranceCardPath: path, notes: notes || undefined } });
-      toast.success("Driver approved. Add $100/Week to this rental's weekly billing. The insurance card is in the renter's portal.");
+      const res = await approve({ data: { id: row.id, insuranceCardPath: path, notes: notes || undefined } });
+      const message = billingConfirmation(res.billing);
+      if (res.billing.status === "failed") toast.error(message);
+      else toast.success(`${message} The insurance card is in the renter's portal.`);
       onDone();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not approve.");
@@ -338,8 +376,8 @@ function ApproveDialog({
         onClose={onClose}
       />
       <ModalBody>
-        <p className="text-[13px] text-[#55555E]" data-testid="add-driver-billing-reminder">
-          {ADD_DRIVER_STAFF_BILLING_REMINDER}
+        <p className="text-[13px] text-[#55555E]" data-testid="add-driver-billing-note">
+          {ADD_DRIVER_STAFF_BILLING_NOTE}
         </p>
         <FileUploader
           variant="zone"
