@@ -98,15 +98,15 @@ export function inSameCarRace(a: AgreementLike, now: Date = new Date()): boolean
 export function carTakenSms(otherCars: number): string {
   const n = Number.isFinite(otherCars) && otherCars > 0 ? Math.floor(otherCars) : 0;
   // Plain characters only: an emoji would switch the text to a smaller segment size.
-  const head = "Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is now reserved.";
+  const head = "Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is no longer available.";
   const tail = "Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.";
   if (n === 0) {
-    return `${head} We don't have another car open right now. If you still want to move forward, just reply to this text and we'll send you an updated agreement as soon as a car opens up. Be ready to move fast next time! ${tail}`;
+    return `${head} We don't have another car open right now. If you still want to move forward, just reply here and we'll send you an updated agreement as soon as a car opens up. Be ready to move fast next time! ${tail}`;
   }
   const have = n === 1 ? "But don't worry, we have another car available for you!" : `But don't worry, we have ${n} other cars available for you!`;
   const which = n === 1 ? "it" : "one of them";
   // No reply keyword such as YES: carriers treat YES as an opt-in keyword.
-  return `${head} ${have} If you still want to move forward and reserve ${which}, just reply to this text and we'll send you an updated agreement. Don't let this one get away! ${tail}`;
+  return `${head} ${have} If you still want to move forward and reserve ${which}, just reply here and we'll send you an updated agreement. Don't let this one get away! ${tail}`;
 }
 
 /** Sample texts for the Automations card (both variants). */
