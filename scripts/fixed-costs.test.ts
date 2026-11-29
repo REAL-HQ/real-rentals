@@ -18,6 +18,7 @@ import {
   buildCarNet,
   budgetTotals,
   carBudget,
+  carLeftover,
   formatDateUs,
   buildFixedCosts,
   evenShares,
@@ -690,7 +691,7 @@ describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
     const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
     const head = panel.slice(panel.indexOf('data-testid="fixed-cost-columns"'), panel.indexOf("</thead>", panel.indexOf('data-testid="fixed-cost-columns"')));
     const cols = [...head.matchAll(/\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY]);
-    expect(cols).toEqual(["Vehicle", "Renter", "Revenue", "GPS", "Insurance (Commercial)", "Insurance (Renter)", "Reserve (Maintenance)", "Monthly Cost", "Goal"]);
+    expect(cols).toEqual(["Vehicle", "Renter", "Rent", "GPS", "Insurance (Commercial)", "Insurance (Renter)", "Reserve (Maintenance)", "Monthly Cost", "Revenue", "Goal"]);
     expect(panel).not.toContain("{C.expenses}");
     expect(panel).not.toContain("{C.net}");
     expect(panel).not.toContain("aria-label={C.month}");
@@ -739,5 +740,29 @@ describe("Fixed Costs top cards (Dolmar, Nov 29 2026)", () => {
     expect([...row.matchAll(/<Total label=\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY])).toEqual(["GPS", "Commercial Insurance", "Renter Insurance", "Reserve"]);
     expect(panel).toContain('className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts"');
     expect((panel.match(/<Total /g) ?? []).length).toBe(6);
+  });
+});
+
+describe("Rent and Revenue columns (Dolmar, Nov 29 2026)", () => {
+  test("Revenue is Rent minus Monthly Cost, negative when short, null with no rent", () => {
+    expect(carLeftover({ revenue: 1516.67, cost: 516.67 })).toBe(1000);
+    expect(carLeftover({ revenue: 300, cost: 347.15 })).toBe(-47.15);
+    expect(carLeftover({ revenue: null, cost: 447.15 })).toBeNull();
+  });
+  test("the All Cars Revenue is all Rent minus every car's Monthly Cost", () => {
+    const car = (id: string, expectedRevenue: number | null) => ({ vehicleId: id, vehicle: null, renter: null, roamly: 100, renterPolicy: 0, gps: 15, reserve: 100, reserveOverridden: false, goalOverride: null, weeklyRate: null, expectedRevenue, total: 215, complete: true });
+    const b = budgetTotals([car("a", 1516.67), car("b", null)] as any);
+    expect(b.rent).toBe(1516.67);
+    expect(b.cost).toBe(430);
+    expect(b.leftover).toBe(1086.67);
+  });
+  test("Goal shows only the badge and Override; negatives are red with a minus; '-' with no rent", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("<GoalPill row={car.expectedRevenue == null ? undefined : n} compact />");
+    const lo = panel.slice(panel.indexOf("function Leftover("), panel.indexOf("function GoalPill("));
+    expect(lo).toContain('text-[#D03020]');
+    expect(lo).toContain('value < 0 ? "-" : ""');
+    expect(lo).toContain(">-</span>");
+    expect(panel).toContain('data-testid="fixed-cost-revenue-total"');
   });
 });

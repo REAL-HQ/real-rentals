@@ -23,6 +23,7 @@ import {
   type FixedCostScope,
   gpsCarsLabel,
   budgetTotals,
+  carLeftover,
 } from "@/lib/fixed-costs";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -251,12 +252,13 @@ export function FixedCostsPanel() {
                 <tr data-testid="fixed-cost-columns">
                   <th className="px-4 py-2 font-medium">{C.vehicle}</th>
                   <th className="px-4 py-2 font-medium">{C.renter}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colRevenue}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colRent}</th>
                   <th className="px-4 py-2 text-right font-medium">{C.colGps}</th>
                   <th className="px-4 py-2 text-right font-medium">{C.colCommercial}</th>
                   <th className="px-4 py-2 text-right font-medium">{C.colRenter}</th>
                   <th className="px-4 py-2 text-right font-medium">{C.colReserve}</th>
                   <th className="px-4 py-2 text-right font-medium">{C.monthlyCost}</th>
+                  <th className="px-4 py-2 text-right font-medium">{C.colRevenue}</th>
                   <th className="px-4 py-2 font-medium">{C.goal}</th>
                 </tr>
               </thead>
@@ -269,7 +271,7 @@ export function FixedCostsPanel() {
                         <LinkedVehicleCell vehicleId={car.vehicleId} size="sm" fallback={car.vehicle ? { year: car.vehicle.year, make: car.vehicle.make, model: car.vehicle.model, plate: car.vehicle.plate, vin: car.vehicle.vin } : undefined} />
                       </td>
                       <td className="px-4 py-2 whitespace-nowrap">{car.renter ?? "-"}</td>
-                      <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue">
+                      <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-rent">
                         {car.expectedRevenue == null ? "-" : money(car.expectedRevenue)}
                         {car.weeklyRate != null ? <span className="block whitespace-nowrap text-[12px] text-[#55555E]">{money(car.weeklyRate)} / wk</span> : null}
                       </td>
@@ -281,9 +283,10 @@ export function FixedCostsPanel() {
                         {n.reserveReduced ? <span className="block text-[12px] text-[#55555E]">{C.target} {money(n.reserveTarget)}</span> : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums font-medium">{money(n.cost)}{car.complete ? "" : "+"}</td>
+                      <td className="px-4 py-2 text-right tabular-nums font-medium" data-testid="fixed-cost-revenue"><Leftover value={car.expectedRevenue == null ? null : carLeftover(n)} /></td>
                       <td data-testid="fixed-cost-goal" className="px-4 py-2 whitespace-nowrap">
                         <span className="flex items-center gap-2 whitespace-nowrap">
-                          <GoalPill row={car.expectedRevenue == null ? undefined : n} />
+                          <GoalPill row={car.expectedRevenue == null ? undefined : n} compact />
                           <button
                             type="button"
                             title={n.goalOverridden || car.reserveOverridden ? "Override Set" : "Set Override"}
@@ -301,12 +304,13 @@ export function FixedCostsPanel() {
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] font-semibold" data-testid="fixed-cost-car-total">
                   <td className="px-4 py-2" colSpan={2}>{C.totalRow}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{budget.revenue == null ? "-" : money(budget.revenue)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{money(budget.rent)}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{money(budget.gps)}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{money(budget.commercial)}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{money(budget.renter)}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{money(budget.reserve)}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{money(budget.cost)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue-total"><Leftover value={budget.leftover} /></td>
                   <td className="px-4 py-2 tabular-nums">{budget.met} / {report.cars.length} {C.goalMet}</td>
                 </tr>
               </tfoot>
@@ -562,6 +566,11 @@ function StatusPill({ status }: { status: FixedCostRow["status"] }) {
 }
 
 const GOAL_LABEL: Record<CarNetStatus, string> = { met: C.goalMet, below: C.goalBelow, unknown: C.goalUnknown, incomplete: C.goalIncomplete };
+
+function Leftover({ value }: { value: number | null }) {
+  if (value == null) return <span className="text-[#55555E]">-</span>;
+  return <span className={value < 0 ? "text-[#D03020]" : undefined}>{value < 0 ? "-" : ""}{money(Math.abs(value))}</span>;
+}
 
 function GoalPill({ row, compact = false }: { row: CarNetRow | undefined; compact?: boolean }) {
   const tone = !row ? "" : row.status === "met" ? "bg-[#EAF7EE] text-[#1E7A3C]" : row.status === "below" ? "bg-[#FFF1EF] text-[#D03020]" : "bg-[#F0F0F2] text-[#55555E]";
