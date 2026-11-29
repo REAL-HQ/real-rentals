@@ -205,11 +205,11 @@ export function FixedCostsPanel() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-testid="fixed-costs-totals">
         <Total label={C.grandTotal} value={money(t.grandMonthly)} hint="Without Reserve" strong />
-        <Total label={C.withReserve} value={money(round2(t.grandMonthly + budget.reserve))} hint={budget.reserve !== t.reserveMonthly ? `Reserve ${money(budget.reserve)} of ${money(t.reserveMonthly)}` : `Reserve ${money(budget.reserve)}`} strong />
+        <Total label={C.withReserve} value={money(round2(t.grandMonthly + budget.reserve))} hint="Bills Plus Reserve" strong />
         <Total label={C.gpsTotal} value={money(t.gpsMonthly)} hint={[gpsCarsLabel(t.gpsCars), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
         <Total label={C.roamlyTotal} value={money(t.roamlyMonthly)} />
         <Total label={C.renterTotal} value={money(t.renterPolicyMonthly)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
-        <Total label={C.reserveTotal} value={money(budget.reserve)} hint={`${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
+        <Total label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}, reduced to protect the goal` : `${t.carCount} cars at ${money(report.cars[0]?.reserve ?? 0)}`} />
       </div>
 
       {missing > 0 ? (
@@ -267,7 +267,7 @@ export function FixedCostsPanel() {
                       <td className="px-4 py-2">{car.renter ?? "-"}</td>
                       <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue">
                         {car.expectedRevenue == null ? "-" : money(car.expectedRevenue)}
-                        {car.weeklyRate != null ? <span className="block text-[12px] text-[#55555E]">{money(car.weeklyRate)} / wk</span> : null}
+                        {car.weeklyRate != null ? <span className="block whitespace-nowrap text-[12px] text-[#55555E]">{money(car.weeklyRate)} / wk</span> : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : money(car.gps)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.roamly == null ? "-" : money(car.roamly)}</td>
