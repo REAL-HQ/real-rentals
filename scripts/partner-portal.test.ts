@@ -422,6 +422,6 @@ describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () =
   });
   test("select fields keep the hidden form select inside the field (no sideways scroll at 390px)", () => {
     const src = readFileSync("src/components/partner/PartnerVehicleFields.tsx", "utf8");
-    expect(src).toMatch(/<label className="relative block">\s*<span[^>]*>\{label\}<\/span>\s*<AppSelect/);
+    expect(src).toMatch(/<label className="relative block \[&>select\]:!left-0">\s*<span[^>]*>\{label\}<\/span>\s*<AppSelect/);
   });
 });
