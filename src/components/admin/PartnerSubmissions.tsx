@@ -47,7 +47,7 @@ export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => v
             {f === "open" ? "Needs Review" : f[0].toUpperCase() + f.slice(1)}
           </button>
         ))}
-        {data.schema === "legacy" && <span className="text-[11px] text-amber-700">Partner Portal database update not installed — listing is unavailable until it is.</span>}
+        {data.schema === "legacy" && <span className="text-[11px] text-amber-700">Partner Portal database update not installed. Listing is unavailable until it is.</span>}
       </div>
       <div className="space-y-3">
         {rows.map((s) => <SubmissionCard key={s.id} s={s} legacy={data.schema === "legacy"} onChanged={() => { if (!preview) void q.refetch(); onChanged?.(); }} />)}
@@ -194,7 +194,7 @@ export function RecordPayoutButton({ partnerId, partnerName }: { partnerId: stri
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setOpen(false)}>
       <div className="bg-white rounded-2xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Record payout">
-        <h2 className="text-lg font-semibold">Record Payout — {partnerName}</h2>
+        <h2 className="text-lg font-semibold">Record Payout: {partnerName}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <label>Period Start<input type="date" value={f.periodStart} onChange={(e) => set("periodStart", e.target.value)} className={input} /></label>
           <label>Period End<input type="date" value={f.periodEnd} onChange={(e) => set("periodEnd", e.target.value)} className={input} /></label>

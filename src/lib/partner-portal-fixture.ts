@@ -56,7 +56,7 @@ export function activeFixture(): { portal: PartnerPortalData; financials: Partne
         vin: "3FA6P0H73GR318847",
         plate: "SAMPLE2",
         status: "listed",
-        statusLabel: "Listed — Awaiting Renter",
+        statusLabel: "Listed, Awaiting Renter",
         weeklyRate: 325,
         photoPath: PHOTO,
         rentals: [],

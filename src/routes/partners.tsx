@@ -124,7 +124,7 @@ function Partners() {
       await finishPartnerIntake({ data: { submissionId: started.submissionId, idempotencyKey: idemRef.current, uploaded: up.uploaded } });
       setSent({ email: contact.email.trim(), missing: up.failed });
     } catch (err: any) {
-      setSubmitError(err?.message || "Something went wrong. Please try again — your details are saved and won't be duplicated.");
+      setSubmitError(err?.message || "Something went wrong. Please try again. Your details are saved and won't be duplicated.");
     } finally {
       setSubmitting(false);
       setProgress(null);
@@ -217,7 +217,7 @@ function Partners() {
           </FadeUp>
           {sent ? (
             <div className="mt-8 rounded-2xl bg-soft p-10 text-center" data-testid="partner-intake-done">
-              <h3 className="text-2xl font-semibold">Thanks — We Got Your Vehicle.</h3>
+              <h3 className="text-2xl font-semibold">Thanks, We Got Your Vehicle.</h3>
               <p className="mt-3 text-muted-foreground">We'll review it and reach out within 24 hours to set up a call.</p>
               {sent.missing.length > 0 && (
                 <p className="mt-3 text-sm text-real-red">These files didn't upload: {sent.missing.join(", ")}. We'll collect them when we call.</p>

@@ -241,7 +241,7 @@ function VehiclesTab({ data, onAdd }: { data: PartnerPortalData; onAdd: () => vo
       )}
       <div className="rounded-xl bg-soft p-5 text-sm flex items-start gap-2">
         <Info className="h-4 w-4 mt-0.5 text-real-red shrink-0" />
-        <p>We handle renters, payments, maintenance and recovery. For privacy, renter identities and rental paperwork stay with our team — you'll always see when your car is rented and what it earned.</p>
+        <p>We handle renters, payments, maintenance and recovery. For privacy, renter identities and rental paperwork stay with our team. You'll always see when your car is rented and what it earned.</p>
       </div>
       <button type="button" onClick={onAdd} className="rounded-lg bg-real-red px-5 py-2.5 text-sm font-medium text-white">+ Add Another Vehicle</button>
     </div>
@@ -319,7 +319,7 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
       await qc.invalidateQueries({ queryKey: ["partner", "portal"] });
       onDone();
     } catch (err: any) {
-      toast.error(err?.message || "Could not submit. Try again — it won't be duplicated.");
+      toast.error(err?.message || "Could not submit. Try again. It won't be duplicated.");
     } finally {
       setBusy(null);
     }
@@ -453,7 +453,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
     <div className="space-y-4 max-w-xl" data-testid="partner-bank">
       <div className="rounded-xl bg-soft p-5 text-sm">
         <div className="font-medium">How You Get Paid</div>
-        <p className="mt-2 text-muted-foreground">Payouts go straight to your bank account. Bank details are entered on a secure page hosted by Stripe, our payments provider — Real Rentals never sees or stores your account or routing number.</p>
+        <p className="mt-2 text-muted-foreground">Payouts go straight to your bank account. Bank details are entered on a secure page hosted by Stripe, our payments provider. Real Rentals never sees or stores your account or routing number.</p>
       </div>
       {data.partner.payoutsEnabled ? (
         <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-sm text-green-900">Bank account connected. Payouts are on.</div>
@@ -584,7 +584,7 @@ function PartnerSignIn({ initialEmail = "", initialMode = "signin" }: { initialE
 
 function NoAccess({ email, reason, onSignOut }: { email: string; reason: string | null; onSignOut: () => void }) {
   const message =
-    reason === "email_unconfirmed" ? "Confirm your email first — open the link we sent you, then come back here."
+    reason === "email_unconfirmed" ? "Confirm your email first. Open the link we sent you, then come back here."
     : reason === "no_partner_record" ? "We couldn't find a partner submission for this email. Submit your vehicle on the partner page, or sign in with the email you used there."
     : reason === "linked_to_another_account" ? "This email's partner record is already linked to a different login. Contact us and we'll sort it out."
     : "Your account is signed in but isn't linked to a partner record yet. Contact us and we'll grant access.";

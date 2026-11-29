@@ -3,7 +3,7 @@ import { FileUploader } from "@/components/FileUploader";
 import { MAX_INTAKE_PHOTOS } from "@/lib/partner-portal";
 
 export const TITLE_STATUSES = ["Clean", "Salvage", "Rebuilt", "Not sure"];
-export const LIEN_STATUSES = ["Owned free and clear", "Financed — still making payments"];
+export const LIEN_STATUSES = ["Owned free and clear", "Financed, still making payments"];
 export const CONDITIONS = ["Excellent", "Good", "Fair"];
 export const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"];
 
@@ -11,7 +11,7 @@ export const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA"
 const OPTION_LABELS: Readonly<Record<string, string>> = {
   "Not sure": "Not Sure",
   "Owned free and clear": "Owned Free And Clear",
-  "Financed — still making payments": "Financed — Still Making Payments",
+  "Financed, still making payments": "Financed, Still Making Payments",
 };
 
 export type VehicleFormState = {

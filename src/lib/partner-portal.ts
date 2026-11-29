@@ -102,7 +102,7 @@ export type PartnerVehicleStatus = "rented" | "listed" | "preparing" | "in_servi
 
 export const PARTNER_STATUS_LABELS: Record<PartnerVehicleStatus, string> = {
   rented: "Rented",
-  listed: "Listed — Awaiting Renter",
+  listed: "Listed, Awaiting Renter",
   preparing: "Getting Ready To List",
   in_service: "In Service",
   inactive: "Not In Program",
@@ -311,7 +311,7 @@ export function partnerRentalNotice(i: PartnerRentalNoticeInput): { subject: str
   const car = escapeHtml(i.vehicleLabel);
   const when = formatEtDate(i.startDate);
   const subject = `Your ${i.vehicleLabel} is rented`;
-  const html = `<p>Hi ${name},</p><p>Good news: your <strong>${car}</strong> went out on rent ${escapeHtml(when === "today" ? "today" : `on ${when}`)}.</p><p>You can see its status, earnings and payouts any time in your partner portal:<br/><a href="${i.portalUrl}">${i.portalUrl}</a></p><p>— Real Rentals</p>`;
+  const html = `<p>Hi ${name},</p><p>Good news: your <strong>${car}</strong> went out on rent ${escapeHtml(when === "today" ? "today" : `on ${when}`)}.</p><p>You can see its status, earnings and payouts any time in your partner portal:<br/><a href="${i.portalUrl}">${i.portalUrl}</a></p><p>Real Rentals</p>`;
   const sms = `Real Rentals: your ${i.vehicleLabel} went out on rent ${when === "today" ? "today" : `on ${when}`}. Status & earnings: ${i.portalUrl} Reply STOP to opt out.`;
   return { subject, html, sms };
 }
