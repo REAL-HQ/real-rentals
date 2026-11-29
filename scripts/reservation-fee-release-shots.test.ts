@@ -148,7 +148,8 @@ describe("reservation fee release screens", () => {
   it("shows the unpaid hold, the time left, and Release", () => {
     const html = page(createElement(ReservationsPanel, {
       canManage: true,
-      previewRows: [reserved],
+      // The countdown reads the real clock, so start this hold 6 hours before now.
+      previewRows: [{ ...reserved, feeHoldStartedAt: new Date(Date.now() - 6 * 3_600_000).toISOString() }],
       previewAwaitingFees: [awaiting],
     }));
     assert.match(html, /Jordan Hale/);
