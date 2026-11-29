@@ -512,7 +512,7 @@ export async function notifyCarAvailable(
       .maybeSingle();
     if (v) {
       const bits = [v.unit_number, [v.year, v.make, v.model].filter(Boolean).join(" ")].filter(Boolean);
-      label = bits.join(" — ") || label;
+      label = bits.join(", ") || label;
     }
   }
   const copy = vehicleAvailableAlertCopy({ vehicleLabel: label, count: waitlist.length, waitlist });

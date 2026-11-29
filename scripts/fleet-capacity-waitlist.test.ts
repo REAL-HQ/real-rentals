@@ -126,14 +126,14 @@ describe("vehicle available contract", () => {
   });
   test("staff alert lists the queue in order and never invents a phone number", () => {
     const copy = vehicleAvailableAlertCopy({
-      vehicleLabel: "RR-002 — 2013 Ford Fusion",
+      vehicleLabel: "RR-002, 2013 Ford Fusion",
       count: 2,
       waitlist: [
         { position: 1, name: "Briana Palmer" },
         { position: 2, name: "Xiomara Ramirez" },
       ],
     });
-    expect(copy.title).toBe("AVAILABLE: RR-002 — 2013 Ford Fusion - Call The Waitlist");
+    expect(copy.title).toBe("AVAILABLE: RR-002, 2013 Ford Fusion - Call The Waitlist");
     expect(copy.lines).toEqual(["#1 Briana Palmer", "#2 Xiomara Ramirez"]);
     expect(JSON.stringify(copy)).not.toMatch(/\d{3}[\s.-]?\d{3}[\s.-]?\d{4}/);
   });
