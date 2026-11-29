@@ -442,6 +442,11 @@ export function leadAlertIdempotencyKey(applicationId: string, event: "new" | "c
 //
 // Never throws. A settings lookup that fails must not cost us the alert, so
 // any error falls through to the environment and the default.
+//
+// Per-alert lists (Dolmar, Nov 29 2026): notifications.lead_alert_emails
+// (New Driver Lead) and notifications.applicant_alert_emails (New Applicant)
+// win for that alert when they have an address; otherwise the shared
+// admin_email list (All Alerts) is used, as before.
 
 export type LeadAlertPrefs = {
   recipients: string[];
@@ -466,7 +471,18 @@ function parseRecipients(raw: unknown): string[] {
   return [...seen];
 }
 
-export async function getLeadAlertPrefs(): Promise<LeadAlertPrefs> {
+/** Settings keys for the per-alert lists. */
+export const ALERT_LIST_KEYS = { new: "lead_alert_emails", complete: "applicant_alert_emails" } as const;
+
+/** Recipients for one alert: its own list when it has an address, else the shared list. */
+export function alertRecipients(value: Record<string, unknown>, event: "new" | "complete" | undefined, fallback: string[]): string[] {
+  const own = event ? parseRecipients(value[ALERT_LIST_KEYS[event]]) : [];
+  if (own.length) return own;
+  const shared = parseRecipients(value.admin_email);
+  return shared.length ? shared : fallback;
+}
+
+export async function getLeadAlertPrefs(event?: "new" | "complete"): Promise<LeadAlertPrefs> {
   const envInbox = parseRecipients(process.env.LEAD_ALERT_TO);
   const fallback = envInbox.length ? envInbox : [DEFAULT_OPS_INBOX];
 
@@ -482,10 +498,9 @@ export async function getLeadAlertPrefs(): Promise<LeadAlertPrefs> {
     if (data && (!data.value || typeof data.value !== "object" || Array.isArray(data.value))) throw new Error("notifications setting malformed");
 
     const v = (data?.value ?? {}) as Record<string, unknown>;
-    const configured = parseRecipients(v.admin_email);
 
     return {
-      recipients: configured.length ? configured : fallback,
+      recipients: alertRecipients(v, event, fallback),
       // Absent means on. Someone who never opens Settings keeps the behaviour
       // they have today rather than silently losing their alerts.
       onNew: v.alert_on_new !== false,
@@ -568,7 +583,7 @@ export async function sendLeadAlertEmail(args: LeadEmailArgs): Promise<void> {
   </div>
 </body></html>`;
 
-  const prefs = await getLeadAlertPrefs();
+  const prefs = await getLeadAlertPrefs(event === "complete" ? "complete" : "new");
   const wanted = event === "complete" ? prefs.onComplete : prefs.onNew;
   // A Back Office preview renders the alert even while it is switched off.
   const previewing = (await import("@/lib/automation-controls.server")).inPreview();
