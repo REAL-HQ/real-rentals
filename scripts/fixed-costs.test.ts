@@ -213,6 +213,20 @@ describe("per car costs and net goal", () => {
     expect(r.totals.withReserveMonthly).toBe(Math.round((r.totals.grandMonthly + 300) * 100) / 100);
   });
 
+  test("the GPS tile counts the cars whose tracker fee is in the GPS total, not Spare Trackers", async () => {
+    const { gpsCarsLabel } = await import("../src/lib/fixed-costs");
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    const perCarGps = r.rows.filter((row) => row.kind === "gps" && row.monthly != null && row.target.scope !== "fleet");
+    expect(r.totals.gpsCars).toBe(new Set(perCarGps.map((row) => row.target.vehicleId)).size);
+    expect(r.totals.gpsCars).toBeGreaterThan(0);
+    expect(gpsCarsLabel(r.totals.gpsCars)).toBe(`${r.totals.gpsCars} Cars`);
+    expect(gpsCarsLabel(11)).toBe("11 Cars");
+    expect(gpsCarsLabel(1)).toBe("1 Car");
+    expect(gpsCarsLabel(0)).toBe("");
+    const panel = readFileSync("src/components/admin/FixedCostsPanel.tsx", "utf8");
+    expect(panel).toMatch(/label=\{C\.gpsTotal\}[^\n]*gpsCarsLabel\(t\.gpsCars\)/);
+  });
+
   test("Spare Trackers are fleet overhead: in the GPS total, never charged to a car", () => {
     const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
     expect(r.totals.spareMonthly).toBe(83.7);
@@ -610,7 +624,7 @@ describe("insurance labels (Dolmar, Nov 28 2026)", () => {
     expect(FIXED_COSTS_COPY.renterTotal).toBe("Renter Insurance");
     expect(FIXED_COSTS_COPY.renterPolicy).toBe("Renter Insurance");
     expect(FIXED_COSTS_COPY.noRenterPolicies).toBe("No Renter Insurance Yet");
-    const copy = JSON.stringify(FIXED_COSTS_COPY);
+    const copy = Object.values(FIXED_COSTS_COPY).join(" | ");
     expect(copy).not.toMatch(/Roamly/i);
     expect(copy).not.toMatch(/Renter Polic/);
   });

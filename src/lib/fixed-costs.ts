@@ -112,6 +112,13 @@ export const FIXED_COSTS_COPY = {
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
 
+/** GPS tile subline: "11 Cars", "1 Car", or "" when no car has a tracker fee counted. */
+export function gpsCarsLabel(count: number | null | undefined): string {
+  const n = Number(count ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return `${n} ${n === 1 ? "Car" : "Cars"}`;
+}
+
 export const FREQUENCY_LABELS: Record<FixedCostFrequency, string> = {
   weekly: "Weekly",
   monthly: "Monthly",
@@ -202,6 +209,8 @@ export type FixedCostTotals = {
   undatedLines: number;
   missingInsurance: number;
   missingGps: number;
+  /** Cars whose GPS tracker fee is counted in gpsMonthly (one per car; Spare Trackers are not cars). */
+  gpsCars: number;
 };
 
 /** One car in the fleet: every monthly cost that lands on it. A null part is a Missing Cost. */
@@ -425,6 +434,7 @@ export function buildFixedCosts(input: {
   let spareMonthly = 0;
   let next30 = 0;
   let undatedLines = 0;
+  const gpsCarIds = new Set<string>();
   for (const row of rows) {
     if (row.monthly == null) continue;
     if (row.kind === "insurance") {
@@ -434,6 +444,7 @@ export function buildFixedCosts(input: {
     } else {
       gpsMonthly += row.monthly;
       if (row.target.scope === "fleet") spareMonthly += row.monthly;
+      else if (row.target.vehicleId) gpsCarIds.add(row.target.vehicleId);
     }
     const due = amountDueWithin(row, input.today);
     next30 += due.amount;
@@ -461,6 +472,7 @@ export function buildFixedCosts(input: {
       undatedLines,
       missingInsurance: rows.filter((r) => r.kind === "insurance" && r.status === "missing").length,
       missingGps: rows.filter((r) => r.kind === "gps" && r.status === "missing").length,
+      gpsCars: gpsCarIds.size,
     },
   };
 }
