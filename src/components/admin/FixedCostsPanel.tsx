@@ -264,7 +264,7 @@ export function FixedCostsPanel() {
                       <td className="px-4 py-2">
                         <LinkedVehicleCell vehicleId={car.vehicleId} size="sm" fallback={car.vehicle ? { year: car.vehicle.year, make: car.vehicle.make, model: car.vehicle.model, plate: car.vehicle.plate, vin: car.vehicle.vin } : undefined} />
                       </td>
-                      <td className="px-4 py-2">{car.renter ?? "-"}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">{car.renter ?? "-"}</td>
                       <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-revenue">
                         {car.expectedRevenue == null ? "-" : money(car.expectedRevenue)}
                         {car.weeklyRate != null ? <span className="block whitespace-nowrap text-[12px] text-[#55555E]">{money(car.weeklyRate)} / wk</span> : null}
@@ -350,7 +350,7 @@ export function FixedCostsPanel() {
                     <td className="px-4 py-2">
                       <LinkedVehicleCell vehicleId={car.vehicleId} size="sm" fallback={car.vehicle ? { year: car.vehicle.year, make: car.vehicle.make, model: car.vehicle.model, plate: car.vehicle.plate, vin: car.vehicle.vin } : undefined} />
                     </td>
-                    <td className="px-4 py-2">{car.renter ?? "-"}</td>
+                    <td className="px-4 py-2 whitespace-nowrap">{car.renter ?? "-"}</td>
                     <td className="px-4 py-2 text-right tabular-nums font-medium">{money(car.roamly)}</td>
                     <td className="px-4 py-2 tabular-nums">{rows[0]?.nextDueOn ? formatDateUs(rows[0].nextDueOn) : "-"}</td>
                     <td className="px-4 py-2">{car.roamly == null ? <StatusPill status="missing" /> : <span className="inline-flex rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[12px] font-medium text-[#55555E]">{C.split}</span>}</td>
