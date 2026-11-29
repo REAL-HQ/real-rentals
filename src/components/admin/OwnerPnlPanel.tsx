@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
+import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { AppSelect } from "@/components/ui/app-select";
 import { Download } from "lucide-react";
 import { AdminTableScroll } from "./AdminTableScroll";
@@ -77,6 +78,12 @@ export function OwnerPnlPanel() {
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [response, setResponse] = useState<OwnerPnlViewResponse | null>(null);
+  const [expensesTick, setExpensesTick] = useState(0);
+  useEffect(() => {
+    const onChange = () => setExpensesTick((n) => n + 1);
+    window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(EXPENSES_CHANGED_EVENT, onChange);
+  }, []);
 
   useEffect(() => {
     if (preset === "custom" && (!from || !through)) return;
@@ -100,7 +107,7 @@ export function OwnerPnlPanel() {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [read, preset, from, through, vehicleId, driverId, source, category]);
+  }, [read, preset, from, through, vehicleId, driverId, source, category, expensesTick]);
 
   const view = response?.status === "ready" ? response.view : null;
   const cars = useMemo(() => sortCars(view?.cars ?? [], sort, sortDesc), [view, sort, sortDesc]);

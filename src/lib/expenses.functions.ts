@@ -43,6 +43,7 @@ export type Expense = {
   reference: string | null;
   receipt_path: string | null;
   receipt_name: string | null;
+  receipt_mime?: string | null;
   is_recurring: boolean;
   notes: string | null;
   created_at: string;
@@ -223,11 +224,17 @@ export const updateExpense = createServerFn({ method: "POST" })
     if (data.reference !== undefined) patch.reference = data.reference ?? null;
     if (data.receiptPath !== undefined) patch.receipt_path = data.receiptPath ?? null;
     if (data.receiptName !== undefined) patch.receipt_name = data.receiptName ?? null;
+    if (data.receiptMime !== undefined) patch.receipt_mime = data.receiptMime ?? null;
     if (data.isRecurring !== undefined) patch.is_recurring = data.isRecurring;
     if (data.notes !== undefined) patch.notes = data.notes ?? null;
 
     const { error } = await supabaseAdmin.from("vehicle_expenses").update(patch as any).eq("id", data.id);
     if (error) return { ok: false, error: error.message };
+
+    // A replaced or removed receipt leaves its old file behind; remove it so the bucket only holds files a row points at.
+    if (data.receiptPath !== undefined && before.receipt_path && before.receipt_path !== (data.receiptPath ?? null)) {
+      await supabaseAdmin.storage.from("receipts").remove([before.receipt_path]);
+    }
 
     const changed = diffFields(before, { ...before, ...patch }, [
       "category",
@@ -236,6 +243,9 @@ export const updateExpense = createServerFn({ method: "POST" })
       "incurred_on",
       "vendor_id",
       "reference",
+      "payment_method",
+      "notes",
+      "receipt_path",
     ]);
 
     await logAudit(actor, {
