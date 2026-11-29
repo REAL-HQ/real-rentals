@@ -11,10 +11,7 @@ import * as realStart from "@tanstack/react-start";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { rowHref, rowNav, rowOpenProps } from "../src/lib/row-click.ts";
 import {
-  DRIVER_SORT_LABEL,
-  compareByRevenueDesc,
   formatRevenue,
-  revenueForIds,
   sumDriverRevenue,
 } from "../src/lib/driver-revenue.ts";
 import { loadDriverRevenue } from "../src/lib/driver-revenue.server.ts";
@@ -120,26 +117,12 @@ describe("Driver Revenue definition", () => {
     assert.deepEqual(totals, { a: 700, b: 120.3, c: 75 });
   });
 
-  it("adds every submission id of one driver once and formats whole dollars", () => {
-    const totals = { a: 700, a2: 300.4, z: 5 };
-    assert.equal(revenueForIds(totals, ["a", "a2", "a", null]), 1000.4);
-    assert.equal(revenueForIds(null, ["a"]), null);
+  it("formats whole dollars", () => {
     assert.equal(formatRevenue(1234), "$1,234");
     assert.equal(formatRevenue(1234.5), "$1,235");
     assert.equal(formatRevenue(0), "$0");
     assert.equal(formatRevenue(1000000), "$1,000,000");
     assert.equal(formatRevenue(null), "—");
-    assert.equal(DRIVER_SORT_LABEL.revenue, "Top Revenue");
-  });
-
-  it("sorts top earners first and falls back to newest", () => {
-    const rows = [
-      { id: "low", revenue: 100, createdAt: "2026-11-01" },
-      { id: "none", revenue: null, createdAt: "2026-11-20" },
-      { id: "top", revenue: 9000, createdAt: "2026-01-01" },
-      { id: "tie-new", revenue: 100, createdAt: "2026-11-10" },
-    ];
-    assert.deepEqual([...rows].sort(compareByRevenueDesc).map((r) => r.id), ["top", "tie-new", "low", "none"]);
   });
 
   it("documents the source in one place", () => {
@@ -207,13 +190,9 @@ describe("loadDriverRevenue", () => {
 });
 
 describe("Revenue is manager data and never reaches a coordinator or a renter", () => {
-  it("the Drivers list function gates on manager before any read and returns canSee false otherwise", () => {
-    const fn = read("src/lib/driver-revenue.functions.ts");
-    assert.match(fn, /requireSupabaseAuth/);
-    assert.match(fn, /tierAllows\(actor\.tier, "manager"\)\) return \{ canSee: false \}/);
-    assert.ok(fn.indexOf('tierAllows(actor.tier, "manager")') < fn.indexOf("loadDriverRevenue("));
-    assert.match(fn, /context\.supabase/);
-    assert.doesNotMatch(fn, /supabaseAdmin/);
+  it("the Drivers list no longer loads Revenue", () => {
+    const src = read("src/components/admin/DriversPanel.tsx");
+    assert.doesNotMatch(src, /driver-revenue|getDriverRevenue|loadDriverRevenue|formatRevenue/);
   });
 
   it("Bookings and Active attach it only inside a manager gate", () => {
@@ -256,30 +235,26 @@ describe("rendered lists", () => {
     assert.match(html, /tabindex="0"/);
   });
 
-  it("Drivers list: Revenue column and sort for a manager, absent without it, no Open header", async () => {
+  it("Drivers list: no Revenue column or sort, no Open header", async () => {
     const { DriversPanel } = await import("../src/components/admin/DriversPanel.tsx");
     const drivers: any[] = [
       { id: "a1", full_name: "Dana Rivers", email: "d@x.com", phone: "5551230001", status: "active", created_at: "2026-11-01T12:00:00Z", primary_application_id: null },
       { id: "a2", full_name: "Sam Lee", email: "s@x.com", phone: "5551230002", status: "approved", created_at: "2026-11-10T12:00:00Z", primary_application_id: null },
     ];
-    const withRevenue = render(createElement(DriversPanel, { previewDrivers: drivers, previewRevenue: { a1: 12345.5, a2: 80 }, isManager: true }));
-    const table = withRevenue.slice(withRevenue.indexOf('data-testid="drivers-table"'), withRevenue.indexOf("</table>"));
-    assert.match(table, /data-revenue-header/);
-    assert.match(table, /Revenue/);
-    assert.match(table, /\$12,346/);
-    assert.match(table, /\$80</);
+    const html = render(createElement(DriversPanel, { previewDrivers: drivers, isManager: true, previewMenuOpen: true }));
+    const table = html.slice(html.indexOf('data-testid="drivers-table"'), html.indexOf("</table>"));
+    const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>")).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+    assert.match(head, /\|Name\|Contact\|Status\|Phone\|Email\|Readiness\|Applied\|Actions\|/);
+    assert.equal(table.includes("data-revenue-header"), false);
+    assert.equal(table.includes("data-revenue-cell"), false);
+    assert.equal(/Revenue/.test(table), false);
+    assert.equal(html.includes("data-driver-sort"), false);
     assert.equal(/>\s*Open\s*<\/th>/.test(table), false);
-    assert.match(table, /<span class="sr-only">Actions<\/span>/);
     assert.match(table, /data-row-href="\/admin\?tab=drivers&amp;id=a1"/);
-    const without = render(createElement(DriversPanel, { previewDrivers: drivers }));
-    assert.equal(without.includes("data-revenue-header"), false);
-    assert.equal(without.includes("data-revenue-cell"), false);
   });
 
-  it("Drivers list default order is newest and Top Revenue is a named sort", () => {
+  it("Drivers list order is newest first", () => {
     const src = read("src/components/admin/DriversPanel.tsx");
-    assert.match(src, /useState<DriverSort>\("newest"\)/);
-    assert.match(src, /compareByRevenueDesc/);
-    assert.match(src, /DRIVER_SORT_LABEL\.revenue/);
+    assert.match(src, /\(b\.primary\.created_at \?\? ""\)\.localeCompare\(a\.primary\.created_at \?\? ""\)/);
   });
 });

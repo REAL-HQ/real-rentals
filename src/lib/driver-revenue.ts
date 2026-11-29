@@ -59,30 +59,8 @@ export function sumDriverRevenue(
   return out;
 }
 
-/** One driver's total across all of their application ids. */
-export function revenueForIds(totals: Readonly<Record<string, number>> | null | undefined, ids: readonly (string | null | undefined)[]): number | null {
-  if (!totals) return null;
-  let sum = 0;
-  for (const id of new Set(ids)) if (id) sum += totals[id] ?? 0;
-  return cents(sum);
-}
-
 /** `$1,234`. Whole dollars, no cents. Null (not loaded or not allowed) shows a dash. */
 export function formatRevenue(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
   return `$${Math.round(value).toLocaleString("en-US")}`;
-}
-
-export const DRIVER_SORTS = ["newest", "revenue"] as const;
-export type DriverSort = (typeof DRIVER_SORTS)[number];
-export const DRIVER_SORT_LABEL: Record<DriverSort, string> = { newest: "Newest", revenue: "Top Revenue" };
-
-/** Highest revenue first; ties and blanks fall back to newest first so the order is stable. */
-export function compareByRevenueDesc(
-  a: { revenue: number | null; createdAt: string | null },
-  b: { revenue: number | null; createdAt: string | null },
-): number {
-  const diff = (b.revenue ?? 0) - (a.revenue ?? 0);
-  if (diff !== 0) return diff;
-  return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
 }
