@@ -13,8 +13,8 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
   const overridesQ = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
   const overrides = cleanOverrides(overridesQ.data?.value);
   const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
-    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").limit(FETCH_LIMIT),
-    supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").eq("status", "active").limit(FETCH_LIMIT),
+    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").limit(FETCH_LIMIT),
+    supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
     admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes").eq("active", true).limit(FETCH_LIMIT),
   ]);
   if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
@@ -27,7 +27,7 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
   const extraRentalIds = [...new Set(items.map((i) => i.rental_id).filter((id): id is string => !!id))]
     .filter((id) => !(rentalsQ.data ?? []).some((r) => r.id === id));
   const extraQ = extraRentalIds.length
-    ? await supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id").in("id", extraRentalIds.slice(0, 500))
+    ? await supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").in("id", extraRentalIds.slice(0, 500))
     : { data: [], error: null };
   if (extraQ.error) throw new Error(extraQ.error.message);
   const allRentals = [...(rentalsQ.data ?? []), ...(extraQ.data ?? [])];
@@ -44,10 +44,11 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
     vehicle_id: r.vehicle_id,
     status: r.status,
     renter: r.application_id ? names.get(r.application_id) ?? null : null,
+    weekly_rate: r.weekly_rate == null ? null : Number(r.weekly_rate),
   }));
   const report = buildFixedCosts({
     today: easternToday(),
-    vehicles: (vehiclesQ.data ?? []) as FixedCostVehicle[],
+    vehicles: ((vehiclesQ.data ?? []) as FixedCostVehicle[]).map((v) => ({ ...v, weekly_rate: v.weekly_rate == null ? null : Number(v.weekly_rate) })),
     rentals,
     items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
     overrides,

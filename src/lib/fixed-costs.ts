@@ -35,7 +35,7 @@ export const FIXED_COSTS_COPY = {
   title: "Fixed Costs",
   insurance: "Insurance",
   gps: "GPS",
-  grandTotal: "Monthly Total",
+  grandTotal: "Monthly Costs",
   insuranceTotal: "Insurance",
   gpsTotal: "GPS",
   next30: "Next 30 Days",
@@ -74,7 +74,7 @@ export const FIXED_COSTS_COPY = {
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
   perCar: "Per Car",
-  perCarHint: "Commercial insurance and fleet lines are split evenly across cars in the fleet",
+  perCarHint: "Commercial insurance and fleet lines are split evenly across cars",
   roamly: "Commercial Insurance",
   renterPolicy: "Renter Insurance",
   reserve: "Reserve",
@@ -109,6 +109,12 @@ export const FIXED_COSTS_COPY = {
   target: "Target",
   byMonth: "Net By Month",
   byMonthHint: "Net per car for each month against the goal",
+  colRevenue: "Revenue",
+  colGps: "GPS",
+  colCommercial: "Insurance (Commercial)",
+  colRenter: "Insurance (Renter)",
+  colReserve: "Reserve (Maintenance)",
+  budgetNote: "Revenue is the weekly rate x 52 / 12. Monthly Cost is GPS, both insurances and the reserve. The reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Car expenses and net results are on the P&L.",
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
 
@@ -158,6 +164,8 @@ export type FixedCostVehicle = {
   vin: string | null;
   status: string | null;
   archived_at: string | null;
+  /** Listed weekly rate, used for expected revenue when nobody is renting the car. */
+  weekly_rate?: number | null;
 };
 
 export type FixedCostRental = {
@@ -165,6 +173,8 @@ export type FixedCostRental = {
   vehicle_id: string | null;
   status: string;
   renter: string | null;
+  /** The rental's weekly rate. */
+  weekly_rate?: number | null;
 };
 
 export type FixedCostRowStatus = "set" | "default" | "missing" | "fleet" | "rental_ended" | "archived";
@@ -231,6 +241,10 @@ export type FixedCostCar = {
   reserveOverridden: boolean;
   /** The owner's goal for this car, when it differs from the $1,000 default. */
   goalOverride: number | null;
+  /** Weekly rate for the budget: the active rental's, else the car's listed rate. Null when neither is set. */
+  weeklyRate: number | null;
+  /** Expected monthly rent: weeklyRate x 52 / 12. Null when there is no rate. */
+  expectedRevenue: number | null;
   /** Sum of the known parts. */
   total: number;
   /** False when any part is a Missing Cost. */
@@ -486,6 +500,38 @@ export function evenShares(total: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
 }
 
+function positiveRate(n: number | string | null | undefined): number | null {
+  const v = Number(n);
+  return n != null && Number.isFinite(v) && v > 0 ? round2(v) : null;
+}
+
+/**
+ * Monthly budget for one car (Fixed Costs page): expected rent from the weekly
+ * rate, the fixed bills, and the reserve. The reserve shrinks (down to $0) to
+ * keep the car at its goal, unless an Override sets it. No car expenses here;
+ * those are on the P&L.
+ */
+export function carBudget(car: FixedCostCar, goal?: number): CarNetRow {
+  return computeCarNet({ car, revenue: car.expectedRevenue, expenses: 0, goal });
+}
+
+/** Budget totals: monthly bills without and with the reserve that the rule applies. */
+export function budgetTotals(cars: FixedCostCar[], goal?: number) {
+  const rows = cars.map((c) => carBudget(c, goal));
+  const sum = (f: (r: CarNetRow) => number) => round2(rows.reduce((s, r) => s + f(r), 0));
+  const known = rows.every((r) => r.revenue != null);
+  return {
+    rows,
+    revenue: known ? sum((r) => r.revenue ?? 0) : null,
+    gps: sum((r) => r.gpsCost),
+    commercial: sum((r) => r.roamlyCost),
+    renter: sum((r) => r.renterCost),
+    reserve: sum((r) => r.reserveApplied),
+    cost: sum((r) => r.cost),
+    met: rows.filter((r) => r.status === "met").length,
+  };
+}
+
 /**
  * Every monthly cost that lands on each car in the fleet: its share of the
  * fleet insurance lines (Roamly), its renter's policy, its own tracker fee (every car
@@ -507,10 +553,14 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
     const ov = overrides[v.id];
     const reserve = ov?.reserve != null && Number.isFinite(ov.reserve) && ov.reserve >= 0 ? round2(ov.reserve) : MAINTENANCE_RESERVE_PER_CAR;
     const goalOverride = ov?.goal != null && Number.isFinite(ov.goal) && ov.goal >= 0 ? round2(ov.goal) : null;
+    const rental = insured.find((r) => r.vehicle_id === v.id);
+    const weeklyRate = positiveRate(rental?.weekly_rate) ?? positiveRate(v.weekly_rate);
     return {
       vehicleId: v.id,
       vehicle: vehicleOf(v),
-      renter: insured.find((r) => r.vehicle_id === v.id)?.renter ?? null,
+      renter: rental?.renter ?? null,
+      weeklyRate,
+      expectedRevenue: weeklyRate == null ? null : monthlyAmount(weeklyRate, "weekly"),
       roamly,
       renterPolicy,
       gps,

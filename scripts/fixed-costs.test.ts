@@ -16,6 +16,8 @@ import {
 import {
   amountDueWithin,
   buildCarNet,
+  budgetTotals,
+  carBudget,
   formatDateUs,
   buildFixedCosts,
   evenShares,
@@ -280,14 +282,13 @@ describe("per car costs and net goal", () => {
     expect(out.totals.expenses).toBeNull();
   });
 
-  test("the net by month table and per month server read are wired", () => {
+  test("the Fixed Costs page is a monthly budget; the per month net read stays for the P&L", () => {
     const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
-    expect(panel).toContain("fixed-costs-by-month");
-    expect(panel).toContain("<AppSelect");
+    expect(panel).not.toContain("fixed-costs-by-month");
+    expect(panel).not.toContain("getFixedCostsNet");
     expect(panel).not.toMatch(/<select[\s>]/);
     const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
     expect(fns).toContain("getFixedCostsNet");
-    expect(fns).toMatch(/max\(6\)/);
   });
 
   test("unknown revenue stays Unknown, never a guessed $0", () => {
@@ -635,5 +636,69 @@ describe("insurance labels (Dolmar, Nov 28 2026)", () => {
       expect(src).not.toContain('"Renter Policy"');
       expect(src).not.toMatch(/Roamly/);
     }
+  });
+});
+
+describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
+  const V2 = (id: string, extra: Record<string, unknown> = {}) => ({ id, year: 2020, make: "Honda", model: "Civic", license_plate: `P${id}`, vin: `VIN${id}`, status: "available", archived_at: null, weekly_rate: null, ...extra });
+  const I2 = (o: Record<string, unknown>) => ({ id: Math.random().toString(36).slice(2), vehicle_id: null, rental_id: null, label: null, provider: null, frequency: "monthly", next_due_on: null, active: true, notes: null, ...o }) as any;
+  const vehicles = [V2("a", { status: "rented", weekly_rate: 300 }), V2("b", { weekly_rate: 375 }), V2("c")];
+  const rentals = [{ id: "ra", vehicle_id: "a", status: "active", renter: "Ana Diaz", weekly_rate: 350 }];
+  const items = [
+    I2({ kind: "insurance", scope: "fleet", amount: 600 }),
+    I2({ kind: "gps", scope: "default", amount: 15 }),
+    I2({ kind: "insurance", scope: "rental", rental_id: "ra", vehicle_id: "a", amount: 90 }),
+  ];
+  const r = buildFixedCosts({ today: "2026-11-28", vehicles: vehicles as any, rentals: rentals as any, items });
+
+  test("revenue is the rental's weekly rate x 52 / 12, else the car's listed rate, else none", () => {
+    const by = Object.fromEntries(r.cars.map((c) => [c.vehicleId, c]));
+    expect(by.a.weeklyRate).toBe(350);
+    expect(by.a.expectedRevenue).toBe(1516.67);
+    expect(by.b.weeklyRate).toBe(375);
+    expect(by.b.expectedRevenue).toBe(1625);
+    expect(by.c.weeklyRate).toBeNull();
+    expect(by.c.expectedRevenue).toBeNull();
+  });
+
+  test("Monthly Cost is GPS + both insurances + reserve, and the reserve still shrinks to protect the goal", () => {
+    const a = carBudget(r.cars.find((c) => c.vehicleId === "a")!);
+    // 1516.67 - (200 + 90 + 15) = 1211.67 before reserve: full $100 reserve, net 1111.67.
+    expect(a.cost).toBe(405);
+    expect(a.reserveApplied).toBe(100);
+    expect(a.status).toBe("met");
+    const tight = carBudget({ ...r.cars.find((c) => c.vehicleId === "a")!, expectedRevenue: 1350 });
+    // 1350 - 305 = 1045 before reserve, so only $45 of reserve fits above the $1,000 goal.
+    expect(tight.reserveApplied).toBe(45);
+    expect(tight.reserveReduced).toBe(true);
+    const none = carBudget(r.cars.find((c) => c.vehicleId === "c")!);
+    expect(none.status).toBe("unknown");
+    expect(none.reserveApplied).toBe(100);
+  });
+
+  test("budget totals give the bills without and with the reserve", () => {
+    const b = budgetTotals(r.cars);
+    expect(b.commercial).toBe(600);
+    expect(b.gps).toBe(45);
+    expect(b.renter).toBe(90);
+    expect(b.reserve).toBe(300);
+    expect(b.cost).toBe(1035);
+    expect(b.revenue).toBeNull();
+  });
+
+  test("the per car columns are in Dolmar's order and there is no Expenses, Net or month picker", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    const head = panel.slice(panel.indexOf('data-testid="fixed-cost-columns"'), panel.indexOf("</thead>", panel.indexOf('data-testid="fixed-cost-columns"')));
+    const cols = [...head.matchAll(/\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY]);
+    expect(cols).toEqual(["Vehicle", "Renter", "Revenue", "GPS", "Insurance (Commercial)", "Insurance (Renter)", "Reserve (Maintenance)", "Monthly Cost", "Goal"]);
+    expect(panel).not.toContain("{C.expenses}");
+    expect(panel).not.toContain("{C.net}");
+    expect(panel).not.toContain("aria-label={C.month}");
+    expect(panel).toContain("{C.grandTotal}");
+    expect(panel).toContain("{C.withReserve}");
+    expect(FIXED_COSTS_COPY.grandTotal).toBe("Monthly Costs");
+    expect(FIXED_COSTS_COPY.withReserve).toBe("With Reserve");
+    expect(FIXED_COSTS_COPY.perCarHint).not.toMatch(/roamly/i);
+    expect(FIXED_COSTS_COPY.budgetNote).not.toContain("\u2014");
   });
 });
