@@ -1,6 +1,9 @@
 // Fixed Costs (Accounting, Owner only). Run: bun test scripts/fixed-costs.test.ts
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { buildOwnerPnlView, ownerPnlViewCsv, resolvePnlRange } from "../src/lib/owner-pnl-range";
+import { fixedSegments } from "../src/lib/owner-pnl-fixed";
+import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import {
   ACCOUNTING_TAB_IDS,
   FIXED_COSTS_TAB,
@@ -12,7 +15,12 @@ import {
 } from "../src/components/admin/nav-config";
 import {
   amountDueWithin,
+  buildCarNet,
+  formatDateUs,
   buildFixedCosts,
+  evenShares,
+  MAINTENANCE_RESERVE_PER_CAR,
+  NET_GOAL_PER_CAR,
   dueDatesWithin,
   FIXED_COSTS_COPY,
   fixedCostInputError,
@@ -22,7 +30,7 @@ import {
   type FixedCostItem,
   type FixedCostVehicle,
 } from "../src/lib/fixed-costs";
-import { isMissingTable } from "../src/lib/fixed-costs.functions";
+import { cleanOverrides, isMissingTable } from "../src/lib/fixed-costs.functions";
 
 const V = (id: string, extra: Partial<FixedCostVehicle> = {}): FixedCostVehicle => ({
   id, year: 2015, make: "Toyota", model: "Camry", license_plate: `P${id}`, vin: `VIN0000000000${id}`, status: "available", archived_at: null, ...extra,
@@ -70,15 +78,16 @@ describe("itemized rows", () => {
     { id: "r9", vehicle_id: "3", status: "closed", renter: "Old Renter" },
   ];
 
-  test("with no costs entered, every renter and fleet car is Missing Cost and totals are 0", () => {
+  test("with no costs entered, every fleet car's GPS is Missing Cost, renters without a policy get no row, and totals are 0", () => {
     const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items: [] });
     const ins = r.rows.filter((x) => x.kind === "insurance");
     const gps = r.rows.filter((x) => x.kind === "gps");
-    expect(ins.map((x) => x.renter)).toEqual(["Ana Diaz", "Ben Cole"]);
-    expect(ins.every((x) => x.status === "missing" && x.monthly === null)).toBe(true);
+    // No placeholder rows: renters with no policy are listed apart, not flagged.
+    expect(ins).toEqual([]);
+    expect(r.rentersWithoutPolicy.map((x) => x.renter)).toEqual(["Ana Diaz", "Ben Cole"]);
     // Archived (4) and sold (5) cars have no GPS row; closed rental r9 has no insurance row.
     expect(gps.map((x) => x.vehicleId)).toEqual(["1", "2", "3"]);
-    expect(r.totals).toMatchObject({ grandMonthly: 0, missingInsurance: 2, missingGps: 3 });
+    expect(r.totals).toMatchObject({ grandMonthly: 0, missingInsurance: 0, missingGps: 3 });
   });
 
   test("a new car or renter shows up automatically (computed from source rows)", () => {
@@ -90,7 +99,7 @@ describe("itemized rows", () => {
       items: [],
     });
     expect(after.totals.missingGps).toBe(before.totals.missingGps + 1);
-    expect(after.totals.missingInsurance).toBe(before.totals.missingInsurance + 1);
+    expect(after.rentersWithoutPolicy.length).toBe(before.rentersWithoutPolicy.length + 1);
   });
 
   test("own lines, defaults and totals", () => {
@@ -104,26 +113,38 @@ describe("itemized rows", () => {
     const ana = r.rows.find((x) => x.renter === "Ana Diaz" && x.kind === "insurance")!;
     const ben = r.rows.find((x) => x.renter === "Ben Cole" && x.kind === "insurance")!;
     expect(ana).toMatchObject({ status: "set", monthly: 433.33 });
-    expect(ben).toMatchObject({ status: "default", monthly: 400 });
+    // A default insurance line never fills a renter: only renters with a policy we pay get a row.
+    expect(ben).toBeUndefined();
+    expect(r.rentersWithoutPolicy.map((x) => x.renter)).toEqual(["Ben Cole"]);
     expect(r.rows.filter((x) => x.kind === "gps").map((x) => [x.vehicleId, x.status, x.monthly])).toEqual([
       ["1", "default", 25], ["2", "default", 25], ["3", "set", 30],
     ]);
-    expect(r.totals.insuranceMonthly).toBe(833.33);
+    expect(r.totals.insuranceMonthly).toBe(433.33);
     expect(r.totals.gpsMonthly).toBe(80);
-    expect(r.totals.grandMonthly).toBe(913.33);
+    expect(r.totals.grandMonthly).toBe(513.33);
     // Ana: weekly from Nov 30 -> Nov 30, Dec 7, 14, 21 = 4 x 100; the rest undated at monthly.
-    expect(r.totals.next30).toBe(400 + 400 + 80);
-    expect(r.totals.undatedLines).toBe(4);
+    expect(r.totals.next30).toBe(400 + 80);
+    expect(r.totals.undatedLines).toBe(3);
     expect(r.totals.missingInsurance + r.totals.missingGps).toBe(0);
   });
 
-  test("a fleet policy covers renters without their own line, counted once", () => {
-    const items = [I({ kind: "insurance", scope: "fleet", amount: 1800, label: "Fleet Policy" })];
+  test("a fleet policy (Roamly) is counted once and does not fill a renter's own policy", () => {
+    const items = [I({ kind: "insurance", scope: "fleet", amount: 1800, label: "Roamly Fleet Policy" })];
     const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
     const ins = r.rows.filter((x) => x.kind === "insurance");
-    expect(ins.filter((x) => x.status === "fleet")).toHaveLength(2);
+    expect(ins.filter((x) => x.status === "missing")).toHaveLength(0);
+    expect(r.rentersWithoutPolicy).toHaveLength(2);
     expect(r.totals.insuranceMonthly).toBe(1800);
+    expect(r.totals.roamlyMonthly).toBe(1800);
+    expect(r.totals.renterPolicyMonthly).toBe(0);
     expect(r.totals.missingInsurance).toBe(0);
+  });
+
+  test("a reserved rental with a bound policy shows as Set, not Rental Ended", () => {
+    const items = [I({ kind: "insurance", scope: "rental", rental_id: "r7", vehicle_id: "3", amount: 273.55 })];
+    const withReserved = [...rentals, { id: "r7", vehicle_id: "3", status: "reserved", renter: "Jay Fon" }];
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: withReserved, items });
+    expect(r.rows.find((x) => x.renter === "Jay Fon")).toMatchObject({ status: "set", monthly: 273.55 });
   });
 
   test("lines still billing on an ended rental or archived car keep counting, flagged", () => {
@@ -142,6 +163,204 @@ describe("itemized rows", () => {
     expect(r.totals.gpsMonthly).toBe(0);
     expect(r.defaults.gps).toBeNull();
   });
+});
+
+describe("per car costs and net goal", () => {
+  const vehicles = [V("1", { status: "rented" }), V("2", { status: "rented" }), V("3"), V("4", { archived_at: "2026-10-01T00:00:00Z" })];
+  const rentals = [
+    { id: "r1", vehicle_id: "1", status: "active", renter: "Ana Diaz" },
+    { id: "r2", vehicle_id: "2", status: "active", renter: "Ben Cole" },
+  ];
+  const items = [
+    I({ kind: "insurance", scope: "fleet", amount: 666.4, label: "Roamly Fleet Policy" }),
+    I({ kind: "gps", scope: "default", amount: 13.95 }),
+    I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Spare Trackers" }),
+    I({ kind: "insurance", scope: "rental", rental_id: "r1", vehicle_id: "1", amount: 345.19 }),
+  ];
+
+  test("targets are $100 reserve and $1,000 net per car", () => {
+    expect(MAINTENANCE_RESERVE_PER_CAR).toBe(100);
+    expect(NET_GOAL_PER_CAR).toBe(1000);
+  });
+
+  test("even shares add back to the total to the cent", () => {
+    expect(evenShares(666.4, 11).reduce((a, b) => a + b, 0)).toBeCloseTo(666.4, 10);
+    expect(evenShares(666.4, 11).every((x) => x === 60.58 || x === 60.59)).toBe(true);
+    expect(evenShares(10, 0)).toEqual([]);
+  });
+
+  test("each fleet car carries Roamly share, renter policy, GPS and the reserve; archived cars are left out", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    expect(r.cars.map((c) => c.vehicleId)).toEqual(["1", "2", "3"]);
+    const [a, b, c] = r.cars;
+    expect(a.renterPolicy).toBe(345.19);
+    expect(b.renterPolicy).toBe(0);
+    expect(b.complete).toBe(true);
+    expect(c.renterPolicy).toBe(0);
+    expect(c.complete).toBe(true);
+    expect(r.cars.reduce((s, x) => s + (x.roamly ?? 0), 0)).toBeCloseTo(666.4, 10);
+    // every car carries exactly one tracker fee; spare trackers are not spread onto cars
+    expect(r.cars.every((c) => c.gps === 13.95)).toBe(true);
+    expect(a.reserve).toBe(100);
+    expect(a.total).toBe(Math.round(((a.roamly ?? 0) + 345.19 + (a.gps ?? 0) + 100) * 100) / 100);
+  });
+
+  test("totals split Roamly from renter policies and add the reserve", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    expect(r.totals).toMatchObject({ roamlyMonthly: 666.4, renterPolicyMonthly: 345.19, carCount: 3, reserveMonthly: 300 });
+    expect(r.totals.insuranceMonthly).toBe(1011.59);
+    expect(r.totals.gpsMonthly).toBe(Math.round((13.95 * 3 + 83.7) * 100) / 100);
+    expect(r.totals.withReserveMonthly).toBe(Math.round((r.totals.grandMonthly + 300) * 100) / 100);
+  });
+
+  test("Spare Trackers are fleet overhead: in the GPS total, never charged to a car", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    expect(r.totals.spareMonthly).toBe(83.7);
+    // 17 billed trackers: 11 cars (here 3) at 13.95 plus the spares add up to the bill
+    expect(r.totals.gpsMonthly).toBe(Math.round((13.95 * 3 + 83.7) * 100) / 100);
+    expect(r.cars.reduce((sum, c) => sum + (c.gps ?? 0), 0)).toBeCloseTo(13.95 * 3, 10);
+    const [a, b, c] = r.cars;
+    const out = buildCarNet({ cars: r.cars, revenueByVehicle: { "1": a.total + 1500, "2": b.total + 1500, "3": c.total + 1500 }, overheadMonthly: r.totals.spareMonthly });
+    expect(out.rows[0].net).toBe(1500);
+    expect(out.totals.overhead).toBe(83.7);
+    expect(out.totals.netAfterOverhead).toBe(Math.round((out.totals.net! - 83.7) * 100) / 100);
+  });
+
+  test("without a default tracker fee a car's tracker is a Missing Cost, not a guess", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items: items.filter((i) => !(i.kind === "gps" && i.scope === "default")) });
+    expect(r.cars.every((c) => c.gps === null)).toBe(true);
+  });
+
+  test("with no Roamly line a car's Roamly share is a Missing Cost", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items: [] });
+    expect(r.cars.every((c) => c.roamly === null && c.gps === null && !c.complete)).toBe(true);
+    expect(r.totals.withReserveMonthly).toBe(300);
+  });
+
+  test("net is revenue minus Monthly Cost, checked against the $1,000 goal", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    const [a, b, c] = r.cars;
+    const out = buildCarNet({ cars: r.cars, revenueByVehicle: { "1": a.total + 1500, "2": b.total + 1200, "3": c.total + 400 } });
+    expect(out.rows.map((x) => x.status)).toEqual(["met", "met", "below"]);
+    // A car whose Roamly or GPS cost is missing never reports Met: its real net is lower.
+    const noGps = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items: items.filter((i) => i.kind !== "gps") });
+    expect(buildCarNet({ cars: noGps.cars, revenueByVehicle: { "1": 5000, "2": 5000, "3": 5000 } }).rows.every((x) => x.status === "incomplete")).toBe(true);
+    expect(out.rows[0]).toMatchObject({ net: 1500, gap: 500 });
+    expect(out.rows[2]).toMatchObject({ net: 500, gap: -500, reserveApplied: 0, status: "below" });
+    expect(out.totals.met).toBe(2);
+    expect(out.totals.below).toBe(1);
+    expect(out.totals.goal).toBe(3000);
+  });
+
+  test("other car expenses come off net; unreadable expenses leave net Unknown", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    const [a, b, c] = r.cars;
+    const out = buildCarNet({
+      cars: r.cars,
+      revenueByVehicle: { "1": a.total + 1800, "2": b.total + 1800, "3": c.total + 1800 },
+      expensesByVehicle: { "1": 500, "2": 0, "3": null },
+    });
+    expect(out.rows[0]).toMatchObject({ expenses: 500, net: 1300, status: "met" });
+    expect(out.rows[1]).toMatchObject({ net: 1800, status: "met" });
+    expect(out.rows[2]).toMatchObject({ expenses: null, net: null, status: "unknown" });
+    expect(out.totals.expenses).toBeNull();
+  });
+
+  test("the net by month table and per month server read are wired", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("fixed-costs-by-month");
+    expect(panel).toContain("<AppSelect");
+    expect(panel).not.toMatch(/<select[\s>]/);
+    const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
+    expect(fns).toContain("getFixedCostsNet");
+    expect(fns).toMatch(/max\(6\)/);
+  });
+
+  test("unknown revenue stays Unknown, never a guessed $0", () => {
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    const out = buildCarNet({ cars: r.cars, revenueByVehicle: { "1": null } });
+    expect(out.rows.every((x) => x.status === "unknown" && x.net === null && x.revenue === null)).toBe(true);
+    expect(out.totals.net).toBeNull();
+  });
+
+  describe("reserve shrinks to protect the goal", () => {
+    const base = () => buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    // Revenue that leaves exactly `before` after every cost except the reserve.
+    const rev = (car: { total: number; reserve: number }, before: number) => Math.round((car.total - car.reserve + before) * 100) / 100;
+
+    test("plenty of room: the full $100 reserve is kept", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1500) } }).rows[0];
+      expect(row).toMatchObject({ reserveTarget: 100, reserveApplied: 100, reserveReduced: false, net: 1400, status: "met" });
+    });
+
+    test("tight: the reserve is cut by the shortfall so net lands exactly on $1,000", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1040) } }).rows[0];
+      expect(row).toMatchObject({ reserveApplied: 40, reserveReduced: true, net: 1000, gap: 0, status: "met" });
+      expect(row.cost).toBe(Math.round((a.total - 100 + 40) * 100) / 100);
+    });
+
+    test("floors at $0, never negative, and never above the target", () => {
+      const [a] = base().cars;
+      const at = (before: number) => buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, before) } }).rows[0];
+      expect(at(1000).reserveApplied).toBe(0);
+      expect(at(1000)).toMatchObject({ net: 1000, status: "met" });
+      expect(at(900).reserveApplied).toBe(0);
+      expect(at(100000).reserveApplied).toBe(100);
+    });
+
+    test("below the goal even with a $0 reserve is flagged Below Goal", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 900) } }).rows[0];
+      expect(row).toMatchObject({ reserveApplied: 0, net: 900, gap: -100, status: "below" });
+    });
+
+    test("other car expenses count before the reserve is cut", () => {
+      const [a] = base().cars;
+      const row = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1300) }, expensesByVehicle: { "1": 280 } }).rows[0];
+      expect(row).toMatchObject({ reserveApplied: 20, net: 1000, status: "met" });
+    });
+
+    test("owner reserve override is fixed, labeled and never cut", () => {
+      const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { reserve: 250 } } });
+      const [a] = r.cars;
+      expect(a).toMatchObject({ reserve: 250, reserveOverridden: true });
+      expect(r.totals.reserveMonthly).toBe(250 + 100 + 100);
+      const tight = buildCarNet({ cars: [a], revenueByVehicle: { "1": rev(a, 1100) } }).rows[0];
+      expect(tight).toMatchObject({ reserveApplied: 250, reserveReduced: false, reserveOverridden: true, net: 850, status: "below" });
+      const zero = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { reserve: 0 } } }).cars[0];
+      expect(buildCarNet({ cars: [zero], revenueByVehicle: { "1": rev(zero, 1100) } }).rows[0]).toMatchObject({ reserveApplied: 0, net: 1100, reserveOverridden: true });
+    });
+
+    test("owner goal override changes that car only", () => {
+      const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { goal: 600 } } });
+      const [a, b] = r.cars;
+      expect(a.goalOverride).toBe(600);
+      const out = buildCarNet({ cars: [a, b], revenueByVehicle: { "1": rev(a, 650), "2": rev(b, 650) } });
+      expect(out.rows[0]).toMatchObject({ goal: 600, goalOverridden: true, reserveApplied: 50, net: 600, status: "met" });
+      expect(out.rows[1]).toMatchObject({ goal: 1000, goalOverridden: false, reserveApplied: 0, net: 650, status: "below" });
+      expect(out.totals.goal).toBe(1600);
+    });
+
+    test("bad override values are ignored", () => {
+      const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items, overrides: { "1": { reserve: -5, goal: Number.NaN } } });
+      expect(r.cars[0]).toMatchObject({ reserve: 100, reserveOverridden: false, goalOverride: null });
+    });
+
+    test("unknown revenue shows the target reserve and stays Unknown", () => {
+      const [a] = base().cars;
+      expect(buildCarNet({ cars: [a], revenueByVehicle: { "1": null } }).rows[0]).toMatchObject({ reserveApplied: 100, net: null, status: "unknown" });
+    });
+
+    test("overrides are owner-only, stored without a migration, and sanitized", () => {
+      const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
+      expect(fns).toContain("saveCarOverride");
+      expect(fns).toContain("app_settings");
+      expect(cleanOverrides({ a: { reserve: "x", goal: 5 }, b: "no", c: { reserve: -1 }, d: { reserve: 12.345 } })).toEqual({ a: { reserve: null, goal: 5 }, d: { reserve: 12.35, goal: null } });
+    });
+  });
+
 });
 
 describe("save validation", () => {
@@ -196,7 +415,7 @@ describe("Accounting section: Owner only", () => {
     expect(admin).toMatch(/FIXED_COSTS_ENABLED && tab === "fixed_costs" && tierAllows\(tier, "owner"\) && <FixedCostsPanel \/>/);
     expect(admin).toMatch(/tab === "owner_pnl" && tierAllows\(tier, "owner"\) && <OwnerPnlPanel \/>/);
     const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
-    expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(3);
+    expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(5);
   });
   test("migration: owner-only RLS, no anon access", () => {
     const sql = readFileSync(new URL("../supabase/migrations/20261128170000_fixed_costs.sql", import.meta.url), "utf8");
@@ -221,5 +440,164 @@ describe("copy", () => {
       expect(s.split(" ").length).toBeLessThanOrEqual(2);
       expect(s.split(" ").every((w) => /^[A-Z0-9&]/.test(w))).toBe(true);
     }
+  });
+});
+
+describe("Fixed Costs on the Owner P&L", () => {
+  const NOW = new Date("2026-11-20T15:00:00Z");
+  const vehicles = [V("v1", { status: "rented" }), V("v2", { status: "rented" })];
+  const rentals = [{ id: "rent1", vehicle_id: "v1", status: "active", renter: "Ana Diaz" }, { id: "rent2", vehicle_id: "v2", status: "active", renter: "Ben Cole" }];
+  const items = [
+    I({ kind: "insurance", scope: "fleet", amount: 1000, label: "Roamly" }),
+    I({ kind: "gps", scope: "default", amount: 20 }),
+    I({ kind: "gps", scope: "fleet", amount: 40, label: "Spare Trackers" }),
+    I({ kind: "insurance", scope: "rental", rental_id: "rent1", vehicle_id: "v1", amount: 300 }),
+  ];
+  const report = buildFixedCosts({ today: "2026-11-20", vehicles, rentals, items });
+  const basis = { since: "2026-11-01", cars: report.cars, spareMonthly: report.totals.spareMonthly };
+  const directory = (extraExpenses: PnlDir["expenses"] = []): PnlDir => ({
+    payments: [
+      { id: "p1", vehicleId: "v1", driverId: "d1", rentalId: "rent1", type: "rent", status: "paid", paymentMethod: "zelle", amount: "2000.00", paidDate: "2026-11-05", paymentIntentId: null, invoiceId: null, subscriptionId: null },
+      { id: "p2", vehicleId: "v2", driverId: "d2", rentalId: "rent2", type: "rent", status: "paid", paymentMethod: "zelle", amount: "700.00", paidDate: "2026-11-06", paymentIntentId: null, invoiceId: null, subscriptionId: null },
+      { id: "p0", vehicleId: "v1", driverId: "d1", rentalId: "rent1", type: "rent", status: "paid", paymentMethod: "zelle", amount: "900.00", paidDate: "2026-10-06", paymentIntentId: null, invoiceId: null, subscriptionId: null },
+    ],
+    rentals: [
+      { id: "rent1", vehicleId: "v1", customerId: null, subscriptionId: null, driverId: "d1", applicationId: null, startDate: "2026-10-01", endDate: null, status: "active" },
+      { id: "rent2", vehicleId: "v2", customerId: null, subscriptionId: null, driverId: "d2", applicationId: null, startDate: "2026-10-01", endDate: null, status: "active" },
+    ],
+    expenses: [{ id: "e0", vehicleId: "v2", category: "repair", amount: "50.00", incurredOn: "2026-11-07", maintenanceRecordId: null }, ...extraExpenses],
+    maintenance: [],
+    refunds: [],
+    vehicles: [
+      { id: "v1", year: 2019, make: "Toyota", model: "Camry", licensePlate: "AAA111" },
+      { id: "v2", year: 2020, make: "Honda", model: "Civic", licensePlate: "BBB222" },
+    ],
+    people: [{ driverId: "d1", name: "Ana Diaz" }, { driverId: "d2", name: "Ben Cole" }],
+    purchases: [],
+  });
+  const view = (opts: { fixed?: typeof basis | null; preset?: "this_month" | "last_month"; filter?: { vehicleId?: string; driverId?: string }; expenses?: PnlDir["expenses"] } = {}) => {
+    const range = resolvePnlRange({ preset: opts.preset ?? "this_month", now: NOW })!;
+    return buildOwnerPnlView({
+      directory: directory(opts.expenses), charges: [], feeTxns: [], range: { preset: opts.preset ?? "this_month", ...range },
+      filter: opts.filter ?? {}, today: "2026-11-20", revenueKnown: true, allTimeRevenueKnown: true, fixed: opts.fixed === undefined ? basis : opts.fixed,
+    })!;
+  };
+
+  test("dates read Month Day, Year", () => {
+    expect(formatDateUs("2026-12-24")).toBe("Dec 24, 2026");
+    expect(formatDateUs("2026-01-05")).toBe("Jan 5, 2026");
+    expect(formatDateUs(null)).toBe("");
+  });
+
+  test("segments split a range by month, from the start date, by the day", () => {
+    const segs = fixedSegments("2026-10-15", "2026-12-10", "2026-11-01");
+    expect(segs.map((x) => [x.month, x.from, x.through])).toEqual([["2026-11", "2026-11-01", "2026-11-30"], ["2026-12", "2026-12-01", "2026-12-10"]]);
+    expect(segs[0].fraction).toBe(1);
+    expect(segs[1].fraction).toBeCloseTo(10 / 31, 10);
+    expect(fixedSegments("2026-10-01", "2026-10-31", "2026-11-01")).toEqual([]);
+  });
+
+  test("a range is charged by the day: breakdown, reserve and Spare Trackers", () => {
+    const v = view();
+    const f = 20 / 30;
+    const cents = (d: number) => Math.round(d * 100);
+    expect(v.fixed!.current).toMatchObject({
+      commercialCents: 2 * cents(500 * f),
+      renterCents: cents(300 * f),
+      gpsCents: 2 * cents(20 * f) + cents(40 * f),
+      spareCents: cents(40 * f),
+    });
+    const c = v.fixed!.current!;
+    expect(c.totalCents).toBe(c.commercialCents + c.renterCents + c.gpsCents + c.reserveCents);
+  });
+
+  test("the reserve shrinks to protect a car's goal and floors at $0", () => {
+    const v = view();
+    const byCar = (id: string) => view({ filter: { vehicleId: id } }).fixed!.current!;
+    // v1 earned $2,000 in 20 of 30 days: room above the prorated goal, full prorated reserve.
+    expect(byCar("v1").reserveCents).toBe(Math.round(100 * (20 / 30) * 100));
+    // v2 earned $700 less $50 in expenses: well under goal, reserve is $0.
+    expect(byCar("v2").reserveCents).toBe(0);
+    expect(v.fixed!.current!.reserveCents).toBe(byCar("v1").reserveCents);
+  });
+
+  test("net, cars, month by month and all-time subtract Fixed Costs; Expenses stay as recorded", () => {
+    const plain = view({ fixed: null });
+    const v = view();
+    const total = v.fixed!.current!.totalCents;
+    expect(plain.fixed ?? null).toBeNull();
+    expect(v.current.expenseCents).toBe(plain.current.expenseCents);
+    expect(v.current.netCents).toBe(plain.current.netCents! - total);
+    expect(v.previous!.netCents).toBe(plain.previous!.netCents);
+    expect(v.change!.fixedCents).toBe(total);
+    expect(v.change!.netCents).toBe(v.current.netCents! - v.previous!.netCents!);
+    expect(v.cars.reduce((s, r) => s + (r.fixedCents ?? 0), 0)).toBe(total - v.fixed!.current!.spareCents);
+    expect(v.cars.every((r) => r.netCents === (plain.cars.find((p) => p.id === r.id)!.netCents - (r.fixedCents ?? 0)))).toBe(true);
+    const nov = v.trend.find((p) => p.month === "2026-11")!;
+    expect(nov.fixedCents).toBe(total);
+    expect(nov.netCents).toBe(plain.trend.find((p) => p.month === "2026-11")!.netCents! - total);
+    expect(v.trend.find((p) => p.month === "2026-10")!.fixedCents).toBe(0);
+    expect(v.allTime.fixedCents).toBe(total);
+    expect(v.allTime.netCents).toBe(plain.allTime.netCents! - total);
+  });
+
+  test("months before the start date carry no Fixed Costs", () => {
+    const v = view({ preset: "last_month" });
+    expect(v.fixed!.current!.totalCents).toBe(0);
+    expect(v.current.netCents).toBe(view({ preset: "last_month", fixed: null }).current.netCents);
+  });
+
+  test("a recorded GPS expense is dropped (Fixed Costs charge every car a tracker fee); Insurance expenses stay", () => {
+    const extra = [
+      { id: "g1", vehicleId: "v1", category: "gps", amount: "13.95", incurredOn: "2026-11-09", maintenanceRecordId: null },
+      { id: "g2", vehicleId: "v1", category: "gps", amount: "9.00", incurredOn: "2026-10-09", maintenanceRecordId: null },
+      { id: "i1", vehicleId: "v1", category: "insurance", amount: "361.44", incurredOn: "2026-11-10", maintenanceRecordId: null },
+    ];
+    const v = view({ expenses: extra });
+    // g1 is covered. g2 is before the start date and stays. Insurance stays: it is a different cost from the policy lines.
+    expect(v.fixed!.excludedCount).toBe(1);
+    expect(v.fixed!.excludedCents).toBe(1395);
+    expect(v.current.expenseCents).toBe(5000 + 36144);
+    expect(v.notes.some((n) => n.includes("left out of Expenses"))).toBe(true);
+    expect(view({ fixed: null, expenses: extra }).current.expenseCents).toBe(5000 + 1395 + 36144);
+  });
+
+  test("a car filter charges only that car; a renter filter charges nothing but the company totals still show it", () => {
+    const one = view({ filter: { vehicleId: "v2" } }).fixed!.current!;
+    expect(one.spareCents).toBe(0);
+    expect(one.commercialCents).toBe(Math.round(500 * (20 / 30) * 100));
+    expect(one.renterCents).toBe(0);
+    const renter = view({ filter: { driverId: "d1" } });
+    expect(renter.fixed!.current).toBeNull();
+    expect(renter.current.netCents).toBe(view({ fixed: null, filter: { driverId: "d1" } }).current.netCents);
+    expect(renter.allTime.fixedCents).toBe(view().allTime.fixedCents);
+    expect(renter.notes.some((n) => n.includes("does not subtract Fixed Costs"))).toBe(true);
+  });
+
+  test("CSV carries the Fixed Costs lines only when they are on", () => {
+    const csv = ownerPnlViewCsv(view());
+    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Policy,", "GPS,", "Maintenance Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
+  });
+
+  test("the Fixed Costs page net uses the same math as the P&L", () => {
+    const v = view();
+    const month = v.fixed!.months.find((m) => m.month === "2026-11")!;
+    const net = buildCarNet({
+      cars: report.cars,
+      revenueByVehicle: Object.fromEntries(month.cars.map((c) => [c.vehicleId, c.revenue])),
+      expensesByVehicle: Object.fromEntries(month.cars.map((c) => [c.vehicleId, c.expenses])),
+      overheadMonthly: basis.spareMonthly,
+      fraction: month.fraction,
+    });
+    expect(Math.round(net.totals.cost * 100)).toBe(v.fixed!.current!.totalCents - v.fixed!.current!.spareCents);
+    expect(Math.round(net.totals.overhead * 100)).toBe(v.fixed!.current!.spareCents);
+    expect(Math.round(net.totals.net! * 100)).toBe(v.cars.reduce((s, r) => s + r.netCents, 0));
+  });
+
+  test("the P&L panel shows the lines, the Month By Month bar, and dates without dashes", () => {
+    const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
+    for (const text of ["Commercial Insurance", "Renter Policy", "Maintenance Reserve", "All-Time Fixed Costs", "formatDateUs(view.from)"]) expect(panel).toContain(text);
+    expect(panel).not.toContain("{view.from} –");
   });
 });

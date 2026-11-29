@@ -1,6 +1,8 @@
 import { isReservationRow } from "@/lib/payment-category";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
+import { excludeCoveredExpenses, makeFixedCalculator, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
+import { formatDateUs } from "@/lib/fixed-costs";
 import { validFinanceDate } from "@/lib/unified-finance";
 import {
   OWNER_INCOME_SOURCES,
@@ -52,6 +54,10 @@ export type PnlCarRow = {
   netCents: number;
   allTimeRevenueCents: number;
   allTimeNetCents: number;
+  /** Refunds in the range. Set when Fixed Costs are on. */
+  refundsCents?: number;
+  /** Fixed Costs charged to this car in the range, reserve included. Set when Fixed Costs are on. */
+  fixedCents?: number;
   daysRented: number;
   daysIdle: number;
   utilizationPct: number | null;
@@ -63,7 +69,24 @@ export type PnlTrendPoint = {
   label: string;
   revenueCents: number | null;
   expenseCents: number | null;
+  /** Fixed Costs for the month. Set when Fixed Costs are on. */
+  fixedCents?: number;
   netCents: number | null;
+};
+
+export type PnlFixedBlock = {
+  since: string;
+  /** Fixed Costs for this range, or null when a renter, source, or category filter is on. */
+  current: FixedLineCents | null;
+  previous: FixedLineCents | null;
+  allTime: FixedLineCents;
+  /** Recorded GPS expenses left out of Expenses because Fixed Costs already charge a tracker fee to every car. */
+  excludedCents: number;
+  excludedCount: number;
+  /** Per car, per month from `since` to today. Company wide, ignores filters. */
+  months: FixedMonth[];
+  /** Spare Trackers monthly, fleet overhead. */
+  spareMonthly: number;
 };
 
 export type PnlUnattributed = {
@@ -100,7 +123,9 @@ export type OwnerPnlView = {
     expenseCents: number | null;
     feesCents: number | null;
     netCents: number | null;
+    fixedCents?: number;
   };
+  fixed?: PnlFixedBlock | null;
   cars: PnlCarRow[];
   trend: PnlTrendPoint[];
   trendCapped: boolean;
@@ -194,7 +219,12 @@ export function buildOwnerPnlView(input: {
   revenueKnown: boolean;
   allTimeRevenueKnown: boolean;
   chargesCover?: { gte: number; lt: number } | null;
+  /** Fixed Costs to charge. Omit to leave the P&L as it was. */
+  fixed?: FixedPnlBasis | null;
 }): OwnerPnlView | null {
+  const fixedBasis = input.fixed ?? null;
+  const coveredExpenses = fixedBasis ? excludeCoveredExpenses(input.directory.expenses, fixedBasis) : null;
+  const directory = coveredExpenses ? { ...input.directory, expenses: coveredExpenses.kept } : input.directory;
   const filter = {
     vehicleId: input.filter.vehicleId || null,
     driverId: input.filter.driverId || null,
@@ -202,8 +232,8 @@ export function buildOwnerPnlView(input: {
     category: input.filter.category || null,
   };
   const feesInNet = !filter.vehicleId && !filter.driverId && !filter.category && (!filter.source || filter.source === "stripe");
-  const narrowed = narrowDirectory(input.directory, filter);
-  const charges = chargesFor(input.charges, input.directory, filter);
+  const narrowed = narrowDirectory(directory, filter);
+  const charges = chargesFor(input.charges, directory, filter);
   const sources = filter.source ? [filter.source] : null;
   const categories = filter.category ? [filter.category] : null;
   const feeFor = (window: OwnerPnlWindow, apply: boolean): OwnerFeeRead => {
@@ -213,7 +243,7 @@ export function buildOwnerPnlView(input: {
     return stripeFeeCostCents(input.feeTxns, window);
   };
   const covered = (window: OwnerPnlWindow) => !input.chargesCover || (window.gte >= input.chargesCover.gte && window.gte < input.chargesCover.lt);
-  const current = buildOwnerPnlMonth({
+  const currentRaw = buildOwnerPnlMonth({
     ...narrowed,
     month: input.range.current.month,
     window: input.range.current,
@@ -223,8 +253,8 @@ export function buildOwnerPnlView(input: {
     categories,
     revenueKnown: input.revenueKnown && covered(input.range.current),
   });
-  if (!current) return null;
-  const previous = input.range.previous
+  if (!currentRaw) return null;
+  const previousRaw = input.range.previous
     ? buildOwnerPnlMonth({
       ...narrowed,
       month: input.range.previous.month,
@@ -237,7 +267,7 @@ export function buildOwnerPnlView(input: {
     })
     : null;
   const allTimeMonth = buildOwnerPnlMonth({
-    ...input.directory,
+    ...directory,
     month: input.range.allTime.month,
     window: input.range.allTime,
     charges: input.charges,
@@ -245,6 +275,18 @@ export function buildOwnerPnlView(input: {
     revenueKnown: input.allTimeRevenueKnown,
   });
   if (!allTimeMonth) return null;
+
+  // Fixed Costs: prorated by day, only from the start date, same math as the Fixed Costs page.
+  const fixedOn = !!fixedBasis && !filter.driverId && !filter.source && !filter.category;
+  const fixedCalc = fixedBasis ? makeFixedCalculator({ basis: fixedBasis, directory, charges: input.charges, today: input.today }) : null;
+  const fxCurrent: FixedForWindow | null = fixedCalc && fixedOn ? fixedCalc(input.range.current, input.revenueKnown && covered(input.range.current), filter.vehicleId) : null;
+  const fxPrevious: FixedForWindow | null = fixedCalc && fixedOn && input.range.previous ? fixedCalc(input.range.previous, input.revenueKnown && covered(input.range.previous), filter.vehicleId) : null;
+  const fxAll: FixedForWindow | null = fixedCalc ? fixedCalc(input.range.allTime, input.allTimeRevenueKnown, null) : null;
+  const withFixed = (month: OwnerPnlMonth, fx: FixedForWindow | null): OwnerPnlMonth => (
+    fx && month.netCents !== null ? { ...month, netCents: month.netCents - fx.line.totalCents } : month
+  );
+  const current = withFixed(currentRaw, fxCurrent);
+  const previous = previousRaw ? withFixed(previousRaw, fxPrevious) : null;
   const companyFeeRead = (window: OwnerPnlWindow): OwnerFeeRead => filter.source && filter.source !== "stripe"
     ? { ok: true, feesCents: 0 }
     : (input.feeTxns ? stripeFeeCostCents(input.feeTxns, window) : { ok: false });
@@ -254,19 +296,20 @@ export function buildOwnerPnlView(input: {
   const lifetime = new Map(allTimeMonth.vehicles.map((row) => [row.id, row]));
   const rangeRows = new Map(current.vehicles.map((row) => [row.id, row]));
   const ids = new Set<string>([...rangeRows.keys(), ...lifetime.keys()]);
-  const purchases = new Map((input.directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
+  const purchases = new Map((directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
     const life = lifetime.get(id);
-    const rented = daysRented(input.directory.rentals, id, input.range.current.from, input.range.current.through);
+    const rented = daysRented(directory.rentals, id, input.range.current.from, input.range.current.through);
     const revenue = rangeRow?.incomeCents ?? 0;
     const expense = rangeRow?.expenseCents ?? 0;
     const refund = rangeRow?.refundsCents ?? 0;
-    const net = revenue - refund - expense;
+    const fixedCar = fxCurrent?.byCar[id]?.totalCents ?? 0;
+    const net = revenue - refund - expense - fixedCar;
     const allRevenue = life?.incomeCents ?? 0;
-    const allNet = life?.netCents ?? 0;
+    const allNet = (life?.netCents ?? 0) - (fxAll?.byCar[id]?.totalCents ?? 0);
     if (!rangeRow && !life && rented === 0) return [];
     const price = purchases.get(id) ?? null;
     return [{
@@ -278,6 +321,7 @@ export function buildOwnerPnlView(input: {
       netCents: net,
       allTimeRevenueCents: allRevenue,
       allTimeNetCents: allNet,
+      ...(fixedBasis ? { refundsCents: refund, fixedCents: fixedCar } : {}),
       daysRented: rented,
       daysIdle: Math.max(0, spanDays - rented),
       utilizationPct: spanDays > 0 ? Math.round((rented / spanDays) * 1000) / 10 : null,
@@ -300,25 +344,33 @@ export function buildOwnerPnlView(input: {
         revenueKnown: input.revenueKnown && covered(window),
       })
       : null;
+    const fx = fixedCalc && fixedOn && window ? fixedCalc(window, input.revenueKnown && covered(window), filter.vehicleId) : null;
     return {
       month,
       label: monthLabel(month),
       revenueCents: built?.revenueCents ?? null,
       expenseCents: built?.expenseCents ?? null,
-      netCents: built?.netCents ?? null,
+      ...(fixedBasis ? { fixedCents: fx?.line.totalCents ?? 0 } : {}),
+      netCents: built?.netCents != null && fx ? built.netCents - fx.line.totalCents : built?.netCents ?? null,
     };
   });
 
-  const names = new Map((input.directory.people ?? []).map((person) => [person.driverId, person.name.trim() || "Renter"]));
+  const names = new Map((directory.people ?? []).map((person) => [person.driverId, person.name.trim() || "Renter"]));
   const renters = renterRevenue(narrowed, charges, input.range.current, sources, names);
   const unattributed = unattributedRows(narrowed, charges, input.range.current, sources);
-  const receivables = receivablesSnapshot(input.directory, filter, input.today);
+  const receivables = receivablesSnapshot(directory, filter, input.today);
   const notes = [
     ...(current.notes),
     ...(previous?.notes ?? []),
     "Stripe fees are a company cost. They are not split by car, so each car net is revenue minus refunds minus expenses.",
     "All-time totals are the whole company and ignore the filters.",
   ];
+  if (fixedBasis) {
+    notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, by the day. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`);
+    notes.push("The Maintenance Reserve is a set-aside. It shrinks, down to $0, to keep each car at its net goal, and real repairs still show in Expenses.");
+    if (coveredExpenses && coveredExpenses.excludedCount > 0) notes.push(`${coveredExpenses.excludedCount} recorded GPS ${coveredExpenses.excludedCount === 1 ? "expense is" : "expenses are"} left out of Expenses because Fixed Costs already charge a tracker fee to every car. Recorded Insurance expenses stay in Expenses.`);
+    if (!fixedOn) notes.push("A renter, source, or category filter is on, so this net does not subtract Fixed Costs.");
+  }
   if (!feesInNet) notes.push("A car, renter, or category filter is on, so this net does not subtract company Stripe fees.");
   if (filter.source && filter.source !== "stripe") notes.push("This source is not Stripe, so Stripe fees are left out of the range.");
   if (!input.allTimeRevenueKnown) notes.push("All-time Stripe charges did not finish loading, so all-time revenue is blank.");
@@ -342,14 +394,19 @@ export function buildOwnerPnlView(input: {
         expenseCents: delta(current.expenseCents, previous.expenseCents),
         feesCents: delta(current.feesCents, previous.feesCents),
         netCents: delta(current.netCents, previous.netCents),
+        ...(fxCurrent && fxPrevious ? { fixedCents: fxCurrent.line.totalCents - fxPrevious.line.totalCents } : {}),
       }
       : null,
     allTime: {
       revenueCents: allTimeMonth.revenueCents,
       expenseCents: allTimeMonth.expenseCents,
       feesCents: allTimeMonth.feesCents,
-      netCents: allTimeMonth.netCents,
+      netCents: allTimeMonth.netCents !== null && fxAll ? allTimeMonth.netCents - fxAll.line.totalCents : allTimeMonth.netCents,
+      ...(fxAll ? { fixedCents: fxAll.line.totalCents } : {}),
     },
+    fixed: fixedBasis && fxAll
+      ? { since: fixedBasis.since, current: fxCurrent?.line ?? null, previous: fxPrevious?.line ?? null, allTime: fxAll.line, excludedCents: coveredExpenses?.excludedCents ?? 0, excludedCount: coveredExpenses?.excludedCount ?? 0, months: fxAll.months, spareMonthly: fixedBasis.spareMonthly }
+      : null,
     cars,
     trend,
     trendCapped: monthsFrom(input.range.trendFrom, input.range.trendThrough).length > TREND_CAP,
@@ -357,10 +414,10 @@ export function buildOwnerPnlView(input: {
     unattributed,
     renters,
     options: {
-      cars: (input.directory.vehicles ?? []).map((vehicle) => ({ id: vehicle.id, label: carLabel(vehicle) })).sort((a, b) => a.label.localeCompare(b.label)),
+      cars: (directory.vehicles ?? []).map((vehicle) => ({ id: vehicle.id, label: carLabel(vehicle) })).sort((a, b) => a.label.localeCompare(b.label)),
       renters: [...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
       sources: OWNER_INCOME_SOURCES.map((row) => ({ source: row.source, label: row.label })),
-      categories: categoryOptions(input.directory),
+      categories: categoryOptions(directory),
     },
     companyFeesCents: companyFees.ok ? companyFees.feesCents : null,
     priorCompanyFeesCents: priorCompanyFees ? (priorCompanyFees.ok ? priorCompanyFees.feesCents : null) : null,
@@ -369,12 +426,27 @@ export function buildOwnerPnlView(input: {
 }
 
 export function ownerPnlViewCsv(view: OwnerPnlView): string {
+  const fx = view.fixed ?? null;
+  const fxCell = (line: FixedLineCents | null, pick: (l: FixedLineCents) => number) => (line ? centsText(pick(line)) : "");
+  const fxRows = (): string[][] => {
+    if (!fx) return [];
+    const change = (pick: (l: FixedLineCents) => number) => (fx.current && fx.previous ? centsText(pick(fx.current) - pick(fx.previous)) : "");
+    const rows: [string, (l: FixedLineCents) => number][] = [
+      ["Fixed Costs", (l) => l.totalCents],
+      ["Commercial Insurance", (l) => l.commercialCents],
+      ["Renter Policy", (l) => l.renterCents],
+      ["GPS", (l) => l.gpsCents],
+      ["Maintenance Reserve", (l) => l.reserveCents],
+    ];
+    return rows.map(([label, pick]) => [label, fxCell(fx.current, pick), fxCell(fx.previous, pick), change(pick)]);
+  };
   const lines: string[][] = [
     ["Range", view.from, view.through],
     ["Compared With", view.compareFrom ?? "", view.compareThrough ?? ""],
     ["All-Time Revenue", centsText(view.allTime.revenueCents)],
     ["All-Time Expenses", centsText(view.allTime.expenseCents)],
     ["All-Time Fees", centsText(view.allTime.feesCents)],
+    ...(fx ? [["All-Time Fixed Costs", centsText(fx.allTime.totalCents)]] : []),
     ["All-Time Net", centsText(view.allTime.netCents)],
     [],
     ["Line", "This Range", "Prior Range", "Change"],
@@ -382,6 +454,7 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Refunds", centsText(view.current.refundsCents), centsText(view.previous?.refundsCents ?? null), centsText(view.change?.refundsCents ?? null)],
     ["Expenses", centsText(view.current.expenseCents), centsText(view.previous?.expenseCents ?? null), centsText(view.change?.expenseCents ?? null)],
     ["Fees", view.companyFeesCents === null ? "Unavailable" : centsText(view.companyFeesCents), view.priorCompanyFeesCents === null ? "" : centsText(view.priorCompanyFeesCents), view.companyFeesCents === null || view.priorCompanyFeesCents === null ? "" : centsText(view.companyFeesCents - view.priorCompanyFeesCents)],
+    ...fxRows(),
     ["Net", netText(view.current), view.previous ? netText(view.previous) : "", centsText(view.change?.netCents ?? null)],
     [],
     ["Source", "This Range"],
@@ -390,9 +463,9 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Category", "This Range"],
     ...view.current.expenses.map((row) => [row.label, centsText(row.cents)]),
     [],
-    ["Car", "Revenue", "Expenses", "Fees", "Net", "All-Time Revenue", "All-Time Net", "Days Rented", "Days Idle", "Utilization", "Payback"],
+    ["Car", "Revenue", "Expenses", ...(fx ? ["Fixed Costs"] : []), "Fees", "Net", "All-Time Revenue", "All-Time Net", "Days Rented", "Days Idle", "Utilization", "Payback"],
     ...view.cars.map((row) => [
-      row.label, centsText(row.revenueCents), centsText(row.expenseCents), "", centsText(row.netCents),
+      row.label, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), "", centsText(row.netCents),
       centsText(row.allTimeRevenueCents), centsText(row.allTimeNetCents),
       String(row.daysRented), String(row.daysIdle),
       row.utilizationPct === null ? "" : String(row.utilizationPct),
@@ -410,8 +483,8 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Unattributed Date", "Amount", "Source", "Reference"],
     ...view.unattributed.map((row) => [row.date, centsText(row.amountCents), row.source, row.reference]),
     [],
-    ["Month", "Revenue", "Expenses", "Net"],
-    ...view.trend.map((row) => [row.month, centsText(row.revenueCents), centsText(row.expenseCents), centsText(row.netCents)]),
+    ["Month", "Revenue", "Expenses", ...(fx ? ["Fixed Costs"] : []), "Net"],
+    ...view.trend.map((row) => [row.month, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), centsText(row.netCents)]),
   ];
   return lines.map((line) => line.map((cell) => csvField(String(cell ?? ""))).join(",")).join("\n");
 }

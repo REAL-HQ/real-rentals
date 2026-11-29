@@ -1,0 +1,183 @@
+import { computeCarNet, type FixedCostCar } from "./fixed-costs";
+import { decimalSourceCents } from "./unified-finance-live-mapping";
+import {
+  buildOwnerPnlMonth,
+  spanWindow,
+  type OwnerCharge,
+  type OwnerExpenseRow,
+  type OwnerPnlDirectory,
+  type OwnerPnlMonth,
+  type OwnerPnlWindow,
+} from "./owner-pnl";
+
+/**
+ * Fixed Costs inside the Owner P&L. Pure: no reads, no writes.
+ *
+ * Fixed Costs (Commercial insurance, Renter Policy, GPS, Maintenance Reserve)
+ * are charged by the day: each month in the range counts its share of the
+ * monthly amount, for the days of that month that fall in the range. They
+ * count only from `since` on, because the bills were loaded then and earlier
+ * months were never priced. The per car math is the one the Fixed Costs page
+ * uses (computeCarNet), so the reserve shrinks to protect the $1,000 goal.
+ *
+ * No double counting: a recorded GPS expense on a fleet car is left out of
+ * Expenses because Fixed Costs already charge a tracker fee to every car. A
+ * recorded Insurance expense stays in Expenses: renter policies are paid by
+ * different renters at different times, so a recorded payment (for example a
+ * past renter's down payment) is a different cost from the policy line that
+ * Fixed Costs charge. Any other recorded cost stays in Expenses.
+ */
+
+export const FIXED_COSTS_SINCE = "2026-11-01";
+
+export type FixedPnlBasis = {
+  /** First day Fixed Costs count (YYYY-MM-DD). */
+  since: string;
+  cars: FixedCostCar[];
+  /** Spare Trackers: fleet overhead, in the company total but not on any car. */
+  spareMonthly: number;
+};
+
+export type FixedLineCents = {
+  commercialCents: number;
+  renterCents: number;
+  /** All GPS, Spare Trackers included. */
+  gpsCents: number;
+  spareCents: number;
+  reserveCents: number;
+  totalCents: number;
+};
+
+export const ZERO_FIXED_LINE: FixedLineCents = { commercialCents: 0, renterCents: 0, gpsCents: 0, spareCents: 0, reserveCents: 0, totalCents: 0 };
+
+export function addFixedLines(a: FixedLineCents, b: FixedLineCents): FixedLineCents {
+  return {
+    commercialCents: a.commercialCents + b.commercialCents,
+    renterCents: a.renterCents + b.renterCents,
+    gpsCents: a.gpsCents + b.gpsCents,
+    spareCents: a.spareCents + b.spareCents,
+    reserveCents: a.reserveCents + b.reserveCents,
+    totalCents: a.totalCents + b.totalCents,
+  };
+}
+
+export type FixedSegment = { month: string; from: string; through: string; fraction: number };
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** The part of each month inside from..through that is on or after `since`. */
+export function fixedSegments(from: string, through: string, since: string): FixedSegment[] {
+  const start = from > since ? from : since;
+  if (start > through) return [];
+  const out: FixedSegment[] = [];
+  let year = Number(start.slice(0, 4));
+  let month = Number(start.slice(5, 7));
+  for (let guard = 0; guard < 400; guard++) {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const monthFrom = `${key}-01`;
+    const monthLength = daysInMonth(year, month);
+    const monthThrough = `${key}-${String(monthLength).padStart(2, "0")}`;
+    if (monthFrom > through) break;
+    const segFrom = start > monthFrom ? start : monthFrom;
+    const segThrough = through < monthThrough ? through : monthThrough;
+    if (segFrom <= segThrough) {
+      const days = Number(segThrough.slice(8, 10)) - Number(segFrom.slice(8, 10)) + 1;
+      out.push({ month: key, from: segFrom, through: segThrough, fraction: days / monthLength });
+    }
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
+  }
+  return out;
+}
+
+/** Drop recorded GPS expenses on fleet cars: Fixed Costs already charge each car a tracker fee. */
+export function excludeCoveredExpenses(expenses: OwnerExpenseRow[], basis: FixedPnlBasis): { kept: OwnerExpenseRow[]; excludedCents: number; excludedCount: number } {
+  const cars = new Map(basis.cars.map((car) => [car.vehicleId, car]));
+  const kept: OwnerExpenseRow[] = [];
+  let excludedCents = 0;
+  let excludedCount = 0;
+  for (const row of expenses) {
+    const category = (row.category ?? "").trim().toLowerCase();
+    const car = row.vehicleId ? cars.get(row.vehicleId) : undefined;
+    const dated = !!row.incurredOn && row.incurredOn >= basis.since;
+    const covered = !!car && dated && !row.maintenanceRecordId
+      && category === "gps" && car.gps != null;
+    if (!covered) {
+      kept.push(row);
+      continue;
+    }
+    excludedCount += 1;
+    excludedCents += row.amount == null ? 0 : decimalSourceCents(row.amount) ?? 0;
+  }
+  return { kept, excludedCents, excludedCount };
+}
+
+export type FixedMonthCar = { vehicleId: string; revenue: number | null; expenses: number | null };
+export type FixedMonth = { month: string; from: string; through: string; fraction: number; cars: FixedMonthCar[] };
+
+export type FixedForWindow = {
+  line: FixedLineCents;
+  byCar: Record<string, FixedLineCents>;
+  months: FixedMonth[];
+};
+
+const cents = (dollars: number) => Math.round(dollars * 100);
+
+/**
+ * Builds a calculator over one directory and charge list. Per month results
+ * are cached, so the range, the prior range, the trend and all-time share work.
+ */
+export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: OwnerPnlDirectory; charges: OwnerCharge[]; today: string }) {
+  const monthCache = new Map<string, OwnerPnlMonth | null>();
+  const built = (seg: FixedSegment, revenueKnown: boolean): OwnerPnlMonth | null => {
+    const key = `${seg.from}|${seg.through}|${revenueKnown}`;
+    if (monthCache.has(key)) return monthCache.get(key) ?? null;
+    const window = spanWindow(seg.from, seg.through, seg.month);
+    const month = window
+      ? buildOwnerPnlMonth({ ...input.directory, month: seg.month, window, charges: input.charges, revenueKnown })
+      : null;
+    monthCache.set(key, month);
+    return month;
+  };
+
+  return function fixedFor(window: Pick<OwnerPnlWindow, "from" | "through">, revenueKnown: boolean, vehicleId: string | null): FixedForWindow {
+    const byCar: Record<string, FixedLineCents> = {};
+    const months: FixedMonth[] = [];
+    let line = ZERO_FIXED_LINE;
+    // A month still running counts only the days so far, the same span its revenue covers.
+    const through = window.through < input.today ? window.through : input.today;
+    for (const seg of fixedSegments(window.from, through, input.basis.since)) {
+      const month = built(seg, revenueKnown);
+      const known = !!month && month.revenueCents !== null && month.expensesComplete && month.refundsCents !== null;
+      const rows = new Map((month?.vehicles ?? []).map((row) => [row.id, row]));
+      const monthCars: FixedMonthCar[] = [];
+      for (const car of input.basis.cars) {
+        const row = rows.get(car.vehicleId);
+        const revenue = known ? ((row?.incomeCents ?? 0) - (row?.refundsCents ?? 0)) / 100 : null;
+        const expenses = known ? (row?.expenseCents ?? 0) / 100 : null;
+        monthCars.push({ vehicleId: car.vehicleId, revenue, expenses });
+        if (vehicleId && car.vehicleId !== vehicleId) continue;
+        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction });
+        const carLine: FixedLineCents = {
+          commercialCents: cents(net.roamlyCost),
+          renterCents: cents(net.renterCost),
+          gpsCents: cents(net.gpsCost),
+          spareCents: 0,
+          reserveCents: cents(net.reserveApplied),
+          totalCents: 0,
+        };
+        carLine.totalCents = carLine.commercialCents + carLine.renterCents + carLine.gpsCents + carLine.reserveCents;
+        byCar[car.vehicleId] = addFixedLines(byCar[car.vehicleId] ?? ZERO_FIXED_LINE, carLine);
+        line = addFixedLines(line, carLine);
+      }
+      if (!vehicleId && input.basis.spareMonthly > 0) {
+        const spare = cents(input.basis.spareMonthly * seg.fraction);
+        line = addFixedLines(line, { ...ZERO_FIXED_LINE, gpsCents: spare, spareCents: spare, totalCents: spare });
+      }
+      months.push({ ...seg, cars: monthCars });
+    }
+    return { line, byCar, months };
+  };
+}

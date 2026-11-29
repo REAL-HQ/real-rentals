@@ -7,6 +7,7 @@ import { AdminTableScroll } from "./AdminTableScroll";
 import { PnlRenterFilter } from "./PnlRenterFilter";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
+import { formatDateUs } from "@/lib/fixed-costs";
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 
@@ -24,7 +25,7 @@ const PRESETS: { id: PnlPreset; label: string }[] = [
   { id: "custom", label: "Custom" },
 ];
 
-type CarSort = "label" | "revenueCents" | "expenseCents" | "netCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "utilizationPct" | "paybackPct";
+type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "utilizationPct" | "paybackPct";
 
 function money(cents: number | null): string {
   if (cents === null) return "—";
@@ -97,6 +98,7 @@ export function OwnerPnlPanel() {
     ["Revenue", money(view.current.revenueCents), money(view.previous?.revenueCents ?? null), money(view.change?.revenueCents ?? null)],
     ["Refunds", money(view.current.refundsCents), money(view.previous?.refundsCents ?? null), money(view.change?.refundsCents ?? null)],
     ["Expenses", money(view.current.expenseCents), money(view.previous?.expenseCents ?? null), money(view.change?.expenseCents ?? null)],
+    ...fixedLines(view),
     ["Fees", view.companyFeesCents === null ? "Unavailable" : money(view.companyFeesCents), view.priorCompanyFeesCents === null ? "—" : money(view.priorCompanyFeesCents), feeChange(view)],
     ["Net", netCell(view.current), view.previous ? netCell(view.previous) : "—", money(view.change?.netCents ?? null)],
   ] as const : [];
@@ -161,15 +163,16 @@ export function OwnerPnlPanel() {
 
       {view && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className={`grid grid-cols-2 gap-3 ${view.fixed ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
             <Headline label="All-Time Revenue" value={money(view.allTime.revenueCents)} />
             <Headline label="All-Time Expenses" value={money(view.allTime.expenseCents)} />
+            {view.fixed ? <Headline label="All-Time Fixed Costs" value={money(view.fixed.allTime.totalCents)} /> : null}
             <Headline label="All-Time Fees" value={view.allTime.feesCents === null ? "Unavailable" : money(view.allTime.feesCents)} />
             <Headline label="All-Time Net" value={money(view.allTime.netCents)} />
           </div>
           <p className="text-sm text-[#55555E]">
-            {view.from} – {view.through}
-            {view.compareFrom && view.compareThrough ? ` · Compared With ${view.compareFrom} – ${view.compareThrough}` : ""}
+            {formatDateUs(view.from)} to {formatDateUs(view.through)}
+            {view.compareFrom && view.compareThrough ? ` · Compared With ${formatDateUs(view.compareFrom)} to ${formatDateUs(view.compareThrough)}` : ""}
           </p>
           {!view.current.revenueComplete && <p className="text-sm text-[#D03020]">Revenue Is Incomplete. Amounts that depend on it are left blank.</p>}
           {!view.current.expensesComplete && <p className="text-sm text-[#D03020]">Expenses Are Incomplete. Amounts that depend on them are left blank.</p>}
@@ -204,7 +207,7 @@ export function OwnerPnlPanel() {
             Unattributed Revenue {money(view.current.unattributedRevenueCents)} · Deposits Excluded {money(view.current.depositsExcludedCents)} · Deposit Refunds Excluded {money(view.current.depositRefundsExcludedCents)}
           </p>
 
-          <Section title="Month By Month" hint={view.trendCapped ? "The latest 36 months. Flat bars, no fill between them." : "Revenue, expenses, and net for each month in view."}>
+          <Section title="Month By Month" hint={view.trendCapped ? "The latest 36 months. Flat bars, no fill between them." : "Revenue, expenses, fixed costs, and net for each month in view."}>
             <TrendChart points={view.trend} />
           </Section>
 
@@ -229,6 +232,7 @@ export function OwnerPnlPanel() {
                       <SortHead label="Car" active={sort === "label"} onClick={() => toggleSort("label")} />
                       <SortHead label="Revenue" align="right" active={sort === "revenueCents"} onClick={() => toggleSort("revenueCents")} />
                       <SortHead label="Expenses" align="right" active={sort === "expenseCents"} onClick={() => toggleSort("expenseCents")} />
+                      {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} onClick={() => toggleSort("fixedCents")} /> : null}
                       <th className="px-3 py-2.5 font-medium text-right">Fees</th>
                       <SortHead label="Net" align="right" active={sort === "netCents"} onClick={() => toggleSort("netCents")} />
                       <SortHead label="All-Time Revenue" align="right" active={sort === "allTimeRevenueCents"} onClick={() => toggleSort("allTimeRevenueCents")} />
@@ -250,6 +254,7 @@ export function OwnerPnlPanel() {
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.expenseCents)}</td>
+                        {view.fixed ? <td className="px-3 py-3 text-right tabular-nums">{money(row.fixedCents ?? 0)}</td> : null}
                         <td className="px-3 py-3 text-right tabular-nums">—</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.netCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.allTimeRevenueCents)}</td>
@@ -385,17 +390,20 @@ function SortHead({ label, onClick, active, align = "left" }: { label: string; o
 // the Paid green, and rose-400 (Needs Staff) when net is negative.
 const PNL_REVENUE = "#51A2FF";
 const PNL_EXPENSES = "#FFB900";
+const PNL_FIXED = "#E0A030";
 const PNL_NET = "#50C060";
 const PNL_NET_LOSS = "#FF637E";
 
 function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
-  const max = Math.max(1, ...points.flatMap((point) => [Math.abs(point.revenueCents ?? 0), Math.abs(point.expenseCents ?? 0), Math.abs(point.netCents ?? 0)]));
+  const max = Math.max(1, ...points.flatMap((point) => [Math.abs(point.revenueCents ?? 0), Math.abs(point.expenseCents ?? 0), Math.abs(point.fixedCents ?? 0), Math.abs(point.netCents ?? 0)]));
+  const hasFixed = points.some((point) => point.fixedCents !== undefined);
   if (points.length === 0) return <Empty>No Months In This Range</Empty>;
   return (
     <div className="rounded-xl border border-[#EDEDF0] bg-white p-3">
       <div className="mb-3 flex flex-wrap gap-4 text-xs text-[#55555E]">
         <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_REVENUE }} /> Revenue</span>
         <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_EXPENSES }} /> Expenses</span>
+        {hasFixed ? <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_FIXED }} /> Fixed Costs</span> : null}
         <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_NET }} /> Net</span>
       </div>
       <div className="overflow-x-auto">
@@ -405,6 +413,7 @@ function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
               <div className="flex h-28 items-end gap-1">
                 <Bar cents={point.revenueCents} max={max} color={PNL_REVENUE} />
                 <Bar cents={point.expenseCents} max={max} color={PNL_EXPENSES} />
+                {hasFixed ? <Bar cents={point.fixedCents ?? 0} max={max} color={PNL_FIXED} /> : null}
                 <Bar cents={point.netCents} max={max} color={(point.netCents ?? 0) < 0 ? PNL_NET_LOSS : PNL_NET} />
               </div>
               <span className="text-[10px] text-[#55555E]">{point.label}</span>
@@ -419,6 +428,26 @@ function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
 function Bar({ cents, max, color }: { cents: number | null; max: number; color: string }) {
   const height = cents === null ? 0 : Math.max(2, Math.round((Math.abs(cents) / max) * 112));
   return <div className="w-2 rounded-sm" style={{ height, backgroundColor: color }} />;
+}
+
+function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, string, string])[] {
+  const fx = view.fixed;
+  if (!fx || !fx.current) return [];
+  const cur = fx.current;
+  const prev = fx.previous;
+  const row = (label: string, pick: (line: NonNullable<typeof cur>) => number) => [
+    label,
+    money(pick(cur)),
+    prev ? money(pick(prev)) : "—",
+    prev ? money(pick(cur) - pick(prev)) : "—",
+  ] as const;
+  return [
+    row("Fixed Costs", (l) => l.totalCents),
+    row("Commercial Insurance", (l) => l.commercialCents),
+    row("Renter Policy", (l) => l.renterCents),
+    row("GPS", (l) => l.gpsCents),
+    row("Maintenance Reserve", (l) => l.reserveCents),
+  ];
 }
 
 function feeChange(view: OwnerPnlView): string {

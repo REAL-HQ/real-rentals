@@ -81,5 +81,6 @@ export const getOwnerPnlView = createServerFn({ method: "POST" })
       load: () => loadOwnerPnlDirectory(supabaseAdmin),
       readCharges: (window) => readLivePartnerChargesTimed(window, 45_000),
       readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
+      loadFixed: async () => (await import("./fixed-costs.server")).loadFixedPnlBasis(),
     });
   });

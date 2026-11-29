@@ -4089,7 +4089,9 @@ var AdditionalDriverSchema = external_exports.object({
   licenseState: external_exports.string().trim().max(2),
   licenseExpiration: external_exports.string().trim().max(10),
   // YYYY-MM-DD
-  verified: external_exports.boolean()
+  verified: external_exports.boolean(),
+  /** Null uses the agreement default ($100, or the template fee). 0 is a promo. */
+  weeklyFee: external_exports.number().nonnegative().max(1e4).nullable().optional()
 });
 var detail = (max) => external_exports.string().trim().max(max);
 var AgreementDetailsSchema = external_exports.object({
@@ -4142,6 +4144,10 @@ var PrepSchema = external_exports.object({
   // v1.14 (Insurance Included). Optional so earlier templates and saved
   // previews are unaffected; a template that prints one blocks while unset.
   damageWaiver: external_exports.enum(["accepted", "declined"]).nullable().optional(),
+  /** Null uses the template's Damage Waiver fee. 0 is allowed. */
+  damageWaiverFee: external_exports.number().nonnegative().max(1e4).nullable().optional(),
+  /** Staff note when an amount differs from its default. Stored, not printed. */
+  priceNote: external_exports.string().trim().max(300).optional(),
   payment: external_exports.object({
     schedule: external_exports.enum(["weekly", "every_4_weeks"]).nullable(),
     method: external_exports.enum(PAYMENT_METHODS).nullable()
@@ -4160,7 +4166,10 @@ function withAutoSendDefaults(prep) {
     payment: { schedule: prep.payment?.schedule ?? "weekly", method: prep.payment?.method ?? "Card Autopay" }
   };
 }
-var usd = (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+var usdText = (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+var usd = usdText;
+var DEFAULT_DRIVER_WEEKLY_FEE = 100;
+var DEFAULT_RESERVATION_FEE = 50;
 function applyPrep(prep, ctx) {
   const blockers = [];
   const merge = {};
@@ -4215,38 +4224,245 @@ function parseUsd(text) {
   const n = Number(m[0]);
   return Number.isFinite(n) ? n : null;
 }
+function moneyNumber(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.round(value * 100) / 100;
+  if (typeof value === "string" && value.trim()) return parseUsd(value);
+  return null;
+}
+var cents = (n) => Math.round(n * 100);
+function authorizedDriverCount(prep) {
+  if (prep.drivers.mode !== "listed") return 0;
+  return prep.drivers.list.filter((d) => d.name.trim().length > 0).length;
+}
+var BILLING_MERGE_KEY = "_billing";
+function billingSnapshotFromMerge(merge) {
+  const raw = merge?.[BILLING_MERGE_KEY];
+  if (raw == null || raw === "") return null;
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const weeklyAmount = moneyNumber(v?.weeklyAmount);
+    if (weeklyAmount == null || !(weeklyAmount > 0)) return null;
+    const source = v?.source === "added" || v?.source === "already_in_rate" || v?.source === "none" ? v.source : "none";
+    const drivers = Array.isArray(v?.drivers) ? v.drivers.flatMap((row) => {
+      const item = row;
+      const driverName = String(item?.name ?? "").trim();
+      const weeklyFee = moneyNumber(item?.weeklyFee);
+      return driverName && weeklyFee != null && weeklyFee >= 0 ? [{ name: driverName, weeklyFee }] : [];
+    }) : void 0;
+    const later = moneyNumber(v?.laterDriverFee);
+    const waiverWeekly = moneyNumber(v?.waiverWeekly);
+    const reservationFee = moneyNumber(v?.reservationFee);
+    const priceNote = String(v?.priceNote ?? "").trim();
+    return {
+      weeklyAmount,
+      baseRent: Math.max(0, moneyNumber(v?.baseRent) ?? 0),
+      driverFeeEach: Math.max(0, moneyNumber(v?.driverFeeEach) ?? 0),
+      driverCount: Math.max(0, Math.floor(Number(v?.driverCount) || 0)),
+      driverFeesIncluded: Math.max(0, moneyNumber(v?.driverFeesIncluded) ?? 0),
+      source,
+      ...drivers ? { drivers } : {},
+      ...later != null ? { laterDriverFee: later } : {},
+      ...waiverWeekly != null ? { waiverWeekly } : {},
+      ...reservationFee != null ? { reservationFee } : {},
+      ...priceNote ? { priceNote } : {}
+    };
+  } catch {
+    return null;
+  }
+}
+function storedWeeklyAmount(merge) {
+  const snap = billingSnapshotFromMerge(merge);
+  if (snap && snap.weeklyAmount > 0) return snap.weeklyAmount;
+  const payment = String(merge?.payment_amount ?? "");
+  const paymentAmount = parseUsd(payment);
+  if (paymentAmount != null && paymentAmount > 0) {
+    if (/every 4 weeks/i.test(payment)) return Math.round(paymentAmount / 4 * 100) / 100;
+    return paymentAmount;
+  }
+  const weekly = parseUsd(String(merge?.weekly_rate ?? ""));
+  return weekly != null && weekly > 0 ? weekly : null;
+}
+function baseRentFromMerge(merge) {
+  if (!merge) return null;
+  const snap = billingSnapshotFromMerge(merge);
+  if (snap && snap.baseRent > 0) return snap.baseRent;
+  const printed = parseUsd(String(merge.weekly_rate ?? ""));
+  if (printed != null && printed > 0) return printed;
+  if (snap && snap.source === "added" && snap.driverFeesIncluded > 0) {
+    const derived = Math.round((snap.weeklyAmount - snap.driverFeesIncluded) * 100) / 100;
+    if (derived > 0) return derived;
+  }
+  return null;
+}
+function prepareBaseRent(input) {
+  const { entered, vehicleWeekly, vehicleChanged, previous } = input;
+  if (entered == null || !(entered > 0)) return vehicleWeekly != null && vehicleWeekly > 0 ? vehicleWeekly : null;
+  if (!previous || !(previous.baseRent > 0) || !(previous.weeklyAmount > 0)) return entered;
+  const totalWasSaved = cents(entered) === cents(previous.weeklyAmount) && cents(previous.weeklyAmount) !== cents(previous.baseRent);
+  if (!totalWasSaved) return entered;
+  const baseWasListPrice = previous.vehicleWeekly != null && previous.vehicleWeekly > 0 && cents(previous.baseRent) === cents(previous.vehicleWeekly);
+  if (vehicleChanged && baseWasListPrice && vehicleWeekly != null && vehicleWeekly > 0) return vehicleWeekly;
+  return previous.baseRent;
+}
+function savedPricesFromMerge(merge) {
+  if (!merge) return null;
+  const snap = billingSnapshotFromMerge(merge);
+  let prep = null;
+  try {
+    const parsed = PrepSchema.safeParse(JSON.parse(String(merge._prep ?? "")));
+    prep = parsed.success ? parsed.data : null;
+  } catch {
+    prep = null;
+  }
+  if (!snap && !prep) return null;
+  const drivers = snap?.drivers ?? (prep?.drivers.mode === "listed" ? prep.drivers.list.filter((d) => d.name.trim() && d.weeklyFee != null).map((d) => ({ name: d.name.trim(), weeklyFee: d.weeklyFee })) : []);
+  return {
+    weeklyRent: snap && snap.baseRent > 0 ? snap.baseRent : baseRentFromMerge(merge),
+    drivers,
+    damageWaiver: prep?.damageWaiver ?? null,
+    damageWaiverFee: prep?.damageWaiverFee ?? snap?.waiverWeekly ?? null,
+    reservationMode: prep?.reservation.mode ?? null,
+    reservationAmount: prep?.reservation.amount ?? snap?.reservationFee ?? null,
+    priceNote: snap?.priceNote ?? prep?.priceNote ?? null
+  };
+}
+function weeklyFeeOnAgreement(merge, driverName) {
+  const snap = billingSnapshotFromMerge(merge ?? null);
+  if (!snap) return null;
+  const want = driverName.trim().toLowerCase();
+  const match = (snap.drivers ?? []).find((d) => d.name.trim().toLowerCase() === want);
+  if (match) return match.weeklyFee;
+  if (snap.laterDriverFee != null) return snap.laterDriverFee;
+  return null;
+}
+function driverFeeScheduleLine(drivers) {
+  if (!drivers.length) return "";
+  const amounts = drivers.map((d) => usdText(d.weeklyFee));
+  if (amounts.every((a) => a === amounts[0])) return `${amounts[0]} per week, per driver`;
+  return drivers.map((d) => `${d.name}: ${usdText(d.weeklyFee)} per week`).join("; ");
+}
+function editedPriceLabels(input) {
+  const edited = [];
+  if (input.weekly != null && input.defaultWeekly != null && cents(input.weekly) !== cents(input.defaultWeekly)) edited.push("Weekly Rent");
+  if (input.driverFees.some((fee) => cents(fee) !== cents(input.defaultDriverFee))) edited.push("Additional Driver Fee");
+  if (input.waiver != null && input.defaultWaiver != null && cents(input.waiver) !== cents(input.defaultWaiver)) edited.push("Damage Waiver");
+  if (input.reservation != null && cents(input.reservation) !== cents(input.defaultReservation)) edited.push("Reservation Fee");
+  return edited;
+}
+function weeklyRateFromAgreementOrVehicle(agreementWeekly, vehicleWeekly) {
+  if (agreementWeekly != null && agreementWeekly > 0) return agreementWeekly;
+  if (vehicleWeekly != null && vehicleWeekly > 0) return vehicleWeekly;
+  return null;
+}
+function exactIncludedCount(amount, vehicle, feeEach, approvedCount) {
+  if (amount == null || vehicle == null || !(feeEach > 0) || approvedCount < 1) return 0;
+  const diff = cents(amount) - cents(vehicle);
+  const fee = cents(feeEach);
+  if (diff <= 0 || fee <= 0 || diff % fee !== 0) return 0;
+  const count = diff / fee;
+  if (count > approvedCount) return 0;
+  return count;
+}
+function includedDriverCount(input) {
+  const snap = billingSnapshotFromMerge(input.merge ?? null);
+  if (snap) {
+    if (snap.source === "none") return 0;
+    return Math.min(snap.driverCount, Math.max(0, input.approvedCount));
+  }
+  const fromAgreement = exactIncludedCount(storedWeeklyAmount(input.merge ?? null), input.vehicleWeekly, input.feeEach, input.approvedCount);
+  const fromRental = exactIncludedCount(input.rentalWeekly, input.vehicleWeekly, input.feeEach, input.approvedCount);
+  return Math.max(fromAgreement, fromRental);
+}
 function paymentRows(prep, ctx) {
   const blockers = [];
-  const out = { payment_amount: "", balance_due: "", blockers };
+  const out = { payment_amount: "", balance_due: "", blockers, billing: null, driverFeeNote: "" };
   const weekly = ctx.weeklyRate;
   if (!(weekly != null && weekly > 0) || !prep.damageWaiver || !prep.payment?.schedule) return out;
-  if (prep.damageWaiver === "accepted" && !(ctx.waiverFee != null && ctx.waiverFee > 0)) {
-    blockers.push({ field: "damage_waiver", label: "Damage Waiver weekly fee", why: "The Damage Waiver was accepted, but the template has no weekly Damage Waiver fee. The Owner sets it in the Agreement Builder." });
+  const waiver = prep.damageWaiver !== "accepted" ? 0 : prep.damageWaiverFee != null ? prep.damageWaiverFee : ctx.waiverFee != null && ctx.waiverFee >= 0 ? ctx.waiverFee : null;
+  if (waiver == null) {
+    blockers.push({ field: "damage_waiver", label: "Damage Waiver Weekly Fee", why: "The Damage Waiver was accepted, but the template has no weekly Damage Waiver fee. Enter an amount, or the Owner sets it in the Agreement Builder." });
     return out;
   }
-  const waiver = prep.damageWaiver === "accepted" ? ctx.waiverFee : 0;
+  const named = prep.drivers.mode === "listed" ? prep.drivers.list.filter((d) => d.name.trim()) : [];
+  const fallback = ctx.additionalDriverWeeklyFee;
+  const driverLines = [];
+  for (const driver of named) {
+    const own = driver.weeklyFee;
+    const weeklyFee = own != null ? own : fallback != null && fallback >= 0 ? fallback : null;
+    if (weeklyFee == null) {
+      blockers.push({ field: "payment_amount", label: "Additional Driver Weekly Fee", why: "Approved drivers are listed, but this agreement has no weekly Additional Driver fee. Enter an amount for each driver. $0 is allowed." });
+      return out;
+    }
+    driverLines.push({ name: driver.name.trim(), weeklyFee });
+  }
+  const driverWeekly = Math.round(driverLines.reduce((sum, d) => sum + d.weeklyFee, 0) * 100) / 100;
+  const catalog = ctx.catalogWeeklyRate;
+  const already = driverWeekly > 0 && catalog != null && catalog > 0 && cents(weekly) === cents(catalog) + cents(driverWeekly);
+  const rentWeekly = already ? catalog : weekly;
+  const chargeWeekly = already ? weekly : Math.round((weekly + driverWeekly) * 100) / 100;
   const weeks = prep.payment.schedule === "every_4_weeks" ? 4 : 1;
-  const each = Math.round((weekly + waiver) * weeks * 100) / 100;
+  const each = Math.round((chargeWeekly + waiver) * weeks * 100) / 100;
   const fee = prep.reservation.mode === "required" ? prep.reservation.amount ?? 0 : 0;
   if (fee > each) {
     blockers.push({ field: "reservation_fee", label: "A Reservation Fee no larger than the first payment", why: `The Reservation Fee (${usd(fee)}) is applied to the first payment (${usd(each)}) and cannot exceed it.` });
     return out;
   }
-  const parts = waiver ? ` (${usd(weekly * weeks)} rent + ${usd(waiver * weeks)} Damage Waiver)` : "";
+  const bits = [];
+  if (driverWeekly > 0 || waiver > 0) {
+    bits.push(`${usd(rentWeekly * weeks)} rent`);
+    if (driverWeekly > 0) bits.push(`${usd(driverWeekly * weeks)} ${driverLines.length === 1 ? "Additional Driver" : "Additional Drivers"}`);
+    if (waiver > 0) bits.push(`${usd(waiver * weeks)} Damage Waiver`);
+  }
+  const parts = bits.length ? ` (${bits.join(" + ")})` : "";
   out.payment_amount = `${usd(each)} ${weeks === 4 ? "every 4 weeks" : "weekly"}${parts}`;
   out.balance_due = usd(Math.round((each - fee) * 100) / 100);
+  const source = driverWeekly <= 0 ? "none" : already ? "already_in_rate" : "added";
+  const sameFee = driverLines.length > 0 && driverLines.every((d) => cents(d.weeklyFee) === cents(driverLines[0].weeklyFee));
+  const note = (prep.priceNote ?? "").trim();
+  out.billing = {
+    weeklyAmount: Math.round((chargeWeekly + waiver) * 100) / 100,
+    baseRent: Math.round(weekly * 100) / 100,
+    driverFeeEach: driverLines.length === 1 ? driverLines[0].weeklyFee : driverWeekly,
+    driverCount: driverLines.length,
+    driverFeesIncluded: driverWeekly,
+    source,
+    ...driverLines.length ? { drivers: driverLines } : {},
+    ...sameFee ? { laterDriverFee: driverLines[0].weeklyFee } : {},
+    waiverWeekly: waiver,
+    reservationFee: fee,
+    ...note ? { priceNote: note } : {}
+  };
+  if (already) {
+    out.driverFeeNote = "The Weekly Rent already includes the Additional Driver fee, so it was not added again. Amount Due Each Payment stays at this Weekly Rent.";
+  }
   return out;
 }
 export {
   AdditionalDriverSchema,
   AgreementDetailsSchema,
+  BILLING_MERGE_KEY,
+  DEFAULT_DRIVER_WEEKLY_FEE,
+  DEFAULT_RESERVATION_FEE,
   EMPTY_PREP,
   PAYMENT_METHODS,
   PAYMENT_SCHEDULES,
   PrepSchema,
   applyPrep,
+  authorizedDriverCount,
+  baseRentFromMerge,
+  billingSnapshotFromMerge,
+  driverFeeScheduleLine,
+  editedPriceLabels,
   fillBlankAgreementDetails,
+  includedDriverCount,
+  moneyNumber,
   parseUsd,
   paymentRows,
+  prepareBaseRent,
+  savedPricesFromMerge,
+  storedWeeklyAmount,
+  usdText,
+  weeklyFeeOnAgreement,
+  weeklyRateFromAgreementOrVehicle,
   withAutoSendDefaults
 };

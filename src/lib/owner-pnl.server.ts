@@ -12,6 +12,7 @@ import {
   type OwnerPnlDirectory,
   type OwnerPnlReport,
 } from "./owner-pnl";
+import type { FixedPnlBasis } from "./owner-pnl-fixed";
 import { buildOwnerPnlView, resolvePnlRange, type OwnerPnlView, type PnlFilter, type PnlPreset } from "./owner-pnl-range";
 import type { OwnerFeeTxn } from "./owner-pnl-fees";
 
@@ -195,6 +196,8 @@ export async function runOwnerPnlView(input: {
   load: () => Promise<OwnerPnlDirectory | null>;
   readCharges: (window: { gte: number; lt: number }) => Promise<{ ok: true; charges: OwnerCharge[] } | { ok: false; reason: string }>;
   readFeeLines: (window: { gte: number; lt: number }) => Promise<{ ok: true; txns: OwnerFeeTxn[] } | { ok: false }>;
+  /** Fixed Costs to charge in net. Omit to leave them out. */
+  loadFixed?: () => Promise<FixedPnlBasis | null>;
 }): Promise<OwnerPnlViewResponse> {
   if (!input.enabled) return { status: "disabled", view: null };
   if (!input.userId || !tierAllows(input.tier, "owner")) throw new Error("Forbidden");
@@ -217,7 +220,16 @@ export async function runOwnerPnlView(input: {
     chargesCover = { gte: coverFrom, lt: range.current.lt };
   }
   const fees = await input.readFeeLines({ gte: range.allTime.gte, lt: range.allTime.lt });
+  let fixed: FixedPnlBasis | null = null;
+  if (input.loadFixed) {
+    try {
+      fixed = await input.loadFixed();
+    } catch {
+      return { status: "unavailable", reason: "Fixed Costs could not be read", view: null };
+    }
+  }
   const view = buildOwnerPnlView({
+    fixed,
     directory,
     charges,
     feeTxns: fees.ok ? fees.txns : null,
