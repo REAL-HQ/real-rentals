@@ -114,7 +114,6 @@ export const FIXED_COSTS_COPY = {
   colCommercial: "Insurance (Commercial)",
   colRenter: "Insurance (Renter)",
   colReserve: "Reserve (Maintenance)",
-  budgetNote: "Revenue is the weekly rate x 52 / 12. Monthly Cost is GPS, both insurances and the reserve. The reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Car expenses and net results are on the P&L.",
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
 

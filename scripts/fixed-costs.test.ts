@@ -699,6 +699,28 @@ describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
     expect(FIXED_COSTS_COPY.grandTotal).toBe("Monthly Costs");
     expect(FIXED_COSTS_COPY.withReserve).toBe("With Reserve");
     expect(FIXED_COSTS_COPY.perCarHint).not.toMatch(/roamly/i);
-    expect(FIXED_COSTS_COPY.budgetNote).not.toContain("\u2014");
+  });
+});
+
+describe("Fixed Costs goal cell and footnote (Dolmar, Nov 29 2026)", () => {
+  const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+  test("the goal cell is one non-wrapping row: badge, amount and a compact Override button", () => {
+    const cell = panel.slice(panel.indexOf('data-testid="fixed-cost-goal"'), panel.indexOf("</td>", panel.indexOf('data-testid="fixed-cost-goal"')));
+    expect(cell).toContain("whitespace-nowrap");
+    expect(cell).not.toContain("flex-wrap");
+    expect(cell).toContain("<GoalPill");
+    expect(cell).toContain("{C.override}");
+    expect((cell.match(/\{C\.override\}/g) ?? []).length).toBe(1);
+  });
+  test("the empty goal state uses the same badge and amount slots", () => {
+    const pill = panel.slice(panel.indexOf("function GoalPill("), panel.indexOf("\n}\n", panel.indexOf("function GoalPill(")));
+    expect(pill).not.toMatch(/if \(!row\) return/);
+    expect(pill).toContain("min-w-[58px]");
+    expect(pill).toContain("w-[68px] text-right");
+  });
+  test("no footnote under the Per Car table", () => {
+    expect(panel).not.toContain("budgetNote");
+    expect(Object.keys(FIXED_COSTS_COPY)).not.toContain("budgetNote");
+    expect(panel).not.toContain("Revenue is the weekly rate");
   });
 });
