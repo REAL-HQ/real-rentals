@@ -98,7 +98,9 @@ describe("Payments / Charges / Bookings wiring", () => {
     expect(payments).toContain('if (option.value === "oldest")');
     expect(payments).toContain('else if (option.value === "due_asc") setColumnSort({ key: "due", dir: "asc" })');
     expect(payments).not.toContain('sortRows(filtered, (p) => p.due_date || "", "date", "asc")');
-    expect(payments).toContain("const totalDue = filtered");
+    // Outstanding uses the filtered set; only the Paid tab falls back to every open balance for the type.
+    expect(payments).toContain("const totalDue = outstandingBase");
+    expect(payments).toMatch(/const outstandingBase = statusFilter === "paid"\n[^\n]*\n\s*: filtered;/);
     expect(payments).toContain("isZeroMoneyRow");
     expect(payments).toContain("ledgerPayments");
     expect(payments).toContain("sorted.map((p)");

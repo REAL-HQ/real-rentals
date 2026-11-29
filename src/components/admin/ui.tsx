@@ -42,6 +42,14 @@ export function toneFor(status?: string | null): Tone {
   return toneForImpl(status);
 }
 
+/** Payment rows only: "current" is shown as Due (money owed now), so it reads red like
+ *  Overdue. Elsewhere "current" (insurance, registration) stays green via toneFor. */
+export function paymentStatusTone(status?: string | null): Tone {
+  const s = (status ?? "").trim().toLowerCase();
+  if (s === "current" || s === "due") return "red";
+  return toneFor(s);
+}
+
 /** Shared empty state for admin tables, lists and cards. */
 export function EmptyState({
   icon,

@@ -27,7 +27,7 @@ import { listConditionMedia } from "@/lib/inspections.functions";
 import { ConditionPhotoSections, type ConditionPhotoItem } from "@/components/ConditionPhotoSections";
 import { listAuditLog, type AuditRow } from "@/lib/team.functions";
 import { AgreementViewerDialog } from "@/components/admin/AgreementViewerDialog";
-import { SectionCard, MicroLabel, StatusPill, EmptyState } from "./ui";
+import { SectionCard, MicroLabel, StatusPill, EmptyState, paymentStatusTone } from "./ui";
 import { Row, TwoCol } from "./VehicleProfileFields";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
@@ -807,7 +807,7 @@ function Money({ d }: { d: BookingDetail }) {
                     {p.status === "paid" ? "—" : usd(p.balanceDue ?? p.amount)}
                   </td>
                   <td className="py-1.5 pl-3">
-                    <StatusPill status={p.status ?? undefined}>
+                    <StatusPill status={p.status ?? undefined} tone={paymentStatusTone(p.status)}>
                       {titleCase(p.status) ?? "—"}
                     </StatusPill>
                   </td>

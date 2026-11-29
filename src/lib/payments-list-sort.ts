@@ -128,3 +128,30 @@ export function sortPaymentsByActivity<T extends PaymentListSortRow>(
     })
     .map((entry) => entry.row);
 }
+
+/** Paid On sort key: stripe_paid_at as an instant, else paid_date. Empty when never paid. */
+export function paidOnSortValue(row: PaymentListSortRow): string {
+  const paidAt = clean(row.stripe_paid_at);
+  if (paidAt) {
+    const time = Date.parse(paidAt);
+    if (!Number.isNaN(time)) return new Date(time).toISOString();
+  }
+  return dateOnly(row.paid_date);
+}
+
+/** Statuses whose stored paid time is not money in: those rows show no Paid On date. */
+const NO_PAID_ON = new Set(["void", "waived", "failed", "unpaid", "upcoming", "pending"]);
+
+/**
+ * Paid On column: the ET calendar date money came in (YYYY-MM-DD), from stripe_paid_at,
+ * else paid_date. Empty for unpaid rows and for void, waived or failed rows.
+ */
+export function paidOnDate(row: PaymentListSortRow & { status?: string | null }): string {
+  if (NO_PAID_ON.has(clean(row.status).toLowerCase())) return "";
+  const paidAt = clean(row.stripe_paid_at);
+  if (paidAt) {
+    const day = etDateISO(paidAt);
+    if (day) return day;
+  }
+  return dateOnly(row.paid_date);
+}
