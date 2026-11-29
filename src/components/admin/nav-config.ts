@@ -658,6 +658,13 @@ export const WORKSPACE_TABS: Record<string, readonly { id: string; label: string
   partners: [{ id: "partners", label: "Partners" }, { id: "vendors", label: "Vendors" }],
 };
 
+/**
+ * Workspace tabs shown as their own button beside the section toggle instead of inside it
+ * (Dolmar, Nov 29 2026: Add Driver sits apart from Drivers | DNC). Still workspace tabs:
+ * same id, minTier, panel and rail highlight.
+ */
+export const WORKSPACE_ACTION_TABS: ReadonlySet<string> = new Set(["add_drivers"]);
+
 /** Which rail entry is highlighted for a tab (DNC → Drivers, Add Driver → Drivers, Charges → Payments, Inspections → Service, Vendors → Partners). */
 export function navOwner(tab: string): string {
   for (const [parent, kids] of Object.entries(WORKSPACE_TABS)) if (kids.some((k) => k.id === tab)) return parent;
