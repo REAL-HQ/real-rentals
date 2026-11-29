@@ -8,7 +8,8 @@ import { SigningPanel } from "@/components/esign/SigningPanel";
 import { StandaloneDocumentView } from "@/components/esign/StandaloneDocumentView";
 import { layoutToText } from "@/lib/agreement-layout";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { QueryClientContext, useQuery } from "@tanstack/react-query";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyPortalGate } from "@/lib/portal-access.functions";
@@ -2309,6 +2310,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   const [billing, setBilling] = useState<RentalBilling | null>(null);
   const [busy, setBusy] = useState(false);
   const previewId = usePreviewDriver();
+  const queryClient = useContext(QueryClientContext) ?? null;
   const loadBilling = () => getRentalBilling({ data: previewId ? { previewDriverId: previewId } : {} });
 
   useEffect(() => {
@@ -2331,6 +2333,10 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
       });
       if ("error" in res) throw new Error(res.error);
       toast.success("Payment submitted");
+      // The dashboard's Next Payment Due and the banner read the shared ledger too.
+      void queryClient?.invalidateQueries({ queryKey: ["driver-dashboard"] });
+      void queryClient?.invalidateQueries({ queryKey: ["renter-payment-banner"] });
+      invalidateLedger(queryClient);
       const b = await loadBilling();
       setBilling(b);
     } catch (e) {

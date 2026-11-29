@@ -11,6 +11,7 @@ import {
   parseReservationFeeRefundReason,
   reservationFeeRefundedDetail,
 } from "@/lib/reservation-fee-refund";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary = "inline-flex h-9 items-center justify-center rounded-md bg-[#D03020] px-4 text-sm font-semibold text-white hover:bg-[#B52818] disabled:opacity-50";
@@ -60,6 +61,7 @@ export function RefundReservationDialog({
         return;
       }
       toast.success(res.status === "already" ? reservationFeeRefundedDetail(res.reason) : `Refunded $${res.amount.toFixed(2)} — ${reservationFeeRefundedDetail(res.reason)}`);
+      invalidateLedger();
       onOpenChange(false);
       onDone({ status: res.status, reason: res.reason });
     } catch (e) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { assignUnmatchedPaymentQueue, dismissUnmatchedPaymentQueue, listUnmatchedPaymentQueue } from "@/lib/unmatched-payments.functions";
 import { formatUnmatchedAmount, unmatchedWhyLabel, type UnmatchedPaymentRow } from "@/lib/unmatched-payments";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 /**
  * Payments queue for Stripe money that arrived without a single active rental.
@@ -78,7 +79,7 @@ export function UnmatchedPaymentsQueue() {
                             setError(null);
                             setBusy(row.id);
                             assign({ data: { id: row.id, rentalId: (rentalId[row.id] ?? "").trim() } })
-                              .then(() => refresh())
+                              .then(() => { refresh(); invalidateLedger(); })
                               .catch((err: Error) => setError(err.message || "Could not assign that payment."))
                               .finally(() => setBusy(null));
                           }}
@@ -100,7 +101,7 @@ export function UnmatchedPaymentsQueue() {
                             setError(null);
                             setBusy(row.id);
                             dismiss({ data: { id: row.id, note: (note[row.id] ?? "").trim() } })
-                              .then(() => refresh())
+                              .then(() => { refresh(); invalidateLedger(); })
                               .catch((err: Error) => setError(err.message || "Could not dismiss that payment."))
                               .finally(() => setBusy(null));
                           }}

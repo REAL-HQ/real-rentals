@@ -654,6 +654,46 @@ export function summarizeOverdue(payments: readonly LedgerPayment[], covered: Re
   };
 }
 
+/**
+ * Overdue across the fleet, one rule for Payments (Overdue Now), Overview
+ * (Collections) and Bookings: an active rental's overdue is its ledger's
+ * overdueNow (rent past its due date even before Stripe wrote a row), or its
+ * overdue-status rows when those say more (a failed charge due today). Rows on
+ * rentals that are not active count by their status, as before.
+ */
+export function fleetOverdue(
+  ledgers: readonly Pick<RentalLedger, "rentalId" | "overdueNow" | "overdueDays">[],
+  payments: readonly LedgerPayment[],
+  covered: ReadonlySet<string>,
+  today: string,
+): OverdueSummary {
+  const activeIds = new Set(ledgers.map((l) => l.rentalId));
+  const rows = overdueRows(payments, covered);
+  const rowsByRental = new Map<string, LedgerPayment[]>();
+  const other: LedgerPayment[] = [];
+  for (const p of rows) {
+    if (p.rentalId && activeIds.has(p.rentalId)) (rowsByRental.get(p.rentalId) ?? rowsByRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
+    else other.push(p);
+  }
+  const rest = summarizeOverdue(other, covered, today);
+  let total = rest.total;
+  let renters = rest.renters;
+  let count = rest.rows;
+  let oldest = rest.oldestDaysLate;
+  for (const l of ledgers) {
+    const mine = rowsByRental.get(l.rentalId) ?? [];
+    const fromRows = summarizeOverdue(mine, covered, today);
+    const amount = Math.max(l.overdueNow, fromRows.total);
+    if (amount <= 0) continue;
+    total += amount;
+    renters += 1;
+    count += Math.max(mine.length, 1);
+    const days = Math.max(l.overdueDays ?? 0, fromRows.oldestDaysLate ?? 0);
+    if (days > 0 && (oldest == null || days > oldest)) oldest = days;
+  }
+  return { total: money(total), renters, rows: count, oldestDaysLate: oldest };
+}
+
 // ---------------------------------------------------------------------------
 // Fleet snapshot (Payments cards, Overview cards, shared refresh)
 
@@ -725,7 +765,7 @@ export function buildLedgerSnapshot(input: {
     owedNow: money(ledgers.reduce((s, l) => s + l.owedNow, 0)),
     dueThisWeek: { ...due, from: dueFrom, through: dueThrough },
     thisWeek: { from: weekFrom, through: weekThrough, collected, comparable: comparableCollected(collected), expected },
-    overdue: summarizeOverdue(input.payments, covered, today),
+    overdue: fleetOverdue(ledgers, input.payments, covered, today),
     dailyPlans: Object.fromEntries(plans),
   };
 }

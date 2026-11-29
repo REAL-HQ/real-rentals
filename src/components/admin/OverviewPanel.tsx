@@ -1277,14 +1277,14 @@ function RevenueCard({
             </div>
             <div
               className="text-right text-[10px] font-semibold text-muted-foreground"
-              title="Weekly rent expected for the whole period, including weeks already due."
+              title="Rent expected for the whole period, including weeks already due. Daily plan days count by the day."
             >
               Projected
             </div>
             <div className="text-center text-[10px] font-normal text-[#C7C7CC]" aria-hidden="true">/</div>
             <div
               className="text-right text-[10px] font-semibold text-muted-foreground"
-              title="Rent recorded in the period. Deposits, late fees, and the Reservation Fee are not included."
+              title="Rent recorded in the period, with the Reservation Fee credited to rent. Deposits and late fees are not included."
             >
               Collected
             </div>

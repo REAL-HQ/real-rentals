@@ -46,6 +46,7 @@ import {
 import { convertReservationFeeToCredit } from "@/lib/rental-hold.functions";
 import { ROW_MENU_COLUMN } from "./open-column";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useLedgerVersion } from "@/lib/ledger-refresh";
 
 // Bookings: every rental, in one list.
 //
@@ -291,8 +292,10 @@ export function BookingsPanel({
     pageSize: BOOKING_LIST_PAGE_SIZE,
     ...(vehicleFilter ? { vehicleId: vehicleFilter } : {}),
   };
+  // A payment recorded anywhere (ledger-refresh.ts) reloads the balances here.
+  const ledgerVersion = useLedgerVersion();
   const listQuery = useQuery({
-    queryKey: ["admin-bookings-list", params],
+    queryKey: ["admin-bookings-list", params, ledgerVersion],
     queryFn: () => fetchList({ data: params }),
     placeholderData: keepPreviousData,
     enabled: !previewRows,

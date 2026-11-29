@@ -51,7 +51,13 @@ export function useLedgerVersion(): number {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const bump = () => setVersion((v) => v + 1);
-    window.addEventListener(EVENT, bump);
+    // A signal from code without a client (a dialog calling invalidateLedger()) also
+    // marks the react-query ledger reads stale, so the snapshot reloads with the page.
+    const onEvent = () => {
+      if (client) void client.invalidateQueries({ queryKey: LEDGER_QUERY_KEY, predicate: (q) => q.queryKey[1] !== "version" });
+      bump();
+    };
+    window.addEventListener(EVENT, onEvent);
     const ch = channel();
     if (ch) ch.onmessage = () => invalidateLedger(client, { broadcast: false });
     let unsubscribe = () => {};
@@ -77,7 +83,7 @@ export function useLedgerVersion(): number {
       });
     }
     return () => {
-      window.removeEventListener(EVENT, bump);
+      window.removeEventListener(EVENT, onEvent);
       ch?.close();
       unsubscribe();
     };

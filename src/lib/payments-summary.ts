@@ -8,7 +8,7 @@ import { isReservationRow } from "@/lib/payment-category";
 import { onlyLateFeesLeft, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import {
   buildLedgerSnapshot,
-  summarizeOverdue,
+  fleetOverdue,
   ledgerPaymentFromRow,
   ledgerRentalFromRow,
   type ChargeKind,
@@ -162,10 +162,6 @@ export function buildPaymentsSummary(input: {
   const today = easternToday(now);
   const payments = input.payments;
 
-  // 1. Overdue Now: the Overdue filter's rows that still owe (same owed rule as Outstanding),
-  // counted by the shared ledger so Overview's Collections card reads the same number.
-  const overdue = summarizeOverdue(payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)), input.coveredIds, today);
-
   // 2 and 3. Due This Week and Collected vs Expected: the shared ledger, the same
   // numbers Overview and the FLEET status read (rental-ledger.ts).
   const snapshot = buildLedgerSnapshot({
@@ -174,6 +170,11 @@ export function buildPaymentsSummary(input: {
     payments: payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)),
     dailyPlans: input.dailyPlans ?? null,
   });
+  // 1. Overdue Now: one rule with Overview's Collections card and Bookings (rental-ledger.ts
+  // fleetOverdue): an active rental's ledger overdue, or its overdue rows when they say more;
+  // other rentals' overdue rows that still owe (same owed rule as Outstanding).
+  const overdue = fleetOverdue(snapshot.rentals, payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)), input.coveredIds, today);
+
   const { from: _f, through: _t, renters: _r, ...due } = snapshot.dueThisWeek;
   const dueThisWeek = due;
   const { total: _ct, ...collectedByKind } = snapshot.thisWeek.comparable;

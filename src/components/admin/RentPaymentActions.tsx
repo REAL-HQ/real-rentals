@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MANUAL_METHODS, easternParts, money } from "@/lib/rent-reminders";
 import { recordRentPayment, waiveLateFee, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 // Active Rentals → Record Payment (manual payers only) and Waive Late Fee.
 // Neither sends a message or charges a card.
@@ -49,6 +50,7 @@ export function RecordPaymentDialog({
     try {
       const res = await save({ data: { rentalId, amount: n, method, reference: reference.trim() || null, paidOn } });
       toast.success(res.covered ? `Payment Recorded. Next Due ${res.nextDue}. Reminders Stop For This Week.` : "Payment Recorded. The Week Is Not Fully Paid Yet.");
+      invalidateLedger();
       onOpenChange(false);
       onSaved();
     } catch (e) {
@@ -97,6 +99,7 @@ export function WaiveLateFeeDialog({
     try {
       await save({ data: { rentalId, dueDate, wholeWeek, reason: reason.trim(), amountWaived: status?.lateFee ?? null } });
       toast.success("Late Fee Waived");
+      invalidateLedger();
       onOpenChange(false);
       onSaved();
     } catch (e) {

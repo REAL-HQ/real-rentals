@@ -6,6 +6,7 @@ import { creditCountdownLabel, creditDaysLeft, creditExpired } from "@/lib/forfe
 import { fmtDate } from "@/lib/date-format";
 import { OfferCreditDialog } from "./OfferCreditDialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 const secondary = "inline-flex h-8 items-center justify-center rounded-md border border-[#D6D6DB] bg-white px-2.5 text-xs font-medium text-[#111114] hover:bg-[#FAFAFB] disabled:opacity-50";
 const primary = "inline-flex h-8 items-center justify-center rounded-md bg-[#111114] px-2.5 text-xs font-semibold text-white hover:bg-[#2A2A30] disabled:opacity-50";
@@ -113,6 +114,7 @@ export function RenterCreditsCard({
                       try {
                         await apply({ data: { creditId: c.id, rentalId: targets[0].id } });
                         toast.success("Credit Applied To Week 1");
+                        invalidateLedger();
                         refresh();
                       } catch (e) {
                         toast.error(e instanceof Error ? e.message : "Could Not Apply Credit");
@@ -145,6 +147,7 @@ export function RenterCreditsCard({
             try {
               const r = await offer({ data: { paymentId: offerable.paymentId, applicationId: applicationId ?? null, note } });
               toast.success(`Credit Offered · Expires ${fmtDate(r.expiresAt)}`);
+              invalidateLedger();
               setOfferOpen(false);
               refresh();
             } catch (e) {
@@ -172,6 +175,7 @@ export function RenterCreditsCard({
                 try {
                   await voidCredit({ data: { creditId: voidId, reason: voidNote } });
                   toast.success("Credit Voided");
+                  invalidateLedger();
                   setVoidId(null);
                   refresh();
                 } catch (e) {

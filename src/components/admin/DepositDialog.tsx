@@ -12,6 +12,7 @@ import {
   type DepositSummary,
 } from "@/lib/incidents.functions";
 import { fmtDate } from "@/lib/date-format";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 function money(n: number | null | undefined) {
   if (n == null) return "Not Set";
@@ -96,6 +97,7 @@ export function DepositDialog({
       const res = await settle({ data: { rentalId, notes: notes.trim() || null } });
       if ("error" in res && res.error) { toast.error(res.error.message); return; }
       toast.success(`Deposit settled — ${money(res.refund)} refunded`);
+      invalidateLedger();
       await load();
       onSettled?.();
     } catch (e) {
