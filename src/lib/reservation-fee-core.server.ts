@@ -36,6 +36,9 @@ export async function stripeClient(deps: ReservationFeeCoreDeps): Promise<Stripe
 
 const audit = (deps: ReservationFeeCoreDeps) => deps.audit ?? (async (e: any) => (await import("@/lib/audit.server")).logAudit(null, e));
 
+/** Marks a week 1 credit counted in the app only, with no Stripe customer balance behind it. */
+export const WEEK1_APP_CREDIT = "week1_credit_app";
+
 /** The paid (or applied) Reservation Fee row for an application, if any. */
 export async function paidReservationFee(admin: Admin, applicationId: string, opts: { includeCredited?: boolean } = {}): Promise<{ id: string; amount: number; rental_id: string | null; notes: string } | null> {
   const r = await admin.from("payments").select("id,amount,status,rental_id,notes,reason").eq("driver_id", applicationId).eq("reason", RESERVATION_FEE_REASON).eq("status", "paid").limit(5);
@@ -46,10 +49,13 @@ export async function paidReservationFee(admin: Admin, applicationId: string, op
 }
 
 /**
- * Week 1 credit at activation: a paid Reservation Fee becomes a Stripe customer
- * balance credit (-$50), which Stripe applies to the renter's next invoice
- * (their week 1 subscription invoice). Once per fee (idempotency key and a
- * note on the row). Switch off, no paid fee, already credited: nothing.
+ * Week 1 credit at activation: a paid Reservation Fee counts toward week 1
+ * exactly once, in the app. The fee row is marked credited_week1:<rental> and
+ * week1_credit_app:<rental>, and the rent recorder (one-off-payment.server.ts)
+ * counts it toward week 1 for every renter, manual or autopay. No Stripe
+ * customer balance is created, so the $50 can never sit as a leftover Stripe
+ * credit that comes off a later weekly autopay charge (Dolmar, Nov 28 2026).
+ * Switch off, no paid fee, already credited: nothing.
  */
 export async function applyReservationFeeCredit(admin: Admin, rentalId: string, deps: ReservationFeeCoreDeps = {}): Promise<{ status: "off" | "none" | "already" | "credited" | "no_customer" | "failed"; amount?: number }> {
   try {
@@ -60,22 +66,9 @@ export async function applyReservationFeeCredit(admin: Admin, rentalId: string, 
     const fee = await paidReservationFee(admin, rental.application_id, { includeCredited: true });
     if (!fee) return { status: "none" };
     if (/credited_week1/.test(fee.notes)) return { status: "already" };
-    let customer = rental.stripe_customer_id as string | null;
-    if (!customer) {
-      const { data: app } = await admin.from("applications").select("stripe_customer_id").eq("id", rental.application_id).maybeSingle();
-      customer = app?.stripe_customer_id ?? null;
-    }
-    if (!customer) return { status: "no_customer" };
-    const stripe = await stripeClient(deps);
-    if (!stripe) return { status: "failed" };
-    await stripe.customers.createBalanceTransaction(customer, {
-      amount: -Math.round(fee.amount * 100), currency: "usd",
-      description: "Reservation Fee applied to week 1",
-      metadata: { paymentId: fee.id, rentalId, reason: "reservation_fee_credit" },
-    }, { idempotencyKey: `reservation-fee-credit:${fee.id}` });
-    await admin.from("payments").update({ rental_id: rentalId, notes: `${fee.notes} credited_week1:${rentalId}` }).eq("id", fee.id);
+    await admin.from("payments").update({ rental_id: rentalId, notes: `${fee.notes} credited_week1:${rentalId} ${WEEK1_APP_CREDIT}:${rentalId}` }).eq("id", fee.id);
     await (await import("@/lib/rental-hold.server")).markCreditUsedByWeek1(admin, fee.id, rentalId);
-    await audit(deps)({ action: "payment.reservation_fee_credited", summary: `Reservation Fee $${fee.amount.toFixed(2)} credited to week 1`, entityType: "rental", entityId: rentalId, metadata: { payment_id: fee.id, automatic: true } }).catch(() => {});
+    await audit(deps)({ action: "payment.reservation_fee_credited", summary: `Reservation Fee $${fee.amount.toFixed(2)} credited to week 1`, entityType: "rental", entityId: rentalId, metadata: { payment_id: fee.id, automatic: true, applied_in: "app", stripe_balance: false } }).catch(() => {});
     return { status: "credited", amount: fee.amount };
   } catch (e) {
     console.error("[reservation-fee] week-1 credit failed", e);

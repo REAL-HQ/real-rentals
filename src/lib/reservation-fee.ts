@@ -10,7 +10,7 @@
  *     renter pays the $50 through Stripe Checkout, which saves that card on
  *     file for the rental balance. A card already saved from an earlier rental
  *     is never charged automatically for the fee (card t315s1710).
- *   - Applied in full to week 1 (a Stripe balance credit at activation).
+ *   - Applied in full to week 1, once, in the app at activation (no Stripe balance credit).
  *   - The car is held only once the fee is paid: FLEET cannot book the pickup
  *     before that, and a staff reservation shows the fee as pending.
  *   - Kept if the renter is 30+ minutes late and the car is released (D25; 30

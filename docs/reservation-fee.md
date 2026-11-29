@@ -25,7 +25,7 @@ OFF with no row. Turn on with `proposed/reservation-fee-auto-on.sql` (not applie
 | Card saved | `payments/webhook.ts` `checkout.session.completed` | The card used for the fee is saved on the application (`stripe_payment_method_id`, brand, last 4, expiry) for the rental balance. |
 | Paid / hold | `payments/webhook.ts` `payment_intent.succeeded` → `holdReservationForFee` | The row is marked paid (metadata.paymentIds) and an open reservation is marked held right away; the 5-minute job also catches it on pickup day. |
 | Booking | `fleet-pickup.server.ts`, `createReservationCore` | FLEET cannot book a pickup until the fee is paid. A staff reservation shows the fee as pending until paid. |
-| Activation | `rentals.functions.ts` → `applyReservationFeeCredit` | One −$50 Stripe customer balance credit, which Stripe applies to the renter's week 1 invoice. Once per fee. |
+| Activation | `rentals.functions.ts` → `applyReservationFeeCredit` | Counts the fee toward week 1 once, in the app (`credited_week1` and `week1_credit_app` on the fee row). No Stripe customer balance is created, so nothing is left over to reduce a later weekly autopay charge. |
 | Missed pickup | `late-pickup.server.ts` | 30+ minutes late: fee kept (marked `kept:late_pickup:<rental>`), never credited or reused. |
 
 Storage: the reservation keeps the fee in the existing
