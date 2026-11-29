@@ -168,13 +168,23 @@ describe("charge after signing", () => {
 });
 
 describe("week 1 credit", () => {
-  test("paid fee: one -$50 customer balance credit at activation, once", async () => {
+  test("paid fee: counted toward week 1 once in the app, with no Stripe customer balance", async () => {
     const db = fakeDb({ rentals: [{ id: "r1", application_id: "app1", stripe_customer_id: "cus_1", status: "active" }], payments: [{ id: "p1", driver_id: "app1", reason: "reservation_fee", status: "paid", amount: 50, notes: "reservation_fee:ag1" }] });
     const s = stripe();
     expect((await rfs.applyReservationFeeCredit(db, "r1", { settings: ON, stripe: s, ...noAudit })).status).toBe("credited");
-    expect(s.credits[0]).toMatchObject({ c: "cus_1", a: { amount: -5000, currency: "usd" }, o: { idempotencyKey: "reservation-fee-credit:p1" } });
+    expect(s.credits).toEqual([]);
+    expect(db.state.payments[0]).toMatchObject({ rental_id: "r1" });
+    expect(db.state.payments[0].notes).toContain("credited_week1:r1");
+    expect(db.state.payments[0].notes).toContain("week1_credit_app:r1");
     expect((await rfs.applyReservationFeeCredit(db, "r1", { settings: ON, stripe: s, ...noAudit })).status).toBe("already");
-    expect(s.credits.length).toBe(1);
+    expect(s.credits).toEqual([]);
+  });
+  test("an autopay renter with a saved customer still gets no Stripe balance at activation", async () => {
+    const db = fakeDb({ rentals: [{ id: "r1", application_id: "app1", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1", status: "active" }], payments: [{ id: "p1", driver_id: "app1", reason: "reservation_fee", status: "paid", amount: 50, notes: "reservation_fee:ag1" }] });
+    const s = stripe();
+    expect((await rfs.applyReservationFeeCredit(db, "r1", { settings: ON, stripe: s, ...noAudit })).status).toBe("credited");
+    expect(s.credits).toEqual([]);
+    expect(readFileSync("src/lib/reservation-fee-core.server.ts", "utf8")).not.toMatch(/createBalanceTransaction/);
   });
   test("a fee kept for a missed pickup is never credited or reused", async () => {
     const db = fakeDb({ rentals: [{ id: "r1", application_id: "app1", stripe_customer_id: "cus_1" }], payments: [{ id: "p1", driver_id: "app1", reason: "reservation_fee", status: "paid", amount: 50, notes: "reservation_fee:ag1 kept:late_pickup:r0" }] });

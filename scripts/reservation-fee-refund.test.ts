@@ -220,6 +220,24 @@ describe("refundReservationFee", () => {
   });
 });
 
+describe("week-1 credit reversal only when Stripe holds one", () => {
+  test("an app-only week 1 credit is not reversed on Stripe", async () => {
+    const db = fakeDb(seed({ fee: { notes: "reservation_fee:ag1 credited_week1:rent1 week1_credit_app:rent1" } }));
+    const s = stripe();
+    const r = await server.refundReservationFee(db, { paymentId: "pay1", reason: "terms_changed", source: "staff", actor }, deps(s));
+    expect(r.status).toBe("refunded");
+    expect(s.credits).toEqual([]);
+    expect(s.calls.length).toBe(1);
+  });
+  test("a fee moved to a renter credit is not reversed on Stripe", async () => {
+    const db = fakeDb(seed({ fee: { notes: "reservation_fee:ag1 credited_week1:credit:c1" } }));
+    const s = stripe();
+    const r = await server.refundReservationFee(db, { paymentId: "pay1", reason: "terms_changed", source: "staff", actor }, deps(s));
+    expect(r.status).toBe("refunded");
+    expect(s.credits).toEqual([]);
+  });
+});
+
 describe("auto-refund on insurance decline", () => {
   test("does nothing while the switch is Off", async () => {
     const db = fakeDb(seed());

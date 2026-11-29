@@ -649,7 +649,16 @@ describe("pickup-balance Payment Link after activation", () => {
     assert.equal(db._state.rentals.find((x: Row) => x.id === ACTIVE).next_payment_due, "2026-11-27");
   });
 
-  it("an autopay renter gets the credit on Stripe, so it is not counted here", async () => {
+  it("an autopay renter whose fee was credited in the app (no Stripe balance) gets it counted toward week 1", async () => {
+    const appFee = { ...fee(), notes: `reservation_fee:${AGREEMENT} credited_week1:${ACTIVE} week1_credit_app:${ACTIVE}` };
+    const db = seed({ rentals: [reserved(), active({ stripe_subscription_id: "sub_TEST1" })], payments: [appFee] });
+    const { s, stripe } = pickupLink();
+    await send("checkout.session.completed", s, db, stripe);
+    assert.equal(paymentsFor(db)[0].rental_id, ACTIVE);
+    assert.equal(db._state.rentals.find((x: Row) => x.id === ACTIVE).next_payment_due, "2026-12-04", "week 1 paid once: $300 + the $50 fee");
+  });
+
+  it("an older autopay fee that put a Stripe balance on the customer is not counted here too", async () => {
     const db = seed({ rentals: [reserved(), active({ stripe_subscription_id: "sub_TEST1" })] });
     const { s, stripe } = pickupLink();
     await send("checkout.session.completed", s, db, stripe);
