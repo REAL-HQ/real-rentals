@@ -153,7 +153,7 @@ describe("every display reads the same rule", () => {
     ]);
     expect(row.overdueDays).toBe(0);
     expect(row.nextPaymentDue).toBe("2026-11-23");
-    expect(row.lastPaymentStatus).toBe("unpaid");
+    expect(row.lastPaymentStatus).toBe("upcoming");
     expect(row.rentOwed).toBe(0);
   });
   test("the Due cell reads the period that is due, not a later $0 trial row", () => {
@@ -170,7 +170,7 @@ describe("every display reads the same rule", () => {
     })[0];
     expect(row.nextPaymentDue).toBe("2026-11-23");
     expect(row.rentOwed).toBe(350);
-    expect(row.lastPaymentStatus).toBe("unpaid");
+    expect(row.lastPaymentStatus).toBe("due");
     expect(row.lastPaymentViaStripe).toBe(false);
   });
   test("Bookings > Active: the Due cell describes rent, not the latest toll", () => {

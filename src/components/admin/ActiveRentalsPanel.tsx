@@ -34,6 +34,7 @@ import { OverdueStatus } from "./OverdueStatus";
 import { ManageLateFeesDialog } from "./ManageLateFeesDialog";
 import { ReturnFlowDialog } from "./ReturnFlowDialog";
 import { RETURN_FLOW_ENABLED } from "@/lib/return-flow";
+import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -80,7 +81,12 @@ export function ActiveRentalsPanel({
   const fetchFees = useServerFn(getRentalLateFees);
   const [fees, setFees] = useState<Map<string, RentalLateFeeStatus>>(new Map());
   const [feesLoaded, setFeesLoaded] = useState(!!previewRows);
-  const [reload, setReload] = useState(0);
+  const [reload] = useState(0);
+  // Shared money refresh (ledger-refresh.ts): a payment change on any page reloads this board.
+  const ledgerVersion = useLedgerVersion();
+  const invalidate = useInvalidateLedger();
+  // Reload this board and every other money view (the version bump reloads this one).
+  const refresh = () => invalidate();
   const [dialog, setDialog] = useState<{ kind: "pay" | "waive" | "return" | "fees"; row: ActiveRentalRow } | null>(null);
 
   useEffect(() => {
@@ -101,7 +107,7 @@ export function ActiveRentalsPanel({
     return () => {
       alive = false;
     };
-  }, [fetchFees, reload, previewRows]);
+  }, [fetchFees, reload, previewRows, ledgerVersion]);
 
   useEffect(() => {
     if (previewRows) return;
@@ -128,16 +134,18 @@ export function ActiveRentalsPanel({
     return () => {
       alive = false;
     };
-  }, [fetchBoard, reload, previewRows]);
+  }, [fetchBoard, reload, previewRows, ledgerVersion]);
 
   const today = etDateISO();
   // Revenue is manager data the server attaches to every row of this board.
   const showRevenue = rows.some((row) => row.driverRevenue !== undefined);
-  const owesCount = rows.filter((row) => owesAmount(row.rentOwed)).length;
+  // Owes counts every open charge on the shared ledger (rent, fees, tolls, other), not rent rows only.
+  const owedOf = (row: ActiveRentalRow) => row.owedNow ?? row.rentOwed ?? 0;
+  const owesCount = rows.filter((row) => owesAmount(owedOf(row))).length;
   const lengthSort: RentalLengthOrder = lengthOrder === "owes" ? "default" : lengthOrder;
   const visible = useMemo(() => {
     const filtered = rows.filter((row) => {
-      if (lengthOrder === "owes" && !owesAmount(row.rentOwed)) return false;
+      if (lengthOrder === "owes" && !owesAmount(owedOf(row))) return false;
       if (filter === "overdue") return (row.overdueDays ?? 0) > 0;
       if (filter === "issues") return (row.openIssues ?? 0) > 0;
       return true;
@@ -262,9 +270,14 @@ export function ActiveRentalsPanel({
                         {paymentStatusLabel(row.lastPaymentStatus, row.paymentsLoaded)}
                         {row.lastPaymentViaStripe ? " · Stripe" : ""}
                       </span>
-                      {(row.rentOwed ?? 0) > 0 ? (
-                        <span className="block text-xs font-medium text-[#111114]" data-testid="rent-owed">
-                          Owes {formatWeeklyRate(row.rentOwed ?? 0)}
+                      {owedOf(row) > 0 ? (
+                        <span className="block text-xs font-medium text-[#111114]" data-testid="rent-owed" title={row.owedBreakdown ?? undefined}>
+                          Owes {formatWeeklyRate(owedOf(row))}
+                        </span>
+                      ) : null}
+                      {owedOf(row) > 0 && row.owedBreakdown && row.owedByKind && row.owedByKind.fee + row.owedByKind.toll + row.owedByKind.other > 0 ? (
+                        <span className="block truncate text-[11px] text-muted-foreground" data-testid="owed-breakdown">
+                          {row.owedBreakdown}
                         </span>
                       ) : null}
                     </td>
@@ -362,7 +375,7 @@ export function ActiveRentalsPanel({
           rentalId={dialog.row.id}
           driverName={dialog.row.driverName}
           weeklyRate={typeof dialog.row.weeklyRate === "number" ? dialog.row.weeklyRate : null}
-          onSaved={() => setReload((n) => n + 1)}
+          onSaved={() => refresh()}
         />
       ) : null}
       {dialog?.kind === "return" && RETURN_FLOW_ENABLED ? (
@@ -372,7 +385,7 @@ export function ActiveRentalsPanel({
           onClose={() => setDialog(null)}
           onCompleted={() => {
             setDialog(null);
-            setReload((n) => n + 1);
+            refresh();
           }}
         />
       ) : null}
@@ -384,7 +397,7 @@ export function ActiveRentalsPanel({
           }}
           rentalId={dialog.row.id}
           driverName={dialog.row.driverName}
-          onChanged={() => setReload((n) => n + 1)}
+          onChanged={() => refresh()}
         />
       ) : null}
       {dialog?.kind === "waive" ? (
@@ -396,7 +409,7 @@ export function ActiveRentalsPanel({
           rentalId={dialog.row.id}
           driverName={dialog.row.driverName}
           status={fees.get(dialog.row.id)}
-          onSaved={() => setReload((n) => n + 1)}
+          onSaved={() => refresh()}
         />
       ) : null}
     </div>

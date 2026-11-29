@@ -5,7 +5,8 @@
 
 import { isIssueClosed } from "@/lib/driver-issues";
 import { isRentRow } from "@/lib/payment-category";
-import { rentStanding, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
+import { type DailyRentPlan } from "@/lib/rent-standing";
+import { owedBreakdownLabel, rentalLedger, type ChargeKind, type LedgerPayment, type RentalLedger } from "@/lib/rental-ledger";
 
 /** Same window the vehicle profile already uses for plate, registration, and insurance. */
 export const DOCUMENT_EXPIRING_DAYS = 45;
@@ -120,6 +121,9 @@ export type ActiveRentalSource = {
   startDate: string;
   weeklyRate: number | null;
   nextPaymentDue: string | null;
+  autopayActive?: boolean | null;
+  stripeSubscriptionId?: string | null;
+  balanceDueCents?: number | null;
 };
 
 export type PaymentFact = {
@@ -135,6 +139,10 @@ export type PaymentFact = {
   reason?: string | null;
   notes?: string | null;
   amount?: number | string | null;
+  /** payments.id / balance_due / late_fees: one-off charges and late fees owed on the shared ledger (rental-ledger.ts). */
+  id?: string | null;
+  balanceDue?: number | string | null;
+  lateFees?: number | string | null;
 };
 
 export type IssueFact = {
@@ -172,6 +180,15 @@ export type ActiveRentalRow = {
   dailyRate?: number | null;
   /** Rent still owed now from the shared rent standing (no late fees). Null when payments did not load. */
   rentOwed?: number | null;
+  /** Everything owed now on the shared ledger (rent, fees, tolls, other). Null when payments did not load. */
+  owedNow?: number | null;
+  /** Owed now by kind, and the "Rent $350 · Tolls $135.23" line. */
+  owedByKind?: Record<ChargeKind, number> | null;
+  owedBreakdown?: string | null;
+  /** The next rent not charged yet (shows as Upcoming). */
+  upcoming?: { date: string; amount: number } | null;
+  /** Earliest date anything is due and the total due by then. */
+  nextDue?: { date: string; amount: number } | null;
   /** Null when the payments read failed or no payment row exists. */
   lastPaymentStatus: string | null;
   /** Null when the payments read failed or there is no payment to attribute. */
@@ -256,12 +273,22 @@ export function buildActiveRentalRows(args: {
       const issueCount = args.issues.ok ? countsForRental(rental, args.issues.rows, []).openIssues : null;
       const incidentCount = args.incidents.ok ? countsForRental(rental, [], args.incidents.rows).openIncidents : null;
       const plan = args.dailyPlans?.get(rental.id) ?? null;
-      const standing = args.payments.ok
-        ? rentStanding({
+      // One ledger for Due, Overdue and Owes (rental-ledger.ts): payments applied to their weeks,
+      // daily plans honored, one-off charges counted. Falls back to the raw dates only when payments did not load.
+      const ledger = args.payments.ok
+        ? rentalLedger({
             today: args.today,
-            nextPaymentDue: rental.nextPaymentDue,
-            weeklyRate: rental.weeklyRate,
-            payments: args.payments.rows.filter((p) => p.rentalId === rental.id).map(toStanding),
+            rental: {
+              id: rental.id,
+              status: "active",
+              startDate: rental.startDate,
+              weeklyRate: rental.weeklyRate,
+              nextPaymentDue: rental.nextPaymentDue,
+              autopayActive: rental.autopayActive ?? null,
+              stripeSubscriptionId: rental.stripeSubscriptionId ?? null,
+              balanceDueCents: rental.balanceDueCents ?? 0,
+            },
+            payments: args.payments.rows.filter((p) => p.rentalId === rental.id).map(toLedger),
             dailyPlan: plan,
           })
         : null;
@@ -277,14 +304,17 @@ export function buildActiveRentalRows(args: {
         startDate: rental.startDate,
         weeksIn: weeksIn(rental.startDate, args.today),
         weeklyRate: rental.weeklyRate,
-        // One rule for Due and Overdue (rent-standing.ts): payments applied to their weeks,
-        // daily plans honored. Falls back to the raw dates only when payments did not load.
-        nextPaymentDue: standing ? standing.nextDue : dateOnly(rental.nextPaymentDue),
-        overdueDays: standing ? standing.overdueDays : overdueDays(rental.nextPaymentDue, args.today),
-        cadence: standing?.cadence ?? "weekly",
-        dailyRate: standing?.daily?.rate ?? null,
-        rentOwed: standing ? standing.rentOwed : null,
-        ...duePeriodLabel(args.payments.ok, rental.id, args.payments.ok ? args.payments.rows : [], standing ? standing.nextDue : dateOnly(rental.nextPaymentDue)),
+        nextPaymentDue: ledger ? ledger.nextRentDue : dateOnly(rental.nextPaymentDue),
+        overdueDays: ledger ? ledger.overdueDays : overdueDays(rental.nextPaymentDue, args.today),
+        cadence: ledger?.cadence ?? "weekly",
+        dailyRate: ledger?.dailyRate ?? null,
+        rentOwed: ledger ? ledger.standing.rentOwed : null,
+        owedNow: ledger ? ledger.owedNow : null,
+        owedByKind: ledger ? ledger.owedByKind : null,
+        owedBreakdown: ledger ? owedBreakdownLabel(ledger.owedByKind) : null,
+        upcoming: ledger ? ledger.upcoming : null,
+        nextDue: ledger ? ledger.nextDue : null,
+        ...dueStatusOf(ledger),
         paymentsLoaded: args.payments.ok,
         openIssues: issueCount,
         openIncidents: incidentCount,
@@ -296,29 +326,28 @@ export function buildActiveRentalRows(args: {
   );
 }
 
-function duePeriodLabel(
-  loaded: boolean,
-  rentalId: string,
-  payments: PaymentFact[],
-  dueDate: string | null,
-): { lastPaymentStatus: string | null; lastPaymentViaStripe: boolean | null } {
-  if (!loaded) return { lastPaymentStatus: null, lastPaymentViaStripe: null };
-  if (!dueDate) return { lastPaymentStatus: null, lastPaymentViaStripe: null };
-  const payment = duePeriodPayment(rentalId, payments, dueDate);
-  if (!payment) return { lastPaymentStatus: "unpaid", lastPaymentViaStripe: false };
-  return {
-    lastPaymentStatus: payment.status?.trim() || "unpaid",
-    lastPaymentViaStripe: Boolean(payment.stripeInvoiceId || payment.stripePaymentIntentId),
-  };
+/**
+ * The Due cell's status for the rent period that is due (rental-ledger.ts):
+ * Paid, Upcoming (the week is not charged yet), Due (today), Billed, Failed or Overdue.
+ * "Unpaid" is gone: a paid-up renter whose next week is not charged yet read Unpaid.
+ */
+function dueStatusOf(ledger: RentalLedger | null): { lastPaymentStatus: string | null; lastPaymentViaStripe: boolean | null } {
+  if (!ledger) return { lastPaymentStatus: null, lastPaymentViaStripe: null };
+  if (ledger.rentStatus === "none") return { lastPaymentStatus: null, lastPaymentViaStripe: null };
+  return { lastPaymentStatus: ledger.rentStatus, lastPaymentViaStripe: ledger.rentViaStripe };
 }
 
-function toStanding(p: PaymentFact): StandingPayment {
+function toLedger(p: PaymentFact): LedgerPayment {
   return {
+    id: p.id ?? null,
+    rentalId: p.rentalId,
     type: p.type === undefined ? "rent" : p.type,
     reason: p.reason ?? null,
     notes: p.notes ?? null,
     status: p.status,
-    amount: p.amount ?? 0,
+    amount: p.amount ?? null,
+    balanceDue: p.balanceDue ?? null,
+    lateFees: p.lateFees ?? null,
     dueDate: p.dueDate,
     paidDate: p.paidDate,
     createdAt: p.createdAt,

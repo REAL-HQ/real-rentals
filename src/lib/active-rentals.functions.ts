@@ -19,9 +19,8 @@ import { chooseVehicleThumbnailPaths, vehicleListThumbnailKey, type VehicleThumb
 // manager-only (payments and incidents) or admin/team (issues), so the service
 // role repeats requireManager and does not use requireStaff.
 //
-// Last payment status is the latest rent row in public.payments, including its
-// Stripe invoice or payment-intent id. Next due and Overdue come from the shared
-// rent standing (rent-standing.ts): rentals.next_payment_due moved past every
+// Due, Overdue and Owes come from the shared ledger (rental-ledger.ts), which
+// reads the rent standing (rent-standing.ts): rentals.next_payment_due moved past every
 // week already paid for, and daily rent plans honored. This
 // does not call Stripe Collections, Unified Finance, or Reconciliation.
 
@@ -63,7 +62,7 @@ export const listActiveRentals = createServerFn({ method: "POST" })
 
     const { data: rentals, error } = await supabaseAdmin
       .from("rentals")
-      .select("id,driver_id,application_id,vehicle_id,start_date,weekly_rate,next_payment_due,status")
+      .select("id,driver_id,application_id,vehicle_id,start_date,weekly_rate,next_payment_due,status,autopay_active,stripe_subscription_id,balance_due_cents")
       .eq("status", "active")
       .order("start_date", { ascending: true })
       .limit(500);
@@ -84,7 +83,7 @@ export const listActiveRentals = createServerFn({ method: "POST" })
       readRows<PaymentFact>(
         supabaseAdmin
           .from("payments")
-          .select("rental_id,type,reason,notes,amount,status,paid_date,due_date,created_at,stripe_invoice_id,stripe_payment_intent_id")
+          .select("id,rental_id,type,reason,notes,amount,balance_due,late_fees,status,paid_date,due_date,created_at,stripe_invoice_id,stripe_payment_intent_id")
           .in("rental_id", rentalIds)
           .order("created_at", { ascending: false })
           .limit(5000)
@@ -102,6 +101,9 @@ export const listActiveRentals = createServerFn({ method: "POST" })
               reason: row.reason,
               notes: row.notes,
               amount: row.amount,
+              id: row.id,
+              balanceDue: row.balance_due,
+              lateFees: row.late_fees,
             })),
           })),
       ),
@@ -223,6 +225,9 @@ export const listActiveRentals = createServerFn({ method: "POST" })
           startDate: rental.start_date,
           weeklyRate: rental.weekly_rate == null ? null : Number(rental.weekly_rate),
           nextPaymentDue: rental.next_payment_due,
+          autopayActive: rental.autopay_active ?? null,
+          stripeSubscriptionId: rental.stripe_subscription_id ?? null,
+          balanceDueCents: rental.balance_due_cents == null ? 0 : Number(rental.balance_due_cents),
         };
       }),
       payments: paymentsRead,
