@@ -139,8 +139,9 @@ describe("runRenterReminders", () => {
     const deps = { gates: { pickup: "send", agreement: "send" } as const, sendSms: async (a: any) => (sms.push(a), { ok: true, id: "m" }), sendEmail: async () => ({ ok: true }) };
     const t = "2026-11-16T19:05:00Z";
     const out = await runRenterReminders(db, { ...deps, now: () => at(t) });
-    expect(out.outcomes.map((o) => `${o.kind}:${o.channel}:${o.status}`)).toEqual(["pickup_reminder_booked:none:paused_staff_texting", "agreement_sign_four_hour:sms:sent"]);
-    expect(sms.map((x) => x.applicationId)).toEqual(["a2"]);
+    expect(out.outcomes.map((o) => `${o.kind}:${o.channel}:${o.status}`)).toEqual(["pickup_reminder_booked:none:paused_staff_texting", "agreement_sign_four_hour:email:sent"]);
+    // The agreement reminder now goes by email on the integration branch, so no text is sent here.
+    expect(sms.map((x) => x.applicationId)).toEqual([]);
     expect(w.renter_reminder_sends.some((r: any) => String(r.key).startsWith("pickup:"))).toBe(false);
     // Pause cleared inside the window: the booked text still goes.
     w.bot_text_pauses[0].cleared_at = "2026-11-16T19:06:00Z";
