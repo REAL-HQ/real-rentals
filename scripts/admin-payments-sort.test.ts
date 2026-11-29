@@ -216,6 +216,18 @@ describe("Payments default activity sort", () => {
     expect(oldest).toEqual(["upcoming", "overdue", "paid", "future"]);
   });
 
+  test("void, waived and refunded rows ignore their paid time and use created/due instead", () => {
+    // Damon Nov 29: real $450 paid 7:17 AM ET; the voided $350 got stripe_paid_at 7:24 AM ET.
+    const paid450 = { id: "paid450", status: "paid", stripe_paid_at: "2026-11-29T12:17:00.000Z", paid_date: "2026-11-29", due_date: "2026-11-26", created_at: "2026-11-29T12:17:05.000Z" };
+    const void350 = { id: "void350", status: "void", stripe_paid_at: "2026-11-29T12:24:00.000Z", paid_date: "2026-11-29", due_date: "2026-11-26", created_at: "2026-11-19T15:00:00.000Z" };
+    const sunday = "2026-11-29";
+    expect(sortPaymentsByActivity([void350, paid450], "desc", sunday).map((r) => r.id)).toEqual(["paid450", "void350"]);
+    expect(paymentActivitySortValue(void350, sunday)).toBe("2026-11-19T15:00:00.000Z");
+    expect(paymentActivitySortValue({ status: "Waived", paid_date: "2026-11-28", due_date: "2026-11-20" }, sunday)).toBe("2026-11-20");
+    expect(paymentActivitySortValue({ status: "refunded", stripe_paid_at: "2026-11-29T12:00:00.000Z", created_at: "2026-11-10T10:00:00.000Z" }, sunday)).toBe("2026-11-10T10:00:00.000Z");
+    expect(paymentActivitySortValue({ status: "paid", paid_date: "2026-11-28", created_at: "2026-11-01T10:00:00.000Z" }, sunday)).toBe("2026-11-28");
+  });
+
   test("equal activity dates break ties by created_at then id, and keep original order when both match", () => {
     const a = { id: "a", paid_date: "2026-11-20", created_at: "2026-11-20T08:00:00.000Z" };
     const b = { id: "b", paid_date: "2026-11-20", created_at: "2026-11-20T12:00:00.000Z" };

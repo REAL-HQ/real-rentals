@@ -5,7 +5,9 @@
  *   1. Paid time: stripe_paid_at (timestamp) when its America/New_York
  *      calendar date is not after today, else paid_date when that date
  *      is not after today. There is no paid_at column; these two fields
- *      are the paid time.
+ *      are the paid time. Skipped for void, waived and refunded rows: a
+ *      paid time stamped on them is not money in, so they fall through
+ *      to created_at / due_date and never jump above a real payment.
  *   2. Else created_at, when its ET calendar date is not after today.
  *   3. Else due_date, when due_date is on or before today (ET).
  *   4. Else no activity date. A future due date is not used, so scheduled
@@ -38,7 +40,11 @@ export type PaymentListSortRow = {
   paid_date?: string | null;
   created_at?: string | null;
   due_date?: string | null;
+  status?: string | null;
 };
+
+/** Settled-but-not-money-in statuses: their stored paid time is ignored for the activity order. */
+const IGNORE_PAID_TIME = new Set(["void", "waived", "refunded"]);
 
 function clean(value: string | null | undefined): string {
   return String(value ?? "").trim();
@@ -72,7 +78,8 @@ function notAfterToday(day: string, todayEt: string): boolean {
 
 /** Lexicographically comparable instant or date-only key. Empty if none or in the future. */
 export function paymentActivitySortValue(row: PaymentListSortRow, todayEt: string): string {
-  const paidAt = clean(row.stripe_paid_at);
+  const usePaid = !IGNORE_PAID_TIME.has(clean(row.status).toLowerCase());
+  const paidAt = usePaid ? clean(row.stripe_paid_at) : "";
   if (paidAt && notAfterToday(etDateISO(paidAt), todayEt)) {
     const time = Date.parse(paidAt);
     if (!Number.isNaN(time)) return new Date(time).toISOString();
@@ -80,7 +87,7 @@ export function paymentActivitySortValue(row: PaymentListSortRow, todayEt: strin
     if (day) return day;
   }
 
-  const paidDate = dateOnly(row.paid_date);
+  const paidDate = usePaid ? dateOnly(row.paid_date) : "";
   if (paidDate && notAfterToday(paidDate, todayEt)) return paidDate;
 
   const created = clean(row.created_at);
