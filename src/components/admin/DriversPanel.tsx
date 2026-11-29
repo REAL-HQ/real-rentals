@@ -292,6 +292,7 @@ import { AdditionalDriversSection } from "@/components/admin/AdditionalDriversSe
 import { AddDriverRequestsSection } from "@/components/admin/AddDriverRequests";
 import { CollectionsCard } from "@/components/admin/CollectionsCard";
 import { BackgroundReportsCard } from "@/components/admin/BackgroundReportsCard";
+import { DmvLicenseCheckCard } from "@/components/admin/DmvLicenseCheckCard";
 import { BlacklistMatchAlert } from "@/components/admin/BlacklistMatchAlert";
 import { CONTACT_PEOPLE_FIELDS, CONTACT_PEOPLE_LABELS } from "@/lib/application-contacts";
 import { formatUsPhoneInput } from "@/lib/us-phone";
@@ -3303,6 +3304,7 @@ function DriverDetail({
 
         <div className="px-4 sm:px-8 py-6">
               <TabsContent value="overview" className="mt-0 space-y-5">
+                <DmvLicenseCheckCard applicationId={driver.id} licenseState={driver.license_state ?? null} />
                 {APPLICATION_QUICK_REVIEW_ENABLED && isManager && isPendingReviewStatus(driver.status) ? (
                   <ApplicationQuickReview
                     applicationId={driver.id}
