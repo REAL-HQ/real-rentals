@@ -28,6 +28,7 @@ import { ConditionPhotoSections, type ConditionPhotoItem } from "@/components/Co
 import { listAuditLog, type AuditRow } from "@/lib/team.functions";
 import { AgreementViewerDialog } from "@/components/admin/AgreementViewerDialog";
 import { SectionCard, MicroLabel, StatusPill, EmptyState, paymentStatusTone } from "./ui";
+import { SameCarAgreements } from "./SameCarAgreements";
 import { Row, TwoCol } from "./VehicleProfileFields";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
@@ -545,6 +546,9 @@ function Overview({
           </SectionCard>
         )}
       </div>
+
+      {/* First To Pay: other agreements out on this car, and who won. */}
+      <SameCarAgreements vehicleId={(d.vehicle?.id as string | undefined) ?? null} onOpenDriver={onOpenDriver} wrapperClassName="min-w-0 lg:col-span-3" testId="booking-same-car" />
 
       {/* Swap history and Pickup Photos span the booking page. */}
       <div className="min-w-0 lg:col-span-3" data-testid="booking-vehicle-swaps">

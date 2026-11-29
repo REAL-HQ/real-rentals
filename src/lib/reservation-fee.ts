@@ -72,6 +72,7 @@ export function signedReservationFee(ag: { body?: string | null; merge_data?: Re
 export type ReservationFeeOutcome =
   | { status: "off" | "no_fee_on_agreement" | "not_found" }
   | { status: "dmv_check_required"; amount: number; message: string }
+  | { status: "car_taken"; amount: number; message: string }
   | { status: "already_paid"; amount: number; paymentId: string }
   | { status: "no_card"; amount: number; paymentId: string | null }
   | { status: "checkout"; amount: number; paymentId: string; url: string }
@@ -109,6 +110,7 @@ export function staffReservationFeeLinkResult(o: ReservationFeeOutcome): { ok: t
   if (o.status === "pending") return { ok: false, message: "The Reservation Fee Payment Is Still Processing." };
   if (o.status === "off") return { ok: false, message: "The Reservation Fee Is Turned Off." };
   if (o.status === "dmv_check_required") return { ok: false, message: o.message };
+  if (o.status === "car_taken") return { ok: false, message: o.message };
   if (o.status === "no_fee_on_agreement" || o.status === "not_found") return { ok: false, message: "No Signed Agreement With A Reservation Fee." };
   return { ok: false, message: "Card Checkout Could Not Be Created. Try Again, Or Record A Manual Payment." };
 }

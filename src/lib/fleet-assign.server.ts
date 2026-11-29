@@ -13,14 +13,15 @@
  *        a day with an open pickup slot). Without vehicle_id the first car in
  *        the list is used.
  *
- * One car, one person: a car is assignable only when it is Available, not
- * archived, has a listed weekly rate, has no Reserved or Active rental, and
- * is not already assigned to another Approved applicant (the same checks
- * Reserve makes, plus the assignment itself). The write is conditional on the
- * applicant having no car yet, re-checked afterwards, and backed by the
- * unique index in proposed/fleet-assign-vehicle-v1.sql so two calls at the
- * same moment cannot both win. A car already assigned to someone else, or an
- * applicant who already has a different car, is refused (staff change it).
+ * First To Pay (Dolmar, Nov 29 2026, t842u, docs/first-to-pay.md): a car is
+ * assignable when it is Available, not archived, has a listed weekly rate and
+ * no holding rental (Pending Reservation, Reserved, On Hold or Active). Other
+ * Approved applicants who already have the same car on an agreement do NOT
+ * block it: several agreements may be out on one car and whoever pays the
+ * Reservation Fee first gets it (rentals_one_holding_per_vehicle_idx). The
+ * write is conditional on the applicant having no car yet and re-checked
+ * afterwards against holding rentals. An applicant who already has a
+ * different car is refused (staff change it).
  *
  * Insurance quote over $350/month (Dolmar, t299s1618): with the
  * insurance_rate_adjust switch ON, weekly_rent = listed rate + ceil5((quote -
@@ -96,11 +97,11 @@ export async function assignableVehicles(admin: Admin, opts: { exceptApplication
   const cars = ((v.data ?? []) as any[]).filter((c) => Number(c.weekly_rate) > 0);
   if (!cars.length) return [];
   const ids = cars.map((c) => c.id);
-  const [rentals, assigned] = await Promise.all([
-    admin.from("rentals").select("vehicle_id,status,end_date,start_date").in("vehicle_id", ids),
-    admin.from("applications").select("id,vehicle_id,status,deleted_at").in("vehicle_id", ids).eq("status", "approved"),
-  ]);
-  if (rentals.error || assigned.error) throw new Error("Could not read rentals.");
+  // First To Pay: other Approved applicants with this car on an agreement do
+  // not make it busy. Only a holding rental does (opts kept for callers).
+  void opts;
+  const rentals = await admin.from("rentals").select("vehicle_id,status,end_date,start_date").in("vehicle_id", ids);
+  if (rentals.error) throw new Error("Could not read rentals.");
   const busy = new Set<string>();
   const lastEnd = new Map<string, string>();
   for (const r of (rentals.data ?? []) as any[]) {
@@ -108,25 +109,6 @@ export async function assignableVehicles(admin: Admin, opts: { exceptApplication
     const end = String(r.end_date ?? r.start_date ?? "");
     if (end && end > (lastEnd.get(r.vehicle_id) ?? "")) lastEnd.set(r.vehicle_id, end);
   }
-  const assignedRows = ((assigned.data ?? []) as any[]).filter((a) => !a.deleted_at && a.id !== opts.exceptApplicationId);
-  const released = new Set<string>();
-  if (assignedRows.length) {
-    const feeRead = await admin.from("payments").select("driver_id,status,type,reason,notes").in("driver_id", assignedRows.map((a) => a.id)).limit(500);
-    if (!feeRead.error && feeRead.data) {
-      const { assignmentStillBlocks } = await import("@/lib/reservation-fee-hold");
-      const byApp = new Map<string, any[]>();
-      for (const row of feeRead.data as any[]) {
-        const id = String(row.driver_id);
-        const list = byApp.get(id) ?? [];
-        list.push(row);
-        byApp.set(id, list);
-      }
-      for (const a of assignedRows) {
-        if (!assignmentStillBlocks(byApp.get(String(a.id)) ?? [])) released.add(String(a.id));
-      }
-    }
-  }
-  for (const a of assignedRows) if (!released.has(String(a.id))) busy.add(a.vehicle_id);
   return cars
     .filter((c) => !busy.has(c.id))
     .sort((a, b) => (lastEnd.get(a.id) ?? "").localeCompare(lastEnd.get(b.id) ?? "") || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || String(a.id).localeCompare(String(b.id)))
@@ -276,14 +258,7 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
 
   const car = wanted ? cars.find((c) => c.vehicle_id === wanted) : cars[0];
   if (!car) {
-    let error = wanted ? "That car is not free to assign (reserved, rented, assigned to someone else, not Available, or no listed rate)." : "No car is free to assign right now.";
-    if (wanted) {
-      try {
-        const { reservationFeeHoldConflict } = await import("@/lib/reservation-fee-hold.server");
-        const held = await reservationFeeHoldConflict(admin, { vehicleId: wanted, requesterApplicationId: leadId });
-        if (held) error = held;
-      } catch { /* keep the generic message */ }
-    }
+    const error = wanted ? "That car is not free to assign (held for a renter who paid, rented, not Available, or no listed rate)." : "No car is free to assign right now.";
     return fleetJson(409, { ok: false, error, vehicles: cars.slice(0, 5) });
   }
 
@@ -295,23 +270,17 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
   const up = await admin.from("applications").update(patch).eq("id", leadId).is("vehicle_id", null).eq("status", "approved").select("id");
   if (up.error) {
     if (String(up.error.code) === "23505" || /one_approved_per_vehicle/i.test(String(up.error.message))) {
-      return fleetJson(409, { ok: false, error: "That car was just assigned to someone else. List again and retry." });
+      // Until migration 20261129220000 drops applications_one_approved_per_vehicle,
+      // the database still allows one Approved applicant per car.
+      return fleetJson(409, { ok: false, error: "Another applicant has this car on an agreement and the database still allows only one (First To Pay migration not applied). Nothing was changed." });
     }
     return fleetJson(503, { ok: false, error: "Could not assign the car. Nothing was changed." });
   }
   if (!up.data?.length) return fleetJson(409, { ok: false, error: "The applicant changed while assigning (a car was just set or the stage changed). Read again." });
 
-  // Re-check: if another Approved applicant holds the same car, the earlier one keeps it.
-  const holders = await admin.from("applications").select("id,vehicle_id,status,deleted_at").eq("vehicle_id", car.vehicle_id).eq("status", "approved");
-  const others = ((holders.data ?? []) as any[]).filter((r) => r.id !== leadId && !r.deleted_at);
-  const { assignmentStillBlocks } = await import("@/lib/reservation-fee-hold");
-  const blockingOthers = [];
-  for (const other of others) {
-    const fees = await admin.from("payments").select("status,type,reason,notes").eq("driver_id", other.id).limit(20);
-    if (fees.error || assignmentStillBlocks((fees.data ?? []) as any[])) blockingOthers.push(other);
-  }
+  // Re-check: a holding rental that landed meanwhile (someone paid) wins.
   const rentals = await admin.from("rentals").select("id,status").eq("vehicle_id", car.vehicle_id).in("status", ["reserved", "on_hold", "pending_reservation", "active"]);
-  if (blockingOthers.length || (rentals.data ?? []).length) {
+  if ((rentals.data ?? []).length) {
     await admin.from("applications").update({ vehicle_id: null, weekly_rent: app.weekly_rent ?? null, deposit_amount: app.deposit_amount ?? null, contract_start_date: app.contract_start_date ?? null }).eq("id", leadId).eq("vehicle_id", car.vehicle_id);
     return fleetJson(409, { ok: false, error: "That car was just taken. Nothing was changed. List again and retry." });
   }

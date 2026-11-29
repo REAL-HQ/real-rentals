@@ -95,18 +95,22 @@ async function resendSigning(admin: Admin, body: Record<string, any>, deps: Rese
   let ag: any = null;
   if (body.agreement_id != null) {
     if (!UUID_RE.test(String(body.agreement_id))) return fleetJson(400, { ok: false, error: "agreement_id must be a UUID." });
-    const r = await admin.from("agreements").select("id,application_id,status,sent_at,signer_email,merge_data,voided_at").eq("id", String(body.agreement_id)).maybeSingle();
+    const r = await admin.from("agreements").select("id,application_id,status,sent_at,signer_email,merge_data,voided_at,metadata").eq("id", String(body.agreement_id)).maybeSingle();
     if (r.error) return fleetJson(503, { ok: false, error: "Could not read agreements." });
     ag = r.data;
   } else if (body.lead_id != null) {
     if (!UUID_RE.test(String(body.lead_id))) return fleetJson(400, { ok: false, error: "lead_id must be a UUID." });
-    const r = await admin.from("agreements").select("id,application_id,status,sent_at,signer_email,merge_data,voided_at,created_at").eq("application_id", String(body.lead_id)).in("status", ["sent", "viewed"]).is("voided_at", null).order("created_at", { ascending: false }).limit(1);
+    const r = await admin.from("agreements").select("id,application_id,status,sent_at,signer_email,merge_data,voided_at,created_at,metadata").eq("application_id", String(body.lead_id)).in("status", ["sent", "viewed"]).is("voided_at", null).order("created_at", { ascending: false }).limit(1);
     if (r.error) return fleetJson(503, { ok: false, error: "Could not read agreements." });
     ag = (r.data ?? [])[0] ?? null;
   } else return fleetJson(400, { ok: false, error: "Give agreement_id or lead_id." });
   if (!ag) return fleetJson(404, { ok: false, error: "No unsigned agreement out for this person." });
   if (ag.voided_at || !["sent", "viewed"].includes(String(ag.status))) {
     return fleetJson(409, { ok: false, error: `The agreement is ${ag.status}; only a sent or viewed agreement can be resent.`, status: ag.status });
+  }
+
+  if ((ag as { metadata?: { car_taken?: unknown } }).metadata?.car_taken) {
+    return fleetJson(409, { ok: false, error: "This car was rented by someone else (Car Taken). Send an updated agreement for another car instead.", status: "car_taken" });
   }
 
   const blocked = await common(admin, deps, now, ag.application_id ?? null, { texts: channels !== "email" });

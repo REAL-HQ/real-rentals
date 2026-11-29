@@ -1,0 +1,114 @@
+# First To Pay: Several Agreements On One Car
+
+Dolmar (Nov 29 2026, t842u): "I'd like to not have to void an agreement in order
+to send another one for the same vehicle. ... let whoever pays the reservation
+fee first be the one to get the car. Then and only then, an automated text is
+sent to let the other people who had an agreement on the same car know that
+someone else rented the car."
+
+## What changed
+
+| Before | Now |
+| --- | --- |
+| One Approved applicant per car (`applications_one_approved_per_vehicle`). A second agreement on the same car needed the first one voided or its hold released. | Any number of Approved applicants may have the same car and an agreement out on it, from staff or FLEET. |
+| An unpaid Reservation Fee held the car for 24 hours (`reservationFeeHoldConflict`, `assignmentStillBlocks`). | An unpaid fee holds nothing. The car is held only when a fee is paid. |
+| Pending Reservation and Reserved had separate one-per-car indexes, so two different statuses could both hold one car. | `rentals_one_holding_per_vehicle_idx`: one holding rental per car (Pending Reservation, Reserved, On Hold, Active). |
+
+## Who wins
+
+The payments webhook (`payment_intent.succeeded`, reason `reservation_fee`) calls
+`holdReservationForFee`, which inserts the one holding rental for the car. The
+database index refuses a second one, so two payments landing at the same moment
+cannot both win: the second insert fails (23505) and that payer gets no car.
+
+## The others (`settleCarTaken`, src/lib/first-to-pay.server.ts)
+
+Right after the winning hold, every other agreement still in the race for that
+car (original agreement, sent/viewed/signed, no rental yet, sent in the last 30
+days, applicant still Approved) is:
+
+1. Marked **Car Taken** (`agreements.metadata.car_taken`: when, car, winning
+   rental and applicant). The status is not changed and nothing is voided.
+2. Freed: `applications.vehicle_id` is cleared so staff or FLEET can assign
+   another car and send an updated agreement.
+3. Payment link off: an open Stripe Checkout is expired and the unpaid fee row
+   becomes `expired` ("Car Taken: payment link turned off."). A Checkout that is
+   already complete is left alone (that person paid; see below).
+4. Texted once (only while the switch is on, they have text consent and have
+   not paid): a `car_taken_notice_jobs` row, sent 8 AM to 9 PM ET. Outside
+   those hours it waits for 8 AM ET.
+
+A Car Taken agreement cannot be signed ("This car was rented by someone else.
+Text us and we can send you an updated agreement for another car.") and cannot
+get a Reservation Fee link (staff Copy link and FLEET `reservation-fee-link`
+return "This Car Was Rented By Someone Else. Send An Updated Agreement For
+Another Car."; FLEET gets 409 `car_taken`).
+
+A Car Taken agreement also gets no "please sign" reminders, FLEET
+`resend-link` refuses it (409 `car_taken`), and it no longer counts as "an
+agreement already out" (`hasOpenOrSignedAgreement`), so an updated agreement
+for another car can go out to that person.
+
+## Someone pays after the car is taken (losing payer)
+
+They keep a paid fee and get **no car**. Nothing is refunded automatically. The
+fee row stays `paid` with the `reservation_fee_no_hold` marker, an audit entry
+`reservation_fee.paid_without_hold` (reason `car_taken`) is written, and staff
+get a bell notice plus a team email:
+
+> Reservation Fee Paid After Car Taken. {Name} paid $50.00 after the car was
+> rented by someone else. The fee was kept and nothing was refunded. Offer
+> another car with an updated agreement, or refund it (no car for them is an
+> approved refund reason).
+
+Staff then either send an updated agreement for another car (the paid fee can be
+applied as a renter credit) or refund it through Refund Reservation ("no car on
+the start date" is one of the six approved reasons, docs/reservation-fee-refunds.md).
+
+## Staff Reserve
+
+While the Reservation Fee is on, staff cannot Reserve the car for an applicant
+who has not paid while someone else has an agreement out on it ("Other
+Agreements Are Out On This Car. The First To Pay The Reservation Fee Gets It.").
+A paid applicant books as before.
+
+## Switch
+
+Back Office > Automations > **Car Taken Text** (`car_taken_notice`), default
+**Off**. Off still marks Car Taken, frees the applicants and turns off their
+links; only the text is skipped, and turning it on later does not send old
+ones. Kind `car_taken_notice` is a bot outreach kind (Pause Bots When Staff
+Text holds it; STOP, DNC and Blacklist suppress it).
+
+## The text (shown on the Automations card)
+
+Other cars available (1):
+
+> Real Rentals: The car on your rental agreement was just rented by someone else. We have another car available. If you still want to move forward, reply here and we can send you an updated agreement for that car. It is first come, first serve since our cars are limited. Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.
+
+Two or more: "We have 3 other cars available." and "an updated agreement for one of them."
+
+No other cars:
+
+> Real Rentals: The car on your rental agreement was just rented by someone else. We have no other cars available right now. If you still want to move forward, reply here and we can send you an updated agreement when a car opens up. It is first come, first serve since our cars are limited. Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.
+
+The count is Available cars with a listed rate and no hold, other than the taken
+car, worked out when the text is sent. No plate, no other renter, no insurer.
+
+## Staff screens
+
+Vehicle profile (Overview) and the booking (rental) page show a **Same Car**
+card when more than one agreement went out on the car: each applicant, the date
+sent ("Nov 28, 2026") and Won / Car Taken / Signed / Viewed / Sent.
+
+## Database
+
+`supabase/migrations/20261129220000_first_to_pay_reservations.sql` (not applied):
+drops `applications_one_approved_per_vehicle`, adds
+`rentals_one_holding_per_vehicle_idx` and `car_taken_notice_jobs`. Production
+preflight (Nov 29 2026): no car has more than one holding rental. Until it is
+applied, the old index still refuses a second Approved applicant on the same
+car (FLEET gets a clear 409), and the per-status indexes still stop a
+same-status double hold.
+
+Tests: `scripts/first-to-pay.test.ts`, `scripts/first-to-pay-postgres.test.ts`.

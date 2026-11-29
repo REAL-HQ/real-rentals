@@ -256,25 +256,51 @@ export async function flagReservationFeePaidWithoutHold(
   fee: { id: string; amount: number },
   notify: Notify = defaultNotify,
 ): Promise<{ flagged: boolean }> {
-  const row = await admin.from("payments").select("id,status,notes").eq("id", fee.id).maybeSingle();
+  const row = await admin.from("payments").select("id,status,notes,vehicle_id").eq("id", fee.id).maybeSingle();
   if (!row?.data || String(row.data.status) !== "paid") return { flagged: false };
   if (String(row.data.notes ?? "").includes(NO_HOLD_NOTE)) return { flagged: false };
   const notes = `${String(row.data.notes ?? "")} ${NO_HOLD_NOTE}`.trim().slice(0, 400);
   await admin.from("payments").update({ notes }).eq("id", fee.id).eq("status", "paid");
   const app = await admin.from("applications").select("id,full_name,email").eq("id", applicationId).maybeSingle();
   const name = String(app?.data?.full_name ?? app?.data?.email ?? "A renter");
+  // First To Pay: someone else paid first (their agreement is Car Taken, or the
+  // car is held for another applicant). Keep the fee, never refund here.
+  const carTaken = await paidAfterCarTaken(admin, applicationId, row.data.vehicle_id ?? null);
   await audit(admin, {
     action: "reservation_fee.paid_without_hold",
-    summary: `${name} paid the Reservation Fee with no car held. No refund was issued.`.slice(0, 300),
+    summary: (carTaken
+      ? `${name} paid the Reservation Fee after the car was rented by someone else. Fee kept; no refund was issued.`
+      : `${name} paid the Reservation Fee with no car held. No refund was issued.`).slice(0, 300),
     entityId: applicationId,
-    metadata: { application_id: applicationId, payment_id: fee.id, amount: fee.amount },
+    metadata: { application_id: applicationId, payment_id: fee.id, amount: fee.amount, reason: carTaken ? "car_taken" : "no_hold" },
   });
-  await notify(admin, {
-    title: "Reservation Fee Paid With No Car",
-    body: `${name} paid $${Number(fee.amount).toFixed(2)} after the car was released or was not available. No hold was created. Refund or reassign.`,
-    applicationId,
-  });
+  if (carTaken) {
+    const { paidAfterCarTakenNotice } = await import("@/lib/first-to-pay");
+    await notify(admin, { ...paidAfterCarTakenNotice(name, Number(fee.amount)), applicationId });
+  } else {
+    await notify(admin, {
+      title: "Reservation Fee Paid With No Car",
+      body: `${name} paid $${Number(fee.amount).toFixed(2)} after the car was released or was not available. No hold was created. Refund or reassign.`,
+      applicationId,
+    });
+  }
   return { flagged: true };
+}
+
+async function paidAfterCarTaken(admin: Admin, applicationId: string, feeVehicleId: string | null): Promise<boolean> {
+  try {
+    const { isCarTaken } = await import("@/lib/first-to-pay");
+    const ags = await admin.from("agreements").select("id,metadata,vehicle_id").eq("application_id", applicationId).limit(20);
+    const rows = (ags?.data ?? []) as any[];
+    if (rows.some((g) => isCarTaken(g))) return true;
+    const vehicleId = feeVehicleId ?? rows.find((g) => g?.vehicle_id)?.vehicle_id ?? null;
+    if (!vehicleId) return false;
+    const { holdingRentalForVehicle } = await import("@/lib/first-to-pay.server");
+    const held = await holdingRentalForVehicle(admin, String(vehicleId));
+    return !!held && !!held.application_id && held.application_id !== applicationId;
+  } catch {
+    return false;
+  }
 }
 
 export async function clearReservationFeeNoHoldFlag(admin: Admin, paymentId: string): Promise<void> {
