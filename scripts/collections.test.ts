@@ -152,7 +152,8 @@ describe("Payments summary cards", () => {
     expect(payments.filter((p) => countsAsOwed(p, covered)).some((p) => p.status === "collections")).toBe(false);
   });
   test("Due This Week splits autopay and link/manual over the next 7 days", () => {
-    expect(s.dueThisWeek).toEqual({ total: 725, autopay: 400, manual: 325, count: 2 });
+    expect(s.dueThisWeek).toMatchObject({ total: 725, autopay: 400, manual: 325, count: 2 });
+    expect(s.dueThisWeek.byKind).toEqual({ rent: 725, fee: 0, toll: 0, other: 0 });
   });
   test("Collected This Week counts paid rent since Monday, not the Reservation Fee", () => {
     expect(s.collectedThisWeek.weekStart).toBe("2026-11-16");

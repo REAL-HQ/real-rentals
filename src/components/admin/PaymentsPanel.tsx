@@ -34,6 +34,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreVertical, ChevronDown, Check, ListFilter } from "lucide-react";
 import { fmtDate as formatDate } from "@/lib/date-format";
+import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
+import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
+import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, feesOnlyLeft, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
 import { CollectionsPanel } from "./CollectionsPanel";
 import { PaymentSummaryCards } from "./PaymentSummaryCards";
@@ -46,7 +49,6 @@ import { BillingControls } from "./BillingControls";
 import type { StaffTier } from "@/lib/roles";
 import { tierAllows } from "@/lib/roles";
 import { PAYMENT_CATEGORIES, PAYMENT_CATEGORY_LABEL, paymentCategory, paymentCategoryLabel, type PaymentCategory } from "@/lib/payment-category";
-import { isRentRowCovered, type StandingPayment } from "@/lib/rent-standing";
 import { OPEN_STATUSES, STATUS_MENU_OPTIONS, canTake, type PaymentStatusAction } from "@/lib/payment-status-rules";
 import { changePaymentStatus } from "@/lib/payment-status.functions";
 import { releaseUnconfirmedPayment } from "@/lib/payment-unconfirmed.functions";
@@ -186,7 +188,13 @@ export function PaymentsPanel({
   const [showManual, setShowManual] = useState(false);
   const [paymentsSection, setPaymentsSection] = useState<"ledger" | "stripe" | "collections">(initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger");
   const canSeeCollections = tier === "owner" || tier === "manager";
-  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null }[]>([]);
+  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>([]);
+  // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh
+  // key so a change here reloads Bookings and Overview too (ledger-refresh.ts).
+  const ledgerVersion = useLedgerVersion();
+  const invalidate = useInvalidateLedger();
+  const ledgerSnapshot = useLedgerSnapshot(!preview);
+  const dailyPlans = useMemo(() => new Map(Object.entries(ledgerSnapshot.data?.dailyPlans ?? {})), [ledgerSnapshot.data]);
   // null = not loaded or not readable (Collections lines are Managers/Owners only).
   const [collectionItems, setCollectionItems] = useState<{ amount: number; amount_paid: number; status: string; application_id: string }[] | null>(null);
   const [collectionsNonce, setCollectionsNonce] = useState(0);
@@ -212,10 +220,10 @@ export function PaymentsPanel({
       .then(({ data }) => setVehicles((data as any) || []));
     supabase
       .from("rentals")
-      .select("id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id")
+      .select("id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,start_date,end_date,balance_due_cents")
       .eq("status", "active")
       .then(({ data }) => setRentals((data as any) || []));
-  }, [preview]);
+  }, [preview, ledgerVersion]);
   useEffect(() => {
     if (preview || !canSeeCollections) return setCollectionItems(null);
     (supabase as any)
@@ -257,6 +265,7 @@ export function PaymentsPanel({
       if ("error" in res) return toast.error(res.error);
       const { data } = await supabase.from("payments").select("*").eq("id", p.id).maybeSingle();
       if (data) setPayments((list) => list.map((x) => (x.id === p.id ? (data as Payment) : x)));
+      invalidate();
       toast.success(`${STATUS_LABEL[res.status] ?? res.status}: saved`);
     } catch {
       toast.error("Could not reach the server. Reload Payments before trying again.");
@@ -274,6 +283,7 @@ export function PaymentsPanel({
       if ("error" in res) return toast.error(res.error);
       const { data } = await supabase.from("payments").select("*").eq("id", p.id).maybeSingle();
       if (data) setPayments((list) => list.map((x) => (x.id === p.id ? (data as Payment) : x)));
+      invalidate();
       toast.success(`Stripe shows it was not collected (${res.checked} payments checked). It is now Failed and still owed.`);
     } catch {
       toast.error("Could not reach the server. Nothing was changed.");
@@ -296,6 +306,7 @@ export function PaymentsPanel({
     }
     const { data } = await supabase.from("payments").select("*").eq("id", p.id).maybeSingle();
     if (data) setPayments((list) => list.map((x) => (x.id === p.id ? (data as Payment) : x)));
+    invalidate();
   }
   async function add(p: Partial<Payment>) {
     const { data, error } = await supabase
@@ -305,6 +316,7 @@ export function PaymentsPanel({
       .single();
     if (error) return toast.error(error.message);
     setPayments((cur) => [data as Payment, ...cur]);
+    invalidate();
     setShowAdd(false);
   }
 
@@ -363,19 +375,12 @@ export function PaymentsPanel({
   const filtered = typeFilter === "all" ? byStatus : byStatus.filter((p) => paymentCategory(p) === typeFilter);
   const typeCount = (t: PaymentCategory | "all") => (t === "all" ? byStatus.length : byStatus.filter((p) => paymentCategory(p) === t).length);
 
-  // Rent rows a later payment already paid for (same rule as Bookings > Active): not owed.
-  const coveredIds = useMemo(() => {
-    const byRental = new Map<string, StandingPayment[]>();
-    for (const p of payments) {
-      if (!p.rental_id) continue;
-      (byRental.get(p.rental_id) ?? byRental.set(p.rental_id, []).get(p.rental_id)!).push({
-        id: p.id, type: p.type, reason: (p as any).reason, notes: p.notes, status: p.status, amount: p.amount, dueDate: p.due_date, paidDate: p.paid_date, balanceDue: p.balance_due, lateFees: p.late_fees,
-      } as StandingPayment & { id: string });
-    }
-    const out = new Set<string>();
-    for (const list of byRental.values()) for (const row of list) if (isRentRowCovered(row, list)) out.add((row as any).id);
-    return out;
-  }, [payments]);
+  // Rent rows a later payment already paid for, or a daily plan replaced (same rule as Bookings
+  // and Overview, rental-ledger.ts): not owed.
+  const coveredIds = useMemo(
+    () => coveredRentIds(payments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)), dailyPlans),
+    [payments, dailyPlans],
+  );
 
   const sorted = columnSort
     ? sortRows(filtered, (p) => paymentSortValue(p, columnSort.key), PAYMENT_SORT_KIND[columnSort.key], columnSort.dir)
@@ -409,8 +414,8 @@ export function PaymentsPanel({
     .filter((p) => countsAsOwed(p as any, coveredIds))
     .reduce((s, p) => s + rowOwed(p as any), 0);
   const summary = useMemo(
-    () => buildPaymentsSummary({ payments: payments as any, coveredIds, rentals, collectionItems }),
-    [payments, coveredIds, rentals, collectionItems],
+    () => buildPaymentsSummary({ payments: payments as any, coveredIds, rentals, collectionItems, dailyPlans }),
+    [payments, coveredIds, rentals, collectionItems, dailyPlans],
   );
 
   const statusCount = (status: string) => {
@@ -780,6 +785,7 @@ export function PaymentsPanel({
             // Forgiving lowers the open rent row's late fees and balance: show it right away.
             const { data } = await supabase.from("payments").select("*").eq("rental_id", lateFeeRow.rentalId);
             if (data) setPayments((rows) => rows.map((r) => (data as Payment[]).find((x) => x.id === r.id) ?? r));
+            invalidate();
           }}
         />
       ) : null}
@@ -795,6 +801,7 @@ export function PaymentsPanel({
             void offerCredit({ data: { paymentId: offerRow.id, note } })
               .then((r) => {
                 toast.success(`Credit Offered · Expires ${formatDate(r.expiresAt)}`);
+                invalidate();
                 setOfferRow(null);
               })
               .catch((e) => toast.error(e instanceof Error ? e.message : "Could Not Offer Credit"))
@@ -812,6 +819,7 @@ export function PaymentsPanel({
           onDone={async () => {
             const { data } = await supabase.from("payments").select("*").eq("id", refundRow.id).maybeSingle();
             if (data) setPayments((rows) => rows.map((r) => (r.id === data.id ? (data as Payment) : r)));
+            invalidate();
             setRefundRow(null);
           }}
         />

@@ -557,7 +557,22 @@ export function expectedInRange(args: {
   dailyPlan?: DailyRentPlan | null;
 }): ExpectedSummary {
   const byKind = zero();
-  byKind.rent = scheduledRent(args.rental, args.from, args.through, args.dailyPlan).amount;
+  const sched = scheduledRent(args.rental, args.from, args.through, args.dailyPlan);
+  byKind.rent = sched.amount;
+  // A rent row billed in the window on a week the schedule does not know about (no start
+  // date, or a moved billing day) is still expected: count it once per week.
+  const plan = args.dailyPlan ?? null;
+  const weeks = [...sched.dates];
+  for (const p of args.payments) {
+    if (p.rentalId && p.rentalId !== args.rental.id) continue;
+    if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
+    const d = ymd(p.dueDate);
+    if (!d || d < args.from || d > args.through || n(p.amount) <= 0.004) continue;
+    if (plan && d >= plan.startsOn && (!plan.endsOn || d <= plan.endsOn)) continue;
+    if (weeks.some((w) => Math.abs(daysBetween(w, d)) <= 2)) continue;
+    weeks.push(d);
+    byKind.rent = money(byKind.rent + n(p.amount));
+  }
   for (const p of args.payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     const kind = chargeKindOf(p);

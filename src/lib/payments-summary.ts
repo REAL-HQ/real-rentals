@@ -5,7 +5,15 @@
 import { COLLECTIONS_WATCH_STATUSES } from "@/lib/collections-watch";
 import { collectionsTotal, type CollectionItemLike } from "@/lib/collections";
 import { isReservationRow } from "@/lib/payment-category";
-import { onlyLateFeesLeft, type StandingPayment } from "@/lib/rent-standing";
+import { onlyLateFeesLeft, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
+import {
+  buildLedgerSnapshot,
+  summarizeOverdue,
+  ledgerPaymentFromRow,
+  ledgerRentalFromRow,
+  type ChargeKind,
+  type DueItem,
+} from "@/lib/rental-ledger";
 
 /** Statuses the Overdue filter and the Overdue Now card count (no 'collections'). */
 export const OVERDUE_STATUSES: ReadonlySet<string> = new Set<string>(COLLECTIONS_WATCH_STATUSES);
@@ -44,6 +52,9 @@ export type SummaryRental = {
   weekly_rate?: number | string | null;
   autopay_active?: boolean | null;
   stripe_subscription_id?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  balance_due_cents?: number | string | null;
 };
 
 const num = (v: unknown) => (v == null || v === "" ? 0 : Number(v) || 0);
@@ -127,8 +138,13 @@ export function isRecentFailure(p: SummaryPayment, now: Date = new Date()): bool
 
 export type PaymentsSummary = {
   overdue: { total: number; renters: number; oldestDaysLate: number | null; rows: number };
-  dueThisWeek: { total: number; autopay: number; manual: number; count: number };
-  collectedThisWeek: { collected: number; expected: number; weekStart: string };
+  /** From the shared ledger (rental-ledger.ts): upcoming rent plus one-off charges falling due today..today+6. */
+  dueThisWeek: { total: number; autopay: number; manual: number; count: number; byKind: Record<ChargeKind, number>; items: DueItem[] };
+  /**
+   * Monday..today money in vs the week's expected money, like for like: every type but deposits
+   * collected, against scheduled rent plus one-off charges due this week (Reservation Fees count as rent).
+   */
+  collectedThisWeek: { collected: number; expected: number; weekStart: string; collectedByKind: Record<ChargeKind, number>; expectedByKind: Record<ChargeKind, number> };
   inCollections: { total: number; renters: number } | null;
   failedRecent: { count: number; total: number };
 };
@@ -139,73 +155,35 @@ export function buildPaymentsSummary(input: {
   rentals?: readonly SummaryRental[];
   collectionItems?: readonly (CollectionItemLike & { application_id?: string | null })[] | null;
   now?: Date;
+  /** Daily rent plans by rental id (from the ledger snapshot), so daily days are scheduled by the day. */
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
 }): PaymentsSummary {
   const now = input.now ?? new Date();
   const today = easternToday(now);
   const payments = input.payments;
 
-  // 1. Overdue Now: the Overdue filter's rows that still owe (same owed rule as Outstanding).
-  const overdueRows = payments.filter((p) => isOverdueRow(p) && (!input.coveredIds.has(p.id) || feesOnlyLeft(p)) && rowOwed(p) > 0);
-  let oldest: number | null = null;
-  for (const p of overdueRows) {
-    const d = day(p.due_date);
-    if (!d) continue;
-    const late = daysBetweenYmd(d, today);
-    if (late > 0 && (oldest == null || late > oldest)) oldest = late;
-  }
-  const overdue = {
-    total: r2(overdueRows.reduce((s, p) => s + rowOwed(p), 0)),
-    renters: new Set(overdueRows.map((p) => p.driver_id ?? p.rental_id ?? p.id)).size,
-    oldestDaysLate: oldest,
-    rows: overdueRows.length,
+  // 1. Overdue Now: the Overdue filter's rows that still owe (same owed rule as Outstanding),
+  // counted by the shared ledger so Overview's Collections card reads the same number.
+  const overdue = summarizeOverdue(payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)), input.coveredIds, today);
+
+  // 2 and 3. Due This Week and Collected vs Expected: the shared ledger, the same
+  // numbers Overview and the FLEET status read (rental-ledger.ts).
+  const snapshot = buildLedgerSnapshot({
+    today,
+    rentals: (input.rentals ?? []).map((r) => ledgerRentalFromRow(r as Record<string, unknown>)),
+    payments: payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)),
+    dailyPlans: input.dailyPlans ?? null,
+  });
+  const { from: _f, through: _t, renters: _r, ...due } = snapshot.dueThisWeek;
+  const dueThisWeek = due;
+  const { total: _ct, ...collectedByKind } = snapshot.thisWeek.comparable;
+  const collectedThisWeek = {
+    collected: snapshot.thisWeek.comparable.total,
+    expected: snapshot.thisWeek.expected.total,
+    weekStart: snapshot.thisWeek.from,
+    collectedByKind,
+    expectedByKind: snapshot.thisWeek.expected.byKind,
   };
-
-  // 2. Due This Week: each active rental's next rent date in today..today+6.
-  const end = addDaysYmd(today, 6);
-  let autopay = 0, manual = 0, count = 0;
-  for (const r of input.rentals ?? []) {
-    if (String(r.status ?? "") !== "active") continue;
-    const d = day(r.next_payment_due);
-    if (!d || d < today || d > end) continue;
-    const amt = num(r.weekly_rate);
-    if (amt <= 0) continue;
-    count += 1;
-    if (r.autopay_active && r.stripe_subscription_id) autopay += amt;
-    else manual += amt;
-  }
-  const dueThisWeek = { total: r2(autopay + manual), autopay: r2(autopay), manual: r2(manual), count };
-
-  // 3. Collected This Week (Mon..today, ET) vs expected: rent billed for this week's dates.
-  const weekStart = weekStartMonday(today);
-  const weekEnd = addDaysYmd(weekStart, 6);
-  let collected = 0;
-  for (const p of payments) {
-    if (String(p.status ?? "") !== "paid" && String(p.status ?? "") !== "refunded") continue;
-    const d = day(p.paid_date);
-    if (!d || d < weekStart || d > today) continue;
-    if (String(p.type ?? "") === "deposit") continue;
-    const gross = p.net_collected == null || p.net_collected === "" ? num(p.amount) : num(p.net_collected);
-    collected += Math.max(0, gross - num(p.refunded_amount));
-  }
-  const billedDates = new Map<string, Set<string>>();
-  let expected = 0;
-  for (const p of payments) {
-    if (String(p.type ?? "rent") !== "rent") continue;
-    if (["void", "waived", "refunded", "collections"].includes(String(p.status ?? ""))) continue;
-    const d = day(p.due_date);
-    if (!d || d < weekStart || d > weekEnd) continue;
-    expected += num(p.amount);
-    if (p.rental_id) (billedDates.get(p.rental_id) ?? billedDates.set(p.rental_id, new Set()).get(p.rental_id)!).add(d);
-  }
-  for (const r of input.rentals ?? []) {
-    if (String(r.status ?? "") !== "active") continue;
-    const d = day(r.next_payment_due);
-    if (!d || d < weekStart || d > weekEnd) continue;
-    // Not billed yet (no row for that week): the weekly rate is still expected.
-    const billed = [...(billedDates.get(r.id) ?? [])].some((b) => Math.abs(daysBetweenYmd(b, d)) <= 2);
-    if (!billed) expected += num(r.weekly_rate);
-  }
-  const collectedThisWeek = { collected: r2(collected), expected: r2(expected), weekStart };
 
   // 4. In Collections: open Collections lines (never part of Outstanding).
   const items = input.collectionItems;

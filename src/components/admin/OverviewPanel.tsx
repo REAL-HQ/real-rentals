@@ -48,6 +48,9 @@ import {
 } from "@/lib/fleet-summary";
 import { buildWeeklyBilledCollected, OVERVIEW_REVENUE_TYPES } from "@/lib/overview-weekly-revenue";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
+import { collectedInRange, ledgerPaymentFromRow } from "@/lib/rental-ledger";
+import { useLedgerVersion } from "@/lib/ledger-refresh";
+import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { getOverviewApplicants } from "@/lib/admin-overview.functions";
 import { MaintenanceDueTile } from "./MaintenanceLog";
 import { MAINTENANCE_LOG_ENABLED } from "@/lib/maintenance-log-flag";
@@ -182,9 +185,18 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const [newApps, setNewApps] = useState<number | null>(null);
   const [pendingApps, setPendingApps] = useState<number | null>(null);
   const [appsFailed, setAppsFailed] = useState(false);
-  const [overdueCount, setOverdueCount] = useState(0);
-  const [overdueRenters, setOverdueRenters] = useState(0);
-  const [overdueAmt, setOverdueAmt] = useState(0);
+  const [rawOverdueCount, setOverdueCount] = useState(0);
+  const [rawOverdueRenters, setOverdueRenters] = useState(0);
+  const [rawOverdueAmt, setOverdueAmt] = useState(0);
+  // Collections card reads the shared ledger snapshot (rental-ledger.ts), the same numbers as
+  // Payments > Overdue Now: covered weeks and daily plans honored, Reservation Fee holds left out.
+  // The raw read above stays as the fallback while the snapshot loads or for tiers without it.
+  const ledgerSnap = useLedgerSnapshot(canSeeCollections);
+  const overdueAmt = ledgerSnap.data ? ledgerSnap.data.overdue.total : rawOverdueAmt;
+  const overdueCount = ledgerSnap.data ? ledgerSnap.data.overdue.rows : rawOverdueCount;
+  const overdueRenters = ledgerSnap.data ? ledgerSnap.data.overdue.renters : rawOverdueRenters;
+  // A payment change on any page (ledger-refresh.ts) reloads every Overview read.
+  const ledgerVersion = useLedgerVersion();
   const [activeRentalCount, setActiveRentalCount] = useState<number | null>(null);
   const loadActiveRenters = useServerFn(getOverviewActiveRenters);
   const [renterSummary, setRenterSummary] = useState<ActiveRentersSummary | null>(null);
@@ -225,6 +237,10 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opsRefreshKey]);
+
+  useEffect(() => {
+    if (ledgerVersion) setOpsRefreshKey((n) => n + 1);
+  }, [ledgerVersion]);
 
   useEffect(() => {
     const onFocus = () => setOpsRefreshKey((n) => n + 1);
@@ -395,7 +411,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       const q = (r: DayRange) =>
         supabase
           .from("payments")
-          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status", { count: "exact" })
+          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date", { count: "exact" })
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", r.from)
@@ -409,12 +425,13 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       // Consolidation inputs stay strict (paymentRevenue fails closed) so a
       // doubtful read can never be presented as Stripe-verified.
       const strict = paymentRevenue(cur);
-      const shownTotal = recordedRevenueTotal(cur);
+      // Same money-in rule as Payments > Collected This Week (rental-ledger.ts collectedInRange).
+      const shownTotal = recordedRevenueTotal(cur) === null ? null : collectedInRange(((cur.data ?? []) as Record<string, unknown>[]).map(ledgerPaymentFromRow), range.from, range.to).total;
       setRevenue(shownTotal);
       setRevenueFailed(shownTotal === null);
       setInternalNonStripe(strict?.nonStripe ?? null);
       setOverlapOwed(paymentOverlap(cur));
-      setPriorRevenue(recordedRevenueTotal(prev));
+      setPriorRevenue(recordedRevenueTotal(prev) === null ? null : collectedInRange(((prev.data ?? []) as Record<string, unknown>[]).map(ledgerPaymentFromRow), compare.from, compare.to).total);
       setRevenueLoading(false);
     })().catch(()=>{
       if(!live)return;
