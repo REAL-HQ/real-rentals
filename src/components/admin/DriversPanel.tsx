@@ -1612,21 +1612,21 @@ setDocCounts(requiredDocCounts(rows));
       ) : null}
       {APPLICATION_RESUME_REMINDERS_ENABLED === true ? <ApplicationResumeReminders /> : null}
       <AdminTableScroll className="max-lg:min-w-0 rounded-lg border border-border bg-white">
-          {/* Fits 1280/100% and 1024: hide Email/Deposit/Created, sticky actions, no min-width scroll. */}
+          {/* Fits 1024, 1280 and 1512 with no dead space: Name takes the width the fixed columns leave, the actions column is a narrow fixed slot. */}
           <table className="w-full table-fixed text-sm" data-testid="drivers-table">
             <thead className="bg-[#FAFAFB] text-[11px] tracking-wider text-muted-foreground">
               <tr>
-                <th className="w-[16%] text-left font-medium px-2 py-2.5 border-b border-border">Name</th>
-                <th className="w-[12%] text-left font-medium px-2 py-2.5 border-b border-border">Contact</th>
-                <th className="w-[11%] text-left font-medium px-2 py-2.5 border-b border-border">Status</th>
-                <th className="w-[12%] text-left font-medium px-2 py-2.5 border-b border-border">Phone</th>
-                <th className="w-[16%] text-left font-medium px-2 py-2.5 border-b border-border">Email</th>
-                <th className="w-[13%] text-left font-medium px-2 py-2.5 border-b border-border">Readiness</th>
+                <th className="max-lg:w-[28%] text-left font-medium px-2 py-2.5 border-b border-border">Name</th>
+                <th className="w-[11%] text-left font-medium px-3 py-2.5 border-b border-border">Contact</th>
+                <th className="w-[13%] text-left font-medium px-3 py-2.5 border-b border-border">Status</th>
+                <th className="w-[12%] text-left font-medium px-3 py-2.5 border-b border-border">Phone</th>
+                <th className="w-[16%] xl:w-[18%] text-left font-medium px-2 py-2.5 border-b border-border">Email</th>
+                <th className="w-[13%] text-left font-medium px-3 py-2.5 border-b border-border">Readiness</th>
                 {DRIVER_DOC_EXPIRY_ENABLED === true && driversLoaded && canSeeSensitive ? (
                   <DriverDocExpiryHeader />
                 ) : null}
-                <th className="w-[13%] text-left font-medium px-2 py-2.5 border-b border-border">Applied</th>
-                <th className="w-[7%] px-2 py-2.5 border-b border-border text-right sticky right-0 bg-[#FAFAFB]"><span className="sr-only">Actions</span></th>
+                <th className="w-[11%] text-left font-medium px-2 py-2.5 border-b border-border">Applied</th>
+                <th className="w-10 px-2 py-2.5 border-b border-border text-right sticky right-0 bg-[#FAFAFB]"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -1653,17 +1653,17 @@ setDocCounts(requiredDocCounts(rows));
                     className="cursor-pointer border-b border-border last:border-0 hover:bg-soft/60 focus-visible:outline-none focus-visible:bg-soft/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors"
                   >
                     <td className="px-2 py-2.5 font-medium whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 max-w-[105px] max-lg:max-w-[12rem]">
-                        <span className="truncate" title={a.full_name ?? undefined}>{a.full_name ? displayPersonName(a.full_name) : a.full_name}</span>
-                      </span>
+                      {/* The name fills its column and truncates only when it must; badges never shrink. */}
+                      <div className="flex min-w-0 items-center gap-2 max-lg:max-w-[12rem]" data-testid="driver-name-cell">
+                      <span className="min-w-0 truncate" title={a.full_name ?? undefined}>{a.full_name ? displayPersonName(a.full_name) : a.full_name}</span>
                       <SourceBadge
                         source={a.gclid ? "google" : "organic"}
                         campaign={a.utm_campaign}
-                        className="ml-2 align-middle"
+                        className="shrink-0"
                       />
                       <DncBadge
                         entry={dncLookup({ applicationId: a.id, phone: a.phone, email: a.email })}
-                        className="ml-2 align-middle"
+                        className="shrink-0"
                       />
                       {dupeCount > 0 && (
                         <button
@@ -1671,12 +1671,13 @@ setDocCounts(requiredDocCounts(rows));
                             e.stopPropagation();
                             if (history.length) toggleExpand(a.id);
                           }}
-                          className="ml-2 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200"
+                          className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200"
                           title="Duplicate submissions from same phone/email"
                         >
                           <Copy className="w-3 h-3" />×{dupeCount + 1}
                         </button>
                       )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <ContactStatusCell
