@@ -90,6 +90,8 @@ export const FIXED_COSTS_COPY = {
   goalUnknown: "Unknown",
   goalIncomplete: "Missing Cost",
   totalRow: "All Cars",
+  grandTotalRow: "Total",
+  spares: "Spares",
   expenses: "Expenses",
   commercial: "Commercial",
   split: "Split",
@@ -534,6 +536,54 @@ export function budgetTotals(cars: FixedCostCar[], goal?: number) {
     /** What is left after every car's Monthly Cost, cars with no rent included. */
     leftover: round2(sum((r) => r.revenue ?? 0) - sum((r) => r.cost)),
     met: rows.filter((r) => r.status === "met").length,
+  };
+}
+
+export type FixedCostOverheadLine = { key: string; kind: FixedCostKind; label: string; gps: number; commercial: number; renter: number; monthly: number };
+
+/**
+ * One calculation for the Fixed Costs top cards and the Per Car table (Dolmar t837u, Nov 29 2026).
+ * Cars carry their own costs; anything billed but not on a car (Spare Trackers, a tracker or
+ * policy on a car that left the fleet) is an Overhead line shown under All Cars. The cards are
+ * the All Cars totals plus those lines, so the cards and the table's Total always match.
+ */
+export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCostCar[] }, goal?: number) {
+  const budget = budgetTotals(report.cars, goal);
+  const carIds = new Set(report.cars.map((c) => c.vehicleId));
+  const onCar = (r: FixedCostRow) => {
+    if (r.target.scope === "fleet") return r.kind === "insurance" && report.cars.length > 0;
+    return r.vehicleId != null && carIds.has(r.vehicleId);
+  };
+  const overhead: FixedCostOverheadLine[] = report.rows
+    .filter((r) => r.monthly != null && r.monthly !== 0 && !onCar(r))
+    .map((r) => {
+      const monthly = round2(r.monthly ?? 0);
+      const commercial = r.kind === "insurance" && r.target.scope === "fleet" ? monthly : 0;
+      const renter = r.kind === "insurance" && r.target.scope !== "fleet" ? monthly : 0;
+      const plate = r.vehicle?.plate ? ` ${r.vehicle.plate}` : "";
+      const label = r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`;
+      return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly };
+    });
+  const add = (f: (l: FixedCostOverheadLine) => number) => round2(overhead.reduce((sum, l) => sum + f(l), 0));
+  const overheadTotals = { gps: add((l) => l.gps), commercial: add((l) => l.commercial), renter: add((l) => l.renter), monthly: add((l) => l.monthly) };
+  const gps = round2(budget.gps + overheadTotals.gps);
+  const commercial = round2(budget.commercial + overheadTotals.commercial);
+  const renter = round2(budget.renter + overheadTotals.renter);
+  const withoutReserve = round2(gps + commercial + renter);
+  return {
+    budget,
+    overhead,
+    overheadTotals,
+    total: {
+      gps,
+      commercial,
+      renter,
+      reserve: budget.reserve,
+      withoutReserve,
+      withReserve: round2(withoutReserve + budget.reserve),
+      rent: budget.rent,
+      leftover: round2(budget.leftover - overheadTotals.monthly),
+    },
   };
 }
 
