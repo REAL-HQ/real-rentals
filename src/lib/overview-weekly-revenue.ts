@@ -135,3 +135,32 @@ export function buildWeeklyBilledCollected(input: {
   }
   return series;
 }
+
+/**
+ * One shared y-axis for the Billed bars and the Collected line, starting at $0
+ * with round steps. Recharts' default picked steps like $700 and the old label
+ * rounded $1,400 to "$1k" and $2,100 to "$2k", so a bar's height did not match
+ * the dollars on the axis (t861u).
+ */
+export function billedCollectedScale(weekly: Pick<WeekPoint, "billed" | "collected">[]): { max: number; ticks: number[] } {
+  const top = Math.max(0, ...weekly.flatMap((w) => [Number(w.billed) || 0, Number(w.collected) || 0]));
+  if (top <= 0) return { max: 100, ticks: [0, 50, 100] };
+  const steps = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  const step = steps.find((s) => Math.ceil(top / s) <= 6) ?? Math.ceil(top / 6);
+  const max = Math.ceil(top / step) * step;
+  const ticks: number[] = [];
+  for (let v = 0; v <= max; v += step) ticks.push(v);
+  return { max, ticks };
+}
+
+/** Axis label that never rounds away the step: $500, $1k, $1.5k, $2.5k. */
+export function axisDollars(v: number): string {
+  if (Math.abs(v) < 1000) return `$${Math.round(v)}`;
+  const k = Math.round((v / 1000) * 10) / 10;
+  return `$${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+}
+
+/** Tooltip row name for a series, from its dataKey or its display name. */
+export function seriesLabel(nameOrKey: unknown): "Billed" | "Collected" {
+  return String(nameOrKey).toLowerCase() === "billed" ? "Billed" : "Collected";
+}

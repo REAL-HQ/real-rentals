@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildWeeklyBilledCollected } from "../src/lib/overview-weekly-revenue";
+import { readFileSync } from "node:fs";
+import { axisDollars, billedCollectedScale, buildWeeklyBilledCollected, seriesLabel } from "../src/lib/overview-weekly-revenue";
 
 const label = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // Thu Nov 19 2026, 12:30 PM ET
@@ -59,5 +60,36 @@ describe("Billed vs Collected weekly series", () => {
     const wk = (iso: string) => s.find((w) => w.iso === iso)!;
     expect(wk("2026-11-15").billed).toBe(50 + 350 + 350 + 150 + 375);
     expect(wk("2026-11-22").billed).toBe(70);
+  });
+});
+
+describe("Billed vs Collected bar heights match the axis (t861u)", () => {
+  const live = [1050, 700, 700, 1750, 1400, 1575, 1900, 100].map((billed, i) => ({ billed, collected: [1050, 700, 700, 700, 1400, 1025, 2550, 550][i] }));
+  test("one $0-based scale with round steps that covers bars and line", () => {
+    expect(billedCollectedScale(live)).toEqual({ max: 3000, ticks: [0, 500, 1000, 1500, 2000, 2500, 3000] });
+    expect(billedCollectedScale([{ billed: 2625, collected: 1025 }]).ticks).toEqual([0, 500, 1000, 1500, 2000, 2500, 3000]);
+    expect(billedCollectedScale([{ billed: 420, collected: 0 }])).toEqual({ max: 500, ticks: [0, 100, 200, 300, 400, 500] });
+    expect(billedCollectedScale([]).ticks[0]).toBe(0);
+    for (const w of live) {
+      const s = billedCollectedScale(live);
+      expect(w.billed).toBeLessThanOrEqual(s.max);
+      expect(w.collected).toBeLessThanOrEqual(s.max);
+    }
+  });
+  test("axis labels never round a step away ($1,500 is $1.5k, not $2k)", () => {
+    expect([0, 500, 1000, 1500, 2000, 2500].map(axisDollars)).toEqual(["$0", "$500", "$1k", "$1.5k", "$2k", "$2.5k"]);
+  });
+  test("tooltip names the Billed row Billed (it said Collected)", () => {
+    expect(seriesLabel("billed")).toBe("Billed");
+    expect(seriesLabel("Billed")).toBe("Billed");
+    expect(seriesLabel("collected")).toBe("Collected");
+  });
+  test("bars and line share one y-axis with that scale", () => {
+    const src = readFileSync(new URL("../src/components/admin/BilledCollectedChart.tsx", import.meta.url), "utf8");
+    expect(src.match(/<YAxis\b/g)?.length).toBe(1);
+    expect(src).toMatch(/<YAxis\s+yAxisId="usd"\s+domain=\{\[0, scale\.max\]\}\s+ticks=\{scale\.ticks\}/);
+    expect(src).toMatch(/<Bar\s+yAxisId="usd"\s+dataKey="billed"/);
+    expect(src).toMatch(/<Line\s+yAxisId="usd"/);
+    expect(src).not.toMatch(/stackId|ReferenceArea/);
   });
 });
