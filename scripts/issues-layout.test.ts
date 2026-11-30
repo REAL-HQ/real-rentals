@@ -11,23 +11,21 @@ const payments = readFileSync("src/components/admin/PaymentsPanel.tsx", "utf8");
 const vendors = readFileSync("src/components/admin/VendorsPanel.tsx", "utf8");
 const settings = readFileSync("src/components/admin/SettingsWorkspace.tsx", "utf8");
 
-describe("Issues page single header + embedded sections", () => {
-  it("owns one Title Case page title and puts source chips on that row", () => {
+describe("Issues view inside Service", () => {
+  it("has no page title of its own; the source chips sit on their own row", () => {
     assert.match(issues, /data-testid="issues-panel"/);
-    assert.match(issues, />Issues</);
-    assert.match(issues, /Accidents, Claims, Breakdowns And Driver Reports/);
     assert.doesNotMatch(issues, /other reports in one place/i);
     assert.match(issues, /role="tablist"/);
+    assert.match(issues, /aria-label="Issue Source"/);
     assert.match(issues, /All/);
     assert.match(issues, /Incident/);
     assert.match(issues, /Driver/);
-    // Only one h1 in the Issues panel itself
-    assert.equal((issues.match(/<h1\b/g) ?? []).length, 1);
+    assert.equal((issues.match(/<h1\b/g) ?? []).length, 0);
   });
 
-  it("suppresses the admin shell page title on the Issues tab", () => {
-    assert.match(admin, /tab !== "issues"/);
-    assert.match(admin, /tab !== "overview" && tab !== "issues"/);
+  it("the admin shell shows the Service title and toggle on the Issues tab", () => {
+    assert.doesNotMatch(admin, /tab !== "issues"/);
+    assert.match(admin, /const shellTitle = tab !== "overview" && !recordParent;/);
   });
 
   it("embeds Incidents with a one-word heading and no nested sticky bar", () => {
