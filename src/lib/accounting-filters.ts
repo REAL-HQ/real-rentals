@@ -159,18 +159,22 @@ export function periodDays(f: Pick<AccountingFilters, "period" | "from" | "throu
   return { from: range.current.from, through: range.current.through };
 }
 
+/** Calendar periods that can still be running today. Rolling windows (Last 7 Days, Last 30 Days) always end today, so they need no label. */
+const OPEN_CALENDAR_PERIODS: readonly PnlPreset[] = ["this_week", "this_month", "this_quarter", "ytd"];
+
 /**
- * "Actuals Through Nov 30, 2026" when the period runs past today (This Week,
- * This Month, This Quarter, YTD). Totals hold only what has happened: income
- * and expenses to date, and Fixed prorated through today (Dolmar, Nov 30 2026).
- * Null when the period is already over.
+ * "Actuals Through Nov 30, 2026" while a calendar period is still open (This
+ * Week, This Month, This Quarter, YTD), its last day included: today is not
+ * over, so totals hold only what has happened so far: income and expenses to
+ * date, and Fixed prorated through today (Dolmar D7, Nov 30 2026). Null when
+ * the period is over or is not a calendar period.
  */
 export function actualsThrough(f: Pick<AccountingFilters, "period" | "from" | "through">, now = new Date()): string | null {
-  if (f.period === "all_time" || f.period === "custom") return null;
+  if (!OPEN_CALENDAR_PERIODS.includes(f.period)) return null;
   const range = resolvePnlRange({ preset: f.period, now, from: null, through: null });
   if (!range) return null;
   const today = resolvePnlRange({ preset: "today", now, from: null, through: null })?.current.from;
-  if (!today || range.current.through <= today) return null;
+  if (!today || today < range.current.from || today > range.current.through) return null;
   return `Actuals Through ${formatDateUs(today)}`;
 }
 
