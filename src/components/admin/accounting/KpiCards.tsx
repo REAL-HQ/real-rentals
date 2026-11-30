@@ -1,5 +1,7 @@
-import type { AccountingKpis } from "@/lib/accounting-kpis";
+import { PiggyBank, Receipt, TrendingUp, X, type LucideIcon } from "lucide-react";
 import { profitTone } from "@/lib/accounting-kpis";
+import type { ScopedKpis } from "@/lib/accounting-kpi-scope";
+import { recordCount } from "@/lib/accounting-filters";
 
 function money(cents: number | null): string {
   if (cents === null) return "-";
@@ -8,34 +10,83 @@ function money(cents: number | null): string {
 
 const TONE = { good: "text-[#16A34A]", bad: "text-[#D03020]", muted: "text-[#55555E]" } as const;
 
+/** Card subtext lines. Short lines that stack (one per part), never one long truncated line. */
+export function kpiDetails(k: ScopedKpis | null, period: string): Record<"revenue" | "expenses" | "profit", string[]> {
+  const listNote = (one: string, many: string) => (k?.listCount != null ? recordCount(k.listCount, one, many) : "");
+  const revenue = k?.listScope === "revenue"
+    ? ["Filtered Revenue", listNote("Payment", "Payments")]
+    : k && k.refundsCents ? [`Refunds ${money(k.refundsCents)}`, period] : [period];
+  let expenses: string[];
+  if (k?.listScope === "expenses") expenses = ["Filtered Expenses", listNote("Expense", "Expenses")];
+  else if (k?.listScope === "reimbursements") expenses = ["Reimbursements", listNote("Reimbursement", "Reimbursements")];
+  else if (k && k.basis === "owner_pnl") {
+    expenses = [];
+    if (k.operatingCents !== null) expenses.push(`Operating ${money(k.operatingCents)}`);
+    if (k.fixedCents) expenses.push(k.reserveCents ? `Fixed ${money(k.fixedCents)} (Reserve ${money(k.reserveCents)})` : `Fixed ${money(k.fixedCents)}`);
+    if (k.feesCents) expenses.push(`Fees ${money(k.feesCents)}`);
+    if (!expenses.length) expenses = [period];
+  } else expenses = [k?.basis === "vehicle_pl" ? "Expenses And Maintenance" : period];
+  const profit = k?.listScope ? ["Filtered Profit"] : k?.basis === "vehicle_pl" ? ["Excludes Fees, Refunds, Fixed"] : [period];
+  const clean = (lines: string[]) => lines.filter(Boolean);
+  return { revenue: clean(revenue), expenses: clean(expenses), profit: clean(profit) };
+}
+
 /**
  * Revenue, Expenses, Profit. Three equal white cards from ONE AccountingKpis
- * (accounting-kpis.ts), for the period and filters in the Filters popover.
+ * (accounting-kpis.ts), narrowed to the list on screen by scopedKpis when a
+ * search or list-only filter is on. Sits under the toolbar, so every card
+ * follows the tabs, Search and Filters above it.
  */
-export function KpiCards({ kpis, loading, period }: { kpis: AccountingKpis | null; loading: boolean; period: string }) {
+export function KpiCards({ kpis, loading, period, filtered, onClear }: {
+  kpis: ScopedKpis | null;
+  loading: boolean;
+  period: string;
+  /** Active search and filter labels; shows the muted Filtered line when not empty. */
+  filtered?: string[];
+  onClear?: () => void;
+}) {
   const k = kpis;
-  const parts: string[] = [];
-  if (k && k.basis === "owner_pnl") {
-    if (k.operatingCents !== null) parts.push(`Operating ${money(k.operatingCents)}`);
-    if (k.fixedCents) parts.push(k.reserveCents ? `Fixed ${money(k.fixedCents)} (Reserve ${money(k.reserveCents)})` : `Fixed ${money(k.fixedCents)}`);
-    if (k.feesCents) parts.push(`Fees ${money(k.feesCents)}`);
-  }
-  const cards = [
-    { id: "revenue", label: "Revenue", value: k?.revenueCents ?? null, tone: "good" as const, detail: k && k.refundsCents ? `Refunds ${money(k.refundsCents)}` : period },
-    { id: "expenses", label: "Expenses", value: k?.expensesCents ?? null, tone: "bad" as const, detail: parts.length ? parts.join(" · ") : k?.basis === "vehicle_pl" ? "Expenses And Maintenance" : period },
-    { id: "profit", label: "Profit", value: k?.profitCents ?? null, tone: profitTone(k?.profitCents ?? null), detail: k?.basis === "vehicle_pl" ? "Excludes Fees, Refunds, Fixed" : period },
+  const details = kpiDetails(k, period);
+  const cards: { id: "revenue" | "expenses" | "profit"; label: string; icon: LucideIcon; value: number | null; tone: keyof typeof TONE }[] = [
+    { id: "revenue", label: "Revenue", icon: TrendingUp, value: k?.revenueCents ?? null, tone: "good" },
+    { id: "expenses", label: "Expenses", icon: Receipt, value: k?.expensesCents ?? null, tone: "bad" },
+    { id: "profit", label: "Profit", icon: PiggyBank, value: k?.profitCents ?? null, tone: profitTone(k?.profitCents ?? null) },
   ];
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="accounting-kpis">
-      {cards.map((card) => (
-        <div key={card.id} className="min-w-0 rounded-xl border border-[#EDEDF0] bg-white px-5 py-4" data-testid={`accounting-kpi-${card.id}`}>
-          <div className="text-[13px] font-medium text-[#55555E]">{card.label}</div>
-          <div className={`mt-1 truncate text-[26px] font-semibold tabular-nums ${loading ? "text-[#C8C8CE]" : TONE[card.tone]}`}>
-            {loading && !k ? "-" : money(card.value)}
-          </div>
-          <div className="mt-0.5 truncate text-[12px] text-[#55555E]">{card.detail}</div>
+    <div className="space-y-2" data-testid="accounting-kpi-block">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-stretch" data-testid="accounting-kpis">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div key={card.id} className="flex h-full min-w-0 flex-col rounded-xl border border-[#EDEDF0] bg-white px-5 py-4" data-testid={`accounting-kpi-${card.id}`}>
+              <div className="flex items-center gap-2.5">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F4F4F6] text-[#55555E]" data-testid={`accounting-kpi-icon-${card.id}`}>
+                  <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <div className="text-[13px] font-medium text-[#55555E]">{card.label}</div>
+              </div>
+              <div className={`mt-2 truncate text-[26px] font-semibold tabular-nums ${loading ? "text-[#C8C8CE]" : TONE[card.tone]}`}>
+                {loading && !k ? "-" : money(card.value)}
+              </div>
+              <div className="mt-0.5 space-y-0.5 text-[12px] leading-[18px] text-[#55555E]" data-testid={`accounting-kpi-detail-${card.id}`}>
+                {details[card.id].map((line, i) => (
+                  <div key={i} className="whitespace-normal break-words">{line}</div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {filtered && filtered.length ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#8A8A93]" data-testid="accounting-kpi-filtered">
+          <span>Filtered: {filtered.join(" · ")}</span>
+          {onClear ? (
+            <button type="button" onClick={onClear} className="inline-flex items-center gap-0.5 font-medium text-[#D03020] hover:underline" data-testid="accounting-kpi-clear">
+              <X className="h-3 w-3" aria-hidden="true" /> Clear
+            </button>
+          ) : null}
         </div>
-      ))}
+      ) : null}
     </div>
   );
 }

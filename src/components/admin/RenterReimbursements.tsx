@@ -103,7 +103,7 @@ export function RenterReimbursements({
       ) : rows.length === 0 ? (
         <EmptyState title="No Reimbursements" hint="Nothing matches this period and these filters. Use Add in the top bar to record one." />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[#EDEDF0] bg-white">
+        <div className="overflow-clip rounded-xl border border-[#EDEDF0] bg-white">
         <AdminTableScroll>
           <table className="w-full text-sm max-lg:min-w-[60rem]">
             <thead className="bg-[#FAFAFB]">
