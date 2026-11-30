@@ -882,7 +882,7 @@ export const getBooking = createServerFn({ method: "POST" })
       const [pay, charges] = await Promise.all([
         sb
           .from("payments")
-          .select("id,type,status,amount,late_fees,balance_due,due_date,paid_date,net_collected,rental_id,driver_id")
+          .select("id,type,reason,notes,status,amount,late_fees,balance_due,due_date,paid_date,net_collected,rental_id,driver_id,created_at")
           // payments.driver_id is the applications id; a fee paid before the
           // reservation existed has no rental_id yet.
           .or(
@@ -897,7 +897,9 @@ export const getBooking = createServerFn({ method: "POST" })
           .eq("rental_id", data.rentalId)
           .order("occurred_at", { ascending: false, nullsFirst: false }),
       ]);
-      const payments = ((pay.data ?? []) as Array<Record<string, unknown>>)
+      // A due row a separate paid row already settled is not listed (superseded-charges.ts).
+      const { withoutSupersededCharges } = await import("@/lib/superseded-charges");
+      const payments = withoutSupersededCharges((pay.data ?? []) as Array<Record<string, unknown>>)
         .filter((p) =>
           paymentBelongsToBooking(
             { rental_id: (p.rental_id as string | null) ?? null, driver_id: (p.driver_id as string | null) ?? null },

@@ -28,6 +28,7 @@ import {
   type StandingPayment,
 } from "@/lib/rent-standing";
 import { NOT_BILLED_STATUSES, SETTLED_STATUSES, weekStart } from "@/lib/money-rules";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -257,7 +258,8 @@ export function rentalLedger(args: {
   dailyPlan?: DailyRentPlan | null;
 }): RentalLedger {
   const { today, rental } = args;
-  const rows = args.payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
+  // A due row a separate paid row already settled is not a charge (superseded-charges.ts).
+  const rows = withoutSupersededCharges(args.payments.filter((p) => !p.rentalId || p.rentalId === rental.id));
   const standingRows = rows.map(standingOf);
   const weekly = n(rental.weeklyRate);
   const plan = args.dailyPlan ?? null;
@@ -572,13 +574,14 @@ export function expectedInRange(args: {
   dailyPlan?: DailyRentPlan | null;
 }): ExpectedSummary {
   const byKind = zero();
+  const payments = withoutSupersededCharges(args.payments);
   const sched = scheduledRent(args.rental, args.from, args.through, args.dailyPlan);
   byKind.rent = sched.amount;
   // A rent row billed in the window on a week the schedule does not know about (no start
   // date, or a moved billing day) is still expected: count it once per week.
   const plan = args.dailyPlan ?? null;
   const weeks = [...sched.dates];
-  for (const p of args.payments) {
+  for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
     const d = ymd(p.dueDate);
@@ -588,7 +591,7 @@ export function expectedInRange(args: {
     weeks.push(d);
     byKind.rent = money(byKind.rent + n(p.amount));
   }
-  for (const p of args.payments) {
+  for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     const kind = chargeKindOf(p);
     if (kind === "rent" || kind === "reservation" || kind === "deposit") continue;
@@ -683,7 +686,7 @@ export function fleetOverdue(
   today: string,
 ): OverdueSummary {
   const activeIds = new Set(ledgers.map((l) => l.rentalId));
-  const rows = overdueRows(payments, covered);
+  const rows = overdueRows(withoutSupersededCharges(payments), covered);
   const rowsByRental = new Map<string, LedgerPayment[]>();
   const other: LedgerPayment[] = [];
   for (const p of rows) {
@@ -756,6 +759,8 @@ export function buildLedgerSnapshot(input: {
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
 }): LedgerSnapshot {
   const { today } = input;
+  // Every card reads the rows with superseded due rows removed (superseded-charges.ts).
+  input = { ...input, payments: withoutSupersededCharges(input.payments) };
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
   const active = input.rentals.filter((r) => String(r.status ?? "active").trim().toLowerCase() === "active");
   const byRental = new Map<string, LedgerPayment[]>();
@@ -804,6 +809,7 @@ export function ledgerToday(now: Date = new Date()): string {
  */
 export function rowsOwedTotal(payments: readonly LedgerPayment[], opts?: { balanceDueCents?: unknown; dailyPlan?: DailyRentPlan | null; rentalId?: string }): number {
   const plans = opts?.dailyPlan && opts.rentalId ? new Map([[opts.rentalId, opts.dailyPlan]]) : null;
+  payments = withoutSupersededCharges(payments);
   const covered = coveredRentIds(payments, plans);
   let total = 0;
   for (const p of payments) {
