@@ -13,6 +13,7 @@ import {
   resolveAdminTab,
   visibleTabs,
 } from "../src/components/admin/nav-config";
+import { gpsCarsLabel as gpsCarsLabelFn } from "../src/lib/fixed-costs";
 import {
   amountDueWithin,
   buildCarNet,
@@ -20,6 +21,9 @@ import {
   carBudget,
   carLeftover,
   goalShortfall,
+  spareTrackerCount,
+  sparesLabel,
+  withTrackerCount,
   FIXED_COST_SECTIONS,
   resolveFixedCostSection,
   fixedCostSearchText,
@@ -991,5 +995,46 @@ describe("Fixed Costs tabs, search and Vehicles wording (Dolmar t856u, Nov 29 20
     expect(panel).not.toContain(">No Cars<");
     expect(panel).not.toContain("Cars At");
     for (const v of Object.values(FIXED_COSTS_COPY)) expect(v).not.toContain("\u2014");
+  });
+});
+
+describe("spare tracker count (Dolmar t857u / t858u, Nov 29 2026)", () => {
+  const vehicles = [V("1", { weekly_rate: 350 }), V("2", { weekly_rate: 350 })];
+  const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+  test("count comes from the label, else amount over the Default GPS price, else the notes", () => {
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: null, amount: 83.7, frequency: "monthly" }, 13.95)).toBe(6);
+    expect(spareTrackerCount({ label: "Spare Trackers (4)", notes: null, amount: 83.7, frequency: "monthly" }, 13.95)).toBe(4);
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: "6 trackers x $13.95. Invoice bills 17 trackers", amount: 80, frequency: "monthly" }, 13.95)).toBe(6);
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: null, amount: 80, frequency: "monthly" }, 13.95)).toBeNull();
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: null, amount: 13.95, frequency: "monthly" }, 13.95)).toBe(1);
+  });
+  test("the report carries the count on the line, the overhead row and the totals", () => {
+    const items = [
+      I({ kind: "gps", scope: "default", amount: 13.95, label: "Default GPS" }),
+      I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Spare Trackers" }),
+    ];
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: [], items });
+    expect(r.totals.spareCount).toBe(6);
+    expect(r.rows.find((x) => x.label === "Spare Trackers")!.trackerCount).toBe(6);
+    const s = fixedCostSummary(r);
+    expect(s.overhead.map((l) => [l.label, l.trackerCount])).toEqual([["Spare Trackers", 6]]);
+    const none = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: [], items: [items[0]] });
+    expect(none.totals.spareCount).toBe(0);
+  });
+  test("labels: '6 Spares', '1 Spare', nothing at 0, 'Spare Trackers (6)'", () => {
+    expect(sparesLabel(6, true)).toBe("6 Spares");
+    expect(sparesLabel(1, true)).toBe("1 Spare");
+    expect(sparesLabel(0, false)).toBe("");
+    expect(sparesLabel(null, true)).toBe("Spares");
+    expect(sparesLabel(null, false)).toBe("");
+    expect(withTrackerCount("Spare Trackers", 6)).toBe("Spare Trackers (6)");
+    expect(withTrackerCount("Spare Trackers", 0)).toBe("Spare Trackers");
+    expect(withTrackerCount("Spare Trackers", null)).toBe("Spare Trackers");
+  });
+  test("GPS box reads '11 Vehicles + 6 Spares'; the Spare Trackers rows show the count", () => {
+    expect([gpsCarsLabelFn(11), sparesLabel(6, true)].filter(Boolean).join(" + ")).toBe("11 Vehicles + 6 Spares");
+    expect(panel).toContain('[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + ")');
+    expect(panel).toContain("{withTrackerCount(line.label, line.trackerCount)}");
+    expect(panel).toContain("{withTrackerCount(row.label || C.fleetLine, row.trackerCount)}");
   });
 });

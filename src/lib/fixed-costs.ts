@@ -146,6 +146,46 @@ export function gpsCarsLabel(count: number | null | undefined): string {
   return `${n} ${n === 1 ? "Vehicle" : "Vehicles"}`;
 }
 
+/** A fleet GPS line for spare trackers (billed ahead, not on any one vehicle). */
+export function isSpareTrackerLine(item: Pick<FixedCostItem, "kind" | "scope" | "label">): boolean {
+  return item.kind === "gps" && item.scope === "fleet" && /spare/i.test(item.label ?? "");
+}
+
+/**
+ * How many trackers a Spare Trackers line bills (Dolmar t857u). The line has no
+ * quantity field, so read a count in its label ("Spare Trackers (6)"), else
+ * its monthly amount over the per tracker price (the Default GPS) when that
+ * comes out whole, else "6 trackers" in its notes. Null when none tells.
+ */
+export function spareTrackerCount(item: Pick<FixedCostItem, "label" | "notes" | "amount" | "frequency">, perTrackerMonthly: number | null | undefined): number | null {
+  const fromText = (text: string | null | undefined) => {
+    const m = /(\d+)\s*(?:spare\s+)?trackers?\b/i.exec(text ?? "") ?? /\((\d+)\)/.exec(text ?? "");
+    return m ? Number(m[1]) : null;
+  };
+  const fromLabel = fromText(item.label);
+  if (fromLabel != null) return fromLabel;
+  const monthly = monthlyAmount(Number(item.amount), item.frequency);
+  if (perTrackerMonthly && perTrackerMonthly > 0 && monthly > 0) {
+    const n = monthly / perTrackerMonthly;
+    if (Math.abs(n - Math.round(n)) < 0.01) return Math.round(n);
+  }
+  const fromNotes = fromText(item.notes);
+  if (fromNotes != null) return fromNotes;
+  return null;
+}
+
+/** "6 Spares", "1 Spare", "" with none; "Spares" when the count is unknown but spares are billed. */
+export function sparesLabel(count: number | null | undefined, billed: boolean): string {
+  if (count == null) return billed ? "Spares" : "";
+  if (count <= 0) return "";
+  return `${count} ${count === 1 ? "Spare" : "Spares"}`;
+}
+
+/** "Spare Trackers (6)" when the count is known. */
+export function withTrackerCount(label: string, count: number | null | undefined): string {
+  return count != null && count > 0 ? `${label} (${count})` : label;
+}
+
 /** Fixed Costs page sections, one tab each (Dolmar t856u, Nov 29 2026). Kept in the URL as &section=. */
 export const FIXED_COST_SECTIONS = [
   { id: "vehicles", label: "Vehicles" },
@@ -243,6 +283,8 @@ export type FixedCostRowStatus = "set" | "default" | "missing" | "fleet" | "rent
 export type FixedCostRow = {
   key: string;
   kind: FixedCostKind;
+  /** Spare Trackers lines only: how many trackers the line bills. Null when it cannot be told. */
+  trackerCount?: number | null;
   /** The line that prices this row (own line or the default). Null when Missing or Fleet Policy. */
   itemId: string | null;
   /** Where a new line for this row would be saved. */
@@ -275,6 +317,8 @@ export type FixedCostTotals = {
   gpsMonthly: number;
   /** Fleet level tracker lines (Spare Trackers): billed but not charged to any one car. Part of gpsMonthly. */
   spareMonthly: number;
+  /** How many spare trackers the Spare Trackers lines bill (0 with none). Null when a line's count cannot be told. */
+  spareCount: number | null;
   grandMonthly: number;
   next30: number;
   undatedLines: number;
@@ -495,9 +539,11 @@ export function buildFixedCosts(input: {
   }
 
   // ---- Fleet-wide lines (a fleet policy, a tracker platform fee).
+  const perTracker = defaults.gps ? monthlyAmount(Number(defaults.gps.amount), defaults.gps.frequency) : null;
   for (const i of items) {
     if (i.scope !== "fleet") continue;
     rows.push({
+      ...(isSpareTrackerLine(i) ? { trackerCount: spareTrackerCount(i, perTracker) } : {}),
       key: `${i.kind}:fleet:${i.id}`,
       kind: i.kind,
       target: { scope: "fleet", vehicleId: null, rentalId: null },
@@ -531,6 +577,8 @@ export function buildFixedCosts(input: {
     next30 += due.amount;
     if (!due.dated) undatedLines++;
   }
+  const spareRows = rows.filter((r) => r.trackerCount !== undefined);
+  const spareCount = spareRows.some((r) => r.trackerCount == null) ? null : spareRows.reduce((sum, r) => sum + (r.trackerCount ?? 0), 0);
   const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {});
   const reserveMonthly = round2(cars.reduce((sum, c) => sum + c.reserve, 0));
   return {
@@ -545,6 +593,7 @@ export function buildFixedCosts(input: {
       renterPolicyMonthly: round2(renterPolicyMonthly),
       gpsMonthly: round2(gpsMonthly),
       spareMonthly: round2(spareMonthly),
+      spareCount,
       grandMonthly: round2(insuranceMonthly + gpsMonthly),
       reserveMonthly,
       withReserveMonthly: round2(insuranceMonthly + gpsMonthly + reserveMonthly),
@@ -615,7 +664,7 @@ export function budgetTotals(cars: FixedCostCar[], goal?: number) {
   };
 }
 
-export type FixedCostOverheadLine = { key: string; kind: FixedCostKind; label: string; gps: number; commercial: number; renter: number; monthly: number };
+export type FixedCostOverheadLine = { key: string; kind: FixedCostKind; label: string; gps: number; commercial: number; renter: number; monthly: number; trackerCount?: number | null };
 
 /**
  * One calculation for the Fixed Costs top cards and the Per Car table (Dolmar t837u, Nov 29 2026).
@@ -638,7 +687,7 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
       const renter = r.kind === "insurance" && r.target.scope !== "fleet" ? monthly : 0;
       const plate = r.vehicle?.plate ? ` ${r.vehicle.plate}` : "";
       const label = r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`;
-      return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly };
+      return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly, ...(r.trackerCount !== undefined ? { trackerCount: r.trackerCount } : {}) };
     });
   const add = (f: (l: FixedCostOverheadLine) => number) => round2(overhead.reduce((sum, l) => sum + f(l), 0));
   const overheadTotals = { gps: add((l) => l.gps), commercial: add((l) => l.commercial), renter: add((l) => l.renter), monthly: add((l) => l.monthly) };
