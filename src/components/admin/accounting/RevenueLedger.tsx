@@ -149,7 +149,8 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
 }
 
 /** Every filtered row (paged reads, 100 at a time) as CSV, in the on-screen sort. */
-export async function revenueCsv(read: (args: { data: ReturnType<typeof request> }) => Promise<AccountingRevenueResponse>, params: RevenueParams): Promise<string | null> {
+/** Every matching row (100 per server page) plus the Counted Total: what Export CSV and Print use. */
+export async function revenueRows(read: (args: { data: ReturnType<typeof request> }) => Promise<AccountingRevenueResponse>, params: RevenueParams): Promise<(string | number | null)[][] | null> {
   const rows: (string | number | null)[][] = [["Date", "Vehicle", "Renter", "Category", "Source", "Reference", "Amount", "Fees", "Net", "Status"]];
   for (let page = 1; page <= 200; page++) {
     const res = await read({ data: request(params, page, 100) });
@@ -160,5 +161,10 @@ export async function revenueCsv(read: (args: { data: ReturnType<typeof request>
       break;
     }
   }
-  return toCsv(rows);
+  return rows;
+}
+
+export async function revenueCsv(read: (args: { data: ReturnType<typeof request> }) => Promise<AccountingRevenueResponse>, params: RevenueParams): Promise<string | null> {
+  const rows = await revenueRows(read, params);
+  return rows ? toCsv(rows) : null;
 }

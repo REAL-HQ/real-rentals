@@ -372,7 +372,8 @@ describe("owner p&l and the payment-ledger month", () => {
     // t874u: Print moved to the Accounting three-dot menu.
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
     const toolbar = readFileSync(new URL("../src/components/admin/accounting/AccountingToolbar.tsx", import.meta.url), "utf8");
-    expect(accounting).toContain("onPrint={() => window.print()}");
+    expect(accounting).toContain("if (state.view === \"overview\") return window.print();");
+    expect(accounting).toContain("onPrint={() => void printView()}");
     expect(toolbar).toContain("print:hidden");
     expect(toolbar).toMatch(/>\s*Print\s*</);
     expect(panel).not.toMatch(/text-transform/i);

@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
 import type { Expense } from "@/lib/expenses.functions";
+import { duplicateWindow, looksLikeDuplicate, type DuplicateCandidate } from "@/lib/expense-intake";
 import {
   EXPENSE_SCAN_CAP,
   EXPENSE_SORTS,
@@ -176,3 +177,53 @@ export async function readExpensePage(db: Db, data: Input): Promise<ExpensePage>
 
   return { rows: out, total, page: bounds.page, pageSize: bounds.pageSize, pages: single ? total : bounds.pages, totalAmount, vendors: vendorOptions };
 }
+
+const dupInput = z.object({
+  vehicleId: z.string().uuid(),
+  amount: z.number().nonnegative().max(1_000_000),
+  incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  excludeId: z.string().uuid().nullish(),
+});
+
+/**
+ * Add Expense duplicate check (t871u): same car, same amount, within 3 days.
+ * Manager+, read only, ids and a few fields, at most 5 rows. The modal shows
+ * them as Possible Duplicate and Save still needs an explicit second press.
+ */
+export const findExpenseDuplicates = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => dupInput.parse(d))
+  .handler(async ({ data, context }): Promise<DuplicateCandidate[]> => {
+    await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return readExpenseDuplicates(supabaseAdmin as never, data);
+  });
+
+/** Exported for tests with a fake client. */
+export async function readExpenseDuplicates(db: Pick<Db, "from">, data: z.infer<typeof dupInput>): Promise<DuplicateCandidate[]> {
+  const win = duplicateWindow(data.incurredOn);
+  const { data: rows, error } = await db
+    .from("vehicle_expenses")
+    .select("id,incurred_on,amount,description,vehicle_id")
+    .eq("vehicle_id", data.vehicleId)
+    .eq("amount", data.amount)
+    .gte("incurred_on", win.from)
+    .lte("incurred_on", win.through)
+    .order("incurred_on", { ascending: false })
+    .limit(5);
+  if (error) throw new Error("Duplicates could not be checked");
+  const draft = { vehicleId: data.vehicleId, amount: String(data.amount), incurredOn: data.incurredOn };
+  return ((rows ?? []) as DuplicateCandidate[])
+    .map((r) => ({ ...r, amount: Number(r.amount) }))
+    .filter((r) => r.id !== data.excludeId && looksLikeDuplicate(draft, r));
+}
+
+/** Vendor choices for Add Expense and Edit Expense. Manager+, names only. */
+export const listExpenseVendors = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ id: string; name: string }[]> => {
+    await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin.from("vendors").select("id,name").order("name").limit(1000);
+    return ((data ?? []) as { id: string; name: string | null }[]).map((v) => ({ id: v.id, name: v.name ?? "Vendor" }));
+  });

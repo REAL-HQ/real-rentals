@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import type { StaffTier } from "@/lib/roles";
+import { tierAllows, type StaffTier } from "@/lib/roles";
 import {
   EXPENSE_SUBTABS,
   REPORT_VIEWS,
@@ -34,30 +34,54 @@ import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
 import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
 import { getAccountingRevenue } from "@/lib/accounting.functions";
-import { listExpensePage, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
+import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type PnlViewId } from "../OwnerPnlPanel";
-import { ExpenseForm, ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
+import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY } from "@/lib/fixed-costs";
 import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements";
 import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
-import { RevenueLedger, revenueCsv, type RevenueParams } from "./RevenueLedger";
-import { ExpenseLedger, ledgerCsv, type LedgerParams } from "./ExpenseLedger";
+import { RevenueLedger, revenueRows, type RevenueParams } from "./RevenueLedger";
+import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
 import { AddExpenseModal } from "./AddExpenseModal";
+import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
 import { ReimbursementDetails } from "./ReimbursementDetails";
 import { LEDGER_COLUMNS, REIMBURSEMENT_COLUMNS, REVENUE_COLUMNS, useColumnVisibility } from "./columns";
 import { EXPENSE_CATEGORY_OPTIONS, INCOME_SOURCE_OPTIONS, RECEIPT_STATUS_OPTIONS, REIMBURSEMENT_METHOD_OPTIONS, REVENUE_STATUS_OPTIONS, expenseCategoryLabel } from "./labels";
-import { downloadText, toCsv } from "./TableBits";
+import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
   period?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
 };
+
+/** Reimbursements list rows plus a Total, for Export CSV and Print. */
+export function reimbursementRows(rows: RenterReimbursement[]): TableRows {
+  const total = rows.reduce((s, r) => s + Math.round(r.amount * 100), 0);
+  return [
+    ["Date", "Renter", "Vehicle", "Reason", "Method", "Reference", "Amount", "Attachments"],
+    ...rows.map((r) => [r.paid_on, r.renter_name, r.vehicle_label ?? "", r.reason_label, r.method_label, r.reference ?? "", r.amount.toFixed(2), r.receipt_url ? "1" : "0"]),
+    ["Total", "", "", "", "", "", (total / 100).toFixed(2), ""],
+  ];
+}
+
+/** Vendor choices for the expense modals, read once when one opens. */
+function useExpenseVendorOptions(enabled: boolean): { id: string; name: string }[] {
+  const read = useServerFn(listExpenseVendors);
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!enabled || loaded) return;
+    setLoaded(true);
+    read().then(setVendors).catch(() => setVendors([]));
+  }, [enabled, loaded, read]);
+  return vendors;
+}
 
 /**
  * Accounting (Dolmar t870u, laid out per t874u): header tabs, three KPI cards,
@@ -106,7 +130,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- modals
   const [adding, setAdding] = useState<null | "expense" | "reimbursement">(null);
-  const [editing, setEditing] = useState<ExpensePageRow | null>(null);
+  const [detail, setDetail] = useState<{ index: number; row: ExpensePageRow; edit: boolean } | null>(null);
+  const vendorOptions = useExpenseVendorOptions(tierAllows(tier, "manager") && (adding === "expense" || !!detail));
   const [openReimbursement, setOpenReimbursement] = useState<number | null>(null);
   useEffect(() => {
     if (search.add !== "1") return;
@@ -197,31 +222,41 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     window.dispatchEvent(new Event(EXPENSES_CHANGED_EVENT));
   };
   const stamp = days?.from && days?.through ? `${days.from}-to-${days.through}` : "all-time";
+  /** The rows Export CSV and Print share for a list section: the whole filtered list, with its total. */
+  const listRows = async (): Promise<{ name: string; title: string; rows: TableRows } | null> => {
+    if (state.view === "overview") {
+      if (source !== "vehicle_pl") return null;
+      const rows: TableRows = [["Vehicle", "Revenue", "Expenses", "Maintenance", "Net", "Days Rented"], ...vpl.rows.map((r) => [r.label, r.revenue.toFixed(2), r.expenses.toFixed(2), r.maintenance.toFixed(2), r.net.toFixed(2), r.days_on_rent])];
+      rows.push(["Total", vpl.totals.revenue.toFixed(2), vpl.totals.expenses.toFixed(2), vpl.totals.maintenance.toFixed(2), vpl.totals.net.toFixed(2), vpl.totals.days_on_rent]);
+      return { name: `vehicle-pnl-${stamp}.csv`, title: "Vehicle P&L", rows };
+    }
+    if (state.view === "revenue") {
+      const rows = await revenueRows(readRevenue as never, revenueParams);
+      return rows ? { name: `revenue-${stamp}.csv`, title: "Revenue", rows } : null;
+    }
+    if (state.sub === "ledger") return { name: `expenses-${stamp}.csv`, title: "Expenses", rows: await ledgerRows(readLedger as never, ledgerParams) };
+    if (state.sub === "reimbursements") return { name: `reimbursements-${stamp}.csv`, title: "Reimbursements", rows: reimbursementRows(reimbursements ?? []) };
+    return null;
+  };
   const exportCsv = async () => {
     try {
-      if (state.view === "overview") {
-        if (owner.view) return downloadCsv(owner.view);
-        const rows = [["Vehicle", "Revenue", "Expenses", "Maintenance", "Net", "Days Rented"], ...vpl.rows.map((r) => [r.label, r.revenue.toFixed(2), r.expenses.toFixed(2), r.maintenance.toFixed(2), r.net.toFixed(2), r.days_on_rent])];
-        rows.push(["Total", vpl.totals.revenue.toFixed(2), vpl.totals.expenses.toFixed(2), vpl.totals.maintenance.toFixed(2), vpl.totals.net.toFixed(2), vpl.totals.days_on_rent]);
-        return downloadText(`vehicle-pnl-${stamp}.csv`, toCsv(rows));
-      }
-      if (state.view === "revenue") {
-        const csv = await revenueCsv(readRevenue as never, revenueParams);
-        if (!csv) return toast.error("Could Not Export Revenue.");
-        return downloadText(`revenue-${stamp}.csv`, csv);
-      }
-      if (state.sub === "ledger") return downloadText(`expenses-${stamp}.csv`, await ledgerCsv(readLedger as never, ledgerParams));
-      if (state.sub === "reimbursements") {
-        const rows = reimbursements ?? [];
-        const total = rows.reduce((s, r) => s + Math.round(r.amount * 100), 0);
-        return downloadText(`reimbursements-${stamp}.csv`, toCsv([
-          ["Date", "Renter", "Vehicle", "Reason", "Method", "Reference", "Amount", "Attachments"],
-          ...rows.map((r) => [r.paid_on, r.renter_name, r.vehicle_label ?? "", r.reason_label, r.method_label, r.reference ?? "", r.amount.toFixed(2), r.receipt_url ? "1" : "0"]),
-          ["Total", "", "", "", "", "", (total / 100).toFixed(2), ""],
-        ]));
-      }
+      if (state.view === "overview" && owner.view) return downloadCsv(owner.view);
+      const out = await listRows();
+      if (!out) return toast.error("Could Not Export.");
+      downloadText(out.name, toCsv(out.rows));
     } catch {
       toast.error("Could Not Export.");
+    }
+  };
+  const printView = async () => {
+    // Overview prints the report on screen; a list prints every filtered row, not just this page.
+    if (state.view === "overview") return window.print();
+    try {
+      const out = await listRows();
+      if (!out) return toast.error("Could Not Print.");
+      printRows(`Accounting · ${out.title}`, [summaryLeft, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
+    } catch {
+      toast.error("Could Not Print.");
     }
   };
   const columns = state.view === "revenue" ? revenueCols : state.sub === "ledger" ? ledgerCols : state.sub === "reimbursements" ? reimbursementCols : null;
@@ -276,7 +311,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             ) : null}
             <MoreMenu
               onExport={fixedView ? undefined : () => void exportCsv()}
-              onPrint={() => window.print()}
+              onPrint={() => void printView()}
               onRefresh={refresh}
               columns={columns}
             />
@@ -297,7 +332,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n) => setRevenueCount(n)} />
       )}
       {state.view === "expenses" && state.sub === "ledger" && (
-        <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(_, row) => setEditing(row)} onEdit={setEditing} onResult={setLedgerPage} />
+        <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={setLedgerPage} />
       )}
       {fixedView && <FixedCostsPanel query={q} refreshKey={refreshKey} />}
       {reimbursementsView && (
@@ -312,9 +347,11 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         />
       )}
 
-      {adding === "expense" && <AddExpenseModal vehicles={vehicles} onClose={() => setAdding(null)} />}
+      {adding === "expense" && <AddExpenseModal vehicles={vehicles} vendors={vendorOptions} onClose={() => setAdding(null)} />}
       {adding === "reimbursement" && <ReimbursementForm onClose={() => setAdding(null)} onSaved={() => setAdding(null)} />}
-      {editing && <ExpenseForm key={editing.id} vehicles={vehicles} expense={editing} onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />}
+      {detail && ledgerPage && (
+        <ExpenseDetailsModal key={`${detail.index}-${detail.edit}`} params={ledgerParams} index={detail.index} total={ledgerPage.total} row={detail.row} vehicles={vehicles} vendors={vendorOptions} startEditing={detail.edit} onClose={() => setDetail(null)} />
+      )}
       {openReimbursement !== null && reimbursements && (
         <ReimbursementDetails rows={reimbursements} index={openReimbursement} onIndex={setOpenReimbursement} onClose={() => setOpenReimbursement(null)} />
       )}

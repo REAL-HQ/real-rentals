@@ -60,7 +60,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   onPage: (page: number) => void;
   /** Open the row at this 0-based position of the filtered, sorted list. */
   onOpen: (index: number, row: ExpensePageRow) => void;
-  onEdit: (row: ExpensePageRow) => void;
+  onEdit: (row: ExpensePageRow, index: number) => void;
   onResult: (page: ExpensePage | null) => void;
 }) {
   const read = useServerFn(listExpensePage);
@@ -148,7 +148,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     )}
                     {show("actions") && (
                       <td className={`${TD} whitespace-nowrap text-right`}>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(r); }} aria-label="Edit Expense" title="Edit" data-testid="expense-edit" className="mr-3 text-[#55555E] hover:text-[#111114]"><Pencil className="h-4 w-4" /></button>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(r, offset + i); }} aria-label="Edit Expense" title="Edit" data-testid="expense-edit" className="mr-3 text-[#55555E] hover:text-[#111114]"><Pencil className="h-4 w-4" /></button>
                         <button type="button" onClick={(e) => { e.stopPropagation(); void onDelete(r); }} aria-label="Delete Expense" title="Delete" className="text-[#55555E] hover:text-[#D03020]"><Trash2 className="h-4 w-4" /></button>
                       </td>
                     )}
@@ -173,7 +173,8 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   );
 }
 
-export async function ledgerCsv(read: (args: { data: ReturnType<typeof ledgerRequest> }) => Promise<ExpensePage>, params: LedgerParams): Promise<string> {
+/** Every filtered row (100 per server page) plus a Total row: what Export CSV and Print use. */
+export async function ledgerRows(read: (args: { data: ReturnType<typeof ledgerRequest> }) => Promise<ExpensePage>, params: LedgerParams): Promise<(string | number | null)[][]> {
   const rows: (string | number | null)[][] = [["Date", "Vehicle", "Plate", "VIN", "Category", "Vendor", "Description", "Method", "Reference", "Amount", "Receipt"]];
   let total = 0;
   for (let page = 1; page <= 400; page++) {
@@ -185,5 +186,9 @@ export async function ledgerCsv(read: (args: { data: ReturnType<typeof ledgerReq
     if (page >= res.pages) break;
   }
   rows.push(["Total", "", "", "", "", "", "", "", "", (total / 100).toFixed(2), ""]);
-  return toCsv(rows);
+  return rows;
+}
+
+export async function ledgerCsv(read: (args: { data: ReturnType<typeof ledgerRequest> }) => Promise<ExpensePage>, params: LedgerParams): Promise<string> {
+  return toCsv(await ledgerRows(read, params));
 }

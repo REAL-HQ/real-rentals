@@ -34,8 +34,8 @@ describe("Edit on ledger rows", () => {
     expect(panel).toContain('{saving ? "Saving…" : "Save"}');
     // Accounting > Expenses > Ledger: Edit on every row, without opening the row.
     expect(ledgerUi).toContain('aria-label="Edit Expense"');
-    expect(ledgerUi).toContain("e.stopPropagation(); onEdit(r);");
-    expect(accounting).toContain("expense={editing}");
+    expect(ledgerUi).toContain("e.stopPropagation(); onEdit(r, offset + i);");
+    expect(accounting).toContain("<ExpenseDetailsModal");
   });
   test("edit saves through updateExpense with every editable field", () => {
     const form = panel.slice(panel.indexOf("export function ExpenseForm"), panel.indexOf("function Field("));

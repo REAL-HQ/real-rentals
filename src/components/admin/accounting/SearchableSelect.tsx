@@ -17,7 +17,9 @@ export function SearchableSelect({
   value,
   onChange,
   searchable = true,
+  allowAll = true,
   testId,
+  invalid = false,
 }: {
   label: string;
   allLabel: string;
@@ -25,7 +27,10 @@ export function SearchableSelect({
   value: string;
   onChange: (value: string) => void;
   searchable?: boolean;
+  /** false for a required form field: no All row, allLabel is the placeholder. */
+  allowAll?: boolean;
   testId?: string;
+  invalid?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -49,10 +54,11 @@ export function SearchableSelect({
           aria-expanded={open}
           aria-label={label}
           data-testid={testId}
-          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-[#EDEDF0] bg-white px-3 text-left text-sm text-[#111114]"
+          aria-invalid={invalid || undefined}
+          className={cn("flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm text-[#111114]", invalid ? "border-[#D03020]" : "border-[#EDEDF0]")}
         >
           {selected?.icon ? <span className="shrink-0">{selected.icon}</span> : null}
-          <span className="min-w-0 flex-1 truncate">{selected ? selected.label : allLabel}</span>
+          <span className={cn("min-w-0 flex-1 truncate", !selected && !allowAll && "text-[#8A8A93]")}>{selected ? selected.label : allLabel}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-[#55555E]" />
         </button>
       </PopoverTrigger>
@@ -61,10 +67,12 @@ export function SearchableSelect({
           {searchable ? <CommandInput value={query} onValueChange={setQuery} placeholder={`Search ${label}`} aria-label={`Search ${label}`} /> : null}
           <CommandList className="max-h-72">
             <CommandGroup>
-              <CommandItem value="__all__" onSelect={() => choose("")}>
-                <Check className={cn("mr-2 h-4 w-4", value ? "opacity-0" : "opacity-100")} />
-                {allLabel}
-              </CommandItem>
+              {allowAll ? (
+                <CommandItem value="__all__" onSelect={() => choose("")}>
+                  <Check className={cn("mr-2 h-4 w-4", value ? "opacity-0" : "opacity-100")} />
+                  {allLabel}
+                </CommandItem>
+              ) : null}
               {filtered.map((o) => (
                 <CommandItem key={o.value} value={o.value} onSelect={() => choose(o.value)}>
                   <Check className={cn("mr-2 h-4 w-4 shrink-0", value === o.value ? "opacity-100" : "opacity-0")} />
