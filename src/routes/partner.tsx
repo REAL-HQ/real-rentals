@@ -30,7 +30,7 @@ import {
   type VehicleFiles, type VehicleFormState,
 } from "@/components/partner/PartnerVehicleFields";
 import { newIdempotencyKey, uploadPlanned } from "@/components/partner/partner-upload";
-import { ViewAsProvider, useViewAsServerFn, useViewOnly } from "@/components/portal/view-as";
+import { ViewAsProvider, useViewAsServerFn, useViewOnly, viewOnlyToast } from "@/components/portal/view-as";
 import { ViewAsBar } from "@/components/portal/ViewAsBar";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
 import { recordPartnerPreview } from "@/lib/partner-preview.functions";
@@ -392,7 +392,7 @@ function VehicleCard({ v }: { v: PartnerPortalVehicle }) {
           <div className="text-[11px] tracking-wider text-muted-foreground mb-2">Rental Activity</div>
           {active ? <div className="text-sm">On rent since {fmtDate(active.start)}</div> : <div className="text-sm text-muted-foreground">Not on rent right now.</div>}
           {v.rentals.filter((r) => !r.active).slice(0, 4).map((r, i) => (
-            <div key={i} className="text-xs text-muted-foreground mt-1">Rented {fmtDate(r.start)} – {fmtDate(r.end)}</div>
+            <div key={i} className="text-xs text-muted-foreground mt-1">Rented {fmtDate(r.start)} to {fmtDate(r.end)}</div>
           ))}
         </div>
       </div>
@@ -409,9 +409,12 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const idem = useRef(newIdempotencyKey());
+  const viewOnly = useViewOnly();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // View As: say View Only first, before any field checks.
+    if (viewOnly) { viewOnlyToast(); return; }
     const errs: Record<string, string | undefined> = { ...validateVehicle(vehicle) };
     const { list, meta } = filesPayload(files);
     const fp = meta.map(intakeFileProblem).find(Boolean);
@@ -531,7 +534,7 @@ function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
         <tbody>
           {payouts.map((p) => (
             <tr key={p.id} className="border-t border-border">
-              <td className="p-3">{fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}</td>
+              <td className="p-3">{fmtDate(p.periodStart)} to {fmtDate(p.periodEnd)}</td>
               <td className="p-3 text-right">{money(p.partnerShare)}</td>
               <td className="p-3 text-right text-muted-foreground">{money(p.expenses)}</td>
               <td className="p-3 text-right font-medium">{money(p.net)}</td>
@@ -586,6 +589,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
 
 function ProfileTab({ data }: { data: PartnerPortalData }) {
   const save = useViewAsServerFn(updateMyPartnerProfile);
+  const viewOnly = useViewOnly();
   const qc = useQueryClient();
   const p = data.partner;
   const [form, setForm] = useState({
@@ -596,6 +600,8 @@ function ProfileTab({ data }: { data: PartnerPortalData }) {
   const set = (k: keyof typeof form, v: any) => setForm((f) => ({ ...f, [k]: v }));
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // View As: say View Only first, before any field checks.
+    if (viewOnly) { viewOnlyToast(); return; }
     if (form.phone.replace(/\D/g, "").length < 10) { toast.error("Enter a 10-digit phone number"); return; }
     setBusy(true);
     try {

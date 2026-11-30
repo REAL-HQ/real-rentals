@@ -149,7 +149,7 @@ function periodLine(rental: ReceiptRental | undefined): string | null {
   const start = formatReceiptDate(rental.start_date);
   if (!start) return null;
   const end = formatReceiptDate(rental.end_date);
-  return end ? `${start} – ${end}` : `From ${start}`;
+  return end ? `${start} to ${end}` : `From ${start}`;
 }
 
 export function buildDriverReceipts(payments: ReceiptPayment[], context: ReceiptContext): DriverReceipt[] {

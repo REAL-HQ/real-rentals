@@ -13,7 +13,7 @@ import type {
 } from "@/lib/portal.functions";
 import type { TollCharge } from "@/lib/charges.functions";
 import type { RentalBilling } from "@/lib/rental-payments.functions";
-import type { PortalPaymentHistory } from "@/lib/portal-payment-history";
+import { buildPortalPaymentHistory, type PortalPaymentHistory } from "@/lib/portal-payment-history";
 import type { RenterPortalSummary, RenterVendor, VendorView } from "@/lib/renter-portal";
 import type { DriverStaffAlbum } from "@/lib/driver-staff-photos";
 import type { RenterAddDriverState } from "@/lib/add-driver-requests.server";
@@ -238,38 +238,31 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
       outstandingCents: 0,
       processing: false,
     },
-    paymentHistory: {
+    // Built through the real portal builder so demo rows match the live card:
+    // every payments row is a charge, and a paid row with a verified source is
+    // also a payment with the same id.
+    paymentHistory: buildPortalPaymentHistory({
       driverName: DEMO_DRIVER_NAME,
-      charges: [
-        { id: "00000000-0000-4000-8000-0000000d0501", typeLabel: "Rent", statusLabel: "Upcoming", amountCents: weekly * 100, balanceDueCents: weekly * 100, dueDate: nextDue, paidDate: null },
-      ],
-      payments: [0, 1, 2, 3].map((i) => ({
-        id: `00000000-0000-4000-8000-0000000d06${String(i).padStart(2, "0")}`,
-        typeLabel: "Rent",
-        statusLabel: "Paid",
-        amountCents: weekly * 100,
-        collectedCents: weekly * 100,
-        refundedCents: 0,
-        sourceLabel: "Autopay",
-        dueDate: demoDay(now, -4 - i * 7),
-        paidDate: demoDay(now, -4 - i * 7),
-        receiptUrl: null,
-      })).concat([{
-        id: "00000000-0000-4000-8000-0000000d0699",
-        typeLabel: "Reservation Fee",
-        statusLabel: "Paid",
-        amountCents: 5000,
-        collectedCents: 5000,
-        refundedCents: 0,
-        sourceLabel: "Card",
-        dueDate: demoDay(now, -44),
-        paidDate: demoDay(now, -44),
-        receiptUrl: null,
-      }]),
-      balanceDueCents: 0,
-      balanceState: "known",
       truncated: false,
-    },
+      rows: [
+        { id: "00000000-0000-4000-8000-0000000d0501", type: "rent", status: "upcoming", amount: weekly, balance_due: 0, net_collected: null, refunded_amount: 0, due_date: nextDue, paid_date: null, created_at: at(now, -1), payment_method: null },
+        ...[0, 1, 2, 3].map((i) => ({
+          id: `00000000-0000-4000-8000-0000000d06${String(i).padStart(2, "0")}`,
+          type: "rent",
+          status: "paid",
+          amount: weekly,
+          balance_due: 0,
+          net_collected: weekly,
+          refunded_amount: 0,
+          due_date: demoDay(now, -4 - i * 7),
+          paid_date: demoDay(now, -4 - i * 7),
+          created_at: at(now, -11 - i * 7),
+          payment_method: "card",
+          stripe_payment_intent_id: `pi_demo_${i}`,
+        })),
+        { id: "00000000-0000-4000-8000-0000000d0699", type: "fee", reason: "reservation_fee", status: "paid", amount: 50, balance_due: 0, net_collected: 50, refunded_amount: 0, due_date: demoDay(now, -44), paid_date: demoDay(now, -44), created_at: at(now, -44), payment_method: "card", stripe_payment_intent_id: "pi_demo_fee" },
+      ],
+    }),
     renterPortal: {
       stage: "active",
       rentalId: DEMO_IDS.rental,

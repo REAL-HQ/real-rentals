@@ -314,6 +314,11 @@ describe("Demo Driver data", () => {
     expect(demo.rentalHistory[0].agreement?.status).toBe("signed");
     expect(demo.paymentHistory.payments.length).toBeGreaterThan(0);
     expect(demo.paymentHistory.payments.some((p) => p.typeLabel === "Reservation Fee")).toBe(true);
+    // Every payment must have a charge row, or the card never draws it.
+    const chargeIds = new Set(demo.paymentHistory.charges.map((c) => c.id));
+    expect(demo.paymentHistory.payments.every((p) => chargeIds.has(p.id))).toBe(true);
+    expect(demo.paymentHistory.charges.filter((c) => c.statusLabel === "Paid").length).toBeGreaterThanOrEqual(5);
+    expect(demo.paymentHistory.balanceDueCents).toBe(0);
     expect(demo.billing.rentalId).toBe(DEMO_IDS.rental);
     expect(demo.charges.length).toBeGreaterThan(0);
     expect(demo.vendors.vendors.length).toBeGreaterThan(0);
@@ -351,5 +356,33 @@ describe("Demo Driver data", () => {
     expect(json).not.toMatch(/kill|gps|tracker|deposit is/i);
     expect(json).not.toMatch(/\u2014/);
     expect(buildDemoPortal(now)).toEqual(demo);
+  });
+});
+
+describe("Portal copy and View Only order", () => {
+  test("Dashboard tile reads Security Deposit, never Deposit Held, and is separate from the Reservation Fee", () => {
+    const portal = readFileSync("src/routes/portal.tsx", "utf8");
+    expect(portal).not.toContain('label="Deposit Held"');
+    expect(portal).toContain('label="Security Deposit"');
+  });
+
+  test("Portal date ranges use Mon D, YYYY and 'to', never ISO, arrows or en dashes", () => {
+    const portal = readFileSync("src/routes/portal.tsx", "utf8");
+    expect(portal).not.toContain("Open-ended");
+    expect(portal).not.toMatch(/\{r\.start_date \?\? /);
+    expect(portal).toContain('"Open Ended"');
+    const partner = readFileSync("src/routes/partner.tsx", "utf8");
+    expect(partner).not.toMatch(/fmtDate\([^)]*\)\} \u2013 \{fmtDate/);
+    expect(readFileSync("src/lib/driver-receipts.ts", "utf8")).not.toMatch(/\$\{start\} \u2013 \$\{end\}/);
+  });
+
+  test("Partner forms say View Only before any field checks", () => {
+    const partner = readFileSync("src/routes/partner.tsx", "utf8");
+    for (const marker of ["Enter a 10-digit phone number", "validateVehicle(vehicle)"]) {
+      const at = partner.indexOf(marker);
+      expect(at).toBeGreaterThan(0);
+      const before = partner.slice(partner.lastIndexOf("async function submit", at), at);
+      expect(before).toContain("if (viewOnly) { viewOnlyToast(); return; }");
+    }
   });
 });

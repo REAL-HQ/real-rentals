@@ -2046,10 +2046,10 @@ function DashboardView({
             }
           />
           <MetricTile
-            label="Deposit Held"
+            label="Security Deposit"
             value={rental.deposit_amount == null ? "Not Set" : fmt(rental.deposit_amount)}
             sub={rental.deposit_held == null ? "Not Set" : rental.deposit_held ? "On File" : "None Collected"}
-            tooltip="Your refundable deposit is held for the duration of your rental and refunded 14 to 30 days after your rental ends, less any unpaid balance."
+            tooltip="Your refundable security deposit is held for the duration of your rental and refunded 14 to 30 days after your rental ends, less any unpaid balance. It is separate from the Reservation Fee."
           />
           <MetricTile
             label="Weeks Rented"
@@ -2170,8 +2170,8 @@ function MyRentalsCard() {
                 <span className="font-mono text-xs text-muted-foreground">{r.vehicle.plate}</span>
               )}
               <span className="text-muted-foreground">
-                {r.start_date ?? "Start date not recorded"} →{" "}
-                {r.end_date ?? (r.open_ended ? "Open-ended" : "End date not recorded")}
+                {r.start_date ? fmtDate(r.start_date) || r.start_date : "Start Date Not Recorded"} to{" "}
+                {r.end_date ? fmtDate(r.end_date) || r.end_date : r.open_ended ? "Open Ended" : "End Date Not Recorded"}
               </span>
               <span className="rounded-full bg-soft px-2 py-0.5 text-xs">{r.phase}</span>
               {r.agreement?.signed_at && (
