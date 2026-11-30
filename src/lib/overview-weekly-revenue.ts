@@ -33,7 +33,20 @@ export type BilledRow = {
   due_date?: string | null;
   amount?: number | null;
   type?: string | null;
+  status?: string | null;
 };
+
+/**
+ * A row in one of these states was never owed: it was voided (replaced by
+ * another row, a duplicate, or rolled into a lump payment), waived, cancelled,
+ * or a Reservation Fee link that expired unpaid. Counting them as Billed made
+ * the Nov 15 2026 week read $2,625 when $1,575 was due (t860u).
+ */
+export const NOT_BILLED_STATUSES = new Set(["void", "voided", "waived", "cancelled", "canceled", "expired", "entered_in_error"]);
+
+export function countsAsBilled(row: BilledRow): boolean {
+  return !NOT_BILLED_STATUSES.has(String(row.status ?? "").trim().toLowerCase());
+}
 
 export function isOverviewRevenueType(type: string | null | undefined): boolean {
   return type != null && (OVERVIEW_REVENUE_TYPES as readonly string[]).includes(type);
@@ -112,7 +125,7 @@ export function buildWeeklyBilledCollected(input: {
     if (idx >= 0 && idx < weeks) series[idx].collected += Number(p.net_collected ?? 0);
   }
   for (const p of input.billed) {
-    if (!p.due_date || !isOverviewRevenueType(p.type)) continue;
+    if (!p.due_date || !isOverviewRevenueType(p.type) || !countsAsBilled(p)) continue;
     // The in-progress week counts what has come due through today, so the
     // chart advances day by day instead of showing Saturday's bills on Monday.
     const day = toEtDay(p.due_date);
@@ -121,4 +134,33 @@ export function buildWeeklyBilledCollected(input: {
     if (idx >= 0 && idx < weeks) series[idx].billed += Number(p.amount ?? 0);
   }
   return series;
+}
+
+/**
+ * One shared y-axis for the Billed bars and the Collected line, starting at $0
+ * with round steps. Recharts' default picked steps like $700 and the old label
+ * rounded $1,400 to "$1k" and $2,100 to "$2k", so a bar's height did not match
+ * the dollars on the axis (t861u).
+ */
+export function billedCollectedScale(weekly: Pick<WeekPoint, "billed" | "collected">[]): { max: number; ticks: number[] } {
+  const top = Math.max(0, ...weekly.flatMap((w) => [Number(w.billed) || 0, Number(w.collected) || 0]));
+  if (top <= 0) return { max: 100, ticks: [0, 50, 100] };
+  const steps = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  const step = steps.find((s) => Math.ceil(top / s) <= 6) ?? Math.ceil(top / 6);
+  const max = Math.ceil(top / step) * step;
+  const ticks: number[] = [];
+  for (let v = 0; v <= max; v += step) ticks.push(v);
+  return { max, ticks };
+}
+
+/** Axis label that never rounds away the step: $500, $1k, $1.5k, $2.5k. */
+export function axisDollars(v: number): string {
+  if (Math.abs(v) < 1000) return `$${Math.round(v)}`;
+  const k = Math.round((v / 1000) * 10) / 10;
+  return `$${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+}
+
+/** Tooltip row name for a series, from its dataKey or its display name. */
+export function seriesLabel(nameOrKey: unknown): "Billed" | "Collected" {
+  return String(nameOrKey).toLowerCase() === "billed" ? "Billed" : "Collected";
 }
