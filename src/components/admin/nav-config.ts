@@ -119,9 +119,11 @@ export const TABS: readonly TabDef[] = [
   { id: "weekly_cash_flow", label: "Cashflow", icon: TrendingUp, minTier: "manager", description: "Twelve Weeks Of Collections, Refunds, Expenses And Cash Flow" },
   { id: "vehicles", label: "Vehicles", icon: Car, minTier: "coordinator", group: "FLEET", description: "Fleet Inventory & Vehicle Status" },
   { id: "fleet_inbox", label: "Inbox", icon: Inbox, minTier: "coordinator", group: "FLEET", description: "Drop Fleet Files — Sorted, Matched To Vehicles And Ready For Review" },
-  { id: "maintenance", label: "Service", icon: Wrench, minTier: "manager", group: "FLEET", description: "Maintenance, Due Work And Inspections" },
+  { id: "maintenance", label: "Service", icon: Wrench, minTier: "manager", group: "FLEET", description: "Maintenance, Inspections And Issues" },
   { id: "inspections", label: "Inspections", icon: ClipboardCheck, minTier: "coordinator", description: "Pre-Delivery And Return Checklists With Photo Proof" },
-  { id: "issues", label: "Issues", icon: ShieldAlert, minTier: "manager", group: "FLEET", description: "Accidents, Claims, Breakdowns And Driver Reports" },
+  // Issues lives inside Service as its third toggle (Dolmar, Nov 30 2026). No rail
+  // entry; ?tab=issues still opens it with Service highlighted. Same Manager+ access.
+  { id: "issues", label: "Issues", icon: ShieldAlert, minTier: "manager", description: "Accidents, Claims, Breakdowns And Driver Reports" },
   // Accounting (t870u): Overview | Revenue | Expenses (Ledger | Fixed | Reimbursements) in one page.
   // Manager+ like the old Expenses page; Owner-only parts stay Owner-only inside (lib/accounting-nav.ts).
   { id: "accounting", label: "Accounting", icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
@@ -656,7 +658,7 @@ function withFinance(tabs: TabDef[], tier: StaffTier | null): TabDef[] {
 export const WORKSPACE_TABS: Record<string, readonly { id: string; label: string }[]> = {
   drivers: [{ id: "drivers", label: "Drivers" }, { id: "dnc", label: "DNC" }, { id: "add_drivers", label: "Add Driver" }],
   payments: [{ id: "payments", label: "Payments" }, { id: "charges", label: "Charges" }, { id: "stripe_match", label: "Matching" }, { id: "collections_watch", label: "Watch" }, { id: "deposits_ledger", label: "Deposits" }, { id: "weekly_cash_flow", label: "Cashflow" }],
-  maintenance: [{ id: "maintenance", label: "Maintenance" }, { id: "inspections", label: "Inspections" }],
+  maintenance: [{ id: "maintenance", label: "Maintenance" }, { id: "inspections", label: "Inspections" }, { id: "issues", label: "Issues" }],
   partners: [{ id: "partners", label: "Partners" }, { id: "vendors", label: "Vendors" }],
 };
 
@@ -667,7 +669,7 @@ export const WORKSPACE_TABS: Record<string, readonly { id: string; label: string
  */
 export const WORKSPACE_ACTION_TABS: ReadonlySet<string> = new Set(["add_drivers"]);
 
-/** Which rail entry is highlighted for a tab (DNC → Drivers, Add Driver → Drivers, Charges → Payments, Inspections → Service, Vendors → Partners). */
+/** Which rail entry is highlighted for a tab (DNC → Drivers, Add Driver → Drivers, Charges → Payments, Inspections → Service, Issues → Service, Vendors → Partners). */
 export function navOwner(tab: string): string {
   for (const [parent, kids] of Object.entries(WORKSPACE_TABS)) if (kids.some((k) => k.id === tab)) return parent;
   return tab;

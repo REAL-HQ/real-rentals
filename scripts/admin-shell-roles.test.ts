@@ -38,10 +38,12 @@ ok(ids(visibleCreateActions("manager")).length === 6 && ids(visibleCreateActions
 ok(visibleTabs("coordinator").some((t) => t.id === "fleet_inbox" && t.group === "FLEET"), "Inbox under FLEET for Coordinator+");
 ok(navOwner("vendors") === "partners" && navOwner("charges") === "payments" && navOwner("inspections") === "maintenance", "Child tabs highlight their workspace");
 const rail = (t: any) => railEntries(t).map((e) => e.label).join(",");
-ok(rail("owner") === "Overview,Drivers,Bookings,Payments,Vehicles,Inbox,Service,Issues,Accounting,Partners", "Owner rail matches target: " + rail("owner"));
+ok(rail("owner") === "Overview,Drivers,Bookings,Payments,Vehicles,Inbox,Service,Accounting,Partners", "Owner rail matches target: " + rail("owner"));
 ok(rail("coordinator") === "Overview,Drivers,Bookings,Vehicles,Inbox,Service,Partners", "Coordinator rail: " + rail("coordinator"));
 ok(coord.includes("bookings"), "Coordinator: Bookings (reservations + active + past)");
 ok(LEGACY_TABS.active_rentals.tab === "bookings", "Old Active Rentals bookmark → Bookings");
+ok(JSON.stringify(visibleWorkspaceTabs("maintenance", "manager").map((k) => k.id)) === '["maintenance","inspections","issues"]', "Manager Service: Maintenance | Inspections | Issues");
+ok(navOwner("issues") === "maintenance", "Issues highlights Service");
 ok(JSON.stringify(visibleWorkspaceTabs("maintenance", "coordinator").map((k) => k.id)) === '["inspections"]', "Coordinator Service: Inspections only");
 ok(JSON.stringify(visibleWorkspaceTabs("partners", "coordinator").map((k) => k.id)) === '["vendors"]', "Coordinator Partners: Vendors only");
 ok(railEntries("coordinator").find((e) => e.id === "maintenance")!.href === "inspections", "Coordinator Service link opens Inspections");
