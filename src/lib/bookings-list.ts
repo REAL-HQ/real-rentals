@@ -1,3 +1,4 @@
+import { dailyRateLabel } from "@/lib/rent-standing";
 export { pastRentalBadge } from "@/lib/return-flow";
 // Browser-safe shapes and helpers for Bookings (List + Details).
 //
@@ -296,8 +297,8 @@ export function bookingSearchTargets(raw: string): string {
     .slice(0, 100);
 }
 
-/** The rent rate as shown on Bookings: "$50/day" while a daily plan is in force, else "$350/wk". */
+/** The rent rate as shown on Bookings: "$50/Day" while a daily plan is in force, else "$350/wk". */
 export function rentRateText(input: { weeklyRate?: number | null; dailyRate?: number | null }, usd: (n: number | null | undefined) => string): string {
-  if (input.dailyRate != null && Number(input.dailyRate) > 0) return `${usd(Number(input.dailyRate))}/day`;
+  if (input.dailyRate != null && Number(input.dailyRate) > 0) return dailyRateLabel(Number(input.dailyRate));
   return `${usd(input.weeklyRate)}/wk`;
 }

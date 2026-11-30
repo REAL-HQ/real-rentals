@@ -1,3 +1,4 @@
+import { dailyRateLabel } from "@/lib/rent-standing";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { chargeTypeLabel, enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -2370,7 +2371,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
               <div className="text-[10px] tracking-wider text-muted-foreground">
                 {billing.dailyRate ? "Daily Rate" : "Weekly Rate"}
               </div>
-              <div className="mt-1 font-medium">{billing.dailyRate ? `${fmt(billing.dailyRate)}/day` : fmt(billing.weeklyRate)}</div>
+              <div className="mt-1 font-medium">{billing.dailyRate ? dailyRateLabel(billing.dailyRate) : fmt(billing.weeklyRate)}</div>
             </div>
             <div>
               <div className="text-[10px] tracking-wider text-muted-foreground">

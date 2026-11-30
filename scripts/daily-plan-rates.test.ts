@@ -70,7 +70,7 @@ describe("daily plan ledger", () => {
 
 describe("rate cells", () => {
   test("Bookings Rate says $/day for a daily plan and $/wk otherwise", () => {
-    expect(rentRateText({ weeklyRate: 350, dailyRate: 50 }, usd)).toBe("$50/day");
+    expect(rentRateText({ weeklyRate: 350, dailyRate: 50 }, usd)).toBe("$50/Day");
     expect(rentRateText({ weeklyRate: 350, dailyRate: null }, usd)).toBe("$350/wk");
   });
 
@@ -87,5 +87,14 @@ describe("driver profile rental details", () => {
     const detail = (dailyRate: number | null) => ({ canSeeMoney: true, booking: { applicationId: "a", status: "active", startDate: "2026-10-17", endDate: null, phase: "active", openEnded: true, weeklyRate: 350, dailyRate }, mileage: { pickup: null, return: null }, money: { deposit: { amount: 0 } } }) as any;
     expect(driverRentalFacts(detail(50), "a")?.money).toEqual({ weeklyRate: 350, dailyRate: 50, deposit: 0 });
     expect(driverRentalFacts(detail(null), "a")?.money).toEqual({ weeklyRate: 350, deposit: 0 });
+  });
+});
+
+describe("Bookings Active rate cell", () => {
+  test("a daily plan shows only $50/Day, no weekly line", async () => {
+    const src = await Bun.file(new URL("../src/components/admin/ActiveRentalsPanel.tsx", import.meta.url)).text();
+    const cell = src.slice(src.indexOf('data-testid="rate-cell"'), src.indexOf("</td>", src.indexOf('data-testid="rate-cell"')));
+    expect(cell).toContain("dailyRateLabel(row.dailyRate)");
+    expect(cell).not.toContain("Weekly {formatWeeklyRate");
   });
 });
