@@ -8,7 +8,7 @@ import {
   renderTemplate,
   type MergeData,
 } from "@/lib/agreement-merge";
-import { contractTodayIso, defaultRentalEndIso, fmtContractDate, fmtContractDateOnly, minTermEndIso, minTermWeeks, rentalEndBeforeMinimum, rentalEndPastCap, maxRentalEndIso, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
+import { contractTodayIso, defaultRentalEndIso, fmtContractDate, fmtContractDateOnly, minTermEndIso, minTermWeeks, rentalEndBeforeMinimum, rentalEndPastCap, maxRentalEndIso, RENTAL_END_PAST_CAP_ERROR, pickAgreementRental } from "@/lib/agreement-dates";
 import { readTerms, resolveTerms, stripTerms, writeTerms, missingTerms, ALL_TERM_FIELDS } from "@/lib/agreement-builder";
 import { homeAddressMissing, formatHomeAddress, HOME_ADDRESS_LABEL, HOME_ADDRESS_WHY } from "@/lib/agreement-home-address";
 import { libraryTemplate, DRAFT_STATUS_LABEL, LIBRARY_KEYS, DEFAULT_LIBRARY_KEY, OWNER_APPROVED_LIBRARY, type LibraryTemplate } from "@/lib/agreement-library";
@@ -224,14 +224,17 @@ async function buildMergeData(
   // ones, pressed send, and the contract said something else. Both dates come
   // from the same source, too: mixing a live rental's start with the
   // application's end produces a pair nobody agreed together.
-  const { data: rental } = await admin
+  // A Reserved rental's start date counts too (Dolmar, Nov 30 2026: a vehicle
+  // switch re-sign defaulted to the application's Nov 27 instead of the
+  // reservation's Nov 30). An active rental still wins over a reserved one.
+  const { data: liveRentals } = await admin
     .from("rentals")
     .select("start_date,end_date,status")
     .eq("application_id", applicationId)
-    .eq("status", "active")
+    .in("status", ["active", "reserved"])
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(5);
+  const rental: any = pickAgreementRental((liveRentals ?? []) as { start_date: string | null; end_date: string | null; status: string | null }[]);
 
   // A live rental is authoritative for the dates it actually has. end_date is
   // nullable and activation does not require one — "no end date" means the
@@ -241,7 +244,11 @@ async function buildMergeData(
   // ignore.
   const fromRental = Boolean(rental?.start_date);
   const storedStart = fromRental ? rental.start_date : (app.contract_start_date ?? null);
-  const storedEnd = (fromRental ? rental.end_date : null) ?? app.contract_end_date ?? null;
+  // A reservation has no agreed end of its own yet: never pair its start with the
+  // application's older end date (the minimum term default applies instead).
+  const storedEnd = fromRental && rental?.status === "reserved"
+    ? (rental.end_date ?? null)
+    : ((fromRental ? rental?.end_date : null) ?? app.contract_end_date ?? null);
   const startDate = prep ? (details?.startDate ?? storedStart ?? contractTodayIso()) : storedStart;
   const endDate = prep ? (details?.endDate ?? storedEnd ?? defaultRentalEndIso(startDate)) : storedEnd;
 
