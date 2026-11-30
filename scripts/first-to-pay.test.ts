@@ -132,14 +132,17 @@ describe("the text", () => {
     const withCars = FTP.carTakenSms(1);
     const noCars = FTP.carTakenSms(0);
     const many = FTP.carTakenSms(3);
-    expect(withCars).toBe("Real Rentals: The car on your rental agreement was just rented by someone else. We have another car available. If you still want to move forward, reply here and we can send you an updated agreement for that car. It is first come, first serve since our cars are limited. Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.");
-    expect(noCars).toBe("Real Rentals: The car on your rental agreement was just rented by someone else. We have no other cars available right now. If you still want to move forward, reply here and we can send you an updated agreement when a car opens up. It is first come, first serve since our cars are limited. Once the Reservation Fee is paid, we set up insurance in your name, and once that is done, we schedule your pickup. Reply STOP to opt out.");
-    expect(many).toContain("We have 3 other cars available.");
-    expect(many).toContain("an updated agreement for one of them.");
+    expect(withCars).toBe("Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is no longer available. But don't worry, we have another car available for you! If you still want to move forward and reserve it, just reply here and we'll send you an updated agreement. Don't let this one get away! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.");
+    expect(noCars).toBe("Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is no longer available. We don't have another car open right now. If you still want to move forward, just reply here and we'll send you an updated agreement as soon as a car opens up. Be ready to move fast next time! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.");
+    expect(many).toContain("we have 3 other cars available for you!");
+    expect(many).toContain("reserve one of them, just reply here");
+    // Says someone else paid first and nothing about who; fits in 3 text segments (153 characters each).
+    expect(withCars).toContain("Another driver beat you to it and paid the Reservation Fee first");
     for (const t of [withCars, noCars, many]) {
       expect(t.startsWith("Real Rentals:")).toBe(true);
       expect(t).toContain("Reservation Fee");
       expect(t).not.toMatch(/deposit|\u2014|\u2013|kill|GPS|tracker|Progressive|Geico|broker|TEST01/i);
+      expect(t.length).toBeLessThanOrEqual(459);
     }
     expect(noCars).not.toContain("another car available");
   });
