@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { searchCars, searchRows } from "@/lib/accounting-overview";
 import { useServerFn } from "@tanstack/react-start";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
@@ -82,6 +82,11 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const [problem, setProblem] = useState<string | null>(null);
   const [response, setResponse] = useState<OwnerPnlViewResponse | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
+  // Retry: the cards' Retry button, plus one automatic retry after a failed read
+  // (a cold server right after a publish can fail or time out the first call).
+  // It reuses the refresh tick, so a retry is just another refresh.
+  const autoRetried = useRef(false);
+  const retry = useCallback(() => setExpensesTick((n) => n + 1), []);
   useEffect(() => {
     const onChange = () => setExpensesTick((n) => n + 1);
     window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
@@ -105,16 +110,22 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
         category: category || null,
       },
     })
-      .then((result) => { if (!cancelled) setResponse(result); })
+      .then((result) => { if (!cancelled) { autoRetried.current = false; setResponse(result); } })
       .catch((error: unknown) => {
-        if (!cancelled) setProblem(error instanceof Error ? error.message : "Owner P&L unavailable");
+        if (cancelled) return;
+        if (!autoRetried.current) {
+          autoRetried.current = true;
+          window.setTimeout(() => setExpensesTick((n) => n + 1), 1500);
+          return;
+        }
+        setProblem(error instanceof Error ? error.message : "Owner P&L unavailable");
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [read, enabled, preset, from, through, vehicleId, driverId, source, category, expensesTick]);
 
   const view = response?.status === "ready" ? response.view : null;
-  return { response, view, loading, problem };
+  return { response, view, loading, problem, retry };
 }
 
 /**

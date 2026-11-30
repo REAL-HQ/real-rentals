@@ -31,7 +31,7 @@ import {
   type AccountingFilters,
 } from "@/lib/accounting-filters";
 import { managerKpis, ownerKpis } from "@/lib/accounting-kpis";
-import { activeFilterLabels, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
+import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
 import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
@@ -134,7 +134,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     category: kpiOn("category") ? filters.category : "",
   }, source === "owner_pnl");
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
-  const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading ? managerKpis(vpl.totals) : null;
+  const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
   const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
 
   // ---- list results, for the summary line and Previous / Next
@@ -304,14 +304,25 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Car", "Cars") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
   const listOnly = !fixedView && state.view !== "overview" && listOnlyScope(filters, keys, kpiKeys, q);
-  const listTotals: ListTotals | null = state.view === "revenue"
-    ? (revenueTotal && revenueTotal.key === revenueKey && revenueTotal.count != null ? { kind: "revenue", cents: revenueTotal.cents, count: revenueTotal.count } : null)
-    : state.view === "expenses" && state.sub === "ledger"
-      ? (ledgerTotal && ledgerTotal.key === ledgerKey && ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null)
-      : reimbursementsView
-        ? (reimbursementTotal && reimbursementTotal.key === reimbursementKey && reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null)
+  const listSection: ListTotals["kind"] | null = state.view === "revenue" ? "revenue"
+    : state.view === "expenses" && state.sub === "ledger" ? "expenses"
+    : reimbursementsView ? "reimbursements" : null;
+  const listTotals: ListTotals | null = listSection === "revenue"
+    ? pickListTotals("revenue", revenueTotal && { key: revenueTotal.key, totals: revenueTotal.count != null ? { kind: "revenue", cents: revenueTotal.cents, count: revenueTotal.count } : null }, revenueKey)
+    : listSection === "expenses"
+      ? pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey)
+      : listSection === "reimbursements"
+        ? pickListTotals("reimbursements", reimbursementTotal && { key: reimbursementTotal.key, totals: reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null }, reimbursementKey)
         : null;
   const cardKpis = scopedKpis(kpis, listTotals, listOnly);
+  const cardStatus = kpiCardStatus({
+    base: kpis,
+    baseLoading: kpiLoading,
+    baseProblem: source === "owner_pnl" ? owner.problem ?? (owner.response && owner.response.status !== "ready" ? (owner.response as { reason?: string }).reason ?? "Totals Are Unavailable" : null) : vpl.problem ?? null,
+    listOnly,
+    listSection: !!listSection,
+    list: listTotals,
+  });
   const cardsFollowList = !!cardKpis?.listScope;
   // A list-only filter reaches the cards only once its list total is in; until then
   // (or when a total is capped) the summary line says the cards are period totals.
@@ -366,7 +377,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         )}
       />
       {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
-      <KpiCards kpis={cardKpis} loading={kpiLoading} period={periodWithBasis(filters)} filtered={cardFilterLabels} onClear={clearFilters} />
+      <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
 
       {state.view === "overview" && source === "owner_pnl" && (

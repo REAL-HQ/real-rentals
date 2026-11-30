@@ -117,7 +117,7 @@ export function useExpenseVehicles(): VehicleOption[] {
 // ------------------------------------------------------------------- P&L
 
 export type VehiclePlTotals = { revenue: number; expenses: number; maintenance: number; net: number; days_on_rent: number };
-export type VehiclePlData = { rows: VehiclePL[]; totals: VehiclePlTotals; loading: boolean };
+export type VehiclePlData = { rows: VehiclePL[]; totals: VehiclePlTotals; loading: boolean; problem?: string | null; retry?: () => void };
 
 /**
  * The Manager P&L read (vehicle_pl through getVehiclePL). Accounting reads it
@@ -129,8 +129,11 @@ export function useVehiclePl(from: string | null, to: string | null, enabled = t
   const [rows, setRows] = useState<VehiclePL[]>([]);
   const [totals, setTotals] = useState<VehiclePlTotals>({ revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 });
   const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const [tick, setTick] = useState(0);
+  // Retry reuses the refresh tick, so a retry is just another refresh.
+  const retry = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
     const onChange = () => setTick((n) => n + 1);
     window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
@@ -141,19 +144,24 @@ export function useVehiclePl(from: string | null, to: string | null, enabled = t
     if (!enabled) return;
     let cancelled = false;
     setLoading(true);
+    setProblem(null);
     load({ data: { from, to } })
       .then((res) => {
         if (cancelled) return;
         setRows(res.rows);
         setTotals(res.totals);
       })
-      .catch(() => toast.error("Could not load the P&L."))
+      .catch(() => {
+        if (cancelled) return;
+        setProblem("Could Not Load The P&L.");
+        toast.error("Could not load the P&L.");
+      })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
   }, [load, from, to, tick, enabled]);
-  return { rows, totals, loading };
+  return { rows, totals, loading, problem, retry };
 }
 
 export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir = "desc", onSort }: {

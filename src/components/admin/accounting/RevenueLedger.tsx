@@ -12,6 +12,7 @@ import { formatDateUs } from "@/lib/fixed-costs";
 import { moneyCents } from "./labels";
 import { RenterCell } from "./RenterAvatar";
 import { Pager, SortTh, TableCard, TD, TH, toCsv } from "./TableBits";
+import { listFilterKey } from "./ExpenseLedger";
 import type { ColumnVisibility } from "./columns";
 
 export type RevenueParams = {
@@ -70,6 +71,9 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
   const [res, setRes] = useState<AccountingRevenueResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const key = JSON.stringify(params);
+  // Never show rows read for other filters or another search under new ones (see ExpenseLedger).
+  const filterKey = listFilterKey(params);
+  const [resFilterKey, setResFilterKey] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -77,6 +81,7 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
       .then((r) => {
         if (cancelled) return;
         setRes(r);
+        setResFilterKey(filterKey);
         onCount(r.status === "ready" ? r.page.total : null, r.status === "ready" ? r.page.totals.countedCents : null);
       })
       .catch(() => { if (!cancelled) toast.error("Could Not Load Revenue."); })
@@ -85,7 +90,7 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, key, refreshKey]);
 
-  if (loading && !res) return <p className="text-sm text-[#55555E]">Loading Revenue</p>;
+  if (loading && (!res || resFilterKey !== filterKey)) return <p className="text-sm text-[#55555E]" data-testid="revenue-ledger-loading">Loading Revenue</p>;
   if (!res) return null;
   if (res.status === "disabled") return <p className="text-sm text-[#55555E]">Revenue Is Off</p>;
   if (res.status === "unavailable") return <p className="text-sm text-[#D03020]">{res.reason}</p>;

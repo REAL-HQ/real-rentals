@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { buildOwnerPnlView, resolvePnlRange } from "../src/lib/owner-pnl-range";
 import { etYmd } from "../src/lib/owner-pnl";
 import { ownerKpis, managerKpis, kpisReconcile, type AccountingKpis } from "../src/lib/accounting-kpis";
-import { activeFilterLabels, scopedKpis } from "../src/lib/accounting-kpi-scope";
+import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "../src/lib/accounting-kpi-scope";
 import { EMPTY_FILTERS, filtersFor, kpiFilterKeys, listOnlyScope } from "../src/lib/accounting-filters";
 import { kpiDetails } from "../src/components/admin/accounting/KpiCards";
 import { CHARGES, FEES, NOW, directory, fixedBasis } from "./fixtures/accounting-synthetic";
@@ -125,7 +125,8 @@ describe("layout and header guards", () => {
     expect(body.indexOf("<AccountingToolbar")).toBeGreaterThan(-1);
     expect(body.indexOf("<AccountingToolbar")).toBeLessThan(body.indexOf("<KpiCards"));
     expect(body.indexOf("<KpiCards")).toBeLessThan(body.indexOf("<SummaryLine"));
-    expect(body).toContain("kpis={cardKpis}");
+    expect(body).toContain("cardKpis");
+    expect(body).toContain("status={cardStatus}");
   });
   test("cards have lucide icons in the Dashboard bubble style and no truncated subtext", () => {
     for (const icon of ["TrendingUp", "Receipt", "PiggyBank"]) expect(cards).toContain(icon);
@@ -169,5 +170,76 @@ describe("Revenue Vs Expenses chart colors (t896u)", () => {
     for (const series of ["PNL_REVENUE", "PNL_EXPENSES", "PNL_FIXED", "PNL_NET"]) expect(chart.split(series).length - 1).toBeGreaterThanOrEqual(2);
     expect(chart).toContain("title={`${point.label} Revenue");
     expect(chart).toContain("title={`${point.label} Fixed Costs");
+  });
+});
+
+// Live check of PR 650: after a reload the cards sat at "-" while the table filled in.
+// The cards are recomputed on every render from whatever has arrived, in any order.
+describe("data that arrives after the first render (cards load fix)", () => {
+  /** One render of the panel's card logic, exactly as AccountingPanel derives it. */
+  function render(s: { base: AccountingKpis | null; baseLoading: boolean; problem?: string | null; listOnly: boolean; section: ListTotals["kind"] | null; tagged: { key: string; totals: ListTotals | null } | null; key: string }) {
+    const list = pickListTotals(s.section, s.tagged, s.key);
+    const kpis = scopedKpis(s.base, list, s.listOnly);
+    const status = kpiCardStatus({ base: s.base, baseLoading: s.baseLoading, baseProblem: s.problem ?? null, listOnly: s.listOnly, listSection: !!s.section, list });
+    return { status, kpis: status === "ready" ? kpis : null };
+  }
+  const K = "ledger-default";
+  const ledger: ListTotals = { kind: "expenses", cents: 362741, count: 7 };
+
+  test("Ledger: table first, P&L later. Loading (not \"-\"), then the P&L figures", () => {
+    const r1 = render({ base: null, baseLoading: true, listOnly: false, section: "expenses", tagged: null, key: K });
+    expect(r1.status).toBe("loading");
+    const r2 = render({ base: null, baseLoading: true, listOnly: false, section: "expenses", tagged: { key: K, totals: ledger }, key: K });
+    expect(r2.status).toBe("loading");
+    const r3 = render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section: "expenses", tagged: { key: K, totals: ledger }, key: K });
+    expect(r3.status).toBe("ready");
+    expect([r3.kpis!.revenueCents, r3.kpis!.expensesCents, r3.kpis!.profitCents]).toEqual([666023, 362741, 303282]);
+  });
+  test("P&L first, table later: ready as soon as the P&L is in", () => {
+    const r = render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section: "expenses", tagged: null, key: K });
+    expect(r.status).toBe("ready");
+    expect(r.kpis!.expensesCents).toBe(362741);
+  });
+  test("Revenue, Reimbursements, Fixed and Overview behave the same when the P&L is late", () => {
+    for (const section of ["revenue", "reimbursements", null] as const) {
+      expect(render({ base: null, baseLoading: true, listOnly: false, section, tagged: null, key: K }).status).toBe("loading");
+      expect(render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section, tagged: null, key: K }).status).toBe("ready");
+    }
+  });
+  test("a failed P&L read shows Could Not Load with Retry, never a silent \"-\"", () => {
+    expect(render({ base: null, baseLoading: false, problem: "Timed Out", listOnly: false, section: "expenses", tagged: null, key: K }).status).toBe("error");
+    // while a retry is out it is loading again
+    expect(render({ base: null, baseLoading: true, problem: "Timed Out", listOnly: false, section: "expenses", tagged: null, key: K }).status).toBe("loading");
+  });
+  test("search on: the cards wait for the filtered total for THIS search", () => {
+    const repair: ListTotals = { kind: "expenses", cents: 107250, count: 5 };
+    const pending = render({ base: SCREENSHOT, baseLoading: false, listOnly: true, section: "expenses", tagged: { key: K, totals: ledger }, key: "repair" });
+    expect(pending.status).toBe("loading");
+    const ready = render({ base: SCREENSHOT, baseLoading: false, listOnly: true, section: "expenses", tagged: { key: "repair", totals: repair }, key: "repair" });
+    expect(ready.status).toBe("ready");
+    expect(ready.kpis!.expensesCents).toBe(107250);
+  });
+  test("after Clear the old search total is never paired with the cards", () => {
+    const repair: ListTotals = { kind: "expenses", cents: 107250, count: 5 };
+    const r = render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section: "expenses", tagged: { key: "repair", totals: repair }, key: K });
+    expect(r.status).toBe("ready");
+    expect(r.kpis!.expensesCents).toBe(362741);
+    expect(r.kpis!.listScope).toBeNull();
+  });
+  test("a total from another section is ignored", () => {
+    expect(pickListTotals("revenue", { key: K, totals: ledger }, K)).toBeNull();
+  });
+  test("cards never render \"-\" while loading; lists drop rows read for other filters", () => {
+    const cards = readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8");
+    expect(cards).not.toContain('loading && !k ? "-"');
+    expect(cards).toContain("accounting-kpi-loading-");
+    expect(cards).toContain("accounting-kpi-retry-");
+    const pnl = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
+    expect(pnl).toContain("autoRetried");
+    expect(pnl).toContain("retry };");
+    expect(pnl).toContain("return { response, view, loading, problem, retry }");
+    expect(readFileSync("src/components/admin/accounting/ExpenseLedger.tsx", "utf8")).toContain("resFilterKey !== filterKey");
+    expect(readFileSync("src/components/admin/accounting/RevenueLedger.tsx", "utf8")).toContain("resFilterKey !== filterKey");
+    expect(readFileSync("src/components/admin/RenterReimbursements.tsx", "utf8")).toContain("rowsKey !== readKey");
   });
 });
