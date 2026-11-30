@@ -3366,7 +3366,7 @@ function DriverDetail({
                     applicationId={driver.id}
                     primary={{ line1: driver.address, city: driver.city, state: driver.state, zip: driver.zip }}
                     canEdit={isManager}
-                    onPrimaryChange={(parts) => onUpdate({ address: parts.line1, city: parts.city, state: parts.state, zip: parts.zip })}
+                    onPrimarySaved={(saved) => onSaved({ address: saved.address, city: saved.city, state: saved.state, zip: saved.zip } as Partial<Application>)}
                   />
                 </Card>
                 <ReferenceContactCard

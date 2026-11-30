@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { MapPin, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,13 +16,21 @@ import {
   removeDriverAddress,
   updateDriverAddress,
 } from "@/lib/driver-addresses.functions";
+import { setDriverPrimaryAddress } from "@/lib/driver-address-primary.functions";
+
+export type SavedPrimaryAddress = { address: string | null; city: string | null; state: string | null; zip: string | null };
 
 type Props = {
   applicationId: string;
   primary: AddressParts | null;
   canEdit: boolean;
-  onPrimaryChange?: (parts: AddressParts) => void | Promise<boolean>;
+  /** Called with what the application now says after a primary address save. */
+  onPrimarySaved?: (saved: SavedPrimaryAddress) => void;
 };
+
+function toWire(p: AddressParts) {
+  return { line1: p.line1 ?? null, line2: p.line2 ?? null, city: p.city ?? null, state: p.state ?? null, zip: p.zip ?? null };
+}
 
 function emptyDraft(): AddressParts & { label: string } {
   return { line1: "", line2: "", city: "", state: "", zip: "", label: "" };
@@ -56,7 +65,8 @@ function Field({
   );
 }
 
-export function DriverAddressesEditor({ applicationId, primary, canEdit, onPrimaryChange }: Props) {
+export function DriverAddressesEditor({ applicationId, primary, canEdit, onPrimarySaved }: Props) {
+  const savePrimary = useServerFn(setDriverPrimaryAddress);
   const [rows, setRows] = useState<DriverAddress[]>(() => {
     const fb = fallbackAddress(applicationId, primary);
     return fb ? [fb] : [];
@@ -113,8 +123,11 @@ export function DriverAddressesEditor({ applicationId, primary, canEdit, onPrima
         toast.error("Enter an address");
         return;
       }
-      const ok = await onPrimaryChange?.(parts);
-      if (ok === false) return;
+      // One server call clears the old primary first, then sets this one, and
+      // reads back the application. A failure throws and shows its reason.
+      const isRow = /^[0-9a-f-]{36}$/i.test(row.id);
+      const res = await savePrimary({ data: isRow ? { applicationId, addressId: row.id } : { applicationId, parts: toWire(parts) } });
+      onPrimarySaved?.(res.application);
       toast.success("Primary address updated");
       await reload();
     } catch (e) {
@@ -133,8 +146,8 @@ export function DriverAddressesEditor({ applicationId, primary, canEdit, onPrima
     setBusy(true);
     try {
       if (row.is_primary) {
-        const ok = await onPrimaryChange?.(parts);
-        if (ok === false) return;
+        const res = await savePrimary({ data: { applicationId, parts: toWire(parts) } });
+        onPrimarySaved?.(res.application);
       } else {
         await updateDriverAddress(row.id, { ...parts, label: edit.label });
       }
