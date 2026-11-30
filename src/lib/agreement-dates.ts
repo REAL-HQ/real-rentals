@@ -244,3 +244,12 @@ export function fmtContractDate(v: unknown): string {
 export function fmtContractDateOnly(v: unknown): string {
   return parseDateOnly(v) ? fmtContractDate(v) : "";
 }
+
+/**
+ * The rental whose dates an agreement uses: the newest Active one, else the
+ * newest Reserved one (a re-sign after a vehicle switch). Rows newest first.
+ */
+export function pickAgreementRental<T extends { start_date: string | null; status: string | null }>(rows: T[]): T | null {
+  const withStart = rows.filter((r) => !!r?.start_date);
+  return withStart.find((r) => r.status === "active") ?? withStart.find((r) => r.status === "reserved") ?? null;
+}

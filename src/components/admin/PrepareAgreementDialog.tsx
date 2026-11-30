@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { AgreementPdfViewer } from "@/components/admin/AgreementPdfViewer";
 import { previewAgreement, sendAgreement } from "@/lib/agreements.functions";
 import { EMPTY_PREP, PAYMENT_METHODS, PAYMENT_SCHEDULES, fillBlankAgreementDetails, parseUsd, paymentRows, type AgreementDetails, type AgreementPrep, type AdditionalDriver } from "@/lib/agreement-prep";
-import { defaultRentalEndIso, maxRentalEndIso } from "@/lib/agreement-dates";
+import { defaultRentalEndIso, fmtContractDateOnly, maxRentalEndIso } from "@/lib/agreement-dates";
 import { layoutToText } from "@/lib/agreement-layout";
 import { readAgreementLicense, readWrittenAgreement } from "@/lib/agreement-license.functions";
 import { LIBRARY, DRAFT_STATUS_LABEL, OWNER_APPROVED_LIBRARY, acknowledgmentsOf } from "@/lib/agreement-library";
@@ -520,6 +520,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
             </label>
           </div>
           <dl className="grid grid-cols-[minmax(0,50%)_minmax(0,1fr)] gap-x-3 gap-y-1 border-t pt-2">
+            {row("Start Date", values?.startDate ? fmtContractDateOnly(values.startDate) || "None" : "None")}
             {row("Weekly Rent", live?.billing ? `$${live.billing.baseRent.toFixed(2)}` : m.weekly_rate)}
             {row("Reservation Fee", prep.reservation.mode === "required" && prep.reservation.amount != null ? `$${prep.reservation.amount.toFixed(2)}` : prep.reservation.mode === "paid" && prep.reservation.amount != null ? `$${prep.reservation.amount.toFixed(2)} (Paid)` : "None")}
             {row("Amount Due Each Payment", live?.payment_amount || m.payment_amount)}
