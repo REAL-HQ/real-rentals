@@ -263,6 +263,8 @@ describe("wording and links", () => {
     const r = renderReminder(DEFAULT_TEMPLATES, "due_tomorrow", base({ dueDate: "2026-11-10", invoiceUrl: INVOICE_URL }), at("2026-11-09", 10))!;
     expect(r.sms).toBe("Hi Regina, REAL RENTALS here with a friendly heads up! Your weekly rental payment of $350 is due tomorrow (Tue, Nov 10). Keep up the great work! Reply STOP to opt out.");
     expect(r.sms).not.toMatch(/card on file|charged/i); // Dolmar, t859u
+    expect(r.email).toBe("Hi Regina, a friendly heads up: your weekly rental payment of $350 is due tomorrow, Tue, Nov 10. Keep up the great work!");
+    expect(`${r.subject}\n${r.email}`).not.toMatch(/card on file|charged/i); // Dolmar, t859s5195
     expect(r.link).toBeNull();
     for (const text of [r.sms, r.email, r.subject]) {
       expect(text).not.toContain("http");

@@ -305,7 +305,7 @@ export const DEFAULT_TEMPLATES: RentReminderTemplates = {
     due_tomorrow: {
       sms: "Hi {{first_name}}, REAL RENTALS here with a friendly heads up! Your weekly rental payment of {{amount}} is due tomorrow ({{due_date}}). Keep up the great work!" + STOP,
       subject: "Your Weekly Rental Payment Is Tomorrow",
-      email: "Hi {{first_name}}, a quick heads up: your card on file will be charged {{amount}} tomorrow, {{due_date}}, for your weekly rental. Please make sure it has funds available. There is nothing else to do.",
+      email: "Hi {{first_name}}, a friendly heads up: your weekly rental payment of {{amount}} is due tomorrow, {{due_date}}. Keep up the great work!",
     },
     due_today: {
       sms: "Hi {{first_name}}, this is REAL RENTALS. Your weekly payment of {{amount}} did not go through. Pay this week's invoice here: {{link}}" + STOP,
