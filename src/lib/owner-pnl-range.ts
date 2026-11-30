@@ -1,4 +1,4 @@
-import { isReservationRow } from "@/lib/payment-category";
+import { isReservationRow, paymentCategory, paymentCategoryLabel } from "@/lib/payment-category";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { excludeCoveredExpenses, makeFixedCalculator, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
@@ -25,6 +25,7 @@ import {
   type OwnerPnlMonth,
   type OwnerPnlWindow,
   type OwnerRentalLink,
+  type OwnerRevenueLine,
 } from "@/lib/owner-pnl";
 
 /**
@@ -35,7 +36,17 @@ import {
  * and does not write.
  */
 
-export const PNL_PRESETS = ["this_month", "last_month", "last_30", "ytd", "all_time", "custom"] as const;
+/**
+ * Reporting periods (Dolmar t873u / t874u). Eastern Time calendar days. Weeks
+ * run Sunday to Saturday, the same week the money rules use. Each period has a
+ * prior period of the same kind for the comparison column.
+ */
+export const PNL_PRESETS = [
+  "today", "yesterday", "last_7", "this_week", "last_week",
+  "this_month", "last_month", "last_30",
+  "this_quarter", "last_quarter", "last_90",
+  "ytd", "last_year", "all_time", "custom",
+] as const;
 export type PnlPreset = (typeof PNL_PRESETS)[number];
 
 export type PnlFilter = {
@@ -141,6 +152,39 @@ export type OwnerPnlView = {
   companyFeesCents: number | null;
   priorCompanyFeesCents: number | null;
   notes: string[];
+  /** Accounting > Revenue only (collectLines). Never sent by getOwnerPnlView. */
+  revenueLines?: PnlRevenueRow[];
+};
+
+/** One Accounting > Revenue row. Counted rows sum to current.revenueCents. */
+export type PnlRevenueRow = {
+  id: string;
+  kind: "charge" | "payment";
+  date: string;
+  amountCents: number;
+  /** Stripe processing fee on this charge, from its balance transaction. 0 for recorded income. Null when Stripe did not say. */
+  feesCents: number | null;
+  netCents: number | null;
+  source: OwnerIncomeSource;
+  sourceLabel: string;
+  vehicleId: string | null;
+  /** Year make model plate, for search and CSV. */
+  vehicleLabel: string | null;
+  driverId: string | null;
+  renterName: string | null;
+  category: string;
+  categoryLabel: string;
+  reference: string;
+  status: OwnerRevenueLine["status"];
+  statusLabel: string;
+  refundedCents: number;
+};
+
+export const REVENUE_STATUS_LABEL: Record<OwnerRevenueLine["status"], string> = {
+  counted: "Counted",
+  unattributed: "No Car",
+  deposit: "Held Funds",
+  unmatched: "Unmatched",
 };
 
 const ALL_TIME_FROM = "2019-01-01";
@@ -183,6 +227,38 @@ export function resolvePnlRange(input: {
       const priorFrom = priorThrough ? shiftFinanceDate(priorThrough, -29) : null;
       previous = priorFrom && priorThrough ? spanWindow(priorFrom, priorThrough, "prior-30") : null;
     }
+  } else if (input.preset === "today" || input.preset === "yesterday") {
+    const day = input.preset === "today" ? today : shiftFinanceDate(today, -1);
+    const prior = day ? shiftFinanceDate(day, -1) : null;
+    current = day ? spanWindow(day, day, input.preset) : null;
+    previous = prior ? spanWindow(prior, prior, `prior-${input.preset}`) : null;
+  } else if (input.preset === "last_7" || input.preset === "last_90") {
+    const days = input.preset === "last_7" ? 7 : 90;
+    const from = shiftFinanceDate(today, -(days - 1));
+    current = from ? spanWindow(from, today, input.preset) : null;
+    if (current && from) {
+      const priorThrough = shiftFinanceDate(from, -1);
+      const priorFrom = priorThrough ? shiftFinanceDate(priorThrough, -(days - 1)) : null;
+      previous = priorFrom && priorThrough ? spanWindow(priorFrom, priorThrough, `prior-${input.preset}`) : null;
+    }
+  } else if (input.preset === "this_week" || input.preset === "last_week") {
+    const sunday = shiftFinanceDate(today, -weekday(today));
+    const start = sunday && input.preset === "last_week" ? shiftFinanceDate(sunday, -7) : sunday;
+    const end = start ? shiftFinanceDate(start, 6) : null;
+    const priorStart = start ? shiftFinanceDate(start, -7) : null;
+    const priorEnd = priorStart ? shiftFinanceDate(priorStart, 6) : null;
+    current = start && end ? spanWindow(start, end, input.preset) : null;
+    previous = priorStart && priorEnd ? spanWindow(priorStart, priorEnd, `prior-${input.preset}`) : null;
+  } else if (input.preset === "this_quarter" || input.preset === "last_quarter") {
+    const year = Number(today.slice(0, 4));
+    const quarter = Math.floor((Number(today.slice(5, 7)) - 1) / 3);
+    const pick = input.preset === "this_quarter" ? 0 : -1;
+    current = quarterWindow(year, quarter + pick, input.preset);
+    previous = quarterWindow(year, quarter + pick - 1, `prior-${input.preset}`);
+  } else if (input.preset === "last_year") {
+    const year = Number(today.slice(0, 4)) - 1;
+    current = spanWindow(`${year}-01-01`, `${year}-12-31`, "last-year");
+    previous = spanWindow(`${year - 1}-01-01`, `${year - 1}-12-31`, "prior-last-year");
   } else if (input.preset === "ytd") {
     const from = `${today.slice(0, 4)}-01-01`;
     current = spanWindow(from, today, "ytd");
@@ -221,6 +297,8 @@ export function buildOwnerPnlView(input: {
   chargesCover?: { gte: number; lt: number } | null;
   /** Fixed Costs to charge. Omit to leave the P&L as it was. */
   fixed?: FixedPnlBasis | null;
+  /** Fill view.revenueLines for Accounting > Revenue. */
+  collectLines?: boolean;
 }): OwnerPnlView | null {
   const fixedBasis = input.fixed ?? null;
   const coveredExpenses = fixedBasis ? excludeCoveredExpenses(input.directory.expenses, fixedBasis) : null;
@@ -243,6 +321,7 @@ export function buildOwnerPnlView(input: {
     return stripeFeeCostCents(input.feeTxns, window);
   };
   const covered = (window: OwnerPnlWindow) => !input.chargesCover || (window.gte >= input.chargesCover.gte && window.gte < input.chargesCover.lt);
+  const lines: OwnerRevenueLine[] = [];
   const currentRaw = buildOwnerPnlMonth({
     ...narrowed,
     month: input.range.current.month,
@@ -252,6 +331,7 @@ export function buildOwnerPnlView(input: {
     sources,
     categories,
     revenueKnown: input.revenueKnown && covered(input.range.current),
+    ...(input.collectLines ? { onLine: (line: OwnerRevenueLine) => { lines.push(line); } } : {}),
   });
   if (!currentRaw) return null;
   const previousRaw = input.range.previous
@@ -363,7 +443,7 @@ export function buildOwnerPnlView(input: {
     ...(current.notes),
     ...(previous?.notes ?? []),
     "Stripe fees are a company cost. They are not split by car, so each car net is revenue minus refunds minus expenses.",
-    "All-time totals are the whole company and ignore the filters.",
+    "All-time figures show only under All Time. The CSV keeps whole-company all-time columns, which ignore the filters.",
   ];
   if (fixedBasis) {
     notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, by the day. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`);
@@ -422,6 +502,7 @@ export function buildOwnerPnlView(input: {
     companyFeesCents: companyFees.ok ? companyFees.feesCents : null,
     priorCompanyFeesCents: priorCompanyFees ? (priorCompanyFees.ok ? priorCompanyFees.feesCents : null) : null,
     notes: [...new Set(notes)],
+    ...(input.collectLines ? { revenueLines: revenueRows(lines, directory, input.charges, input.feeTxns, names) } : {}),
   };
 }
 
@@ -555,6 +636,75 @@ function driverOfCharge(charge: OwnerCharge, directory: OwnerPnlDirectory): stri
     if (ids.size === 1) return [...ids][0]!;
   }
   return null;
+}
+
+/**
+ * Accounting > Revenue rows from the lines buildOwnerPnlMonth emitted. Adds
+ * renter, category, reference and the per-charge Stripe fee. Read only.
+ */
+export function revenueRows(
+  lines: readonly OwnerRevenueLine[],
+  directory: OwnerPnlDirectory,
+  charges: readonly OwnerCharge[],
+  feeTxns: readonly OwnerFeeTxn[] | null,
+  names: Map<string, string>,
+): PnlRevenueRow[] {
+  const chargeById = new Map(charges.map((charge) => [charge.id, charge]));
+  const paymentById = new Map(directory.payments.map((payment) => [payment.id, payment]));
+  const feeBySource = new Map<string, number>();
+  for (const txn of feeTxns ?? []) {
+    if (!txn.source || (txn.type !== "charge" && txn.type !== "payment")) continue;
+    feeBySource.set(txn.source, (feeBySource.get(txn.source) ?? 0) + txn.fee);
+  }
+  const vehicleById = new Map((directory.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
+  const label = (source: OwnerIncomeSource) => OWNER_INCOME_SOURCES.find((row) => row.source === source)?.label ?? "Other";
+  return lines.map((line) => {
+    let payment: OwnerPaymentLink | null = null;
+    let driverId: string | null = null;
+    let reference = line.id;
+    let feesCents: number | null = 0;
+    if (line.kind === "charge") {
+      const charge = chargeById.get(line.id);
+      if (charge) {
+        const named = (charge.paymentIds ?? []).map((id) => paymentById.get(id)).filter((row): row is OwnerPaymentLink => !!row);
+        const linked = named.length
+          ? named
+          : directory.payments.filter((row) => (charge.paymentIntentId && row.paymentIntentId === charge.paymentIntentId) || (charge.invoiceId && row.invoiceId === charge.invoiceId));
+        payment = linked.length === 1 ? linked[0]! : null;
+        driverId = driverOfCharge(charge, directory);
+        reference = charge.paymentIntentId || charge.invoiceId || charge.id;
+      }
+      feesCents = feeTxns ? (feeBySource.get(line.id) ?? null) : null;
+    } else {
+      payment = paymentById.get(line.id) ?? null;
+      if (payment) {
+        driverId = driverOf(payment, directory.rentals);
+        reference = payment.paymentIntentId || payment.invoiceId || payment.id;
+      }
+    }
+    const category = line.status === "deposit" ? "held" : payment ? paymentCategory(payment) : "rent";
+    const refunded = payment ? decimalSourceCents(payment.refundedAmount ?? null) ?? 0 : 0;
+    return {
+      id: `${line.kind}:${line.id}`,
+      kind: line.kind,
+      date: line.date,
+      amountCents: line.amountCents,
+      feesCents,
+      netCents: feesCents === null ? null : line.amountCents - feesCents,
+      source: line.source,
+      sourceLabel: label(line.source),
+      vehicleId: line.vehicleId,
+      vehicleLabel: line.vehicleId && vehicleById.get(line.vehicleId) ? carLabel(vehicleById.get(line.vehicleId)!) : null,
+      driverId,
+      renterName: driverId ? names.get(driverId) ?? null : null,
+      category,
+      categoryLabel: line.status === "deposit" ? "Held Funds" : payment ? paymentCategoryLabel(payment) : "Rent",
+      reference,
+      status: line.status,
+      statusLabel: REVENUE_STATUS_LABEL[line.status],
+      refundedCents: refunded > 0 ? refunded : 0,
+    };
+  });
 }
 
 function renterRevenue(
@@ -744,7 +894,9 @@ function carLabel(vehicle: { year: number | null; make: string | null; model: st
 }
 
 function trendSpan(preset: PnlPreset, current: OwnerPnlWindow, today: string): { from: string; through: string } {
-  if (preset === "all_time" || preset === "ytd" || preset === "custom") return { from: current.from, through: current.through };
+  if (preset === "all_time" || preset === "ytd" || preset === "custom" || preset === "last_year" || preset === "this_quarter" || preset === "last_quarter" || preset === "last_90") {
+    return { from: current.from, through: current.through < today ? current.through : today };
+  }
   const end = current.through < today ? current.through : today;
   const startMonth = shiftMonths(end.slice(0, 7), -11);
   return { from: `${startMonth}-01`, through: end };
@@ -769,6 +921,23 @@ function shiftMonths(month: string, deltaMonths: number): string {
   const nextYear = Math.floor(index / 12);
   const nextMonth = index % 12;
   return `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}`;
+}
+
+/** 0 = Sunday for an Eastern Time calendar day (the day string is already ET). */
+function weekday(ymd: string): number {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
+}
+
+/** Quarter q (0-3, may run past either end of the year) of a year. */
+function quarterWindow(year: number, q: number, label: string): OwnerPnlWindow | null {
+  const y = year + Math.floor(q / 4);
+  const qi = ((q % 4) + 4) % 4;
+  const startMonth = qi * 3 + 1;
+  const from = `${y}-${String(startMonth).padStart(2, "0")}-01`;
+  const nextStart = qi === 3 ? `${y + 1}-01-01` : `${y}-${String(startMonth + 3).padStart(2, "0")}-01`;
+  const through = shiftFinanceDate(nextStart, -1);
+  return through ? spanWindow(from, through, label) : null;
 }
 
 function sameDayLastYear(ymd: string): string | null {

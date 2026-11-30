@@ -78,6 +78,24 @@ export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: 
   { source: "cash", label: "Cash" },
   { source: "other", label: "Other" },
 ];
+/**
+ * One income line as the P&L decided it (Accounting > Revenue, t870u). Emitted
+ * from inside buildOwnerPnlMonth so the ledger can never disagree with the
+ * Revenue total: the sum of "counted" lines is revenueCents. A recorded
+ * payment that shares a reference with a verified Stripe charge is never
+ * emitted, because the charge already is (no duplicate transactions).
+ */
+export type OwnerRevenueLine = {
+  kind: "charge" | "payment";
+  /** Stripe charge id, or payments.id. */
+  id: string;
+  /** Eastern Time calendar day. */
+  date: string;
+  amountCents: number;
+  source: OwnerIncomeSource;
+  vehicleId: string | null;
+  status: "counted" | "unattributed" | "deposit" | "unmatched";
+};
 export type OwnerSourceLine = { source: OwnerIncomeSource; label: string; cents: number };
 export type OwnerVehicleRow = {
   id: string;
@@ -443,6 +461,8 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
   categories?: readonly string[] | null;
   /** False when the Stripe charge list did not finish. Revenue stays unknown. */
   revenueKnown?: boolean;
+  /** Receives every income line in the window, with the decision the P&L made. Read only. */
+  onLine?: (line: OwnerRevenueLine) => void;
 }): OwnerPnlMonth | null {
   const window = input.window ?? monthWindow(input.month);
   if (!window) return null;
@@ -551,6 +571,10 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (charge.created < window.gte || charge.created >= window.lt) continue;
     const decision = decideCharge(charge, input.payments, input.rentals);
     if (sourceAllow && !sourceAllow.has("stripe")) continue;
+    if (input.onLine) {
+      const day = etYmd(new Date(charge.created * 1000));
+      if (day) input.onLine({ kind: "charge", id: charge.id, date: day, amountCents: charge.amountCents, source: "stripe", vehicleId: decision.kind === "vehicle" ? decision.vehicleId : null, status: decision.kind === "vehicle" ? "counted" : decision.kind });
+    }
     if (decision.kind === "deposit") {
       const next = deposits + charge.amountCents;
       if (!Number.isSafeInteger(next)) revenueComplete = false;
@@ -586,6 +610,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
       if (sourceAllow && !sourceAllow.has(source)) continue;
       const amount = readCents(payment.amount);
       if (amount.blank || amount.invalid || amount.cents === null) { revenueComplete = false; continue; }
+      input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: amount.cents, source, vehicleId: paymentVehicleId(payment, input.rentals), status: "deposit" });
       const next = deposits + amount.cents;
       if (!Number.isSafeInteger(next)) revenueComplete = false;
       else deposits = next;
@@ -603,12 +628,17 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (sourceAllow && !sourceAllow.has(source)) continue;
     if (matched) continue;
     if (source === "stripe") {
-      if (!hasAuthoritativeReference(payment, verifiedCharges)) unmatched.push({ id: payment.id, method: payment.paymentMethod ?? null, reason: UNMATCHED_REASON });
+      if (!hasAuthoritativeReference(payment, verifiedCharges)) {
+        unmatched.push({ id: payment.id, method: payment.paymentMethod ?? null, reason: UNMATCHED_REASON });
+        const shown = readCents(payment.amount);
+        if (shown.cents !== null) input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: shown.cents, source, vehicleId: paymentVehicleId(payment, input.rentals), status: "unmatched" });
+      }
       continue;
     }
     const amount = readCents(payment.amount);
     if (amount.blank || amount.invalid || amount.cents === null) { revenueComplete = false; continue; }
     const vehicleId = paymentVehicleId(payment, input.rentals) ?? "";
+    input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: amount.cents, source, vehicleId: vehicleId || null, status: "counted" });
     addIncome(amount.cents, source, vehicleId);
     recordedIncome.push({ id: payment.id, vehicleId });
   }

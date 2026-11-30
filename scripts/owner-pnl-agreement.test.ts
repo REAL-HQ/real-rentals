@@ -369,9 +369,12 @@ describe("owner p&l and the payment-ledger month", () => {
     expect(ownerMath).not.toMatch(/from ["'][^"']*payment-reporting/);
     expect(ownerMath).toContain("metadata paymentIds");
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    expect(panel).toContain("window.print()");
-    expect(panel).toContain("print:hidden");
-    expect(panel).toMatch(/>\s*Print\s*</);
+    // t874u: Print moved to the Accounting three-dot menu.
+    const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
+    const toolbar = readFileSync(new URL("../src/components/admin/accounting/AccountingToolbar.tsx", import.meta.url), "utf8");
+    expect(accounting).toContain("onPrint={() => window.print()}");
+    expect(toolbar).toContain("print:hidden");
+    expect(toolbar).toMatch(/>\s*Print\s*</);
     expect(panel).not.toMatch(/text-transform/i);
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
     const nav = readFileSync(new URL("../src/components/admin/nav-config.ts", import.meta.url), "utf8");

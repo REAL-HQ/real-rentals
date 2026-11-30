@@ -1,0 +1,347 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import type { StaffTier } from "@/lib/roles";
+import {
+  EXPENSE_SUBTABS,
+  REPORT_VIEWS,
+  accountingViewsFor,
+  expenseSubtabsFor,
+  overviewSource,
+  resolveAccountingState,
+  type AccountingView,
+  type ExpenseSubtab,
+  type ReportView,
+} from "@/lib/accounting-nav";
+import {
+  accountingFilterSearch,
+  activeFilterCount,
+  filterSummary,
+  filtersFor,
+  kpiFilterKeys,
+  listOnlyScope,
+  periodDays,
+  periodLabel,
+  readAccountingFilters,
+  recordCount,
+  resetFilters,
+  type AccountingFilters,
+} from "@/lib/accounting-filters";
+import { managerKpis, ownerKpis } from "@/lib/accounting-kpis";
+import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
+import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
+import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
+import { getAccountingRevenue } from "@/lib/accounting.functions";
+import { listExpensePage, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
+import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
+import { formatVehicleLabel } from "@/lib/vehicle-label";
+import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type PnlViewId } from "../OwnerPnlPanel";
+import { ExpenseForm, ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
+import { FixedCostsPanel } from "../FixedCostsPanel";
+import { FIXED_COSTS_COPY } from "@/lib/fixed-costs";
+import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements";
+import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
+import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
+import { KpiCards } from "./KpiCards";
+import { RevenueLedger, revenueCsv, type RevenueParams } from "./RevenueLedger";
+import { ExpenseLedger, ledgerCsv, type LedgerParams } from "./ExpenseLedger";
+import { AddExpenseModal } from "./AddExpenseModal";
+import { ReimbursementDetails } from "./ReimbursementDetails";
+import { LEDGER_COLUMNS, REIMBURSEMENT_COLUMNS, REVENUE_COLUMNS, useColumnVisibility } from "./columns";
+import { EXPENSE_CATEGORY_OPTIONS, INCOME_SOURCE_OPTIONS, RECEIPT_STATUS_OPTIONS, REIMBURSEMENT_METHOD_OPTIONS, REVENUE_STATUS_OPTIONS, expenseCategoryLabel } from "./labels";
+import { downloadText, toCsv } from "./TableBits";
+
+export type AccountingSearchProps = {
+  view?: string; sub?: string; report?: string; section?: string; add?: string;
+  period?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
+  vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
+};
+
+/**
+ * Accounting (Dolmar t870u, laid out per t874u): header tabs, three KPI cards,
+ * ONE toolbar (section pills left; search, Filters and the three-dot menu
+ * right), a muted summary line, then the section. No page-level Add button:
+ * Add Expense and Add Reimbursement come from the global Add menu (add=1).
+ * Every piece of state is in the URL. Panels gate on the real tier; every
+ * server function keeps its own role check.
+ */
+export function AccountingPanel({ tier, search }: { tier: StaffTier | null; search: AccountingSearchProps }) {
+  const navigate = useNavigate();
+  const state = resolveAccountingState(search, tier);
+  const source = overviewSource(tier);
+  const filters = readAccountingFilters(search);
+  const q = search.q ?? "";
+  const keys = filtersFor(state, source);
+  const kpiKeys = kpiFilterKeys(state, source);
+  const days = periodDays(filters);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const vehicles = useExpenseVehicles();
+
+  const go = useCallback((patch: Record<string, string | undefined>, replace = false) => {
+    void navigate({ to: "/admin", search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace } as never);
+  }, [navigate]);
+  const resetListState = { page: undefined, sort: undefined, dir: undefined, status: undefined };
+
+  // ---- the ONE financial read for cards + Overview (owner) or vehicle P&L (manager)
+  const kpiOn = (key: string) => kpiKeys.includes(key as never);
+  const owner = useOwnerPnlView({
+    preset: filters.period,
+    from: filters.from,
+    through: filters.through,
+    vehicleId: kpiOn("vehicle") ? filters.vehicleId : "",
+    driverId: kpiOn("renter") ? filters.renterId : "",
+    source: kpiOn("source") ? filters.source : "",
+    category: kpiOn("category") ? filters.category : "",
+  }, source === "owner_pnl");
+  const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
+  const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading ? managerKpis(vpl.totals) : null;
+  const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
+
+  // ---- list results, for the summary line and Previous / Next
+  const [ledgerPage, setLedgerPage] = useState<ExpensePage | null>(null);
+  const [revenueCount, setRevenueCount] = useState<number | null>(null);
+  const [reimbursements, setReimbursements] = useState<RenterReimbursement[] | null>(null);
+
+  // ---- modals
+  const [adding, setAdding] = useState<null | "expense" | "reimbursement">(null);
+  const [editing, setEditing] = useState<ExpensePageRow | null>(null);
+  const [openReimbursement, setOpenReimbursement] = useState<number | null>(null);
+  useEffect(() => {
+    if (search.add !== "1") return;
+    setAdding(state.view === "expenses" && state.sub === "reimbursements" ? "reimbursement" : "expense");
+    go({ add: undefined }, true);
+  }, [search.add, state.view, state.sub, go]);
+
+  // ---- columns
+  const revenueCols = useColumnVisibility("revenue", REVENUE_COLUMNS);
+  const ledgerCols = useColumnVisibility("ledger", LEDGER_COLUMNS);
+  const reimbursementCols = useColumnVisibility("reimbursements", REIMBURSEMENT_COLUMNS);
+
+  // ---- filters popover (draft until Apply Filters)
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draft, setDraft] = useState<AccountingFilters>(filters);
+  useEffect(() => { if (filtersOpen) setDraft(filters); }, [filtersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const apply = (next: AccountingFilters) => {
+    const fixed = next.period === "custom" && (!next.from || !next.through) ? { ...next, period: filters.period, from: filters.from, through: filters.through } : next;
+    go({ ...accountingFilterSearch(fixed), page: undefined });
+    setFiltersOpen(false);
+  };
+
+  const sortState = <T extends string>(allowed: readonly T[], fallback: T) => ({
+    sort: (allowed as readonly string[]).includes(search.sort ?? "") ? (search.sort as T) : fallback,
+    dir: (search.dir === "asc" ? "asc" : "desc") as "asc" | "desc",
+  });
+  const onSort = (allowed: readonly string[]) => (id: string) => {
+    if (!allowed.includes(id)) return;
+    const current = search.sort ?? "date";
+    const dir = current === id ? (search.dir === "asc" ? "desc" : "asc") : id === "date" || id === "amount" ? "desc" : "asc";
+    go({ sort: id, dir, page: undefined }, true);
+  };
+  const page = Math.max(1, Number(search.page) || 1);
+  const onPage = (next: number) => go({ page: next > 1 ? String(next) : undefined }, true);
+
+  const revenueParams: RevenueParams = {
+    preset: filters.period, from: filters.from, through: filters.through,
+    vehicleId: filters.vehicleId, driverId: filters.renterId, source: filters.source, status: filters.status, q,
+    ...sortState<RevenueSort>(REVENUE_SORTS, "date"), page,
+  };
+  const ledgerParams: LedgerParams = {
+    from: days?.from ?? null, through: days?.through ?? null,
+    vehicleId: filters.vehicleId, category: filters.category, vendorId: filters.vendor, status: filters.status, q,
+    ...sortState<ExpenseSort>(EXPENSE_SORTS, "date"), page,
+  };
+
+  // ---- filter options
+  const renters = useMemo(() => {
+    if (owner.view) return owner.view.options.renters.map((r) => ({ id: r.id, name: r.name }));
+    const seen = new Map<string, string>();
+    for (const r of reimbursements ?? []) if (r.renter_user_id && !seen.has(r.renter_user_id)) seen.set(r.renter_user_id, r.renter_name);
+    return [...seen.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [owner.view, reimbursements]);
+  const reimbursementsView = state.view === "expenses" && state.sub === "reimbursements";
+  const options: FilterOptions = {
+    vehicles: vehicles as never,
+    renters,
+    sources: reimbursementsView ? REIMBURSEMENT_METHOD_OPTIONS : INCOME_SOURCE_OPTIONS,
+    sourceLabel: reimbursementsView ? "Method" : "Source",
+    categories: state.view === "overview" && owner.view ? owner.view.options.categories.map((c) => ({ value: c.category, label: c.label })) : EXPENSE_CATEGORY_OPTIONS,
+    vendors: (ledgerPage?.vendors ?? []).map((v) => ({ value: v.id, label: v.name })),
+    statuses: state.view === "revenue" ? REVENUE_STATUS_OPTIONS : RECEIPT_STATUS_OPTIONS,
+  };
+  const vehicleName = (id: string) => {
+    const v = (vehicles as { id: string }[]).find((x) => x.id === id);
+    return v ? formatVehicleLabel(v as never) : "One Car";
+  };
+  const summaryLabels = {
+    vehicle: filters.vehicleId ? vehicleName(filters.vehicleId) : "",
+    renter: renters.find((r) => r.id === filters.renterId)?.name ?? "One Renter",
+    source: options.sources.find((o) => o.value === filters.source)?.label ?? filters.source,
+    category: options.categories.find((o) => o.value === filters.category)?.label ?? expenseCategoryLabel(filters.category),
+    vendor: options.vendors.find((o) => o.value === filters.vendor)?.label ?? "One Vendor",
+    status: options.statuses.find((o) => o.value === filters.status)?.label ?? filters.status,
+  };
+
+  // ---- view switches
+  const setView = (view: AccountingView) => go({ view: view === "overview" ? undefined : view, sub: undefined, report: undefined, section: undefined, ...resetListState });
+  const setSub = (sub: ExpenseSubtab) => go({ view: "expenses", sub: sub === "ledger" ? undefined : sub, section: undefined, ...resetListState });
+  const setReport = (report: ReportView) => go({ report: report === "summary" ? undefined : report }, true);
+  const setQ = useCallback((next: string) => go({ q: next.trim() ? next : undefined, page: undefined }, true), [go]);
+
+  // ---- three-dot actions
+  const readRevenue = useServerFn(getAccountingRevenue);
+  const readLedger = useServerFn(listExpensePage);
+  const refresh = () => {
+    setRefreshKey((n) => n + 1);
+    window.dispatchEvent(new Event(EXPENSES_CHANGED_EVENT));
+  };
+  const stamp = days?.from && days?.through ? `${days.from}-to-${days.through}` : "all-time";
+  const exportCsv = async () => {
+    try {
+      if (state.view === "overview") {
+        if (owner.view) return downloadCsv(owner.view);
+        const rows = [["Vehicle", "Revenue", "Expenses", "Maintenance", "Net", "Days Rented"], ...vpl.rows.map((r) => [r.label, r.revenue.toFixed(2), r.expenses.toFixed(2), r.maintenance.toFixed(2), r.net.toFixed(2), r.days_on_rent])];
+        rows.push(["Total", vpl.totals.revenue.toFixed(2), vpl.totals.expenses.toFixed(2), vpl.totals.maintenance.toFixed(2), vpl.totals.net.toFixed(2), vpl.totals.days_on_rent]);
+        return downloadText(`vehicle-pnl-${stamp}.csv`, toCsv(rows));
+      }
+      if (state.view === "revenue") {
+        const csv = await revenueCsv(readRevenue as never, revenueParams);
+        if (!csv) return toast.error("Could Not Export Revenue.");
+        return downloadText(`revenue-${stamp}.csv`, csv);
+      }
+      if (state.sub === "ledger") return downloadText(`expenses-${stamp}.csv`, await ledgerCsv(readLedger as never, ledgerParams));
+      if (state.sub === "reimbursements") {
+        const rows = reimbursements ?? [];
+        const total = rows.reduce((s, r) => s + Math.round(r.amount * 100), 0);
+        return downloadText(`reimbursements-${stamp}.csv`, toCsv([
+          ["Date", "Renter", "Vehicle", "Reason", "Method", "Reference", "Amount", "Attachments"],
+          ...rows.map((r) => [r.paid_on, r.renter_name, r.vehicle_label ?? "", r.reason_label, r.method_label, r.reference ?? "", r.amount.toFixed(2), r.receipt_url ? "1" : "0"]),
+          ["Total", "", "", "", "", "", (total / 100).toFixed(2), ""],
+        ]));
+      }
+    } catch {
+      toast.error("Could Not Export.");
+    }
+  };
+  const columns = state.view === "revenue" ? revenueCols : state.sub === "ledger" ? ledgerCols : state.sub === "reimbursements" ? reimbursementCols : null;
+
+  // ---- summary line
+  const fixedView = state.view === "expenses" && state.sub === "fixed";
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels);
+  const count = state.view === "revenue"
+    ? (revenueCount == null ? undefined : recordCount(revenueCount, "Payment", "Payments"))
+    : state.sub === "ledger"
+      ? (ledgerPage ? recordCount(ledgerPage.total, "Expense", "Expenses") : undefined)
+      : state.sub === "reimbursements"
+        ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
+        : state.view === "overview" && owner.view
+          ? state.report === "by_car" ? recordCount(owner.view.cars.length, "Car", "Cars")
+          : state.report === "by_category" ? recordCount(owner.view.current.expenses.length, "Category", "Categories")
+          : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
+          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(vpl.rows.length, "Car", "Cars") : undefined;
+  const scopeNote = !fixedView && listOnlyScope(filters, keys, kpiKeys, q) ? "List Only. Cards Show Period Totals." : null;
+
+  // ---- left toolbar controls
+  const views = accountingViewsFor(tier);
+  const subs = expenseSubtabsFor(tier);
+  const left = state.view === "expenses"
+    ? <SegmentPills label="Expenses" testId="expense-subtabs" items={EXPENSE_SUBTABS.filter((s) => subs.some((x) => x.id === s.id))} value={state.sub ?? "ledger"} onChange={setSub} />
+    : state.view === "overview" && source === "owner_pnl"
+      ? <SegmentPills label="Report" testId="pnl-views" items={REPORT_VIEWS} value={state.report} onChange={setReport} />
+      : state.view === "revenue"
+        ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
+        : null;
+  const showSearch = state.view !== "overview";
+
+  return (
+    <div className="accounting min-w-0 space-y-4" data-testid="accounting-panel">
+      <HeaderTabs views={views} value={state.view} onChange={setView} />
+      <KpiCards kpis={kpis} loading={kpiLoading} period={periodLabel(filters)} />
+      <AccountingToolbar
+        left={left}
+        right={(
+          <>
+            {showSearch ? <ToolbarSearch value={q} onChange={setQ} /> : null}
+            {keys.length ? (
+              <FiltersButton
+                count={activeFilterCount(filters, keys)}
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                onReset={() => setDraft(resetFilters())}
+                onApply={() => apply(draft)}
+              >
+                <AccountingFiltersForm keys={keys} draft={draft} onDraft={setDraft} options={options} />
+              </FiltersButton>
+            ) : null}
+            <MoreMenu
+              onExport={fixedView ? undefined : () => void exportCsv()}
+              onPrint={() => window.print()}
+              onRefresh={refresh}
+              columns={columns}
+            />
+          </>
+        )}
+      />
+      <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
+
+      {state.view === "overview" && source === "owner_pnl" && (
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} />
+          : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
+          : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
+          : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>
+          : owner.response?.status === "disabled" ? <p className="text-sm text-[#55555E]">P&L Is Off</p> : null
+      )}
+      {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} />}
+      {state.view === "revenue" && (
+        <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n) => setRevenueCount(n)} />
+      )}
+      {state.view === "expenses" && state.sub === "ledger" && (
+        <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(_, row) => setEditing(row)} onEdit={setEditing} onResult={setLedgerPage} />
+      )}
+      {fixedView && <FixedCostsPanel query={q} refreshKey={refreshKey} />}
+      {reimbursementsView && (
+        <RenterReimbursements
+          from={days?.from ?? null}
+          to={days?.through ?? null}
+          filters={{ vehicleId: filters.vehicleId, renterId: filters.renterId, method: filters.source, q }}
+          refreshKey={refreshKey}
+          shown={reimbursementCols.shown}
+          onOpen={(i) => setOpenReimbursement(i)}
+          onRows={setReimbursements}
+        />
+      )}
+
+      {adding === "expense" && <AddExpenseModal vehicles={vehicles} onClose={() => setAdding(null)} />}
+      {adding === "reimbursement" && <ReimbursementForm onClose={() => setAdding(null)} onSaved={() => setAdding(null)} />}
+      {editing && <ExpenseForm key={editing.id} vehicles={vehicles} expense={editing} onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />}
+      {openReimbursement !== null && reimbursements && (
+        <ReimbursementDetails rows={reimbursements} index={openReimbursement} onIndex={setOpenReimbursement} onClose={() => setOpenReimbursement(null)} />
+      )}
+    </div>
+  );
+}
+
+/** Overview | Revenue | Expenses in the page header row (portal into admin.tsx's host). Red when selected. */
+function HeaderTabs({ views, value, onChange }: { views: { id: AccountingView; label: string }[]; value: AccountingView; onChange: (v: AccountingView) => void }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => { setHost(document.getElementById("accounting-header-actions")); }, []);
+  const tabs = (
+    <div role="tablist" aria-label="Accounting" className="inline-flex flex-wrap gap-1.5 print:hidden" data-testid="accounting-tabs">
+      {views.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          role="tab"
+          aria-selected={value === v.id}
+          data-testid={`accounting-tab-${v.id}`}
+          onClick={() => onChange(v.id)}
+          className={`h-9 rounded-full border px-4 text-[13px] font-medium ${value === v.id ? "border-[#D03020] bg-[#D03020] text-white" : "border-[#EDEDF0] bg-white text-[#111114] hover:border-[#C8C8CE]"}`}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+  return host ? createPortal(tabs, host) : tabs;
+}

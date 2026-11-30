@@ -1,0 +1,186 @@
+// Accounting filters (Dolmar t873u + t874u). One Filters popover holds the
+// period and every filter; the page shows only a muted summary line. Pure so the
+// period list, which filters each section shows, the active count and the
+// summary text are tested without React. Everything lives in the URL.
+import { PNL_PRESETS, resolvePnlRange, type PnlPreset } from "./owner-pnl-range";
+import { formatDateUs } from "./fixed-costs";
+import type { AccountingState } from "./accounting-nav";
+
+export const ACCOUNTING_PERIODS: { id: PnlPreset; label: string }[] = [
+  { id: "today", label: "Today" },
+  { id: "yesterday", label: "Yesterday" },
+  { id: "last_7", label: "Last 7 Days" },
+  { id: "this_week", label: "This Week" },
+  { id: "last_week", label: "Last Week" },
+  { id: "this_month", label: "This Month" },
+  { id: "last_month", label: "Last Month" },
+  { id: "last_30", label: "Last 30 Days" },
+  { id: "this_quarter", label: "This Quarter" },
+  { id: "last_quarter", label: "Last Quarter" },
+  { id: "last_90", label: "Last 90 Days" },
+  { id: "ytd", label: "YTD" },
+  { id: "last_year", label: "Last Year" },
+  { id: "all_time", label: "All Time" },
+  { id: "custom", label: "Custom" },
+];
+export const DEFAULT_PERIOD: PnlPreset = "this_month";
+
+export type AccountingFilterKey = "period" | "vehicle" | "renter" | "source" | "category" | "vendor" | "status";
+
+/** URL shape (AdminSearch keys). */
+export type AccountingFilterSearch = {
+  period?: string;
+  from?: string;
+  through?: string;
+  car?: string;
+  renter?: string;
+  source?: string;
+  cat?: string;
+  vendor?: string;
+  status?: string;
+  q?: string;
+};
+
+export type AccountingFilters = {
+  period: PnlPreset;
+  from: string;
+  through: string;
+  vehicleId: string;
+  renterId: string;
+  source: string;
+  category: string;
+  vendor: string;
+  status: string;
+};
+
+export const EMPTY_FILTERS: AccountingFilters = { period: DEFAULT_PERIOD, from: "", through: "", vehicleId: "", renterId: "", source: "", category: "", vendor: "", status: "" };
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const isPeriod = (v: unknown): v is PnlPreset => (PNL_PRESETS as readonly string[]).includes(String(v));
+
+export function readAccountingFilters(search: AccountingFilterSearch): AccountingFilters {
+  const period = isPeriod(search.period) ? search.period : DEFAULT_PERIOD;
+  const from = period === "custom" && YMD.test(search.from ?? "") ? search.from! : "";
+  const through = period === "custom" && YMD.test(search.through ?? "") ? search.through! : "";
+  return {
+    period: period === "custom" && (!from || !through) ? DEFAULT_PERIOD : period,
+    from,
+    through,
+    vehicleId: search.car ?? "",
+    renterId: search.renter ?? "",
+    source: search.source ?? "",
+    category: search.cat ?? "",
+    vendor: search.vendor ?? "",
+    status: search.status ?? "",
+  };
+}
+
+/** Search keys for a filter set. Defaults are left out of the address. */
+export function accountingFilterSearch(f: AccountingFilters): Omit<AccountingFilterSearch, "q"> {
+  return {
+    period: f.period === DEFAULT_PERIOD ? undefined : f.period,
+    from: f.period === "custom" ? f.from || undefined : undefined,
+    through: f.period === "custom" ? f.through || undefined : undefined,
+    car: f.vehicleId || undefined,
+    renter: f.renterId || undefined,
+    source: f.source || undefined,
+    cat: f.category || undefined,
+    vendor: f.vendor || undefined,
+    status: f.status || undefined,
+  };
+}
+
+/**
+ * Which filters a section shows (t874u: only relevant ones). Owner Overview has
+ * every P&L filter; a Manager's Overview is the vehicle P&L, which only takes a
+ * period. Fixed is a projection from today's rates, so it has no period and no
+ * filters at all.
+ */
+export function filtersFor(state: Pick<AccountingState, "view" | "sub">, source: "owner_pnl" | "vehicle_pl" | null): AccountingFilterKey[] {
+  if (state.view === "overview") return source === "owner_pnl" ? ["period", "vehicle", "renter", "source", "category"] : ["period"];
+  if (state.view === "revenue") return ["period", "vehicle", "renter", "source", "status"];
+  if (state.sub === "fixed") return [];
+  if (state.sub === "reimbursements") return ["period", "vehicle", "renter", "source"];
+  return ["period", "vehicle", "category", "vendor", "status"];
+}
+
+/**
+ * Filters that change the KPI cards (the P&L scope). Anything else, plus
+ * search, narrows only the list on screen and the summary line says so.
+ */
+export function kpiFilterKeys(state: Pick<AccountingState, "view" | "sub">, source: "owner_pnl" | "vehicle_pl" | null): AccountingFilterKey[] {
+  if (source !== "owner_pnl") return ["period"];
+  // On Reimbursements, Source is the payout method, not an income source.
+  if (state.view === "expenses" && state.sub === "reimbursements") return ["period", "vehicle", "renter"];
+  return ["period", "vehicle", "renter", "source", "category"];
+}
+
+/** Status means different things per list (revenue status, receipt status), so it never carries across sections. */
+export const SECTION_ONLY_FILTERS: readonly (keyof AccountingFilterSearch)[] = ["status"];
+
+const FIELD: Record<Exclude<AccountingFilterKey, "period">, keyof AccountingFilters> = {
+  vehicle: "vehicleId",
+  renter: "renterId",
+  source: "source",
+  category: "category",
+  vendor: "vendor",
+  status: "status",
+};
+
+export function isActive(f: AccountingFilters, key: AccountingFilterKey): boolean {
+  if (key === "period") return f.period !== DEFAULT_PERIOD;
+  return !!f[FIELD[key]];
+}
+
+/** Badge on the Filters button: non-default filters this section shows. */
+export function activeFilterCount(f: AccountingFilters, keys: readonly AccountingFilterKey[]): number {
+  return keys.filter((key) => isActive(f, key)).length;
+}
+
+/** Reset keeps nothing: back to This Month with every filter cleared. */
+export function resetFilters(): AccountingFilters {
+  return { ...EMPTY_FILTERS };
+}
+
+export function periodLabel(f: Pick<AccountingFilters, "period" | "from" | "through">): string {
+  if (f.period === "custom" && f.from && f.through) return `${formatDateUs(f.from)} To ${formatDateUs(f.through)}`;
+  return ACCOUNTING_PERIODS.find((p) => p.id === f.period)?.label ?? "This Month";
+}
+
+/**
+ * The Eastern Time days a period covers, for the Ledger and Reimbursements
+ * reads. The same resolver the P&L server uses, so a list and the cards can
+ * never cover different days. All Time is open ended (null, null).
+ */
+export function periodDays(f: Pick<AccountingFilters, "period" | "from" | "through">, now = new Date()): { from: string | null; through: string | null } | null {
+  if (f.period === "all_time") return { from: null, through: null };
+  const range = resolvePnlRange({ preset: f.period, now, from: f.from || null, through: f.through || null });
+  if (!range) return null;
+  return { from: range.current.from, through: range.current.through };
+}
+
+/** Muted line under the toolbar: "This Month · Ford Fusion · Fuel". */
+export function filterSummary(
+  f: AccountingFilters,
+  keys: readonly AccountingFilterKey[],
+  labels: Partial<Record<AccountingFilterKey, string>>,
+): string {
+  const parts: string[] = [];
+  if (keys.includes("period")) parts.push(periodLabel(f));
+  for (const key of keys) {
+    if (key === "period" || !isActive(f, key)) continue;
+    parts.push(labels[key] || "Filtered");
+  }
+  return parts.join(" · ");
+}
+
+/** True when a list-only filter or a search is on, so the cards and the list cover different rows. */
+export function listOnlyScope(f: AccountingFilters, keys: readonly AccountingFilterKey[], kpiKeys: readonly AccountingFilterKey[], q: string): boolean {
+  if (q.trim()) return true;
+  return keys.some((key) => key !== "period" && !kpiKeys.includes(key) && isActive(f, key));
+}
+
+/** "9 Expenses", "1 Reimbursement". */
+export function recordCount(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}

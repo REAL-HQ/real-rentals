@@ -96,7 +96,9 @@ describe("missing receipt gaps", () => {
     expect(MISSING_RECEIPTS_UNREAD).toBe("Missing receipts could not be read.");
     expect(source).not.toMatch(/\.(insert|update|upsert|delete|rpc)\s*\(/);
     const panel = readFileSync(new URL("../src/components/admin/ExpensesPanel.tsx", import.meta.url), "utf8");
-    expect(panel).toContain("receiptGaps={EXPENSE_RECEIPT_GAPS_ENABLED}");
+    // t870u: the Expenses page shell moved into Accounting; the gaps view stays behind its flag (off).
+    expect(EXPENSE_RECEIPT_GAPS_ENABLED).toBe(false);
+    expect(panel).toContain("const showGaps = receiptGaps && missingOnly");
     expect(panel).not.toContain("function MissingReceiptLedger");
     expect(panel).toContain("Missing Receipt");
     expect(panel).toContain("setRows([])");
@@ -114,7 +116,7 @@ describe("missing receipt gaps", () => {
     expect(monthRange).not.toContain("America/New_York");
     expect(panel).not.toMatch(/text-transform|uppercase/);
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-    expect(admin).toContain('tab === "expenses" && <ExpensesPanel');
+    expect(admin).toMatch(/tab === "accounting" && tierAllows\(tier, "manager"\) && <AccountingPanel/);
     expect(admin).not.toContain("expense_receipt");
     expect(
       readdirSync(new URL("../supabase/migrations", import.meta.url)).some((name) => name.includes("receipt-gap")),

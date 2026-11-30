@@ -166,9 +166,12 @@ describe("monthly owner p&l", () => {
   });
 
   it("keeps the screen, the owner check, and Stripe behind the constant", () => {
-    expect(visibleTabs("owner").some((tab) => tab.id === "owner_pnl")).toBe(true);
-    expect(railEntries("owner").some((tab) => tab.id === "owner_pnl")).toBe(true);
+    // t870u: the P&L is Accounting > Overview for Owners; no separate rail entry.
+    expect(railEntries("owner").some((tab) => tab.id === "accounting")).toBe(true);
+    expect(railEntries("owner").some((tab) => tab.id === "owner_pnl")).toBe(false);
     expect(visibleTabs("manager").some((tab) => tab.id === "owner_pnl")).toBe(false);
+    const accountingNav = readFileSync(new URL("../src/lib/accounting-nav.ts", import.meta.url), "utf8");
+    expect(accountingNav).toContain('if (tierAllows(tier, "owner") && OWNER_PNL_ENABLED) return "owner_pnl"');
     const handler = readFileSync(new URL("../src/lib/owner-pnl.functions.ts", import.meta.url), "utf8");
     const flagAt = handler.indexOf("if (!OWNER_PNL_ENABLED) return DISABLED");
     const ownerAt = handler.indexOf("requireOwner");
@@ -193,13 +196,12 @@ describe("monthly owner p&l", () => {
     expect(panel).toContain("Stripe fees are Unavailable, so the net is Partial.");
     expect(panel).not.toMatch(/text-transform/i);
     const nav = readFileSync(new URL("../src/components/admin/nav-config.ts", import.meta.url), "utf8");
-    expect(nav).toContain('if (!OWNER_PNL_ENABLED || !tierAllows(tier, "owner")) return tabs');
+    expect(nav).toContain('if (!enabled || !OWNER_PNL_ENABLED || !tierAllows(tier, "owner")) return tabs');
     const tabsBlock = nav.slice(nav.indexOf("export const TABS"), nav.indexOf("export const LEGACY_TABS"));
     expect(tabsBlock).not.toContain("owner_pnl");
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-    expect(admin).toContain('if (urlTab === "owner_pnl")');
     expect(admin).toContain('return "overview"');
-    expect(admin).toContain("OWNER_PNL_ENABLED && tab === \"owner_pnl\"");
+    expect(admin).toMatch(/tab === "accounting" && tierAllows\(tier, "manager"\) && <AccountingPanel/);
   });
 });
 
@@ -211,10 +213,15 @@ describe("P&L views and filters (Dolmar, Nov 28 2026)", () => {
   });
   it("date, car, renter and category filters stay, with white dropdowns and CSV export", () => {
     for (const label of ["This Month", "Last Month", "YTD", "Custom"]) expect(src).toMatch(new RegExp(`label: "${label}"`));
-    expect(src).toContain('aria-label="Car"');
-    expect(src).toContain("PnlRenterFilter");
-    expect(src).toContain('aria-label="Expense Category"');
+    // t874u: the filters live in the Accounting Filters popover; CSV in the three-dot menu.
+    const filters = readFileSync(new URL("../src/components/admin/accounting/AccountingFiltersForm.tsx", import.meta.url), "utf8");
+    const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
+    expect(filters).toContain('<FilterField label="Vehicle">');
+    expect(filters).toContain('<FilterField label="Renter">');
+    expect(filters).toContain('<FilterField label="Category">');
+    expect(filters).not.toMatch(/<select[\s>]/);
     expect(src).toContain("ownerPnlViewCsv");
+    expect(accounting).toContain("downloadCsv(");
     expect(src).not.toMatch(/<select[\s>]/);
   });
   it("no em dashes in P&L copy", () => {

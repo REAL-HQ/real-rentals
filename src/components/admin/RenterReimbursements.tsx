@@ -1,4 +1,5 @@
 import { VehicleOrLabel } from "./VehicleCell";
+import { RenterCell } from "./accounting/RenterAvatar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppSelect } from "@/components/ui/app-select";
 import { useServerFn } from "@tanstack/react-start";
@@ -34,21 +35,51 @@ function money2(n: number): string {
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm max-lg:min-w-0";
 
-export function RenterReimbursements({ from, to }: { from: string | null; to: string | null }) {
+export type ReimbursementFilters = { vehicleId?: string; renterId?: string; method?: string; q?: string };
+
+/**
+ * Accounting > Expenses > Reimbursements (t870u/t871u). Money paid back to a
+ * renter, kept apart from vehicle costs and never copied into the expense
+ * ledger. Add Reimbursement lives in the global Add menu (t874u), so this list
+ * has no header or button of its own. Rows open the details modal.
+ */
+export function RenterReimbursements({
+  from,
+  to,
+  filters = {},
+  refreshKey = 0,
+  shown = () => true,
+  onOpen,
+  onRows,
+}: {
+  from: string | null;
+  to: string | null;
+  filters?: ReimbursementFilters;
+  refreshKey?: number;
+  shown?: (column: string) => boolean;
+  onOpen?: (index: number, rows: RenterReimbursement[]) => void;
+  onRows?: (rows: RenterReimbursement[] | null) => void;
+}) {
   const list = useServerFn(listRenterReimbursements);
   const remove = useServerFn(deleteRenterReimbursement);
   const [rows, setRows] = useState<RenterReimbursement[]>([]);
   const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
+  const filterKey = JSON.stringify(filters);
 
   const load = useCallback(() => {
     setLoading(true);
-    list({ data: { from: from ?? undefined, to: to ?? undefined } })
-      .then(setRows)
-      .catch((e) => toast.error(e?.message === "Forbidden" ? "Reimbursements Are Manager-Only." : "Could Not Load Reimbursements."))
+    list({ data: { from: from ?? undefined, to: to ?? undefined, ...cleanFilters(filters) } })
+      .then((next) => { setRows(next); onRows?.(next); })
+      .catch((e) => { onRows?.(null); toast.error(e?.message === "Forbidden" ? "Reimbursements Are Manager-Only." : "Could Not Load Reimbursements."); })
       .finally(() => setLoading(false));
-  }, [list, from, to]);
-  useEffect(load, [load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, from, to, filterKey]);
+  useEffect(load, [load, refreshKey]);
+  useEffect(() => {
+    const onChange = () => load();
+    window.addEventListener(REIMBURSEMENTS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(REIMBURSEMENTS_CHANGED_EVENT, onChange);
+  }, [load]);
 
   const total = useMemo(() => rows.reduce((s, r) => s + r.amount, 0), [rows]);
 
@@ -60,84 +91,90 @@ export function RenterReimbursements({ from, to }: { from: string | null; to: st
     load();
   }
 
+  const headers = [
+    ["date", "Date"], ["renter", "Renter"], ["vehicle", "Vehicle"], ["reason", "Reason"], ["method", "Method"],
+    ["reference", "Reference"], ["amount", "Amount"], ["attachments", "Attachments"], ["actions", ""],
+  ].filter(([id]) => shown(id));
+
   return (
     <div className="space-y-3" data-testid="renter-reimbursements">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-          <h3 className="font-semibold">Renter Reimbursements</h3>
-          <p className="text-xs text-muted-foreground">Money Paid Back To Renters. {rows.length ? `${rows.length} · ${money2(total)}` : ""}</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-real-red px-3 py-2 text-sm font-medium text-white"
-        >
-          <Plus className="w-4 h-4" /> Add Reimbursement
-        </button>
-      </div>
-
-      {loading ? (
+      {loading && rows.length === 0 ? (
         <p className="text-sm text-muted-foreground inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
       ) : rows.length === 0 ? (
-        <EmptyState title="No Reimbursements Yet" hint="Record money paid back to a renter, like lost revenue while their car was down." />
+        <EmptyState title="No Reimbursements" hint="Nothing matches this period and these filters. Use Add in the top bar to record one." />
       ) : (
+        <div className="overflow-hidden rounded-xl border border-[#EDEDF0] bg-white">
         <AdminTableScroll>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground border-b border-border">
-                {["Date", "Renter", "Reason", "Method", "Reference", "Amount", ""].map((h) => (
-                  <th key={h} className="px-3 py-2 font-medium">{h}</th>
+          <table className="w-full text-sm max-lg:min-w-[60rem]">
+            <thead className="bg-[#FAFAFB]">
+              <tr className="text-left text-xs text-muted-foreground">
+                {headers.map(([id, h]) => (
+                  <th key={id} className={`px-3 py-2.5 font-medium ${id === "amount" ? "text-right" : ""}`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-border last:border-0 align-top">
-                  <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.paid_on)}</td>
-                  <td className="px-3 py-2">
-                    <div className="font-medium">{r.renter_name}</div>
-                    {r.vehicle_id || r.vehicle_label ? <div className="mt-1"><VehicleOrLabel vehicleId={r.vehicle_id} label={r.vehicle_label} size="sm" /></div> : null}
-                  </td>
-                  <td className="px-3 py-2">
-                    {r.reason_label}
-                    {r.notes ? <div className="text-xs text-muted-foreground line-clamp-2 max-w-xs">{r.notes}</div> : null}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{r.method_label}</td>
-                  <td className="px-3 py-2 text-xs">
-                    {r.reference ?? ""}
-                    {r.receipt_url ? (
-                      <a href={r.receipt_url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 text-[#D03020]">
-                        <Paperclip className="w-3 h-3" /> Receipt
-                      </a>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2 font-medium whitespace-nowrap">{money2(r.amount)}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button type="button" onClick={() => del(r)} aria-label="Delete Reimbursement" className="text-muted-foreground hover:text-[#D03020]">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
+              {rows.map((r, i) => (
+                <tr
+                  key={r.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open Reimbursement To ${r.renter_name}`}
+                  onClick={() => onOpen?.(i, rows)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(i, rows); } }}
+                  className="cursor-pointer border-t border-[#EDEDF0] hover:bg-[#FAFAFB] focus:bg-[#FAFAFB] focus:outline-none"
+                  data-testid="reimbursement-row"
+                >
+                  {shown("date") && <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{fmtDate(r.paid_on)}</td>}
+                  {shown("renter") && <td className="px-3 py-3"><RenterCell name={r.renter_name} /></td>}
+                  {shown("vehicle") && <td className="px-3 py-3">{r.vehicle_id || r.vehicle_label ? <VehicleOrLabel vehicleId={r.vehicle_id} label={r.vehicle_label} size="sm" /> : <span className="text-muted-foreground">-</span>}</td>}
+                  {shown("reason") && <td className="px-3 py-3">{r.reason_label}</td>}
+                  {shown("method") && <td className="px-3 py-3 whitespace-nowrap">{r.method_label}</td>}
+                  {shown("reference") && <td className="px-3 py-3 text-xs text-muted-foreground">{r.reference ?? "-"}</td>}
+                  {shown("amount") && <td className="px-3 py-3 text-right font-medium whitespace-nowrap tabular-nums">{money2(r.amount)}</td>}
+                  {shown("attachments") && (
+                    <td className="px-3 py-3 text-xs">
+                      {r.receipt_url ? <span className="inline-flex items-center gap-1 text-[#111114]"><Paperclip className="w-3.5 h-3.5" /> 1</span> : <span className="text-muted-foreground">None</span>}
+                    </td>
+                  )}
+                  {shown("actions") && (
+                    <td className="px-3 py-3 text-right">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); void del(r); }} aria-label="Delete Reimbursement" className="text-muted-foreground hover:text-[#D03020]">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB] text-[13px]">
+                <td className="px-3 py-3 font-medium" colSpan={Math.max(1, headers.findIndex(([id]) => id === "amount"))}>Total</td>
+                {shown("amount") && <td className="px-3 py-3 text-right font-semibold tabular-nums" data-testid="reimbursements-total">{money2(total)}</td>}
+                <td colSpan={Math.max(1, headers.length - headers.findIndex(([id]) => id === "amount") - 1)} />
+              </tr>
+            </tfoot>
           </table>
         </AdminTableScroll>
+        </div>
       )}
-
-      {adding ? (
-        <ReimbursementForm
-          onClose={() => setAdding(false)}
-          onSaved={() => {
-            setAdding(false);
-            load();
-          }}
-        />
-      ) : null}
     </div>
   );
 }
 
-function ReimbursementForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+/** Fired after a reimbursement is saved, so the list reloads. */
+export const REIMBURSEMENTS_CHANGED_EVENT = "renter-reimbursements-changed";
+
+function cleanFilters(f: ReimbursementFilters) {
+  return {
+    vehicleId: f.vehicleId || undefined,
+    renterId: f.renterId || undefined,
+    method: f.method || undefined,
+    q: f.q?.trim() || undefined,
+  };
+}
+
+export function ReimbursementForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const renters = useServerFn(listReimbursementRenters);
   const save = useServerFn(createRenterReimbursement);
   const [choices, setChoices] = useState<ReimbursementRenterChoice[]>([]);
@@ -212,6 +249,7 @@ function ReimbursementForm({ onClose, onSaved }: { onClose: () => void; onSaved:
       });
       if (!res.ok) return toast.error(res.error);
       toast.success("Reimbursement Recorded");
+      window.dispatchEvent(new Event(REIMBURSEMENTS_CHANGED_EVENT));
       onSaved();
     } catch (err: any) {
       toast.error(err?.message === "Forbidden" ? "Reimbursements Are Manager-Only." : "Could Not Save The Reimbursement.");

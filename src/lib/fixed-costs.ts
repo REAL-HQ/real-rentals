@@ -131,7 +131,10 @@ export const FIXED_COSTS_COPY = {
   perWeek: "/wk",
   fromWeekly: "from",
   rentFromWeekly: "From Weekly",
-  colRevenue: "Revenue",
+  // Renamed from "Revenue" (Dolmar t870u): the column is carLeftover = Rent - Monthly Cost,
+  // a projection from today's rates, not collected money. Formula unchanged.
+  colRevenue: "Projected Profit",
+  projectedBasis: "Projected Monthly From Current Rates. Not Date Filtered.",
   colGps: "GPS",
   colCommercial: "Insurance (Commercial)",
   colRenter: "Insurance (Renter)",
@@ -712,7 +715,7 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
   };
 }
 
-/** Revenue column (Dolmar, Nov 29 2026): the car's Rent minus its Monthly Cost. Null when the car has no rent. */
+/** Projected Profit column (was "Revenue", Dolmar Nov 29 2026): the car's Rent minus its Monthly Cost. Null when the car has no rent. */
 /**
  * How far a car is under its monthly net goal (its own override, else the
  * default), from the same row as the Revenue column and the Goal badge.

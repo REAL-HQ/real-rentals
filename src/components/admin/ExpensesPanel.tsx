@@ -42,8 +42,6 @@ import {
 } from "@/lib/expense-receipt-gaps";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT, formatVehicleLabel } from "@/lib/vehicle-label";
-import { BulkReceiptUpload } from "@/components/admin/BulkReceiptUpload";
-import { RenterReimbursements } from "@/components/admin/RenterReimbursements";
 import { EXPENSES_CHANGED_EVENT, EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 
 // Expenses and per-vehicle P&L.
@@ -75,24 +73,27 @@ function monthRange(monthsBack: number): { from: string; to: string } {
   return { from: iso(from), to: iso(to) };
 }
 
-const PERIODS = [
+/** The old Expenses period ids. Accounting passes its own range; this maps it for the receipt-gap windows. */
+export const LEDGER_PERIODS = [
   { id: "1", label: "This Month", months: 0 },
   { id: "3", label: "Last 3 Months", months: 2 },
   { id: "12", label: "Last 12 Months", months: 11 },
   { id: "all", label: "All Time", months: -1 },
 ] as const;
 
-export function ExpensesPanel({ autoOpenAdd }: { autoOpenAdd?: boolean } = {}) {
-  const [view, setView] = useState<"pl" | "ledger" | "reimbursements">(autoOpenAdd ? "ledger" : "pl");
-  const [period, setPeriod] = useState<string>("3");
+/** Kept for callers that still want a browser-local month range. */
+export function ledgerMonthRange(monthsBack: number): { from: string; to: string } {
+  return monthRange(monthsBack);
+}
+
+export type { VehicleOption as ExpenseVehicleOption };
+
+/**
+ * Vehicles for the expense pickers (VehicleCombobox). One read, shared by the
+ * Ledger filter, Add Expense and the bulk receipt matcher.
+ */
+export function useExpenseVehicles(): VehicleOption[] {
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
-
-  const range = useMemo(() => {
-    const p = PERIODS.find((x) => x.id === period);
-    if (!p || p.months < 0) return { from: null as string | null, to: null as string | null };
-    return monthRange(p.months);
-  }, [period]);
-
   useEffect(() => {
     supabase
       .from("vehicles")
@@ -102,69 +103,29 @@ export function ExpensesPanel({ autoOpenAdd }: { autoOpenAdd?: boolean } = {}) {
         setVehicles((data as any) ?? []);
       });
   }, []);
-
-  return (
-    <div className="space-y-5 max-lg:min-w-0">
-      <div className="flex items-start justify-between gap-3 flex-wrap max-lg:flex-col">
-        <div className="max-lg:min-w-0">
-          <h2 className="text-lg font-semibold">Expenses & Profitability</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Every cost against every car, and what each one actually earns.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 max-lg:w-full max-lg:flex-wrap">
-          <AppSelect aria-label="Period"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-            className="rounded-lg border border-border bg-white px-3 py-2 text-sm max-lg:w-full max-lg:min-w-0"
-          >
-            {PERIODS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </AppSelect>
-          <div className="inline-flex rounded-lg border border-border overflow-hidden max-lg:shrink-0">
-            {(["pl", "ledger", "reimbursements"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`px-3 py-2 text-sm ${view === v ? "bg-[rgba(208,48,32,0.08)] text-[#D03020] font-medium" : "bg-white text-muted-foreground"}`}
-              >
-                {v === "pl" ? "P&L" : v === "ledger" ? "Ledger" : "Renter Reimbursements"}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <BulkReceiptUpload vehicles={vehicles as any} />
-
-      {view === "pl" ? (
-        <ProfitAndLoss from={range.from} to={range.to} />
-      ) : view === "reimbursements" ? (
-        <RenterReimbursements from={range.from} to={range.to} />
-      ) : (
-        <Ledger
-          vehicles={vehicles}
-          period={period}
-          from={range.from}
-          to={range.to}
-          autoOpenAdd={autoOpenAdd}
-          receiptGaps={EXPENSE_RECEIPT_GAPS_ENABLED}
-        />
-      )}
-    </div>
-  );
+  return vehicles;
 }
+
+// Expenses moved into Accounting (t870u). Accounting > Overview shows the
+// vehicle P&L below for Managers, Accounting > Expenses > Ledger shows the
+// ledger, and Add Expense opens one modal with the form and receipt upload.
+// The old always-on upload zone is gone; BulkReceiptUpload now lives in that
+// modal. Renter Reimbursements is its own Expenses subtab.
 
 // ------------------------------------------------------------------- P&L
 
-function ProfitAndLoss({ from, to }: { from: string | null; to: string | null }) {
-  const navigate = useNavigate();
+export type VehiclePlTotals = { revenue: number; expenses: number; maintenance: number; net: number; days_on_rent: number };
+export type VehiclePlData = { rows: VehiclePL[]; totals: VehiclePlTotals; loading: boolean };
+
+/**
+ * The Manager P&L read (vehicle_pl through getVehiclePL). Accounting reads it
+ * ONCE and hands the same result to the KPI cards and the table, so the cards
+ * can never disagree with the rows under them.
+ */
+export function useVehiclePl(from: string | null, to: string | null, enabled = true): VehiclePlData {
   const load = useServerFn(getVehiclePL);
   const [rows, setRows] = useState<VehiclePL[]>([]);
-  const [totals, setTotals] = useState({ revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 });
+  const [totals, setTotals] = useState<VehiclePlTotals>({ revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 });
   const [loading, setLoading] = useState(true);
 
   const [tick, setTick] = useState(0);
@@ -175,6 +136,7 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     setLoading(true);
     load({ data: { from, to } })
@@ -188,7 +150,13 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
     return () => {
       cancelled = true;
     };
-  }, [load, from, to, tick]);
+  }, [load, from, to, tick, enabled]);
+  return { rows, totals, loading };
+}
+
+export function ProfitAndLoss({ data }: { data: VehiclePlData }) {
+  const navigate = useNavigate();
+  const { rows, totals, loading } = data;
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>;
 
@@ -202,21 +170,9 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
     );
   }
 
-  const totalCost = totals.expenses + totals.maintenance;
-
+  // Revenue, Costs and Net are the Accounting KPI cards above this table (same read).
   return (
     <div className="space-y-4 max-lg:min-w-0">
-      <div className="grid gap-3 grid-cols-1 lg:grid-cols-3">
-        <Stat label="Revenue Collected" value={money(totals.revenue)} tone="good" />
-        <Stat label="Costs" value={money(totalCost)} tone="bad" />
-        <Stat
-          label="Net"
-          value={money(totals.net)}
-          tone={totals.net >= 0 ? "good" : "bad"}
-          emphasis
-        />
-      </div>
-
       <AdminTableScroll className="max-lg:min-w-0 rounded-xl border border-border">
         <table className="w-full text-sm max-lg:min-w-[48rem]">
           <thead className="bg-[#FAFAFB] text-left">
@@ -265,33 +221,8 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
       </AdminTableScroll>
 
       <p className="text-xs text-muted-foreground">
-        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees), the same total as Overview.
-        Deposits are excluded, since they are held rather than earned. Maintenance counts the company's share only, so partner-funded work is not charged against you.
-      </p>
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  tone,
-  emphasis,
-}: {
-  label: string;
-  value: string;
-  tone: "good" | "bad";
-  emphasis?: boolean;
-}) {
-  return (
-    <div className={`rounded-xl border p-4 max-lg:min-w-0 ${emphasis ? "border-[#D03020]" : "border-border"}`}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p
-        className={`mt-1 text-2xl font-semibold tabular-nums max-lg:break-words ${
-          tone === "good" ? "text-[#16A34A]" : "text-[#D03020]"
-        }`}
-      >
-        {value}
+        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each car. It does not subtract Stripe fees, refunds or Fixed Costs.
+        Held funds are excluded, since they are held rather than earned. Maintenance counts the company's share only, so partner-funded work is not charged against you.
       </p>
     </div>
   );
@@ -299,19 +230,18 @@ function Stat({
 
 // ---------------------------------------------------------------- ledger
 
-function Ledger({
+export function Ledger({
   vehicles,
   period,
   from,
   to,
-  autoOpenAdd,
   receiptGaps,
 }: {
   vehicles: VehicleOption[];
+  /** LEDGER_PERIODS id, for the receipt-gap windows only. */
   period: string;
   from: string | null;
   to: string | null;
-  autoOpenAdd?: boolean;
   receiptGaps: boolean;
 }) {
   const navigate = useNavigate();
@@ -324,7 +254,6 @@ function Ledger({
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   const [missingOnly, setMissingOnly] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(!!autoOpenAdd);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [vehicleFilter, setVehicleFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -469,14 +398,6 @@ function Ledger({
               : `${rows.length} item(s) · ${money2(total)}`}
           </span>
         )}
-        <button
-          onClick={() => setShowForm(true)}
-          disabled={vehicles.length === 0}
-          title={vehicles.length === 0 ? "Add a vehicle first" : undefined}
-          className="ml-auto inline-flex items-center gap-2 rounded-lg bg-real-red text-white px-4 py-2 text-sm font-medium disabled:opacity-50 max-lg:ml-0 max-lg:w-full max-lg:justify-center"
-        >
-          <Plus className="w-4 h-4" /> Record Expense
-        </button>
       </div>
 
       {showGaps && gaps?.status === "ready" && gaps.counts.length > 0 && (
@@ -608,15 +529,6 @@ function Ledger({
           </AdminTableScroll>
       )}
 
-      {showForm && (
-        <ExpenseForm
-          vehicles={vehicles}
-          onClose={() => setShowForm(false)}
-          onSaved={() => {
-            setShowForm(false);
-          }}
-        />
-      )}
       {editing && (
         <ExpenseForm
           key={editing.id}
@@ -631,7 +543,7 @@ function Ledger({
 }
 
 
-function gapPeriod(id: string): "this_month" | "last_3" | "last_12" | "all" {
+export function gapPeriod(id: string): "this_month" | "last_3" | "last_12" | "all" {
   if (id === "1") return "this_month";
   if (id === "12") return "last_12";
   if (id === "all") return "all";
@@ -649,12 +561,15 @@ export function ExpenseForm({
   expense,
   onClose,
   onSaved,
+  embedded = false,
 }: {
   vehicles: VehicleOption[];
   /** Set to edit an existing row; omit to record a new one. */
   expense?: Expense | null;
   onClose: () => void;
   onSaved: () => void;
+  /** Render inside another modal (Accounting > Add Expense) instead of its own overlay. */
+  embedded?: boolean;
 }) {
   const save = useServerFn(createExpense);
   const update = useServerFn(updateExpense);
@@ -762,15 +677,16 @@ export function ExpenseForm({
     }
   }
 
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <form onSubmit={submit} className="bg-white rounded-xl p-6 max-w-lg w-full space-y-3 my-8 max-lg:min-w-0">
+  const body = (
+      <form onSubmit={submit} className={embedded ? "space-y-3" : "bg-white rounded-xl p-6 max-w-lg w-full space-y-3 my-8 max-lg:min-w-0"}>
+        {embedded ? null : (
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">{editing ? "Edit Expense" : "Record An Expense"}</h3>
+          <h3 className="font-semibold">{editing ? "Edit Expense" : "Add Expense"}</h3>
           <button type="button" onClick={onClose} aria-label="Close">
             <X className="w-4 h-4" />
           </button>
         </div>
+        )}
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 max-lg:min-w-0">
           <Field label="Vehicle" full>
@@ -901,9 +817,14 @@ export function ExpenseForm({
           disabled={saving || uploading}
           className="w-full rounded-lg bg-real-red text-white py-2.5 text-sm font-medium disabled:opacity-60"
         >
-          {saving ? "Saving…" : editing ? "Save Changes" : "Save Expense"}
+          {saving ? "Saving…" : "Save"}
         </button>
       </form>
+  );
+  if (embedded) return body;
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+      {body}
     </div>
   );
 }

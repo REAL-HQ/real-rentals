@@ -198,6 +198,8 @@ export async function runOwnerPnlView(input: {
   readFeeLines: (window: { gte: number; lt: number }) => Promise<{ ok: true; txns: OwnerFeeTxn[] } | { ok: false }>;
   /** Fixed Costs to charge in net. Omit to leave them out. */
   loadFixed?: () => Promise<FixedPnlBasis | null>;
+  /** Accounting > Revenue: also return every income line the P&L decided. */
+  collectLines?: boolean;
 }): Promise<OwnerPnlViewResponse> {
   if (!input.enabled) return { status: "disabled", view: null };
   if (!input.userId || !tierAllows(input.tier, "owner")) throw new Error("Forbidden");
@@ -239,6 +241,7 @@ export async function runOwnerPnlView(input: {
     revenueKnown: chargesCover ? range.current.gte >= chargesCover.gte && range.current.gte < chargesCover.lt : false,
     allTimeRevenueKnown,
     chargesCover,
+    collectLines: input.collectLines,
   });
   return view ? { status: "ready", view } : { status: "unavailable", reason: "The range could not be dated", view: null };
 }
