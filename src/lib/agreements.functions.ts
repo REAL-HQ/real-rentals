@@ -14,6 +14,7 @@ import { homeAddressMissing, formatHomeAddress, HOME_ADDRESS_LABEL, HOME_ADDRESS
 import { libraryTemplate, DRAFT_STATUS_LABEL, LIBRARY_KEYS, DEFAULT_LIBRARY_KEY, OWNER_APPROVED_LIBRARY, type LibraryTemplate } from "@/lib/agreement-library";
 import { applyPrep, PrepSchema, type AgreementDetails, type AgreementPrep } from "@/lib/agreement-prep";
 import { recordFillsFromDetails, type AppliedFill } from "@/lib/agreement-fills";
+import { ADD_LAST_NAME_LABEL, ADD_LAST_NAME_WHY, hasLastName, resolveAgreementName } from "@/lib/legal-name";
 import { STALE_PREVIEW_REFUSAL } from "@/lib/agreement-send-refusal";
 import { SigningAdoptionSchema, adoptionProblems, type Adoption } from "@/lib/signature-adoption";
 import { publicAppOrigin } from "@/lib/public-app-url";
@@ -204,6 +205,15 @@ async function buildMergeData(
   // application keep today's rate until the renter signs.
   if (amendmentRate != null) app.weekly_rent = amendmentRate;
 
+  // Full legal name (Dolmar, t863u). A first name alone never prints: the
+  // newest license reading fills the last name when it keeps the same first
+  // name; otherwise the Add Last Name blocker below stops preview and send.
+  if (!hasLastName(app.full_name)) {
+    const { latestLicenseName } = await import("@/lib/fleet-license.server");
+    const resolved = resolveAgreementName(app.full_name, await latestLicenseName(admin, applicationId));
+    if (resolved.name) app.full_name = resolved.name;
+  }
+
   // A LIVE rental is the authority on its own dates once it exists; before
   // activation the agreed contract dates on the application are.
   //
@@ -312,8 +322,8 @@ async function buildMergeData(
   // document someone signs. This is the ONE validator: preview, send, the
   // approval auto-send and resend all go through it.
   const pay = { tab: "payments" as const };
-  if (!String(app.full_name ?? "").trim())
-    blockers.push({ field: "driver_name", label: "Driver's full legal name", why: "The agreement names the renter.", fix: pay });
+  if (!hasLastName(app.full_name))
+    blockers.push({ field: "driver_name", label: ADD_LAST_NAME_LABEL, why: ADD_LAST_NAME_WHY, fix: pay });
   if (!app.email)
     blockers.push({ field: "driver_email", label: "Driver email", why: "The signing link is emailed and the agreement prints it.", fix: pay });
   if (!String(app.phone ?? "").trim())

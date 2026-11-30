@@ -7,6 +7,7 @@ import { usPhoneE164 } from "@/lib/us-phone";
 import type { AgreementDetails } from "@/lib/agreement-prep";
 import { normalizeDisplayField, isStorableColor } from "@/lib/display-normalize";
 import { checkVin } from "@/lib/vin";
+import { extendsProfileName } from "@/lib/legal-name";
 
 export type AppliedFill = {
   table: "applications" | "vehicles";
@@ -83,7 +84,9 @@ export function recordFillsFromDetails(
     clean(app[column]).toLowerCase() === value.toLowerCase();
 
   const name = clean(details.driverName);
-  if (blank(app.full_name) && name.split(/\s+/).length >= 2) put("full_name", name);
+  // A first name alone on file is a gap (t863u): the reviewed full name fills
+  // it when it keeps the same first name. A full name on file is never replaced.
+  if (extendsProfileName(app.full_name, name)) put("full_name", name);
 
   const email = clean(details.driverEmail).toLowerCase();
   if (blank(app.email) && EMAIL.test(email)) put("email", email);

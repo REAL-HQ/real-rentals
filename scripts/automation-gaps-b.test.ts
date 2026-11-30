@@ -94,7 +94,7 @@ describe("license photos read automatically (t352u item 3)", () => {
   const setup = (appOver: any = {}) => {
     const t = {
       documents: [{ id: "d1", driver_id: "a1", category: "license_front", is_current: true, review_status: "pending", storage_bucket: "license-uploads", storage_path: "a1/x.jpg", mime_type: "image/jpeg", created_at: hoursAgo(30) }],
-      applications: [{ id: "a1", status: "new", deleted_at: null, dob: null, license_expiration: null, license_number: null, license_state: null, ...appOver }],
+      applications: [{ id: "a1", status: "new", deleted_at: null, full_name: "Dana Reyes", dob: null, license_expiration: null, license_number: null, license_state: null, ...appOver }],
       fleet_license_readings: [] as any[], audit_log: [] as any[],
     };
     const storage = { from: () => ({ download: async () => ({ data: new Blob([new Uint8Array([1, 2, 3])]) }) }) };

@@ -55,7 +55,7 @@ export const readAgreementLicense = createServerFn({ method: "POST" })
       mime,
       maxTokens: 900,
       system: "You read driver's licenses for a rental business. Return only JSON. Never infer, guess, or normalize uncertain characters. Personal data is sensitive and must not appear in explanations.",
-      prompt: `Read only text visibly printed on this driver's license. Return one JSON object with exactly these keys: ${LICENSE_FIELDS.join(", ")}. driverName is the full printed name. Split the printed residential address into address (street only), city, state, and zip. dob and licenseExpiration must be YYYY-MM-DD. licenseState is the two-letter issuing state, not the residence state. licenseNumber is the printed license or customer identifier. Use an empty string for anything absent or uncertain. Do not infer a value from a barcode, another field, or prior knowledge.`,
+      prompt: `Read only text visibly printed on this driver's license. Return one JSON object with exactly these keys: ${LICENSE_FIELDS.join(", ")}. driverName is the full printed name in First Middle Last order (licenses often print the last name first; reorder it, and drop commas). Split the printed residential address into address (street only), city, state, and zip. dob and licenseExpiration must be YYYY-MM-DD. licenseState is the two-letter issuing state, not the residence state. licenseNumber is the printed license or customer identifier. Use an empty string for anything absent or uncertain. Do not infer a value from a barcode, another field, or prior knowledge.`,
     });
     if (!result.ok) throw new Error(result.error);
 
