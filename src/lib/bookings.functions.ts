@@ -461,6 +461,24 @@ export const listBookings = createServerFn({ method: "POST" })
     const balance = canSeeMoney && rows.length
       ? await unpaidBalances(sb as unknown as UnpaidQuery, rows.map((r) => String(r.id)))
       : new Map<string, number>();
+    // Daily rent plans in force, so the Rate column says $/Day for a daily renter.
+    const dailyRates = new Map<string, number>();
+    if (canSeeMoney && rows.length) {
+      try {
+        const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { activeDailyPlan } = await import("@/lib/rent-standing");
+        const { ledgerToday } = await import("@/lib/rental-ledger");
+        const plans = await loadDailyRentPlans(supabaseAdmin);
+        const today = ledgerToday();
+        for (const r of rows) {
+          const active = activeDailyPlan(plans.get(String(r.id)) ?? null, today);
+          if (active && String(r.status ?? "") === "active") dailyRates.set(String(r.id), active.dailyRate);
+        }
+      } catch {
+        // No plan read: weekly rates stay.
+      }
+    }
 
     // Money each of these drivers has paid us to date, Manager+ only.
     let revenue: Awaited<ReturnType<typeof import("@/lib/driver-revenue.server").loadDriverRevenue>> | null = null;
@@ -498,6 +516,7 @@ export const listBookings = createServerFn({ method: "POST" })
       };
       if (canSeeMoney) {
         row.weeklyRate = r.weekly_rate == null ? null : Number(r.weekly_rate);
+        if (dailyRates.has(String(r.id))) row.dailyRate = dailyRates.get(String(r.id)) ?? null;
         row.paymentStatus = (r.payment_status as string | null) ?? null;
         row.depositStatus = (r.deposit_status as string | null) ?? null;
         row.balanceDue = balance.get(String(r.id)) ?? 0;

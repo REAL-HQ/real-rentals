@@ -169,7 +169,7 @@ export type BookingRow = {
   autopayActive?: boolean | null;
   /** Manager+ only. From rentals.next_payment_due, or the first unpaid day while a daily plan is in force. */
   nextPaymentDue?: string | null;
-  /** Manager+ only. The daily rate while a daily rent plan is in force (Bookings detail). */
+  /** Manager+ only. The daily rate while a daily rent plan is in force (Bookings list and detail). */
   dailyRate?: number | null;
   /**
    * Manager+ only. Dollars this driver has paid us to date across all rentals
@@ -294,4 +294,10 @@ export function bookingSearchTargets(raw: string): string {
     .replace(/[,()*%\\"':]/g, " ")
     .trim()
     .slice(0, 100);
+}
+
+/** The rent rate as shown on Bookings: "$50/day" while a daily plan is in force, else "$350/wk". */
+export function rentRateText(input: { weeklyRate?: number | null; dailyRate?: number | null }, usd: (n: number | null | undefined) => string): string {
+  if (input.dailyRate != null && Number(input.dailyRate) > 0) return `${usd(Number(input.dailyRate))}/day`;
+  return `${usd(input.weeklyRate)}/wk`;
 }

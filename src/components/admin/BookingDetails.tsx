@@ -330,8 +330,8 @@ function Overview({
               />
               {d.canSeeMoney && (
                 <Row
-                  label="Weekly Rate"
-                  value={b.weeklyRate == null ? "Not Set" : usd(b.weeklyRate)}
+                  label={b.dailyRate ? "Daily Rate" : "Weekly Rate"}
+                  value={b.dailyRate ? `${usd(b.dailyRate)}/day` : b.weeklyRate == null ? "Not Set" : usd(b.weeklyRate)}
                 />
               )}
               {d.canSeeMoney && (

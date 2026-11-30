@@ -44,7 +44,9 @@ export function DriverRentalDetails({ rentalId, applicationId, lookupLoading, lo
     { label: "Mileage Out", value: miles(facts.mileageOut) },
     { label: "Mileage In", value: facts.mileageIn == null && facts.active ? "Pending Return" : miles(facts.mileageIn) },
     ...(facts.money ? [
-      { label: "Weekly Rate", value: usd(facts.money.weeklyRate) },
+      facts.money.dailyRate
+        ? { label: "Daily Rate", value: `${usd(facts.money.dailyRate)}/day` }
+        : { label: "Weekly Rate", value: usd(facts.money.weeklyRate) },
       { label: "Deposit", value: usd(facts.money.deposit) },
     ] : []),
   ] : [];
