@@ -1,6 +1,6 @@
 import { enumDisplayLabel } from "@/lib/ui-display-labels";
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { useState } from "react";
 import { toast } from "sonner";
 import { fmtDate } from "@/lib/date-format";
@@ -42,7 +42,7 @@ export function RenterPortalCard({
   previewDriverId?: string | null;
   readOnly?: boolean;
 }) {
-  const read = useServerFn(getRenterPortal);
+  const read = useViewAsServerFn(getRenterPortal);
   const { data, isLoading, error } = useQuery({
     queryKey: ["renter-portal", previewDriverId ?? "self"],
     queryFn: () => read({ data: previewDriverId ? { previewDriverId } : {} }),
@@ -280,7 +280,7 @@ function FileRow({
   sub: string;
   previewDriverId?: string | null;
 }) {
-  const open = useServerFn(getRenterPortalFileUrl);
+  const open = useViewAsServerFn(getRenterPortalFileUrl);
   const [busy, setBusy] = useState(false);
   return (
     <li className="py-2 flex items-center justify-between gap-4 list-none">

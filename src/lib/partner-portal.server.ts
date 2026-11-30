@@ -53,6 +53,14 @@ const V2_PARTNER_COLUMNS =
   "id,name,email,phone,status,revenue_split_pct,user_id,business_name,address_line1,address_line2,city,state,postal_code,sms_consent_at,notify_rentals,payouts_enabled,stripe_connect_account_id";
 const LEGACY_PARTNER_COLUMNS = "id,name,email,phone,status,revenue_split_pct,user_id";
 
+/** One partner by its record id (staff View As). Same columns as the partner's own read. */
+export async function loadPartnerById(admin: Admin, partnerId: string): Promise<PartnerRow | null> {
+  let r = await admin.from("partners").select(V2_PARTNER_COLUMNS).eq("id", partnerId).maybeSingle();
+  if (r.error && columnMissing(r.error)) r = await admin.from("partners").select(LEGACY_PARTNER_COLUMNS).eq("id", partnerId).maybeSingle();
+  if (r.error) throw new Error(r.error.message);
+  return (r.data as PartnerRow) ?? null;
+}
+
 export async function loadPartnerByUser(admin: Admin, userId: string): Promise<PartnerRow | null> {
   let r = await admin.from("partners").select(V2_PARTNER_COLUMNS).eq("user_id", userId).maybeSingle();
   if (r.error && columnMissing(r.error)) r = await admin.from("partners").select(LEGACY_PARTNER_COLUMNS).eq("user_id", userId).maybeSingle();

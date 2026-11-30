@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { APPLICATION_TIMELINE_ENABLED, type TimelineState } from "@/lib/application-timeline";
 import { getMyApplicationTimeline, type MyApplicationTimeline } from "@/lib/application-timeline.functions";
 
@@ -14,7 +14,7 @@ const STATE_LABEL: Record<TimelineState, string> = {
  * person is not approved and not renting.
  */
 export function ApplicationTimelineSection() {
-  const fetchTimeline = useServerFn(getMyApplicationTimeline);
+  const fetchTimeline = useViewAsServerFn(getMyApplicationTimeline);
   const { data, isLoading, error } = useQuery({
     queryKey: ["application-timeline"],
     queryFn: () => fetchTimeline(),

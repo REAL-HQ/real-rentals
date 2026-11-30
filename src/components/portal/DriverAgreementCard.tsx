@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { DRIVER_AGREEMENT_VIEW_ENABLED, STAFF_PDF_LABEL } from "@/lib/driver-agreement-view";
 import { getDriverAgreementPdf, getDriverAgreements } from "@/lib/driver-agreement-view.functions";
 
@@ -11,8 +11,8 @@ import { getDriverAgreementPdf, getDriverAgreements } from "@/lib/driver-agreeme
  * refuses that link, the card shows "Available from staff".
  */
 export function DriverAgreementCard() {
-  const load = useServerFn(getDriverAgreements);
-  const loadPdf = useServerFn(getDriverAgreementPdf);
+  const load = useViewAsServerFn(getDriverAgreements);
+  const loadPdf = useViewAsServerFn(getDriverAgreementPdf);
   const { data, isLoading, error } = useQuery({
     queryKey: ["driver-agreement-view"],
     queryFn: () => load(),

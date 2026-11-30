@@ -1,4 +1,4 @@
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { FileUploader } from "@/components/FileUploader";
@@ -37,8 +37,8 @@ export function DocumentUpdateCard({
   readOnly: boolean;
   onUploaded: () => void;
 }) {
-  const startUpload = useServerFn(createDocumentUploadUrl);
-  const confirmUpload = useServerFn(confirmDocumentUpload);
+  const startUpload = useViewAsServerFn(createDocumentUploadUrl);
+  const confirmUpload = useViewAsServerFn(confirmDocumentUpload);
 
   async function uploadDoc(category: DocCategory, file: File) {
     if (file.size > MAX_BYTES) throw new Error("Files must be under 15 MB");

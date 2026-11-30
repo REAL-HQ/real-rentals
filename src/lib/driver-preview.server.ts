@@ -18,21 +18,12 @@ export async function portalScope(
 ): Promise<PortalScope> {
   const driverId = input?.previewDriverId ?? null;
   if (!driverId) return { supabase: context.supabase, userId: context.userId, preview: false };
-  const { requireManager } = await import("@/lib/roles.server");
-  const actor = await requireManager(context.userId);
+  const { requireViewAsStaff, logViewAs } = await import("@/lib/view-as.server");
+  const actor = await requireViewAsStaff(context.userId);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const ok = await isDriverAccount(supabaseAdmin, driverId);
   if (!ok) throw new Error("Driver not found");
-  if (section === "dashboard") {
-    const { logAudit } = await import("@/lib/audit");
-    await logAudit(actor, {
-      action: "driver_preview.access",
-      summary: "Viewed driver portal in read-only preview",
-      entityType: "driver",
-      entityId: driverId,
-      metadata: { section, context: "experience_selector_driver_preview" },
-    });
-  }
+  if (section === "dashboard") await logViewAs(actor, "driver", driverId, "access", { section });
   return { supabase: supabaseAdmin as any, userId: driverId, preview: true };
 }
 
@@ -51,5 +42,5 @@ export async function refuseStaffPortalWrite(userId: string): Promise<void> {
   if (!actor) return;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId).eq("role", "driver").maybeSingle();
-  if (!data) throw new Error("Driver Preview is read-only.");
+  if (!data) throw new Error("View Only");
 }

@@ -1,5 +1,5 @@
 import { confirmLeaveIfUnsaved } from "@/lib/unsaved-changes";
-import { Briefcase, Car, Check, ChevronsUpDown, Crown } from "lucide-react";
+import { Briefcase, Car, Check, ChevronsUpDown, Crown, Handshake } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,11 +8,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { EXPERIENCE_LABELS, type Experience } from "@/lib/experience";
 
-const ICONS = { owner: Crown, admin: Briefcase, driver: Car } as const;
+const ICONS = { owner: Crown, admin: Briefcase, driver: Car, partner: Handshake } as const;
 const HINTS: Record<Experience, string> = {
   owner: "Full Business View",
   admin: "Daily Operations",
   driver: "Preview Driver Portal",
+  partner: "Preview Partner Portal",
 };
 
 /** Compact account-style selector. View only — never changes permissions. */

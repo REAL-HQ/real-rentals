@@ -124,7 +124,7 @@ import { TAX_EXPORT_ENABLED } from "@/lib/tax-export-flag";
 import { FleetInboxPanel } from "@/components/admin/FleetInboxPanel";
 import { BookingsWorkspace } from "@/components/admin/BookingsWorkspace";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
-import { availableExperiences, navTierFor, resolveExperience, storeExperience, type Experience } from "@/lib/experience";
+import { availableExperiences, experienceHref, isPortalPreview, navTierFor, resolveExperience, storeExperience, type Experience } from "@/lib/experience";
 import { tierAllows, TIER_LABELS, type StaffTier } from "@/lib/roles";
 import {
   adminAccessScreen,
@@ -691,13 +691,13 @@ function Admin() {
     if (!tier) return;
     const r = resolveExperience(tier, false);
     // Landing on /admin means a staff view; a stored "driver" falls back to the default staff view.
-    const staffView = r === "driver" ? availableExperiences(tier, false)[0] : r;
+    const staffView = isPortalPreview(r) ? availableExperiences(tier, false)[0] : r;
     if (staffView && staffView !== r) storeExperience(staffView); // e.g. browser Back from Driver Preview
     setExperience(staffView);
   }, [tier]);
   function chooseExperience(e: Experience) {
     storeExperience(e);
-    if (e === "driver") { window.location.assign("/portal?preview=1"); return; }
+    if (isPortalPreview(e)) { window.location.assign(experienceHref(e)); return; }
     setExperience(e);
   }
 
@@ -876,12 +876,12 @@ function Admin() {
   const initials = personInitials(rawName);
 
   // Display-only tier: Owner in Admin view sees the Manager layout. Servers/RLS still use the real role.
-  const navTier = navTierFor(tier, experience === "driver" ? null : experience);
+  const navTier = navTierFor(tier, isPortalPreview(experience) ? null : experience);
   const createActions = visibleCreateActions(navTier);
   const ownerTab = navOwner(tab);
   const appTabs = railEntries(navTier);
   const expOptions = availableExperiences(tier, false);
-  const switcher = experience && experience !== "driver"
+  const switcher = experience && !isPortalPreview(experience)
     ? <ExperienceSwitcher value={experience} options={expOptions} onChange={chooseExperience} />
     : null;
   // Settings is off the rail, so it is not in TABS. Without a dedicated

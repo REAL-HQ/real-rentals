@@ -14,6 +14,28 @@ async function requirePartner(userId: string) {
   return { admin: supabaseAdmin, partner };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Reads may name a partner for staff View As; checked in partnerScope, never trusted alone. */
+const previewPartnerId = z.string().regex(UUID, "Invalid partner").optional();
+
+/**
+ * The partner a portal READ is for. Without previewPartnerId it is the
+ * caller's own partner record. With it, the caller must be Owner/Manager
+ * staff (shared View As guard), the partner must exist, and the portal load is
+ * audit logged. Portal writes never take a preview id.
+ */
+export async function partnerScope(userId: string, previewId: string | null | undefined, section: string) {
+  if (!previewId) return requirePartner(userId);
+  const { requireViewAsStaff, logViewAs } = await import("@/lib/view-as.server");
+  const actor = await requireViewAsStaff(userId);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { loadPartnerById } = await import("@/lib/partner-portal.server");
+  const partner = await loadPartnerById(supabaseAdmin, previewId);
+  if (!partner) throw new Error("Partner not found");
+  if (section === "portal") await logViewAs(actor, "partner", partner.id, "access", { section });
+  return { admin: supabaseAdmin, partner };
+}
+
 /** Link this confirmed login to its partner record (or a prospect record from a /partners submission). */
 export const claimMyPartnerAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -25,17 +47,18 @@ export const claimMyPartnerAccess = createServerFn({ method: "POST" })
 
 export const getMyPartnerPortal = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<PartnerPortalData> => {
-    const { admin, partner } = await requirePartner(context.userId);
+  .inputValidator((d: unknown) => z.object({ previewPartnerId }).parse(d ?? {}))
+  .handler(async ({ data, context }): Promise<PartnerPortalData> => {
+    const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "portal");
     const { buildPortal } = await import("@/lib/partner-portal.server");
     return buildPortal(admin, partner);
   });
 
 export const getMyPartnerFinancials = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ months: z.number().int().min(1).max(24).default(6) }).parse(d ?? {}))
+  .inputValidator((d: unknown) => z.object({ months: z.number().int().min(1).max(24).default(6), previewPartnerId }).parse(d ?? {}))
   .handler(async ({ data, context }): Promise<PartnerFinancials | { locked: true }> => {
-    const { admin, partner } = await requirePartner(context.userId);
+    const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "financials");
     if (String(partner.status).toLowerCase() !== "active") return { locked: true };
     const { buildFinancials } = await import("@/lib/partner-portal.server");
     return buildFinancials(admin, partner, data.months);
@@ -43,9 +66,9 @@ export const getMyPartnerFinancials = createServerFn({ method: "POST" })
 
 export const getMyPayoutReceiptUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ payoutId: z.string().uuid() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ payoutId: z.string().uuid(), previewPartnerId }).parse(d))
   .handler(async ({ data, context }) => {
-    const { admin, partner } = await requirePartner(context.userId);
+    const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "receipt");
     const { data: p, error } = await admin.from("payouts").select("id,partner_id,receipt_path").eq("id", data.payoutId).maybeSingle();
     if (error || !p || p.partner_id !== partner.id || !p.receipt_path) throw new Error("Receipt not available");
     const { isPayoutReceiptPathFor, PARTNER_DOCS_BUCKET } = await import("@/lib/partner-portal");
@@ -94,9 +117,9 @@ export const updateMyPartnerProfile = createServerFn({ method: "POST" })
 /** Signed preview URL for the first photo of a pending submission the partner owns. */
 export const getMySubmissionPhotoUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ submissionId: z.string().uuid() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ submissionId: z.string().uuid(), previewPartnerId }).parse(d))
   .handler(async ({ data, context }) => {
-    const { admin, partner } = await requirePartner(context.userId);
+    const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "submission_photo");
     const { data: s } = await admin.from("fleet_owner_submissions").select("id,email,partner_id,photo_urls").eq("id", data.submissionId).maybeSingle();
     const mine = s && (s.partner_id === partner.id || (partner.email && String(s.email).toLowerCase() === String(partner.email).toLowerCase()));
     const path = mine ? (s.photo_urls ?? [])[0] : null;

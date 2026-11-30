@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
 import { useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { supabase } from "@/integrations/supabase/client";
 import { TRIP_MEDIA_ACCEPT, TRIP_MEDIA_MAX_BYTES, tripMediaType } from "@/lib/trip-media";
 import { toast } from "sonner";
@@ -741,8 +742,9 @@ export function ConditionUploader({
   hint?: string;
   defaultAngle?: string;
 }) {
-  const startUpload = useServerFn(createConditionUploadUrl);
-  const confirm = useServerFn(confirmConditionUpload);
+  // Portal uploads are View Only while staff View As a driver.
+  const startUpload = useViewAsServerFn(createConditionUploadUrl);
+  const confirm = useViewAsServerFn(confirmConditionUpload);
   const [angle, setAngle] = useState(defaultAngle ?? (phase === "damage" ? "damage" : "front"));
 
   async function uploadOne(file: File, onProgress: (pct: number) => void) {
