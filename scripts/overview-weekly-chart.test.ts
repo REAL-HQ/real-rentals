@@ -38,4 +38,26 @@ describe("Billed vs Collected weekly series", () => {
       expect(new Date(s[i].iso + "T00:00:00Z").getUTCDay()).toBe(0);
     }
   });
+  test("void, waived, cancelled and expired rows are not Billed (Nov 15 2026 week, t860u)", () => {
+    const at = new Date("2026-11-29T12:00:00Z");
+    const billed = [
+      { due_date: "2026-11-16", amount: 50, type: "rent", status: "paid" },
+      { due_date: "2026-11-16", amount: 350, type: "rent", status: "void" }, // replaced by $50/day
+      { due_date: "2026-11-16", amount: 350, type: "rent", status: "paid" },
+      { due_date: "2026-11-17", amount: 350, type: "rent", status: "overdue" },
+      { due_date: "2026-11-18", amount: 350, type: "fee", status: "void" }, // duplicate of a rent row
+      { due_date: "2026-11-19", amount: 350, type: "rent", status: "void" }, // covered by a lump payment
+      { due_date: "2026-11-19", amount: 150, type: "fee", status: "unpaid" },
+      { due_date: "2026-11-19", amount: 375, type: "rent", status: "paid" },
+      { due_date: "2026-11-20", amount: 100, type: "rent", status: "waived" },
+      { due_date: "2026-11-20", amount: 100, type: "rent", status: "Cancelled" },
+      { due_date: "2026-11-24", amount: 50, type: "reservation", status: "expired" },
+      { due_date: "2026-11-24", amount: 50, type: "reservation", status: "paid" },
+      { due_date: "2026-11-24", amount: 20, type: "rent" }, // no status still counts
+    ];
+    const s = buildWeeklyBilledCollected({ now: at, collected: [], billed, label });
+    const wk = (iso: string) => s.find((w) => w.iso === iso)!;
+    expect(wk("2026-11-15").billed).toBe(50 + 350 + 350 + 150 + 375);
+    expect(wk("2026-11-22").billed).toBe(70);
+  });
 });

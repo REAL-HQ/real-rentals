@@ -33,7 +33,20 @@ export type BilledRow = {
   due_date?: string | null;
   amount?: number | null;
   type?: string | null;
+  status?: string | null;
 };
+
+/**
+ * A row in one of these states was never owed: it was voided (replaced by
+ * another row, a duplicate, or rolled into a lump payment), waived, cancelled,
+ * or a Reservation Fee link that expired unpaid. Counting them as Billed made
+ * the Nov 15 2026 week read $2,625 when $1,575 was due (t860u).
+ */
+export const NOT_BILLED_STATUSES = new Set(["void", "voided", "waived", "cancelled", "canceled", "expired", "entered_in_error"]);
+
+export function countsAsBilled(row: BilledRow): boolean {
+  return !NOT_BILLED_STATUSES.has(String(row.status ?? "").trim().toLowerCase());
+}
 
 export function isOverviewRevenueType(type: string | null | undefined): boolean {
   return type != null && (OVERVIEW_REVENUE_TYPES as readonly string[]).includes(type);
@@ -112,7 +125,7 @@ export function buildWeeklyBilledCollected(input: {
     if (idx >= 0 && idx < weeks) series[idx].collected += Number(p.net_collected ?? 0);
   }
   for (const p of input.billed) {
-    if (!p.due_date || !isOverviewRevenueType(p.type)) continue;
+    if (!p.due_date || !isOverviewRevenueType(p.type) || !countsAsBilled(p)) continue;
     // The in-progress week counts what has come due through today, so the
     // chart advances day by day instead of showing Saturday's bills on Monday.
     const day = toEtDay(p.due_date);
