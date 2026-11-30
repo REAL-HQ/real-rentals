@@ -71,7 +71,10 @@ export const PrepSchema = z.object({
   drivers: z.object({ mode: z.enum(["none", "listed"]), list: z.array(AdditionalDriverSchema).max(4) }),
   // "not_applicable": an updated agreement for a renter whose rental is already
   // running (no Reservation Fee is taken; v1.14 prints "Not Applicable").
-  reservation: z.object({ mode: z.enum(["not_required", "required", "not_applicable"]), amount: z.number().nonnegative().max(10000).nullable() }),
+  // "paid": the renter already paid the Reservation Fee (for example under an
+  // earlier agreement before a vehicle switch). It prints as Paid, comes off the
+  // first payment, and signing never asks for it again (Dolmar, Nov 30 2026).
+  reservation: z.object({ mode: z.enum(["not_required", "required", "not_applicable", "paid"]), amount: z.number().nonnegative().max(10000).nullable() }),
   deposit: z.object({
     mode: z.enum(["none", "required", "waived"]),
     amount: z.number().nonnegative().max(25000).nullable(),
@@ -163,6 +166,11 @@ export function applyPrep(
     const a = prep.reservation.amount ?? 0;
     if (!(a > 0)) blockers.push({ field: "reservation_fee", label: "Reservation Fee amount", why: "Required was selected; enter the amount." });
     reservationLine = `[X] Required: ${a > 0 ? usd(a) : "$0.00"} (due when pickup or delivery is scheduled)      [ ] Not required for this rental`;
+  }
+  if (prep.reservation.mode === "paid") {
+    const a = prep.reservation.amount ?? 0;
+    if (!(a > 0)) blockers.push({ field: "reservation_fee", label: "Reservation Fee amount", why: "Already Paid was selected; enter the amount paid." });
+    reservationLine = `[X] Required: ${a > 0 ? usd(a) : "$0.00"} (Paid)      [ ] Not required for this rental`;
   }
 
   // Security deposit
@@ -363,7 +371,7 @@ export type SavedAgreementPrices = {
   drivers: AgreementDriverFeeLine[];
   damageWaiver: "accepted" | "declined" | null;
   damageWaiverFee: number | null;
-  reservationMode: "required" | "not_required" | "not_applicable" | null;
+  reservationMode: "required" | "not_required" | "not_applicable" | "paid" | null;
   reservationAmount: number | null;
   priceNote: string | null;
 };
@@ -554,7 +562,7 @@ export function paymentRows(
   const chargeWeekly = already ? weekly : Math.round((weekly + driverWeekly) * 100) / 100;
   const weeks = prep.payment.schedule === "every_4_weeks" ? 4 : 1;
   const each = Math.round((chargeWeekly + waiver) * weeks * 100) / 100;
-  const fee = prep.reservation.mode === "required" ? (prep.reservation.amount ?? 0) : 0;
+  const fee = prep.reservation.mode === "required" || prep.reservation.mode === "paid" ? (prep.reservation.amount ?? 0) : 0;
   if (fee > each) {
     blockers.push({ field: "reservation_fee", label: "A Reservation Fee no larger than the first payment", why: `The Reservation Fee (${usd(fee)}) is applied to the first payment (${usd(each)}) and cannot exceed it.` });
     return out;

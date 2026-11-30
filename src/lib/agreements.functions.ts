@@ -891,6 +891,8 @@ async function prepareAgreement(admin: any, applicationId: string, prep?: Agreem
     const line = amountStyle
       ? (prep.reservation.mode === "required" && (prep.reservation.amount ?? 0) > 0
           ? `$${Number(prep.reservation.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : prep.reservation.mode === "paid" && (prep.reservation.amount ?? 0) > 0
+          ? `$${Number(prep.reservation.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Paid)`
           : prep.reservation.mode === "not_applicable" ? "Not Applicable" : "None")
       : r.reservationLine;
     // v1.14 values with no record behind them yet.
@@ -1111,8 +1113,19 @@ async function finishPreview(admin: any, prep: Awaited<ReturnType<typeof prepare
         const { parseUsd, moneyNumber, DEFAULT_DRIVER_WEEKLY_FEE, DEFAULT_RESERVATION_FEE } = await import("@/lib/agreement-prep");
         const termsNow = readTerms(tpl.body);
         const templateDriver = parseUsd(termsNow?.fee_additional_driver);
+        // A Reservation Fee this applicant already paid (still uncredited): the
+        // dialog starts on Already Paid with that amount.
+        let reservationFeePaid: { amount: number } | null = null;
+        try {
+          if (prep.app?.id) {
+            const { paidReservationFee } = await import("@/lib/reservation-fee-core.server");
+            const paid = await paidReservationFee(admin, String(prep.app.id));
+            if (paid && paid.amount > 0) reservationFeePaid = { amount: paid.amount };
+          }
+        } catch { /* unread: staff choose */ }
         return {
           reservationFeeAuto,
+          reservationFeePaid,
           priceDefaults: {
             weeklyRent: moneyNumber(prep.vehicle?.weekly_rate),
             driverFee: templateDriver != null && templateDriver >= 0 ? templateDriver : DEFAULT_DRIVER_WEEKLY_FEE,

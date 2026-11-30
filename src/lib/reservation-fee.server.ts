@@ -164,6 +164,18 @@ export async function priorPaidReservationFee(admin: Admin, applicationId: strin
   }
 }
 
+/** The amount when the agreement was prepared with Reservation Fee "Already Paid". */
+export function paidModeAmount(ag: { merge_data?: Record<string, unknown> | null } | null | undefined): number | null {
+  try {
+    const prep = JSON.parse(String((ag?.merge_data ?? {})._prep ?? "")) as { reservation?: { mode?: string; amount?: number | null } };
+    if (prep.reservation?.mode !== "paid") return null;
+    const a = Number(prep.reservation.amount ?? 0);
+    return a > 0 ? Math.round(a * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
 function signedReservationFeeFromRow(ag: unknown): number | null {
   return signedReservationFee(ag as { body?: string | null; merge_data?: Record<string, unknown> | null });
 }
@@ -177,6 +189,13 @@ export async function chargeReservationFeeAfterSigning(admin: Admin, agreementId
     // An updated agreement for an already-active rental (rental-amendment.server.ts)
     // never carries or charges a Reservation Fee: the renter already paid week 1.
     if ((ag as any)?.metadata?.amendment) return { status: "no_fee_on_agreement" };
+    // Already Paid on the agreement: nothing to collect, no Checkout, no
+    // fallback payment link (the signed email says it is applied to week 1).
+    const paidMode = paidModeAmount(ag);
+    if (paidMode !== null) {
+      const prior = await priorPaidReservationFee(admin, String(ag.application_id), 0);
+      return { status: "already_paid", amount: paidMode, paymentId: prior?.id ?? "" };
+    }
     const amount = signedReservationFee(ag);
     if (amount === null) return { status: "no_fee_on_agreement" };
     const appId = String(ag.application_id);
@@ -278,6 +297,9 @@ export async function existingReservationFeeStep(admin: Admin, agreementId: stri
     if ((ag as any)?.metadata?.amendment) return null;
     const { data: rows } = await admin.from("payments").select("id,status,amount,notes").eq("driver_id", String(ag.application_id)).eq("notes", reservationFeeNote(agreementId)).limit(5);
     const row = ((rows ?? []) as any[]).find((p) => p.status !== "void") ?? null;
+    if (!row && paidModeAmount(ag as any) !== null) {
+      return reservationFeeSigningStep({ status: "already_paid", amount: paidModeAmount(ag as any) as number, paymentId: "" });
+    }
     if (!row) {
       const amountOnAgreement = signedReservationFeeFromRow(ag);
       const prior = amountOnAgreement === null ? null : await priorPaidReservationFee(admin, String(ag.application_id), amountOnAgreement);

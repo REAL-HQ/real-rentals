@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { priorPaidReservationFee } from "./reservation-fee.server";
+import { priorPaidReservationFee } from "../src/lib/reservation-fee.server";
 
 function fakeAdmin(rows: any[]) {
   const q: any = {
@@ -24,5 +24,19 @@ describe("priorPaidReservationFee (re-signed agreement after a vehicle switch)",
   });
   it("returns null when nothing was paid", async () => {
     expect(await priorPaidReservationFee(fakeAdmin([]), "app", 50)).toBeNull();
+  });
+});
+
+import { paidModeAmount } from "../src/lib/reservation-fee.server";
+import { PrepSchema } from "../src/lib/agreement-prep";
+
+describe("Reservation Fee Already Paid mode", () => {
+  it("reads the paid amount from the agreement's prep", () => {
+    expect(paidModeAmount({ merge_data: { _prep: JSON.stringify({ reservation: { mode: "paid", amount: 50 } }) } })).toBe(50);
+    expect(paidModeAmount({ merge_data: { _prep: JSON.stringify({ reservation: { mode: "required", amount: 50 } }) } })).toBeNull();
+    expect(paidModeAmount({ merge_data: {} })).toBeNull();
+  });
+  it("is an allowed prep choice", () => {
+    expect(PrepSchema.shape.reservation.safeParse({ mode: "paid", amount: 50 }).success).toBe(true);
   });
 });
