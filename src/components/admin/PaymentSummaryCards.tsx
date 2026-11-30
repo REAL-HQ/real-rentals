@@ -11,6 +11,7 @@ const usd = (v: number) => `$${v.toLocaleString(undefined, { minimumFractionDigi
  */
 export function PaymentSummaryCards({
   summary,
+  ledger = "ready",
   overdueActive,
   collectionsActive,
   failedActive,
@@ -19,6 +20,12 @@ export function PaymentSummaryCards({
   onFailed,
 }: {
   summary: PaymentsSummary;
+  /**
+   * The shared ledger snapshot (daily rent plans): Overdue, Due This Week and Collected
+   * wait for it, so a daily renter is never shown at the weekly rate while it loads or
+   * when it fails (Regina, Nov 30 2026: $1,685.23 shown instead of $1,885.23).
+   */
+  ledger?: "ready" | "loading" | "failed";
   overdueActive: boolean;
   collectionsActive: boolean;
   failedActive: boolean;
@@ -33,6 +40,9 @@ export function PaymentSummaryCards({
   const dueTitle = (dueThisWeek.items ?? [])
     .map((i) => `${fmtDate(i.dueDate)} · ${i.label} ${usd(i.amount)}${i.upcoming ? " · Upcoming" : ""}${i.autopay ? " · Autopay" : ""}`)
     .join("\n");
+  const waiting = ledger !== "ready";
+  const waitValue = ledger === "failed" ? "Unavailable" : "…";
+  const waitHint = ledger === "failed" ? "Refresh To Retry" : "Loading";
   const expectedParts = CHARGE_KINDS.filter((k) => (collectedThisWeek.expectedByKind?.[k] ?? 0) > 0).map((k) => `${CHARGE_KIND_LABEL[k]} ${usd(collectedThisWeek.expectedByKind[k])}`);
   return (
     <div className="mb-4 space-y-3" data-testid="payment-summary">
@@ -56,10 +66,12 @@ export function PaymentSummaryCards({
         <PaymentStatCard
           testId="payment-card-overdue"
           label="Overdue Now"
-          value={usd(overdue.total)}
-          tone={overdue.total > 0 ? "red" : undefined}
+          value={waiting ? waitValue : usd(overdue.total)}
+          tone={!waiting && overdue.total > 0 ? "red" : undefined}
           hint={
-            overdue.renters === 0
+            waiting
+              ? waitHint
+              : overdue.renters === 0
               ? "No one is late"
               : `${overdue.renters} renter${overdue.renters === 1 ? "" : "s"} late${overdue.oldestDaysLate != null ? ` · Oldest ${overdue.oldestDaysLate} day${overdue.oldestDaysLate === 1 ? "" : "s"}` : ""}`
           }
@@ -69,17 +81,17 @@ export function PaymentSummaryCards({
         <PaymentStatCard
           testId="payment-card-due-week"
           label="Due This Week"
-          value={usd(dueThisWeek.total)}
-          hint={dueThisWeek.count === 0 ? "Nothing due in the next 7 days" : dueParts.join(" · ")}
-          detail={dueThisWeek.count === 0 ? undefined : `Autopay ${usd(dueThisWeek.autopay)} · Link/Manual ${usd(dueThisWeek.manual)}`}
-          title={dueTitle || undefined}
+          value={waiting ? waitValue : usd(dueThisWeek.total)}
+          hint={waiting ? waitHint : dueThisWeek.count === 0 ? "Nothing due in the next 7 days" : dueParts.join(" · ")}
+          detail={waiting || dueThisWeek.count === 0 ? undefined : `Autopay ${usd(dueThisWeek.autopay)} · Link/Manual ${usd(dueThisWeek.manual)}`}
+          title={waiting ? undefined : dueTitle || undefined}
         />
         <PaymentStatCard
           testId="payment-card-collected-week"
           label="Collected This Week"
-          value={usd(collectedThisWeek.collected)}
-          hint={`Of ${usd(collectedThisWeek.expected)} expected${pct != null ? ` (${pct}%)` : ""} · Since ${fmtDate(collectedThisWeek.weekStart)}`}
-          detail={expectedParts.length ? `Expected ${expectedParts.join(" · ")}` : undefined}
+          value={waiting ? waitValue : usd(collectedThisWeek.collected)}
+          hint={waiting ? waitHint : `Of ${usd(collectedThisWeek.expected)} expected${pct != null ? ` (${pct}%)` : ""} · Since ${fmtDate(collectedThisWeek.weekStart)}`}
+          detail={!waiting && expectedParts.length ? `Expected ${expectedParts.join(" · ")}` : undefined}
           title="Money in since Sunday (every type but deposits; Reservation Fees count as rent) against this week's scheduled rent plus fees, tolls and other charges due this week."
         />
         <PaymentStatCard
