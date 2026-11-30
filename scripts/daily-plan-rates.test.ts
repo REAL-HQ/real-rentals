@@ -32,7 +32,11 @@ describe("daily plan ledger", () => {
     expect(s.dueThisWeek.items.map((i) => i.dueDate)).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
     expect(s.dueThisWeek.autopay).toBe(0);
     expect(s.dueThisWeek.manual).toBe(350);
-    expect(s.thisWeek.expected.total).toBe(350);
+    // This week is Sun Nov 29 - Sat Dec 5 (money-rules.ts): the $100 balance due and paid
+    // Sun Nov 29, plus 6 daily days Nov 30 - Dec 5. Collected so far: that $100.
+    expect(s.thisWeek.from).toBe("2026-11-29");
+    expect(s.thisWeek.expected.total).toBe(400);
+    expect(s.thisWeek.comparable.total).toBe(100);
   });
 
   test("daily autopay linked and today paid: 6 upcoming days, all Autopay", () => {
