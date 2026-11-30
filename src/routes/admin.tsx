@@ -585,6 +585,11 @@ function Admin() {
       if (legacy.filter) next.filter = legacy.filter;
       if (legacy.vstatus) next.vstatus = legacy.vstatus;
       if (legacy.messages || search.msg) next.msg = search.msg ?? "inbox";
+      // Old Incidents / Driver Issues links keep the issue they pointed at (and its source filter).
+      if (legacy.tab === "issues") {
+        if (search.issue) next.issue = search.issue;
+        if (!legacy.filter && search.filter) next.filter = search.filter;
+      }
       // Active Rentals → Bookings: keep the open rental and list filters, land on Past.
       if (urlTab === "active_rentals") {
         next.view = search.view === "board" || !search.view ? "active" : search.view === "all" ? "past" : search.view;
@@ -595,6 +600,15 @@ function Admin() {
         if (search.page) next.page = search.page;
         if (search.vehicle) next.vehicle = search.vehicle;
       }
+      void navigate({ to: "/admin", search: next, replace: true });
+      return;
+    }
+    // Issues is the third Service toggle. ?tab=maintenance&view=issues lands on it too.
+    if (urlTab === "maintenance" && search.view === "issues") {
+      const next: AdminSearch = { tab: "issues" };
+      if (search.filter) next.filter = search.filter;
+      if (search.issue) next.issue = search.issue;
+      if (search.msg) next.msg = search.msg;
       void navigate({ to: "/admin", search: next, replace: true });
       return;
     }
@@ -920,10 +934,10 @@ function Admin() {
     </div>
   ) : null;
   // Workspace toggles (Drivers | DNC, Payments | Charges, Maintenance |
-  // Inspections, Partners | Vendors) share one header: the pill sits on the
+  // Inspections | Issues, Partners | Vendors) share one header: the pill sits on the
   // title row at the far right, and the subtitle stays under the title. A
   // narrow row may wrap the pill. Driver and vehicle records hide this shell.
-  const shellTitle = tab !== "overview" && tab !== "issues" && !recordParent;
+  const shellTitle = tab !== "overview" && !recordParent;
 
   return (
     <DncProvider>
