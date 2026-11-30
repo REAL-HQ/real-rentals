@@ -155,10 +155,16 @@ describe("Payments summary cards", () => {
     expect(s.dueThisWeek).toMatchObject({ total: 725, autopay: 400, manual: 325, count: 2 });
     expect(s.dueThisWeek.byKind).toEqual({ rent: 725, fee: 0, toll: 0, other: 0 });
   });
-  test("Collected This Week counts paid rent since Monday, not the Reservation Fee", () => {
-    expect(s.collectedThisWeek.weekStart).toBe("2026-11-16");
-    expect(s.collectedThisWeek.collected).toBe(400);
-    expect(s.collectedThisWeek.expected).toBeGreaterThanOrEqual(400);
+  test("Collected This Week counts paid rent since Sunday (money-rules.ts), not deposits", () => {
+    // Sunday Nov 22 starts the week, so the Nov 18 payment belongs to last week.
+    expect(s.collectedThisWeek.weekStart).toBe("2026-11-22");
+    expect(s.collectedThisWeek.collected).toBe(0);
+    const sunday = buildPaymentsSummary({
+      payments: [...payments, { id: "h", driver_id: "d4", rental_id: "r4", type: "rent", status: "paid", amount: 400, net_collected: 400, paid_date: "2026-11-22", due_date: "2026-11-25" }],
+      coveredIds: covered, rentals, collectionItems: items, now,
+    });
+    expect(sunday.collectedThisWeek.collected).toBe(400);
+    expect(sunday.collectedThisWeek.expected).toBeGreaterThanOrEqual(400);
   });
   test("In Collections counts only open lines", () => {
     expect(s.inCollections).toEqual({ total: 250, renters: 1 });
