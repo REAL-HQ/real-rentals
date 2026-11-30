@@ -826,3 +826,28 @@ export function bookingBalance(args: { today: string; rental: LedgerRental; paym
   }
   return rowsOwedTotal(rows, { balanceDueCents: args.rental.balanceDueCents, dailyPlan: args.dailyPlan ?? null, rentalId: args.rental.id });
 }
+
+/**
+ * Owed now with no payments row yet: a daily plan's unbilled days (Regina, Nov 30 2026:
+ * $50 for today) or a weekly rent date reached with no invoice. These are the same
+ * ledger charges Bookings "Owes" counts (paymentId null), so a row-based Outstanding
+ * total plus this equals the ledger. Once a row is billed or paid the ledger charge
+ * points at that row (or is gone), so it is never counted twice.
+ */
+export function unbilledOwed(
+  rentals: readonly Pick<LedgerRentalSummary, "rentalId" | "charges">[],
+  opts: { overdueOnly?: boolean; kinds?: readonly ChargeKind[] } = {},
+): { total: number; byRental: Record<string, number> } {
+  const byRental: Record<string, number> = {};
+  let total = 0;
+  for (const r of rentals) {
+    for (const c of r.charges) {
+      if (c.paymentId) continue;
+      if (opts.overdueOnly && !c.overdue) continue;
+      if (opts.kinds && !opts.kinds.includes(c.kind)) continue;
+      byRental[r.rentalId] = money((byRental[r.rentalId] ?? 0) + c.amount);
+      total = money(total + c.amount);
+    }
+  }
+  return { total, byRental };
+}

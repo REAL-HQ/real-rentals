@@ -36,7 +36,7 @@ import { MoreVertical, ChevronDown, Check, ListFilter } from "lucide-react";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
-import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
+import { coveredRentIds, ledgerPaymentFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, feesOnlyLeft, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
 import { CollectionsPanel } from "./CollectionsPanel";
 import { PaymentSummaryCards } from "./PaymentSummaryCards";
@@ -413,6 +413,16 @@ export function PaymentsPanel({
   const totalDue = outstandingBase
     .filter((p) => countsAsOwed(p as any, coveredIds))
     .reduce((s, p) => s + rowOwed(p as any), 0);
+  // Owed now with no row yet (a daily plan's unbilled day): the same ledger charges
+  // Bookings "Owes" counts, so Outstanding matches Bookings (rental-ledger.ts unbilledOwed).
+  const unbilledInView = useMemo(() => {
+    if (!ledgerSnapshot.data) return 0;
+    if (typeFilter !== "all" && typeFilter !== "rent") return 0;
+    const statusOk = statusFilter === "all" || statusFilter === DUE_TAB_FILTER || statusFilter === "paid" || statusFilter === "overdue";
+    if (!statusOk) return 0;
+    return unbilledOwed(ledgerSnapshot.data.rentals, { overdueOnly: statusFilter === "overdue", kinds: typeFilter === "rent" ? ["rent"] : undefined }).total;
+  }, [ledgerSnapshot.data, typeFilter, statusFilter]);
+  const outstandingTotal = Math.round((totalDue + unbilledInView) * 100) / 100;
   const summary = useMemo(
     () => buildPaymentsSummary({ payments: payments as any, coveredIds, rentals, collectionItems, dailyPlans }),
     [payments, coveredIds, rentals, collectionItems, dailyPlans],
@@ -541,7 +551,7 @@ export function PaymentsPanel({
               </DropdownMenu>
               <div className="hidden min-w-0 items-baseline gap-3 whitespace-nowrap text-sm text-muted-foreground md:flex">
                 <span>
-                  Outstanding: <span className="font-semibold text-foreground">${totalDue.toLocaleString()}</span>
+                  Outstanding: <span className="font-semibold text-foreground" data-testid="payments-outstanding">${outstandingTotal.toLocaleString()}</span>
                 </span>
               </div>
             </>

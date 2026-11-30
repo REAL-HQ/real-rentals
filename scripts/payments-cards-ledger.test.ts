@@ -64,3 +64,42 @@ describe("cards and the ledger snapshot", () => {
     expect(src).toContain('ledger={preview ? "ready" : ledgerSnapshot.data ? "ready" : ledgerSnapshot.failed ? "failed" : "loading"}');
   });
 });
+
+describe("Outstanding counts a daily renter's unbilled day, once", () => {
+  const { buildLedgerSnapshot, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } = require("../src/lib/rental-ledger");
+  const snap = (rows: any[]) => buildLedgerSnapshot({ today: "2026-11-30", rentals: rentals.map((r) => ledgerRentalFromRow(r)), payments: rows.map((p) => ledgerPaymentFromRow(p)), dailyPlans: plans });
+
+  test("today unbilled: $50 for Regina, the same as Bookings Owes", () => {
+    const s = snap(payments);
+    const u = unbilledOwed(s.rentals);
+    expect(u.total).toBe(50);
+    expect(u.byRental.R).toBe(50);
+    expect(s.rentals.find((r: any) => r.rentalId === "R").owedNow).toBe(50);
+  });
+
+  test("today paid: nothing unbilled", () => {
+    expect(unbilledOwed(snap([...payments, paid("r30", "R", 50, "2026-11-30")]).rentals).total).toBe(0);
+  });
+
+  test("today billed as an open row inside the plan: the pill skips the row (covered), so $50 is counted once", () => {
+    const { coveredRentIds } = require("../src/lib/rental-ledger");
+    const open = { id: "o30", rental_id: "R", type: "rent", reason: "Daily rent", status: "current", amount: 50, balance_due: 50, net_collected: 0, due_date: "2026-11-30", paid_date: null };
+    const rows = [...payments, open];
+    const s = snap(rows);
+    const covered = coveredRentIds(rows.map((p) => ledgerPaymentFromRow(p)), plans);
+    expect(covered.has("o30")).toBe(true);
+    const rowPart = rows.filter((p) => p.status === "current" && !covered.has(p.id)).reduce((a, p) => a + p.balance_due, 0);
+    expect(rowPart + unbilledOwed(s.rentals).total).toBe(50);
+    expect(s.rentals.find((r: any) => r.rentalId === "R").owedNow).toBe(50);
+  });
+
+  test("Overdue view counts only overdue unbilled days; today is not overdue", () => {
+    expect(unbilledOwed(snap(payments).rentals, { overdueOnly: true }).total).toBe(0);
+  });
+
+  test("PaymentsPanel adds it to the Outstanding pill", () => {
+    const src = readFileSync(new URL("../src/components/admin/PaymentsPanel.tsx", import.meta.url), "utf8");
+    expect(src).toContain("unbilledOwed(ledgerSnapshot.data.rentals");
+    expect(src).toContain("${outstandingTotal.toLocaleString()}");
+  });
+});
