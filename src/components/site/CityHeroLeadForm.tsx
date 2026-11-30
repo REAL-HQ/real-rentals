@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { joinName, nameFieldError } from "@/lib/legal-name";
 import { markStepOneJustSubmitted } from "@/lib/step-one-thank-you";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { SmsConsentField } from "@/components/site/SmsConsentField";
@@ -79,7 +80,8 @@ export function CityHeroLeadForm({
   // honeypot
   const [hp, setHp] = useState("");
   const [form, setForm] = useState({
-    full_name: "",
+    first_name: "",
+    last_name: "",
     phone: "",
     email: "",
     pickup_date: "",
@@ -101,7 +103,11 @@ export function CityHeroLeadForm({
 
   const validate = () => {
     const next: Record<string, string> = {};
-    if (!z.string().min(2).safeParse(form.full_name).success) next.full_name = "Required";
+    // First and last name are both required (t863u): agreements need the full legal name.
+    const firstError = nameFieldError(form.first_name);
+    const lastError = nameFieldError(form.last_name);
+    if (firstError) next.first_name = firstError;
+    if (lastError) next.last_name = lastError;
     if (!z.string().email().safeParse(form.email).success) next.email = "Invalid Email";
     if (!/^\d{7,}$/.test(form.phone.replace(/\D/g, ""))) next.phone = "Invalid Phone";
     if (!form.pickup_date) next.pickup_date = "Required";
@@ -120,7 +126,7 @@ export function CityHeroLeadForm({
     }
     setSubmitting(true);
     const shared = {
-      full_name: form.full_name,
+      full_name: joinName(form.first_name, form.last_name),
       phone: applicantPhoneForSubmit(form.phone),
       email: form.email,
       pickup_date: form.pickup_date || null,
@@ -243,7 +249,10 @@ export function CityHeroLeadForm({
                 {/* honeypot */}
                 <input tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} className="hidden" aria-hidden />
                 <div className="mt-6 grid grid-cols-1 gap-4">
-                  <Field label="Full Name" value={form.full_name} error={errors.full_name} onChange={(value) => update("full_name", value)} />
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field label="First Name" value={form.first_name} error={errors.first_name} onChange={(value) => update("first_name", value)} />
+                    <Field label="Last Name" value={form.last_name} error={errors.last_name} onChange={(value) => update("last_name", value)} />
+                  </div>
                   <Field label="Phone" type="tel" value={form.phone} error={errors.phone} onChange={(value) => update("phone", formatUsPhoneInput(value))} />
                   <Field label="Email" type="email" value={form.email} error={errors.email} onChange={(value) => update("email", value)} />
 

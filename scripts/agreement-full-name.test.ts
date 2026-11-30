@@ -1,7 +1,7 @@
 // Full legal name on agreements (Dolmar, t863u).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { cleanLicenseName, extendsProfileName, hasLastName, planNameFill, resolveAgreementName, titleCaseName, ADD_LAST_NAME_LABEL } from "@/lib/legal-name";
+import { joinName, nameFieldError, splitFullName, cleanLicenseName, extendsProfileName, hasLastName, planNameFill, resolveAgreementName, titleCaseName, ADD_LAST_NAME_LABEL } from "@/lib/legal-name";
 import { fillBlankAgreementDetails } from "@/lib/agreement-prep";
 import { recordFillsFromDetails } from "@/lib/agreement-fills";
 import { autoReadLicenses } from "@/lib/license-auto-read.server";
@@ -167,4 +167,35 @@ describe("license auto-read fills names", () => {
     const full = setup({ full_name: "Regina Littles" }, old.map((x) => ({ ...x })));
     expect((await autoReadLicenses(full.db, { dryRun: true })).candidates).toBe(0);
   });
+});
+
+describe("apply forms ask for first and last name", () => {
+  test("helpers", () => {
+    expect(joinName(" lisette ", "  ponce ")).toBe("lisette ponce");
+    expect(joinName("Mary Ann", "De La Cruz")).toBe("Mary Ann De La Cruz");
+    expect(nameFieldError("")).toBe("Required");
+    expect(nameFieldError("   ")).toBe("Required");
+    expect(nameFieldError("x@y.com")).toBe("Letters Only");
+    expect(nameFieldError("O'Neil-Smith")).toBeNull();
+    expect(splitFullName("Miriam L Hayes")).toEqual({ first: "Miriam", last: "L Hayes" });
+    expect(splitFullName("Taylor")).toEqual({ first: "Taylor", last: "" });
+    expect(hasLastName(joinName("Lisette", "Ponce"))).toBe(true);
+  });
+  const forms = {
+    apply: readFileSync("src/routes/apply.tsx", "utf8"),
+    city: readFileSync("src/components/site/CityHeroLeadForm.tsx", "utf8"),
+    waitlist: readFileSync("src/components/site/LocationsSection.tsx", "utf8"),
+  };
+  for (const [name, src] of Object.entries(forms)) {
+    test(`${name}: two required boxes, one combined full_name`, () => {
+      expect(src).not.toMatch(/"Full Name"/);
+      expect(src).toMatch(/First Name/);
+      expect(src).toMatch(/Last Name/);
+      expect(src).toMatch(/nameFieldError\((form\.)?first_?[nN]ame\)/);
+      expect(src).toMatch(/nameFieldError\((form\.)?last_?[nN]ame\)/);
+      expect(src).toMatch(/joinName\((form\.)?first_?[nN]ame, (form\.)?last_?[nN]ame\)/);
+      expect(src).not.toMatch(/<select/);
+      for (const line of src.split("\n").filter((l) => /First Name|Last Name/.test(l))) expect(line).not.toMatch(/\u2014/);
+    });
+  }
 });

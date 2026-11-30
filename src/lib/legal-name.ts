@@ -120,3 +120,22 @@ export function extendsProfileName(profileFullName: unknown, next: unknown): boo
   if (!words.length) return true;
   return fold(nameWords(next)[0] ?? "") === fold(words[0]);
 }
+
+/** "  lisette " + " ponce" -> "lisette ponce": the combined name the apply forms store in full_name. */
+export function joinName(first: unknown, last: unknown): string {
+  return [first, last].map((v) => String(v ?? "").trim().replace(/\s+/g, " ")).filter(Boolean).join(" ");
+}
+
+/** Apply form check for one name box: required, letters only (spaces, hyphens, apostrophes and periods allowed). */
+export function nameFieldError(v: unknown): string | null {
+  const s = String(v ?? "").trim().replace(/\s+/g, " ");
+  if (!s) return "Required";
+  if (s.length > 60 || /\d|@/.test(s) || !s.split(" ").every((w) => NAME_WORD.test(w))) return "Letters Only";
+  return null;
+}
+
+/** A stored full name split for the apply forms: first word, then the rest. */
+export function splitFullName(full: unknown): { first: string; last: string } {
+  const words = String(full ?? "").trim().split(/\s+/).filter(Boolean);
+  return { first: words[0] ?? "", last: words.slice(1).join(" ") };
+}

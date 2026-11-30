@@ -1,4 +1,5 @@
 import { PhoneInput } from "@/components/ui/phone-input";
+import { joinName, nameFieldError } from "@/lib/legal-name";
 import { applicantPhoneForSubmit } from "@/lib/us-phone";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -133,7 +134,8 @@ function CityCard({ card, onWaitlist }: { card: LocationCard; onWaitlist: () => 
 }
 
 function WaitlistModal({ card, onClose }: { card: LocationCard; onClose: () => void }) {
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [driverStatus, setDriverStatus] = useState<"active" | "pending" | "not_yet" | "">("");
@@ -142,7 +144,9 @@ function WaitlistModal({ card, onClose }: { card: LocationCard; onClose: () => v
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!fullName || !email) return toast.error("Name and email required");
+    // First and last name are both required (t863u): agreements need the full legal name.
+    if (nameFieldError(firstName) || nameFieldError(lastName) || !email) return toast.error("First Name, Last Name And Email Required");
+    const fullName = joinName(firstName, lastName);
     setSubmitting(true);
     const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
     const signup = comingSoonSignup(false, {
@@ -190,7 +194,10 @@ function WaitlistModal({ card, onClose }: { card: LocationCard; onClose: () => v
             <h3 className="mt-2 text-2xl md:text-3xl font-semibold">Join The {card.city} Waitlist</h3>
             <p className="mt-2 text-sm text-muted-foreground">Be First To Know When We Launch In {card.city}.</p>
             <form onSubmit={submit} className="mt-5 space-y-3">
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} required placeholder="Full Name" className="w-full rounded-lg bg-soft border border-transparent focus:border-real-red focus:bg-white px-4 py-3 text-sm outline-none transition" />
+              <div className="grid grid-cols-2 gap-3">
+                <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required aria-label="First Name" placeholder="First Name" autoComplete="given-name" className="w-full rounded-lg bg-soft border border-transparent focus:border-real-red focus:bg-white px-4 py-3 text-sm outline-none transition" />
+                <input value={lastName} onChange={(e) => setLastName(e.target.value)} required aria-label="Last Name" placeholder="Last Name" autoComplete="family-name" className="w-full rounded-lg bg-soft border border-transparent focus:border-real-red focus:bg-white px-4 py-3 text-sm outline-none transition" />
+              </div>
               <input value={email} onChange={(e) => setEmail(e.target.value)} required type="email" placeholder="Email" className="w-full rounded-lg bg-soft border border-transparent focus:border-real-red focus:bg-white px-4 py-3 text-sm outline-none transition" />
               <PhoneInput mode="us" value={phone} onValueChange={setPhone} placeholder="Phone" className="w-full rounded-lg bg-soft border border-transparent focus:border-real-red focus:bg-white px-4 py-3 text-sm outline-none transition" />
               <div>
