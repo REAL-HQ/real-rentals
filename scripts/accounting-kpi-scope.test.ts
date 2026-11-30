@@ -1,0 +1,154 @@
+// Accounting cards follow the filtered list (Dolmar, Nov 30 2026). Synthetic data only.
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildOwnerPnlView, resolvePnlRange } from "../src/lib/owner-pnl-range";
+import { etYmd } from "../src/lib/owner-pnl";
+import { ownerKpis, managerKpis, kpisReconcile, type AccountingKpis } from "../src/lib/accounting-kpis";
+import { activeFilterLabels, scopedKpis } from "../src/lib/accounting-kpi-scope";
+import { EMPTY_FILTERS, filtersFor, kpiFilterKeys, listOnlyScope } from "../src/lib/accounting-filters";
+import { kpiDetails } from "../src/components/admin/accounting/KpiCards";
+import { CHARGES, FEES, NOW, directory, fixedBasis } from "./fixtures/accounting-synthetic";
+
+function ownerBase(): AccountingKpis {
+  const range = resolvePnlRange({ preset: "this_month", now: NOW, from: null, through: null });
+  if (!range) throw new Error("range");
+  const view = buildOwnerPnlView({
+    directory: directory(), charges: CHARGES, feeTxns: FEES,
+    range: { preset: "this_month", ...range } as any,
+    filter: { vehicleId: null, driverId: null, source: null, category: null },
+    today: etYmd(NOW)!, revenueKnown: true, allTimeRevenueKnown: true,
+    chargesCover: { gte: range.allTime.gte, lt: range.allTime.lt },
+    fixed: fixedBasis() as any, collectLines: true,
+  } as any);
+  return ownerKpis(view);
+}
+
+const SCREENSHOT: AccountingKpis = {
+  basis: "owner_pnl", revenueCents: 666023, refundsCents: 0, operatingCents: 158394, fixedCents: 182229, reserveCents: 30000,
+  feesCents: 22118, expensesCents: 362741, profitCents: 303282,
+};
+
+describe("default cards are unchanged", () => {
+  test("no list-only filter: the P&L figures come back as they are", () => {
+    const base = ownerBase();
+    const out = scopedKpis(base, { kind: "expenses", cents: 1234, count: 2 }, false)!;
+    const { listScope, listCount, ...rest } = out;
+    expect(rest).toEqual(base);
+    expect(listScope).toBeNull();
+    expect(listCount).toBeNull();
+    expect(kpisReconcile(out)).toBe(true);
+  });
+  test("default Ledger page (This Month, no filters, no search) is not list-only", () => {
+    const state = { view: "expenses" as const, sub: "ledger" as const };
+    expect(listOnlyScope(EMPTY_FILTERS, filtersFor(state, "owner_pnl"), kpiFilterKeys(state, "owner_pnl"), "")).toBe(false);
+    const rstate = { view: "revenue" as const, sub: null };
+    expect(listOnlyScope(EMPTY_FILTERS, filtersFor(rstate, "owner_pnl"), kpiFilterKeys(rstate, "owner_pnl"), "")).toBe(false);
+  });
+  test("no list total yet, or a capped total (null): P&L figures, no list scope", () => {
+    expect(scopedKpis(SCREENSHOT, null, true)!.expensesCents).toBe(362741);
+    expect(scopedKpis(SCREENSHOT, { kind: "expenses", cents: null, count: 900 }, true)!.listScope).toBeNull();
+    expect(scopedKpis(null, null, true)).toBeNull();
+  });
+  test("screenshot totals: $6,660.23 / $3,627.41 / $3,032.82 and the full Expenses breakdown", () => {
+    const out = scopedKpis(SCREENSHOT, null, false)!;
+    expect([out.revenueCents, out.expensesCents, out.profitCents]).toEqual([666023, 362741, 303282]);
+    const d = kpiDetails(out, "This Month · Actuals Through Nov 30, 2026");
+    expect(d.expenses).toEqual(["Operating $1,583.94", "Fixed $1,822.29 (Reserve $300.00)", "Fees $221.18"]);
+    expect(d.revenue).toEqual(["This Month · Actuals Through Nov 30, 2026"]);
+    for (const lines of Object.values(d)) for (const line of lines) expect(line).not.toContain("—");
+  });
+});
+
+describe("filtered totals follow the list", () => {
+  test("Ledger search: Expenses is the filtered ledger total; Fixed and Fees drop out; Profit reconciles", () => {
+    const out = scopedKpis(SCREENSHOT, { kind: "expenses", cents: 41250, count: 2 }, true)!;
+    expect(out.listScope).toBe("expenses");
+    expect(out.expensesCents).toBe(41250);
+    expect(out.operatingCents).toBe(41250);
+    expect(out.fixedCents).toBe(0);
+    expect(out.feesCents).toBe(0);
+    expect(out.revenueCents).toBe(666023);
+    expect(out.profitCents).toBe(666023 - 41250);
+    expect(kpisReconcile(out)).toBe(true);
+    expect(kpiDetails(out, "This Month")).toEqual({ revenue: ["This Month"], expenses: ["Filtered Expenses", "2 Expenses"], profit: ["Filtered Profit"] });
+  });
+  test("Revenue search or status: Revenue is the counted total of the filtered lines; refunds left out", () => {
+    const base = { ...SCREENSHOT, refundsCents: 5000, profitCents: 666023 - 5000 - 362741 };
+    const out = scopedKpis(base, { kind: "revenue", cents: 75000, count: 3 }, true)!;
+    expect(out.revenueCents).toBe(75000);
+    expect(out.refundsCents).toBe(0);
+    expect(out.expensesCents).toBe(362741);
+    expect(out.profitCents).toBe(75000 - 362741);
+    expect(kpisReconcile(out)).toBe(true);
+    expect(kpiDetails(out, "This Month").revenue).toEqual(["Filtered Revenue", "3 Payments"]);
+  });
+  test("Revenue Review status with nothing counted: $0 revenue, not the period total", () => {
+    expect(scopedKpis(SCREENSHOT, { kind: "revenue", cents: 0, count: 4 }, true)!.revenueCents).toBe(0);
+  });
+  test("Reimbursements method or search: Expenses is the reimbursement total", () => {
+    const out = scopedKpis(SCREENSHOT, { kind: "reimbursements", cents: 9900, count: 1 }, true)!;
+    expect(out.expensesCents).toBe(9900);
+    expect(kpiDetails(out, "This Month").expenses).toEqual(["Reimbursements", "1 Reimbursement"]);
+  });
+  test("Manager basis (vehicle P&L) narrows the same way", () => {
+    const base = managerKpis({ revenue: 1000, expenses: 200, maintenance: 50, net: 750 });
+    const out = scopedKpis(base, { kind: "expenses", cents: 3000, count: 1 }, true)!;
+    expect(out.expensesCents).toBe(3000);
+    expect(out.profitCents).toBe(100000 - 3000);
+  });
+  test("vendor and receipt status are list-only on the Ledger; car and category reach the P&L", () => {
+    const state = { view: "expenses" as const, sub: "ledger" as const };
+    const keys = filtersFor(state, "owner_pnl");
+    const kpiKeys = kpiFilterKeys(state, "owner_pnl");
+    expect(listOnlyScope({ ...EMPTY_FILTERS, vendor: "v1" }, keys, kpiKeys, "")).toBe(true);
+    expect(listOnlyScope({ ...EMPTY_FILTERS, status: "missing" }, keys, kpiKeys, "")).toBe(true);
+    expect(listOnlyScope({ ...EMPTY_FILTERS, vehicleId: "car", category: "repair" }, keys, kpiKeys, "")).toBe(false);
+    expect(listOnlyScope(EMPTY_FILTERS, keys, kpiKeys, "tire")).toBe(true);
+  });
+});
+
+describe("Filtered line labels", () => {
+  test("search first, then active filters; period never repeated", () => {
+    const keys = filtersFor({ view: "expenses", sub: "ledger" }, "owner_pnl");
+    const f = { ...EMPTY_FILTERS, period: "last_month" as const, vehicleId: "car", category: "repair" };
+    expect(activeFilterLabels(f, keys, { vehicle: "EC20LK", category: "Repair" }, " tire ")).toEqual(['"tire"', "EC20LK", "Repair"]);
+    expect(activeFilterLabels(EMPTY_FILTERS, keys, {}, "")).toEqual([]);
+  });
+});
+
+describe("layout and header guards", () => {
+  const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
+  const cards = readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8");
+  test("tabs, Search, Filters and the menu sit above the cards", () => {
+    const body = panel.slice(panel.indexOf('data-testid="accounting-panel"'));
+    expect(body.indexOf("<AccountingToolbar")).toBeGreaterThan(-1);
+    expect(body.indexOf("<AccountingToolbar")).toBeLessThan(body.indexOf("<KpiCards"));
+    expect(body.indexOf("<KpiCards")).toBeLessThan(body.indexOf("<SummaryLine"));
+    expect(body).toContain("kpis={cardKpis}");
+  });
+  test("cards have lucide icons in the Dashboard bubble style and no truncated subtext", () => {
+    for (const icon of ["TrendingUp", "Receipt", "PiggyBank"]) expect(cards).toContain(icon);
+    expect(cards).toContain("h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F4F4F6] text-[#55555E]");
+    expect(cards).toContain('strokeWidth={1.75}');
+    const detail = cards.slice(cards.indexOf("accounting-kpi-detail-"));
+    expect(detail.slice(0, 400)).not.toContain("truncate");
+    expect(cards).toContain("items-stretch");
+  });
+  test("no sticky-header table sits inside an overflow hidden or auto card", () => {
+    expect(readFileSync("src/components/admin/accounting/TableBits.tsx", "utf8")).toMatch(/TableCard[\s\S]*overflow-clip rounded-xl/);
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const name of readdirSync(dir)) { const p = join(dir, name); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".tsx")) files.push(p); } };
+    walk("src/components");
+    const bad: string[] = [];
+    for (const file of files) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      lines.forEach((line, i) => {
+        if (!line.includes("<AdminTableScroll") && !line.includes("<TableCard")) return;
+        const before = lines.slice(Math.max(0, i - 4), i).join("\n");
+        if (/className="[^"]*\boverflow-(hidden|auto|scroll|y-auto|x-auto)\b/.test(before)) bad.push(`${file}:${i + 1}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});
