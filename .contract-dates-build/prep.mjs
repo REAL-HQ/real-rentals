@@ -4045,6 +4045,35 @@ var coerce = {
 };
 var NEVER = INVALID;
 
+// src/lib/legal-name.ts
+var NAME_WORD = /^[\p{L}][\p{L}'’.-]*$/u;
+function fold(v) {
+  return v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'").toLowerCase();
+}
+function nameWords(full) {
+  const s = String(full ?? "").trim();
+  if (!s || s.includes("@")) return [];
+  return s.split(/\s+/).filter((w) => NAME_WORD.test(w));
+}
+function hasLastName(full) {
+  const s = String(full ?? "").trim();
+  if (!s || s.includes("@") || /\d/.test(s)) return false;
+  return nameWords(s).length >= 2;
+}
+function titleCaseName(v) {
+  const s = v.trim().replace(/\s+/g, " ");
+  if (s !== s.toUpperCase() && s !== s.toLowerCase()) return s;
+  return s.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (_m, sep, ch) => sep + ch.toUpperCase()).replace(/\bMc(\p{L})/gu, (_m, ch) => "Mc" + ch.toUpperCase());
+}
+function extendsProfileName(profileFullName, next) {
+  if (!hasLastName(next)) return false;
+  const raw = String(profileFullName ?? "").trim();
+  if (hasLastName(raw)) return false;
+  const words = nameWords(raw);
+  if (!words.length) return true;
+  return fold(nameWords(next)[0] ?? "") === fold(words[0]);
+}
+
 // src/lib/agreement-dates.ts
 var DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 function parseDateOnly(v) {
@@ -4122,6 +4151,10 @@ function fillBlankAgreementDetails(base, proposed) {
   for (const key of Object.keys(base)) {
     const value = proposed[key];
     if (value && !base[key].trim()) next[key] = value;
+  }
+  const name2 = proposed.driverName;
+  if (name2 && base.driverName.trim() && extendsProfileName(base.driverName, titleCaseName(name2))) {
+    next.driverName = titleCaseName(name2);
   }
   return next;
 }

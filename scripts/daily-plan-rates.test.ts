@@ -76,3 +76,12 @@ describe("rate cells", () => {
     expect(s.weeklyRent).toBe(350);
   });
 });
+
+describe("driver profile rental details", () => {
+  test("a daily plan adds the daily rate; weekly renters keep the same facts", async () => {
+    const { driverRentalFacts } = await import("../src/components/admin/driver-rental-details");
+    const detail = (dailyRate: number | null) => ({ canSeeMoney: true, booking: { applicationId: "a", status: "active", startDate: "2026-10-17", endDate: null, phase: "active", openEnded: true, weeklyRate: 350, dailyRate }, mileage: { pickup: null, return: null }, money: { deposit: { amount: 0 } } }) as any;
+    expect(driverRentalFacts(detail(50), "a")?.money).toEqual({ weeklyRate: 350, dailyRate: 50, deposit: 0 });
+    expect(driverRentalFacts(detail(null), "a")?.money).toEqual({ weeklyRate: 350, deposit: 0 });
+  });
+});
