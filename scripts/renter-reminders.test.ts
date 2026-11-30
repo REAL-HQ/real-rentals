@@ -125,7 +125,7 @@ describe("runRenterReminders", () => {
     const t = "2026-11-16T19:05:00Z"; // 2:05 PM ET: booked text for r1, 4-hour for g1
     const one = await runRenterReminders(db, { ...deps, now: () => at(t) });
     expect(one.outcomes.map((o) => `${o.kind}:${o.channel}:${o.status}`)).toEqual(["pickup_reminder_booked:sms:sent", "agreement_sign_four_hour:email:sent"]);
-    expect(sms[0].body).toContain("You're booked, Sam!");
+    expect(sms[0].body).toContain("You're all set, Sam! Your 2017 Ford Fusion is booked for pickup");
     expect(emails[0].to).toBe("kim@example.com");
     expect(emails[0].track.workflow).toBe("agreement_sign_reminder");
     const two = await runRenterReminders(db, { ...deps, now: () => at(t) });

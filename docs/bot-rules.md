@@ -112,7 +112,7 @@ it may be released and the $50 Reservation Fee is kept. The site sends the
 release text itself (Late Pickup Release switch, off until go-live); bots do
 not send their own. Approved wording:
 
-> Real Rentals: We held your car until 30 minutes after your 10:00 AM ET pickup, and it has now been released. Your $50 Reservation Fee is non-refundable for a missed pickup. To rebook, reply here or call (888) 833-8280. Reply STOP to opt out.
+> Real Rentals: We missed you! We held your car until 30 minutes after your 10:00 AM ET pickup, and it has now been released. Your $50 Reservation Fee is non-refundable for a missed pickup. Still want a car? Reply here or call (888) 833-8280 to rebook. Reply STOP to opt out.
 
 ## Service area and GPS (t311u, card t310s1681)
 

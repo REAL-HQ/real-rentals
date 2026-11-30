@@ -18,7 +18,7 @@ describe("copy", () => {
     const s = read("src/lib/rentals.functions.ts");
     // t466u: the portal login now arrives only in the one welcome email, once the
     // pickup payment is paid (portal-welcome.server.ts), not at activation.
-    expect(s).toContain("REAL RENTALS: Hi ${firstName}, your ${vehicleLabel} rental is now active. Your driver portal login comes by email once your rental is paid. Reply STOP to opt out.");
+    expect(s).toContain("REAL RENTALS: Hi ${firstName}, your ${vehicleLabel} rental is live. Enjoy! Your driver portal login comes by email once your rental is paid. Reply STOP to opt out.");
     expect(s).not.toMatch(/is reserved for you|Is Reserved For You/);
   });
   test("D8 helper line under Upload Documents", () => {
@@ -103,7 +103,7 @@ describe("D14 Rental Ended notice", () => {
     expect((await ren.sendRentalEndedNotice(db, "r1", { gate: "send", deliver, now: noon })).status).toBe("sent");
     expect((await ren.sendRentalEndedNotice(db, "r1", { gate: "send", deliver, now: noon })).status).toBe("duplicate");
     expect(sent.length).toBe(1);
-    expect(sent[0].smsBody).toBe("REAL RENTALS: Hi Test, your rental has ended. The driver portal has the details. Reply STOP to opt out.");
+    expect(sent[0].smsBody).toBe("REAL RENTALS: Hi Test, your rental has ended. Thanks for driving with us, it was a pleasure! The driver portal has the details. Reply STOP to opt out.");
     expect(sent[0].emailHtml).toContain("2021 Toyota Camry");
     expect(sent[0].phone).toBe("+15555550100");
   });

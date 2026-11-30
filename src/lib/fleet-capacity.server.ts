@@ -21,7 +21,7 @@ import {
   vehicleAvailableAlertCopy,
   vehicleAvailablePayload,
   waitlistJoinedEmailHtml,
-  waitlistJoinedPlain,
+  waitlistJoinedSms,
   type QueueCandidate,
   type WaitlistWebhookEntry,
 } from "@/lib/fleet-capacity";
@@ -481,7 +481,7 @@ async function sendJoinedSms(admin: Admin, applicationId: string, position: numb
   try {
     const res = await sendSms({
       to: app.phone,
-      body: waitlistJoinedPlain(position),
+      body: waitlistJoinedSms(position),
       kind: WAITLIST_JOINED_SMS_KIND,
       applicationId,
       requireConsent: true,

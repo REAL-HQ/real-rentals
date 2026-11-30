@@ -466,12 +466,17 @@ export function outreachSms(step: 1 | 2 | 3, v: CopyVars): string {
     const insurance = v.insuranceNews
       ? "Big news: insurance with a rideshare endorsement is now INCLUDED in your weekly rental. No shopping for coverage, just grab the keys and start earning."
       : `${INSURANCE_LINE_SMS} No shopping for coverage.`;
-    return `Hi ${v.firstName}, it's REAL RENTALS. ${insurance} To finish qualifying and get your quote, we still need your ${need}. ${v.items.length === 1 ? "Add it here" : "Add them here"}: ${v.link}${close} Reply STOP to opt out.`;
+    const addHere = v.items.length === 1 ? "Add it here" : "Add them here";
+    if (v.insuranceNews) {
+      return `Hi ${v.firstName}, it's REAL RENTALS. ${insurance} To finish qualifying and get your quote, we still need your ${need}. ${addHere}: ${v.link}${close} Reply STOP to opt out.`;
+    }
+    // Fun version (Dolmar, t859u, Nov 29).
+    return `Hi ${v.firstName}, it's REAL RENTALS! You're almost there. Insurance is included in your weekly rental, so no shopping for coverage. To finish qualifying and get your quote, we just need your ${need}. ${addHere}: ${v.link}${close} Reply STOP to opt out.`;
   }
   if (step === 2) {
-    return `Hi ${v.firstName}, REAL RENTALS here. ${INSURANCE_LINE_SMS} Still want a car? We still need your ${need} to finish your application and quote: ${v.link} Not interested? Just reply. Reply STOP to opt out.`;
+    return `Hi ${v.firstName}, REAL RENTALS here! Still want a car? ${INSURANCE_LINE_SMS} You're so close, we just need your ${need} to finish your application and quote: ${v.link} Changed your mind? No worries, just reply. Reply STOP to opt out.`;
   }
-  return `Hi ${v.firstName}, last reminder from REAL RENTALS. ${INSURANCE_LINE_SMS} Send your ${need} here to get your rental quote: ${v.link} ${v.closeInDays ? `No reply in ${v.closeInDays} days and we'll close your application.` : "Plans changed? Just reply."} Reply STOP to opt out.`;
+  return `Hi ${v.firstName}, one last friendly nudge from REAL RENTALS! ${INSURANCE_LINE_SMS} Send your ${need} here and we'll get your rental quote ready: ${v.link} ${v.closeInDays ? `No reply in ${v.closeInDays} days and we'll close your application.` : "Plans changed? Just reply."} Reply STOP to opt out.`;
 }
 
 // --------------------------------------------------------------- auto-close
@@ -495,7 +500,7 @@ REAL RENTALS`;
 }
 
 export function comeBackSms(v: Pick<CopyVars, "firstName" | "link">): string {
-  return `Hi ${v.firstName}, it's REAL RENTALS. We haven't heard back, so we've closed your application for now. ${INSURANCE_LINE_SMS} Come back anytime and pick up where you left off: ${v.link} Reply STOP to opt out.`;
+  return `Hi ${v.firstName}, it's REAL RENTALS. We haven't heard back, so we've closed your application for now. No worries! ${INSURANCE_LINE_SMS} Come back anytime and pick up where you left off: ${v.link} Reply STOP to opt out.`;
 }
 
 export type AutoCloseInput = {

@@ -14,6 +14,7 @@ import {
   vehicleAvailablePayload,
   waitlistJoinedEmailHtml,
   waitlistJoinedPlain,
+  waitlistJoinedSms,
 } from "@/lib/fleet-capacity";
 
 describe("parseCarsAvailable", () => {
@@ -106,6 +107,16 @@ describe("joined copy", () => {
     expect(email.html).toContain("Hi Shi");
     expect(email.html).toContain("#3");
     expect(email.html).not.toContain("<script>");
+  });
+  test("the text has the brand and STOP line; the email keeps the plain sentence (t859u)", () => {
+    const sms = waitlistJoinedSms(3);
+    expect(sms).toBe(
+      "REAL RENTALS: Good news, you're #3 on our waitlist! All our cars are out on the road right now, but we'll reach out in waitlist order as soon as one comes back or we add one to the fleet. Reply STOP to opt out.",
+    );
+    expect(sms.length).toBeLessThanOrEqual(306);
+    expect(waitlistJoinedEmailHtml({ fullName: "Shi Cala", position: 3, companyPhone: "x" }).html).not.toContain("Reply STOP");
+    const server = readFileSync("src/lib/fleet-capacity.server.ts", "utf8");
+    expect(server).toContain("body: waitlistJoinedSms(position),");
   });
 });
 

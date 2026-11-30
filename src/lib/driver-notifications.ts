@@ -115,7 +115,7 @@ export function rentalEndedNotice(input: RenterContact & { vehicleLabel: string 
     phone: input.phone,
     title: "Your rental has ended",
     body: `${vehicle} has been returned.`,
-    smsBody: `REAL RENTALS: Hi ${name}, your rental has ended. The driver portal has the details. Reply STOP to opt out.`,
+    smsBody: `REAL RENTALS: Hi ${name}, your rental has ended. Thanks for driving with us, it was a pleasure! The driver portal has the details. Reply STOP to opt out.`,
     emailSubject: "Your rental has ended",
     emailHtml: letter(
       "Your rental has ended",

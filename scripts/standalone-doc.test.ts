@@ -186,7 +186,7 @@ describe("standalone document signing", () => {
     expect(gate).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(upload);
     const esign = readFileSync("src/lib/esign.server.ts", "utf8");
-    expect(esign).toContain("REAL RENTALS: Your document is ready to sign:");
+    expect(esign).toContain("REAL RENTALS: Good news, your document is ready to sign:");
     const signing = esign.slice(esign.indexOf("export async function completeSigning"), esign.indexOf("export async function archiveDocument"));
     expect(signing.indexOf('if (ag.source === "standalone") return')).toBeLessThan(signing.indexOf("notifyFleetAgreementSigned"));
     const emails = src.slice(src.indexOf("async function sendSignedEmails"), src.indexOf("export const signAgreement"));

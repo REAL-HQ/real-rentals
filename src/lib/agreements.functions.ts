@@ -1341,7 +1341,7 @@ async function attachAdditionalDriverSigners(
       await sendAgreementEmail({ to: driver.email.trim().toLowerCase(), firstName: driver.name, url, vehicle: args.vehicle });
       if (driver.smsConsent && driver.phone) {
         const { sendSms } = await import("@/lib/sms.server");
-        await sendSms({ to: driver.phone, body: `REAL RENTALS: Your rental agreement is ready to sign: ${url} Reply STOP to opt out.`, kind: "agreement_sent", applicationId: args.applicationId, requireConsent: false });
+        await sendSms({ to: driver.phone, body: `REAL RENTALS: Good news, your rental agreement is ready to sign: ${url} Reply STOP to opt out.`, kind: "agreement_sent", applicationId: args.applicationId, requireConsent: false });
       }
     } catch (e) {
       console.error("[agreement] additional driver signing link failed", e);

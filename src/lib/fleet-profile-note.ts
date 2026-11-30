@@ -34,7 +34,7 @@ export function profileNoteLine(actor: string, at: Date, note: string): string {
 
 export function declineApplicantSms(fullName: string | null | undefined, companyPhone: string): string {
   const name = firstNameOf(fullName);
-  return `Hi ${name}, REAL RENTALS here. Thank you for applying. We are not able to approve your application at this time. Questions? Call ${companyPhone}. Reply STOP to opt out.`;
+  return `Hi ${name}, REAL RENTALS here. Thank you so much for applying, we really appreciate it. Unfortunately, we're not able to approve your application at this time. Questions? Call ${companyPhone}. Reply STOP to opt out.`;
 }
 
 export function declineApplicantEmailText(fullName: string | null | undefined, companyPhone: string): { subject: string; greeting: string; body: string } {

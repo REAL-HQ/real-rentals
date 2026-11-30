@@ -167,7 +167,7 @@ describe("copy", () => {
         expect(t.toLowerCase()).not.toMatch(/\bproof of insurance|insurance (card|proof|document)/); // never asks for insurance
       }
       // The plain insurance line is in every step, text and email, upfront, with no "now" or "Big news".
-      expect(sms).toContain("Insurance is included in your weekly rental.");
+      expect(sms).toContain("Insurance is included in your weekly rental");
       expect(email.body).toContain("Insurance is included in your weekly rental, rideshare endorsement and all.");
       for (const t of [sms, email.body]) expect(t).not.toMatch(/big news|now included/i);
     }
@@ -175,7 +175,7 @@ describe("copy", () => {
   test("step 1 for someone who applied since insurance was included: plain line upfront, then the list and the quote", () => {
     const e = outreachEmail(1, vars).body;
     expect(e).toContain("Hi Jordan,\n\nInsurance is included in your weekly rental, rideshare endorsement and all. No shopping around for coverage. You're almost there: finish your application and you could be driving this week.\n\nTo finish qualifying you and get you a quote to rent the car, we still need:\n\n•");
-    expect(outreachSms(1, vars)).toMatch(/^Hi Jordan, it's REAL RENTALS\. Insurance is included in your weekly rental\. No shopping for coverage\. To finish qualifying and get your quote, we still need your /);
+    expect(outreachSms(1, vars)).toMatch(/^Hi Jordan, it's REAL RENTALS! You're almost there\. Insurance is included in your weekly rental, so no shopping for coverage\. To finish qualifying and get your quote, we just need your /);
     expect(outreachEmail(2, vars).body).toMatch(/still interested/i);
   });
   test("step 1 for an older applicant hearing it for the first time keeps the Big news opener", () => {
@@ -202,7 +202,7 @@ describe("copy", () => {
   });
   test("one item reads naturally", () => {
     const one = { ...vars, items: ["income" as const] };
-    expect(outreachSms(1, one)).toContain("we still need your proof of income (gig work or any other source). Add it here:");
+    expect(outreachSms(1, one)).toContain("we just need your proof of income (gig work or any other source). Add it here:");
     expect(outreachEmail(1, one).body).toContain("• Proof of income from gig work or any other source, like a recent earnings summary, pay stub, or bank statement. This just helps us make sure the rental is a good fit and comfortable for your budget.");
     expect(outreachEmail(1, one).body).toContain("Add it here:");
   });
@@ -446,9 +446,9 @@ describe("engine", () => {
     const r = await runMissingItemsOutreach(db.admin, { mode: "ongoing" }, h.d);
     expect(r.sent).toBe(3);
     const sms = (id: string) => h.texts.find((x) => x.applicationId === id).body as string;
-    expect(sms("a1")).toMatch(/^Hi Jordan, it's REAL RENTALS\. Insurance is included in your weekly rental\. No shopping for coverage\. /);
+    expect(sms("a1")).toMatch(/^Hi Jordan, it's REAL RENTALS! You're almost there\. Insurance is included in your weekly rental, so no shopping for coverage\. /);
     expect(sms("a5")).toMatch(/^Hi Pat, it's REAL RENTALS\. Big news: insurance with a rideshare endorsement is now INCLUDED/);
-    expect(sms("a6")).toMatch(/^Hi Lee, it's REAL RENTALS\. Insurance is included in your weekly rental\. /);
+    expect(sms("a6")).toMatch(/^Hi Lee, it's REAL RENTALS! You're almost there\. Insurance is included in your weekly rental, /);
     expect(h.emails.find((x) => x.to === "jordan@example.com").html).not.toMatch(/Big news/);
     expect(h.emails.find((x) => x.to === "pat.old@example.com").html).toMatch(/Big news, Pat/);
   });

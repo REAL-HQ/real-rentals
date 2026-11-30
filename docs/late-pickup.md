@@ -28,7 +28,7 @@ minutes are up.
 
 ## Renter text (wording approved by Dolmar, t309u; the switch stays OFF until go-live)
 
-> Real Rentals: We held your car until 30 minutes after your 10:00 AM ET pickup, and it has now been released. Your $50 Reservation Fee is non-refundable for a missed pickup. To rebook, reply here or call (888) 833-8280. Reply STOP to opt out.
+> Real Rentals: We missed you! We held your car until 30 minutes after your 10:00 AM ET pickup, and it has now been released. Your $50 Reservation Fee is non-refundable for a missed pickup. Still want a car? Reply here or call (888) 833-8280 to rebook. Reply STOP to opt out.
 
 (Without a paid fee the fee sentence is left out.)
 

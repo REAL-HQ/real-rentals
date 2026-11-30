@@ -116,19 +116,19 @@ export type PickupFacts = { firstName: string; date: string; time: string; locat
 export function pickupSms(step: PickupStep, f: PickupFacts): string {
   const when = `${dayLabel(f.date)} ${timeLabel(f.time)} ET`;
   if (step === "booked") {
-    return `Real Rentals: You're booked, ${f.firstName}! Pickup is ${when} at ${f.location}${f.vehicle ? ` for your ${f.vehicle}` : ""}. Bring your driver's license. Need to change it? Reply here or call ${PHONE}. Reply STOP to opt out.`;
+    return `Real Rentals: You're all set, ${f.firstName}! Your ${f.vehicle || "car"} is booked for pickup ${when} at ${f.location}. Bring your driver's license. Need to change it? Reply here or call ${PHONE}. Reply STOP to opt out.`;
   }
   if (step === "evening") {
-    return `Real Rentals: Reminder, your pickup is tomorrow, ${when}, at ${f.location}. Bring your driver's license. Need to change it? Reply here or call ${PHONE}. Reply STOP to opt out.`;
+    return `Real Rentals: Tomorrow's the big day, ${f.firstName}! Your pickup is ${when} at ${f.location}. Bring your driver's license. Need to change it? Reply here or call ${PHONE}. Reply STOP to opt out.`;
   }
-  return `Real Rentals: See you today at ${timeLabel(f.time)} ET at ${f.location}. Bring your driver's license. If anything changes, reply here or call ${PHONE}. Reply STOP to opt out.`;
+  return `Real Rentals: Almost time! See you today at ${timeLabel(f.time)} ET at ${f.location}. Bring your driver's license. If anything changes, reply here or call ${PHONE}. Reply STOP to opt out.`;
 }
 
 export function agreementSms(step: AgreementStep): string {
   if (step === "four_hour") {
-    return `Real Rentals: Your rental agreement is ready to sign. Open the signing link we sent you by text and email to finish. Need a new link? Reply here or call ${PHONE}. Reply STOP to opt out.`;
+    return `Real Rentals: Your rental agreement is ready and waiting for you! Open the signing link we sent you by text and email to finish up. Need a new link? Reply here or call ${PHONE}. Reply STOP to opt out.`;
   }
-  return `Real Rentals: Good morning! Your rental agreement is still waiting for your signature. Sign it from the link we sent you so we can get you on the road. Need a new link? Reply here or call ${PHONE}. Reply STOP to opt out.`;
+  return `Real Rentals: Good morning! Your rental agreement is still waiting for your signature. Sign it from the link we sent you and let's get you on the road! Need a new link? Reply here or call ${PHONE}. Reply STOP to opt out.`;
 }
 
 function esc(v: unknown): string {
