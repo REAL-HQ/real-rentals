@@ -545,6 +545,8 @@ export type BookingDetail = {
     voidedAt: string | null;
     archiveStatus: string | null;
     documentId: string | null;
+    /** Renter opens of the signing link (t854u); null when not set up. */
+    opens?: import("@/lib/agreement-opens").AgreementOpens | null;
   }>;
   /**
    * Incidents already recorded against this rental.
@@ -779,6 +781,9 @@ export const getBooking = createServerFn({ method: "POST" })
       bookingRef,
       siblings,
     );
+    const { loadAgreementOpens } = await import("@/lib/agreement-opens.server");
+    const { opensFor } = await import("@/lib/agreement-opens");
+    const agreementOpens = await loadAgreementOpens(sb, agreementRows.map((a) => String(a.id)));
     const agreements = agreementRows.map((a) => ({
       id: String(a.id),
       title: (a.title as string | null) ?? null,
@@ -788,6 +793,7 @@ export const getBooking = createServerFn({ method: "POST" })
       voidedAt: (a.voided_at as string | null) ?? null,
       archiveStatus: (a.archive_status as string | null) ?? null,
       documentId: (a.document_id as string | null) ?? null,
+      opens: opensFor(agreementOpens, String(a.id)),
     }));
 
     const incidents = ((inc.data ?? []) as unknown as Array<Record<string, unknown>>).map((i) => {

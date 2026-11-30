@@ -26,6 +26,7 @@ import { formatStatusLabel } from "@/lib/ui-display-labels";
 import { SEND_DOCUMENT_FOR_SIGNATURE_ENABLED } from "@/lib/send-document-flag";
 import { SendDocumentDialog } from "./SendDocumentDialog";
 import { useDnc } from "@/components/admin/DncGuard";
+import { AgreementOpensBadge } from "./AgreementOpensBadge";
 
 const CH: Record<string, string> = { sent: "Sent", failed: "Failed", not_attempted: "Not Attempted" };
 const chTone = (v: string) =>
@@ -398,6 +399,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
                     <span className={`text-[10.5px] font-semibold tracking-wide rounded-full border px-2 py-0.5 ${toneFor(a.status)}`}>
                       {formatStatusLabel(a.status)}
                     </span>
+                    <AgreementOpensBadge opens={a.opens} status={a.status} />
                   </div>
                   <div className="text-[11.5px] text-[#77777F] mt-0.5">
                     {a.signed_at

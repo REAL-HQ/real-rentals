@@ -11,6 +11,7 @@ import { CheckCircle2, ShieldCheck, Loader2 } from "lucide-react";
 import { ReservationFeeNextStep } from "@/components/esign/ReservationFeeNextStep";
 import { StandaloneDocumentView } from "@/components/esign/StandaloneDocumentView";
 import type { ReservationFeeSigningStep } from "@/lib/reservation-fee";
+import { signSessionId } from "@/lib/agreement-opens";
 
 export const Route = createFileRoute("/sign/$token")({
   head: () => ({
@@ -49,7 +50,9 @@ function SignPage() {
 
   useEffect(() => {
     let active = true;
-    fetchAgreement({ data: { token } })
+    // A per-tab id so a refresh within two minutes counts as one open (t854u).
+    const session = signSessionId(typeof window !== "undefined" ? window.sessionStorage : null);
+    fetchAgreement({ data: { token, session } })
       .then((a) => {
         if (!active) return;
         setAgreement(a);

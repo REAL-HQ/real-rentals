@@ -9,6 +9,8 @@ import { Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { HOLDING_RENTAL_STATUSES, OPEN_AGREEMENT_STATUSES, summarizeSameCar, type SameCarState, type SameCarSummary } from "@/lib/first-to-pay";
 import { SectionCard, StatusPill } from "./ui";
+import { AgreementOpensBadge } from "./AgreementOpensBadge";
+import { opensByAgreement, opensFor, type AgreementOpens } from "@/lib/agreement-opens";
 
 const TONE: Record<SameCarState, "green" | "amber" | "red" | "neutral"> = {
   Won: "green",
@@ -18,7 +20,7 @@ const TONE: Record<SameCarState, "green" | "amber" | "red" | "neutral"> = {
   Sent: "neutral",
 };
 
-export function SameCarAgreementsView({ summary, onOpenDriver }: { summary: SameCarSummary; onOpenDriver?: (applicationId: string) => void }) {
+export function SameCarAgreementsView({ summary, onOpenDriver, opens = null }: { summary: SameCarSummary; onOpenDriver?: (applicationId: string) => void; opens?: Map<string, AgreementOpens> | null }) {
   if (!summary.show) return null;
   const winner = summary.rows.find((r) => r.state === "Won");
   return (
@@ -42,7 +44,10 @@ export function SameCarAgreementsView({ summary, onOpenDriver }: { summary: Same
                 ) : (
                   <span className="truncate text-[13px] font-medium text-[#111114]">{r.name}</span>
                 )}
-                <div className="text-[12px] text-[#8A8A93]">{r.sentLabel ? `Sent ${r.sentLabel}` : "Sent"}</div>
+                <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#8A8A93]">
+                  <span>{r.sentLabel ? `Sent ${r.sentLabel}` : "Sent"}</span>
+                  <AgreementOpensBadge opens={opensFor(opens, r.agreementId)} />
+                </div>
               </div>
               <StatusPill tone={TONE[r.state]}>{r.state}</StatusPill>
             </li>
@@ -55,9 +60,11 @@ export function SameCarAgreementsView({ summary, onOpenDriver }: { summary: Same
 
 export function SameCarAgreements({ vehicleId, onOpenDriver, wrapperClassName, testId }: { vehicleId: string | null | undefined; onOpenDriver?: (applicationId: string) => void; wrapperClassName?: string; testId?: string }) {
   const [summary, setSummary] = useState<SameCarSummary | null>(null);
+  const [opens, setOpens] = useState<Map<string, AgreementOpens> | null>(null);
   useEffect(() => {
     let live = true;
     setSummary(null);
+    setOpens(null);
     if (!vehicleId) return;
     void (async () => {
       try {
@@ -81,6 +88,13 @@ export function SameCarAgreements({ vehicleId, onOpenDriver, wrapperClassName, t
         }
         const winner = ((held.data ?? []) as any[])[0]?.application_id ?? null;
         if (live) setSummary(summarizeSameCar({ agreements: rows, names, winnerApplicationId: winner }));
+        // Agreement opens (t854u): staff RLS; nothing shown until the
+        // migration is applied.
+        const agIds = rows.map((r) => r.id).filter(Boolean) as string[];
+        if (agIds.length) {
+          const stats = await (supabase as any).rpc("agreement_open_stats", { _agreement_ids: agIds });
+          if (live && !stats?.error) setOpens(opensByAgreement(stats?.data));
+        }
       } catch {
         /* the panel is informational; nothing to show on a read failure */
       }
@@ -88,6 +102,6 @@ export function SameCarAgreements({ vehicleId, onOpenDriver, wrapperClassName, t
     return () => { live = false; };
   }, [vehicleId]);
   if (!summary || !summary.show) return null;
-  const view = <SameCarAgreementsView summary={summary} onOpenDriver={onOpenDriver} />;
+  const view = <SameCarAgreementsView summary={summary} onOpenDriver={onOpenDriver} opens={opens} />;
   return wrapperClassName ? <div className={wrapperClassName} data-testid={testId}>{view}</div> : view;
 }

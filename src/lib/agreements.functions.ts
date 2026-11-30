@@ -55,6 +55,8 @@ export type AgreementRow = {
   source?: string;
   timeline: { at: string; label: string }[];
   signers: { id: string; name: string | null; email: string | null; role: string; status: string; signing_order: number; signed_at: string | null }[];
+  /** Renter opens of the signing link; null when tracking is not set up. */
+  opens?: import("@/lib/agreement-opens").AgreementOpens | null;
 };
 
 const TIMELINE_LABELS: Record<string, string> = {
@@ -1029,7 +1031,17 @@ export const listAgreements = createServerFn({ method: "GET" })
         signersById.set(recipient.document_id as string, listForDoc);
       }
     }
-    return list.map((r) => ({ ...r, timeline: byId.get(r.id) ?? [], signers: signersById.get(r.id) ?? [] })) as AgreementRow[];
+    // Agreement opens (t854u). null until the migration is applied: the card
+    // then shows nothing rather than a false "Not Opened".
+    const { loadAgreementOpens } = await import("@/lib/agreement-opens.server");
+    const { opensFor } = await import("@/lib/agreement-opens");
+    const opens = await loadAgreementOpens(supabaseAdmin, ids);
+    return list.map((r) => ({
+      ...r,
+      timeline: byId.get(r.id) ?? [],
+      signers: signersById.get(r.id) ?? [],
+      opens: opensFor(opens, r.id),
+    })) as AgreementRow[];
   });
 
 async function finishPreview(admin: any, prep: Awaited<ReturnType<typeof prepareAgreement>>, namedVehicle: boolean) {
@@ -1676,7 +1688,9 @@ export type SigningView = {
 } | null;
 
 export const getAgreementByToken = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ token: z.string().min(20).max(200) }).parse(d))
+  .inputValidator((d: unknown) =>
+    z.object({ token: z.string().min(20).max(200), session: z.string().max(200).optional() }).parse(d),
+  )
   .handler(async ({ data }): Promise<SigningView> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const hash = await hashToken(data.token);
@@ -1746,6 +1760,17 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
     {
       const { noteSignerViewed } = await import("@/lib/agreement-resend.server");
       await noteSignerViewed(supabaseAdmin, ag.id as string, hash, new Date().toISOString());
+    }
+    {
+      // Agreement opens (t854u): one count per real renter open; staff and
+      // same-tab refreshes within two minutes are skipped. Never blocks.
+      const { recordAgreementOpen } = await import("@/lib/agreement-opens.server");
+      await recordAgreementOpen(supabaseAdmin, {
+        agreementId: ag.id as string,
+        recipientId: signerRecipientId,
+        sessionId: data.session ?? null,
+        request: getRequest() ?? null,
+      });
     }
     const standaloneDoc = (ag as { source?: string }).source === "standalone";
     let sms_consent_needed = false;

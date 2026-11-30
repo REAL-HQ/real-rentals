@@ -29,6 +29,7 @@ import { listAuditLog, type AuditRow } from "@/lib/team.functions";
 import { AgreementViewerDialog } from "@/components/admin/AgreementViewerDialog";
 import { SectionCard, MicroLabel, StatusPill, EmptyState, paymentStatusTone } from "./ui";
 import { SameCarAgreements } from "./SameCarAgreements";
+import { AgreementOpensBadge } from "./AgreementOpensBadge";
 import { Row, TwoCol } from "./VehicleProfileFields";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
@@ -680,7 +681,7 @@ function Inspections({ d }: { d: BookingDetail }) {
  * archived — stays visible to a Coordinator, because that is the operational
  * question: is this booking papered or not.
  */
-function Agreements({ d }: { d: BookingDetail }) {
+export function Agreements({ d }: { d: BookingDetail }) {
   const [viewing, setViewing] = useState<{ id: string; title: string | null } | null>(null);
 
   return (
@@ -706,6 +707,7 @@ function Agreements({ d }: { d: BookingDetail }) {
                   <StatusPill status={a.status ?? undefined}>
                     {titleCase(a.status) ?? "—"}
                   </StatusPill>
+                  <AgreementOpensBadge opens={a.opens} status={a.status} />
                   {a.archiveStatus && a.archiveStatus !== "archived" && (
                     <span className="rounded-full bg-[rgba(240,192,64,0.14)] px-2 py-0.5 text-[10px] text-[#8A6410]">
                       PDF {titleCase(a.archiveStatus)}
