@@ -46,6 +46,17 @@ export const FIXED_COSTS_COPY = {
   save: "Save",
   cancel: "Cancel",
   defaults: "Defaults",
+  defaultShort: "Default",
+  noVehicles: "No Vehicles",
+  vehiclesAt: "Vehicles At",
+  search: "Search",
+  searchPlaceholder: "Search Vehicle, Plate, VIN, Renter",
+  noMatches: "No Matches",
+  totalsAllVehicles: "Totals Are For All Vehicles",
+  setAside: "Set Aside",
+  full: "Full",
+  reserveHint: "Up to $100 a month per vehicle for maintenance. It shrinks as needed, down to $0, to keep a vehicle at its goal, unless an Override sets it.",
+  sections: "Sections",
   defaultGps: "Default GPS",
   defaultInsurance: "Default Insurance",
   fleetLine: "Fleet Line",
@@ -74,8 +85,9 @@ export const FIXED_COSTS_COPY = {
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
   withoutReserve: "Without Reserve",
-  perCar: "Per Car",
-  perCarHint: "Commercial insurance and fleet lines are split evenly across cars",
+  perCar: "Vehicles",
+  perVehicle: "Per Vehicle",
+  perCarHint: "Commercial insurance and fleet lines are split evenly across vehicles",
   roamly: "Commercial Insurance",
   renterPolicy: "Renter Insurance",
   reserve: "Reserve",
@@ -90,7 +102,7 @@ export const FIXED_COSTS_COPY = {
   goalBelowTip: "below goal",
   goalUnknown: "Unknown",
   goalIncomplete: "Missing Cost",
-  totalRow: "All Cars",
+  totalRow: "All Vehicles",
   grandTotalRow: "Total",
   spares: "Spares",
   expenses: "Expenses",
@@ -99,10 +111,10 @@ export const FIXED_COSTS_COPY = {
   add: "Add",
   noPolicyYet: "No Policy Yet",
   noRenterPolicies: "No Renter Insurance Yet",
-  commercialHint: "The commercial insurance policy is split evenly across every car. The policy lists no premium per car.",
-  gpsHint: "One tracker fee per car, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
+  commercialHint: "The commercial insurance policy is split evenly across every vehicle. The policy lists no premium per vehicle.",
+  gpsHint: "One tracker fee per vehicle, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
   spareTrackers: "Spare Trackers",
-  spareHint: "Billed trackers beyond one per car. Fleet overhead, not charged to any one car.",
+  spareHint: "Billed trackers beyond one per vehicle. Fleet overhead, not charged to any one vehicle.",
   afterOverhead: "After Overhead",
   override: "Override",
   overrideReserve: "Reserve Override",
@@ -127,11 +139,49 @@ export const FIXED_COSTS_COPY = {
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
 
-/** GPS tile subline: "11 Cars", "1 Car", or "" when no car has a tracker fee counted. */
+/** GPS tile subline: "11 Vehicles", "1 Vehicle", or "" when no vehicle has a tracker fee counted. */
 export function gpsCarsLabel(count: number | null | undefined): string {
   const n = Number(count ?? 0);
   if (!Number.isFinite(n) || n <= 0) return "";
-  return `${n} ${n === 1 ? "Car" : "Cars"}`;
+  return `${n} ${n === 1 ? "Vehicle" : "Vehicles"}`;
+}
+
+/** Fixed Costs page sections, one tab each (Dolmar t856u, Nov 29 2026). Kept in the URL as &section=. */
+export const FIXED_COST_SECTIONS = [
+  { id: "vehicles", label: "Vehicles" },
+  { id: "commercial", label: "Commercial Insurance" },
+  { id: "renter", label: "Renter Insurance" },
+  { id: "gps", label: "GPS" },
+  { id: "reserve", label: "Reserve" },
+] as const;
+export type FixedCostSection = (typeof FIXED_COST_SECTIONS)[number]["id"];
+
+/** The section in the URL, or Vehicles when it is missing or unknown. */
+export function resolveFixedCostSection(raw: unknown): FixedCostSection {
+  const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return (FIXED_COST_SECTIONS.find((s) => s.id === v)?.id ?? "vehicles") as FixedCostSection;
+}
+
+type SearchVehicle = { year?: number | null; make?: string | null; model?: string | null; plate?: string | null; vin?: string | null } | null | undefined;
+
+/**
+ * Text a Fixed Costs row is searched by: year, make, model, plate, the VIN and
+ * its last 6, the renter, and any line label or provider.
+ */
+export function fixedCostSearchText(input: { vehicle?: SearchVehicle; renter?: string | null; label?: string | null; provider?: string | null }): string {
+  const v = input.vehicle ?? null;
+  const vin = v?.vin ?? "";
+  return [v?.year, v?.make, v?.model, v?.plate, vin, vin ? vin.slice(-6) : "", input.renter, input.label, input.provider]
+    .filter((x) => x != null && String(x).trim() !== "")
+    .join(" ")
+    .toLowerCase();
+}
+
+/** True when every word of the search is found in the row. An empty search matches every row. */
+export function matchesFixedCostSearch(query: string, text: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  return words.every((w) => text.includes(w));
 }
 
 export const FREQUENCY_LABELS: Record<FixedCostFrequency, string> = {
