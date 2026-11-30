@@ -19,8 +19,10 @@
  * outside Stripe) leaves the payments row status = 'paid', so those rows count.
  * A row is never counted twice, and nothing is read from Stripe.
  *
- * Payment type is not filtered: rent, reservation fee, deposit and late fee
- * rows all count once paid, net of refunds, exactly as the Overview card does.
+ * Deposits are held money, not revenue, so deposit rows are left out, the
+ * same rule as the Overview Revenue card and chart (money-rules.ts). Rent,
+ * Reservation Fee, late fee, toll, damage and other rows count once paid,
+ * net of refunds. Before Nov 30 2026 deposits counted here and nowhere else.
  *
  * A payment belongs to payments.driver_id (an application id). A row with no
  * driver_id falls back to its rental's application_id. A driver with several
@@ -33,6 +35,7 @@ export type RevenueRow = {
   driver_id?: string | null;
   rental_id?: string | null;
   net_collected?: unknown;
+  type?: string | null;
 };
 
 function dollars(value: unknown): number {
@@ -50,6 +53,7 @@ export function sumDriverRevenue(
 ): Record<string, number> {
   const out: Record<string, number> = {};
   for (const row of rows) {
+    if (String(row.type ?? "").trim().toLowerCase() === "deposit") continue;
     const amount = dollars(row.net_collected);
     if (amount <= 0) continue;
     const id = row.driver_id || (row.rental_id ? rentalApp.get(row.rental_id) : undefined);

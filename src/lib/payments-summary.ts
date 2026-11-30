@@ -14,11 +14,12 @@ import {
   type ChargeKind,
   type DueItem,
 } from "@/lib/rental-ledger";
+import { OWED_STATUSES as SHARED_OWED_STATUSES, weekStart } from "@/lib/money-rules";
 
 /** Statuses the Overdue filter and the Overdue Now card count (no 'collections'). */
 export const OVERDUE_STATUSES: ReadonlySet<string> = new Set<string>(COLLECTIONS_WATCH_STATUSES);
 /** Owed now (the Outstanding total). Upcoming isn't due yet; Collections is tracked on its own tab. */
-export const OWED_STATUSES: ReadonlySet<string> = new Set(["pending", "current", "late", "overdue", "past_due", "failed", "unpaid"]);
+export const OWED_STATUSES: ReadonlySet<string> = SHARED_OWED_STATUSES;
 /** Filter value the Failed Payments alert applies. */
 export const FAILED_RECENT_FILTER = "failed_recent";
 export const FAILED_RECENT_DAYS = 3;
@@ -73,10 +74,9 @@ export function daysBetweenYmd(from: string, to: string): number {
 export function easternToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
-/** Monday of the ET week containing `ymd`. */
-export function weekStartMonday(ymd: string): string {
-  const dow = new Date(`${ymd}T00:00:00Z`).getUTCDay(); // 0 Sun .. 6 Sat
-  return addDaysYmd(ymd, -((dow + 6) % 7));
+/** First day (Sunday) of the ET business week containing `ymd` (money-rules.ts). */
+export function weekStartSunday(ymd: string): string {
+  return weekStart(ymd);
 }
 
 /** What a row still owes, exactly as the Outstanding total reads it. A settled balance of 0 is 0. */
@@ -141,7 +141,7 @@ export type PaymentsSummary = {
   /** From the shared ledger (rental-ledger.ts): upcoming rent plus one-off charges falling due today..today+6. */
   dueThisWeek: { total: number; autopay: number; manual: number; count: number; byKind: Record<ChargeKind, number>; items: DueItem[] };
   /**
-   * Monday..today money in vs the week's expected money, like for like: every type but deposits
+   * Sunday..today money in vs the week's expected money, like for like: every type but deposits
    * collected, against scheduled rent plus one-off charges due this week (Reservation Fees count as rent).
    */
   collectedThisWeek: { collected: number; expected: number; weekStart: string; collectedByKind: Record<ChargeKind, number>; expectedByKind: Record<ChargeKind, number> };

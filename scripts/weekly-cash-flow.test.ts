@@ -10,29 +10,32 @@ const unix = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const NOW = new Date("2026-10-21T15:00:00.000Z");
 
 describe("Eastern week bucketing", () => {
-  it("builds 12 Monday-to-Sunday weeks ending with the week that contains today", () => {
+  it("builds 12 Sunday-to-Saturday weeks (money-rules.ts) ending with the week that contains today", () => {
     const weeks = cashFlowWeeks(NOW);
     expect(weeks).toHaveLength(12);
-    expect(weeks?.[0]).toEqual({ from: "2026-08-03", through: "2026-08-09", gte: unix("2026-08-03T04:00:00.000Z"), lt: unix("2026-08-10T04:00:00.000Z") });
-    expect(weeks?.[11]).toEqual({ from: "2026-10-19", through: "2026-10-25", gte: unix("2026-10-19T04:00:00.000Z"), lt: unix("2026-10-26T04:00:00.000Z") });
+    expect(weeks?.[0]).toEqual({ from: "2026-08-02", through: "2026-08-08", gte: unix("2026-08-02T04:00:00.000Z"), lt: unix("2026-08-09T04:00:00.000Z") });
+    expect(weeks?.[11]).toEqual({ from: "2026-10-18", through: "2026-10-24", gte: unix("2026-10-18T04:00:00.000Z"), lt: unix("2026-10-25T04:00:00.000Z") });
     expect(weeks?.every((week, index) => index === 0 || week.gte === weeks[index - 1]!.lt)).toBe(true);
   });
 
   it("keeps the spring-forward Sunday and the fall-back Sunday in the right week", () => {
-    const spring = cashFlowWeeks(new Date("2026-03-04T15:00:00.000Z"));
-    expect(spring?.at(-1)).toEqual({ from: "2026-03-02", through: "2026-03-08", gte: unix("2026-03-02T05:00:00.000Z"), lt: unix("2026-03-09T04:00:00.000Z") });
+    // Mar 8 2026 (spring forward) starts a week: midnight EST in, Mar 15 midnight EDT out.
+    const spring = cashFlowWeeks(new Date("2026-03-10T15:00:00.000Z"));
+    expect(spring?.at(-1)).toEqual({ from: "2026-03-08", through: "2026-03-14", gte: unix("2026-03-08T05:00:00.000Z"), lt: unix("2026-03-15T04:00:00.000Z") });
+    expect(spring?.at(-2)?.lt).toBe(unix("2026-03-08T05:00:00.000Z"));
     const springEnd = spring!.at(-1)!;
-    expect(unix("2026-03-09T03:30:00.000Z")).toBeGreaterThanOrEqual(springEnd.gte);
-    expect(unix("2026-03-09T03:30:00.000Z")).toBeLessThan(springEnd.lt);
-    expect(unix("2026-03-09T04:00:00.000Z")).toBe(springEnd.lt);
+    expect(unix("2026-03-15T03:30:00.000Z")).toBeGreaterThanOrEqual(springEnd.gte);
+    expect(unix("2026-03-15T03:30:00.000Z")).toBeLessThan(springEnd.lt);
 
+    // Nov 1 2026 (fall back) starts a week: midnight EDT in, Nov 8 midnight EST out.
     const fall = cashFlowWeeks(new Date("2026-11-02T17:00:00.000Z"));
-    expect(fall?.[10]).toEqual({ from: "2026-10-26", through: "2026-11-01", gte: unix("2026-10-26T04:00:00.000Z"), lt: unix("2026-11-02T05:00:00.000Z") });
-    expect(fall?.at(-1)?.from).toBe("2026-11-02");
-    expect(fall?.at(-1)?.gte).toBe(unix("2026-11-02T05:00:00.000Z"));
+    expect(fall?.[10]).toEqual({ from: "2026-10-25", through: "2026-10-31", gte: unix("2026-10-25T04:00:00.000Z"), lt: unix("2026-11-01T04:00:00.000Z") });
+    expect(fall?.at(-1)?.from).toBe("2026-11-01");
+    expect(fall?.at(-1)?.gte).toBe(unix("2026-11-01T04:00:00.000Z"));
+    expect(fall?.at(-1)?.lt).toBe(unix("2026-11-08T05:00:00.000Z"));
     const previous = fall![10]!;
-    expect(unix("2026-11-02T04:30:00.000Z")).toBeGreaterThanOrEqual(previous.gte);
-    expect(unix("2026-11-02T04:30:00.000Z")).toBeLessThan(previous.lt);
+    expect(unix("2026-11-01T03:30:00.000Z")).toBeGreaterThanOrEqual(previous.gte);
+    expect(unix("2026-11-01T03:30:00.000Z")).toBeLessThan(previous.lt);
   });
 });
 

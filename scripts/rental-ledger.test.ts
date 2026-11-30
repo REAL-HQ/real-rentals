@@ -101,10 +101,13 @@ describe("fleet snapshot", () => {
     expect(snap.dueThisWeek.manual).toBe(235.23);
   });
   test("This Week compares like for like: all money in vs scheduled rent + one-off charges due", () => {
-    expect(snap.thisWeek.from).toBe("2026-11-23");
-    expect(snap.thisWeek.collected.total).toBe(1750);
-    expect(snap.thisWeek.comparable.total).toBe(1750);
-    expect(snap.thisWeek.expected.byKind).toEqual({ rent: 1700, fee: 0, toll: 0, other: 100 });
+    // Sunday Nov 29 2026 starts the business week (money-rules.ts, t866u): the
+    // $450 Damon paid that Sunday is in This Week; Monday weeks left it out.
+    expect(snap.thisWeek.from).toBe("2026-11-29");
+    expect(snap.thisWeek.through).toBe("2026-12-05");
+    expect(snap.thisWeek.collected.total).toBe(450);
+    expect(snap.thisWeek.comparable.total).toBe(450);
+    expect(snap.thisWeek.expected.byKind).toEqual({ rent: 1750, fee: 0, toll: 135.23, other: 100 });
   });
   test("no one is overdue today; covered rent rows are recognised with the daily plan", () => {
     expect(snap.overdue).toEqual({ total: 0, renters: 0, rows: 0, oldestDaysLate: null });

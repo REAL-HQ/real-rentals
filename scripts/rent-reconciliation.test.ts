@@ -16,7 +16,7 @@ import {
 import { RENT_RECONCILIATION_OFF } from "../src/lib/rent-reconciliation-flag";
 import { runRentReconciliation } from "../src/lib/rent-reconciliation.server";
 
-const WEEK = weekBounds("2026-10-12")!;
+const WEEK = weekBounds("2026-10-11")!;
 const applications = [{ id: "driver-1", name: 'Ada, "Bee"', stripeCustomerId: "cus_1" }];
 const rentals = [{ id: "rental-1", applicationId: "driver-1", vehicleId: "vehicle-1", stripeCustomerId: "cus_1" }];
 const vehicles = [{ id: "vehicle-1", label: "Unit 7 · Civic" }];
@@ -93,11 +93,11 @@ async function run(payments: RentPayment[], result: RentStripeRead) {
   return { report: report.report, before, payments };
 }
 
-it("uses the last full Eastern Time week and snaps a chosen day to Monday", () => {
-  expect(lastFullWeek(new Date("2026-10-21T15:00:00Z"))).toMatchObject({ from: "2026-10-12", through: "2026-10-18" });
-  expect(lastFullWeek(new Date("2026-10-19T03:30:00Z"))).toMatchObject({ from: "2026-10-05", through: "2026-10-11" });
-  expect(WEEK).toMatchObject({ from: "2026-10-12", through: "2026-10-18" });
-  expect(weekBounds("2026-10-14")).toMatchObject({ from: "2026-10-12", through: "2026-10-18" });
+it("uses the last full Eastern Time week and snaps a chosen day to Sunday (money-rules.ts)", () => {
+  expect(lastFullWeek(new Date("2026-10-21T15:00:00Z"))).toMatchObject({ from: "2026-10-11", through: "2026-10-17" });
+  expect(lastFullWeek(new Date("2026-10-18T03:30:00Z"))).toMatchObject({ from: "2026-10-04", through: "2026-10-10" });
+  expect(WEEK).toMatchObject({ from: "2026-10-11", through: "2026-10-17" });
+  expect(weekBounds("2026-10-14")).toMatchObject({ from: "2026-10-11", through: "2026-10-17" });
   expect(weekBounds("not-a-day")).toBeNull();
 });
 
@@ -129,7 +129,7 @@ it("refuses a coordinator and a missing user before any read", async () => {
     userId: "coord",
     tier: "coordinator",
     now: new Date("2026-10-21T15:00:00Z"),
-    weekStart: "2026-10-12",
+    weekStart: "2026-10-11",
     load,
     stripe: stripeRead,
   })).rejects.toThrow("Forbidden");
@@ -138,7 +138,7 @@ it("refuses a coordinator and a missing user before any read", async () => {
     userId: null,
     tier: "manager",
     now: new Date("2026-10-21T15:00:00Z"),
-    weekStart: "2026-10-12",
+    weekStart: "2026-10-11",
     load,
     stripe: stripeRead,
   })).rejects.toThrow("Forbidden");
@@ -159,7 +159,7 @@ it("lets an owner and a manager read, and defaults to the last full week", async
       stripe: async () => stripe(),
     });
     expect(result.status).toBe("ready");
-    if (result.status === "ready") expect(result.report.from).toBe("2026-10-12");
+    if (result.status === "ready") expect(result.report.from).toBe("2026-10-11");
   }
 });
 
@@ -244,7 +244,7 @@ it("keeps the database rows when Stripe is unavailable and withholds them on a d
     userId: "manager",
     tier: "manager",
     now: new Date("2026-10-21T15:00:00Z"),
-    weekStart: "2026-10-12",
+    weekStart: "2026-10-11",
     load: async () => ({ ok: true as const, directory: { payments: [payment()], applications, rentals, vehicles } }),
     stripe: stripeRead,
   });
@@ -263,7 +263,7 @@ it("keeps the database rows when Stripe is unavailable and withholds them on a d
     userId: "manager",
     tier: "manager",
     now: new Date("2026-10-21T15:00:00Z"),
-    weekStart: "2026-10-12",
+    weekStart: "2026-10-11",
     load: async () => ({ ok: false as const, capped: true }),
     stripe: cappedStripe,
   });
@@ -281,10 +281,10 @@ it("leaves deposits and rent from another week out of the chosen week", () => {
   const report = buildRentReconciliation({
     week: WEEK,
     payments: [
-      payment({ id: "in", paidDate: "2026-10-18" }),
-      payment({ id: "due", paidDate: null, dueDate: "2026-10-12", stripePaymentIntentId: "pi_due" }),
-      payment({ id: "before", paidDate: "2026-10-11" }),
-      payment({ id: "after", paidDate: "2026-10-19" }),
+      payment({ id: "in", paidDate: "2026-10-17" }),
+      payment({ id: "due", paidDate: null, dueDate: "2026-10-11", stripePaymentIntentId: "pi_due" }),
+      payment({ id: "before", paidDate: "2026-10-10" }),
+      payment({ id: "after", paidDate: "2026-10-18" }),
       payment({ id: "deposit", type: "deposit" }),
       payment({ id: "blank", paidDate: null, dueDate: null }),
     ],
@@ -303,7 +303,7 @@ it("escapes commas, quotes, and formula text in the csv", async () => {
   const csv = rentReconciliationToCsv(report);
   expect(csv).toContain(`"'=Ada, ""Bee"""`);
   expect(csv).toContain(RENT_CATEGORY_LABEL.matched);
-  expect(csv).toContain("Week Starting,2026-10-12");
+  expect(csv).toContain("Week Starting,2026-10-11");
   expect(csv).not.toContain(STRIPE_CHECK_UNAVAILABLE);
 });
 

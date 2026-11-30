@@ -8,7 +8,7 @@ import {
   ledgerPaymentFromRow,
   ledgerRentalFromRow,
   ledgerToday,
-  mondayOf,
+  weekStartOf,
   type LedgerPayment,
   type LedgerSnapshot,
 } from "@/lib/rental-ledger";
@@ -17,7 +17,7 @@ import {
 // LEDGER_SNAPSHOT_KEY in ledger-refresh.ts). Manager and above, like payments.
 //
 // Rows read: every payments row on an active rental; open overdue-status rows on
-// any rental (Overdue Now / Collections); every row paid since Monday ET (money in
+// any rental (Overdue Now / Collections); every row paid since Sunday ET (money in
 // this week); and the daily rent plans. Read-only.
 const PAGE = 5000;
 
@@ -41,7 +41,7 @@ export const getLedgerSnapshot = createServerFn({ method: "POST" })
         ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", rentalIds).limit(PAGE)
         : Promise.resolve({ data: [], error: null }),
       supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", [...OVERDUE_ROW_STATUSES]).limit(PAGE),
-      supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", ["paid", "refunded"]).gte("paid_date", mondayOf(today)).lte("paid_date", today).limit(PAGE),
+      supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", ["paid", "refunded"]).gte("paid_date", weekStartOf(today)).lte("paid_date", today).limit(PAGE),
       loadDailyRentPlans(supabaseAdmin),
     ]);
     for (const res of [onActive, overdueOpen, paidThisWeek]) {

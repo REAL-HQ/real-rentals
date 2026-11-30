@@ -1,3 +1,5 @@
+import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, etToday } from "@/lib/money-rules";
+
 /**
  * Overview "Billed vs Collected" series.
  *
@@ -10,7 +12,7 @@
  * amount due in the week, same type filter, so the chart cannot disagree with
  * the card about what counts as revenue.
  */
-export const OVERVIEW_REVENUE_TYPES = ["rent", "late_fee", "other", "toll", "damage", "fee", "reservation"] as const;
+export const OVERVIEW_REVENUE_TYPES = REVENUE_TYPES;
 export type OverviewRevenueType = (typeof OVERVIEW_REVENUE_TYPES)[number];
 
 export type WeekPoint = {
@@ -42,7 +44,7 @@ export type BilledRow = {
  * or a Reservation Fee link that expired unpaid. Counting them as Billed made
  * the Nov 15 2026 week read $2,625 when $1,575 was due (t860u).
  */
-export const NOT_BILLED_STATUSES = new Set(["void", "voided", "waived", "cancelled", "canceled", "expired", "entered_in_error"]);
+export const NOT_BILLED_STATUSES: ReadonlySet<string> = SHARED_NOT_BILLED;
 
 export function countsAsBilled(row: BilledRow): boolean {
   return !NOT_BILLED_STATUSES.has(String(row.status ?? "").trim().toLowerCase());
@@ -53,7 +55,6 @@ export function isOverviewRevenueType(type: string | null | undefined): boolean 
 }
 
 const DAY = 864e5;
-const BUSINESS_TZ = "America/New_York";
 
 /**
  * Everything below works in whole calendar days (UTC-midnight day numbers), so
@@ -74,13 +75,13 @@ function ymdFromDay(n: number): string {
 
 /** Today's calendar date in Eastern Time. */
 export function todayInET(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return etToday(now);
 }
 
-/** Sunday on or before the given day number. 1970-01-01 was a Thursday. */
+/** First day of the business week (money-rules.ts WEEK_STARTS_ON, Sunday) on or before the day number. 1970-01-01 was a Thursday. */
 function sundayOf(day: number): number {
   const dow = (((day + 4) % 7) + 7) % 7;
-  return day - dow;
+  return day - ((dow - WEEK_STARTS_ON + 7) % 7);
 }
 
 /** Payments store a date; a timestamp is read as its Eastern Time date. */

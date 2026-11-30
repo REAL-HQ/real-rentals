@@ -1,5 +1,6 @@
+import { weekStart } from "./money-rules";
 /**
- * Read-only weekly cash flow. Weeks are Monday through Sunday, Eastern Time,
+ * Read-only weekly cash flow. Weeks are Sunday through Saturday, Eastern Time (money-rules.ts),
  * including the week that contains today. Gross is succeeded captured charges.
  * Refunds are succeeded refunds. Cash flow is net minus expenses.
  * A non-USD succeeded amount withholds that week's Stripe totals and the
@@ -86,17 +87,15 @@ export function etMidnightUnix(ymd: string): number | null {
   return Number.isSafeInteger(seconds) ? seconds : null;
 }
 
-/** Monday of the Eastern calendar date, as YYYY-MM-DD. */
-export function mondayOf(ymd: string): string | null {
+/** First day (Sunday) of the business week holding the Eastern calendar date, as YYYY-MM-DD (money-rules.ts). */
+export function weekStartOf(ymd: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
-  const [year, month, day] = ymd.split("-").map(Number);
-  const weekday = new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
-  return addCalendarDays(ymd, -((weekday + 6) % 7));
+  return weekStart(ymd);
 }
 
 export function cashFlowWeeks(now: Date): Omit<CashWeek, "grossCents" | "refundCents" | "netCents" | "expenseCents" | "cashFlowCents" | "categories">[] | null {
   const today = etYmd(now);
-  const monday = today ? mondayOf(today) : null;
+  const monday = today ? weekStartOf(today) : null;
   const first = monday ? addCalendarDays(monday, -7 * (WEEK_COUNT - 1)) : null;
   if (!first) return null;
   const weeks = [];
