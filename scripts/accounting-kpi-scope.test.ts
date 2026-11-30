@@ -152,3 +152,22 @@ describe("layout and header guards", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("Revenue Vs Expenses chart colors (t896u)", () => {
+  const pnl = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
+  const block = pnl.slice(pnl.indexOf("export const PNL_SERIES_COLORS"), pnl.indexOf("} as const;", pnl.indexOf("export const PNL_SERIES_COLORS")));
+  test("Revenue yellow, Expenses red (the Expenses card red), Fixed Costs blue, Net green", () => {
+    expect(block).toContain('revenue: "#EAB532"');
+    expect(block).toContain('expenses: "#D03020"');
+    expect(block).toContain('fixed: "#2563EB"');
+    expect(block).toContain('net: "#50C060"');
+    expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('bad: "text-[#D03020]"');
+  });
+  test("old series colors are gone and legend, bars and tooltips share one map", () => {
+    for (const old of ["#51A2FF", "#FFB900", "#E0A030"]) expect(pnl).not.toContain(old);
+    const chart = pnl.slice(pnl.indexOf("function TrendChart"), pnl.indexOf("function fixedLines"));
+    for (const series of ["PNL_REVENUE", "PNL_EXPENSES", "PNL_FIXED", "PNL_NET"]) expect(chart.split(series).length - 1).toBeGreaterThanOrEqual(2);
+    expect(chart).toContain("title={`${point.label} Revenue");
+    expect(chart).toContain("title={`${point.label} Fixed Costs");
+  });
+});
