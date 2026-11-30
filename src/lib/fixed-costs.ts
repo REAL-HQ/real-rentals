@@ -87,6 +87,7 @@ export const FIXED_COSTS_COPY = {
   month: "Month",
   goalMet: "Met",
   goalBelow: "Below",
+  goalBelowTip: "below goal",
   goalUnknown: "Unknown",
   goalIncomplete: "Missing Cost",
   totalRow: "All Cars",
@@ -114,6 +115,9 @@ export const FIXED_COSTS_COPY = {
   byMonthHint: "Net per car for each month against the goal",
   colRent: "Rent",
   rentMonthly: "Monthly Price",
+  perMonth: "/mo",
+  perWeek: "/wk",
+  fromWeekly: "from",
   rentFromWeekly: "From Weekly",
   colRevenue: "Revenue",
   colGps: "GPS",
@@ -250,6 +254,8 @@ export type FixedCostCar = {
   goalOverride: number | null;
   /** Weekly rate for the budget: the active rental's, else the car's listed rate. Null when neither is set. */
   weeklyRate: number | null;
+  /** The car's own weekly rate (vehicles.weekly_rate). Null when it is not set. */
+  listedWeeklyRate: number | null;
   /** The car's set monthly price, when one is set. */
   monthlyRate: number | null;
   /** Where Rent comes from: the car's monthly price, or weeklyRate x 52 / 12 when no monthly price is set. */
@@ -608,6 +614,23 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
 }
 
 /** Revenue column (Dolmar, Nov 29 2026): the car's Rent minus its Monthly Cost. Null when the car has no rent. */
+/**
+ * How far a car is under its monthly net goal (its own override, else the
+ * default), from the same row as the Revenue column and the Goal badge.
+ * Null unless the car is Below.
+ */
+export function goalShortfall(row: Pick<CarNetRow, "status" | "net" | "goal">): number | null {
+  if (row.status !== "below" || row.net == null) return null;
+  const short = round2(row.goal - row.net);
+  return short > 0 ? short : null;
+}
+
+/** Whole dollars for tight table cells: 1400 -> "$1,400", 19.72 -> "$20". */
+export function wholeDollars(n: number): string {
+  const r = Math.round(Math.abs(n));
+  return `${n < 0 && r > 0 ? "-" : ""}$${r.toLocaleString("en-US")}`;
+}
+
 export function carLeftover(row: Pick<CarNetRow, "revenue" | "cost">): number | null {
   return row.revenue == null ? null : round2(row.revenue - row.cost);
 }
@@ -641,6 +664,7 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
       vehicle: vehicleOf(v),
       renter: rental?.renter ?? null,
       weeklyRate,
+      listedWeeklyRate: positiveRate(v.weekly_rate),
       monthlyRate: rent.monthlyRate,
       rentSource: rent.source,
       expectedRevenue: rent.amount,
