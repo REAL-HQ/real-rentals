@@ -443,6 +443,7 @@ export function PaymentsPanel({
     <div className="max-lg:min-w-0">
       <PaymentSummaryCards
         summary={summary}
+        ledger={preview ? "ready" : ledgerSnapshot.data ? "ready" : ledgerSnapshot.failed ? "failed" : "loading"}
         overdueActive={paymentsSection === "ledger" && statusFilter === "overdue"}
         failedActive={paymentsSection === "ledger" && statusFilter === FAILED_RECENT_FILTER}
         collectionsActive={paymentsSection === "collections"}
