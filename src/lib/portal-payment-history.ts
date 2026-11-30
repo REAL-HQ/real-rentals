@@ -8,6 +8,7 @@
  */
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { fmtDate } from "@/lib/date-format";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
 
 export const PORTAL_PAYMENT_HISTORY_ENABLED: boolean = true as boolean;
 
@@ -64,6 +65,7 @@ const VERIFIED_SOURCE_LABEL: Record<string, string> = {
 
 export type HistoryRow = {
   id: string;
+  rental_id?: string | null;
   type: string | null;
   status: string | null;
   amount: number | string | null;
@@ -231,7 +233,8 @@ export function buildPortalPaymentHistory(input: {
   let balance = 0;
   let balanceUnknown = false;
 
-  const ordered = [...input.rows].sort((a, b) => {
+  // A due row a separate paid row already settled is not shown or counted (superseded-charges.ts).
+  const ordered = withoutSupersededCharges(input.rows).sort((a, b) => {
     const left = a.created_at ?? a.due_date ?? "";
     const right = b.created_at ?? b.due_date ?? "";
     return right.localeCompare(left) || a.id.localeCompare(b.id);
@@ -306,7 +309,7 @@ export type PaymentHistoryClient = {
 };
 
 const PAYMENT_COLUMNS =
-  "id,type,status,amount,balance_due,net_collected,refunded_amount,due_date,paid_date,created_at,payment_method,stripe_payment_intent_id,stripe_invoice_id,stripe_receipt_url,reason";
+  "id,type,status,amount,balance_due,net_collected,refunded_amount,due_date,paid_date,created_at,payment_method,stripe_payment_intent_id,stripe_invoice_id,stripe_receipt_url,reason,rental_id";
 
 function chunks(ids: readonly string[]): string[][] {
   const groups: string[][] = [];
