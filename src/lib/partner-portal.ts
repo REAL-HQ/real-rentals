@@ -312,7 +312,7 @@ export function partnerRentalNotice(i: PartnerRentalNoticeInput): { subject: str
   const when = formatEtDate(i.startDate);
   const subject = `Your ${i.vehicleLabel} is rented`;
   const html = `<p>Hi ${name},</p><p>Good news: your <strong>${car}</strong> went out on rent ${escapeHtml(when === "today" ? "today" : `on ${when}`)}.</p><p>You can see its status, earnings and payouts any time in your partner portal:<br/><a href="${i.portalUrl}">${i.portalUrl}</a></p><p>Real Rentals</p>`;
-  const sms = `Real Rentals: your ${i.vehicleLabel} went out on rent ${when === "today" ? "today" : `on ${when}`}. Status & earnings: ${i.portalUrl} Reply STOP to opt out.`;
+  const sms = `Real Rentals: Good news! Your ${i.vehicleLabel} went out on rent ${when === "today" ? "today" : `on ${when}`}. Status & earnings: ${i.portalUrl} Reply STOP to opt out.`;
   return { subject, html, sms };
 }
 

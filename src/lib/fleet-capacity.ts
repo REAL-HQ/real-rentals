@@ -102,6 +102,16 @@ export function waitlistJoinedPlain(position: number): string {
   return `No cars are available right now, but you're #${n} on our waitlist. You'll be the first contacted when a car comes back or we add one to the fleet.`;
 }
 
+/**
+ * The waitlist text (fun version, Dolmar t859u). The email keeps
+ * waitlistJoinedPlain as its body; the text adds the company name and the
+ * STOP line, which the plain sentence never had.
+ */
+export function waitlistJoinedSms(position: number): string {
+  const n = Number.isInteger(position) && position > 0 ? position : 1;
+  return `REAL RENTALS: Good news, you're #${n} on our waitlist! All our cars are out on the road right now, but we'll reach out in waitlist order as soon as one comes back or we add one to the fleet. Reply STOP to opt out.`;
+}
+
 export function waitlistJoinedEmailHtml(input: {
   fullName: string | null;
   position: number;

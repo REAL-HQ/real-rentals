@@ -41,9 +41,9 @@ export function failedPaymentSmsBody(args: { firstName?: string | null; amount: 
   const first = (args.firstName ?? "").trim().split(/\s+/)[0];
   const hi = first ? `Hi ${first}, ` : "Hi, ";
   return (
-    `${hi}this is REAL RENTALS. Your weekly rental payment of ${money(args.amount)} did not go through. ` +
-    `Please pay this week's invoice here (you can use a different card): ${args.invoiceUrl} ` +
-    `Please use only this link, not any older payment link, so you are not charged twice. Reply STOP to opt out.`
+    `${hi}REAL RENTALS here. Uh oh, your weekly rental payment of ${money(args.amount)} didn't go through. No worries, it happens! ` +
+    `Pay this week's invoice here (you can use a different card): ${args.invoiceUrl} ` +
+    `Please use only this link, not any older payment link, so you're not charged twice. Reply STOP to opt out.`
   );
 }
 

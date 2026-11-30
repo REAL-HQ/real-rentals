@@ -54,7 +54,7 @@ export type LatePickupDeps = {
 
 export function latePickupSms(f: { time: string; feeKept: number | null }): string {
   const fee = f.feeKept ? ` Your $${Number.isInteger(f.feeKept) ? f.feeKept : f.feeKept.toFixed(2)} Reservation Fee is non-refundable for a missed pickup.` : "";
-  return `Real Rentals: We held your car until ${LATE_MINUTES} minutes after your ${timeLabel(f.time)} ET pickup, and it has now been released.${fee} To rebook, reply here or call ${PHONE}. Reply STOP to opt out.`;
+  return `Real Rentals: We missed you! We held your car until ${LATE_MINUTES} minutes after your ${timeLabel(f.time)} ET pickup, and it has now been released.${fee} Still want a car? Reply here or call ${PHONE} to rebook. Reply STOP to opt out.`;
 }
 
 export function latePickupEmail(f: { firstName: string; time: string; feeKept: number | null }): { subject: string; html: string } {

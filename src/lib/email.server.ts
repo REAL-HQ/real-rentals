@@ -1104,7 +1104,7 @@ type DueTomorrowArgs = { to: string; firstName: string | null; amount: number; d
 export async function sendPaymentDueTomorrowEmail(args: DueTomorrowArgs): Promise<SendResult> {
   const name = (args.firstName || "").trim().split(" ")[0] || "there";
   const how = args.autopay
-    ? "Your card on file will be charged automatically. Make sure it is up to date."
+    ? "Thanks for staying on top of it!"
     : "Pay from your driver portal, or reply to this email if you need help.";
   const html = shell(`
       <h1 style="margin:12px 0 8px;font-size:22px;color:#111;line-height:1.3">Payment Due Tomorrow</h1>

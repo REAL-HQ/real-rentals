@@ -383,7 +383,7 @@ export async function resendAgreementSigners(admin: any, args: ResendArgs): Prom
         try {
           const text = await sendSms({
             to: phone,
-            body: `REAL RENTALS: Your rental agreement is ready to sign: ${url} Reply STOP to opt out.`,
+            body: `REAL RENTALS: Good news, your rental agreement is ready to sign: ${url} Reply STOP to opt out.`,
             kind: "agreement_sent",
             applicationId: ag.application_id ?? null,
             requireConsent: false,

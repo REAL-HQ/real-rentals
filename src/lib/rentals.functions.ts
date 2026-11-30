@@ -600,7 +600,7 @@ export async function activateRentalCore(
       await sendRenterSms({
         admin: welcomeSmsAdmin,
         applicationId: data.applicationId,
-        body: `REAL RENTALS: Hi ${firstName}, your ${vehicleLabel} rental is now active. Your driver portal login comes by email once your rental is paid. Reply STOP to opt out.`,
+        body: `REAL RENTALS: Hi ${firstName}, your ${vehicleLabel} rental is live. Enjoy! Your driver portal login comes by email once your rental is paid. Reply STOP to opt out.`,
         kind: "rental_activated",
         rentalId: rental.id as string,
         vehicleId: data.vehicleId,

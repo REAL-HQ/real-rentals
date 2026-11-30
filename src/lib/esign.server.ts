@@ -538,8 +538,8 @@ export async function deliverSigningLink(
     documentLink = false;
   }
   const smsBody = documentLink
-    ? `REAL RENTALS: Your document is ready to sign: ${args.url} Reply STOP to opt out.`
-    : `REAL RENTALS: Your rental agreement is ready to sign: ${args.url} Reply STOP to opt out.`;
+    ? `REAL RENTALS: Good news, your document is ready to sign: ${args.url} Reply STOP to opt out.`
+    : `REAL RENTALS: Good news, your rental agreement is ready to sign: ${args.url} Reply STOP to opt out.`;
   let email: ChannelStatus = "not_attempted";
   let emailError: string | null = "No email on file";
   if (args.email) {

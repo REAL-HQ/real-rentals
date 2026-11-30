@@ -215,7 +215,7 @@ describe("late fees", () => {
   });
   test("manual daily: the balance includes the late fees", () => {
     const r = renderReminder(DEFAULT_TEMPLATES, "daily", base({ mode: "manual", owing: true, rentOwed: 350 }), at("2026-11-12", 10))!;
-    expect(r.sms).toContain("You owe $500.");
+    expect(r.sms).toContain("you owe $500.");
     expect(r.sms).toContain("$150 in late fees");
     expect(r.subject).toBe("Your Outstanding Balance Is $500");
   });
@@ -238,7 +238,7 @@ describe("late fees", () => {
       }
     }
     const m = renderReminder(DEFAULT_TEMPLATES, "daily", base({ mode: "manual", owing: true, rentOwed: 350, waivers }), at("2026-11-12", 10))!;
-    expect(m.sms).toContain("You owe $350.");
+    expect(m.sms).toContain("you owe $350.");
     expect(m.subject).toBe("Your Outstanding Balance Is $350");
   });
   test("a waiver through a date keeps the line only while a fee is owed", () => {
@@ -259,9 +259,12 @@ describe("late fees", () => {
 });
 
 describe("wording and links", () => {
-  test("autopay due-tomorrow: a short heads-up the card on file is charged tomorrow, with no link of any kind", () => {
+  test("autopay due-tomorrow: a short heads-up that payment is due tomorrow, no card on file mention, with no link of any kind", () => {
     const r = renderReminder(DEFAULT_TEMPLATES, "due_tomorrow", base({ dueDate: "2026-11-10", invoiceUrl: INVOICE_URL }), at("2026-11-09", 10))!;
-    expect(r.sms).toBe("Hi Regina, this is REAL RENTALS. Heads up: your card on file will be charged $350 tomorrow (Tue, Nov 10) for your weekly rental. Nothing else to do. Reply STOP to opt out.");
+    expect(r.sms).toBe("Hi Regina, REAL RENTALS here with a friendly heads up! Your weekly rental payment of $350 is due tomorrow (Tue, Nov 10). Keep up the great work! Reply STOP to opt out.");
+    expect(r.sms).not.toMatch(/card on file|charged/i); // Dolmar, t859u
+    expect(r.email).toBe("Hi Regina, a friendly heads up: your weekly rental payment of $350 is due tomorrow, Tue, Nov 10. Keep up the great work!");
+    expect(`${r.subject}\n${r.email}`).not.toMatch(/card on file|charged/i); // Dolmar, t859s5195
     expect(r.link).toBeNull();
     for (const text of [r.sms, r.email, r.subject]) {
       expect(text).not.toContain("http");
@@ -388,7 +391,7 @@ describe("runner", () => {
     await runRentReminders(db, sp.deps(at("2026-11-15", 10), okSnap("2026-11-16")));
     const t = sp.sms.find((s) => s.rentalId === R_STRIPE);
     expect(t.kind).toBe("rent_reminder_due_tomorrow");
-    expect(t.body).toContain("card on file will be charged $350 tomorrow");
+    expect(t.body).toContain("Your weekly rental payment of $350 is due tomorrow");
     expect(t.body).not.toContain("http");
     const e = sp.email.find((x) => x.to === "regina@example.com");
     expect(e.link).toBeNull();

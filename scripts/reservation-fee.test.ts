@@ -264,7 +264,7 @@ describe("late pickup release", () => {
     expect(db.state.renter_credits ?? []).toHaveLength(0);
     expect(x.alerts.map((a) => a.kind)).toEqual(["late_pickup"]);
     expect(JSON.stringify(x.alerts)).not.toMatch(/5555550100/);
-    expect(x.sms[0].body).toBe("Real Rentals: We held your car until 30 minutes after your 10:00 AM ET pickup, and it has now been released. Your $50 Reservation Fee is non-refundable for a missed pickup. To rebook, reply here or call (888) 833-8280. Reply STOP to opt out.");
+    expect(x.sms[0].body).toBe("Real Rentals: We missed you! We held your car until 30 minutes after your 10:00 AM ET pickup, and it has now been released. Your $50 Reservation Fee is non-refundable for a missed pickup. Still want a car? Reply here or call (888) 833-8280 to rebook. Reply STOP to opt out.");
     await lp.runLatePickups(db, { ...x, gate: "send", now: at("2026-11-20T15:36:00Z") });
     expect(x.sms.length).toBe(1);
     expect(x.alerts[0].title).toMatch(/^PICKUP RELEASED: .+ - Rebook If Needed$/);
