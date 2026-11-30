@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { searchCars, searchRows } from "@/lib/accounting-overview";
 import { useServerFn } from "@tanstack/react-start";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { AdminTableScroll } from "./AdminTableScroll";
@@ -124,13 +125,20 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
 export function OwnerPnlReport({
   view,
   pnlView,
+  q = "",
+  vehicleText,
 }: {
   view: OwnerPnlView;
   pnlView: PnlViewId;
+  /** Accounting toolbar search: narrows the By Car, By Category and renter tables, never the totals. */
+  q?: string;
+  vehicleText?: Map<string, string>;
 }) {
   const [sort, setSort] = useState<CarSort>("netCents");
   const [sortDesc, setSortDesc] = useState(true);
-  const cars = useMemo(() => sortCars(view.cars, sort, sortDesc), [view, sort, sortDesc]);
+  const cars = useMemo(() => sortCars(searchCars(view.cars, q, vehicleText), sort, sortDesc), [view, sort, sortDesc, q, vehicleText]);
+  const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
+  const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
   const allTime = view.preset === "all_time";
   const lines = [
     ["Revenue", money(view.current.revenueCents), money(view.previous?.revenueCents ?? null), money(view.change?.revenueCents ?? null)],
@@ -206,8 +214,8 @@ export function OwnerPnlReport({
           </Section>
 
           <Section title="Revenue By Renter" hint="Renter name only. Income in this range that could be tied to one renter.">
-            {view.renters.length === 0 ? <Empty>No Renter Totals In This Range</Empty> : (
-              <SimpleTable headers={["Renter", "Revenue"]} rows={view.renters.map((row) => [row.name, money(row.revenueCents)])} />
+            {renterRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
+              <SimpleTable headers={["Renter", "Revenue"]} rows={renterRows.map((row) => [row.name, money(row.revenueCents)])} />
             )}
           </Section>
 
@@ -246,8 +254,8 @@ export function OwnerPnlReport({
 
       {pnlView === "by_category" && (
         <Section title="Category Breakdown" hint="Grouped by the category on each vehicle expense. A linked service and its expense count once.">
-          {view.current.expenses.length === 0 ? <Empty>No Expenses In This Range</Empty> : (
-            <SimpleTable headers={["Category", "This Range"]} rows={view.current.expenses.map((row) => [row.label, money(row.cents)])} />
+          {categoryRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Expenses In This Range"}</Empty> : (
+            <SimpleTable headers={["Category", "This Range"]} rows={categoryRows.map((row) => [row.label, money(row.cents)])} />
           )}
         </Section>
       )}
@@ -255,7 +263,7 @@ export function OwnerPnlReport({
       {pnlView === "by_car" && (
         <>
           <Section title="Vehicle Profitability" hint={allTime ? "All-time totals per car. Stripe fees are not split by car. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by car."}>
-            {cars.length === 0 ? <Empty>No Car Totals In This Range</Empty> : (
+            {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Car Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">

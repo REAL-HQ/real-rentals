@@ -252,14 +252,15 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
 
       <div className="space-y-3" data-testid="fixed-costs-totals">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="fixed-costs-monthly">
-          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong />
+          {/* With Reserve leads: it is the figure the P&L charges as Fixed (Dolmar, Nov 30 2026). */}
           <Total label={C.monthlyCost} value={money(all.withReserve)} hint={C.withReserve} strong />
+          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
           <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
           <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} />
           <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
-          <Total onClick={() => setSection("reserve")} active={section === "reserve"} label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`} />
+          <Total onClick={() => setSection("reserve")} active={section === "reserve"} label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
         </div>
       </div>
 

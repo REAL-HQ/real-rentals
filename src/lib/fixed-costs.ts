@@ -84,6 +84,8 @@ export const FIXED_COSTS_COPY = {
   renterTotal: "Renter Insurance",
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
+  /** The reserve is a projected set-aside for maintenance, not money spent (Dolmar, Nov 30 2026). */
+  reserveBasis: "Projected Set-Aside, Not Incurred",
   withoutReserve: "Without Reserve",
   perCar: "Vehicles",
   perVehicle: "Per Vehicle",

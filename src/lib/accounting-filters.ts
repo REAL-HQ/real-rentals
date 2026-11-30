@@ -159,14 +159,36 @@ export function periodDays(f: Pick<AccountingFilters, "period" | "from" | "throu
   return { from: range.current.from, through: range.current.through };
 }
 
+/**
+ * "Actuals Through Nov 30, 2026" when the period runs past today (This Week,
+ * This Month, This Quarter, YTD). Totals hold only what has happened: income
+ * and expenses to date, and Fixed prorated through today (Dolmar, Nov 30 2026).
+ * Null when the period is already over.
+ */
+export function actualsThrough(f: Pick<AccountingFilters, "period" | "from" | "through">, now = new Date()): string | null {
+  if (f.period === "all_time" || f.period === "custom") return null;
+  const range = resolvePnlRange({ preset: f.period, now, from: null, through: null });
+  if (!range) return null;
+  const today = resolvePnlRange({ preset: "today", now, from: null, through: null })?.current.from;
+  if (!today || range.current.through <= today) return null;
+  return `Actuals Through ${formatDateUs(today)}`;
+}
+
+/** Period plus "Actuals Through ..." when it applies: what the cards and the summary line show. */
+export function periodWithBasis(f: Pick<AccountingFilters, "period" | "from" | "through">, now = new Date()): string {
+  const through = actualsThrough(f, now);
+  return through ? `${periodLabel(f)} · ${through}` : periodLabel(f);
+}
+
 /** Muted line under the toolbar: "This Month · Ford Fusion · Fuel". */
 export function filterSummary(
   f: AccountingFilters,
   keys: readonly AccountingFilterKey[],
   labels: Partial<Record<AccountingFilterKey, string>>,
+  now?: Date,
 ): string {
   const parts: string[] = [];
-  if (keys.includes("period")) parts.push(periodLabel(f));
+  if (keys.includes("period")) parts.push(now ? periodWithBasis(f, now) : periodLabel(f));
   for (const key of keys) {
     if (key === "period" || !isActive(f, key)) continue;
     parts.push(labels[key] || "Filtered");

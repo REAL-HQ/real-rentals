@@ -17,13 +17,13 @@ export function KpiCards({ kpis, loading, period }: { kpis: AccountingKpis | nul
   const parts: string[] = [];
   if (k && k.basis === "owner_pnl") {
     if (k.operatingCents !== null) parts.push(`Operating ${money(k.operatingCents)}`);
-    if (k.fixedCents) parts.push(`Fixed ${money(k.fixedCents)}`);
+    if (k.fixedCents) parts.push(k.reserveCents ? `Fixed ${money(k.fixedCents)} (Reserve ${money(k.reserveCents)})` : `Fixed ${money(k.fixedCents)}`);
     if (k.feesCents) parts.push(`Fees ${money(k.feesCents)}`);
   }
   const cards = [
     { id: "revenue", label: "Revenue", value: k?.revenueCents ?? null, tone: "good" as const, detail: k && k.refundsCents ? `Refunds ${money(k.refundsCents)}` : period },
     { id: "expenses", label: "Expenses", value: k?.expensesCents ?? null, tone: "bad" as const, detail: parts.length ? parts.join(" · ") : k?.basis === "vehicle_pl" ? "Expenses And Maintenance" : period },
-    { id: "profit", label: "Profit", value: k?.profitCents ?? null, tone: profitTone(k?.profitCents ?? null), detail: period },
+    { id: "profit", label: "Profit", value: k?.profitCents ?? null, tone: profitTone(k?.profitCents ?? null), detail: k?.basis === "vehicle_pl" ? "Excludes Fees, Refunds, Fixed" : period },
   ];
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="accounting-kpis">

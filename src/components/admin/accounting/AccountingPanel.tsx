@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { searchCars, searchRows, sortVehiclePl, vehicleTextMap, VEHICLE_PL_SORTS, type VehiclePlSort } from "@/lib/accounting-overview";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -23,7 +24,7 @@ import {
   kpiFilterKeys,
   listOnlyScope,
   periodDays,
-  periodLabel,
+  periodWithBasis,
   readAccountingFilters,
   recordCount,
   resetFilters,
@@ -61,6 +62,17 @@ export type AccountingSearchProps = {
 };
 
 /** Reimbursements list rows plus a Total, for Export CSV and Print. */
+/** Manager Overview rows for Export CSV and Print: the listed (searched, sorted) cars plus their Total. */
+export function vehiclePlRows(rows: readonly { label: string; revenue: number; expenses: number; maintenance: number; net: number; days_on_rent: number }[]): TableRows {
+  const c = (n: number) => Math.round(n * 100);
+  const t = rows.reduce((a, r) => ({ revenue: a.revenue + c(r.revenue), expenses: a.expenses + c(r.expenses), maintenance: a.maintenance + c(r.maintenance), net: a.net + c(r.net), days: a.days + r.days_on_rent }), { revenue: 0, expenses: 0, maintenance: 0, net: 0, days: 0 });
+  return [
+    ["Vehicle", "Revenue", "Expenses", "Maintenance", "Profit", "Days Rented"],
+    ...rows.map((r) => [r.label, r.revenue.toFixed(2), r.expenses.toFixed(2), r.maintenance.toFixed(2), r.net.toFixed(2), r.days_on_rent]),
+    ["Total", (t.revenue / 100).toFixed(2), (t.expenses / 100).toFixed(2), (t.maintenance / 100).toFixed(2), (t.net / 100).toFixed(2), t.days],
+  ];
+}
+
 export function reimbursementRows(rows: RenterReimbursement[]): TableRows {
   const total = rows.reduce((s, r) => s + Math.round(r.amount * 100), 0);
   return [
@@ -102,6 +114,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const days = periodDays(filters);
   const [refreshKey, setRefreshKey] = useState(0);
   const vehicles = useExpenseVehicles();
+  const vehicleText = useMemo(() => vehicleTextMap(vehicles as never), [vehicles]);
 
   const go = useCallback((patch: Record<string, string | undefined>, replace = false) => {
     void navigate({ to: "/admin", search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace } as never);
@@ -172,6 +185,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     vehicleId: filters.vehicleId, driverId: filters.renterId, source: filters.source, status: filters.status, q,
     ...sortState<RevenueSort>(REVENUE_SORTS, "date"), page,
   };
+  const plSort = sortState<VehiclePlSort>(VEHICLE_PL_SORTS, "profit");
+  if (!search.sort) plSort.dir = "desc";
+  const plRows = useMemo(() => sortVehiclePl(searchCars(vpl.rows.map((r) => ({ ...r, id: r.vehicle_id })), q, vehicleText), plSort.sort, plSort.dir), [vpl.rows, q, vehicleText, plSort.sort, plSort.dir]);
   const ledgerParams: LedgerParams = {
     from: days?.from ?? null, through: days?.through ?? null,
     vehicleId: filters.vehicleId, category: filters.category, vendorId: filters.vendor, status: filters.status, q,
@@ -226,8 +242,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const listRows = async (): Promise<{ name: string; title: string; rows: TableRows } | null> => {
     if (state.view === "overview") {
       if (source !== "vehicle_pl") return null;
-      const rows: TableRows = [["Vehicle", "Revenue", "Expenses", "Maintenance", "Net", "Days Rented"], ...vpl.rows.map((r) => [r.label, r.revenue.toFixed(2), r.expenses.toFixed(2), r.maintenance.toFixed(2), r.net.toFixed(2), r.days_on_rent])];
-      rows.push(["Total", vpl.totals.revenue.toFixed(2), vpl.totals.expenses.toFixed(2), vpl.totals.maintenance.toFixed(2), vpl.totals.net.toFixed(2), vpl.totals.days_on_rent]);
+      const rows = vehiclePlRows(plRows);
       return { name: `vehicle-pnl-${stamp}.csv`, title: "Vehicle P&L", rows };
     }
     if (state.view === "revenue") {
@@ -263,7 +278,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels);
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels, new Date());
   const count = state.view === "revenue"
     ? (revenueCount == null ? undefined : recordCount(revenueCount, "Payment", "Payments"))
     : state.sub === "ledger"
@@ -271,10 +286,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
         : state.view === "overview" && owner.view
-          ? state.report === "by_car" ? recordCount(owner.view.cars.length, "Car", "Cars")
-          : state.report === "by_category" ? recordCount(owner.view.current.expenses.length, "Category", "Categories")
+          ? state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Car", "Cars")
+          : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
           : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
-          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(vpl.rows.length, "Car", "Cars") : undefined;
+          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Car", "Cars") : undefined;
   const scopeNote = !fixedView && listOnlyScope(filters, keys, kpiKeys, q) ? "List Only. Cards Show Period Totals." : null;
 
   // ---- left toolbar controls
@@ -287,12 +302,13 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.view === "revenue"
         ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
         : null;
-  const showSearch = state.view !== "overview";
+  // Overview search narrows its tables (By Car, By Category, renters, manager cars); Summary has no list.
+  const showSearch = !(state.view === "overview" && source === "owner_pnl" && (state.report === "summary" || state.report === "by_month"));
 
   return (
     <div className="accounting min-w-0 space-y-4" data-testid="accounting-panel">
       <HeaderTabs views={views} value={state.view} onChange={setView} />
-      <KpiCards kpis={kpis} loading={kpiLoading} period={periodLabel(filters)} />
+      <KpiCards kpis={kpis} loading={kpiLoading} period={periodWithBasis(filters)} />
       <AccountingToolbar
         left={left}
         right={(
@@ -321,13 +337,13 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
 
       {state.view === "overview" && source === "owner_pnl" && (
-        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} />
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>
           : owner.response?.status === "disabled" ? <p className="text-sm text-[#55555E]">P&L Is Off</p> : null
       )}
-      {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} />}
+      {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} q={q} vehicleText={vehicleText} sort={plSort.sort} dir={plSort.dir} onSort={onSort(VEHICLE_PL_SORTS)} />}
       {state.view === "revenue" && (
         <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n) => setRevenueCount(n)} />
       )}

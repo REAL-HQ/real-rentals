@@ -1,4 +1,6 @@
 import { LinkedVehicleCell } from "./VehicleCell";
+import { searchCars, sortVehiclePl, type VehiclePlSort } from "@/lib/accounting-overview";
+import { SortTh } from "./accounting/TableBits";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
 import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
@@ -154,13 +156,26 @@ export function useVehiclePl(from: string | null, to: string | null, enabled = t
   return { rows, totals, loading };
 }
 
-export function ProfitAndLoss({ data }: { data: VehiclePlData }) {
+export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir = "desc", onSort }: {
+  data: VehiclePlData;
+  /** Accounting toolbar search and sort (t873u). Totals and cards are never narrowed by search. */
+  q?: string;
+  vehicleText?: Map<string, string>;
+  sort?: VehiclePlSort;
+  dir?: "asc" | "desc";
+  onSort?: (id: string) => void;
+}) {
   const navigate = useNavigate();
-  const { rows, totals, loading } = data;
+  const { totals, loading } = data;
+  const all = data.rows;
+  const rows = useMemo(() => sortVehiclePl(searchCars(all.map((r) => ({ ...r, id: r.vehicle_id })), q, vehicleText), sort, dir), [all, q, vehicleText, sort, dir]);
+  const head = (label: string, id: VehiclePlSort, right = true) => onSort
+    ? <SortTh key={id} label={label} id={id} sort={sort} dir={dir} onSort={onSort} align={right ? "right" : "left"} />
+    : <th key={id} className={`px-4 py-2.5 font-medium ${right ? "text-right" : ""}`}>{label}</th>;
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>;
 
-  if (!rows.length) {
+  if (!all.length) {
     return (
       <EmptyState
         icon={<TrendingUp className="w-6 h-6" strokeWidth={1.75} />}
@@ -177,12 +192,12 @@ export function ProfitAndLoss({ data }: { data: VehiclePlData }) {
         <table className="w-full text-sm max-lg:min-w-[48rem]">
           <thead className="bg-[#FAFAFB] text-left">
             <tr>
-              <th className="px-4 py-2.5 font-medium">Vehicle</th>
-              <th className="px-4 py-2.5 font-medium text-right">Revenue</th>
-              <th className="px-4 py-2.5 font-medium text-right">Expenses</th>
-              <th className="px-4 py-2.5 font-medium text-right">Maintenance</th>
-              <th className="px-4 py-2.5 font-medium text-right">Net</th>
-              <th className="px-4 py-2.5 font-medium text-right">Days Rented</th>
+              {head("Vehicle", "vehicle", false)}
+              {head("Revenue", "revenue")}
+              {head("Expenses", "expenses")}
+              {head("Maintenance", "maintenance")}
+              {head("Profit", "profit")}
+              {head("Days Rented", "days")}
             </tr>
           </thead>
           <tbody>
@@ -216,13 +231,17 @@ export function ProfitAndLoss({ data }: { data: VehiclePlData }) {
                 </td>
               </tr>
             ))}
+            {rows.length === 0 && (
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">No Matches</td></tr>
+            )}
           </tbody>
         </table>
       </AdminTableScroll>
 
-      <p className="text-xs text-muted-foreground">
-        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each car. It does not subtract Stripe fees, refunds or Fixed Costs.
-        Held funds are excluded, since they are held rather than earned. Maintenance counts the company's share only, so partner-funded work is not charged against you.
+      <p className="text-xs text-muted-foreground" data-testid="vehicle-basis-note">
+        Vehicle Basis. Excludes Owner-Only Items: Stripe Fees, Refunds And Fixed Costs.
+        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each car. Held funds are excluded, since they are held rather than earned.
+        Maintenance counts the company's share only, and service already recorded as a linked expense is counted once, under Expenses.
       </p>
     </div>
   );
