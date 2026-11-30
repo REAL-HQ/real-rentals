@@ -95,13 +95,15 @@ describe("sorting", () => {
 describe("period basis (actuals through today)", () => {
   test("This Week, This Month, This Quarter and YTD say Actuals Through today; closed periods do not", () => {
     const f = (period: PnlPreset) => ({ period, from: "", through: "" });
-    for (const p of ["this_week", "this_quarter"] as PnlPreset[]) expect(actualsThrough(f(p), NOW)).toBe("Actuals Through Nov 30, 2026");
-    // Nov 30 is the last day of the month, so This Month is complete; mid month it is not.
-    expect(actualsThrough(f("this_month"), NOW)).toBeNull();
+    // Nov 30 is the last day of the month, but the day is not over, so This Month is still open.
+    for (const p of ["this_week", "this_month", "this_quarter", "ytd"] as PnlPreset[]) expect(actualsThrough(f(p), NOW)).toBe("Actuals Through Nov 30, 2026");
     const mid = new Date("2026-11-12T15:00:00Z");
     expect(actualsThrough(f("this_month"), mid)).toBe("Actuals Through Nov 12, 2026");
-    expect(actualsThrough(f("ytd"), mid)).toBeNull();
-    for (const p of ["last_month", "last_week", "last_quarter", "today", "last_30", "all_time"] as PnlPreset[]) expect(actualsThrough(f(p), NOW)).toBeNull();
+    expect(actualsThrough(f("ytd"), mid)).toBe("Actuals Through Nov 12, 2026");
+    // The day after the month ends, November is closed.
+    expect(actualsThrough(f("last_month"), new Date("2026-12-01T15:00:00Z"))).toBeNull();
+    expect(periodWithBasis(f("this_month"), NOW)).toBe("This Month · Actuals Through Nov 30, 2026");
+    for (const p of ["last_month", "last_week", "last_quarter", "today", "yesterday", "last_7", "last_30", "last_90", "last_year", "custom", "all_time"] as PnlPreset[]) expect(actualsThrough(f(p), NOW)).toBeNull();
     expect(periodWithBasis(f("this_quarter"), NOW)).toBe("This Quarter · Actuals Through Nov 30, 2026");
     expect(filterSummary(f("this_week") as any, ["period"], {}, NOW)).toBe("This Week · Actuals Through Nov 30, 2026");
   });
