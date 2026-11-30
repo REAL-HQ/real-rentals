@@ -173,6 +173,29 @@ async function unpaidBalances(sb: UnpaidQuery, ids: string[]): Promise<Map<strin
   return balance;
 }
 
+/** Next daily due date and rate when a daily rent plan is in force for this rental, else null. */
+async function dailyDueOf(
+  rental: Record<string, unknown>,
+  payments: ReadonlyArray<{ type: string | null; status: string | null; amount: number; balanceDue: number | null; lateFees: number | null; dueDate: string | null; paidDate: string | null }>,
+): Promise<{ nextDue: string | null; rate: number } | null> {
+  const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { activeDailyPlan, rentStanding } = await import("@/lib/rent-standing");
+  const { ledgerToday } = await import("@/lib/rental-ledger");
+  const plan = (await loadDailyRentPlans(supabaseAdmin)).get(String(rental.id)) ?? null;
+  const today = ledgerToday();
+  const active = activeDailyPlan(plan, today);
+  if (!active) return null;
+  const standing = rentStanding({
+    today,
+    nextPaymentDue: (rental.next_payment_due as string | null) ?? null,
+    weeklyRate: rental.weekly_rate == null ? null : Number(rental.weekly_rate),
+    payments: payments.map((p) => ({ type: p.type ?? "rent", reason: null, notes: null, status: p.status, amount: p.amount, balanceDue: p.balanceDue, lateFees: p.lateFees, dueDate: p.dueDate, paidDate: p.paidDate })),
+    dailyPlan: plan,
+  });
+  return { nextDue: standing.nextDue, rate: active.dailyRate };
+}
+
 function spanOf(r: Record<string, unknown>): RentalSpan {
   return {
     id: String(r.id),
@@ -933,6 +956,17 @@ export const getBooking = createServerFn({ method: "POST" })
       booking.depositStatus = (rental.deposit_status as string | null) ?? null;
       booking.autopayActive = rental.autopay_active === true;
       booking.nextPaymentDue = (rental.next_payment_due as string | null) ?? null;
+      // A daily plan in force (daily autopay or a $/day deal): the next charge is
+      // the first unpaid day from the shared rent standing, at the daily rate.
+      try {
+        const daily = await dailyDueOf(rental, money?.payments ?? []);
+        if (daily) {
+          booking.nextPaymentDue = daily.nextDue;
+          booking.dailyRate = daily.rate;
+        }
+      } catch {
+        // No plan read: the weekly date stays.
+      }
       booking.balanceDue = (money?.payments ?? [])
         .filter((p) => p.status !== "paid")
         .reduce((n, p) => n + (p.balanceDue ?? p.amount ?? 0), 0);

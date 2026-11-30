@@ -167,8 +167,10 @@ export type BookingRow = {
   balanceDue?: number | null;
   /** Manager+ only. From rentals.autopay_active. */
   autopayActive?: boolean | null;
-  /** Manager+ only. From rentals.next_payment_due. */
+  /** Manager+ only. From rentals.next_payment_due, or the first unpaid day while a daily plan is in force. */
   nextPaymentDue?: string | null;
+  /** Manager+ only. The daily rate while a daily rent plan is in force (Bookings detail). */
+  dailyRate?: number | null;
   /**
    * Manager+ only. Dollars this driver has paid us to date across all rentals
    * (driver-revenue.ts). Null when it could not be read. Never sent to a Coordinator.
@@ -176,14 +178,21 @@ export type BookingRow = {
   driverRevenue?: number | null;
 };
 
-/** Bookings detail: "Autopay On · Next Charge Nov 30, 2026 · $350.00" or "Autopay Off". */
+/**
+ * Bookings detail: "Autopay On · Next Charge Nov 30, 2026 · $350.00", on a daily
+ * plan "Autopay On · Next Charge Dec 1, 2026 · $50.00/Day", or "Autopay Off".
+ */
 export function autopayBadge(input: {
   autopayActive?: boolean | null;
   nextPaymentDue?: string | null;
   weeklyRate?: number | null;
+  dailyRate?: number | null;
 }): string {
   if (!input.autopayActive) return "Autopay Off";
   const date = input.nextPaymentDue ? formatAutopayDate(input.nextPaymentDue) : "Not Set";
+  if (input.dailyRate != null && Number(input.dailyRate) > 0) {
+    return `Autopay On · Next Charge ${date} · ${Number(input.dailyRate).toLocaleString("en-US", { style: "currency", currency: "USD" })}/Day`;
+  }
   const rate = input.weeklyRate == null || !Number.isFinite(Number(input.weeklyRate))
     ? ""
     : ` · ${Number(input.weeklyRate).toLocaleString("en-US", { style: "currency", currency: "USD" })}`;

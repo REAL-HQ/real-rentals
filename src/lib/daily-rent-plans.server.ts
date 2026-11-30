@@ -36,3 +36,35 @@ export async function loadPaidRentByRental(admin: any, rentalIds: string[]): Pro
   }
   return out;
 }
+
+/**
+ * After a paid daily-autopay charge, make sure the rental has a daily plan in
+ * force (planAfterDailyCharge). Read, change one rental's entry, write back;
+ * other rentals' entries are kept as they are. Never throws: a failed read or
+ * write leaves plans unchanged and only logs.
+ */
+export async function ensureDailyPlanForCharge(
+  admin: any,
+  input: { rentalId: string; rate: number | null; day: string | null; subscriptionId: string | null },
+): Promise<{ changed: boolean }> {
+  try {
+    const { planAfterDailyCharge } = await import("@/lib/daily-subscription");
+    const res = await admin.from("app_settings").select("value").eq("key", DAILY_RENT_PLANS_KEY).maybeSingle();
+    if (res?.error) return { changed: false };
+    const raw = res?.data?.value;
+    const all: Record<string, unknown> = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {};
+    const existing = all[input.rentalId] as any;
+    const next = planAfterDailyCharge(existing && typeof existing === "object" ? existing : null, input.rate, input.day, input.subscriptionId);
+    if (!next) return { changed: false };
+    all[input.rentalId] = next;
+    const up = await admin.from("app_settings").upsert({ key: DAILY_RENT_PLANS_KEY, value: all, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (up?.error) {
+      console.error("[daily-plan] save failed", up.error.message ?? up.error);
+      return { changed: false };
+    }
+    return { changed: true };
+  } catch (err) {
+    console.error("[daily-plan] save failed", err);
+    return { changed: false };
+  }
+}

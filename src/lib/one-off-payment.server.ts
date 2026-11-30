@@ -465,7 +465,7 @@ export async function settleAllocatedRent(
     }
   }
   try {
-    const next = nextDueAfter(rental.next_payment_due ?? null, allocations);
+    const next = nextDueAfter(rental.next_payment_due ?? null, allocations, rental.weekly_rate == null ? null : Number(rental.weekly_rate));
     const patch: Record<string, unknown> = {};
     if (next && next !== (rental.next_payment_due ?? null)) patch.next_payment_due = next;
     const still = await admin.from("payments").select("id, due_date, balance_due, amount, late_fees, status, type").eq("rental_id", rental.id).in("status", OPEN_RENT);
