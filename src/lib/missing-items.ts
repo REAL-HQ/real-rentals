@@ -256,7 +256,21 @@ export type DecisionInput = {
    * is back Off), so the Follow-Up can never beat the one-time send.
    */
   holdNewSequences?: boolean;
+  /**
+   * Latest real text reply from the applicant's phone (inbound_other: not
+   * STOP, START or HELP). A reply means a person should answer, so the bot
+   * steps back (see REPLY_PAUSE_DAYS).
+   */
+  lastReplyAt?: string | null;
 };
+
+/**
+ * Pause on reply (Dolmar, t848u, Nov 29): no missing-items message for this
+ * many days after the applicant texts us, and a reply after message 1 ends
+ * that round of reminders. Their reply also counts as a response, so
+ * auto-close leaves them alone.
+ */
+export const REPLY_PAUSE_DAYS = 7;
 
 export type Decision =
   | { send: true; step: 1 | 2 | 3; key: string; email: boolean; sms: boolean }
@@ -279,6 +293,7 @@ function baseRefusal(i: DecisionInput): string | null {
   if (!i.items.length) return "nothing_missing";
   if (i.activeEnrollment) return "followup_running";
   if (hoursSince(i.lastOutboundAt, i.now) < i.settings.minGapHours) return "messaged_recently";
+  if (hoursSince(i.lastReplyAt, i.now) < REPLY_PAUSE_DAYS * 24) return "replied_recently";
   return null;
 }
 
@@ -329,6 +344,9 @@ export function decideOutreach(i: DecisionInput): Decision {
   const next = (Math.max(...sent) + 1) as 2 | 3 | 4;
   if (next > 3) return { send: false, reason: "sequence_done" };
   const first = mine.find((r) => r.step === 1);
+  // They texted back after message 1: this round of reminders is over.
+  const replied = Date.parse(String(i.lastReplyAt ?? ""));
+  if (Number.isFinite(replied) && replied > Date.parse(String(first?.created_at ?? mine[0]?.created_at ?? ""))) return { send: false, reason: "replied" };
   const days = (hoursSince(first?.created_at, i.now) / 24);
   const due = i.settings.reminderDays[next - 2];
   if (!(days >= due)) return { send: false, reason: `step${next}_not_due` };
@@ -349,6 +367,13 @@ export type CopyVars = {
   closeInDays?: number | null;
   /** When true, income wording asks for an income document or earnings screenshot, not a gig profile. */
   notDrivingYet?: boolean;
+  /**
+   * When true, message 1 opens with the "Big news: insurance is now INCLUDED"
+   * announcement. Only for someone who applied before insurance was included
+   * and has never had a missing-items message (see insuranceIsNews). Everyone
+   * else gets the plain line: insurance is included in the weekly rental.
+   */
+  insuranceNews?: boolean;
 };
 
 export function firstNameOf(full: string | null | undefined): string {
@@ -364,13 +389,34 @@ function smsList(items: readonly MissingItemKey[], notDrivingYet?: boolean): str
 }
 
 /**
- * Insurance is now included in the weekly rental. Approved wording only:
+ * Insurance is included in the weekly rental. Approved wording only:
  * never "no extra cost" or "no surprise fees" (the weekly rate can rise on a
  * high insurance quote, and the reservation and late fees still apply), and
  * never a broker or carrier name.
  */
-export const INSURANCE_LINE_SMS = "Insurance is now INCLUDED in your weekly rental.";
-export const INSURANCE_LINE_EMAIL = "Good news: insurance is now INCLUDED in your weekly rental, rideshare endorsement and all.";
+export const INSURANCE_LINE_SMS = "Insurance is included in your weekly rental.";
+export const INSURANCE_LINE_EMAIL = "Insurance is included in your weekly rental, rideshare endorsement and all.";
+
+/**
+ * Insurance became included in the weekly rental on Nov 16, 2026 (the
+ * insurance_rate_adjust setting went on and the one-time "Big news" message
+ * went out that morning). Midnight ET that day.
+ */
+export const INSURANCE_INCLUDED_SINCE = "2026-11-16T05:00:00.000Z";
+
+/**
+ * "Big news: insurance is now INCLUDED" is only news to someone who applied
+ * before Nov 16, 2026 and has not heard it yet: the one-time message, or the
+ * first missing-items message to an older applicant who never got one.
+ * Anyone who applied since then was told upfront, so they get the plain line
+ * (Dolmar, t848u). An unknown application date reads as new.
+ */
+export function insuranceIsNews(i: { createdAt: string | null | undefined; priorOutreach: boolean; mode?: "ongoing" | "backfill" }): boolean {
+  if (i.priorOutreach) return false;
+  if (i.mode === "backfill") return true;
+  const t = Date.parse(String(i.createdAt ?? ""));
+  return Number.isFinite(t) && t < Date.parse(INSURANCE_INCLUDED_SINCE);
+}
 
 export const OUTREACH_SUBJECTS: Record<1 | 2 | 3, string> = {
   1: "What We Still Need For Your REAL RENTALS Application",
@@ -382,7 +428,9 @@ export function outreachEmail(step: 1 | 2 | 3, v: CopyVars): { subject: string; 
   const list = v.items.map((k) => `• ${itemCopy(k, { notDrivingYet: v.notDrivingYet }).email}`).join("\n");
   const opener =
     step === 1
-      ? `Big news, ${v.firstName}: insurance is now INCLUDED in your weekly rental, rideshare endorsement and all. No shopping around for coverage. Just grab the keys and start earning. You're almost there: finish your application and you could be driving this week.
+      ? `${v.insuranceNews
+          ? `Big news, ${v.firstName}: insurance is now INCLUDED in your weekly rental, rideshare endorsement and all. No shopping around for coverage. Just grab the keys and start earning.`
+          : `${INSURANCE_LINE_EMAIL} No shopping around for coverage.`} You're almost there: finish your application and you could be driving this week.
 
 To finish qualifying you and get you a quote to rent the car, we still need:`
       : step === 2
@@ -415,7 +463,10 @@ export function outreachSms(step: 1 | 2 | 3, v: CopyVars): string {
   const need = smsList(v.items, v.notDrivingYet);
   if (step === 1) {
     const close = v.closeInDays ? ` No reply in ${v.closeInDays} days and we'll close your application.` : "";
-    return `Hi ${v.firstName}, it's REAL RENTALS. Big news: insurance with a rideshare endorsement is now INCLUDED in your weekly rental. No shopping for coverage, just grab the keys and start earning. To finish qualifying and get your quote, we still need your ${need}. ${v.items.length === 1 ? "Add it here" : "Add them here"}: ${v.link}${close} Reply STOP to opt out.`;
+    const insurance = v.insuranceNews
+      ? "Big news: insurance with a rideshare endorsement is now INCLUDED in your weekly rental. No shopping for coverage, just grab the keys and start earning."
+      : `${INSURANCE_LINE_SMS} No shopping for coverage.`;
+    return `Hi ${v.firstName}, it's REAL RENTALS. ${insurance} To finish qualifying and get your quote, we still need your ${need}. ${v.items.length === 1 ? "Add it here" : "Add them here"}: ${v.link}${close} Reply STOP to opt out.`;
   }
   if (step === 2) {
     return `Hi ${v.firstName}, REAL RENTALS here. ${INSURANCE_LINE_SMS} Still want a car? We still need your ${need} to finish your application and quote: ${v.link} Not interested? Just reply. Reply STOP to opt out.`;
@@ -433,7 +484,7 @@ export function comeBackEmail(v: Pick<CopyVars, "firstName" | "link" | "companyP
 
 We haven't heard back from you, so we've closed your REAL RENTALS application for now. No problem at all.
 
-Good to know: insurance is now INCLUDED in your weekly rental, rideshare endorsement and all. Whenever you're ready to rent a car, come back anytime and pick up right where you left off: ${v.link}
+Good to know: insurance is included in your weekly rental, rideshare endorsement and all. Whenever you're ready to rent a car, come back anytime and pick up right where you left off: ${v.link}
 
 Your answers and uploads are saved. The link is private to you and works for 14 days. After that, just reply to this email and we'll send you a new one.
 
@@ -444,7 +495,7 @@ REAL RENTALS`;
 }
 
 export function comeBackSms(v: Pick<CopyVars, "firstName" | "link">): string {
-  return `Hi ${v.firstName}, it's REAL RENTALS. We haven't heard back, so we've closed your application for now. Insurance is now INCLUDED in your weekly rental. Come back anytime and pick up where you left off: ${v.link} Reply STOP to opt out.`;
+  return `Hi ${v.firstName}, it's REAL RENTALS. We haven't heard back, so we've closed your application for now. ${INSURANCE_LINE_SMS} Come back anytime and pick up where you left off: ${v.link} Reply STOP to opt out.`;
 }
 
 export type AutoCloseInput = {

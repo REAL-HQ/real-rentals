@@ -23,9 +23,12 @@ export const STEP1_EMAIL_COPY = {
   headline: "You're In Line. Finish Step 2 Now to Hold Your Spot.",
   intro:
     "Thanks for applying with REAL RENTALS. We have a limited number of cars, and they go first come, first served. Priority goes to drivers who send a complete application, because that's how we verify you quickly and set up your insurance.",
+  /** Asked upfront so the team knows who is ready to start (Dolmar, t848u). Replies go to the team inbox. */
+  question: "One quick question: how soon do you need a car? Just reply with this week, next week, or later.",
   getTitle: "What You Get",
   get: [
-    "INSURANCE INCLUDED. We pay for it, at no extra cost to you. It's already included in your weekly rental rate, with your name on the card.",
+    // Plain wording only: never "no extra cost" or "we pay for it" (Dolmar, t848u, Nov 29).
+    "Insurance is included in your weekly rental, rideshare endorsement and all. No need to shop for coverage.",
     "A car ready for rideshare and delivery apps",
     "Simple 4-week rentals you can renew",
     "A real team behind you if anything goes wrong on the road",
@@ -98,6 +101,7 @@ export function renderStepOneEmail(args: { firstName: string | null; continueUrl
       <h1 style="margin:12px 0 8px;font-size:22px;color:#111;line-height:1.3">${esc(c.headline)}</h1>
       ${name ? `<p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 8px">Hi ${esc(name)},</p>` : ""}
       <p style="color:#444;font-size:15px;line-height:1.55;margin:0">${esc(c.intro)}</p>
+      <p style="color:#111;font-size:15px;line-height:1.55;margin:12px 0 0;font-weight:600">${esc(c.question)}</p>
       ${h2(c.getTitle)}${list(c.get)}
       ${h2(c.nextTitle)}<ol style="margin:0;padding-left:20px;color:#333;font-size:15px;line-height:1.55">${c.steps.map((s) => `<li style="margin:0 0 6px"><strong>${esc(s.title)}</strong>: ${esc(s.note)}</li>`).join("")}</ol>
       ${h2(c.readyTitle)}${list(c.ready)}

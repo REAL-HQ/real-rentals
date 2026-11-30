@@ -34,6 +34,7 @@ import {
   missingItems,
   outreachEmail,
   outreachSms,
+  insuranceIsNews,
   readOutreachSettings,
   redactContact,
   toUsE164,
@@ -72,7 +73,7 @@ const phoneKey10 = (phone: unknown): string | null => {
   return ten.length === 10 ? ten : null;
 };
 
-export type PlannedSend = { app: OutreachApp; items: MissingItemKey[]; step: 1 | 2 | 3; key: string; email: boolean; sms: boolean };
+export type PlannedSend = { app: OutreachApp; items: MissingItemKey[]; step: 1 | 2 | 3; key: string; email: boolean; sms: boolean; insuranceNews: boolean };
 
 export type OutreachSummary = {
   ok: boolean;
@@ -179,7 +180,9 @@ export async function runMissingItemsOutreach(
   const ids = list.map((a) => a.id);
 
   const since = new Date(now.getTime() - settings.minGapHours * 3_600_000).toISOString();
-  const [docs, log, enroll, recent, screens, opt] = ids.length
+  // Real text replies (not STOP/START/HELP) from the last maxAgeDays + a margin, for pause on reply.
+  const replySince = new Date(now.getTime() - (settings.maxAgeDays + 30) * 86_400_000).toISOString();
+  const [docs, log, enroll, recent, screens, opt, replies] = ids.length
     ? await Promise.all([
         readIn(admin, "documents", "driver_id,category,review_status,is_current", "driver_id", ids, (q) => q.in("category", ["license_front", "gig_profile", "income", "trip_history"])),
         readIn(admin, OUTREACH_LOG_TABLE, "application_id,missing_key,step,source,created_at", "application_id", ids),
@@ -187,8 +190,15 @@ export async function runMissingItemsOutreach(
         readIn(admin, "outbound_messages", "application_id,created_at", "application_id", ids, (q) => q.gte("created_at", since)),
         readIn(admin, "driver_screenings", "lead_id,disqualified", "lead_id", ids, (q) => q.eq("disqualified", true)),
         admin.from("sms_opt_outs").select("phone").limit(5000).then((r: any) => { if (r.error) throw new Error(r.error.message); return r.data ?? []; }),
+        admin.from("outbound_messages").select("to_address,created_at").eq("kind", "inbound_other").gte("created_at", replySince).limit(10000)
+          .then((r: any) => { if (r.error) throw new Error(r.error.message); return r.data ?? []; }),
       ])
-    : [[], [], [], [], [], []];
+    : [[], [], [], [], [], [], []];
+  const replyBy = new Map<string, string>();
+  for (const m of replies as any[]) {
+    const e = toUsE164(m.to_address);
+    if (e && (!replyBy.has(e) || String(m.created_at) > replyBy.get(e)!)) replyBy.set(e, String(m.created_at));
+  }
   // Addresses that already bounced or complained. Mailing them again hurts the
   // sender's reputation for everyone, so their email is dropped (texts still go).
   const badEmails = ids.length ? await loadSuppressedEmails(admin) : new Set<string>();
@@ -232,6 +242,7 @@ export async function runMissingItemsOutreach(
     const d = decideOutreach({
       app, items, log: (logBy.get(app.id) ?? []) as OutreachLogRow[], activeEnrollment: enrolled.has(app.id),
       lastOutboundAt: lastOut.get(app.id) ?? null, disqualified: dq.has(app.id), optedOut, now, settings, mode: opts.mode, holdNewSequences,
+      lastReplyAt: replyBy.get(toUsE164(app.phone) ?? "") ?? null,
     });
     if (!d.send) {
       summary.skipped[d.reason] = (summary.skipped[d.reason] ?? 0) + 1;
@@ -243,7 +254,8 @@ export async function runMissingItemsOutreach(
       summary.skipped.email_suppressed = (summary.skipped.email_suppressed ?? 0) + 1;
       if (!d.sms) continue;
     }
-    plan.push({ app, items, step: d.step, key: d.key, email, sms: d.sms });
+    const insuranceNews = insuranceIsNews({ createdAt: app.created_at, priorOutreach: (logBy.get(app.id) ?? []).length > 0, mode: opts.mode });
+    plan.push({ app, items, step: d.step, key: d.key, email, sms: d.sms, insuranceNews });
   }
   summary.eligible = plan.length;
   const cap = Math.max(1, Math.min(opts.limit ?? (opts.mode === "ongoing" ? settings.batchLimit : 50), 500));
@@ -266,7 +278,7 @@ export async function runMissingItemsOutreach(
   if (dryRun) {
     const pick = batch.slice(0, Math.max(0, opts.sampleCount ?? 3));
     summary.samples = pick.map((p) => {
-      const vars = { firstName: "[First Name]", items: p.items, link: PREVIEW_LINK, companyPhone: phone, closeInDays: closeInDays(p.step), notDrivingYet: notDrivingGigYet(p.app) };
+      const vars = { firstName: "[First Name]", items: p.items, link: PREVIEW_LINK, companyPhone: phone, closeInDays: closeInDays(p.step), notDrivingYet: notDrivingGigYet(p.app), insuranceNews: p.insuranceNews };
       return { step: p.step, contact: redactContact(p.app), items: p.items, email: p.email ? outreachEmail(p.step, vars) : null, sms: p.sms ? outreachSms(p.step, vars) : null };
     });
     return summary;
@@ -312,7 +324,7 @@ async function sendOne(admin: any, p: PlannedSend, mode: "ongoing" | "backfill",
     throw e;
   }
 
-  const vars = { firstName: firstNameOf(p.app.full_name), items: p.items, link, companyPhone, closeInDays, notDrivingYet: notDrivingGigYet(p.app) };
+  const vars = { firstName: firstNameOf(p.app.full_name), items: p.items, link, companyPhone, closeInDays, notDrivingYet: notDrivingGigYet(p.app), insuranceNews: p.insuranceNews };
   const channels: string[] = [];
   const errors: string[] = [];
   const { sendRenterEmail, sendRenterSms } = await import("@/lib/driver-contacts.server");

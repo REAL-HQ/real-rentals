@@ -35,7 +35,8 @@ describe("Step 1 thank-you page", () => {
   });
 
   test("insurance highlight wording", () => {
-    expect(text).toContain("We pay for it. No extra cost to you.");
+    expect(text).toContain("Insurance is included in your weekly rental. No need to shop for coverage.");
+    expect(text.toLowerCase()).not.toMatch(/no extra cost|we pay for it|now included|big news/);
   });
 
   test("about 120 words on the page", () => {
