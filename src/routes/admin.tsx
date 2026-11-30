@@ -158,7 +158,7 @@ type AdminSearch = {
   id?: string;
   filter?: string;
   add?: "1";
-  /** Settings workspace section. */
+  /** Settings workspace section, or the Fixed Costs tab (vehicles, commercial, renter, gps, reserve). */
   section?: string;
   /** Messages overlay: "inbox" = open, or an application id = open on that conversation. Global, survives tab. */
   msg?: string;
@@ -206,7 +206,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly st
   filter: ["payments", "drivers", "issues", "vendors"],
   // A creation flow opened from "+ Create".
   add: [...ADD_TABS],
-  section: ["settings"],
+  section: ["settings", "fixed_costs"],
   // Active (All Rentals) holds search, sort, page, phase, and vehicle under
   // the same names the old Bookings list used.
   q: ["vehicles", "bookings"],

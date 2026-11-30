@@ -13,6 +13,7 @@ import {
   resolveAdminTab,
   visibleTabs,
 } from "../src/components/admin/nav-config";
+import { gpsCarsLabel as gpsCarsLabelFn } from "../src/lib/fixed-costs";
 import {
   amountDueWithin,
   buildCarNet,
@@ -20,6 +21,13 @@ import {
   carBudget,
   carLeftover,
   goalShortfall,
+  spareTrackerCount,
+  sparesLabel,
+  withTrackerCount,
+  FIXED_COST_SECTIONS,
+  resolveFixedCostSection,
+  fixedCostSearchText,
+  matchesFixedCostSearch,
   wholeDollars,
   formatDateUs,
   buildFixedCosts,
@@ -226,9 +234,9 @@ describe("per car costs and net goal", () => {
     const perCarGps = r.rows.filter((row) => row.kind === "gps" && row.monthly != null && row.target.scope !== "fleet");
     expect(r.totals.gpsCars).toBe(new Set(perCarGps.map((row) => row.target.vehicleId)).size);
     expect(r.totals.gpsCars).toBeGreaterThan(0);
-    expect(gpsCarsLabel(r.totals.gpsCars)).toBe(`${r.totals.gpsCars} Cars`);
-    expect(gpsCarsLabel(11)).toBe("11 Cars");
-    expect(gpsCarsLabel(1)).toBe("1 Car");
+    expect(gpsCarsLabel(r.totals.gpsCars)).toBe(`${r.totals.gpsCars} Vehicles`);
+    expect(gpsCarsLabel(11)).toBe("11 Vehicles");
+    expect(gpsCarsLabel(1)).toBe("1 Vehicle");
     expect(gpsCarsLabel(0)).toBe("");
     const panel = readFileSync("src/components/admin/FixedCostsPanel.tsx", "utf8");
     expect(panel).toMatch(/label=\{C\.gpsTotal\}[^\n]*gpsCarsLabel\(t\.gpsCars\)/);
@@ -741,7 +749,7 @@ describe("Fixed Costs top cards (Dolmar, Nov 29 2026)", () => {
   });
   test("row 2 is GPS, Commercial Insurance, Renter Insurance and Reserve, 2 x 2 on mobile", () => {
     const row = block("fixed-costs-parts");
-    expect([...row.matchAll(/<Total label=\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY])).toEqual(["GPS", "Commercial Insurance", "Renter Insurance", "Reserve"]);
+    expect([...row.matchAll(/<Total [^\n]*?label=\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY])).toEqual(["GPS", "Commercial Insurance", "Renter Insurance", "Reserve"]);
     expect(panel).toContain('className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts"');
     expect((panel.match(/<Total /g) ?? []).length).toBe(6);
   });
@@ -923,3 +931,110 @@ describe("Below shows how far under the goal (Dolmar t851u) and Rent shows the w
   });
 });
 const round = (x: number) => Math.round(x * 100) / 100;
+
+describe("Fixed Costs tabs, search and Vehicles wording (Dolmar t856u, Nov 29 2026)", () => {
+  const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+  const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
+  test("one tab per section, Vehicles first and the default", () => {
+    expect(FIXED_COST_SECTIONS.map((s) => s.label)).toEqual(["Vehicles", "Commercial Insurance", "Renter Insurance", "GPS", "Reserve"]);
+    expect(resolveFixedCostSection(undefined)).toBe("vehicles");
+    expect(resolveFixedCostSection("")).toBe("vehicles");
+    expect(resolveFixedCostSection("nope")).toBe("vehicles");
+    expect(resolveFixedCostSection("GPS")).toBe("gps");
+    expect(resolveFixedCostSection("reserve")).toBe("reserve");
+  });
+  test("the tab lives in the URL as &section= and the router keeps it on Fixed Costs", () => {
+    expect(admin).toMatch(/section: \[[^\]]*"fixed_costs"[^\]]*\]/);
+    expect(panel).toContain("useSearch({ strict: false })");
+    expect(panel).toContain('section: id === "vehicles" ? undefined : id');
+    expect(panel).toContain('role="tablist"');
+    expect(panel).toContain("FIXED_COST_SECTIONS.map(");
+  });
+  test("each section only shows on its own tab", () => {
+    expect(panel).toContain('{section === "vehicles" ? (');
+    expect(panel).toContain('{section === "reserve" ? (');
+    expect(panel).toContain("groups.filter((g) => g.id === section)");
+  });
+  test("summary boxes open their tab", () => {
+    for (const id of ["gps", "commercial", "renter", "reserve"]) expect(panel).toContain(`onClick={() => setSection("${id}")}`);
+  });
+  test("the Defaults row is gone; the defaults are edited from the GPS and Renter Insurance tabs", () => {
+    expect(panel).not.toContain("{C.defaults}");
+    expect(panel).toContain("data-testid={`fixed-costs-default-${dk}`}");
+    expect(panel).toContain("draftFromDefault(dk, d)");
+    expect(FIXED_COSTS_COPY.defaultShort).toBe("Default");
+  });
+  test("search matches year, make, model, plate, VIN and its last 6, renter, label and provider", () => {
+    const text = fixedCostSearchText({ vehicle: { year: 2021, make: "Toyota", model: "Corolla", plate: "ED40NC", vin: "1HGCM82633A440211" }, renter: "Dan Ruiz", label: "Fleet", provider: "Acme" });
+    for (const q of ["2021", "toyota corolla", "ed40", "440211", "1HGCM", "dan", "ruiz toyota", "acme", "fleet", "", "  "]) expect(matchesFixedCostSearch(q, text)).toBe(true);
+    for (const q of ["honda", "toyota civic", "zzz"]) expect(matchesFixedCostSearch(q, text)).toBe(false);
+    expect(fixedCostSearchText({ vehicle: null, renter: null })).toBe("");
+  });
+  test("search filters the rows of every tab, shows No Matches, and the totals stay full-fleet", () => {
+    expect(panel).toContain('data-testid="fixed-costs-search"');
+    expect(panel).toContain("carHits.map((i) =>");
+    expect(panel).toContain("rowHits(rows).map((row) =>");
+    expect(panel).toContain("noPolicyHits.map((r) =>");
+    expect((panel.match(/<NoMatchRow /g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect(panel).toContain("{C.totalsAllVehicles}");
+    expect(FIXED_COSTS_COPY.noMatches).toBe("No Matches");
+    expect(FIXED_COSTS_COPY.totalsAllVehicles).toBe("Totals Are For All Vehicles");
+    // Totals are computed from the whole report, never from the filtered rows.
+    expect(panel).toContain("{money(budget.rent)}");
+    expect(panel).toContain("{budget.met} / {report.cars.length} {C.goalMet}");
+    expect(panel).not.toMatch(/<select[\s>]/);
+  });
+  test("Vehicles wording, not cars", () => {
+    expect(FIXED_COSTS_COPY.perCar).toBe("Vehicles");
+    expect(FIXED_COSTS_COPY.perVehicle).toBe("Per Vehicle");
+    expect(FIXED_COSTS_COPY.totalRow).toBe("All Vehicles");
+    for (const k of ["perCarHint", "commercialHint", "gpsHint", "spareHint", "reserveHint", "totalsAllVehicles", "noVehicles", "vehiclesAt"] as const) {
+      expect(FIXED_COSTS_COPY[k]).not.toMatch(/\bcars?\b/i);
+    }
+    expect(panel).not.toContain("Per Car.");
+    expect(panel).not.toContain(">No Cars<");
+    expect(panel).not.toContain("Cars At");
+    for (const v of Object.values(FIXED_COSTS_COPY)) expect(v).not.toContain("\u2014");
+  });
+});
+
+describe("spare tracker count (Dolmar t857u / t858u, Nov 29 2026)", () => {
+  const vehicles = [V("1", { weekly_rate: 350 }), V("2", { weekly_rate: 350 })];
+  const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+  test("count comes from the label, else amount over the Default GPS price, else the notes", () => {
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: null, amount: 83.7, frequency: "monthly" }, 13.95)).toBe(6);
+    expect(spareTrackerCount({ label: "Spare Trackers (4)", notes: null, amount: 83.7, frequency: "monthly" }, 13.95)).toBe(4);
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: "6 trackers x $13.95. Invoice bills 17 trackers", amount: 80, frequency: "monthly" }, 13.95)).toBe(6);
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: null, amount: 80, frequency: "monthly" }, 13.95)).toBeNull();
+    expect(spareTrackerCount({ label: "Spare Trackers", notes: null, amount: 13.95, frequency: "monthly" }, 13.95)).toBe(1);
+  });
+  test("the report carries the count on the line, the overhead row and the totals", () => {
+    const items = [
+      I({ kind: "gps", scope: "default", amount: 13.95, label: "Default GPS" }),
+      I({ kind: "gps", scope: "fleet", amount: 83.7, label: "Spare Trackers" }),
+    ];
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: [], items });
+    expect(r.totals.spareCount).toBe(6);
+    expect(r.rows.find((x) => x.label === "Spare Trackers")!.trackerCount).toBe(6);
+    const s = fixedCostSummary(r);
+    expect(s.overhead.map((l) => [l.label, l.trackerCount])).toEqual([["Spare Trackers", 6]]);
+    const none = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: [], items: [items[0]] });
+    expect(none.totals.spareCount).toBe(0);
+  });
+  test("labels: '6 Spares', '1 Spare', nothing at 0, 'Spare Trackers (6)'", () => {
+    expect(sparesLabel(6, true)).toBe("6 Spares");
+    expect(sparesLabel(1, true)).toBe("1 Spare");
+    expect(sparesLabel(0, false)).toBe("");
+    expect(sparesLabel(null, true)).toBe("Spares");
+    expect(sparesLabel(null, false)).toBe("");
+    expect(withTrackerCount("Spare Trackers", 6)).toBe("Spare Trackers (6)");
+    expect(withTrackerCount("Spare Trackers", 0)).toBe("Spare Trackers");
+    expect(withTrackerCount("Spare Trackers", null)).toBe("Spare Trackers");
+  });
+  test("GPS box reads '11 Vehicles + 6 Spares'; the Spare Trackers rows show the count", () => {
+    expect([gpsCarsLabelFn(11), sparesLabel(6, true)].filter(Boolean).join(" + ")).toBe("11 Vehicles + 6 Spares");
+    expect(panel).toContain('[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + ")');
+    expect(panel).toContain("{withTrackerCount(line.label, line.trackerCount)}");
+    expect(panel).toContain("{withTrackerCount(row.label || C.fleetLine, row.trackerCount)}");
+  });
+});

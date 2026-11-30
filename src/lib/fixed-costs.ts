@@ -46,6 +46,17 @@ export const FIXED_COSTS_COPY = {
   save: "Save",
   cancel: "Cancel",
   defaults: "Defaults",
+  defaultShort: "Default",
+  noVehicles: "No Vehicles",
+  vehiclesAt: "Vehicles At",
+  search: "Search",
+  searchPlaceholder: "Search Vehicle, Plate, VIN, Renter",
+  noMatches: "No Matches",
+  totalsAllVehicles: "Totals Are For All Vehicles",
+  setAside: "Set Aside",
+  full: "Full",
+  reserveHint: "Up to $100 a month per vehicle for maintenance. It shrinks as needed, down to $0, to keep a vehicle at its goal, unless an Override sets it.",
+  sections: "Sections",
   defaultGps: "Default GPS",
   defaultInsurance: "Default Insurance",
   fleetLine: "Fleet Line",
@@ -74,8 +85,9 @@ export const FIXED_COSTS_COPY = {
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
   withoutReserve: "Without Reserve",
-  perCar: "Per Car",
-  perCarHint: "Commercial insurance and fleet lines are split evenly across cars",
+  perCar: "Vehicles",
+  perVehicle: "Per Vehicle",
+  perCarHint: "Commercial insurance and fleet lines are split evenly across vehicles",
   roamly: "Commercial Insurance",
   renterPolicy: "Renter Insurance",
   reserve: "Reserve",
@@ -90,7 +102,7 @@ export const FIXED_COSTS_COPY = {
   goalBelowTip: "below goal",
   goalUnknown: "Unknown",
   goalIncomplete: "Missing Cost",
-  totalRow: "All Cars",
+  totalRow: "All Vehicles",
   grandTotalRow: "Total",
   spares: "Spares",
   expenses: "Expenses",
@@ -99,10 +111,10 @@ export const FIXED_COSTS_COPY = {
   add: "Add",
   noPolicyYet: "No Policy Yet",
   noRenterPolicies: "No Renter Insurance Yet",
-  commercialHint: "The commercial insurance policy is split evenly across every car. The policy lists no premium per car.",
-  gpsHint: "One tracker fee per car, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
+  commercialHint: "The commercial insurance policy is split evenly across every vehicle. The policy lists no premium per vehicle.",
+  gpsHint: "One tracker fee per vehicle, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
   spareTrackers: "Spare Trackers",
-  spareHint: "Billed trackers beyond one per car. Fleet overhead, not charged to any one car.",
+  spareHint: "Billed trackers beyond one per vehicle. Fleet overhead, not charged to any one vehicle.",
   afterOverhead: "After Overhead",
   override: "Override",
   overrideReserve: "Reserve Override",
@@ -127,11 +139,89 @@ export const FIXED_COSTS_COPY = {
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
 
-/** GPS tile subline: "11 Cars", "1 Car", or "" when no car has a tracker fee counted. */
+/** GPS tile subline: "11 Vehicles", "1 Vehicle", or "" when no vehicle has a tracker fee counted. */
 export function gpsCarsLabel(count: number | null | undefined): string {
   const n = Number(count ?? 0);
   if (!Number.isFinite(n) || n <= 0) return "";
-  return `${n} ${n === 1 ? "Car" : "Cars"}`;
+  return `${n} ${n === 1 ? "Vehicle" : "Vehicles"}`;
+}
+
+/** A fleet GPS line for spare trackers (billed ahead, not on any one vehicle). */
+export function isSpareTrackerLine(item: Pick<FixedCostItem, "kind" | "scope" | "label">): boolean {
+  return item.kind === "gps" && item.scope === "fleet" && /spare/i.test(item.label ?? "");
+}
+
+/**
+ * How many trackers a Spare Trackers line bills (Dolmar t857u). The line has no
+ * quantity field, so read a count in its label ("Spare Trackers (6)"), else
+ * its monthly amount over the per tracker price (the Default GPS) when that
+ * comes out whole, else "6 trackers" in its notes. Null when none tells.
+ */
+export function spareTrackerCount(item: Pick<FixedCostItem, "label" | "notes" | "amount" | "frequency">, perTrackerMonthly: number | null | undefined): number | null {
+  const fromText = (text: string | null | undefined) => {
+    const m = /(\d+)\s*(?:spare\s+)?trackers?\b/i.exec(text ?? "") ?? /\((\d+)\)/.exec(text ?? "");
+    return m ? Number(m[1]) : null;
+  };
+  const fromLabel = fromText(item.label);
+  if (fromLabel != null) return fromLabel;
+  const monthly = monthlyAmount(Number(item.amount), item.frequency);
+  if (perTrackerMonthly && perTrackerMonthly > 0 && monthly > 0) {
+    const n = monthly / perTrackerMonthly;
+    if (Math.abs(n - Math.round(n)) < 0.01) return Math.round(n);
+  }
+  const fromNotes = fromText(item.notes);
+  if (fromNotes != null) return fromNotes;
+  return null;
+}
+
+/** "6 Spares", "1 Spare", "" with none; "Spares" when the count is unknown but spares are billed. */
+export function sparesLabel(count: number | null | undefined, billed: boolean): string {
+  if (count == null) return billed ? "Spares" : "";
+  if (count <= 0) return "";
+  return `${count} ${count === 1 ? "Spare" : "Spares"}`;
+}
+
+/** "Spare Trackers (6)" when the count is known. */
+export function withTrackerCount(label: string, count: number | null | undefined): string {
+  return count != null && count > 0 ? `${label} (${count})` : label;
+}
+
+/** Fixed Costs page sections, one tab each (Dolmar t856u, Nov 29 2026). Kept in the URL as &section=. */
+export const FIXED_COST_SECTIONS = [
+  { id: "vehicles", label: "Vehicles" },
+  { id: "commercial", label: "Commercial Insurance" },
+  { id: "renter", label: "Renter Insurance" },
+  { id: "gps", label: "GPS" },
+  { id: "reserve", label: "Reserve" },
+] as const;
+export type FixedCostSection = (typeof FIXED_COST_SECTIONS)[number]["id"];
+
+/** The section in the URL, or Vehicles when it is missing or unknown. */
+export function resolveFixedCostSection(raw: unknown): FixedCostSection {
+  const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return (FIXED_COST_SECTIONS.find((s) => s.id === v)?.id ?? "vehicles") as FixedCostSection;
+}
+
+type SearchVehicle = { year?: number | null; make?: string | null; model?: string | null; plate?: string | null; vin?: string | null } | null | undefined;
+
+/**
+ * Text a Fixed Costs row is searched by: year, make, model, plate, the VIN and
+ * its last 6, the renter, and any line label or provider.
+ */
+export function fixedCostSearchText(input: { vehicle?: SearchVehicle; renter?: string | null; label?: string | null; provider?: string | null }): string {
+  const v = input.vehicle ?? null;
+  const vin = v?.vin ?? "";
+  return [v?.year, v?.make, v?.model, v?.plate, vin, vin ? vin.slice(-6) : "", input.renter, input.label, input.provider]
+    .filter((x) => x != null && String(x).trim() !== "")
+    .join(" ")
+    .toLowerCase();
+}
+
+/** True when every word of the search is found in the row. An empty search matches every row. */
+export function matchesFixedCostSearch(query: string, text: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  return words.every((w) => text.includes(w));
 }
 
 export const FREQUENCY_LABELS: Record<FixedCostFrequency, string> = {
@@ -193,6 +283,8 @@ export type FixedCostRowStatus = "set" | "default" | "missing" | "fleet" | "rent
 export type FixedCostRow = {
   key: string;
   kind: FixedCostKind;
+  /** Spare Trackers lines only: how many trackers the line bills. Null when it cannot be told. */
+  trackerCount?: number | null;
   /** The line that prices this row (own line or the default). Null when Missing or Fleet Policy. */
   itemId: string | null;
   /** Where a new line for this row would be saved. */
@@ -225,6 +317,8 @@ export type FixedCostTotals = {
   gpsMonthly: number;
   /** Fleet level tracker lines (Spare Trackers): billed but not charged to any one car. Part of gpsMonthly. */
   spareMonthly: number;
+  /** How many spare trackers the Spare Trackers lines bill (0 with none). Null when a line's count cannot be told. */
+  spareCount: number | null;
   grandMonthly: number;
   next30: number;
   undatedLines: number;
@@ -445,9 +539,11 @@ export function buildFixedCosts(input: {
   }
 
   // ---- Fleet-wide lines (a fleet policy, a tracker platform fee).
+  const perTracker = defaults.gps ? monthlyAmount(Number(defaults.gps.amount), defaults.gps.frequency) : null;
   for (const i of items) {
     if (i.scope !== "fleet") continue;
     rows.push({
+      ...(isSpareTrackerLine(i) ? { trackerCount: spareTrackerCount(i, perTracker) } : {}),
       key: `${i.kind}:fleet:${i.id}`,
       kind: i.kind,
       target: { scope: "fleet", vehicleId: null, rentalId: null },
@@ -481,6 +577,8 @@ export function buildFixedCosts(input: {
     next30 += due.amount;
     if (!due.dated) undatedLines++;
   }
+  const spareRows = rows.filter((r) => r.trackerCount !== undefined);
+  const spareCount = spareRows.some((r) => r.trackerCount == null) ? null : spareRows.reduce((sum, r) => sum + (r.trackerCount ?? 0), 0);
   const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {});
   const reserveMonthly = round2(cars.reduce((sum, c) => sum + c.reserve, 0));
   return {
@@ -495,6 +593,7 @@ export function buildFixedCosts(input: {
       renterPolicyMonthly: round2(renterPolicyMonthly),
       gpsMonthly: round2(gpsMonthly),
       spareMonthly: round2(spareMonthly),
+      spareCount,
       grandMonthly: round2(insuranceMonthly + gpsMonthly),
       reserveMonthly,
       withReserveMonthly: round2(insuranceMonthly + gpsMonthly + reserveMonthly),
@@ -565,7 +664,7 @@ export function budgetTotals(cars: FixedCostCar[], goal?: number) {
   };
 }
 
-export type FixedCostOverheadLine = { key: string; kind: FixedCostKind; label: string; gps: number; commercial: number; renter: number; monthly: number };
+export type FixedCostOverheadLine = { key: string; kind: FixedCostKind; label: string; gps: number; commercial: number; renter: number; monthly: number; trackerCount?: number | null };
 
 /**
  * One calculation for the Fixed Costs top cards and the Per Car table (Dolmar t837u, Nov 29 2026).
@@ -588,7 +687,7 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
       const renter = r.kind === "insurance" && r.target.scope !== "fleet" ? monthly : 0;
       const plate = r.vehicle?.plate ? ` ${r.vehicle.plate}` : "";
       const label = r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`;
-      return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly };
+      return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly, ...(r.trackerCount !== undefined ? { trackerCount: r.trackerCount } : {}) };
     });
   const add = (f: (l: FixedCostOverheadLine) => number) => round2(overhead.reduce((sum, l) => sum + f(l), 0));
   const overheadTotals = { gps: add((l) => l.gps), commercial: add((l) => l.commercial), renter: add((l) => l.renter), monthly: add((l) => l.monthly) };
