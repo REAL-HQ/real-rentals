@@ -33,6 +33,7 @@ import {
 } from "@/lib/fleet-api.server";
 import { FLEET_ACTOR_LABEL, LICENSE_READING_LABEL } from "@/lib/fleet-review";
 import { addressFromApplication, isLicenseAddressColumnMissing, normalizeAddress } from "@/lib/driver-addresses";
+import { cleanLicenseName, planNameFill, type LicenseName } from "@/lib/legal-name";
 
 type Admin = any;
 export const LICENSE_FIELDS = ["dob", "license_expiration", "license_number", "license_state"] as const;
@@ -95,6 +96,77 @@ export function validateReading(body: Record<string, any>, now: Date): { ok: tru
     confidence = c;
   }
   return { ok: true, values, confidence };
+}
+
+/** True when fleet_license_readings has no name columns yet (migration 20261130060000 not applied). */
+export function isLicenseNameColumnMissing(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === "42703" || /column .*name_(first|middle|last).* does not exist/i.test(String(err.message ?? ""));
+}
+
+/** The newest license reading that has a first and last name (null when none or not installed). Never a verification. */
+export async function latestLicenseName(admin: Admin, leadId: string): Promise<LicenseName | null> {
+  try {
+    const res = await admin.from("fleet_license_readings")
+      .select("name_first,name_middle,name_last,created_at")
+      .eq("application_id", leadId).not("name_last", "is", null)
+      .order("created_at", { ascending: false }).limit(1);
+    if (res.error || !Array.isArray(res.data) || !res.data.length) return null;
+    return cleanLicenseName(res.data[0]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Put a license name on the profile when it only fills a gap (t863u).
+ * One guarded update: it lands only if full_name still holds what was read a
+ * moment ago, so a name staff typed in the meantime is never replaced.
+ * A different name is a mismatch for staff (Needs Staff), never a change.
+ */
+export async function applyLicenseName(
+  admin: Admin,
+  app: { id: string; full_name?: string | null },
+  lic: LicenseName | null,
+): Promise<{ result: "applied" | "same" | "conflict" | "none"; value?: string; conflict?: { field: "full_name"; on_file: string; read: string } }> {
+  const plan = planNameFill(app.full_name ?? null, lic);
+  if (plan.kind === "none") return { result: "none" };
+  if (plan.kind === "same") return { result: "same" };
+  if (plan.kind === "conflict") {
+    const conflict = { field: "full_name" as const, on_file: plan.on_file, read: plan.read };
+    try { await flagLicenseNameMismatch(admin, app.id, conflict); } catch { /* the reading still lists the conflict */ }
+    return { result: "conflict", conflict };
+  }
+  const current = app.full_name == null || String(app.full_name).trim() === "" ? null : String(app.full_name);
+  let q = admin.from("applications").update({ full_name: plan.value }).eq("id", app.id);
+  q = current == null ? q.or("full_name.is.null,full_name.eq.") : q.eq("full_name", current);
+  const up = await q.select("id");
+  if (up.error || !Array.isArray(up.data) || !up.data.length) return { result: "none" };
+  return { result: "applied", value: plan.value };
+}
+
+export const LICENSE_NAME_MISMATCH_CODE = "license_name_mismatch";
+
+/** One open Needs Staff flag per person: add the name code to it, or open one. */
+async function flagLicenseNameMismatch(admin: Admin, applicationId: string, c: { on_file: string; read: string }) {
+  const why = `License Name Differs: profile "${c.on_file}", license "${c.read}". Nothing was changed. Check the name before the agreement.`;
+  const open = await admin.from("fleet_review_decisions").select("id,reason,escalation_codes").eq("application_id", applicationId).eq("decision", "needs_staff").is("resolved_at", null).limit(1);
+  if (open.error) return;
+  const existing = (open.data ?? [])[0];
+  if (existing) {
+    const codes: string[] = Array.isArray(existing.escalation_codes) ? existing.escalation_codes.map(String) : [];
+    if (codes.includes(LICENSE_NAME_MISMATCH_CODE)) return;
+    await admin.from("fleet_review_decisions").update({ escalation_codes: [...codes, LICENSE_NAME_MISMATCH_CODE], reason: `${why}; ${existing.reason ?? ""}`.slice(0, 1000) }).eq("id", existing.id).is("resolved_at", null);
+    return;
+  }
+  await admin.from("fleet_review_decisions").insert({
+    application_id: applicationId,
+    decision: "needs_staff",
+    reason: why.slice(0, 1000),
+    escalation_codes: [LICENSE_NAME_MISMATCH_CODE],
+    assessment: { license_name: { on_file: c.on_file, read: c.read } },
+    decided_by: "License Name Check",
+  });
 }
 
 /** The latest reading for an applicant (null when none, or the table is not installed). */
@@ -174,7 +246,7 @@ export async function handleFleetLicenseFacts(request: Request, deps: FleetDeps 
     }
   }
 
-  const appRes = await admin.from("applications").select("id,status,deleted_at,dob,license_expiration,license_number,license_state,address,city,state,zip").eq("id", leadId).maybeSingle();
+  const appRes = await admin.from("applications").select("id,status,deleted_at,full_name,dob,license_expiration,license_number,license_state,address,city,state,zip").eq("id", leadId).maybeSingle();
   if (appRes.error) return fleetJson(503, { ok: false, error: "Could not read the applicant." });
   const app = appRes.data;
   if (!app) return fleetJson(404, { ok: false, error: "Applicant not found." });
@@ -218,7 +290,13 @@ export async function handleFleetLicenseFacts(request: Request, deps: FleetDeps 
     state: body.address_state ?? null,
     zip: body.address_zip ?? null,
   });
+  // The printed name (t863u): fills a missing last name, never replaces one.
+  const licenseName = cleanLicenseName(body);
+  const namePlan = planNameFill(app.full_name ?? null, licenseName);
   const readingRow: Record<string, unknown> = {
+    name_first: licenseName?.first ?? null,
+    name_middle: licenseName?.middle ?? null,
+    name_last: licenseName?.last ?? null,
     application_id: leadId,
     document_id: documentId,
     dob: v.values.dob ?? null,
@@ -230,7 +308,7 @@ export async function handleFleetLicenseFacts(request: Request, deps: FleetDeps 
     address_state: licenseAddress?.state ?? null,
     address_zip: licenseAddress?.zip ?? null,
     applied_fields: applied,
-    conflicts,
+    conflicts: namePlan.kind === "conflict" ? [...conflicts, { field: "full_name", on_file: namePlan.on_file, read: namePlan.read }] : conflicts,
     confidence: v.confidence,
     note,
     source_label: LICENSE_READING_LABEL,
@@ -238,6 +316,10 @@ export async function handleFleetLicenseFacts(request: Request, deps: FleetDeps 
     idempotency_key: idem,
   };
   let ins = await admin.from("fleet_license_readings").insert(readingRow).select("id").single();
+  if (ins.error && isLicenseNameColumnMissing(ins.error) && /name_(first|middle|last)/.test(String(ins.error.message ?? ""))) {
+    for (const k of ["name_first", "name_middle", "name_last"]) delete readingRow[k];
+    ins = await admin.from("fleet_license_readings").insert(readingRow).select("id").single();
+  }
   if (ins.error && isLicenseAddressColumnMissing(ins.error)) {
     const { address_line1, address_city, address_state, address_zip, ...rest } = readingRow;
     ins = await admin.from("fleet_license_readings").insert(rest).select("id").single();
@@ -257,13 +339,17 @@ export async function handleFleetLicenseFacts(request: Request, deps: FleetDeps 
     const up = await admin.from("applications").update(patch).eq("id", leadId);
     if (up.error) return fleetJson(503, { ok: false, error: "The reading was stored but the application could not be updated. Retry with a new idempotency_key.", reading_id: ins.data.id });
   }
+  let nameResult: Awaited<ReturnType<typeof applyLicenseName>> = { result: "none" };
+  if (licenseName) {
+    try { nameResult = await applyLicenseName(admin, { id: leadId, full_name: app.full_name ?? null }, licenseName); } catch { /* the reading is saved */ }
+  }
   const labels: Record<Field, string> = { dob: "date of birth", license_expiration: "license expiry", license_number: "license number", license_state: "license state" };
   await audit({
     action: "application.fleet_license_read",
     summary: `${LICENSE_READING_LABEL} (not verified): ${[...applied, ...unchanged].map((f) => labels[f]).join(", ") || "nothing applied"}${conflicts.length ? `; differs from what is on file: ${conflicts.map((c) => labels[c.field]).join(", ")}` : ""}.`.slice(0, 300),
     entityType: "application",
     entityId: leadId,
-    metadata: { read_by: FLEET_ACTOR_LABEL, label: LICENSE_READING_LABEL, verified: false, reading_id: ins.data.id, document_id: documentId, applied, unchanged, conflict_fields: conflicts.map((c) => c.field), confidence: v.confidence },
+    metadata: { read_by: FLEET_ACTOR_LABEL, label: LICENSE_READING_LABEL, verified: false, reading_id: ins.data.id, document_id: documentId, applied, unchanged, conflict_fields: conflicts.map((c) => c.field), confidence: v.confidence, name: nameResult.result },
   });
 
   let assessment: any = null;
@@ -282,6 +368,7 @@ export async function handleFleetLicenseFacts(request: Request, deps: FleetDeps 
     applied,
     unchanged,
     conflicts,
+    name: nameResult.result,
     next: conflicts.length
       ? "A date on file differs from the photo. Nothing on file was changed: send needs_staff with the difference."
       : "Saved. Re-read the packet (action get) and decide.",

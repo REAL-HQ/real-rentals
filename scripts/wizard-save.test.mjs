@@ -329,7 +329,8 @@ function fakeServer() {
   const apply = readFileSync("src/routes/apply.tsx", "utf8");
   assert.match(apply, /label="Mobile Phone"[^\n]*type="tel"[^\n]*inputMode="tel"[^\n]*autoComplete="tel"/);
   assert.match(apply, /label="Email"[^\n]*type="email"[^\n]*inputMode="email"[^\n]*autoComplete="email"/);
-  assert.match(apply, /label="Full Name"[^\n]*autoComplete="name"/);
+  assert.match(apply, /label="First Name"[^\n]*autoComplete="given-name"/);
+  assert.match(apply, /label="Last Name"[^\n]*autoComplete="family-name"/);
   // Validation is unchanged: still the same JS checks, and no <form> whose
   // native type validation could block Continue.
   assert.match(apply, /if \(!z\.string\(\)\.email\(\)\.safeParse\(form\.email\)\.success\) e\.email = "Invalid email";/);

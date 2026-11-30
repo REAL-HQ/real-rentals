@@ -5,6 +5,7 @@
 // them, renders the agreement from the Owner's template, and includes them in
 // the preview fingerprint, so Send refuses if anything changed after review.
 import { z } from "zod";
+import { extendsProfileName, titleCaseName } from "@/lib/legal-name";
 import { fmtContractDate } from "@/lib/agreement-dates";
 
 const name = z.string().trim().max(120);
@@ -49,6 +50,12 @@ export function fillBlankAgreementDetails(base: AgreementDetails, proposed: Part
   for (const key of Object.keys(base) as Array<keyof AgreementDetails>) {
     const value = proposed[key];
     if (value && !base[key].trim()) next[key] = value;
+  }
+  // A first name alone is a gap too (t863u): the license name fills the last
+  // name when it keeps the same first name. A full name on file is never replaced.
+  const name = proposed.driverName;
+  if (name && base.driverName.trim() && extendsProfileName(base.driverName, titleCaseName(name))) {
+    next.driverName = titleCaseName(name);
   }
   return next;
 }
