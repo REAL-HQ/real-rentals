@@ -1,4 +1,5 @@
 import { PhoneInput } from "@/components/ui/phone-input";
+import { hasLastName } from "@/lib/legal-name";
 import { useEffect, useMemo, useState } from "react";
 import { AppSelect } from "@/components/ui/app-select";
 import { useServerFn } from "@tanstack/react-start";
@@ -271,7 +272,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
   useEffect(() => {
     if (!res?.values || licenseReadAttempted || licenseReading) return;
     const current = prep.details ?? res.values;
-    const needsLicenseRead = [current.address, current.city, current.state, current.zip, current.dob, current.licenseNumber, current.licenseState, current.licenseExpiration]
+    const needsLicenseRead = !hasLastName(current.driverName) || [current.address, current.city, current.state, current.zip, current.dob, current.licenseNumber, current.licenseState, current.licenseExpiration]
       .some((value) => !value.trim());
     if (needsLicenseRead) void readLicense(false);
     else setLicenseReadAttempted(true);

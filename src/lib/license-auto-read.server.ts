@@ -20,20 +20,23 @@
  * Each license photo is read once (a reading row with this document_id stops
  * a second read, including for an unreadable photo).
  */
-import { LICENSE_FIELDS, maskNo, norm, validateReading } from "@/lib/fleet-license.server";
+import { applyLicenseName, isLicenseNameColumnMissing, LICENSE_FIELDS, maskNo, norm, validateReading } from "@/lib/fleet-license.server";
 import { addressFromApplication, isLicenseAddressColumnMissing, normalizeAddress, type AddressParts } from "@/lib/driver-addresses";
+import { cleanLicenseName, hasLastName, type LicenseName } from "@/lib/legal-name";
 
 type Field = (typeof LICENSE_FIELDS)[number];
 export const AUTO_READ_BY = "Photo Reading (automatic)";
 export const AUTO_READ_LABEL = "Read automatically from license photo";
 const MAX_CANDIDATES = 500;
+const NAME_READ_PREFIX = "auto-read-name-";
 
 const SYSTEM = `You read the FRONT of a US driver's license for a car rental company.
 Transcribe only what is printed. Never infer, complete or correct a value. If a value is not printed or not legible, use null.
 Return strict JSON only, no prose:
-{"is_license_front": true|false, "dob": "YYYY-MM-DD"|null, "license_expiration": "YYYY-MM-DD"|null, "license_number": string|null, "license_state": "two-letter US state code"|null, "address_line1": string|null, "address_city": string|null, "address_state": "two-letter US state code"|null, "address_zip": string|null, "confidence": number between 0 and 1}
+{"is_license_front": true|false, "first_name": string|null, "middle_name": string|null, "last_name": string|null, "dob": "YYYY-MM-DD"|null, "license_expiration": "YYYY-MM-DD"|null, "license_number": string|null, "license_state": "two-letter US state code"|null, "address_line1": string|null, "address_city": string|null, "address_state": "two-letter US state code"|null, "address_zip": string|null, "confidence": number between 0 and 1}
 dob is the date of birth (DOB). license_expiration is the expiration date (EXP). license_number is the DL/license number exactly as printed. license_state is the issuing state.
 address_line1, address_city, address_state and address_zip are the address printed on the license, or null if it is not printed or not legible. Do not invent a street if only a city is shown.
+first_name is the given name, middle_name the middle name or initial (null if none), last_name the family name (surname), each exactly as printed. Many licenses print the last name first (for example "1 PONCE" then "2 LISETTE MARIE"); put each part in its own key.
 US licenses print dates as MM/DD/YYYY; convert to YYYY-MM-DD.`;
 
 export type AutoReadOutcome = {
@@ -42,6 +45,8 @@ export type AutoReadOutcome = {
   result: "applied" | "nothing_new" | "unreadable" | "not_a_license" | "conflicts" | "error";
   applied: Field[];
   conflicts: Field[];
+  /** The printed name: filled a missing last name, matched, differs (Needs Staff), or none read. */
+  name?: "applied" | "same" | "conflict" | "none";
   error?: string;
 };
 
@@ -87,21 +92,35 @@ export async function licenseAutoReadCandidates(admin: any, opts: { applicationI
   const apps: any[] = [];
   const reads: any[] = [];
   for (const part of chunks(ids)) {
-    const { data, error: e } = await admin.from("applications").select("id,status,deleted_at,dob,license_expiration,license_number,license_state,address,city,state,zip").in("id", part);
+    const { data, error: e } = await admin.from("applications").select("id,status,deleted_at,full_name,dob,license_expiration,license_number,license_state,address,city,state,zip").in("id", part);
     if (e) throw new Error(`applications: ${e.message}`);
     apps.push(...(data ?? []));
   }
+  // Name columns (migration 20261130060000) may not be installed yet.
+  let namesInstalled = true;
   for (const part of chunks(docIds)) {
-    const { data, error: e } = await admin.from("fleet_license_readings").select("document_id").in("document_id", part);
-    if (e) throw new Error(`fleet_license_readings: ${e.message}`);
-    reads.push(...(data ?? []));
+    let res = namesInstalled
+      ? await admin.from("fleet_license_readings").select("document_id,name_last,idempotency_key").in("document_id", part)
+      : null;
+    if (res?.error && isLicenseNameColumnMissing(res.error)) { namesInstalled = false; res = null; }
+    if (!res) res = await admin.from("fleet_license_readings").select("document_id").in("document_id", part);
+    if (res.error) throw new Error(`fleet_license_readings: ${res.error.message}`);
+    reads.push(...(res.data ?? []));
   }
   const readDocs = new Set(reads.map((r) => r.document_id));
+  // A photo read before names were read (t863u) is read once more, only for a
+  // profile with no last name: the name read key stops a third read.
+  const nameReadDocs = new Set(reads.filter((r) => r.name_last || String(r.idempotency_key ?? "").startsWith(NAME_READ_PREFIX)).map((r) => r.document_id));
   const byApp = new Map(apps.map((a) => [a.id, a]));
   const out: { app: any; doc: any }[] = [];
   for (const doc of photos) {
     const a = byApp.get(doc.driver_id);
-    if (!a || a.deleted_at || readDocs.has(doc.id)) continue;
+    if (!a || a.deleted_at) continue;
+    if (readDocs.has(doc.id)) {
+      if (!namesInstalled || hasLastName(a.full_name) || nameReadDocs.has(doc.id)) continue;
+      out.push({ app: a, doc: { ...doc, name_reread: true } });
+      continue;
+    }
     out.push({ app: a, doc });
   }
   // Oldest upload first, so the backfill works through the list in order.
@@ -118,7 +137,7 @@ export function parseLicenseAddress(parsed: any): AddressParts | null {
   });
 }
 
-export function cleanReading(parsed: any, now: Date): { values: Partial<Record<Field, string>>; confidence: number | null; address: AddressParts | null } {
+export function cleanReading(parsed: any, now: Date): { values: Partial<Record<Field, string>>; confidence: number | null; address: AddressParts | null; name: LicenseName | null } {
   const values: Partial<Record<Field, string>> = {};
   for (const f of LICENSE_FIELDS) {
     const v = parsed?.[f];
@@ -127,7 +146,7 @@ export function cleanReading(parsed: any, now: Date): { values: Partial<Record<F
     if (r.ok && r.values[f]) values[f] = r.values[f];
   }
   const c = Number(parsed?.confidence);
-  return { values, confidence: Number.isFinite(c) && c >= 0 && c <= 1 ? c : null, address: parseLicenseAddress(parsed) };
+  return { values, confidence: Number.isFinite(c) && c >= 0 && c <= 1 ? c : null, address: parseLicenseAddress(parsed), name: cleanLicenseName(parsed) };
 }
 
 /** Which fields go onto the application, which already match, and which differ from what is on file. */
@@ -157,9 +176,13 @@ async function readOne(admin: any, app: any, doc: any, deps: Deps, now: Date): P
   const record = async (row: Record<string, unknown>) => {
     const base = {
       application_id: app.id, document_id: doc.id, applied_fields: [], conflicts: [], source_label: AUTO_READ_LABEL, read_by: AUTO_READ_BY,
-      idempotency_key: `auto-read-${doc.id}`, ...row,
-    };
-    const first = await admin.from("fleet_license_readings").insert(base).select("id").single();
+      idempotency_key: doc.name_reread ? `${NAME_READ_PREFIX}${doc.id}` : `auto-read-${doc.id}`, ...row,
+    } as Record<string, unknown>;
+    let first = await admin.from("fleet_license_readings").insert(base).select("id").single();
+    if (first.error && isLicenseNameColumnMissing(first.error) && /name_(first|middle|last)/.test(String(first.error.message ?? ""))) {
+      for (const k of ["name_first", "name_middle", "name_last"]) delete base[k];
+      first = await admin.from("fleet_license_readings").insert(base).select("id").single();
+    }
     if (first.error && isLicenseAddressColumnMissing(first.error)) {
       const { address_line1, address_city, address_state, address_zip, ...rest } = base as any;
       return admin.from("fleet_license_readings").insert(rest).select("id").single();
@@ -204,8 +227,8 @@ async function readOne(admin: any, app: any, doc: any, deps: Deps, now: Date): P
     await record({ note: "The photo does not look like the front of a driver's license." });
     return { ...base, result: "not_a_license" };
   }
-  const { values, confidence, address } = cleanReading(parsed, now);
-  if (!Object.keys(values).length && !address) {
+  const { values, confidence, address, name } = cleanReading(parsed, now);
+  if (!Object.keys(values).length && !address && !name) {
     await record({ note: "No license details could be read from the photo.", confidence });
     return { ...base, result: "unreadable" };
   }
@@ -216,13 +239,17 @@ async function readOne(admin: any, app: any, doc: any, deps: Deps, now: Date): P
   for (const r of (prior ?? []) as any[]) for (const f of LICENSE_FIELDS) if ((r.applied_fields ?? []).includes(f) && r[f]) autoWrote[f].add(norm(f, r[f])!);
   const plan = planApply(app, values, autoWrote);
 
+  const { planNameFill } = await import("@/lib/legal-name");
+  const namePlan = planNameFill(app.full_name ?? null, name);
+  const nameConflict = namePlan.kind === "conflict" ? [{ field: "full_name", on_file: namePlan.on_file, read: namePlan.read }] : [];
   const ins = await record({
+    name_first: name?.first ?? null, name_middle: name?.middle ?? null, name_last: name?.last ?? null,
     dob: values.dob ?? null, license_expiration: values.license_expiration ?? null,
     license_number: values.license_number ?? null, license_state: values.license_state ?? null,
     address_line1: address?.line1 ?? null, address_city: address?.city ?? null,
     address_state: address?.state ?? null, address_zip: address?.zip ?? null,
-    applied_fields: plan.applied, conflicts: plan.conflicts, confidence,
-    note: plan.conflicts.length ? "Differs from what is on file; nothing on file was changed." : null,
+    applied_fields: plan.applied, conflicts: [...plan.conflicts, ...nameConflict], confidence,
+    note: plan.conflicts.length || nameConflict.length ? "Differs from what is on file; nothing on file was changed." : null,
   });
   if (ins.error) {
     if (String(ins.error.code) === "23505") return { ...base, result: "nothing_new" }; // another run read it
@@ -242,6 +269,12 @@ async function readOne(admin: any, app: any, doc: any, deps: Deps, now: Date): P
     await admin.from("fleet_license_readings").update({ applied_fields: landed }).eq("id", ins.data.id);
     plan.applied = landed;
   }
+  // The printed name fills a missing last name only (t863u); a different
+  // name on file is never changed and goes to Needs Staff.
+  let nameResult: "applied" | "same" | "conflict" | "none" = "none";
+  if (name) {
+    try { nameResult = (await applyLicenseName(admin, { id: app.id, full_name: app.full_name ?? null }, name)).result; } catch { /* the reading is saved */ }
+  }
   if (address) {
     try {
       const { saveLicenseAddressIfDifferent } = await import("@/lib/driver-addresses.server");
@@ -252,17 +285,18 @@ async function readOne(admin: any, app: any, doc: any, deps: Deps, now: Date): P
     const { logAudit } = await import("@/lib/audit.server");
     await logAudit(null, {
       action: "application.license_auto_read",
-      summary: `${AUTO_READ_LABEL} (not verified): ${plan.applied.join(", ") || "nothing applied"}${plan.conflicts.length ? `; differs from file: ${plan.conflicts.map((c) => c.field).join(", ")}` : ""}`.slice(0, 300),
+      summary: `${AUTO_READ_LABEL} (not verified): ${[...plan.applied, ...(nameResult === "applied" ? ["full_name"] : [])].join(", ") || "nothing applied"}${plan.conflicts.length || nameResult === "conflict" ? `; differs from file: ${[...plan.conflicts.map((c) => c.field), ...(nameResult === "conflict" ? ["full_name"] : [])].join(", ")}` : ""}`.slice(0, 300),
       entityType: "application",
       entityId: app.id,
-      metadata: { document_id: doc.id, applied: plan.applied, unchanged: plan.unchanged, conflict_fields: plan.conflicts.map((c) => c.field), confidence, verified: false },
+      metadata: { document_id: doc.id, applied: plan.applied, unchanged: plan.unchanged, conflict_fields: plan.conflicts.map((c) => c.field), name: nameResult, name_reread: doc.name_reread === true, confidence, verified: false },
     } as any);
   } catch { /* the reading is saved */ }
   return {
     ...base,
-    result: plan.applied.length ? "applied" : plan.conflicts.length ? "conflicts" : "nothing_new",
+    result: plan.applied.length || nameResult === "applied" ? "applied" : plan.conflicts.length || nameResult === "conflict" ? "conflicts" : "nothing_new",
     applied: plan.applied,
     conflicts: plan.conflicts.map((c) => c.field),
+    name: nameResult,
   };
 }
 

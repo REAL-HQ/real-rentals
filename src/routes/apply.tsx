@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Navigate, redirect, useNavigate } from "@tanstack/react-router";
+import { joinName, nameFieldError, splitFullName } from "@/lib/legal-name";
 import { markStepOneJustSubmitted } from "@/lib/step-one-thank-you";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
@@ -312,7 +313,7 @@ function ContactStep({
   const [returning, setReturning] = useState<{ email: string; status: LinkStatus; retryAfterSeconds: number; fresh?: boolean; maskedEmailOnFile?: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [hp, setHp] = useState("");
-  const [form, setForm] = useState({ full_name: "", phone: "", email: "", sms_consent: false });
+  const [form, setForm] = useState({ first_name: "", last_name: "", phone: "", email: "", sms_consent: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Stays on screen next to Continue until the next try; a toast alone sat
   // behind the phone keyboard or over the button and vanished in 4 seconds.
@@ -339,7 +340,9 @@ function ContactStep({
     if (!WAITLIST_CLAIM_ENABLED || !claimPrefill) return;
     setForm((prev) => ({
       ...prev,
-      full_name: claimPrefill.full_name,
+      // A waitlist claim carries one stored name: split it into the two boxes.
+      first_name: splitFullName(claimPrefill.full_name).first,
+      last_name: splitFullName(claimPrefill.full_name).last,
       email: claimPrefill.email,
       phone: formatUsPhoneInput(claimPrefill.phone ?? ""),
     }));
@@ -360,7 +363,11 @@ function ContactStep({
 
   function validate() {
     const e: Record<string, string> = {};
-    if (!z.string().min(2).safeParse(form.full_name).success) e.full_name = "Required";
+    // First and last name are both required (t863u): agreements need the full legal name.
+    const firstError = nameFieldError(form.first_name);
+    const lastError = nameFieldError(form.last_name);
+    if (firstError) e.first_name = firstError;
+    if (lastError) e.last_name = lastError;
     if (!z.string().email().safeParse(form.email).success) e.email = "Invalid email";
     if (!/^\d{7,}$/.test(form.phone.replace(/\D/g, ""))) e.phone = "Invalid phone";
     setErrors(e);
@@ -379,7 +386,7 @@ function ContactStep({
     try {
       const data = await savePartial({
         data: {
-          full_name: form.full_name,
+          full_name: joinName(form.first_name, form.last_name),
           phone: applicantPhoneForSubmit(form.phone),
           email: form.email,
           sms_consent: form.sms_consent,
@@ -447,7 +454,10 @@ function ContactStep({
                 the email keyboard on mobile, and one-tap autofill. Validation
                 is unchanged (validate() still decides), and there is no form element to
                 submit, so the browser's own type checks never block Continue. */}
-            <In label="Full Name" name="name" autoComplete="name" autoCapitalize="words" v={form.full_name} e={errors.full_name} on={(v) => update("full_name", v)} />
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <In label="First Name" name="given-name" autoComplete="given-name" autoCapitalize="words" v={form.first_name} e={errors.first_name} on={(v) => update("first_name", v)} />
+              <In label="Last Name" name="family-name" autoComplete="family-name" autoCapitalize="words" v={form.last_name} e={errors.last_name} on={(v) => update("last_name", v)} />
+            </div>
             <In label="Email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" v={form.email} e={errors.email} on={(v) => update("email", v)} />
             <In label="Mobile Phone" name="tel" type="tel" inputMode="tel" autoComplete="tel" v={form.phone} e={errors.phone} on={(v) => update("phone", v)} />
           </div>

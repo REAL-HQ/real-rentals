@@ -9841,6 +9841,9 @@ export type Database = {
           license_expiration: string | null
           license_number: string | null
           license_state: string | null
+          name_first: string | null
+          name_last: string | null
+          name_middle: string | null
           note: string | null
           read_by: string
           source_label: string
@@ -9862,6 +9865,9 @@ export type Database = {
           license_expiration?: string | null
           license_number?: string | null
           license_state?: string | null
+          name_first?: string | null
+          name_last?: string | null
+          name_middle?: string | null
           note?: string | null
           read_by?: string
           source_label?: string
@@ -9883,6 +9889,9 @@ export type Database = {
           license_expiration?: string | null
           license_number?: string | null
           license_state?: string | null
+          name_first?: string | null
+          name_last?: string | null
+          name_middle?: string | null
           note?: string | null
           read_by?: string
           source_label?: string
