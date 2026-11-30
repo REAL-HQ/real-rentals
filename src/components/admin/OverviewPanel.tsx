@@ -24,17 +24,7 @@ import {
   Receipt,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import {
-  ResponsiveContainer,
-  ComposedChart,
-  Bar,
-  Line,
-  Tooltip,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Legend,
-} from "recharts";
+import { BilledCollectedChart } from "./BilledCollectedChart";
 import { SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { compareReadiness, type ReadinessResult } from "@/lib/readiness";
@@ -918,60 +908,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
               </div>
             }
           >
-            <div className="h-[240px] -mx-2">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={weekly} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="#EDEDF0" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: "#9A9AA3", fontSize: 10 }}
-                    tickLine={false}
-                    axisLine={{ stroke: "#EDEDF0" }}
-                    interval={0}
-                  />
-                  <YAxis
-                    tick={{ fill: "#9A9AA3", fontSize: 10 }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={48}
-                    tickFormatter={(v) => (v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`)}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: "#fff",
-                      border: "1px solid #EDEDF0",
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                    labelFormatter={(label: any, items: any) => {
-                      const w = items?.[0]?.payload as WeekPoint | undefined;
-                      return w ? `Week Of ${shortDate(w.iso)}${w.current ? " (Through Today)" : ""}` : String(label);
-                    }}
-                    formatter={(v: any, name: any) => [
-                      usd(Number(v)),
-                      name === "billed" ? "Billed" : "Collected",
-                    ]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 11, color: "#55555E" }} iconType="circle" />
-                  <Bar
-                    dataKey="billed"
-                    name="Billed"
-                    fill="#EDEDF0"
-                    radius={[4, 4, 0, 0]}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="collected"
-                    name="Collected"
-                    stroke="#50C060"
-                    strokeWidth={2.5}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
+            <BilledCollectedChart weekly={weekly} />
           </SectionCard>
         );
       })()}
