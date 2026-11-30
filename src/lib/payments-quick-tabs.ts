@@ -35,6 +35,17 @@ export function quickTabForFilter(statusFilter: string): PaymentQuickTab | null 
   return DUE_TAB_STATUSES.has(statusFilter) ? "due" : null;
 }
 
+/**
+ * Statuses the All tab leaves out (t893u): a Void row was replaced or closed by
+ * another row, so under All it read as a second charge next to the payment.
+ * Filters > Void still lists them.
+ */
+export const HIDDEN_FROM_ALL_STATUSES: ReadonlySet<string> = new Set<string>(["void", "voided"]);
+
+export function isHiddenFromAll(p: { status?: string | null }): boolean {
+  return HIDDEN_FROM_ALL_STATUSES.has(String(p.status ?? "").trim().toLowerCase());
+}
+
 /** Filter values a tab shows exactly, so the Filters button does not repeat them. */
 export function isTabFilter(statusFilter: string): boolean {
   return statusFilter === "all" || statusFilter === "paid" || statusFilter === DUE_TAB_FILTER;

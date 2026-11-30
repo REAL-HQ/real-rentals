@@ -298,7 +298,11 @@ export async function insertMatchedOneOff(
   }
   const purpose = id.purpose ?? (rowType === "rent" && id.forDate ? `Rent for ${id.forDate}` : null);
   const via = [id.paymentLinkId && `payment link ${id.paymentLinkId}`, id.sessionId && `checkout ${id.sessionId}`, id.invoiceId && `invoice ${id.invoiceId}`].filter(Boolean).join(", ");
-  const ins = must(await admin.from("payments").insert({
+  // A toll, fee or other charge staff posted before sending the link is that
+  // charge's row: settle it instead of writing a second, paid row next to a
+  // still-Due one (Damon's $135.23 toll, Nov 30 2026, t893u).
+  const settled = rowType === "rent" || rowType === "deposit" ? null : await settleOpenCharge(admin, id, r, rowType, { day, via, by });
+  const ins = settled ? { data: [{ id: settled }] } : must(await admin.from("payments").insert({
     rental_id: r.id,
     driver_id: r.application_id ?? null,
     vehicle_id: r.vehicle_id ?? null,
@@ -350,6 +354,66 @@ export async function insertMatchedOneOff(
     await settleAllocatedRent(admin, { rental: r, allocations, paymentRowId: paymentId, piId: id.paymentIntentId || id.invoiceId || "stripe", via, day, amount });
   }
   return { paymentId, inserted };
+}
+
+/** Open statuses a one-off charge row can be settled from (not Processing, not Collections). */
+const SETTLEABLE_CHARGE_STATUSES = ["upcoming", "current", "late", "overdue", "past_due", "failed", "unpaid"];
+
+/**
+ * Settle the open charge row this payment pays (superseded-charges.ts
+ * pickOpenChargeToSettle: same rental, kind and amount, and the same Payment
+ * Link or reference number). The row moves to Paid with the Stripe ids, guarded
+ * on the status read and on having no payment intent yet, so a replay, a staff
+ * edit in between or a second event never writes twice. Returns the row id, or
+ * null when no single row matches (the caller then records a new paid row).
+ */
+export async function settleOpenCharge(
+  admin: Admin,
+  id: OneOffIdentity,
+  r: RentalCandidate,
+  rowType: string,
+  ctx: { day: string; via: string; by: MatchBy },
+): Promise<string | null> {
+  try {
+    const { pickOpenChargeToSettle } = await import("@/lib/superseded-charges");
+    const open = await rows(admin.from("payments")
+      .select("id, type, reason, notes, status, amount, balance_due, rental_id, driver_id, due_date, created_at, stripe_payment_intent_id")
+      .eq("rental_id", r.id).in("status", SETTLEABLE_CHARGE_STATUSES));
+    const pick = pickOpenChargeToSettle(open.filter((o: any) => !o.stripe_payment_intent_id), {
+      rentalId: r.id,
+      driverId: r.application_id ?? null,
+      type: rowType,
+      amountCents: id.amountCents,
+      paymentLinkId: id.paymentLinkId,
+      text: [id.purpose, id.reason, id.notice],
+    });
+    if (!pick) return null;
+    const row = pick.row as any;
+    const note = `${String(row.notes ?? "").trim()} Paid ${ctx.day} via Stripe${ctx.via ? ` (${ctx.via})` : ""}; matched by ${ctx.by}, settled on this charge (${pick.by === "payment_link" ? "same Payment Link" : "same reference number"}).`.trim().slice(0, 2000);
+    const u = await admin.from("payments").update({
+      status: "paid",
+      balance_due: 0,
+      paid_date: ctx.day,
+      payment_method: id.paymentMethod,
+      stripe_payment_intent_id: id.paymentIntentId || null,
+      stripe_invoice_id: id.invoiceId ?? null,
+      stripe_charge_id: id.chargeId,
+      stripe_customer_id: id.customerIds[0] ?? r.stripe_customer_id ?? null,
+      stripe_paid_at: id.paidAt ? new Date(id.paidAt * 1000).toISOString() : null,
+      stripe_receipt_url: id.receiptUrl,
+      failure_reason: null,
+      notified_status: "paid",
+      notes: note,
+    }).eq("id", row.id).eq("status", row.status).is("stripe_payment_intent_id", null).select("id");
+    if (u?.error) {
+      console.error("[one-off-payment] settle open charge failed", u.error.message ?? u.error);
+      return null;
+    }
+    return u?.data?.[0]?.id ?? null;
+  } catch (err) {
+    console.error("[one-off-payment] settle open charge failed", err);
+    return null;
+  }
 }
 
 /**
