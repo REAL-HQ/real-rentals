@@ -6,6 +6,8 @@ import { EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, EXPENSES_CH
 const panel = readFileSync(new URL("../src/components/admin/ExpensesPanel.tsx", import.meta.url), "utf8");
 const fns = readFileSync(new URL("../src/lib/expenses.functions.ts", import.meta.url), "utf8");
 const pnl = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
+const ledgerUi = readFileSync(new URL("../src/components/admin/accounting/ExpenseLedger.tsx", import.meta.url), "utf8");
+const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
 const update = fns.slice(fns.indexOf("export const updateExpense"), fns.indexOf("export const deleteExpense"));
 
 describe("receipt storage convention", () => {
@@ -27,8 +29,13 @@ describe("Edit on ledger rows", () => {
     expect(panel).toContain('aria-label="Edit Expense"');
     expect(panel).toContain("onClick={() => setEditing(r)}");
     expect(panel).toContain("expense={editing}");
-    expect(panel).toContain('{editing ? "Edit Expense" : "Record An Expense"}');
-    expect(panel).toContain('editing ? "Save Changes" : "Save Expense"');
+    // t871u short labels: the form title is Add Expense or Edit Expense, the button Save.
+    expect(panel).toContain('{editing ? "Edit Expense" : "Add Expense"}');
+    expect(panel).toContain('{saving ? "Saving…" : "Save"}');
+    // Accounting > Expenses > Ledger: Edit on every row, without opening the row.
+    expect(ledgerUi).toContain('aria-label="Edit Expense"');
+    expect(ledgerUi).toContain("e.stopPropagation(); onEdit(r, offset + i);");
+    expect(accounting).toContain("<ExpenseDetailsModal");
   });
   test("edit saves through updateExpense with every editable field", () => {
     const form = panel.slice(panel.indexOf("export function ExpenseForm"), panel.indexOf("function Field("));
@@ -55,7 +62,8 @@ describe("Edit on ledger rows", () => {
     expect(EXPENSES_CHANGED_EVENT).toBe("expenses-changed");
     expect(panel).toContain("notifyExpensesChanged(expense.id)");
     expect(panel).toContain("window.addEventListener(EXPENSES_CHANGED_EVENT, onChange)");
-    expect(panel).toContain("[load, from, to, tick]");
+    expect(panel).toContain("[load, from, to, tick, enabled]");
+    expect(ledgerUi).toContain("window.addEventListener(EXPENSES_CHANGED_EVENT");
     expect(pnl).toContain("expensesTick]");
   });
   test("no native selects in the expense form", () => {

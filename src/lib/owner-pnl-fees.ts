@@ -17,6 +17,8 @@ export type OwnerFeeTxn = {
   net: number;
   currency: string;
   created: number;
+  /** The charge (or other object) this balance transaction belongs to, when Stripe names it. Lets Accounting > Revenue show a fee per charge. */
+  source?: string | null;
 };
 
 export type OwnerFeeRead = { ok: true; feesCents: number } | { ok: false };

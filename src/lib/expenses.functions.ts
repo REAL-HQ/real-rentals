@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { dedupeLinkedMaintenance, type LinkedMaintenance } from "./accounting-overview";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
@@ -311,6 +312,25 @@ export type VehiclePL = {
   utilization: number | null;
 };
 
+/** Maintenance records that have a linked vehicle_expense. Null when the read fails (the caller keeps vehicle_pl as is). */
+async function readLinkedMaintenance<T>(db: any, use: (records: LinkedMaintenance[]) => T): Promise<T | null> {
+  const ids = new Set<string>();
+  for (let from = 0; from < 50_000; from += 1000) {
+    const { data, error } = await db.from("vehicle_expenses").select("maintenance_record_id").not("maintenance_record_id", "is", null).range(from, from + 999);
+    if (error) { console.error("[expenses] linked maintenance read failed", error.message); return null; }
+    for (const row of (data ?? []) as { maintenance_record_id: string | null }[]) if (row.maintenance_record_id) ids.add(row.maintenance_record_id);
+    if (!data || data.length < 1000) break;
+  }
+  const records: LinkedMaintenance[] = [];
+  const list = [...ids];
+  for (let i = 0; i < list.length; i += 200) {
+    const { data, error } = await db.from("maintenance_records").select("id, vehicle_id, company_share, total_cost, performed_on, completed_at, created_at").in("id", list.slice(i, i + 200));
+    if (error) { console.error("[expenses] linked maintenance read failed", error.message); return null; }
+    records.push(...((data ?? []) as LinkedMaintenance[]));
+  }
+  return use(records);
+}
+
 export const getVehiclePL = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
@@ -341,7 +361,7 @@ export const getVehiclePL = createServerFn({ method: "POST" })
         ) + 1;
     }
 
-    const out: VehiclePL[] = ((rows ?? []) as any[]).map((r) => {
+    const raw: VehiclePL[] = ((rows ?? []) as any[]).map((r) => {
       const days = Number(r.days_on_rent ?? 0);
       return {
         vehicle_id: r.vehicle_id,
@@ -359,6 +379,10 @@ export const getVehiclePL = createServerFn({ method: "POST" })
         utilization: windowDays && windowDays > 0 ? Math.min(1, days / windowDays) : null,
       };
     });
+
+    // vehicle_pl counts a maintenance record AND its linked expense; take the
+    // linked records back out of Maintenance (display only, read only, t873u).
+    const out = (await readLinkedMaintenance(supabaseAdmin, (r) => dedupeLinkedMaintenance(raw, r, data.from ?? null, data.to ?? null).rows)) ?? raw;
 
     const totals = out.reduce(
       (acc, r) => ({

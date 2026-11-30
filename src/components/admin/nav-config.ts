@@ -38,8 +38,10 @@ import {
   PhoneOff,
   UserPlus,
   type LucideIcon,
+ HandCoins,
 } from "lucide-react";
 import { tierAllows, type StaffTier } from "@/lib/roles";
+import { ACCOUNTING_TAB, isLegacyAccountingTab } from "@/lib/accounting-nav";
 import { UNIFIED_FINANCE_ENDPOINT_ENABLED } from "@/lib/unified-finance-flag";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
 import { VEHICLE_PROFITABILITY_ENABLED } from "@/lib/vehicle-profitability-flag";
@@ -84,8 +86,9 @@ export type TabDef = {
   description: string;
 };
 
-// ACCOUNTING (Dolmar, Nov 28): Owner-only money views, P&L and Fixed Costs. Listed after BUSINESS.
-export const GROUP_ORDER = ["HOME", "PEOPLE", "RENTALS", "FLEET", "BUSINESS", "ACCOUNTING", "MANAGE"] as const;
+// Accounting (Dolmar t870u, Nov 30 2026): Expenses, P&L and Fixed Costs are one
+// Accounting page under BUSINESS, so the separate ACCOUNTING section is gone.
+export const GROUP_ORDER = ["HOME", "PEOPLE", "RENTALS", "FLEET", "BUSINESS", "MANAGE"] as const;
 export type Group = (typeof GROUP_ORDER)[number];
 
 export const TABS: readonly TabDef[] = [
@@ -121,7 +124,9 @@ export const TABS: readonly TabDef[] = [
   // Issues lives inside Service as its third toggle (Dolmar, Nov 30 2026). No rail
   // entry; ?tab=issues still opens it with Service highlighted. Same Manager+ access.
   { id: "issues", label: "Issues", icon: ShieldAlert, minTier: "manager", description: "Accidents, Claims, Breakdowns And Driver Reports" },
-  { id: "expenses", label: "Expenses", icon: Wallet, minTier: "manager", group: "BUSINESS", description: "Every Cost Against Every Car, And What Each One Earns" },
+  // Accounting (t870u): Overview | Revenue | Expenses (Ledger | Fixed | Reimbursements) in one page.
+  // Manager+ like the old Expenses page; Owner-only parts stay Owner-only inside (lib/accounting-nav.ts).
+  { id: "accounting", label: "Accounting", icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
   { id: "vendors", label: "Vendors", icon: Truck, minTier: "coordinator", description: "Every Vendor We Work With — Repair Shops, Towing, GPS, Insurance" },
   { id: "partners", label: "Partners", icon: Handshake, minTier: "manager", group: "BUSINESS", description: "Lenders And JV Partners" },
   // Settings is opened from the profile dropdown, not the rail — the tab stays reachable (deep links / LEGACY_TABS).
@@ -141,9 +146,7 @@ export const LEGACY_TABS: Record<string, { tab: string; section?: string; filter
   driver_issues: { tab: "issues", filter: "driver" },
   // Active Rentals folded into Bookings; keep old links working.
   active_rentals: { tab: "bookings" },
-  // Accounting section (Owner only). P&L keeps ?tab=owner_pnl; these short links resolve too.
-  accounting: { tab: "owner_pnl" },
-  pnl: { tab: "owner_pnl" },
+  // Expenses, P&L (owner_pnl, pnl) and Fixed Costs now open Accounting: see LEGACY_ACCOUNTING_TABS in lib/accounting-nav.ts.
 };
 
 /** Settings workspace menu. Only sections with real settings/functionality. */
@@ -305,7 +308,7 @@ const EXPENSE_CATEGORIES_TAB: TabDef = {
 function withExpenseCategories<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string): T[] {
   if (!FINANCE_EXPENSE_CATEGORIES_ENABLED || !tierAllows(tier, "manager")) return tabs;
   const next = [...tabs];
-  const at = next.findIndex((t) => t.id === "expenses");
+  const at = next.findIndex((t) => t.id === "accounting");
   const entry = href ? { ...EXPENSE_CATEGORIES_TAB, href } : EXPENSE_CATEGORIES_TAB;
   next.splice(at < 0 ? next.length : at + 1, 0, entry as T);
   return next;
@@ -314,7 +317,7 @@ function withExpenseCategories<T extends TabDef>(tabs: T[], tier: StaffTier | nu
 function withFinanceDataQuality<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string): T[] {
   if (!FINANCE_DATA_QUALITY_ENABLED || !tierAllows(tier, "manager")) return tabs;
   const next = [...tabs];
-  const at = next.findIndex((t) => t.id === "expenses");
+  const at = next.findIndex((t) => t.id === "accounting");
   const entry = href ? { ...FINANCE_DATA_QUALITY_TAB, href } : FINANCE_DATA_QUALITY_TAB;
   next.splice(at + 1, 0, entry as T);
   return next;
@@ -333,7 +336,7 @@ const RENT_AGING_TAB: TabDef = {
 function withRentAging<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string): T[] {
   if (!FINANCE_AR_AGING_ENABLED || !tierAllows(tier, "manager")) return tabs;
   const next = [...tabs];
-  const at = next.findIndex((t) => t.id === "expenses");
+  const at = next.findIndex((t) => t.id === "accounting");
   const entry = href ? { ...RENT_AGING_TAB, href } : RENT_AGING_TAB;
   next.splice(at + 1, 0, entry as T);
   return next;
@@ -352,7 +355,7 @@ const FINANCE_DEPOSIT_LEDGER_TAB: TabDef = {
 function withFinanceDepositLedger<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string): T[] {
   if (!FINANCE_DEPOSIT_LEDGER_ENABLED || !tierAllows(tier, "manager")) return tabs;
   const next = [...tabs];
-  const at = next.findIndex((t) => t.id === "expenses");
+  const at = next.findIndex((t) => t.id === "accounting");
   const entry = href ? { ...FINANCE_DEPOSIT_LEDGER_TAB, href } : FINANCE_DEPOSIT_LEDGER_TAB;
   next.splice(at + 1, 0, entry as T);
   return next;
@@ -492,7 +495,6 @@ const OWNER_PNL_TAB: TabDef = {
   label: "P&L",
   icon: Scale,
   minTier: "owner",
-  group: "ACCOUNTING",
   description: "",
 };
 
@@ -502,14 +504,14 @@ export const FIXED_COSTS_TAB: TabDef = {
   label: "Fixed Costs",
   icon: CircleDollarSign,
   minTier: "owner",
-  group: "ACCOUNTING",
   description: "Monthly Insurance And GPS Costs For Every Renter And Vehicle",
 };
 
-/** Tab ids in the Owner-only Accounting section. A route guard sends anyone else to Overview. */
+/** Old Owner-only tab ids. They now open Accounting (Overview, Expenses > Fixed); never listed on the rail. */
 export const ACCOUNTING_TAB_IDS = ["owner_pnl", "fixed_costs"] as const;
 
-function withFixedCosts<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string, enabled = FIXED_COSTS_ENABLED): T[] {
+// P&L and Fixed Costs live inside Accounting now (t870u): neither is a rail entry any more.
+function withFixedCosts<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string, enabled = false): T[] {
   if (!enabled || !tierAllows(tier, "owner")) return tabs;
   const next = [...tabs];
   const pnl = next.findIndex((t) => t.id === "owner_pnl");
@@ -537,8 +539,8 @@ function withPartnerStatement<T extends TabDef>(tabs: T[], tier: StaffTier | nul
   return next;
 }
 
-function withOwnerPnl<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string): T[] {
-  if (!OWNER_PNL_ENABLED || !tierAllows(tier, "owner")) return tabs;
+function withOwnerPnl<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string, enabled = false): T[] {
+  if (!enabled || !OWNER_PNL_ENABLED || !tierAllows(tier, "owner")) return tabs;
   const next = [...tabs];
   const at = next.findIndex((t) => t.id === "partners");
   const entry = href ? { ...OWNER_PNL_TAB, href } : OWNER_PNL_TAB;
@@ -549,7 +551,7 @@ function withOwnerPnl<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?
 function withExpenseEntry<T extends TabDef>(tabs: T[], tier: StaffTier | null, href?: string): T[] {
   if (!OWNER_EXPENSE_ENTRY_ENABLED || !tierAllows(tier, "owner")) return tabs;
   const next = [...tabs];
-  const at = next.findIndex((t) => t.id === "expenses");
+  const at = next.findIndex((t) => t.id === "accounting");
   const entry = href ? { ...EXPENSE_ENTRY_TAB, href } : EXPENSE_ENTRY_TAB;
   next.splice(at + 1, 0, entry as T);
   return next;
@@ -644,7 +646,7 @@ function withFinance(tabs: TabDef[], tier: StaffTier | null): TabDef[] {
   if (STRIPE_RISK_MONITOR_ENABLED && tierAllows(tier, "manager")) extra.push(STRIPE_RISK_MONITOR_TAB);
   if (STRIPE_PAYOUT_RECON_ENABLED && tierAllows(tier, "manager")) extra.push(STRIPE_PAYOUT_RECON_TAB);
   if (!extra.length) return withFixedCosts(withExpenseCategories(withFinanceDepositLedger(withRentAging(withFinanceDataQuality(withTaxExport(withAccountantExport(withExpenseEntry(withOwnerPnl(withPartnerStatement(next, tier), tier), tier), tier), tier), tier), tier), tier), tier), tier);
-  const at = next.findIndex((t) => t.id === "expenses");
+  const at = next.findIndex((t) => t.id === "accounting");
   next.splice(at + 1, 0, ...extra);
   return withFixedCosts(withExpenseCategories(withFinanceDepositLedger(withRentAging(withFinanceDataQuality(withTaxExport(withAccountantExport(withExpenseEntry(withOwnerPnl(withPartnerStatement(next, tier), tier), tier), tier), tier), tier), tier), tier), tier), tier);
 }
@@ -749,19 +751,27 @@ export function railEntries(tier: StaffTier | null): (TabDef & { href: string })
   if (!extra.length) {
     return withFixedCosts(withExpenseCategories(withFinanceDepositLedger(withRentAging(withFinanceDataQuality(withTaxExport(withAccountantExport(withExpenseEntry(withOwnerPnl(withPartnerStatement(entries, tier, "partner_statement"), tier, "owner_pnl"), tier, "expense_entry"), tier, "accountant_export"), tier, "tax_export"), tier, "finance_data_quality"), tier, "rent_aging"), tier, "finance_deposit_ledger"), tier, "expense_categories"), tier, "fixed_costs");
   }
-  const at = entries.findIndex((t) => t.id === "expenses");
+  const at = entries.findIndex((t) => t.id === "accounting");
   entries.splice(at + 1, 0, ...extra);
   return withFixedCosts(withExpenseCategories(withFinanceDepositLedger(withRentAging(withFinanceDataQuality(withTaxExport(withAccountantExport(withExpenseEntry(withOwnerPnl(withPartnerStatement(entries, tier, "partner_statement"), tier, "owner_pnl"), tier, "expense_entry"), tier, "accountant_export"), tier, "tax_export"), tier, "finance_data_quality"), tier, "rent_aging"), tier, "finance_deposit_ledger"), tier, "expense_categories"), tier, "fixed_costs");
 }
 
+/** `accounting` itself, or an old destination that now lives inside it (expenses, owner_pnl, pnl, fixed_costs, ...). */
+export function resolvesToAccounting(urlTab: string | null | undefined): boolean {
+  return urlTab === ACCOUNTING_TAB || isLegacyAccountingTab(urlTab);
+}
+
 /** Global "+ Create" — each entry is an existing flow reached by deep link. */
-export type CreateAction = { id: string; label: string; icon: LucideIcon; tab: string; add: boolean; minTier: StaffTier };
+/** `search` adds keys to the add=1 link (Add Reimbursement opens Accounting > Expenses > Reimbursements). */
+export type CreateAction = { id: string; label: string; icon: LucideIcon; tab: string; add: boolean; minTier: StaffTier; search?: Readonly<Record<string, string>> };
 export const CREATE_ACTIONS: readonly CreateAction[] = [
   { id: "vehicle", label: "Vehicle", icon: Car, tab: "vehicles", add: true, minTier: "coordinator" },
   { id: "fleet_files", label: "Files", icon: Upload, tab: "fleet_inbox", add: false, minTier: "coordinator" },
   { id: "service", label: "Service", icon: Wrench, tab: "maintenance", add: true, minTier: "manager" },
   { id: "payment", label: "Payment", icon: CreditCard, tab: "payments", add: true, minTier: "manager" },
-  { id: "expense", label: "Expense", icon: Wallet, tab: "expenses", add: true, minTier: "manager" },
+  { id: "expense", label: "Expense", icon: Wallet, tab: "accounting", add: true, minTier: "manager", search: { view: "expenses", sub: "ledger" } },
+  // Accounting has no page button (Dolmar t874u); its adds live here.
+  { id: "reimbursement", label: "Reimbursement", icon: HandCoins, tab: "accounting", add: true, minTier: "manager", search: { view: "expenses", sub: "reimbursements" } },
 ];
 
 /**
@@ -795,13 +805,11 @@ export function resolveAdminTab(args: {
     if (!PARTNER_STATEMENT_ENABLED || (args.tier && !tierAllows(args.tier, "owner"))) return "overview";
     return "partner_statement";
   }
-  if (args.urlTab === "owner_pnl") {
-    if (!OWNER_PNL_ENABLED || (args.tier && !tierAllows(args.tier, "owner"))) return "overview";
-    return "owner_pnl";
-  }
-  if (args.urlTab === "fixed_costs") {
-    if (!FIXED_COSTS_ENABLED || (args.tier && !tierAllows(args.tier, "owner"))) return "overview";
-    return "fixed_costs";
+  // Old Expenses, P&L and Fixed Costs links open Accounting (t870u). The page
+  // narrows the view to what the tier may open; Coordinators land on Overview.
+  if (resolvesToAccounting(args.urlTab)) {
+    if (args.tier && !tierAllows(args.tier, "manager")) return "overview";
+    return "accounting";
   }
   if (args.urlTab === "expense_entry") {
     if (!OWNER_EXPENSE_ENTRY_ENABLED || (args.tier && !tierAllows(args.tier, "owner"))) return "overview";
@@ -915,4 +923,4 @@ export function visibleCreateActions(tier: StaffTier | null): CreateAction[] {
 }
 
 /** Tabs that accept `add=1` to open their creation flow. */
-export const ADD_TABS = ["vehicles", "payments", "expenses"] as const;
+export const ADD_TABS = ["vehicles", "payments", "accounting"] as const;

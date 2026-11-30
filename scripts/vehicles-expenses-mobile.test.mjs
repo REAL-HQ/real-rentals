@@ -229,10 +229,24 @@ const pairs = [
   ],
 ];
 
+// t870u / t874u: the Expenses page shell (header, period buttons, view toggle,
+// stat cards, Record Expense button) moved into Accounting, which has its own
+// KPI cards, one toolbar row and the global Add menu. Those classes are checked
+// on the Accounting panel below instead.
+const MOVED_TO_ACCOUNTING = new Set([
+  "expenses root at lg", "expenses header at lg", "expenses period controls at lg", "expenses view toggle at lg",
+  "expenses stat grid at lg", "expenses stat card at lg", "expenses stat value at lg", "record expense button at lg",
+]);
 for (const [before, after, label] of pairs) {
   sameAtLg(before, after, label);
-  if (after) check(sources.includes(after), `${label} is in the source`);
+  if (after && !MOVED_TO_ACCOUNTING.has(label)) check(sources.includes(after), `${label} is in the source`);
 }
+const accounting = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
+const kpis = readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8");
+const toolbar = readFileSync("src/components/admin/accounting/AccountingToolbar.tsx", "utf8");
+check(accounting.includes('className="accounting min-w-0 space-y-4"'), "accounting can shrink inside the admin column");
+check(kpis.includes("grid grid-cols-1 gap-3 sm:grid-cols-3"), "the three KPI cards stack only on a phone");
+check(toolbar.includes("flex flex-wrap items-center gap-2"), "the toolbar row wraps only when it must");
 
 const present = [
   [vehicles, 'className="min-w-0"', "the vehicles screen can shrink at every width"],
@@ -243,16 +257,14 @@ const present = [
   [vehicles, "fleet_inbox", "import to the fleet inbox stays"],
   [vehicles, "Add Vehicle", "add vehicle stays"],
   [vehicles, "listVehicles", "vehicles still loads through listVehicles"],
-  [expenses, "space-y-5 max-lg:min-w-0", "expenses can shrink inside the admin column"],
-  [expenses, "grid gap-3 grid-cols-1 lg:grid-cols-3", "profit stats stack only below lg"],
   [expenses, "max-lg:min-w-[48rem]", "the profit table keeps a phone min width"],
   [expenses, "max-lg:min-w-[56rem]", "the ledger table keeps a phone min width"],
   [expenses, "grid grid-cols-1 gap-3 lg:grid-cols-2 max-lg:min-w-0", "expense fields stack only below lg"],
-  [expenses, "Record Expense", "record expense stays"],
   [expenses, "getVehiclePL", "the profit view still loads through getVehiclePL"],
   [expenses, "listExpenses", "the ledger still loads through listExpenses"],
   [expenses, "P&L", "the profit view stays"],
   [expenses, "Ledger", "the ledger view stays"],
+  [expenses, '{editing ? "Edit Expense" : "Add Expense"}', "the expense form opens as Add Expense"],
   [vehicles, "Maintenance Due", "the maintenance due view stays"],
   [vehicles, "view !== \"due\" && view === \"list\"", "the list stays hidden while maintenance due is open"],
   [vehicles, "MAINTENANCE_DUE_ENABLED", "maintenance due stays behind its flag"],

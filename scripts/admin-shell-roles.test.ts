@@ -7,7 +7,7 @@ const ok = (c: boolean, m: string) => { console.log(`${c ? "  PASS" : "  FAIL"} 
 const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
 
 const owner = ids(visibleTabs("owner")), mgr = ids(visibleTabs("manager")), coord = ids(visibleTabs("coordinator"));
-ok(owner.filter((id) => id !== "owner_pnl" && id !== "fixed_costs").length === TABS.length && owner.includes("owner_pnl"), "Owner sees every destination plus P&L");
+ok(owner.length === TABS.length && owner.includes("accounting") && !owner.includes("owner_pnl") && !owner.includes("fixed_costs"), "Owner sees every destination; P&L lives in Accounting");
 ok(visibleSettingsSections("manager").length > 0, "Manager: Settings sections (opened from profile menu)");
 ok(JSON.stringify(ids(visibleSettingsSections("manager"))) === '["website","maintenance","vehicle_defaults","automations","activity"]', "Manager Settings: Website, Vehicle Defaults, Maintenance, Automations, Activity");
 ok(ids(visibleSettingsSections("owner")).includes("team") && ids(visibleSettingsSections("owner")).includes("automations"), "Owner Settings: Team + Automations");
@@ -20,7 +20,7 @@ ok(SETTINGS_SECTIONS.some((sec) => sec.id === "partners" && sec.label === "Partn
 ok(Object.keys(SETTINGS_SECTION_ALIASES).every((k) => SETTINGS_SECTIONS.some((s) => s.id === SETTINGS_SECTION_ALIASES[k])), "Alias targets exist");
 
 ok(visibleSettingsSections("coordinator").length === 0, "Coordinator: no Settings sections");
-ok(mgr.includes("payments") && mgr.includes("expenses"), "Manager: money screens");
+ok(mgr.includes("payments") && mgr.includes("accounting"), "Manager: money screens");
 for (const t of ["payments", "charges", "expenses", "settings", "activity", "partners", "shops"])
   ok(!coord.includes(t), `Coordinator: no ${t}`);
 ok(!TABS.some((t) => t.id === "shops"), "Repair Shops removed from tabs");
@@ -34,11 +34,11 @@ ok(!TABS.some((t) => t.id === "waitlist"), "No Waitlist in main nav");
 ok(LEGACY_TABS.automations.section === "automations" && LEGACY_TABS.team.section === "team" && LEGACY_TABS.messages.messages === true, "Old bookmarks resolve");
 
 ok(JSON.stringify(ids(visibleCreateActions("coordinator"))) === '["vehicle","fleet_files"]', "Coordinator Create: Add Vehicle, Upload Fleet Files");
-ok(ids(visibleCreateActions("manager")).length === 5, "Manager Create: all five (incl. Service)");
+ok(ids(visibleCreateActions("manager")).length === 6 && ids(visibleCreateActions("manager")).includes("reimbursement"), "Manager Create: all six (incl. Service, Reimbursement)");
 ok(visibleTabs("coordinator").some((t) => t.id === "fleet_inbox" && t.group === "FLEET"), "Inbox under FLEET for Coordinator+");
 ok(navOwner("vendors") === "partners" && navOwner("charges") === "payments" && navOwner("inspections") === "maintenance", "Child tabs highlight their workspace");
 const rail = (t: any) => railEntries(t).map((e) => e.label).join(",");
-ok(rail("owner") === "Overview,Drivers,Bookings,Payments,Vehicles,Inbox,Service,Expenses,Partners,P&L,Fixed Costs", "Owner rail matches target: " + rail("owner"));
+ok(rail("owner") === "Overview,Drivers,Bookings,Payments,Vehicles,Inbox,Service,Accounting,Partners", "Owner rail matches target: " + rail("owner"));
 ok(rail("coordinator") === "Overview,Drivers,Bookings,Vehicles,Inbox,Service,Partners", "Coordinator rail: " + rail("coordinator"));
 ok(coord.includes("bookings"), "Coordinator: Bookings (reservations + active + past)");
 ok(LEGACY_TABS.active_rentals.tab === "bookings", "Old Active Rentals bookmark → Bookings");

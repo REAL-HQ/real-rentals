@@ -21,6 +21,7 @@ type RawBalance = {
   created?: unknown;
   type?: unknown;
   livemode?: unknown;
+  source?: unknown;
 };
 
 export type OwnerFeeStripeGateway = {
@@ -103,5 +104,12 @@ function mapBalance(row: RawBalance): OwnerFeeTxn | "skip" | "bad" {
     net: row.net,
     currency: row.currency.toLowerCase(),
     created: row.created,
+    source: sourceId(row.source),
   };
+}
+
+function sourceId(value: unknown): string | null {
+  if (typeof value === "string" && value) return value;
+  if (value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string") return (value as { id: string }).id;
+  return null;
 }

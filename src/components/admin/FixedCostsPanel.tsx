@@ -98,7 +98,13 @@ function fleetDraft(kind: FixedCostKind): Draft {
   return { id: null, kind, scope: "fleet", vehicleId: null, rentalId: null, title: C.fleetLine, label: "", provider: "", amount: "", frequency: "monthly", nextDueOn: "", notes: "" };
 }
 
-export function FixedCostsPanel() {
+/**
+ * Accounting > Expenses > Fixed (t870u, t874u). The design is the old Fixed
+ * Costs page, moved as is. Inside Accounting the toolbar search drives
+ * `query` (so there is one search box) and Refresh bumps `refreshKey`.
+ * Standalone (no props) it keeps its own search box.
+ */
+export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?: string; refreshKey?: number } = {}) {
   const load = useServerFn(getFixedCosts);
   const save = useServerFn(saveFixedCost);
   const end = useServerFn(endFixedCost);
@@ -117,7 +123,8 @@ export function FixedCostsPanel() {
     setSectionState(id);
     void navigate({ to: "/admin", search: (prev: Record<string, unknown>) => ({ ...prev, section: id === "vehicles" ? undefined : id }), replace: true } as never);
   }, [navigate]);
-  const [query, setQuery] = useState("");
+  const [ownQuery, setQuery] = useState("");
+  const query = sharedQuery ?? ownQuery;
 
   const refresh = useCallback(() => {
     setError(null);
@@ -125,7 +132,7 @@ export function FixedCostsPanel() {
       .then(setRes)
       .catch((e) => setError(e instanceof Error ? e.message : "Could Not Load Fixed Costs"));
   }, [load]);
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { refresh(); }, [refresh, refreshKey]);
   // A car's price can change on another page or in a vehicle drawer: reload so Rent stays live.
   useEffect(() => {
     const onChange = () => refresh();
@@ -245,14 +252,15 @@ export function FixedCostsPanel() {
 
       <div className="space-y-3" data-testid="fixed-costs-totals">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="fixed-costs-monthly">
-          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong />
+          {/* With Reserve leads: it is the figure the P&L charges as Fixed (Dolmar, Nov 30 2026). */}
           <Total label={C.monthlyCost} value={money(all.withReserve)} hint={C.withReserve} strong />
+          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
           <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
           <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} />
           <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
-          <Total onClick={() => setSection("reserve")} active={section === "reserve"} label={C.reserveTotal} value={money(budget.reserve)} hint={budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`} />
+          <Total onClick={() => setSection("reserve")} active={section === "reserve"} label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
         </div>
       </div>
 
@@ -278,7 +286,7 @@ export function FixedCostsPanel() {
             </button>
           ))}
         </div>
-        <input
+        {sharedQuery === undefined ? <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -287,7 +295,7 @@ export function FixedCostsPanel() {
           title="Search Year, Make, Model, Plate, VIN (Last 6), Renter, Or Line"
           data-testid="fixed-costs-search"
           className="h-9 w-full max-w-[300px] rounded-lg border border-[#E4E4E8] bg-white px-3 text-[13px] focus:outline-none focus:ring-2 focus:ring-[#D03020]/30"
-        />
+        /> : null}
       </div>
 
       {section === "vehicles" ? (

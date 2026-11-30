@@ -407,41 +407,30 @@ describe("save validation", () => {
   });
 });
 
-describe("Accounting section: Owner only", () => {
-  test("Accounting sits after Business", () => {
-    expect(GROUP_ORDER.indexOf("ACCOUNTING")).toBe(GROUP_ORDER.indexOf("BUSINESS") + 1);
-  });
-  test("P&L moved from Business to Accounting, with Fixed Costs beside it", () => {
+describe("Accounting: Fixed stays Owner only (t870u)", () => {
+  test("no ACCOUNTING section; BUSINESS shows Accounting and Partners", () => {
+    expect(GROUP_ORDER.indexOf("ACCOUNTING" as never)).toBe(-1);
     const owner = railEntries("owner");
-    expect(owner.find((t) => t.id === "owner_pnl")?.group).toBe("ACCOUNTING");
-    expect(owner.find((t) => t.id === "fixed_costs")?.group).toBe("ACCOUNTING");
-    expect(owner.filter((t) => t.group === "ACCOUNTING").map((t) => t.label)).toEqual(["P&L", "Fixed Costs"]);
-    expect(owner.filter((t) => t.group === "BUSINESS").some((t) => t.id === "owner_pnl")).toBe(false);
+    expect(owner.filter((t) => t.group === "BUSINESS").map((t) => t.label)).toEqual(["Accounting", "Partners"]);
+    expect(owner.some((t) => t.id === "owner_pnl" || t.id === "fixed_costs")).toBe(false);
     expect(FIXED_COSTS_TAB.minTier).toBe("owner");
   });
-  test("Managers and Coordinators see no Accounting section", () => {
+  test("Managers and Coordinators see no P&L or Fixed Costs destination", () => {
     for (const tier of ["manager", "coordinator", null] as const) {
-      expect(railEntries(tier).some((t) => t.group === "ACCOUNTING")).toBe(false);
       expect(visibleTabs(tier).some((t) => (ACCOUNTING_TAB_IDS as readonly string[]).includes(t.id))).toBe(false);
     }
   });
-  test("route guard: a direct link sends non-owners to Overview", () => {
+  test("old P&L and Fixed Costs links open Accounting; non-managers go to Overview", () => {
     for (const urlTab of ACCOUNTING_TAB_IDS) {
-      expect(resolveAdminTab({ urlTab, tier: "owner", navTabs: visibleTabs("owner") })).toBe(urlTab);
-      expect(resolveAdminTab({ urlTab, tier: "manager", navTabs: visibleTabs("manager") })).toBe("overview");
+      expect(resolveAdminTab({ urlTab, tier: "owner", navTabs: visibleTabs("owner") })).toBe("accounting");
       expect(resolveAdminTab({ urlTab, tier: "coordinator", navTabs: visibleTabs("coordinator") })).toBe("overview");
     }
   });
-  test("old P&L link keeps working and short links resolve", () => {
-    expect(resolveAdminTab({ urlTab: "owner_pnl", tier: "owner", navTabs: visibleTabs("owner") })).toBe("owner_pnl");
-    expect(LEGACY_TABS.pnl?.tab).toBe("owner_pnl");
-    expect(LEGACY_TABS.accounting?.tab).toBe("owner_pnl");
-  });
-  test("admin shell guards the route and renders panels only for owners; server checks the owner", () => {
+  test("admin shell renders Accounting for Managers+; Fixed is Owner only in the panel and on the server", () => {
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-    expect(admin).toContain('if (urlTab === "fixed_costs")');
-    expect(admin).toMatch(/FIXED_COSTS_ENABLED && tab === "fixed_costs" && tierAllows\(tier, "owner"\) && <FixedCostsPanel \/>/);
-    expect(admin).toMatch(/tab === "owner_pnl" && tierAllows\(tier, "owner"\) && <OwnerPnlPanel \/>/);
+    expect(admin).toMatch(/tab === "accounting" && tierAllows\(tier, "manager"\) && <AccountingPanel/);
+    const nav = readFileSync(new URL("../src/lib/accounting-nav.ts", import.meta.url), "utf8");
+    expect(nav).toContain('fixed: "owner"');
     const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
     expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(5);
   });
@@ -625,7 +614,9 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("the P&L panel shows the lines, the Month By Month bar, and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve", "All-Time Fixed Costs", "formatDateUs(view.from)"]) expect(panel).toContain(text);
+    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve", "formatDateUs(view.from)"]) expect(panel).toContain(text);
+    // t870u: no all-time figures under another period, so the All-Time Fixed Costs card is gone.
+    expect(panel).not.toContain("All-Time Fixed Costs");
     expect(panel).not.toContain("{view.from} –");
   });
 });
@@ -703,7 +694,7 @@ describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
     const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
     const head = panel.slice(panel.indexOf('data-testid="fixed-cost-columns"'), panel.indexOf("</thead>", panel.indexOf('data-testid="fixed-cost-columns"')));
     const cols = [...head.matchAll(/\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY]);
-    expect(cols).toEqual(["Vehicle", "Renter", "Rent", "GPS", "Insurance (Commercial)", "Insurance (Renter)", "Reserve (Maintenance)", "Monthly Cost", "Revenue", "Goal"]);
+    expect(cols).toEqual(["Vehicle", "Renter", "Rent", "GPS", "Insurance (Commercial)", "Insurance (Renter)", "Reserve (Maintenance)", "Monthly Cost", "Projected Profit", "Goal"]);
     expect(panel).not.toContain("{C.expenses}");
     expect(panel).not.toContain("{C.net}");
     expect(panel).not.toContain("aria-label={C.month}");
@@ -944,7 +935,7 @@ describe("Fixed Costs tabs, search and Vehicles wording (Dolmar t856u, Nov 29 20
     expect(resolveFixedCostSection("reserve")).toBe("reserve");
   });
   test("the tab lives in the URL as &section= and the router keeps it on Fixed Costs", () => {
-    expect(admin).toMatch(/section: \[[^\]]*"fixed_costs"[^\]]*\]/);
+    expect(admin).toMatch(/section: \[[^\]]*"accounting"[^\]]*\]/);
     expect(panel).toContain("useSearch({ strict: false })");
     expect(panel).toContain('section: id === "vehicles" ? undefined : id');
     expect(panel).toContain('role="tablist"');

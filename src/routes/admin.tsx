@@ -37,6 +37,7 @@ import {
   WORKSPACE_ACTION_TABS,
   visibleWorkspaceTabs,
   LEGACY_TABS,
+  resolvesToAccounting,
   resolveSettingsSection,
   type TabDef,
 } from "@/components/admin/nav-config";
@@ -58,7 +59,8 @@ import { WeeklyCashFlowPanel } from "@/components/admin/WeeklyCashFlowPanel";
 import { IssuesPanel } from "@/components/admin/IssuesPanel";
 import { IncidentBoard } from "@/components/admin/IncidentBoard";
 import { INCIDENT_BOARD_ENABLED } from "@/lib/incident-board";
-import { ExpensesPanel } from "@/components/admin/ExpensesPanel";
+import { AccountingPanel } from "@/components/admin/accounting/AccountingPanel";
+import { legacyAccountingSearch } from "@/lib/accounting-nav";
 import { UnifiedFinancePanel } from "@/components/admin/UnifiedFinancePanel";
 import { UNIFIED_FINANCE_ENDPOINT_ENABLED } from "@/lib/unified-finance-flag";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
@@ -113,10 +115,6 @@ import { FleetAvailability } from "@/components/admin/FleetAvailability";
 import { FLEET_AVAILABILITY_ENABLED } from "@/lib/fleet-availability";
 import { PartnerStatementPanel } from "@/components/admin/PartnerStatementPanel";
 import { PARTNER_STATEMENT_ENABLED } from "@/lib/partner-statement-flag";
-import { OwnerPnlPanel } from "@/components/admin/OwnerPnlPanel";
-import { OWNER_PNL_ENABLED } from "@/lib/owner-pnl-flag";
-import { FixedCostsPanel } from "@/components/admin/FixedCostsPanel";
-import { FIXED_COSTS_ENABLED } from "@/lib/fixed-costs-flag";
 import { OwnerExpenseEntryPanel } from "@/components/admin/OwnerExpenseEntryPanel";
 import { OWNER_EXPENSE_ENTRY_ENABLED } from "@/lib/owner-expense-entry-flag";
 import { AccountantExportPanel } from "@/components/admin/AccountantExportPanel";
@@ -158,8 +156,22 @@ type AdminSearch = {
   id?: string;
   filter?: string;
   add?: "1";
-  /** Settings workspace section, or the Fixed Costs tab (vehicles, commercial, renter, gps, reserve). */
+  /** Settings workspace section, or Accounting > Expenses > Fixed (vehicles, commercial, renter, gps, reserve). */
   section?: string;
+  /** Accounting: Expenses subtab (ledger | fixed | reimbursements) and Overview report (summary | by_car | by_category | by_month). `view` holds Overview | Revenue | Expenses. */
+  sub?: string;
+  report?: string;
+  /** Accounting reporting period and filters, shared by every Accounting view. */
+  period?: string;
+  from?: string;
+  through?: string;
+  car?: string;
+  renter?: string;
+  source?: string;
+  cat?: string;
+  vendor?: string;
+  status?: string;
+  dir?: string;
   /** Messages overlay: "inbox" = open, or an application id = open on that conversation. Global, survives tab. */
   msg?: string;
   /** Vehicles list state (List 1): search, filters, sort, page, view. */
@@ -206,21 +218,36 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly st
   filter: ["payments", "drivers", "issues", "vendors"],
   // A creation flow opened from "+ Create".
   add: [...ADD_TABS],
-  section: ["settings", "fixed_costs"],
+  section: ["settings", "accounting"],
   // Active (All Rentals) holds search, sort, page, phase, and vehicle under
   // the same names the old Bookings list used.
-  q: ["vehicles", "bookings"],
+  q: ["vehicles", "bookings", "accounting"],
   vstatus: ["vehicles"],
   body: ["vehicles"],
   partner: ["vehicles"],
-  sort: ["vehicles", "bookings"],
-  page: ["vehicles", "bookings"],
-  view: ["vehicles", "bookings"],
+  sort: ["vehicles", "bookings", "accounting"],
+  page: ["vehicles", "bookings", "accounting"],
+  view: ["vehicles", "bookings", "accounting"],
   ready: ["vehicles"],
   phase: ["bookings"],
   vehicle: ["bookings"],
   issue: ["issues"],
+  sub: ["accounting"],
+  report: ["accounting"],
+  period: ["accounting"],
+  from: ["accounting"],
+  through: ["accounting"],
+  car: ["accounting"],
+  renter: ["accounting"],
+  source: ["accounting"],
+  cat: ["accounting"],
+  vendor: ["accounting"],
+  status: ["accounting"],
+  dir: ["accounting"],
 };
+
+/** Search keys only Accounting reads. */
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -231,7 +258,7 @@ export function rootSearch(tab: string): AdminSearch {
 function ownedSearch(tab: string, search: AdminSearch): AdminSearch {
   const out: AdminSearch = { tab };
   if (search.msg) out.msg = search.msg;
-  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue"] as const) {
+  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue", ...ACCOUNTING_PARAMS] as const) {
     const value = search[key];
     if (value !== undefined && PARAM_OWNER[key].includes(tab)) {
       // TypeScript cannot see that the key and value agree; they do.
@@ -274,7 +301,7 @@ export const Route = createFileRoute("/admin")({
     if (raw.add === "1" || raw.add === 1 || raw.add === true) out.add = "1";
     if (str(raw.section)) out.section = str(raw.section);
     if (typeof raw.q === "number") out.q = String(raw.q);
-    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue"] as const) if (str(raw[k])) out[k] = str(raw[k]);
+    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
@@ -444,15 +471,11 @@ function Admin() {
       if (!PARTNER_STATEMENT_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
       return "partner_statement";
     }
-    if (urlTab === "owner_pnl") {
-      if (!OWNER_PNL_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "owner_pnl";
-    }
-    // Accounting > Fixed Costs: Owner only. Before the role lookup returns the
-    // panel is not rendered (see main below), and the server refuses non-owners.
-    if (urlTab === "fixed_costs") {
-      if (!FIXED_COSTS_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "fixed_costs";
+    // Accounting (t870u): also old Expenses, P&L (owner_pnl, pnl) and Fixed Costs links.
+    // Manager+; the page narrows Owner-only views, and each server refuses the rest.
+    if (resolvesToAccounting(urlTab)) {
+      if (tier && !tierAllows(tier, "manager")) return "overview";
+      return "accounting";
     }
     if (urlTab === "expense_entry") {
       if (!OWNER_EXPENSE_ENTRY_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
@@ -577,6 +600,12 @@ function Admin() {
    * filter a list nobody asked to filter.
    */
   useEffect(() => {
+    // Old Expenses, P&L and Fixed Costs links land on the matching Accounting view.
+    const accountingLegacy = tab === "accounting" ? legacyAccountingSearch(urlTab, search) : null;
+    if (accountingLegacy) {
+      void navigate({ to: "/admin", search: accountingLegacy, replace: true });
+      return;
+    }
     // Old bookmarks (?tab=messages / automations / team) land on their new home.
     const legacy = urlTab ? LEGACY_TABS[urlTab] : undefined;
     if (legacy) {
@@ -627,6 +656,7 @@ function Admin() {
       owned.filter === search.filter &&
       owned.add === search.add &&
       owned.section === search.section &&
+      ACCOUNTING_PARAMS.every((key) => owned[key] === search[key]) &&
       owned.msg === search.msg;
     if (same) return;
     void navigate({ to: "/admin", search: owned, replace: true });
@@ -1012,7 +1042,7 @@ function Admin() {
                         <DropdownMenuItem
                           key={a.id}
                           onSelect={() =>
-                            void navigate({ to: "/admin", search: a.add ? { tab: a.tab, add: "1" } : rootSearch(a.tab) })
+                            void navigate({ to: "/admin", search: a.add ? { tab: a.tab, ...a.search, add: "1" } : rootSearch(a.tab) })
                           }
                           className="gap-2.5 py-2"
                         >
@@ -1150,10 +1180,11 @@ function Admin() {
                     <h1 className="shrink-0 text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
                     <div className="max-w-full shrink-0 overflow-x-auto">{sectionToggle}</div>
                   </div>
-                ) : tab === "owner_pnl" ? (
+                ) : tab === "accounting" ? (
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <h1 className="shrink-0 text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
-                    <div id="owner-pnl-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
+                    {/* Overview | Revenue | Expenses (AccountingPanel portals them here). No page Add button (t874u). */}
+                    <div id="accounting-header-actions" data-testid="accounting-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
                   </div>
                 ) : (
                   <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
@@ -1216,7 +1247,7 @@ function Admin() {
               />
             )}
             {INCIDENT_BOARD_ENABLED && tab === "incident_board" && <IncidentBoard />}
-            {tab === "expenses" && <ExpensesPanel autoOpenAdd={urlAdd} />}
+            {tab === "accounting" && tierAllows(tier, "manager") && <AccountingPanel tier={tier} search={search} />}
             {UNIFIED_FINANCE_ENDPOINT_ENABLED && tab === "finance" && <UnifiedFinancePanel />}
             {TOLLS_TICKETS_LEDGER_ENABLED && tab === "tolls_tickets" && <TollsTickets />}
             {VEHICLE_PROFITABILITY_ENABLED && tab === "vehicle_profit" && <VehicleProfitPanel />}
@@ -1224,8 +1255,6 @@ function Admin() {
               <FleetAvailability canOpenWaitingList={tierAllows(tier, "manager")} />
             )}
             {PARTNER_STATEMENT_ENABLED && tab === "partner_statement" && <PartnerStatementPanel />}
-            {OWNER_PNL_ENABLED && tab === "owner_pnl" && tierAllows(tier, "owner") && <OwnerPnlPanel />}
-            {FIXED_COSTS_ENABLED && tab === "fixed_costs" && tierAllows(tier, "owner") && <FixedCostsPanel />}
             {OWNER_EXPENSE_ENTRY_ENABLED && tab === "expense_entry" && <OwnerExpenseEntryPanel />}
             {ACCOUNTANT_EXPORT_ENABLED && tab === "accountant_export" && <AccountantExportPanel />}
             {TAX_EXPORT_ENABLED && tab === "tax_export" && <TaxExportPanel />}
