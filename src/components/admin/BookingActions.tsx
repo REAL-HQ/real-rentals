@@ -29,6 +29,7 @@ import { InspectionRunner } from "@/components/admin/InspectionsPanel";
 import { DepositDialog } from "@/components/admin/DepositDialog";
 import { MicroLabel } from "./ui";
 import { SwitchReservationVehicleDialog } from "@/components/admin/SwitchReservationVehicleDialog";
+import { LatePickupReviewPanel } from "@/components/admin/LatePickupReviewPanel";
 import type { BookingDetail } from "@/lib/bookings.functions";
 
 // The booking's actions — all of them somebody else's, on purpose.
@@ -87,6 +88,7 @@ export function BookingActions({
 
   return (
     <>
+      {reserved && <LatePickupReviewPanel rentalId={d.booking.id} canManage={d.canManage} onDecided={onRefresh} />}
       <div className="flex flex-wrap gap-2" data-testid="booking-actions">
         {d.canManage && active && (
           <ActionButton

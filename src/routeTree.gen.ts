@@ -62,6 +62,7 @@ import { Route as ApiPublicFleetGpsReadingsRouteImport } from './routes/api/publ
 import { Route as ApiPublicFleetHandoffRouteImport } from './routes/api/public/fleet/handoff'
 import { Route as ApiPublicFleetInsuranceAppliedRouteImport } from './routes/api/public/fleet/insurance-applied'
 import { Route as ApiPublicFleetInsuranceCardRouteImport } from './routes/api/public/fleet/insurance-card'
+import { Route as ApiPublicFleetLatePickupReviewRouteImport } from './routes/api/public/fleet/late-pickup-review'
 import { Route as ApiPublicFleetLicenseFactsRouteImport } from './routes/api/public/fleet/license-facts'
 import { Route as ApiPublicFleetMileageReadingRouteImport } from './routes/api/public/fleet/mileage-reading'
 import { Route as ApiPublicFleetMissingItemsRouteImport } from './routes/api/public/fleet/missing-items'
@@ -374,6 +375,12 @@ const ApiPublicFleetInsuranceCardRoute =
     path: '/api/public/fleet/insurance-card',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetLatePickupReviewRoute =
+  ApiPublicFleetLatePickupReviewRouteImport.update({
+    id: '/api/public/fleet/late-pickup-review',
+    path: '/api/public/fleet/late-pickup-review',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetLicenseFactsRoute =
   ApiPublicFleetLicenseFactsRouteImport.update({
     id: '/api/public/fleet/license-facts',
@@ -591,6 +598,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
+  '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
@@ -674,6 +682,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
+  '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
@@ -758,6 +767,7 @@ export interface FileRoutesById {
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
+  '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
@@ -843,6 +853,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
+    | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
@@ -926,6 +937,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
+    | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
@@ -1009,6 +1021,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
+    | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
@@ -1093,6 +1106,7 @@ export interface RootRouteChildren {
   ApiPublicFleetHandoffRoute: typeof ApiPublicFleetHandoffRoute
   ApiPublicFleetInsuranceAppliedRoute: typeof ApiPublicFleetInsuranceAppliedRoute
   ApiPublicFleetInsuranceCardRoute: typeof ApiPublicFleetInsuranceCardRoute
+  ApiPublicFleetLatePickupReviewRoute: typeof ApiPublicFleetLatePickupReviewRoute
   ApiPublicFleetLicenseFactsRoute: typeof ApiPublicFleetLicenseFactsRoute
   ApiPublicFleetMileageReadingRoute: typeof ApiPublicFleetMileageReadingRoute
   ApiPublicFleetMissingItemsRoute: typeof ApiPublicFleetMissingItemsRoute
@@ -1496,6 +1510,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetInsuranceCardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/late-pickup-review': {
+      id: '/api/public/fleet/late-pickup-review'
+      path: '/api/public/fleet/late-pickup-review'
+      fullPath: '/api/public/fleet/late-pickup-review'
+      preLoaderRoute: typeof ApiPublicFleetLatePickupReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/license-facts': {
       id: '/api/public/fleet/license-facts'
       path: '/api/public/fleet/license-facts'
@@ -1749,6 +1770,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetHandoffRoute: ApiPublicFleetHandoffRoute,
   ApiPublicFleetInsuranceAppliedRoute: ApiPublicFleetInsuranceAppliedRoute,
   ApiPublicFleetInsuranceCardRoute: ApiPublicFleetInsuranceCardRoute,
+  ApiPublicFleetLatePickupReviewRoute: ApiPublicFleetLatePickupReviewRoute,
   ApiPublicFleetLicenseFactsRoute: ApiPublicFleetLicenseFactsRoute,
   ApiPublicFleetMileageReadingRoute: ApiPublicFleetMileageReadingRoute,
   ApiPublicFleetMissingItemsRoute: ApiPublicFleetMissingItemsRoute,
