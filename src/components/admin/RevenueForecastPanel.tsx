@@ -36,7 +36,7 @@ export function RevenueForecastPanel() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Revenue Forecast</h1>
           <p className="mt-1 text-sm font-medium text-[#111114]">{PROJECTION_LABEL}</p>
-          <p className="mt-1 text-sm text-muted-foreground">Expected rental income for the next 4 weeks, Monday through Sunday, Eastern Time. A rental stops after its end date. This screen does not collect a payment.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Expected rental income for the next 4 weeks, Sunday through Saturday, Eastern Time. A rental stops after its end date. This screen does not collect a payment.</p>
         </div>
         {load.kind === "ready" && load.report.warnings.length === 0 && (
           <button type="button" onClick={() => downloadCsv(load.report)} className="rounded-md border px-3 py-1.5 text-[12px] font-medium">

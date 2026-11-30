@@ -1,6 +1,7 @@
+import { weekStart } from "./money-rules";
 /**
- * Read-only 4-week rental income projection. Eastern Time weeks are Monday
- * through Sunday. A figure here is expected income, not money collected.
+ * Read-only 4-week rental income projection. Eastern Time weeks are Sunday
+ * through Saturday. A figure here is expected income, not money collected.
  * No database access.
  */
 
@@ -215,12 +216,10 @@ function isIdle(vehicle: ForecastVehicle, occupied: Set<string>): boolean {
   return true;
 }
 
+/** First day (Sunday) of the business week (money-rules.ts). */
 function mondayOf(ymd: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
-  const [year, month, day] = ymd.split("-").map(Number);
-  const weekday = new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
-  const delta = weekday === 0 ? -6 : 1 - weekday;
-  return addCalendarDays(ymd, delta);
+  return weekStart(ymd);
 }
 
 function calendarDays(from: string, to: string): number | null {

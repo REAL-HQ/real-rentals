@@ -53,7 +53,7 @@ export function RentReconciliationPanel() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Rent Payment Reconciliation</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Rent payments for one Monday through Sunday, Eastern Time, compared with Stripe. Deposits are left out. A difference is evidence only. This screen does not change a payment or a refund.
+            Rent payments for one Sunday through Saturday, Eastern Time, compared with Stripe. Deposits are left out. A difference is evidence only. This screen does not change a payment or a refund.
           </p>
         </div>
         {load.kind === "ready" && load.report.warnings.length === 0 && (

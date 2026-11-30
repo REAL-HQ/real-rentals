@@ -34,8 +34,8 @@ function rental(over: Partial<PeriodRental> = {}): PeriodRental {
 }
 
 describe("projected revenue windows", () => {
-  it("uses ET Mon–Sun week and calendar month", () => {
-    expect(weekRange(TODAY)).toEqual({ from: "2026-11-02", through: "2026-11-08" });
+  it("uses ET Sun–Sat week (money-rules.ts) and calendar month", () => {
+    expect(weekRange(TODAY)).toEqual({ from: "2026-11-01", through: "2026-11-07" });
     expect(monthRange(TODAY)).toEqual({ from: "2026-11-01", through: "2026-11-30" });
   });
 
@@ -79,12 +79,12 @@ describe("projected revenue windows", () => {
     expect(summary?.month.collectedCents).toBe(30000);
   });
 
-  // Monday 23 Nov 2026: the week just started, and next_payment_due has already
+  // Monday 23 Nov 2026: the week (Sun 22 Nov) just started, and next_payment_due has already
   // moved past weeks that were paid earlier in November.
   const NOV23 = "2026-11-23";
 
   it("counts the whole week and the whole month, including weeks already paid", () => {
-    expect(weekRange(NOV23)).toEqual({ from: "2026-11-23", through: "2026-11-29" });
+    expect(weekRange(NOV23)).toEqual({ from: "2026-11-22", through: "2026-11-28" });
     expect(monthRange(NOV23)).toEqual({ from: "2026-11-01", through: "2026-11-30" });
 
     // Cadence anchored on 30 Nov: 2, 9, 16, 23, 30 Nov. Paying through 23 Nov

@@ -17,6 +17,7 @@
  * credited to the first week. Deposits and late fees are not included. No database access.
  */
 import { scheduledRent } from "./rental-ledger";
+import { businessWeek } from "./money-rules";
 import type { DailyRentPlan } from "./rent-standing";
 import {
   addCalendarDays,
@@ -51,12 +52,10 @@ export type CollectedRentRow = {
   type: string | null;
 };
 
-/** Monday–Sunday containing today (America/New_York calendar date). */
+/** Sunday through Saturday containing today (America/New_York calendar date, money-rules.ts). */
 export function weekRange(today: string): { from: string; through: string } | null {
-  const monday = mondayOf(today);
-  if (!monday) return null;
-  const through = addCalendarDays(monday, 6);
-  return through ? { from: monday, through } : null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+  return businessWeek(today);
 }
 
 /** Calendar month containing today (America/New_York calendar date). */
@@ -159,13 +158,6 @@ export function centsToDollars(cents: number): number {
   return cents / 100;
 }
 
-function mondayOf(ymd: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
-  const [year, month, day] = ymd.split("-").map(Number);
-  const weekday = new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
-  const delta = weekday === 0 ? -6 : 1 - weekday;
-  return addCalendarDays(ymd, delta);
-}
 
 function dateOnly(value: string | null): string | null {
   const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value ?? "").trim());

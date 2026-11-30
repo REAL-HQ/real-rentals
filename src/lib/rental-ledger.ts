@@ -27,6 +27,7 @@ import {
   type RentStanding,
   type StandingPayment,
 } from "@/lib/rent-standing";
+import { NOT_BILLED_STATUSES, SETTLED_STATUSES, weekStart } from "@/lib/money-rules";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -129,10 +130,10 @@ export function chargeKindOf(row: CategorizableRow): ChargeKind | "reservation" 
   return "other"; // damage, other
 }
 
-const SETTLED = new Set(["paid", "void", "voided", "refunded", "cancelled", "canceled", "waived", "entered_in_error", "expired"]);
+const SETTLED: ReadonlySet<string> = SETTLED_STATUSES;
 /** Rows in Collections are tracked on Payments > Collections, never in Owes, Overdue or Outstanding. */
 const COLLECTIONS = "collections";
-const NOT_EXPECTED = new Set(["void", "voided", "waived", "cancelled", "canceled", "entered_in_error", "expired", COLLECTIONS]);
+const NOT_EXPECTED: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES, COLLECTIONS]);
 
 const n = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
 export const money = (v: number) => Math.round(v * 100) / 100;
@@ -697,10 +698,13 @@ export function fleetOverdue(
 // ---------------------------------------------------------------------------
 // Fleet snapshot (Payments cards, Overview cards, shared refresh)
 
-/** Monday of the ET week containing `day`. */
-export function mondayOf(dayYmd: string): string {
-  const dow = new Date(`${dayYmd}T00:00:00Z`).getUTCDay();
-  return addDaysISO(dayYmd, -((dow + 6) % 7));
+/**
+ * First day of the ET business week containing `day`: Sunday (money-rules.ts).
+ * Was Monday until Nov 30 2026, so Sunday's payments fell out of
+ * Payments > Collected This Week while the Overview chart counted them (t866u).
+ */
+export function weekStartOf(dayYmd: string): string {
+  return weekStart(dayYmd);
 }
 
 export type LedgerRentalSummary = Pick<
@@ -729,7 +733,7 @@ export function summarizeLedger(l: RentalLedger): LedgerRentalSummary {
  * - rentals: active rentals' ledgers
  * - payments: every payments row for those rentals, plus open rows and this week's paid rows for anyone else
  * - dailyPlans: app_settings.daily_rent_plans
- * Due This Week is today..today+6; This Week (collected vs expected) is Monday..Sunday ET.
+ * Due This Week is today..today+6; This Week (collected vs expected) is Sunday..Saturday ET (money-rules.ts).
  */
 export function buildLedgerSnapshot(input: {
   today: string;
@@ -748,7 +752,7 @@ export function buildLedgerSnapshot(input: {
   const dueThrough = addDaysISO(today, 6);
   const due = summarizeDue(ledgers.flatMap((l) => dueInWindow(l, dueFrom, dueThrough)));
 
-  const weekFrom = mondayOf(today);
+  const weekFrom = weekStartOf(today);
   const weekThrough = addDaysISO(weekFrom, 6);
   const collected = collectedInRange(input.payments, weekFrom, today);
   const expectedByKind = zero();
@@ -794,7 +798,10 @@ export function rowsOwedTotal(payments: readonly LedgerPayment[], opts?: { balan
     if (p.id && covered.has(p.id) && !onlyLateFeesLeft(standingOf(p))) continue;
     total += openRowOwed(p);
   }
-  return money(total + Math.max(0, n(opts?.balanceDueCents) / 100));
+  // The return balance (rentals.balance_due_cents) is the closeout total, and it
+  // already includes the rows still open at return. Adding both counted
+  // Heather's $600 twice ($1,200, t866u). Owed is the larger of the two.
+  return money(Math.max(total, Math.max(0, n(opts?.balanceDueCents) / 100)));
 }
 
 /** The balance a Bookings row and the driver profile show: the full ledger while active, rows alone after. */

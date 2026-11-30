@@ -66,10 +66,11 @@ it("stops a rental after its end date inside the four week window", () => {
   });
   expect(report).not.toBeNull();
   expect(report!.weeks.map((week) => [week.from, week.through, week.cents])).toEqual([
-    ["2026-10-19", "2026-10-25", 14000],
-    ["2026-10-26", "2026-11-01", 14000],
-    ["2026-11-02", "2026-11-08", 4000],
-    ["2026-11-09", "2026-11-15", 4000],
+    // Sunday-to-Saturday weeks (money-rules.ts).
+    ["2026-10-18", "2026-10-24", 14000],
+    ["2026-10-25", "2026-10-31", 14000],
+    ["2026-11-01", "2026-11-07", 4000],
+    ["2026-11-08", "2026-11-14", 4000],
   ]);
   const ending = report!.vehicles.find((row) => row.vehicleId === "v-civic");
   expect(ending?.weekCents).toEqual([10000, 10000, 0, 0]);

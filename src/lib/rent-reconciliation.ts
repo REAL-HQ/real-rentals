@@ -1,8 +1,8 @@
 /**
- * Read-only rent reconciliation for one Monday–Sunday week, Eastern Time.
+ * Read-only rent reconciliation for one Sunday through Saturday week, Eastern Time.
  * Money is copied into the result. Nothing here writes a payment or a refund.
  */
-import { addCalendarDays, etMidnightUnix, etYmd, mondayOf } from "./weekly-cash-flow";
+import { addCalendarDays, etMidnightUnix, etYmd, weekStartOf as mondayOf } from "./weekly-cash-flow";
 
 export const STRIPE_CHECK_UNAVAILABLE = "Stripe check unavailable";
 
@@ -11,7 +11,7 @@ export const RENT_PAGE_CAP =
 
 export const RENT_OMITTED = [
   "Only a payment whose type is rent is compared. Deposits and other charge types are left out.",
-  "A rent payment is in the week when its paid date or its due date falls on that Monday through Sunday, Eastern Time. A row with neither date is left out.",
+  "A rent payment is in the week when its paid date or its due date falls on that Sunday through Saturday, Eastern Time. A row with neither date is left out.",
   "Stripe is compared through list and retrieve of charges, refunds, payment intents, and invoices. A subscription id is not used to call Stripe.",
   "In Stripe Only is a succeeded charge whose customer is on an application or a rental, and no payment row has its payment intent or invoice id. A charge with no known customer is left out.",
   "Category totals use the payment amount. In Stripe Only uses the amount Stripe captured. A difference is evidence only.",
@@ -137,7 +137,7 @@ export function weekBounds(ymd: string): RentWeek | null {
   return { from, through, gte, lt };
 }
 
-/** The Monday–Sunday week that ended before the week containing today. */
+/** The Sunday through Saturday week that ended before the week containing today. */
 export function lastFullWeek(now = new Date()): RentWeek | null {
   const today = etYmd(now);
   const monday = today ? mondayOf(today) : null;

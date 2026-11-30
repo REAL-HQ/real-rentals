@@ -265,8 +265,8 @@ function ProfitAndLoss({ from, to }: { from: string | null; to: string | null })
       </AdminTableScroll>
 
       <p className="text-xs text-muted-foreground">
-        Revenue counts rent actually marked paid — deposits are excluded, since they are held rather than
-        earned. Maintenance counts the company's share only, so partner-funded work is not charged against you.
+        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees), the same total as Overview.
+        Deposits are excluded, since they are held rather than earned. Maintenance counts the company's share only, so partner-funded work is not charged against you.
       </p>
     </div>
   );

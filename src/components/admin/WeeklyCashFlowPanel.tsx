@@ -35,7 +35,7 @@ export function WeeklyCashFlowPanel() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Cashflow</h1>
-        <p className="mt-1 text-sm text-muted-foreground">The last 12 weeks, Monday through Sunday, Eastern Time. Gross collected is succeeded Stripe charges. Cash flow is net minus expenses.</p>
+        <p className="mt-1 text-sm text-muted-foreground">The last 12 weeks, Sunday through Saturday, Eastern Time. Gross collected is succeeded Stripe charges. Cash flow is net minus expenses.</p>
       </div>
       {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Cashflow…</p>}
       {load.kind === "disabled" && <p className="text-sm text-muted-foreground">Cashflow Is Off.</p>}

@@ -80,7 +80,7 @@ export function PaymentSummaryCards({
           value={usd(collectedThisWeek.collected)}
           hint={`Of ${usd(collectedThisWeek.expected)} expected${pct != null ? ` (${pct}%)` : ""} · Since ${fmtDate(collectedThisWeek.weekStart)}`}
           detail={expectedParts.length ? `Expected ${expectedParts.join(" · ")}` : undefined}
-          title="Money in since Monday (every type but deposits; Reservation Fees count as rent) against this week's scheduled rent plus fees, tolls and other charges due this week."
+          title="Money in since Sunday (every type but deposits; Reservation Fees count as rent) against this week's scheduled rent plus fees, tolls and other charges due this week."
         />
         <PaymentStatCard
           testId="payment-card-collections"

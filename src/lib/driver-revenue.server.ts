@@ -39,7 +39,7 @@ async function rentalApplications(db: Db, rentalIds: string[]): Promise<Map<stri
 
 /** Totals in dollars per application id. Pass `applicationIds` for a page of rows, or omit for every driver. */
 export async function loadDriverRevenue(db: Db, applicationIds?: readonly string[]): Promise<DriverRevenueResult> {
-  const columns = "id,driver_id,rental_id,net_collected";
+  const columns = "id,driver_id,rental_id,net_collected,type";
   const base = () => db.from("payments").select(columns, { count: "exact" }).gt("net_collected", 0);
   let rows: Record<string, unknown>[];
   if (applicationIds) {
