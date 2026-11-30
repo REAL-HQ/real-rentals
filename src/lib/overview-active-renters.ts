@@ -57,6 +57,8 @@ export type ActiveRenterFact = {
   /** Last 6 of the VIN, or shorter when that is all that is on file. Never the full VIN. */
   vinLast6: string | null;
   weeklyRate: number | null;
+  /** The daily rate while a daily rent plan is in force; Weekly Rent counts it as 7 days. */
+  dailyRate?: number | null;
   autopayOn: boolean;
   endDate: string | null;
   /** rentals.start_date. The 11-month agreement limit counts from here, even for an open-ended rental. */
@@ -219,7 +221,7 @@ export function summarizeActiveRenters(args: {
   let overdueReturns = 0;
   const agreementAlerts: NewAgreementAlert[] = [];
   const ranked = args.renters.map((renter) => {
-    const rate = knownWeeklyRate(renter.weeklyRate);
+    const rate = renter.dailyRate != null && renter.dailyRate > 0 ? Math.round(renter.dailyRate * 7 * 100) / 100 : knownWeeklyRate(renter.weeklyRate);
     if (rate == null) ratesNotSet += 1;
     else {
       ratesKnown += 1;

@@ -7,6 +7,7 @@ import { customerIdOf, formatUnmatchedWarn, stripeId } from '@/lib/stripe-unmatc
 import { holdIfHeld, type HeldNoticeInput } from '@/lib/held-payment-notices.server';
 import { failedInvoiceLink } from '@/lib/failed-payment-link';
 import { easternDateOf } from '@/lib/rent-reminders';
+import { dailyRateOf, invoiceBillDay, invoiceCadence, nextDailyDue, rentBellTitle, rentReasonFor } from '@/lib/daily-subscription';
 import { isRentLinkReason, rentPeriodOf } from '@/lib/one-off-payment';
 import { invoicePaymentMethod, stripeChargePaymentMethod } from '@/lib/stripe-payment-method';
 import { dueDateOf, extractPaymentReceiptFields, paidDateOf, shouldNotifyRenter } from '@/lib/renter-payments';
@@ -540,10 +541,14 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
     ? { id: match.rentalId, application_id: match.driverId, vehicle_id: match.vehicleId }
     : null;
 
-  // The week's rent is owed whether or not the card worked.
+  // The week's (or day's) rent is owed whether or not the card worked.
   const owed = Number(invoice.amount_due ?? invoice.amount_paid ?? 0) / 100;
   const amount = status === 'paid' ? Number(invoice.amount_paid ?? invoice.amount_due ?? 0) / 100 : owed;
-  const failure = 'Weekly rent charge failed';
+  // Daily autopay (a price billed every day): next due is the next ET day, and
+  // every notice says daily rent. Weekly invoices keep the old behavior.
+  const cadence = invoiceCadence(invoice);
+  const rentReason = rentReasonFor(cadence);
+  const failure = cadence === 'daily' ? 'Daily rent charge failed' : 'Weekly rent charge failed';
 
   // One row per invoice (unique index). A duplicate insert is ignored.
   // Matched rentals stay on the existing pending → paid/failed notice path.
@@ -640,10 +645,10 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
             const driver = await driverForRental(rental.id);
             if (driver) {
               const res = await sendPaymentReceiptEmail({
-                to: driver.email, firstName: driver.name, amount, reason: 'weekly rent',
+                to: driver.email, firstName: driver.name, amount, reason: rentReason,
                 brand: driver.brand, last4: driver.last4,
               });
-              await holdIfHeld(admin, res, { kind: 'payment_receipt', sourceRef: String(invoice.id), rentalId: rental.id, paymentIds: (claimed.data ?? []).map((x: any) => x.id), outcome: 'paid', amount, reason: 'weekly rent' });
+              await holdIfHeld(admin, res, { kind: 'payment_receipt', sourceRef: String(invoice.id), rentalId: rental.id, paymentIds: (claimed.data ?? []).map((x: any) => x.id), outcome: 'paid', amount, reason: rentReason });
             }
             await alertPossibleDoubleCollection(amount);
           } catch (err) {
@@ -671,29 +676,48 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
     if (!claimed.data?.length) return;
   }
 
-  must(await admin.from('rentals').update({
-    payment_status: status === 'paid' ? 'current' : 'past_due',
-    ...(status === 'paid' && invoice.period_end
-      ? { next_payment_due: new Date((invoice.period_end + 7 * 24 * 60 * 60) * 1000).toISOString().slice(0, 10) }
-      : {}),
-  }).eq('id', rental.id));
+  if (cadence === 'daily') {
+    // Paid through the day this invoice billed: due the next ET day. Never
+    // moves the date back (a late retry of an older day's invoice).
+    const next = status === 'paid' ? nextDailyDue(invoice) : null;
+    must(await admin.from('rentals').update({ payment_status: status === 'paid' ? 'current' : 'past_due' }).eq('id', rental.id));
+    if (next) {
+      must(await admin.from('rentals').update({ next_payment_due: next })
+        .eq('id', rental.id).or(`next_payment_due.is.null,next_payment_due.lt.${next}`));
+    }
+    if (status === 'paid') {
+      // Bookings Due, balances, late fees and reminders read daily rent from
+      // the rental's daily plan; start one if none is in force.
+      const { ensureDailyPlanForCharge } = await import('@/lib/daily-rent-plans.server');
+      await ensureDailyPlanForCharge(admin, { rentalId: rental.id, rate: dailyRateOf(invoice), day: invoiceBillDay(invoice), subscriptionId });
+    }
+  } else {
+    must(await admin.from('rentals').update({
+      payment_status: status === 'paid' ? 'current' : 'past_due',
+      ...(status === 'paid' && invoice.period_end
+        ? { next_payment_due: new Date((invoice.period_end + 7 * 24 * 60 * 60) * 1000).toISOString().slice(0, 10) }
+        : {}),
+    }).eq('id', rental.id));
+  }
 
   await admin.from('notifications').insert({
-    title: status === 'paid' ? 'Weekly Rent Paid' : 'Weekly Rent Failed',
-    body: `$${amount.toFixed(2)} weekly rent`,
+    title: rentBellTitle(cadence, status),
+    body: cadence === 'daily' && status !== 'paid'
+      ? `$${amount.toFixed(2)} daily rent did not go through. No automatic text or email went to the renter.`
+      : `$${amount.toFixed(2)} ${rentReason}`,
     kind: 'payment',
     read: false,
   }).then(() => {}, () => {});
 
   const invNotice = (kind: HeldNoticeInput['kind']): HeldNoticeInput => ({
     kind, sourceRef: String(invoice.id), rentalId: rental.id, paymentIds: (r.data ?? []).map((x: any) => x.id),
-    outcome: status, amount, reason: 'weekly rent',
+    outcome: status, amount, reason: rentReason,
   });
   const driver = await driverForRental(rental.id);
   if (driver) {
     if (status === 'paid') {
       const receipt = await sendPaymentReceiptEmail({
-        to: driver.email, firstName: driver.name, amount, reason: 'weekly rent',
+        to: driver.email, firstName: driver.name, amount, reason: rentReason,
         brand: driver.brand, last4: driver.last4,
       });
       await holdIfHeld(admin, receipt, invNotice('payment_receipt'));
@@ -705,7 +729,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
         });
         await holdIfHeld(admin, card, invNotice('card_expiring'));
       }
-    } else {
+    } else if (cadence !== 'daily') {
+      // A failed daily charge sends the renter nothing automatically: staff get
+      // the bell above and the team alert below, and follow up by hand.
       // The failed invoice's own page, never a generic payment link: paying
       // it settles this week on the SAME subscription (no second one).
       // Shares the rent-reminder ledger: if today's reminder email for this
@@ -732,7 +758,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
               linkLabel: rendered.linkLabel, workflow: slot.ledgerStage === 'overdue' ? 'rent_reminder_overdue' : 'rent_reminder_daily',
             })
           : await sendPaymentFailedEmail({
-              to: driver.email, firstName: driver.name, amount, reason: 'weekly rent',
+              to: driver.email, firstName: driver.name, amount, reason: rentReason,
               brand: driver.brand, last4: driver.last4,
               payInvoiceUrl: link,
             });
@@ -740,9 +766,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
       }
     }
   }
-  if (status !== 'paid') {
+  if (status !== 'paid' && cadence !== 'daily') {
     // Automations → Payment Failed Text (off by default). Same claim as above,
-    // so one text per Stripe attempt.
+    // so one text per Stripe attempt. Never for a daily charge (staff follow up).
     const text = await sendFailedPaymentText(admin, {
       invoice, amount, rentalId: rental.id, vehicleId: rental.vehicle_id ?? null,
       applicationId: rental.application_id ?? null,
@@ -750,7 +776,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
     }, { sendSms: webhookDeps.sendSms, now: webhookDeps.now });
     if (!text.sent && text.reason !== 'off') console.info('[payments] failed-payment text not sent', { invoice: invoice.id, reason: text.reason });
   }
-  if (status !== 'paid') await alertTeamPaymentFailed(driver, amount, 'weekly rent', rental.id, invNotice('payment_team_alert'));
+  if (status !== 'paid') await alertTeamPaymentFailed(driver, amount, rentReason, rental.id, invNotice('payment_team_alert'));
 }
 
 // Staff copy of a failed charge. Runs only after the notice claim above, so a

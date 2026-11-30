@@ -478,11 +478,23 @@ export function allocateRentPayment(args: {
   return out;
 }
 
-/** next_payment_due after a payment: the week after the last week paid in full, never earlier than before. */
-export function nextDueAfter(current: string | null | undefined, allocations: RentAllocation[]): string | null {
+/**
+ * next_payment_due after a payment: the week after the last week paid in full,
+ * never earlier than before. With `weeklyRate`, only a full week moves the date
+ * (the same rule as nextDueAfterPaidWeeks in stripe-link.ts): a daily or partial
+ * balance row paid in full (Regina, Nov 29 2026: a $100 "Rent balance" row due
+ * Nov 29 moved her weekly date to Dec 6) is skipped and moves nothing.
+ */
+export function nextDueAfter(current: string | null | undefined, allocations: RentAllocation[], weeklyRate?: number | null): string | null {
   const cur = String(current ?? "").slice(0, 10) || null;
+  // No usable weekly rate: every week paid in full counts, as before.
+  const weekly = weeklyRate != null && num(weeklyRate) > 0 ? num(weeklyRate) : null;
   let through: string | null = null;
-  for (const a of allocations) { if (!a.paidInFull) break; through = a.dueDate; }
+  for (const a of allocations) {
+    if (!a.paidInFull) break;
+    if (weekly != null && a.row && num(a.row.amount) + 0.005 < weekly) continue;
+    through = a.dueDate;
+  }
   if (!through) return cur;
   const next = addDays(through, 7);
   return cur && cur > next ? cur : next;

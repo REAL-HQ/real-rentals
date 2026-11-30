@@ -173,6 +173,29 @@ async function unpaidBalances(sb: UnpaidQuery, ids: string[]): Promise<Map<strin
   return balance;
 }
 
+/** Next daily due date and rate when a daily rent plan is in force for this rental, else null. */
+async function dailyDueOf(
+  rental: Record<string, unknown>,
+  payments: ReadonlyArray<{ type: string | null; status: string | null; amount: number; balanceDue: number | null; lateFees: number | null; dueDate: string | null; paidDate: string | null }>,
+): Promise<{ nextDue: string | null; rate: number } | null> {
+  const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { activeDailyPlan, rentStanding } = await import("@/lib/rent-standing");
+  const { ledgerToday } = await import("@/lib/rental-ledger");
+  const plan = (await loadDailyRentPlans(supabaseAdmin)).get(String(rental.id)) ?? null;
+  const today = ledgerToday();
+  const active = activeDailyPlan(plan, today);
+  if (!active) return null;
+  const standing = rentStanding({
+    today,
+    nextPaymentDue: (rental.next_payment_due as string | null) ?? null,
+    weeklyRate: rental.weekly_rate == null ? null : Number(rental.weekly_rate),
+    payments: payments.map((p) => ({ type: p.type ?? "rent", reason: null, notes: null, status: p.status, amount: p.amount, balanceDue: p.balanceDue, lateFees: p.lateFees, dueDate: p.dueDate, paidDate: p.paidDate })),
+    dailyPlan: plan,
+  });
+  return { nextDue: standing.nextDue, rate: active.dailyRate };
+}
+
 function spanOf(r: Record<string, unknown>): RentalSpan {
   return {
     id: String(r.id),
@@ -438,6 +461,24 @@ export const listBookings = createServerFn({ method: "POST" })
     const balance = canSeeMoney && rows.length
       ? await unpaidBalances(sb as unknown as UnpaidQuery, rows.map((r) => String(r.id)))
       : new Map<string, number>();
+    // Daily rent plans in force, so the Rate column says $/Day for a daily renter.
+    const dailyRates = new Map<string, number>();
+    if (canSeeMoney && rows.length) {
+      try {
+        const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { activeDailyPlan } = await import("@/lib/rent-standing");
+        const { ledgerToday } = await import("@/lib/rental-ledger");
+        const plans = await loadDailyRentPlans(supabaseAdmin);
+        const today = ledgerToday();
+        for (const r of rows) {
+          const active = activeDailyPlan(plans.get(String(r.id)) ?? null, today);
+          if (active && String(r.status ?? "") === "active") dailyRates.set(String(r.id), active.dailyRate);
+        }
+      } catch {
+        // No plan read: weekly rates stay.
+      }
+    }
 
     // Money each of these drivers has paid us to date, Manager+ only.
     let revenue: Awaited<ReturnType<typeof import("@/lib/driver-revenue.server").loadDriverRevenue>> | null = null;
@@ -475,6 +516,7 @@ export const listBookings = createServerFn({ method: "POST" })
       };
       if (canSeeMoney) {
         row.weeklyRate = r.weekly_rate == null ? null : Number(r.weekly_rate);
+        if (dailyRates.has(String(r.id))) row.dailyRate = dailyRates.get(String(r.id)) ?? null;
         row.paymentStatus = (r.payment_status as string | null) ?? null;
         row.depositStatus = (r.deposit_status as string | null) ?? null;
         row.balanceDue = balance.get(String(r.id)) ?? 0;
@@ -933,6 +975,17 @@ export const getBooking = createServerFn({ method: "POST" })
       booking.depositStatus = (rental.deposit_status as string | null) ?? null;
       booking.autopayActive = rental.autopay_active === true;
       booking.nextPaymentDue = (rental.next_payment_due as string | null) ?? null;
+      // A daily plan in force (daily autopay or a $/day deal): the next charge is
+      // the first unpaid day from the shared rent standing, at the daily rate.
+      try {
+        const daily = await dailyDueOf(rental, money?.payments ?? []);
+        if (daily) {
+          booking.nextPaymentDue = daily.nextDue;
+          booking.dailyRate = daily.rate;
+        }
+      } catch {
+        // No plan read: the weekly date stays.
+      }
       booking.balanceDue = (money?.payments ?? [])
         .filter((p) => p.status !== "paid")
         .reduce((n, p) => n + (p.balanceDue ?? p.amount ?? 0), 0);

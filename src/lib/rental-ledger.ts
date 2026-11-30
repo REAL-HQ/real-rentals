@@ -221,6 +221,8 @@ export type RentalLedger = {
   inCollections: number;
   autopay: boolean;
   dailyRate: number | null;
+  /** Last day of the daily plan in force (null = open-ended or no plan). */
+  dailyEndsOn?: string | null;
   /** Late fees apply only on weekly rent. */
   lateFeesApply: boolean;
   standing: RentStanding;
@@ -410,6 +412,7 @@ export function rentalLedger(args: {
     inCollections: money(inCollections),
     autopay: Boolean(rental.autopayActive && rental.stripeSubscriptionId),
     dailyRate: standing.daily?.rate ?? null,
+    dailyEndsOn: activePlan?.endsOn ?? null,
     lateFeesApply: standing.lateFeesApply,
     standing,
   };
@@ -449,7 +452,18 @@ export function dueInWindow(ledger: RentalLedger, from: string, through: string)
     if (d < from || d > through) continue;
     out.push({ rentalId: ledger.rentalId, kind: c.kind, label: c.label, amount: c.amount, dueDate: d, autopay: c.kind === "rent" && ledger.autopay, upcoming: false });
   }
-  if (ledger.upcoming && ledger.upcoming.date >= from && ledger.upcoming.date <= through) {
+  const daily = ledger.cadence === "daily" && ledger.dailyRate != null && ledger.dailyRate > 0 && ledger.upcoming != null && ledger.upcoming.amount === ledger.dailyRate;
+  if (daily) {
+    // A daily plan bills every day: each unpaid day in the window after today, through the plan's last day.
+    const rate = ledger.dailyRate as number;
+    const firstUnpaid = ledger.nextRentDue && ledger.nextRentDue > ledger.upcoming!.date ? ledger.nextRentDue : ledger.upcoming!.date;
+    let day = firstUnpaid > from ? firstUnpaid : from;
+    const last = ledger.dailyEndsOn && ledger.dailyEndsOn < through ? ledger.dailyEndsOn : through;
+    for (let i = 0; i < 400 && day <= last; i++) {
+      out.push({ rentalId: ledger.rentalId, kind: "rent", label: "Daily Rent", amount: money(rate), dueDate: day, autopay: ledger.autopay, upcoming: true });
+      day = addDaysISO(day, 1);
+    }
+  } else if (ledger.upcoming && ledger.upcoming.date >= from && ledger.upcoming.date <= through) {
     out.push({
       rentalId: ledger.rentalId,
       kind: "rent",

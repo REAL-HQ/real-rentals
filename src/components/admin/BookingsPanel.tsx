@@ -13,6 +13,7 @@ import {
   bookingDates,
   bookingVehicleName,
   isBookingPhaseFilter,
+  rentRateText,
   type BookingListResult,
   type BookingPhase,
   type BookingRow,
@@ -498,7 +499,7 @@ export function BookingsPanel({
                   ) : null}
                   {money ? (
                     <td className="px-2 py-2 align-top tabular-nums">
-                      <span className="block">{usd(b.weeklyRate)}/wk</span>
+                      <span className="block">{rentRateText(b, usd)}</span>
                       {(b.balanceDue ?? 0) > 0 ? (
                         <span className="block text-xs font-medium text-[#D03020]">{usd(b.balanceDue)} due</span>
                       ) : (
@@ -585,7 +586,7 @@ export function BookingsPanel({
               </div>
               {money && (
                 <div className="mt-2 text-[13px]">
-                  <span className="text-muted-foreground">{usd(b.weeklyRate)}/wk</span>
+                  <span className="text-muted-foreground">{rentRateText(b, usd)}</span>
                   {(b.balanceDue ?? 0) > 0 && (
                     <span className="ml-2 font-medium text-[#D03020]">{usd(b.balanceDue)} due</span>
                   )}

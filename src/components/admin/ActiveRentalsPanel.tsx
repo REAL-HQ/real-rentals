@@ -251,10 +251,7 @@ export function ActiveRentalsPanel({
                     </td>
                     <td className="px-2 py-2 align-middle whitespace-nowrap" data-testid="rate-cell">
                       {row.cadence === "daily" && row.dailyRate ? (
-                        <>
-                          <span className="block">{dailyRateLabel(row.dailyRate)}</span>
-                          <span className="block text-xs text-muted-foreground">Weekly {formatWeeklyRate(row.weeklyRate)}</span>
-                        </>
+                        dailyRateLabel(row.dailyRate)
                       ) : (
                         formatWeeklyRate(row.weeklyRate)
                       )}

@@ -7,6 +7,7 @@ import {
   type ActiveRenterFact,
   type ActiveRentersSummary,
 } from "@/lib/overview-active-renters";
+import { activeDailyPlan } from "@/lib/rent-standing";
 import { tierAllows } from "@/lib/roles";
 import { vinLast6 } from "@/lib/vehicle-label";
 
@@ -166,6 +167,7 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
         plate: vehicle?.license_plate ?? null,
         vinLast6: vinLast6(vehicle?.vin) || null,
         weeklyRate: rental.weekly_rate == null ? null : Number(rental.weekly_rate),
+        dailyRate: activeDailyPlan(dailyPlans?.get(rental.id) ?? null, today)?.dailyRate ?? null,
         autopayOn: rental.autopay_active === true,
         endDate: rental.end_date,
         startDate: rental.start_date,

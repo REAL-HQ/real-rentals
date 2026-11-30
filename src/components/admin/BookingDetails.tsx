@@ -1,3 +1,4 @@
+import { dailyRateLabel } from "@/lib/rent-standing";
 import { useCallback, useEffect, useState } from "react";
 import { LateFeesCard } from "./LateFeesCard";
 import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
@@ -330,8 +331,8 @@ function Overview({
               />
               {d.canSeeMoney && (
                 <Row
-                  label="Weekly Rate"
-                  value={b.weeklyRate == null ? "Not Set" : usd(b.weeklyRate)}
+                  label={b.dailyRate ? "Daily Rate" : "Weekly Rate"}
+                  value={b.dailyRate ? dailyRateLabel(b.dailyRate) : b.weeklyRate == null ? "Not Set" : usd(b.weeklyRate)}
                 />
               )}
               {d.canSeeMoney && (

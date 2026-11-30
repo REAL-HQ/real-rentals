@@ -16,6 +16,7 @@ export function driverRentalFacts(detail: BookingDetail, applicationId: string) 
     ...(detail.canSeeMoney ? {
       money: {
         weeklyRate: detail.booking.weeklyRate ?? null,
+        ...(detail.booking.dailyRate ? { dailyRate: detail.booking.dailyRate } : {}),
         deposit: detail.money?.deposit.amount ?? null,
       },
     } : {}),

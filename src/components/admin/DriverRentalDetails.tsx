@@ -1,3 +1,4 @@
+import { dailyRateLabel } from "@/lib/rent-standing";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarDays, Loader2 } from "lucide-react";
@@ -44,7 +45,9 @@ export function DriverRentalDetails({ rentalId, applicationId, lookupLoading, lo
     { label: "Mileage Out", value: miles(facts.mileageOut) },
     { label: "Mileage In", value: facts.mileageIn == null && facts.active ? "Pending Return" : miles(facts.mileageIn) },
     ...(facts.money ? [
-      { label: "Weekly Rate", value: usd(facts.money.weeklyRate) },
+      facts.money.dailyRate
+        ? { label: "Daily Rate", value: dailyRateLabel(facts.money.dailyRate) }
+        : { label: "Weekly Rate", value: usd(facts.money.weeklyRate) },
       { label: "Deposit", value: usd(facts.money.deposit) },
     ] : []),
   ] : [];
