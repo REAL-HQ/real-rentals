@@ -97,12 +97,18 @@ describe("Step 1 thank-you email copy", () => {
   test("blueprint sections and wording", () => {
     for (const s of [
       "You're In Line. Finish Step 2 Now to Hold Your Spot.", "What You Get", "Have These Ready", "Why We Ask for Each Item",
-      "INSURANCE INCLUDED. We pay for it, at no extra cost to you.", "Gig App Profile Screenshot Showing Your # of Trips/Deliveries and Rating",
+      "Insurance is included in your weekly rental, rideshare endorsement and all. No need to shop for coverage.",
+      "One quick question: how soon do you need a car? Just reply with this week, next week, or later.", "Gig App Profile Screenshot Showing Your # of Trips/Deliveries and Rating",
       "Optional: Earnings Screenshots or Other Proof of Income", "this is the main one", "It takes about 5 minutes.",
       "Continue to Step 2", "Questions? Call or text us at (888) 833-8280", "The Real Rentals Team",
       "What Happens Next", "Thanks for applying with REAL RENTALS.",
     ]) expect(text).toContain(s);
     expect(html).toContain('href="tel:+18888338280"');
+    expect(text.toLowerCase()).not.toMatch(/no extra cost|we pay for it|now included|big news|\u2014/);
+    // Not-driving-yet applicants get the same insurance line and question.
+    const nd = renderStepOneEmail({ firstName: null, continueUrl: URL, notDrivingYet: true }).html;
+    expect(nd).toContain("Insurance is included in your weekly rental");
+    expect(nd).toContain("how soon do you need a car?");
   });
   test("same brand and main line as the live site and every other message", () => {
     expect(STEP1_EMAIL_BRAND).toBe("REAL RENTALS");

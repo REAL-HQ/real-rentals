@@ -27,7 +27,8 @@ export const STEP_ONE_THANK_YOU = {
   primaryHelper: "5 quick questions, then upload.",
   secondaryCta: "Text Us",
   insuranceTitle: "Insurance Included in Your Weekly Rate",
-  insuranceBody: "We pay for it. No extra cost to you.",
+  /** Plain wording only: never "no extra cost" (Dolmar, t848u, Nov 29). */
+  insuranceBody: "Insurance is included in your weekly rental. No need to shop for coverage.",
   nextTitle: "What Happens Next",
   steps: [
     { title: "Upload Your Documents", note: "Step 2, about 5 minutes" },

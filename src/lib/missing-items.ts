@@ -256,7 +256,21 @@ export type DecisionInput = {
    * is back Off), so the Follow-Up can never beat the one-time send.
    */
   holdNewSequences?: boolean;
+  /**
+   * Latest real text reply from the applicant's phone (inbound_other: not
+   * STOP, START or HELP). A reply means a person should answer, so the bot
+   * steps back (see REPLY_PAUSE_DAYS).
+   */
+  lastReplyAt?: string | null;
 };
+
+/**
+ * Pause on reply (Dolmar, t848u, Nov 29): no missing-items message for this
+ * many days after the applicant texts us, and a reply after message 1 ends
+ * that round of reminders. Their reply also counts as a response, so
+ * auto-close leaves them alone.
+ */
+export const REPLY_PAUSE_DAYS = 7;
 
 export type Decision =
   | { send: true; step: 1 | 2 | 3; key: string; email: boolean; sms: boolean }
@@ -279,6 +293,7 @@ function baseRefusal(i: DecisionInput): string | null {
   if (!i.items.length) return "nothing_missing";
   if (i.activeEnrollment) return "followup_running";
   if (hoursSince(i.lastOutboundAt, i.now) < i.settings.minGapHours) return "messaged_recently";
+  if (hoursSince(i.lastReplyAt, i.now) < REPLY_PAUSE_DAYS * 24) return "replied_recently";
   return null;
 }
 
@@ -329,6 +344,9 @@ export function decideOutreach(i: DecisionInput): Decision {
   const next = (Math.max(...sent) + 1) as 2 | 3 | 4;
   if (next > 3) return { send: false, reason: "sequence_done" };
   const first = mine.find((r) => r.step === 1);
+  // They texted back after message 1: this round of reminders is over.
+  const replied = Date.parse(String(i.lastReplyAt ?? ""));
+  if (Number.isFinite(replied) && replied > Date.parse(String(first?.created_at ?? mine[0]?.created_at ?? ""))) return { send: false, reason: "replied" };
   const days = (hoursSince(first?.created_at, i.now) / 24);
   const due = i.settings.reminderDays[next - 2];
   if (!(days >= due)) return { send: false, reason: `step${next}_not_due` };

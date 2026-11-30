@@ -8,7 +8,7 @@ import { AUTOMATIONS, isAutomationOn, isDefaultOff, settingKeyForEmailWorkflow }
 import {
   DEFAULT_OUTREACH_SETTINGS, MISSING_ITEMS_AUTOMATION_KEY, MISSING_ITEMS_BACKFILL_KEY, MISSING_ITEMS_BACKFILL_WORKFLOW,
   MISSING_ITEMS_EMAIL_WORKFLOW, MISSING_ITEM_COPY, MISSING_ITEM_COPY_NOT_YET_INCOME, MISSING_ITEM_KEYS, canText, decideOutreach,
-  decideAutoClose, comeBackEmail, comeBackSms, MISSING_ITEMS_AUTOCLOSE_KEY, MISSING_ITEMS_AUTOCLOSE_WORKFLOW, itemCopy, insuranceIsNews, INSURANCE_INCLUDED_SINCE, missingItems, missingKey, outreachEmail, outreachSms, readOutreachSettings, redactContact,
+  decideAutoClose, comeBackEmail, comeBackSms, MISSING_ITEMS_AUTOCLOSE_KEY, MISSING_ITEMS_AUTOCLOSE_WORKFLOW, itemCopy, REPLY_PAUSE_DAYS, insuranceIsNews, INSURANCE_INCLUDED_SINCE, missingItems, missingKey, outreachEmail, outreachSms, readOutreachSettings, redactContact,
   type DecisionInput, type OutreachApp, type OutreachLogRow,
 } from "@/lib/missing-items";
 import { easternHour, isSuppressedEmail, handleFleetMissingItems, reopenAutoClosed, runMissingItemsAutoClose, runMissingItemsOutreach } from "@/lib/missing-items-outreach.server";
@@ -121,6 +121,21 @@ describe("ongoing schedule: initial, 3 days, 7 days, then stop", () => {
     expect(decide({ log: done })).toMatchObject({ send: true, step: 1 });
     const two = [...done, row(1, daysAgo(20), "ongoing", "gig_profile")];
     expect(decide({ log: two })).toEqual({ send: false, reason: "max_sequences" });
+  });
+  test("pause on reply: nothing for 7 days after a text in, and a reply after message 1 ends the round", () => {
+    expect(REPLY_PAUSE_DAYS).toBe(7);
+    // Replied to the day 0 question 2 days ago: message 1 waits.
+    expect(decide({ lastReplyAt: daysAgo(2) })).toEqual({ send: false, reason: "replied_recently" });
+    // Replied 8 days ago and still missing items: message 1 can start.
+    expect(decide({ lastReplyAt: daysAgo(8) })).toMatchObject({ send: true, step: 1 });
+    // Replied after message 1 (even more than 7 days ago): no reminders for that round.
+    const started = [row(1, daysAgo(10))];
+    expect(decide({ log: started, lastReplyAt: daysAgo(9) })).toEqual({ send: false, reason: "replied" });
+    expect(decide({ log: started, lastReplyAt: daysAgo(3) })).toEqual({ send: false, reason: "replied_recently" });
+    // A reply from before message 1 does not end the round.
+    expect(decide({ log: started, lastReplyAt: daysAgo(11) })).toMatchObject({ send: true, step: 2 });
+    // The one-time message also waits after a reply.
+    expect(decide({ mode: "backfill", lastReplyAt: daysAgo(1) })).toEqual({ send: false, reason: "replied_recently" });
   });
   test("applications older than 60 days are not started", () => {
     expect(decide({ app: app({ created_at: daysAgo(61) }) })).toEqual({ send: false, reason: "too_old" });
@@ -436,6 +451,24 @@ describe("engine", () => {
     expect(sms("a6")).toMatch(/^Hi Lee, it's REAL RENTALS\. Insurance is included in your weekly rental\. /);
     expect(h.emails.find((x) => x.to === "jordan@example.com").html).not.toMatch(/Big news/);
     expect(h.emails.find((x) => x.to === "pat.old@example.com").html).toMatch(/Big news, Pat/);
+  });
+  test("engine: a real text reply from the applicant's phone pauses them; STOP/START/HELP rows and other phones do not", async () => {
+    const seed: any = SEED();
+    seed.applicant_outreach_log.push({ id: "bf", application_id: "zz", missing_key: "income", step: 1, source: "backfill", created_at: NOW.toISOString() });
+    seed.outbound_messages.push(
+      { id: "r1", to_address: "+14045550134", kind: "inbound_other", body: "next week", created_at: daysAgo(1) }, // a1 replied
+      { id: "r2", to_address: "+14045550199", kind: "inbound_start", body: "START", created_at: daysAgo(1) },
+      { id: "r3", to_address: "+14045550000", kind: "inbound_other", body: "hi", created_at: daysAgo(1) },
+    );
+    seed.automation_enrollments = [];
+    seed.applications[1].phone = "(404) 555-0177"; // a2 has its own number here
+    const db = fakeDb(seed);
+    const h = deps("send", { missing_items_backfill: "off" });
+    const r = await runMissingItemsOutreach(db.admin, { mode: "ongoing" }, h.d);
+    expect(r.skipped.replied_recently).toBe(1);
+    expect(h.texts.find((x) => x.applicationId === "a1")).toBeUndefined();
+    expect(h.emails.find((x) => x.to === "jordan@example.com")).toBeUndefined();
+    expect(r.sent).toBe(2); // a2 and a4 still go
   });
   test("backfill with Auto-Close on: step-1 email and text carry the 14-day close line", async () => {
     const db = fakeDb(SEED());
