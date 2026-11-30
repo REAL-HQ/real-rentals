@@ -37,13 +37,14 @@ type Res = {
   templateFields?: string[];
   template: { label: string };
   reservationFeeAuto?: { enabled: boolean; amount: number };
+  reservationFeePaid?: { amount: number } | null;
   priceDefaults?: { weeklyRent: number | null; driverFee: number; damageWaiver: number | null; reservationFee: number };
   savedPrices?: {
     weeklyRent: number | null;
     drivers: { name: string; weeklyFee: number }[];
     damageWaiver: "accepted" | "declined" | null;
     damageWaiverFee: number | null;
-    reservationMode: "required" | "not_required" | "not_applicable" | null;
+    reservationMode: "required" | "not_required" | "not_applicable" | "paid" | null;
     reservationAmount: number | null;
     priceNote: string | null;
   } | null;
@@ -141,7 +142,11 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
           if (!feeDefaulted) {
             setFeeDefaulted(true);
             const savedFee = r.savedPrices?.reservationMode === "required" ? r.savedPrices.reservationAmount : null;
-            if (savedFee != null) {
+            const paidFee = r.reservationFeePaid?.amount ?? null;
+            if (paidFee != null && paidFee > 0) {
+              setPrep((current) => current.reservation.mode === "not_required" && current.reservation.amount == null
+                ? { ...current, reservation: { mode: "paid", amount: paidFee } } : current);
+            } else if (savedFee != null) {
               setPrep((current) => current.reservation.mode === "not_required" && current.reservation.amount == null
                 ? { ...current, reservation: { mode: "required", amount: savedFee } } : current);
             } else {
@@ -457,6 +462,15 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
       <Section title="Reservation Fee" badge={byField("reservation_fee")}>
         <Radio checked={prep.reservation.mode === "not_required"} onChange={() => setPrep((p) => ({ ...p, reservation: { mode: "not_required", amount: null } }))} label="Not Required" />
         <Radio checked={prep.reservation.mode === "required"} onChange={() => setPrep((p) => ({ ...p, reservation: { mode: "required", amount: p.reservation.amount } }))} label="Required" />
+        <Radio checked={prep.reservation.mode === "paid"} onChange={() => setPrep((p) => ({ ...p, reservation: { mode: "paid", amount: p.reservation.amount ?? res?.reservationFeePaid?.amount ?? defaults?.reservationFee ?? 50 } }))} label="Already Paid" />
+        {prep.reservation.mode === "paid" && (
+          <>
+            <label className="block">Amount Paid ($)
+              <input type="number" min={0} step="0.01" aria-label="Reservation Fee Paid" className={input} value={prep.reservation.amount ?? ""} onChange={(e) => setPrep((p) => ({ ...p, reservation: { mode: "paid", amount: e.target.value === "" ? null : Number(e.target.value) } }))} />
+            </label>
+            <p className="text-[11px] text-muted-foreground">Prints as Paid and comes off the first payment. Signing never asks for it again.</p>
+          </>
+        )}
         {prep.reservation.mode === "required" && (
           <>
             <label className="block">Reservation Fee ($)
@@ -507,7 +521,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
           </div>
           <dl className="grid grid-cols-[minmax(0,50%)_minmax(0,1fr)] gap-x-3 gap-y-1 border-t pt-2">
             {row("Weekly Rent", live?.billing ? `$${live.billing.baseRent.toFixed(2)}` : m.weekly_rate)}
-            {row("Reservation Fee", prep.reservation.mode === "required" && prep.reservation.amount != null ? `$${prep.reservation.amount.toFixed(2)}` : "None")}
+            {row("Reservation Fee", prep.reservation.mode === "required" && prep.reservation.amount != null ? `$${prep.reservation.amount.toFixed(2)}` : prep.reservation.mode === "paid" && prep.reservation.amount != null ? `$${prep.reservation.amount.toFixed(2)} (Paid)` : "None")}
             {row("Amount Due Each Payment", live?.payment_amount || m.payment_amount)}
             {row("Balance Due At Pickup", live?.balance_due || m.balance_due)}
           </dl>

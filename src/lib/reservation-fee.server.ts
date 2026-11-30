@@ -147,6 +147,39 @@ async function reservationFeeCheckout(
   }
 }
 
+/**
+ * A Reservation Fee the applicant already paid under an EARLIER agreement
+ * (re-signed after a vehicle switch). Only a paid row that was not kept for a
+ * missed pickup and not yet credited to a week counts, and only when it covers
+ * the fee the new agreement prints.
+ */
+export async function priorPaidReservationFee(admin: Admin, applicationId: string, amount: number): Promise<{ id: string; amount: number } | null> {
+  try {
+    const { paidReservationFee } = await import("@/lib/reservation-fee-core.server");
+    const fee = await paidReservationFee(admin, applicationId);
+    if (!fee || !(fee.amount + 0.005 >= amount)) return null;
+    return { id: fee.id, amount: fee.amount };
+  } catch {
+    return null;
+  }
+}
+
+/** The amount when the agreement was prepared with Reservation Fee "Already Paid". */
+export function paidModeAmount(ag: { merge_data?: Record<string, unknown> | null } | null | undefined): number | null {
+  try {
+    const prep = JSON.parse(String((ag?.merge_data ?? {})._prep ?? "")) as { reservation?: { mode?: string; amount?: number | null } };
+    if (prep.reservation?.mode !== "paid") return null;
+    const a = Number(prep.reservation.amount ?? 0);
+    return a > 0 ? Math.round(a * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
+function signedReservationFeeFromRow(ag: unknown): number | null {
+  return signedReservationFee(ag as { body?: string | null; merge_data?: Record<string, unknown> | null });
+}
+
 export async function chargeReservationFeeAfterSigning(admin: Admin, agreementId: string, deps: ReservationFeeDeps = {}): Promise<ReservationFeeOutcome> {
   try {
     const settings = deps.settings ?? (await loadReservationFeeSettings(admin));
@@ -156,6 +189,13 @@ export async function chargeReservationFeeAfterSigning(admin: Admin, agreementId
     // An updated agreement for an already-active rental (rental-amendment.server.ts)
     // never carries or charges a Reservation Fee: the renter already paid week 1.
     if ((ag as any)?.metadata?.amendment) return { status: "no_fee_on_agreement" };
+    // Already Paid on the agreement: nothing to collect, no Checkout, no
+    // fallback payment link (the signed email says it is applied to week 1).
+    const paidMode = paidModeAmount(ag);
+    if (paidMode !== null) {
+      const prior = await priorPaidReservationFee(admin, String(ag.application_id), 0);
+      return { status: "already_paid", amount: paidMode, paymentId: prior?.id ?? "" };
+    }
     const amount = signedReservationFee(ag);
     if (amount === null) return { status: "no_fee_on_agreement" };
     const appId = String(ag.application_id);
@@ -169,6 +209,13 @@ export async function chargeReservationFeeAfterSigning(admin: Admin, agreementId
       return { status: "already_paid", amount: Number(row.amount), paymentId: row.id };
     }
     if (row && row.status === "pending") return { status: "pending", amount: Number(row.amount), paymentId: row.id, last4: null };
+    // Re-signed agreement (vehicle switch on a reserved booking): the renter
+    // already paid the Reservation Fee under an earlier agreement. Count that
+    // payment; never open a second Checkout (Dolmar, Nov 30 2026).
+    if (!row) {
+      const prior = await priorPaidReservationFee(admin, appId, amount);
+      if (prior) return { status: "already_paid", amount: prior.amount, paymentId: prior.id };
+    }
     // First To Pay: no Reservation Fee link (new or reused) once the car is
     // held for someone else or this agreement is Car Taken.
     {
@@ -245,12 +292,19 @@ export async function chargeReservationFeeAfterSigning(admin: Admin, agreementId
  */
 export async function existingReservationFeeStep(admin: Admin, agreementId: string, now: number = Date.now()): Promise<ReservationFeeSigningStep | null> {
   try {
-    const { data: ag } = await admin.from("agreements").select("id,application_id,status,metadata").eq("id", agreementId).maybeSingle();
+    const { data: ag } = await admin.from("agreements").select("id,application_id,status,metadata,body,merge_data").eq("id", agreementId).maybeSingle();
     if (!ag?.application_id || ag.status !== "signed") return null;
     if ((ag as any)?.metadata?.amendment) return null;
     const { data: rows } = await admin.from("payments").select("id,status,amount,notes").eq("driver_id", String(ag.application_id)).eq("notes", reservationFeeNote(agreementId)).limit(5);
     const row = ((rows ?? []) as any[]).find((p) => p.status !== "void") ?? null;
-    if (!row) return null;
+    if (!row && paidModeAmount(ag as any) !== null) {
+      return reservationFeeSigningStep({ status: "already_paid", amount: paidModeAmount(ag as any) as number, paymentId: "" });
+    }
+    if (!row) {
+      const amountOnAgreement = signedReservationFeeFromRow(ag);
+      const prior = amountOnAgreement === null ? null : await priorPaidReservationFee(admin, String(ag.application_id), amountOnAgreement);
+      return prior ? reservationFeeSigningStep({ status: "already_paid", amount: prior.amount, paymentId: prior.id }) : null;
+    }
     const amount = Number(row.amount);
     if (row.status === "paid") return reservationFeeSigningStep({ status: "already_paid", amount, paymentId: row.id });
     if (row.status === "pending") return reservationFeeSigningStep({ status: "pending", amount, paymentId: row.id, last4: null });
