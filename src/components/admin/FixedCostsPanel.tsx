@@ -25,6 +25,7 @@ import {
   gpsCarsLabel,
   fixedCostSummary,
   carLeftover,
+  goalShortfall,
 } from "@/lib/fixed-costs";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -289,7 +290,10 @@ export function FixedCostsPanel() {
                       <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-rent">
                         {car.expectedRevenue == null ? "-" : money(car.expectedRevenue)}
                         {car.rentSource === "monthly" ? (
-                          <span className="block whitespace-nowrap text-[12px] text-[#55555E]" data-testid="fixed-cost-rent-source">{C.rentMonthly}</span>
+                          <>
+                            <span className="block whitespace-nowrap text-[12px] text-[#55555E]" data-testid="fixed-cost-rent-source">{C.rentMonthly}</span>
+                            {car.listedWeeklyRate != null ? <span className="block whitespace-nowrap text-[12px] text-[#55555E]" data-testid="fixed-cost-rent-weekly">{money(car.listedWeeklyRate)} {C.rentWeekly}</span> : null}
+                          </>
                         ) : car.rentSource === "weekly" && car.weeklyRate != null ? (
                           <span className="block whitespace-nowrap text-[12px] text-[#8A6A00]" data-testid="fixed-cost-rent-source">{money(car.weeklyRate)} / wk, {C.rentFromWeekly}</span>
                         ) : null}
@@ -315,6 +319,9 @@ export function FixedCostsPanel() {
                             {C.override}
                           </button>
                         </span>
+                        {car.expectedRevenue != null && goalShortfall(n) != null ? (
+                          <span className="mt-0.5 flex w-[58px] justify-center whitespace-nowrap text-[11px] tabular-nums text-[#D03020]" data-testid="fixed-cost-goal-under">{money(goalShortfall(n) as number)} {C.goalUnder}</span>
+                        ) : null}
                       </td>
                     </tr>
                   );

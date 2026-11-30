@@ -19,6 +19,7 @@ import {
   budgetTotals,
   carBudget,
   carLeftover,
+  goalShortfall,
   formatDateUs,
   buildFixedCosts,
   evenShares,
@@ -861,3 +862,49 @@ describe("Rent is each car's set monthly price (Dolmar t840u, Nov 29 2026)", () 
     expect(FIXED_COSTS_COPY.rentFromWeekly).toBe("From Weekly");
   });
 });
+
+describe("Below shows how far under the goal (Dolmar t851u) and Rent shows the weekly rate (Dolmar t852u), Nov 29 2026", () => {
+  const items = [
+    I({ kind: "gps", scope: "default", amount: 15, label: "Default GPS" }),
+    I({ kind: "insurance", scope: "fleet", amount: 300, label: "Fleet" }),
+  ];
+  test("goalShortfall is goal minus net for Below cars only", () => {
+    expect(goalShortfall({ status: "below", net: 980.28, goal: 1000 })).toBe(19.72);
+    expect(goalShortfall({ status: "met", net: 1200, goal: 1000 })).toBeNull();
+    expect(goalShortfall({ status: "incomplete", net: 1200, goal: 1000 })).toBeNull();
+    expect(goalShortfall({ status: "unknown", net: null, goal: 1000 })).toBeNull();
+  });
+  test("matches the Revenue column and the Goal badge, and respects a per car goal override", () => {
+    const vehicles = [V("a", { weekly_rate: 275, monthly_rate: 1100 }), V("b", { weekly_rate: 275, monthly_rate: 1100 }), V("c", { weekly_rate: 500, monthly_rate: 2200 })];
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: [], items, overrides: { b: { goal: 1500 } } });
+    const rows = r.cars.map((c) => carBudget(c));
+    const [a, b, c] = rows;
+    // a: 1100 - 100 fleet - 15 GPS = 985, reserve cut to $0 -> Revenue 985, $15.00 Under.
+    expect(a.status).toBe("below");
+    expect(carLeftover(a)).toBe(985);
+    expect(goalShortfall(a)).toBe(15);
+    expect(goalShortfall(a)).toBe(round(1000 - carLeftover(a)!));
+    expect(b.goal).toBe(1500);
+    expect(goalShortfall(b)).toBe(round(1500 - carLeftover(b)!));
+    expect(goalShortfall(b)).toBe(515);
+    expect(c.status).toBe("met");
+    expect(goalShortfall(c)).toBeNull();
+  });
+  test("each car carries its own weekly rate for the Rent cell", () => {
+    const vehicles = [V("a", { weekly_rate: 350, monthly_rate: 1400 }), V("b", { weekly_rate: null, monthly_rate: 1400 })];
+    const rentals = [{ id: "r1", vehicle_id: "a", status: "active", application_id: null, weekly_rate: 400 }] as any;
+    const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
+    expect(r.cars.find((c) => c.vehicleId === "a")!.listedWeeklyRate).toBe(350);
+    expect(r.cars.find((c) => c.vehicleId === "b")!.listedWeeklyRate).toBeNull();
+  });
+  test("panel shows '$X Under' under Below and '$X Weekly' under Monthly Price", () => {
+    const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain('data-testid="fixed-cost-goal-under"');
+    expect(panel).toContain("{money(goalShortfall(n) as number)} {C.goalUnder}");
+    expect(panel).toContain('data-testid="fixed-cost-rent-weekly"');
+    expect(panel).toContain("{money(car.listedWeeklyRate)} {C.rentWeekly}");
+    expect(FIXED_COSTS_COPY.goalUnder).toBe("Under");
+    expect(FIXED_COSTS_COPY.rentWeekly).toBe("Weekly");
+  });
+});
+const round = (x: number) => Math.round(x * 100) / 100;
