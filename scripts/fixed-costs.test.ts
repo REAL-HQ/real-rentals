@@ -20,6 +20,7 @@ import {
   carBudget,
   carLeftover,
   goalShortfall,
+  wholeDollars,
   formatDateUs,
   buildFixedCosts,
   evenShares,
@@ -897,14 +898,28 @@ describe("Below shows how far under the goal (Dolmar t851u) and Rent shows the w
     expect(r.cars.find((c) => c.vehicleId === "a")!.listedWeeklyRate).toBe(350);
     expect(r.cars.find((c) => c.vehicleId === "b")!.listedWeeklyRate).toBeNull();
   });
-  test("panel shows '$X Under' under Below and '$X Weekly' under Monthly Price", () => {
+  test("whole dollar amounts for tight cells (Dolmar t853u)", () => {
+    expect(wholeDollars(-19.72)).toBe("-$20");
+    expect(wholeDollars(1400)).toBe("$1,400");
+    expect(wholeDollars(1516.67)).toBe("$1,517");
+    expect(wholeDollars(350)).toBe("$350");
+    expect(wholeDollars(-0.2)).toBe("$0");
+  });
+  test("Goal shows a compact red '-$20' under Below with the exact amount in a tooltip; Rent shows '$1,400/mo' and '$350/wk'", () => {
     const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain('data-testid="fixed-cost-goal-under"');
-    expect(panel).toContain("{money(goalShortfall(n) as number)} {C.goalUnder}");
+    expect(panel).toContain("{wholeDollars(-(goalShortfall(n) as number))}");
+    expect(panel).toContain("title={`${money(goalShortfall(n) as number)} ${C.goalBelowTip}`}");
+    expect(panel).not.toContain("C.goalUnder");
+    expect(panel).not.toContain("Under</");
     expect(panel).toContain('data-testid="fixed-cost-rent-weekly"');
-    expect(panel).toContain("{money(car.listedWeeklyRate)} {C.rentWeekly}");
-    expect(FIXED_COSTS_COPY.goalUnder).toBe("Under");
-    expect(FIXED_COSTS_COPY.rentWeekly).toBe("Weekly");
+    expect(panel).toContain("{wholeDollars(car.expectedRevenue)}{C.perMonth}");
+    expect(panel).toContain("{wholeDollars(car.listedWeeklyRate)}{C.perWeek}");
+    expect(panel).toContain("{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}");
+    expect(FIXED_COSTS_COPY.goalBelowTip).toBe("below goal");
+    expect(FIXED_COSTS_COPY.perMonth).toBe("/mo");
+    expect(FIXED_COSTS_COPY.perWeek).toBe("/wk");
+    expect(FIXED_COSTS_COPY.fromWeekly).toBe("from");
   });
 });
 const round = (x: number) => Math.round(x * 100) / 100;

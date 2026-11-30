@@ -87,7 +87,7 @@ export const FIXED_COSTS_COPY = {
   month: "Month",
   goalMet: "Met",
   goalBelow: "Below",
-  goalUnder: "Under",
+  goalBelowTip: "below goal",
   goalUnknown: "Unknown",
   goalIncomplete: "Missing Cost",
   totalRow: "All Cars",
@@ -115,7 +115,9 @@ export const FIXED_COSTS_COPY = {
   byMonthHint: "Net per car for each month against the goal",
   colRent: "Rent",
   rentMonthly: "Monthly Price",
-  rentWeekly: "Weekly",
+  perMonth: "/mo",
+  perWeek: "/wk",
+  fromWeekly: "from",
   rentFromWeekly: "From Weekly",
   colRevenue: "Revenue",
   colGps: "GPS",
@@ -621,6 +623,12 @@ export function goalShortfall(row: Pick<CarNetRow, "status" | "net" | "goal">): 
   if (row.status !== "below" || row.net == null) return null;
   const short = round2(row.goal - row.net);
   return short > 0 ? short : null;
+}
+
+/** Whole dollars for tight table cells: 1400 -> "$1,400", 19.72 -> "$20". */
+export function wholeDollars(n: number): string {
+  const r = Math.round(Math.abs(n));
+  return `${n < 0 && r > 0 ? "-" : ""}$${r.toLocaleString("en-US")}`;
 }
 
 export function carLeftover(row: Pick<CarNetRow, "revenue" | "cost">): number | null {
