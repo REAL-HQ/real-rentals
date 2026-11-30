@@ -122,7 +122,7 @@ describe("one status and type list", () => {
     expect([...OVERVIEW_REVENUE_TYPES]).toEqual([...rules.REVENUE_TYPES]);
   });
   test("vehicle_pl (Expenses, vehicle profile) uses the same revenue types and falls back to the rental's car", () => {
-    const sql = readFileSync(new URL("../supabase/migrations/20261130060000_vehicle_pl_shared_money_rules.sql", import.meta.url), "utf8");
+    const sql = readFileSync(new URL("../supabase/migrations/20261130061500_vehicle_pl_shared_money_rules.sql", import.meta.url), "utf8");
     expect(sql).toContain(`p.type IN (${rules.REVENUE_TYPES.map((t) => `'${t}'`).join(", ")})`);
     expect(sql).toContain("COALESCE(p.vehicle_id, r.vehicle_id)");
   });
