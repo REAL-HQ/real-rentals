@@ -29,6 +29,7 @@ import {
 } from "@/lib/rent-standing";
 import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -61,6 +62,8 @@ export type LedgerRental = {
   nextPaymentDue: string | null;
   autopayActive?: boolean | null;
   stripeSubscriptionId?: string | null;
+  /** rentals.autopay_next_charge_on: Stripe's next charge date, kept by the payments webhook. */
+  autopayNextChargeOn?: string | null;
   /** Final balance left after a return (rentals.balance_due_cents). */
   balanceDueCents?: number | string | null;
 };
@@ -101,6 +104,7 @@ export function ledgerRentalFromRow(r: Record<string, unknown>): LedgerRental {
     nextPaymentDue: str(r.next_payment_due),
     autopayActive: (r.autopay_active as boolean | null) ?? null,
     stripeSubscriptionId: str(r.stripe_subscription_id),
+    autopayNextChargeOn: str(r.autopay_next_charge_on),
     balanceDueCents: (r.balance_due_cents as number | string | null) ?? null,
   };
 }
@@ -110,7 +114,7 @@ export const LEDGER_PAYMENT_COLUMNS =
   "id,rental_id,driver_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,created_at,stripe_invoice_id,stripe_payment_intent_id";
 /** Columns every ledger read selects from rentals. */
 export const LEDGER_RENTAL_COLUMNS =
-  "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,balance_due_cents";
+  "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents";
 
 // ---------------------------------------------------------------------------
 // Charge kinds
@@ -220,7 +224,10 @@ export type RentalLedger = {
   holds: number;
   /** Open rows in Collections. Not in owedNow. */
   inCollections: number;
+  /** Autopay On (autopay-status.ts isAutopayOn). */
   autopay: boolean;
+  /** The next date autopay charges the card (autopay-status.ts autopayNextCharge). Separate from Due. Null when autopay is off. */
+  nextCharge: string | null;
   dailyRate: number | null;
   /** Last day of the daily plan in force (null = open-ended or no plan). */
   dailyEndsOn?: string | null;
@@ -378,6 +385,8 @@ export function rentalLedger(args: {
     nextDue = { date, amount: money(fromCharges + fromUpcoming) };
   }
 
+  const autopay = isAutopayOn(rental);
+
   // Rent period status for the Due column.
   let rentStatus: RentDueStatus = "none";
   let rentViaStripe = false;
@@ -412,7 +421,16 @@ export function rentalLedger(args: {
     rentViaStripe,
     holds: money(holds),
     inCollections: money(inCollections),
-    autopay: Boolean(rental.autopayActive && rental.stripeSubscriptionId),
+    autopay,
+    nextCharge: autopayNextCharge({
+      autopay,
+      today,
+      cadence: standing.cadence,
+      storedNextChargeOn: rental.autopayNextChargeOn ?? null,
+      nextRentDue,
+      upcomingDate: upcoming?.date ?? null,
+      dailyEndsOn: activePlan?.endsOn ?? null,
+    }),
     dailyRate: standing.daily?.rate ?? null,
     dailyEndsOn: activePlan?.endsOn ?? null,
     lateFeesApply: standing.lateFeesApply,
@@ -725,7 +743,7 @@ export function weekStartOf(dayYmd: string): string {
 
 export type LedgerRentalSummary = Pick<
   RentalLedger,
-  "rentalId" | "cadence" | "charges" | "owedNow" | "overdueNow" | "owedByKind" | "overdueByKind" | "overdueDays" | "nextRentDue" | "upcoming" | "nextDue" | "rentStatus" | "rentViaStripe" | "holds" | "inCollections" | "autopay" | "dailyRate"
+  "rentalId" | "cadence" | "charges" | "owedNow" | "overdueNow" | "owedByKind" | "overdueByKind" | "overdueDays" | "nextRentDue" | "upcoming" | "nextDue" | "rentStatus" | "rentViaStripe" | "holds" | "inCollections" | "autopay" | "nextCharge" | "dailyRate"
 >;
 
 export type LedgerSnapshot = {

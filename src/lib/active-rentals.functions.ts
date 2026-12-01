@@ -62,7 +62,7 @@ export const listActiveRentals = createServerFn({ method: "POST" })
 
     const { data: rentals, error } = await supabaseAdmin
       .from("rentals")
-      .select("id,driver_id,application_id,vehicle_id,start_date,weekly_rate,next_payment_due,status,autopay_active,stripe_subscription_id,balance_due_cents")
+      .select("id,driver_id,application_id,vehicle_id,start_date,weekly_rate,next_payment_due,status,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents")
       .eq("status", "active")
       .order("start_date", { ascending: true })
       .limit(500);
@@ -227,6 +227,7 @@ export const listActiveRentals = createServerFn({ method: "POST" })
           nextPaymentDue: rental.next_payment_due,
           autopayActive: rental.autopay_active ?? null,
           stripeSubscriptionId: rental.stripe_subscription_id ?? null,
+          autopayNextChargeOn: (rental as { autopay_next_charge_on?: string | null }).autopay_next_charge_on ?? null,
           balanceDueCents: rental.balance_due_cents == null ? 0 : Number(rental.balance_due_cents),
         };
       }),

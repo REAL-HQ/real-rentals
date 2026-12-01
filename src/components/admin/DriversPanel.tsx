@@ -217,6 +217,8 @@ import {
   stopRentalAutopay,
   type ChargeReason,
 } from "@/lib/rental-payments.functions";
+import { getRentalAutopayStatus } from "@/lib/autopay-status.functions";
+import { autopayRowLabel } from "@/lib/autopay-status";
 import { AUTOPAY_START_OFF_MESSAGE, RENTAL_AUTOPAY_START_ENABLED } from "@/lib/rental-autopay-flag";
 import { requestApplicationDocuments } from "@/lib/admin-communications.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
@@ -4645,6 +4647,9 @@ function AutopayActions({ driver }: { driver: any }) {
     weekly_rate: number | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Autopay On and Next Charge from the shared ledger (autopay-status.ts), the same as Bookings and Payments.
+  const fetchAutopay = useServerFn(getRentalAutopayStatus);
+  const [autopayStatus, setAutopayStatus] = useState<{ autopay: boolean; nextCharge: string | null } | null>(null);
 
   async function refresh() {
     const { data } = await supabase
@@ -4655,6 +4660,12 @@ function AutopayActions({ driver }: { driver: any }) {
       .limit(1)
       .maybeSingle();
     setRental((data as any) ?? null);
+    setAutopayStatus(null);
+    if ((data as any)?.id) {
+      fetchAutopay({ data: { rentalId: (data as any).id } })
+        .then((res) => setAutopayStatus(res ?? null))
+        .catch(() => setAutopayStatus(null));
+    }
   }
   useEffect(() => {
     refresh();
@@ -4700,9 +4711,15 @@ function AutopayActions({ driver }: { driver: any }) {
       }`}
     >
       <Wallet className="w-3.5 h-3.5" />
-      {busy ? "Working…" : active ? "Autopay On" : "Start Autopay"}
+      {busy ? "Working…" : active ? profileAutopayLabel(autopayStatus) : "Start Autopay"}
     </button>
   );
+}
+
+/** The profile's Autopay button: "Autopay On · Dec 2" (same as the Bookings row), "Stop Autopay" for a subscription Stripe is not charging. */
+function profileAutopayLabel(status: { autopay: boolean; nextCharge: string | null } | null): string {
+  if (!status) return "Autopay On";
+  return autopayRowLabel(status.autopay, status.nextCharge) ?? "Stop Autopay";
 }
 
 function CardOnFileCard({
