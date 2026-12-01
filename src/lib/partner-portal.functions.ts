@@ -150,7 +150,7 @@ export const startMyPayoutSetup = createServerFn({ method: "POST" })
         country: "US",
         email: partner.email ?? undefined,
         capabilities: { transfers: { requested: true } },
-        business_profile: { product_description: "Vehicle owner in the Real Rentals partner program" },
+        business_profile: { product_description: "Vehicle owner in the Real Rentals Vehicle Owner Program" },
         metadata: { partner_id: partner.id },
       });
       accountId = acct.id;

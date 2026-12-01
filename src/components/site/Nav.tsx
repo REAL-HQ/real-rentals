@@ -20,7 +20,7 @@ const menuLinks = [
   { to: "/fleet", label: "Vehicles" },
   { to: "/how-it-works", label: "How It Works" },
   { to: "/faq", label: "FAQ" },
-  { to: "/partners", label: "Partners" },
+  { to: "/partners", label: "Vehicle Owners" },
   { to: "/contact", label: "Contact" },
 ];
 
@@ -105,7 +105,7 @@ export function Nav() {
   const isPartner = roles.includes("partner");
   const isAdmin = roles.includes("admin") || roles.includes("team");
   const accountHref = publicDashboardHref(roles);
-  const accountLabel = isPartner ? "Partner Portal" : isDriver ? "Driver Portal" : "Account";
+  const accountLabel = isPartner ? "Owner Portal" : isDriver ? "Driver Portal" : "Account";
   const showSiteMenu = !isCityPage && (!session || publicHeader);
 
   return (

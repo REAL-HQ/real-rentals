@@ -297,7 +297,7 @@ function Index() {
               </p>
               <div className="mt-7 flex flex-col sm:flex-row gap-3">
                 <Link to="/investors" className="inline-flex items-center justify-center rounded-lg bg-real-red text-white px-8 py-4 text-sm font-semibold hover:opacity-90 transition active:scale-95">
-                  Become A Partner <ArrowRight className="w-4 h-4 ml-2" />
+                  Become A Vehicle Owner <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
                 <Link to="/investors" className="inline-flex items-center justify-center rounded-lg border border-white/30 text-white px-8 py-4 text-sm font-medium hover:bg-white/10 transition active:scale-95">
                   Learn About The Vehicle Owner Program

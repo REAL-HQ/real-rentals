@@ -43,7 +43,7 @@ type PortalTab = (typeof TABS)[number];
 type PortalSearch = { tab?: PortalTab; email?: string; signup?: string; setup?: string; fixture?: "1"; sample?: "prospect" };
 
 export const Route = createFileRoute("/partner")({
-  head: () => ({ meta: [{ title: "Partner Portal — REAL RENTALS" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Owner Portal | REAL RENTALS" }, { name: "robots", content: "noindex" }] }),
   validateSearch: (raw: Record<string, unknown>): PortalSearch => ({
     tab: TABS.includes(raw.tab as PortalTab) ? (raw.tab as PortalTab) : undefined,
     email: typeof raw.email === "string" ? raw.email.slice(0, 160) : undefined,
@@ -232,11 +232,11 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials }: { i
       <header className="border-b border-border pb-6 mb-6">
         <h1 className="text-2xl font-semibold">Welcome, {data.partner.name.split(" ")[0]}</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {data.partner.status === "active" ? "Active Partner" : "Application Under Review"} · {data.vehicles.length} vehicle{data.vehicles.length === 1 ? "" : "s"} in the program
+          {data.partner.status === "active" ? "Active Vehicle Owner" : "Application Under Review"} · {data.vehicles.length} vehicle{data.vehicles.length === 1 ? "" : "s"} in the program
           {data.submissions.filter((s) => s.status === "under_review").length ? ` · ${data.submissions.filter((s) => s.status === "under_review").length} under review` : ""}
         </p>
       </header>
-      <nav className="mb-8 flex flex-wrap gap-2" aria-label="Partner portal sections">
+      <nav className="mb-8 flex flex-wrap gap-2" aria-label="Owner portal sections">
         {TABS.map((t) => {
           const M = TAB_META[t];
           return (
@@ -275,7 +275,7 @@ function Shell({ partnerName, children }: { partnerName?: string; children: Reac
           <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
           {chrome.switcher}
           <div className="px-4 py-3 border-t border-white/10">
-            <div className="text-[11px] tracking-wider text-white/50">Partner</div>
+            <div className="text-[11px] tracking-wider text-white/50">Vehicle Owner</div>
             <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
           </div>
         </aside>
@@ -292,7 +292,7 @@ function Shell({ partnerName, children }: { partnerName?: string; children: Reac
       <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
         <div className="px-4 py-3 border-t border-white/10">
-          <div className="text-[11px] tracking-wider text-white/50">Partner</div>
+          <div className="text-[11px] tracking-wider text-white/50">Vehicle Owner</div>
           <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
         </div>
         <div className="mt-auto p-4">
@@ -664,7 +664,7 @@ function PartnerSignIn({ initialEmail = "", initialMode = "signin" }: { initialE
       setErr(res.error);
       return;
     }
-    toast.success("Check your email to confirm your account. The link will bring you back to the partner portal.");
+    toast.success("Check your email to confirm your account. The link will bring you back to the owner portal.");
   }
 
   return (
@@ -677,8 +677,8 @@ function PartnerSignIn({ initialEmail = "", initialMode = "signin" }: { initialE
       <div className="flex items-center justify-center px-6 py-12 bg-background">
         <div className="w-full max-w-sm">
           <div className="lg:hidden mb-8 flex justify-center"><Logo offset={false} /></div>
-          <h1 className="text-3xl font-semibold">Partner Portal</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Sign in to see your vehicles, when they are rented, your earnings and payouts. New partner? Create an account with the email you used on the partner form.</p>
+          <h1 className="text-3xl font-semibold">Owner Portal</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Sign in to see your vehicles, when they are rented, your earnings and payouts. New vehicle owner? Create an account with the email you used on the vehicle owner form.</p>
           <form onSubmit={submit} className="mt-8 space-y-3">
             <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required placeholder="Email" className="w-full bg-soft rounded-lg px-5 py-3 text-sm" />
             <div className="relative">
@@ -707,14 +707,14 @@ function PartnerSignIn({ initialEmail = "", initialMode = "signin" }: { initialE
 function NoAccess({ email, reason, onSignOut }: { email: string; reason: string | null; onSignOut: () => void }) {
   const message =
     reason === "email_unconfirmed" ? "Confirm your email first. Open the link we sent you, then come back here."
-    : reason === "no_partner_record" ? "We couldn't find a partner submission for this email. Submit your vehicle on the partner page, or sign in with the email you used there."
-    : reason === "linked_to_another_account" ? "This email's partner record is already linked to a different login. Contact us and we'll sort it out."
-    : "Your account is signed in but isn't linked to a partner record yet. Contact us and we'll grant access.";
+    : reason === "no_partner_record" ? "We couldn't find a vehicle submission for this email. Submit your vehicle on the Vehicle Owner Program page, or sign in with the email you used there."
+    : reason === "linked_to_another_account" ? "This email's owner record is already linked to a different login. Contact us and we'll sort it out."
+    : "Your account is signed in but isn't linked to an owner record yet. Contact us and we'll grant access.";
   return (
     <div className="min-h-screen flex flex-col">
       <Nav />
       <div className="container-real py-32 text-center max-w-lg">
-        <h1 className="text-2xl font-semibold">No Partner Access Yet</h1>
+        <h1 className="text-2xl font-semibold">No Owner Access Yet</h1>
         <p className="mt-3 text-sm text-muted-foreground">{message}</p>
         {email && <p className="mt-3 text-muted-foreground text-xs">Signed in as {email}</p>}
         <div className="mt-6 flex justify-center gap-3">

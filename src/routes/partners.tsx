@@ -222,8 +222,8 @@ function Partners() {
               {sent.missing.length > 0 && (
                 <p className="mt-3 text-sm text-real-red">These files didn't upload: {sent.missing.join(", ")}. We'll collect them when we call.</p>
               )}
-              <p className="mt-6 text-sm text-muted-foreground">Create your partner portal login with <strong>{sent.email}</strong> to follow your submission, add more vehicles, and later see rentals, earnings and payouts.</p>
-              <a href={`/partner?signup=1&email=${encodeURIComponent(sent.email)}`} className="mt-4 inline-flex rounded-lg bg-black px-6 py-3 text-sm font-medium text-white hover:opacity-90">Create Partner Login</a>
+              <p className="mt-6 text-sm text-muted-foreground">Create your owner portal login with <strong>{sent.email}</strong> to follow your submission, add more vehicles, and later see rentals, earnings and payouts.</p>
+              <a href={`/partner?signup=1&email=${encodeURIComponent(sent.email)}`} className="mt-4 inline-flex rounded-lg bg-black px-6 py-3 text-sm font-medium text-white hover:opacity-90">Create Owner Login</a>
             </div>
           ) : (
             <form onSubmit={submit} noValidate className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="partner-intake-form">
@@ -261,7 +261,7 @@ function Partners() {
                   {submitting ? (progress ?? "Submitting…") : "Submit Vehicle"}
                 </button>
                 <p className="text-xs text-muted-foreground">
-                  You keep the title at all times · Insurance included for the renter · Cancel with notice. Already a partner? <a href="/partner" className="underline">Sign in</a>.
+                  You keep the title at all times · Insurance included for the renter · Cancel with notice. Already a vehicle owner? <a href="/partner" className="underline">Sign in</a>.
                 </p>
               </div>
             </form>

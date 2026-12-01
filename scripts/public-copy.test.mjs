@@ -104,6 +104,48 @@ console.log("\nNO JV OR 'NO MANAGEMENT FEE' WORDING ON ANY PUBLIC OR OWNER-FACIN
   for (const h of hits) console.log(`       ${h}`);
 }
 
+console.log("\nPUBLIC AND OWNER-FACING COPY CALLS THEM VEHICLE OWNERS, NOT PARTNERS");
+{
+  // Dolmar, Dec 1 2026: "we also need to change all copy on our front-end site
+  // so we don't call them partners." Only rendered words are checked: string
+  // literals and JSX text. Paths (/partners, /partner), identifiers, test ids
+  // and query keys stay as they are. Staff-only View As chrome is excluded.
+  const STAFF_ONLY = /^src\/routes\/api\/|^src\/components\/portal\/(ViewAsBar|view-as)\.tsx$/;
+  const ownerFiles = [
+    ...[...PUBLIC_ROOTS, "src/components/partner"].flatMap(walk).filter((f) => !STAFF.test(f) && !STAFF_ONLY.test(f)),
+    "src/lib/owner-faq.ts",
+    "src/lib/partner-portal.ts",
+  ];
+  /** Not about vehicle owners: a relationship, business partners, or staff-only View As errors. */
+  const ALLOWED = [
+    "Spouse, Partner, Parent",
+    "with rental partners only as needed",
+    "subject to verification and partner availability",
+    "Only Owner and Manager accounts can View As a partner.",
+    "Could not open this partner.",
+  ];
+  const WORD = /(?<![\/\w.-])partners?(?![\w\-\/])/i;
+  const hits = [];
+  for (const file of ownerFiles) {
+    const src = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
+    for (const m of src.matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`|>([^<>]+)</g)) {
+      let text = m[1] ?? m[2] ?? m[3] ?? m[4];
+      text = text.replace(/\{[^{}]*\}/g, " ");
+      if (/;|=>|\(\s*\)/.test(text)) continue; // code between tags, not copy
+      if (/^[\w\-./:${}?=&@#]*$/.test(text.trim())) continue; // a path, key or identifier
+      if (!WORD.test(text) || ALLOWED.some((a) => text.includes(a))) continue;
+      hits.push(`${file}: ${JSON.stringify(text.trim().slice(0, 100))}`);
+    }
+  }
+  ok(hits.length === 0, `${ownerFiles.length} public and owner-facing files never call vehicle owners partners`);
+  for (const h of hits) console.log(`       ${h}`);
+  const nav = readFileSync("src/components/site/Nav.tsx", "utf8");
+  ok(nav.includes('{ to: "/partners", label: "Vehicle Owners" }'), "  nav link reads Vehicle Owners and still goes to /partners");
+  ok(nav.includes('"Owner Portal"'), "  signed-in owners see Owner Portal");
+  ok(readFileSync("src/components/site/Footer.tsx", "utf8").includes("Become A Vehicle Owner"), "  footer button reads Become A Vehicle Owner");
+  ok(readFileSync("src/routes/partner.tsx", "utf8").includes('{ title: "Owner Portal | REAL RENTALS" }'), "  owner portal title has no em dash");
+}
+
 console.log("\nTHE APPLICANT IS STILL ASKED FOR THEIR TRIP COUNT");
 const wizard = readFileSync("src/components/site/ApplicationWizard.tsx", "utf8");
 ok(/How Many Trips Have You Completed/i.test(wizard), "the question is still there");
