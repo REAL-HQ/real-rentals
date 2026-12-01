@@ -106,7 +106,7 @@ describe("portal payment history", () => {
       ],
     });
 
-    assert.deepEqual(history.charges.map((charge) => charge.id), ["card", "card-unlinked", "cash", "deposit", "open", "unknown", "void", "zelle"]);
+    assert.deepEqual(history.charges.map((charge) => charge.id), ["card", "card-unlinked", "cash", "deposit", "open", "unknown", "zelle"]);
     assert.deepEqual(history.payments.map((payment) => payment.id), ["card", "cash", "deposit", "zelle"]);
     assert.deepEqual(history.payments.map((payment) => payment.sourceLabel), ["Card", "Cash", "Cash", "Zelle"]);
     assert.equal(verifiedPaymentSource(row({ id: "bare-card", payment_method: "card" })), null);

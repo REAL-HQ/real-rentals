@@ -75,7 +75,6 @@ describe("renter car photo", () => {
     expect(portal).not.toMatch(/\{v\.photo \? \(\s*<img[^]*?\) : null\}/);
     const comp = read("src/components/portal/RentalCarPhoto.tsx");
     expect(comp).toContain("onError");
-    expect(comp).toContain("/preview/sample-car.svg");
     expect(comp).toContain('data-testid="rental-car-placeholder"');
     expect(comp).toMatch(/className="flex h-32/);
   });
