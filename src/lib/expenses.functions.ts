@@ -49,6 +49,8 @@ export type Expense = {
   notes: string | null;
   created_at: string;
   vehicle_label?: string | null;
+  vehicle_plate?: string | null;
+  vehicle_vin?: string | null;
   vendor_name?: string | null;
   receipt_url?: string | null;
 };
@@ -112,7 +114,7 @@ export const listExpenses = createServerFn({ method: "POST" })
     const vendorIds = Array.from(new Set(rows.map((r: any) => r.vendor_id).filter(Boolean)));
     const [{ data: vehicles }, { data: vendors }] = await Promise.all([
       vehIds.length
-        ? supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate").in("id", vehIds)
+        ? supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin").in("id", vehIds)
         : Promise.resolve({ data: [] as any[] }),
       vendorIds.length
         ? supabaseAdmin.from("vendors").select("id,name").in("id", vendorIds)
@@ -136,6 +138,8 @@ export const listExpenses = createServerFn({ method: "POST" })
         ...r,
         amount: Number(r.amount ?? 0),
         vehicle_label: vehicleLabel(vById.get(r.vehicle_id)),
+        vehicle_plate: vById.get(r.vehicle_id)?.license_plate ?? null,
+        vehicle_vin: vById.get(r.vehicle_id)?.vin ?? null,
         vendor_name: r.vendor_id ? (venById.get(r.vendor_id) ?? null) : null,
         receipt_url: receiptUrl,
       });

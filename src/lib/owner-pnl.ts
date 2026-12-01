@@ -70,6 +70,7 @@ export type OwnerVehicleRef = {
   make: string | null;
   model: string | null;
   licensePlate: string | null;
+  vin?: string | null;
 };
 export type OwnerIncomeSource = "stripe" | "cash_app" | "zelle" | "venmo" | "wire" | "cash" | "other";
 export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: string }[] = [

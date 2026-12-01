@@ -1,3 +1,4 @@
+import { vinLast6 } from "@/lib/vehicle-label";
 import { addCalendarDays, etYmd } from "./weekly-cash-flow";
 import { vehicleProfitLabel } from "./unified-finance-vehicles";
 
@@ -29,6 +30,7 @@ export type ProfitVehicle = {
   make: string | null;
   model: string | null;
   licensePlate: string | null;
+  vin?: string | null;
   createdAt: string | null;
   archivedAt: string | null;
 };
@@ -74,6 +76,11 @@ export type ProfitMaintenance = {
 export type VehicleProfitRow = {
   vehicleId: string;
   label: string;
+  year?: number | null;
+  make?: string | null;
+  model?: string | null;
+  plate?: string | null;
+  vinLast6?: string | null;
   revenueCents: number | null;
   expenseCents: number | null;
   maintenanceCents: number | null;
@@ -208,6 +215,11 @@ export function buildVehicleProfit(input: {
     return {
       vehicleId: vehicle.id,
       label: vehicleProfitLabel(vehicle),
+      year: vehicle.year,
+      make: vehicle.make,
+      model: vehicle.model,
+      plate: vehicle.licensePlate,
+      vinLast6: vinLast6(vehicle.vin) || null,
       revenueCents,
       expenseCents,
       maintenanceCents,

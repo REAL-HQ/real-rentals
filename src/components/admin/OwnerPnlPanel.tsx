@@ -306,7 +306,11 @@ export function OwnerPnlReport({
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
                         <td className="min-w-0 max-w-[16rem] px-3 py-3">
-                          <LinkedVehicleCell vehicleId={row.id} fallback={{ label: row.label }} />
+                          <LinkedVehicleCell
+                            vehicleId={row.id}
+                            fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
+                            thumbnailPath={row.thumbnailPath ?? null}
+                          />
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.expenseCents)}</td>

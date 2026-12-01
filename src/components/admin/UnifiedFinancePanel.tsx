@@ -280,7 +280,7 @@ export function UnifiedFinancePanel() {
               <tbody>
                 {vehicles.rows.map((row) => (
                   <tr key={row.vehicleId} className="border-t border-border">
-                    <td className="min-w-0 max-w-[16rem] px-4 py-3"><LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label }} /></td>
+                    <td className="min-w-0 max-w-[16rem] px-4 py-3"><LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate }} /></td>
                     <td className="px-4 py-3 text-right tabular-nums">{moneyCents(row.revenueCents)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{moneyCents(row.expenseCents)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{moneyCents(row.maintenanceCents)}</td>

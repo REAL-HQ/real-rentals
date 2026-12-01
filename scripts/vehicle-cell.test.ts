@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { vehicleCellParts } from "../src/lib/vehicle-cell";
+import { isVehicleUuid, linkedVehicleDisplay, vehicleCardsFromResponse, vehicleCellParts } from "../src/lib/vehicle-cell";
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 
@@ -88,12 +88,35 @@ describe("shared cell is used in every list", () => {
   });
   test("Owner P&L uses the shared two-line Vehicle cell, not a one-line label", () => {
     const panel = src("components/admin/OwnerPnlPanel.tsx");
-    expect(panel).toContain('<LinkedVehicleCell vehicleId={row.id} fallback={{ label: row.label }} />');
+    expect(panel).toContain("LinkedVehicleCell");
+    expect(panel).toContain("plate: row.plate");
+    expect(panel).toContain("vinLast6: row.vinLast6");
+    expect(panel).toContain("thumbnailPath={row.thumbnailPath ?? null}");
     expect(panel).not.toContain("thumbOnly");
     expect(panel).not.toContain("<span>{row.label}</span>");
     expect(panel).toContain('<SortHead label="Vehicle"');
     expect(panel).toContain('label: "By Vehicle"');
     expect(panel).not.toContain('label: "By Car"');
+  });
+  test("accounting and list sources carry plate, VIN and photo onto the cell", () => {
+    expect(src("lib/owner-pnl.server.ts")).toContain('"id,year,make,model,license_plate,vin"');
+    expect(src("lib/owner-pnl.server.ts")).toContain("loadVehicleThumbnailPaths");
+    expect(src("lib/owner-pnl-range.ts")).toContain("vinLast6: vinLast6(vehicle?.vin) || null");
+    expect(src("lib/vehicle-profitability.server.ts")).toContain("license_plate,vin,created_at");
+    expect(src("components/admin/ExpensesPanel.tsx")).toContain("plate: r.license_plate");
+    expect(src("components/admin/VehicleProfitPanel.tsx")).toContain("vinLast6: row.vinLast6");
+    expect(src("components/admin/UnifiedFinancePanel.tsx")).toContain("plate: row.plate");
+    expect(src("components/admin/PhotoStudioFleet.tsx")).toContain("plate: row.plate");
+    expect(src("components/admin/AdminGlobalSearch.tsx")).toContain("vinLast6: result.vinLast6");
+    expect(src("components/admin/InspectionsPanel.tsx")).toContain("plate: v.license_plate");
+    expect(src("components/admin/accounting/ExpenseLedger.tsx")).toContain("plate: r.vehicle_plate");
+    expect(src("components/admin/accounting/ExpenseDetailsModal.tsx")).toContain("vin: row.vehicle_vin");
+  });
+  test("a failed card read does not reject the whole list batch", () => {
+    const cell = src("components/admin/VehicleCell.tsx");
+    expect(cell).toContain("w.resolve(null)");
+    expect(cell).toContain("isVehicleUuid(vehicleId)");
+    expect(cell).toContain("linkedVehicleDisplay(fallback, q.data, thumbnailPath)");
   });
   test("a missing VIN shows only the plate", () => {
     expect(vehicleCellParts({ year: 2018, make: "Ford", model: "Fusion", plate: "CZO8DA" }).detailLine).toBe("CZO8DA");
@@ -116,5 +139,42 @@ describe("shared cell is used in every list", () => {
     const f = src("lib/vehicle-cards.functions.ts");
     expect(f).toContain("requireStaff");
     expect(f).not.toMatch(/vin:\s/);
+  });
+});
+
+describe("a known plate, VIN and photo never collapse to a dash", () => {
+  const row = {
+    year: 2018,
+    make: "Ford",
+    model: "Fusion",
+    plate: "CZO8DA",
+    vinLast6: "171975",
+    thumbnailPath: "vehicles/x/front.jpg",
+    label: "2018 Ford Fusion · CZO8DA",
+  };
+  test("vehicleCellParts keeps plate and VIN when the row already has them", () => {
+    const parts = vehicleCellParts(row);
+    expect(parts.detailLine).not.toBe("—");
+    expect(parts.detailLine).toBe("CZO8DA · VIN …171975");
+    expect(parts.title).toBe("2018 Ford Fusion");
+  });
+  test("a pending or failed card fetch still shows plate, VIN and the photo path", () => {
+    const shown = linkedVehicleDisplay(row, null, row.thumbnailPath);
+    expect(shown.parts.detailLine).not.toBe("—");
+    expect(shown.parts.detailLine).toBe("CZO8DA · VIN …171975");
+    expect(shown.thumbnailPath).toBe("vehicles/x/front.jpg");
+  });
+  test("a joined P&L label still yields the plate when fields were omitted", () => {
+    const parts = vehicleCellParts({ label: "2018 Ford Fusion · CZO8DA" });
+    expect(parts.title).toBe("2018 Ford Fusion");
+    expect(parts.detailLine).not.toBe("—");
+    expect(parts.detailLine).toBe("CZO8DA");
+  });
+  test("card responses unwrap whether they are an array or { data }", () => {
+    expect(vehicleCardsFromResponse([{ id: "a" }])).toEqual([{ id: "a" }]);
+    expect(vehicleCardsFromResponse({ data: [{ id: "b" }] })).toEqual([{ id: "b" }]);
+    expect(vehicleCardsFromResponse(null)).toEqual([]);
+    expect(isVehicleUuid("none")).toBe(false);
+    expect(isVehicleUuid("080c42a1-6e06-4bfd-91c6-9606ebfca659")).toBe(true);
   });
 });

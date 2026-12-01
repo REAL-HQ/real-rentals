@@ -60,7 +60,7 @@ export type VehicleProfitClient = {
   from: (table: string) => { select: (columns: string) => Query };
 };
 
-const VEHICLE_COLUMNS = "id,year,make,model,license_plate,created_at,archived_at";
+const VEHICLE_COLUMNS = "id,year,make,model,license_plate,vin,created_at,archived_at";
 const RENTAL_COLUMNS = "id,vehicle_id,start_date,end_date,status";
 const PAYMENT_COLUMNS = "id,rental_id,vehicle_id,status,type,amount,net_collected,refunded_amount,paid_date";
 const EXPENSE_COLUMNS = "id,vehicle_id,amount,incurred_on,maintenance_record_id";
@@ -86,6 +86,7 @@ export async function loadVehicleProfitDirectory(supabase: VehicleProfitClient):
       make: row.make,
       model: row.model,
       licensePlate: text(row.license_plate),
+      vin: text(row.vin),
       createdAt: text(row.created_at),
       archivedAt: text(row.archived_at),
     });

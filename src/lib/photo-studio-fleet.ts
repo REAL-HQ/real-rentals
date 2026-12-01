@@ -23,6 +23,8 @@ export type FleetCarInput = {
   year: number | null;
   make: string | null;
   model: string | null;
+  plate?: string | null;
+  vin?: string | null;
   status: string | null;
   archivedAt: string | null;
   originals: { id?: string; photoClass: string | null; createdAt?: string | null }[];
@@ -34,6 +36,11 @@ export type FleetCarInput = {
 export type FleetRow = {
   vehicleId: string;
   label: string;
+  year?: number | null;
+  make?: string | null;
+  model?: string | null;
+  plate?: string | null;
+  vin?: string | null;
   labeled: number;
   unknown: number;
   generated: number;
@@ -178,6 +185,11 @@ export function fleetRow(car: FleetCarInput, dailyBlocked: boolean): FleetRow | 
   return {
     vehicleId: car.id,
     label: fleetCarLabel(car),
+    year: car.year ?? null,
+    make: car.make ?? null,
+    model: car.model ?? null,
+    plate: car.plate ?? null,
+    vin: car.vin ?? null,
     labeled, unknown, generated, approved, published, ready,
     needsWork: needsShots,
     state,
