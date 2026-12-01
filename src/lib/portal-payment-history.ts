@@ -9,6 +9,7 @@
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { fmtDate } from "@/lib/date-format";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { isHiddenFromAll } from "@/lib/payments-quick-tabs";
 
 export const PORTAL_PAYMENT_HISTORY_ENABLED: boolean = true as boolean;
 
@@ -243,6 +244,8 @@ export function buildPortalPaymentHistory(input: {
   for (const row of ordered) {
     if (!row.id || seen.has(row.id)) continue;
     seen.add(row.id);
+    // Void rows were replaced or closed by another row (PR 648): not listed to the renter, never owed.
+    if (isHiddenFromAll(row)) continue;
     const status = statusKey(row.status);
     const balanceDueCents = cents(row.balance_due);
     charges.push({

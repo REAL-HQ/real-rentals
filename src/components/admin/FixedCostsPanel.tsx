@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { FIXED_COSTS_LOAD_ERROR, loadWithRetry } from "@/lib/fixed-costs-load";
 import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -130,11 +132,18 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   const [ownQuery, setQuery] = useState("");
   const query = sharedQuery ?? ownQuery;
 
+  // Latest load wins, so a slow earlier call (focus, Refresh) never overwrites a newer one.
+  const loadSeq = useRef(0);
   const refresh = useCallback(() => {
+    const seq = ++loadSeq.current;
     setError(null);
-    load()
-      .then(setRes)
-      .catch((e) => setError(e instanceof Error ? e.message : "Could Not Load Fixed Costs"));
+    loadWithRetry(() => load())
+      .then((next) => { if (seq === loadSeq.current) setRes(next); })
+      .catch((e) => {
+        if (seq !== loadSeq.current) return;
+        if (typeof console !== "undefined") console.warn("Fixed Costs load failed", e);
+        setError(FIXED_COSTS_LOAD_ERROR);
+      });
   }, [load]);
   useEffect(() => { refresh(); }, [refresh, refreshKey]);
   // A car's price can change on another page or in a vehicle drawer: reload so Rent stays live.
@@ -164,7 +173,16 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   }, [report]);
 
   if (!FIXED_COSTS_ENABLED) return null;
-  if (error) return <p className="text-[13px] text-[#D03020]">{error}</p>;
+  if (error) {
+    return (
+      <div className="rounded-[16px] border border-[#E8E8EC] bg-white p-4" data-testid="fixed-costs-error">
+        <div className="text-[15px] font-medium text-[#55555E]">{error}</div>
+        <button type="button" onClick={refresh} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#D03020] hover:underline" data-testid="fixed-costs-retry">
+          <RefreshCw className="h-3 w-3" aria-hidden="true" /> Retry
+        </button>
+      </div>
+    );
+  }
   if (!res || !report) return <p className="text-[13px] text-[#55555E]">Loading Fixed Costs</p>;
   const setupNeeded = res.status === "setup_needed";
   const t = report.totals;
