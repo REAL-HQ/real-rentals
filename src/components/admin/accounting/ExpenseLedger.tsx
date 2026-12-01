@@ -29,6 +29,12 @@ export type LedgerParams = {
 
 export const LEDGER_PAGE_SIZE = 25;
 
+/** The filters and search a list read covers, without sort and page. */
+export function listFilterKey(p: { sort?: unknown; dir?: unknown; page?: unknown } & Record<string, unknown>): string {
+  const { sort: _s, dir: _d, page: _p, ...rest } = p;
+  return JSON.stringify(rest);
+}
+
 export function ledgerRequest(p: LedgerParams, extra: { page?: number; pageSize?: number; index?: number } = {}) {
   return {
     from: p.from,
@@ -74,11 +80,16 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
     return () => window.removeEventListener(EXPENSES_CHANGED_EVENT, onChange);
   }, []);
   const key = JSON.stringify(params);
+  // Rows read for other filters or another search are never shown under new ones
+  // (after Clear the old matches used to linger until the new read came back).
+  // A sort or page change keeps the current rows dimmed instead.
+  const filterKey = listFilterKey(params);
+  const [resFilterKey, setResFilterKey] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     read({ data: ledgerRequest(params) })
-      .then((r) => { if (!cancelled) { setRes(r); onResult(r); } })
+      .then((r) => { if (!cancelled) { setRes(r); setResFilterKey(filterKey); onResult(r); } })
       .catch(() => { if (!cancelled) { toast.error("Could Not Load Expenses."); onResult(null); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -92,7 +103,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
     notifyExpensesChanged(r.id);
   }
 
-  if (loading && !res) return <p className="text-sm text-[#55555E]">Loading Expenses</p>;
+  if (loading && (!res || resFilterKey !== filterKey)) return <p className="text-sm text-[#55555E]" data-testid="expense-ledger-loading">Loading Expenses</p>;
   if (!res) return null;
   const show = columns.shown;
   const cols = columns.defs.filter((c) => show(c.id));

@@ -1,6 +1,6 @@
-import { PiggyBank, Receipt, TrendingUp, X, type LucideIcon } from "lucide-react";
+import { PiggyBank, Receipt, RefreshCw, TrendingUp, X, type LucideIcon } from "lucide-react";
 import { profitTone } from "@/lib/accounting-kpis";
-import type { ScopedKpis } from "@/lib/accounting-kpi-scope";
+import type { KpiCardStatus, ScopedKpis } from "@/lib/accounting-kpi-scope";
 import { recordCount } from "@/lib/accounting-filters";
 
 function money(cents: number | null): string {
@@ -37,15 +37,17 @@ export function kpiDetails(k: ScopedKpis | null, period: string): Record<"revenu
  * search or list-only filter is on. Sits under the toolbar, so every card
  * follows the tabs, Search and Filters above it.
  */
-export function KpiCards({ kpis, loading, period, filtered, onClear }: {
+export function KpiCards({ kpis, status, period, filtered, onClear, onRetry }: {
   kpis: ScopedKpis | null;
-  loading: boolean;
+  /** loading and error never show "-": Loading, or Could Not Load with Retry (kpiCardStatus). */
+  status: KpiCardStatus;
+  onRetry?: () => void;
   period: string;
   /** Active search and filter labels; shows the muted Filtered line when not empty. */
   filtered?: string[];
   onClear?: () => void;
 }) {
-  const k = kpis;
+  const k = status === "ready" ? kpis : null;
   const details = kpiDetails(k, period);
   const cards: { id: "revenue" | "expenses" | "profit"; label: string; icon: LucideIcon; value: number | null; tone: keyof typeof TONE }[] = [
     { id: "revenue", label: "Revenue", icon: TrendingUp, value: k?.revenueCents ?? null, tone: "good" },
@@ -65,14 +67,30 @@ export function KpiCards({ kpis, loading, period, filtered, onClear }: {
                 </div>
                 <div className="text-[13px] font-medium text-[#55555E]">{card.label}</div>
               </div>
-              <div className={`mt-2 truncate text-[26px] font-semibold tabular-nums ${loading ? "text-[#C8C8CE]" : TONE[card.tone]}`}>
-                {loading && !k ? "-" : money(card.value)}
-              </div>
-              <div className="mt-0.5 space-y-0.5 text-[12px] leading-[18px] text-[#55555E]" data-testid={`accounting-kpi-detail-${card.id}`}>
-                {details[card.id].map((line, i) => (
-                  <div key={i} className="whitespace-normal break-words">{line}</div>
-                ))}
-              </div>
+              {status === "ready" ? (
+                <>
+                  <div className={`mt-2 truncate text-[26px] font-semibold tabular-nums ${TONE[card.tone]}`}>{money(card.value)}</div>
+                  <div className="mt-0.5 space-y-0.5 text-[12px] leading-[18px] text-[#55555E]" data-testid={`accounting-kpi-detail-${card.id}`}>
+                    {details[card.id].map((line, i) => (
+                      <div key={i} className="whitespace-normal break-words">{line}</div>
+                    ))}
+                  </div>
+                </>
+              ) : status === "loading" ? (
+                <div aria-busy="true" data-testid={`accounting-kpi-loading-${card.id}`}>
+                  <div className="mt-3 h-7 w-32 animate-pulse rounded-md bg-[#F0F0F2]" />
+                  <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div>
+                </div>
+              ) : (
+                <div data-testid={`accounting-kpi-error-${card.id}`}>
+                  <div className="mt-2 text-[15px] font-medium text-[#55555E]">Could Not Load</div>
+                  {onRetry ? (
+                    <button type="button" onClick={onRetry} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#D03020] hover:underline" data-testid={`accounting-kpi-retry-${card.id}`}>
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" /> Retry
+                    </button>
+                  ) : null}
+                </div>
+              )}
             </div>
           );
         })}

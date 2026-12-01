@@ -71,3 +71,43 @@ export function activeFilterLabels(
   }
   return out;
 }
+
+/** A list total tagged with the filters it was read for (sort and page left out). */
+export type TaggedTotal = { key: string; totals: ListTotals | null };
+
+/**
+ * The list total for the list on screen, or null while that list's read for
+ * the CURRENT filters is still out. A total read for other filters (for
+ * example the search that was just cleared) is never paired with the cards.
+ */
+export function pickListTotals(section: ListTotals["kind"] | null, tagged: TaggedTotal | null, currentKey: string): ListTotals | null {
+  if (!section || !tagged || tagged.key !== currentKey || !tagged.totals) return null;
+  return tagged.totals.kind === section ? tagged.totals : null;
+}
+
+export type KpiCardStatus = "loading" | "ready" | "error";
+
+/**
+ * What the three cards show, recomputed on every render from whatever has
+ * arrived so far, in any order:
+ * - loading: the P&L read (or, with a search or list-only filter on, the
+ *   filtered list's total) is still out. Shown as Loading, never as "-".
+ * - error: the P&L read failed. Shown with Retry, never as a silent "-".
+ * - ready: figures are in.
+ */
+export function kpiCardStatus(input: {
+  base: AccountingKpis | null;
+  baseLoading: boolean;
+  baseProblem: string | null;
+  listOnly: boolean;
+  /** A list section that can narrow the cards is on screen. */
+  listSection: boolean;
+  list: ListTotals | null;
+}): KpiCardStatus {
+  if (!input.base) {
+    if (input.baseProblem && !input.baseLoading) return "error";
+    return "loading";
+  }
+  if (input.listOnly && input.listSection && !input.list) return "loading";
+  return "ready";
+}

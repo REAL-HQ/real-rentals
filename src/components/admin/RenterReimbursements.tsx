@@ -1,6 +1,6 @@
 import { VehicleOrLabel } from "./VehicleCell";
 import { RenterCell } from "./accounting/RenterAvatar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSelect } from "@/components/ui/app-select";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -65,13 +65,21 @@ export function RenterReimbursements({
   const [rows, setRows] = useState<RenterReimbursement[]>([]);
   const [loading, setLoading] = useState(true);
   const filterKey = JSON.stringify(filters);
+  // Rows read for other filters are never shown under new ones (after Clear the old matches lingered).
+  const readKey = JSON.stringify({ from, to, filterKey });
+  const [rowsKey, setRowsKey] = useState<string | null>(null);
+  const latestKey = useRef(readKey);
+  latestKey.current = readKey;
 
   const load = useCallback(() => {
     setLoading(true);
     list({ data: { from: from ?? undefined, to: to ?? undefined, ...cleanFilters(filters) } })
-      .then((next) => { setRows(next); onRows?.(next); })
-      .catch((e) => { onRows?.(null); toast.error(e?.message === "Forbidden" ? "Reimbursements Are Manager-Only." : "Could Not Load Reimbursements."); })
-      .finally(() => setLoading(false));
+      .then((next) => {
+        if (latestKey.current !== readKey) return; // a slower read for older filters
+        setRows(next); setRowsKey(readKey); onRows?.(next);
+      })
+      .catch((e) => { if (latestKey.current !== readKey) return; onRows?.(null); toast.error(e?.message === "Forbidden" ? "Reimbursements Are Manager-Only." : "Could Not Load Reimbursements."); })
+      .finally(() => { if (latestKey.current === readKey) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, from, to, filterKey]);
   useEffect(load, [load, refreshKey]);
@@ -98,7 +106,7 @@ export function RenterReimbursements({
 
   return (
     <div className="space-y-3" data-testid="renter-reimbursements">
-      {loading && rows.length === 0 ? (
+      {loading && (rows.length === 0 || rowsKey !== readKey) ? (
         <p className="text-sm text-muted-foreground inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
       ) : rows.length === 0 ? (
         <EmptyState title="No Reimbursements" hint="Nothing matches this period and these filters. Use Add in the top bar to record one." />
