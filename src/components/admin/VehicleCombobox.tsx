@@ -103,7 +103,9 @@ export function VehicleCombobox({
       <PopoverContent
         align="start"
         className={cn(
-          "z-[200] w-[var(--radix-popover-trigger-width)] min-w-[min(100vw-2rem,22rem)] max-w-[36rem] p-0",
+          // z-[220]: the picker layer, above popovers and menus (z-[210]) so the list opens on top when the
+          // picker sits inside a popover such as Accounting Filters (t901u), and below the photo lightbox (z-[300]).
+          "z-[220] w-[var(--radix-popover-trigger-width)] min-w-[min(100vw-2rem,22rem)] max-w-[36rem] p-0",
           className,
           // Photo list is at least as wide as the trigger and never narrower than 28rem (clamped to the viewport), so the full year/make/model, plate and VIN last 6 show without truncation even from a narrow trigger.
           photoColumns && "w-[var(--radix-popover-trigger-width)] min-w-[min(28rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)]",

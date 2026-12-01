@@ -154,7 +154,7 @@ export function WeekCalendarView({
 
       <Sheet open={!!open} onOpenChange={(v) => { if (!v) setOpenDay(null); }}>
         <SheetContent side="right" className="flex w-full flex-col bg-white p-0 sm:max-w-[640px]" data-testid="week-day-drawer">
-          {open && ready ? <DayDrawer day={open} rentals={ready.rentals} renderVehicle={renderVehicle} renderRenter={renderRenter} /> : null}
+          {open && ready ? <DayDrawer day={open} rentals={ready.rentals} payers={ready.payers ?? {}} renderVehicle={renderVehicle} renderRenter={renderRenter} /> : null}
         </SheetContent>
       </Sheet>
     </section>
@@ -198,8 +198,9 @@ function defaultRenter(r: WeekRenter): ReactNode {
   );
 }
 
-function DayDrawer({ day, rentals, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter> } & Required<Renderers>) {
-  const who = (rentalId: string | null) => (rentalId && rentals[rentalId]) || { name: "Renter", applicationId: null, vehicleId: null };
+function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
+  const who = (rentalId: string | null, driverId?: string | null) =>
+    (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
   const th = "px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]";
   const td = "px-3 py-2 align-middle text-[13px]";
   return (
@@ -275,7 +276,7 @@ function DayDrawer({ day, rentals, renderVehicle, renderRenter }: { day: WeekDay
           <>
           <ul className="mt-2 divide-y divide-[#EDEDF0] rounded-xl border border-[#EDEDF0] sm:hidden">
             {day.received.map((c) => {
-              const r = who(c.rentalId);
+              const r = who(c.rentalId, c.driverId);
               return (
                 <li key={c.key} className="space-y-1.5 px-3 py-2.5 text-[13px]">
                   <div className="flex items-center justify-between gap-2">
@@ -296,7 +297,7 @@ function DayDrawer({ day, rentals, renderVehicle, renderRenter }: { day: WeekDay
               </thead>
               <tbody>
                 {day.received.map((c) => {
-                  const r = who(c.rentalId);
+                  const r = who(c.rentalId, c.driverId);
                   return (
                     <tr key={c.key} className="border-t border-[#EDEDF0]">
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>

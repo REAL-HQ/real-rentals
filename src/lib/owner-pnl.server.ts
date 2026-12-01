@@ -158,6 +158,7 @@ export async function loadOwnerPnlDirectory(
     })),
     people,
     purchases,
+    applications: applications.map((row) => ({ id: row.id, userId: row.user_id })),
   };
 }
 
@@ -180,6 +181,14 @@ function peopleFrom(
   for (const rental of rentals) {
     const named = rental.application_id ? byApplication.get(rental.application_id) : "";
     if (rental.driver_id && named) names.set(rental.driver_id, named);
+  }
+  // A lead with no account yet (no user_id and no rental driver): key by the
+  // application id, so payments that name only the application still show a
+  // renter and can be filtered (t902u).
+  const accountOf = new Set(rentals.filter((rental) => rental.application_id && rental.driver_id).map((rental) => rental.application_id as string));
+  for (const row of applications) {
+    const name = row.full_name?.trim();
+    if (!row.user_id && name && !accountOf.has(row.id) && !names.has(row.id)) names.set(row.id, name);
   }
   return [...names.entries()].map(([driverId, name]) => ({ driverId, name }));
 }

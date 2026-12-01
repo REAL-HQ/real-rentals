@@ -62,7 +62,7 @@ export function SearchableSelect({
           <ChevronDown className="h-4 w-4 shrink-0 text-[#55555E]" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-[16rem] border-[#EDEDF0] bg-white p-0 text-[#111114] shadow-md">
+      <PopoverContent align="start" className="z-[220] w-[var(--radix-popover-trigger-width)] min-w-[16rem] border-[#EDEDF0] bg-white p-0 text-[#111114] shadow-md">
         <Command shouldFilter={false} className="rounded-lg bg-white text-[#111114]">
           {searchable ? <CommandInput value={query} onValueChange={setQuery} placeholder={`Search ${label}`} aria-label={`Search ${label}`} /> : null}
           <CommandList className="max-h-72">

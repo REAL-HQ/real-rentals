@@ -157,15 +157,35 @@ describe("layout and header guards", () => {
 describe("Revenue Vs Expenses chart colors (t896u)", () => {
   const pnl = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
   const block = pnl.slice(pnl.indexOf("export const PNL_SERIES_COLORS"), pnl.indexOf("} as const;", pnl.indexOf("export const PNL_SERIES_COLORS")));
-  test("Revenue yellow, Expenses red (the Expenses card red), Fixed Costs blue, Net green", () => {
-    expect(block).toContain('revenue: "#EAB532"');
-    expect(block).toContain('expenses: "#D03020"');
-    expect(block).toContain('fixed: "#2563EB"');
-    expect(block).toContain('net: "#50C060"');
-    expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('bad: "text-[#D03020]"');
+  test("pastel Revenue yellow, Expenses red, Fixed Costs blue, Net green, rose losing month (t900u)", () => {
+    expect(block).toContain('revenue: "#F2CC6B"');
+    expect(block).toContain('expenses: "#F09A8E"');
+    expect(block).toContain('fixed: "#9EBDF2"');
+    expect(block).toContain('net: "#97D6A4"');
+    expect(block).toContain('netLoss: "#F4A6C8"');
+  });
+  test("the KPI card amounts keep their strong green and red", () => {
+    expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('const TONE = { good: "text-[#16A34A]", bad: "text-[#D03020]", muted: "text-[#55555E]" } as const;');
+  });
+  test("the pastels stay distinct from each other and visible on white", () => {
+    const hex = [...block.matchAll(/"(#[0-9A-F]{6})"/g)].map((m) => m[1]);
+    expect(hex).toHaveLength(5);
+    const lab = (h: string) => {
+      const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+      const f = (v: number) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+      const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047), y = f(r * 0.2126 + g * 0.7152 + b * 0.0722), z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+    };
+    for (let i = 0; i < hex.length; i++) {
+      const [l] = lab(hex[i]);
+      expect(l).toBeLessThan(90);
+      expect(l).toBeGreaterThan(65);
+      for (let j = i + 1; j < hex.length; j++) expect(Math.hypot(...lab(hex[i]).map((v, k) => v - lab(hex[j])[k]))).toBeGreaterThan(20);
+    }
   });
   test("old series colors are gone and legend, bars and tooltips share one map", () => {
-    for (const old of ["#51A2FF", "#FFB900", "#E0A030"]) expect(pnl).not.toContain(old);
+    for (const old of ["#51A2FF", "#FFB900", "#E0A030", "#EAB532", "#2563EB", "#50C060", "#FF637E"]) expect(pnl).not.toContain(old);
     const chart = pnl.slice(pnl.indexOf("function TrendChart"), pnl.indexOf("function fixedLines"));
     for (const series of ["PNL_REVENUE", "PNL_EXPENSES", "PNL_FIXED", "PNL_NET"]) expect(chart.split(series).length - 1).toBeGreaterThanOrEqual(2);
     expect(chart).toContain("title={`${point.label} Revenue");
@@ -241,5 +261,46 @@ describe("data that arrives after the first render (cards load fix)", () => {
     expect(readFileSync("src/components/admin/accounting/ExpenseLedger.tsx", "utf8")).toContain("resFilterKey !== filterKey");
     expect(readFileSync("src/components/admin/accounting/RevenueLedger.tsx", "utf8")).toContain("resFilterKey !== filterKey");
     expect(readFileSync("src/components/admin/RenterReimbursements.tsx", "utf8")).toContain("rowsKey !== readKey");
+  });
+});
+
+describe("pickers open above the popover they sit in (t901u)", () => {
+  const z = (s: string) => [...s.matchAll(/\bz-\[(\d+)\]/g)].map((m) => Number(m[1]));
+  const popoverLayer = Math.max(...z(readFileSync("src/components/ui/popover.tsx", "utf8")));
+  const pickers = {
+    vehicle: "src/components/admin/VehicleCombobox.tsx",
+    searchable: "src/components/admin/accounting/SearchableSelect.tsx",
+    driver: "src/components/admin/ApprovedDriverCombobox.tsx",
+  };
+  test("the shared popover layer is z-[210] and the Filters popover does not lower it", () => {
+    expect(popoverLayer).toBe(210);
+    const toolbar = readFileSync("src/components/admin/accounting/AccountingToolbar.tsx", "utf8");
+    const filters = toolbar.slice(toolbar.indexOf("<PopoverContent"), toolbar.indexOf('data-testid="accounting-filters-popover"'));
+    expect(z(filters)).toEqual([]);
+  });
+  test("Vehicle, Renter, Source, Category and driver pickers open on the picker layer above it", () => {
+    for (const file of Object.values(pickers)) {
+      const src = readFileSync(file, "utf8");
+      const content = src.slice(src.indexOf("<PopoverContent"), src.indexOf("<Command", src.indexOf("<PopoverContent")));
+      // The first class on the list's PopoverContent is the picker layer.
+      expect(content).toMatch(/className=(\{cn\(\s*(\/\/[^\n]*\n\s*)*)?"z-\[220\] /);
+      expect(220).toBeGreaterThan(popoverLayer);
+    }
+    const form = readFileSync("src/components/admin/accounting/AccountingFiltersForm.tsx", "utf8");
+    for (const field of ["<VehicleCombobox", 'label="Renter"', "label={options.sourceLabel}", 'label="Category"']) expect(form).toContain(field);
+  });
+  test("the photo lightbox still sits above the picker list, and dialogs sit below it", () => {
+    const combo = readFileSync(pickers.vehicle, "utf8");
+    expect(combo).toContain('overlayClassName="z-[300]"');
+    expect(Math.max(...z(readFileSync("src/components/ui/dialog.tsx", "utf8")), 50)).toBeLessThan(220);
+  });
+  test("no caller pushes a picker back under the popover layer", () => {
+    const bad: string[] = [];
+    const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith(".tsx") ? [p] : []; });
+    for (const file of walk("src")) {
+      const src = readFileSync(file, "utf8");
+      for (const m of src.matchAll(/<(VehicleCombobox|SearchableSelect|ApprovedDriverCombobox)\b[^>]*>/g)) if (/\bz-\[?\d/.test(m[0])) bad.push(`${file}: ${m[1]}`);
+    }
+    expect(bad).toEqual([]);
   });
 });

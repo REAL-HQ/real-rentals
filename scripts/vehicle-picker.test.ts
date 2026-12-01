@@ -61,7 +61,7 @@ describe("shared picker wiring", () => {
   test("lightbox sits above the list popover", () => {
     expect(combo).toContain('overlayClassName="z-[300]"');
     expect(combo).toContain("z-[301]");
-    expect(combo).toContain("z-[200]");
+    expect(combo).toContain("z-[220]");
   });
 });
 

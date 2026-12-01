@@ -40,6 +40,8 @@ export type OwnerCharge = {
   created: number;
   /** Payment row ids from charge metadata. Empty when the charge did not name them. */
   paymentIds?: string[];
+  /** Renter, lead or rental id from the charge or invoice metadata (t902u). */
+  renterHint?: { renterId?: string | null; leadId?: string | null; rentalId?: string | null };
 };
 export type OwnerPaymentLink = {
   id: string;
@@ -158,6 +160,8 @@ export type OwnerPnlDirectory = {
   vehicles?: OwnerVehicleRef[];
   people?: OwnerPerson[];
   purchases?: OwnerPurchase[];
+  /** Application (lead) id to account id. payments.driver_id references applications(id). */
+  applications?: { id: string; userId: string | null; name?: string | null }[];
 };
 
 export type OwnerExpenseGroup = { category: string; label: string; cents: number };

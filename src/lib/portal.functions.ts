@@ -3,7 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isSignedAgreementEvidence } from "@/lib/signed-agreement-evidence";
 import { listStoredDriverDocuments, type VaultDocument } from "@/lib/documents.functions";
-import { choosePortalVehiclePhoto } from "@/lib/portal-vehicle-photo";
+import { portalRecentPayments } from "@/lib/portal-recent-payments";
+import { choosePortalListingPhotoUrl, choosePortalVehiclePhoto } from "@/lib/portal-vehicle-photo";
 import { vehicleListThumbnailKey } from "@/lib/vehicle-thumbnail";
 
 /** Reads may name a driver for staff read-only preview; verified server-side in portalScope. */
@@ -49,6 +50,8 @@ export type DriverDashboard = {
     trim: string | null;
     color: string | null;
     photo: string | null;
+    /** Published listing photo (same-origin, never expires). Tried when `photo` is missing or fails to load. */
+    photo_fallback?: string | null;
     plate: string | null;
     /** Last 6 of the VIN only. */
     vin_last6: string | null;
@@ -239,7 +242,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
         const [{ data: media }, { data: thumbnailSetting }] = await Promise.all([
           supabaseAdmin
             .from("vehicle_media")
-            .select("id,vehicle_id,kind,storage_bucket,storage_path,review_status,is_primary,sort_order,created_at")
+            .select("id,vehicle_id,kind,storage_bucket,storage_path,review_status,published,is_primary,sort_order,created_at")
             .eq("vehicle_id", v.id)
             .order("is_primary", { ascending: false })
             .order("sort_order", { ascending: true })
@@ -251,11 +254,12 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
             .maybeSingle(),
         ]);
         const selected = choosePortalVehiclePhoto(v.id, (media ?? []) as any[], thumbnailSetting?.value);
+        const photo_fallback = choosePortalListingPhotoUrl(v.id, (media ?? []) as any[]);
         let photo: string | null = null;
         if (selected) {
           const { data: signed } = await supabaseAdmin.storage
             .from(selected.storage_bucket)
-            .createSignedUrl(selected.storage_path, 15 * 60);
+            .createSignedUrl(selected.storage_path, 60 * 60);
           photo = signed?.signedUrl ?? null;
         }
         vehicle = {
@@ -266,6 +270,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
           trim: v.trim ?? null,
           color: v.color ?? null,
           photo,
+          photo_fallback,
           plate: (v as any).license_plate ?? null,
           // Last 6 only; the full VIN never leaves the server. No unit number.
           vin_last6: vinLast6ForDriver((v as any).vin),
@@ -285,7 +290,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
             .select("id,paid_date,amount,type,status")
             .in("driver_id", appIds)
             .order("paid_date", { ascending: false, nullsFirst: false })
-            .limit(20)
+            .limit(60)
         : Promise.resolve({ data: [] as any[] }),
       rental?.vehicle_id
         ? supabase
@@ -373,7 +378,8 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
           }
         : null,
       vehicle,
-      payments: (paymentsRes.data ?? []).map((p: any) => ({
+      // Void rows were replaced or closed by another row (PR 648): never listed to the renter.
+      payments: portalRecentPayments(paymentsRes.data ?? []).map((p: any) => ({
         id: p.id,
         paid_date: p.paid_date,
         amount: Number(p.amount ?? 0),

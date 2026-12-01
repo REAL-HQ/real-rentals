@@ -10,6 +10,12 @@ export type WeekCalendarResponse = {
   calendar: WeekCalendar;
   /** By rental id, for every rental on the week (scheduled or paid). Names only, never phone numbers. */
   rentals: Record<string, WeekRenter>;
+  /**
+   * By payments.driver_id, for money in with no rental. payments.driver_id is the
+   * renter's application id (sometimes a user id), never read as a user id alone
+   * (renter-lookup.ts, t902u).
+   */
+  payers: Record<string, WeekRenter>;
 };
 
 /**
@@ -59,5 +65,22 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
       const applicationId = r?.application_id ? String(r.application_id) : null;
       rentals[id] = { name: (applicationId && names.get(applicationId)) || "Renter", applicationId, vehicleId: r?.vehicle_id ? String(r.vehicle_id) : null };
     }
-    return { calendar, rentals };
+    // Money in with no rental on file: name it from payments.driver_id (application id, else user id).
+    const payerIds = [...new Set(calendar.days.flatMap((d) => d.received).filter((c) => (!c.rentalId || !rentals[c.rentalId]) && c.driverId).map((c) => c.driverId as string))];
+    const payers: Record<string, WeekRenter> = {};
+    if (payerIds.length) {
+      const [byApp, byUser] = await Promise.all([
+        supabaseAdmin.from("applications").select("id,full_name,user_id").in("id", payerIds),
+        supabaseAdmin.from("applications").select("id,full_name,user_id").in("user_id", payerIds),
+      ]);
+      if (byApp.error) throw new Error(byApp.error.message);
+      if (byUser.error) throw new Error(byUser.error.message);
+      for (const a of (byUser.data ?? []) as { id: string; full_name: string | null; user_id: string | null }[]) {
+        if (a.user_id) payers[a.user_id] = { name: (a.full_name ?? "").trim() || "Renter", applicationId: a.id, vehicleId: null };
+      }
+      for (const a of (byApp.data ?? []) as { id: string; full_name: string | null }[]) {
+        payers[a.id] = { name: (a.full_name ?? "").trim() || "Renter", applicationId: a.id, vehicleId: null };
+      }
+    }
+    return { calendar, rentals, payers };
   });
