@@ -1,4 +1,5 @@
 import { VehicleOrLabel } from "./VehicleCell";
+import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -49,7 +50,10 @@ export function PartnerStatementPanel() {
   const [partnerId, setPartnerId] = useState("");
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
-  const [response, setResponse] = useState<PartnerStatementResponse | null>(null);
+  const [stored, setStored] = useState<KeyedRead<PartnerStatementResponse> | null>(null);
+  // The statement is shown only under the period and partner it was read for (keyed-read.ts).
+  const key = readKey({ period, partnerId });
+  const response = readFor(stored, key);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +61,7 @@ export function PartnerStatementPanel() {
     setProblem(null);
     read({ data: { period, ...(partnerId ? { partnerId } : {}) } })
       .then((result) => {
-        if (!cancelled) setResponse(result);
+        if (!cancelled) setStored({ key, value: result });
       })
       .catch((error: unknown) => {
         if (!cancelled) setProblem(error instanceof Error ? error.message : "Partner statement unavailable");
@@ -68,9 +72,12 @@ export function PartnerStatementPanel() {
     return () => {
       cancelled = true;
     };
-  }, [read, period, partnerId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [read, key]);
 
-  const partners = response && response.status !== "disabled" ? response.partners : [];
+  // The partner list does not depend on the period, so the picker keeps it while a new period loads.
+  const anyResponse = stored?.value ?? null;
+  const partners = anyResponse && anyResponse.status !== "disabled" ? anyResponse.partners : [];
   const statement = response?.status === "ready" ? response.statement : null;
 
   return (

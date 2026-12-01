@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { collectedOn, etToday, etYmdOf, monthRange, previousMonthRange, quarterRange, businessWeek } from "../src/lib/money-rules";
 import { resolveRange, priorRange } from "../src/lib/date-range";
-import { resolvePnlRange } from "../src/lib/owner-pnl-range";
+import { resolvePnlRange, trendSpan, TREND_MIN_MONTHS } from "../src/lib/owner-pnl-range";
 import { periodDays, actualsThrough } from "../src/lib/accounting-filters";
 import { buildLedgerSnapshot, collectedInRange, ledgerPaymentFromRow, ledgerToday } from "../src/lib/rental-ledger";
 import { collectedItemsInRange } from "../src/lib/week-calendar";
@@ -15,6 +15,8 @@ import { collectedRentCents, monthRange as projectedMonthRange, weekRange } from
 import { partnerMonths, etYearMonth } from "../src/lib/partner-portal";
 import { easternToday as paymentsToday } from "../src/lib/payments-summary";
 import { easternDay } from "../src/hooks/use-eastern-day";
+import { readFor, readKey } from "../src/lib/keyed-read";
+import { kpiCardStatus } from "../src/lib/accounting-kpi-scope";
 import { etYmd as ownerEtYmd } from "../src/lib/owner-pnl";
 import { etYmd as weeklyEtYmd } from "../src/lib/weekly-cash-flow";
 import { etYmd as statementEtYmd } from "../src/lib/driver-statement";
@@ -164,7 +166,8 @@ describe("Pages never keep last month's numbers on an open page", () => {
     expect(src).toMatch(/\{!fixedView && <KpiCards/);
     expect(src).toContain("periodWithBasis(filters, dayNow)");
     const hook = read("src/components/admin/OwnerPnlPanel.tsx");
-    expect(hook).toContain("responseDay === day");
+    expect(hook).toContain("readFor(stored, key)");
+    expect(hook).toMatch(/const key = readKey\(\{ preset,[^)]*day \}\)/);
   });
   test("Overview, Payments and the shared ledger snapshot re-read on a new Eastern day", () => {
     expect(read("src/components/admin/OverviewPanel.tsx")).toContain("useEasternDay()");
@@ -178,5 +181,109 @@ describe("Pages never keep last month's numbers on an open page", () => {
       const dayFormatters = [...src.matchAll(/DateTimeFormat\([^)]*?\{([^}]*)\}/gs)].filter((m) => /timeZone/.test(m[1]!) && /day: "2-digit"/.test(m[1]!) && !/hour/.test(m[1]!));
       expect([f, dayFormatters.length]).toEqual([f, 0]);
     }
+  });
+});
+
+describe("A period switch never shows the last period's numbers (Last Month after This Month)", () => {
+  const dec = readKey({ preset: "this_month", vehicleId: "", driverId: "", source: "", category: "", day: "2026-12-01" });
+  const nov = readKey({ preset: "last_month", vehicleId: "", driverId: "", source: "", category: "", day: "2026-12-01" });
+  const decemberRead = { key: dec, value: { revenueCents: 0, from: "2026-12-01", through: "2026-12-31" } };
+
+  test("a December read is never returned for Last Month, and comes back for This Month", () => {
+    expect(dec).not.toBe(nov);
+    expect(readFor(decemberRead, nov)).toBeNull();
+    expect(readFor(decemberRead, dec)).toEqual(decemberRead.value);
+    expect(readFor(null, dec)).toBeNull();
+  });
+
+  test("equal params give equal keys: order and empty filters do not matter", () => {
+    expect(readKey({ b: "x", a: 1, c: "" })).toBe(readKey({ a: 1, b: "x", d: undefined, e: null }));
+    expect(readKey({ preset: "custom", from: "2026-11-01", through: "2026-11-15" })).not.toBe(readKey({ preset: "custom", from: "2026-11-01", through: "2026-11-30" }));
+    expect(readKey({ day: "2026-11-30", preset: "this_month" })).not.toBe(readKey({ day: "2026-12-01", preset: "this_month" }));
+  });
+
+  test("while the new period loads (or after it fails) the cards say Loading or Error, never ready with old totals", () => {
+    const base = readFor(decemberRead, nov) as never;
+    expect(kpiCardStatus({ base, baseLoading: true, baseProblem: null, listOnly: false, listSection: false, list: null })).toBe("loading");
+    expect(kpiCardStatus({ base, baseLoading: false, baseProblem: "Timed Out", listOnly: false, listSection: false, list: null })).toBe("error");
+  });
+
+  const read = (p: string) => readFileSync(p, "utf8");
+  test("every period-filtered read shows only the result read for its exact params", () => {
+    const pnl = read("src/components/admin/OwnerPnlPanel.tsx");
+    expect(pnl).not.toContain("setResponse(");
+    expect(pnl).toContain("}, [read, enabled, key, expensesTick]);");
+    const vpl = read("src/components/admin/ExpensesPanel.tsx");
+    expect(vpl).toContain("const key = readKey({ from, to });");
+    expect(vpl).toContain("const fresh = readFor(stored, key);");
+    expect(vpl).not.toMatch(/setRows\(res\.rows\)/);
+    const unified = read("src/components/admin/UnifiedFinancePanel.tsx");
+    expect(unified).toContain("const response = readFor(stored, requestKey);");
+    expect(unified).not.toContain("setResponse(");
+    const partner = read("src/components/admin/PartnerStatementPanel.tsx");
+    expect(partner).toContain("const response = readFor(stored, key);");
+    expect(partner).toMatch(/readKey\(\{ period, partnerId \}\)/);
+  });
+
+  test("the Revenue and Expense lists never keep rows read for another period", () => {
+    for (const [file, id] of [["src/components/admin/accounting/ExpenseLedger.tsx", "expense-ledger"], ["src/components/admin/accounting/RevenueLedger.tsx", "revenue-ledger"]] as const) {
+      const src = read(file);
+      expect(src).toContain("if (!res || resFilterKey !== filterKey) {");
+      expect(src).toContain(`data-testid="${id}-error"`);
+      expect(src).not.toContain("if (loading && (!res || resFilterKey !== filterKey))");
+    }
+    const reimb = read("src/components/admin/RenterReimbursements.tsx");
+    expect(reimb).toContain("const rows = rowsKey === readKey ? readRows : EMPTY_ROWS;");
+    expect(reimb).toContain('data-testid="reimbursements-error"');
+    // The Revenue list key carries the period, so Last Month is a different read.
+    const panel = read("src/components/admin/accounting/AccountingPanel.tsx");
+    expect(panel).toMatch(/const revenueParams: RevenueParams = \{\s*preset: filters\.period/);
+  });
+});
+
+describe("Revenue Vs Expenses: the latest month is always the far right bar (t913u)", () => {
+  // Dec 1, 2026, 10:00 AM ET. Late at night ET is still Dec 1 too.
+  const NOW = new Date("2026-12-01T15:00:00Z");
+  const LATE = new Date("2026-12-02T04:30:00Z");
+  const span = (preset: Parameters<typeof resolvePnlRange>[0]["preset"], now = NOW, from: string | null = null, through: string | null = null) => {
+    const r = resolvePnlRange({ preset, now, from, through })!;
+    return { from: r.trendFrom, through: r.trendThrough };
+  };
+
+  test("This Month ends at the current ET month with 12 months filled to the left", () => {
+    expect(span("this_month")).toEqual({ from: "2026-01-01", through: "2026-12-01" });
+    expect(span("this_month", LATE)).toEqual({ from: "2026-01-01", through: "2026-12-01" });
+  });
+
+  test("Last Month anchors the right edge at November", () => {
+    expect(span("last_month")).toEqual({ from: "2025-12-01", through: "2026-11-30" });
+  });
+
+  test("short periods still fill 12 months; long periods keep every month back to their start", () => {
+    for (const preset of ["this_quarter", "last_quarter", "last_90", "ytd"] as const) {
+      const s = span(preset);
+      const end = s.through.slice(0, 7);
+      const [y, m] = end.split("-").map(Number);
+      const months = (y! * 12 + m!) - (Number(s.from.slice(0, 4)) * 12 + Number(s.from.slice(5, 7))) + 1;
+      expect(months).toBeGreaterThanOrEqual(TREND_MIN_MONTHS);
+      expect(s.through <= "2026-12-01").toBe(true);
+    }
+    expect(span("last_quarter").through).toBe("2026-09-30");
+    expect(span("custom", NOW, "2026-11-01", "2026-11-15")).toEqual({ from: "2025-12-01", through: "2026-11-15" });
+    expect(span("custom", NOW, "2024-03-10", "2026-11-15")).toEqual({ from: "2024-03-10", through: "2026-11-15" });
+    expect(trendSpan("this_month", { from: "2026-12-01", through: "2026-12-31" } as never, "2026-12-01")).toEqual({ from: "2026-01-01", through: "2026-12-01" });
+  });
+
+  test("the chart columns share the full width and open scrolled to the latest month", () => {
+    const src = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
+    const chart = src.slice(src.indexOf("function TrendChart("), src.indexOf("function Bar("));
+    expect(chart).toContain("gridTemplateColumns: `repeat(${points.length}, minmax(3.5rem, 1fr))`");
+    expect(chart).toContain("grid w-full");
+    expect(chart).toContain("el.scrollLeft = el.scrollWidth");
+    expect(chart).not.toContain("min-w-max");
+    expect(chart).not.toContain("w-14");
+    // Pastel series colors stay.
+    expect(chart).toContain("PNL_REVENUE");
+    expect(chart).toContain("PNL_NET_LOSS");
   });
 });
