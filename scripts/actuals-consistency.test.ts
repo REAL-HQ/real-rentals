@@ -232,6 +232,9 @@ describe("A period switch never shows the last period's numbers (Last Month afte
       expect(src).toContain(`data-testid="${id}-error"`);
       expect(src).not.toContain("if (loading && (!res || resFilterKey !== filterKey))");
     }
+    const reimb = read("src/components/admin/RenterReimbursements.tsx");
+    expect(reimb).toContain("const rows = rowsKey === readKey ? readRows : EMPTY_ROWS;");
+    expect(reimb).toContain('data-testid="reimbursements-error"');
     // The Revenue list key carries the period, so Last Month is a different read.
     const panel = read("src/components/admin/accounting/AccountingPanel.tsx");
     expect(panel).toMatch(/const revenueParams: RevenueParams = \{\s*preset: filters\.period/);

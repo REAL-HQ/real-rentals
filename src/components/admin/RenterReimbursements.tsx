@@ -43,6 +43,8 @@ export type ReimbursementFilters = { vehicleId?: string; renterId?: string; meth
  * ledger. Add Reimbursement lives in the global Add menu (t874u), so this list
  * has no header or button of its own. Rows open the details modal.
  */
+const EMPTY_ROWS: RenterReimbursement[] = [];
+
 export function RenterReimbursements({
   from,
   to,
@@ -62,7 +64,7 @@ export function RenterReimbursements({
 }) {
   const list = useServerFn(listRenterReimbursements);
   const remove = useServerFn(deleteRenterReimbursement);
-  const [rows, setRows] = useState<RenterReimbursement[]>([]);
+  const [readRows, setRows] = useState<RenterReimbursement[]>([]);
   const [loading, setLoading] = useState(true);
   const filterKey = JSON.stringify(filters);
   // Rows read for other filters are never shown under new ones (after Clear the old matches lingered).
@@ -70,6 +72,8 @@ export function RenterReimbursements({
   const [rowsKey, setRowsKey] = useState<string | null>(null);
   const latestKey = useRef(readKey);
   latestKey.current = readKey;
+  // Only rows read for these exact filters exist, so a failed read never leaves another period's rows on screen.
+  const rows = rowsKey === readKey ? readRows : EMPTY_ROWS;
 
   const load = useCallback(() => {
     setLoading(true);
@@ -106,8 +110,10 @@ export function RenterReimbursements({
 
   return (
     <div className="space-y-3" data-testid="renter-reimbursements">
-      {loading && (rows.length === 0 || rowsKey !== readKey) ? (
-        <p className="text-sm text-muted-foreground inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
+      {rowsKey !== readKey ? (
+        loading
+          ? <p className="text-sm text-muted-foreground inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
+          : <p className="text-sm text-[#D03020]" data-testid="reimbursements-error">Could Not Load Reimbursements</p>
       ) : rows.length === 0 ? (
         <EmptyState title="No Reimbursements" hint="Nothing matches this period and these filters. Use Add in the top bar to record one." />
       ) : (
