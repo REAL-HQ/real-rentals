@@ -1,0 +1,63 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { ledgerRentalFromRow, ledgerToday } from "@/lib/rental-ledger";
+import { addDays, weekStart } from "@/lib/money-rules";
+import { buildWeekCalendar, type WeekCalendar } from "@/lib/week-calendar";
+
+export type WeekRenter = { name: string; applicationId: string | null; vehicleId: string | null };
+export type WeekCalendarResponse = {
+  calendar: WeekCalendar;
+  /** By rental id, for every rental on the week (scheduled or paid). Names only, never phone numbers. */
+  rentals: Record<string, WeekRenter>;
+};
+
+/**
+ * Accounting > Revenue > This Week (Owner, like the rest of Revenue). Reads the same
+ * rows as the fleet ledger snapshot (ledger-rows.server.ts) with money in for the
+ * chosen week, then itemizes it by day (week-calendar.ts). Read-only.
+ */
+export const getWeekCalendar = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(d ?? {}))
+  .handler(async ({ data, context }): Promise<WeekCalendarResponse> => {
+    const { requireOwner } = await import("@/lib/roles.server");
+    await requireOwner(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
+    const today = ledgerToday();
+    const from = weekStart(data.day ?? today);
+    const through = addDays(from, 6);
+    // A future week has no money in yet; reading through today keeps the query valid.
+    const paidThrough = through < today ? through : today;
+    const { rentalRows, payments, plans } = await loadLedgerRows(supabaseAdmin, { paidFrom: from, paidThrough: paidThrough < from ? from : paidThrough });
+    const calendar = buildWeekCalendar({ today, day: from, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans });
+
+    // Who: renter name (applications.full_name) and vehicle for each rental on the week.
+    const rentalIds = new Set<string>();
+    for (const d of calendar.days) {
+      for (const s of d.scheduled) rentalIds.add(s.rentalId);
+      for (const c of d.received) if (c.rentalId) rentalIds.add(c.rentalId);
+    }
+    const known = new Map(rentalRows.map((r) => [String(r.id), r]));
+    const missing = [...rentalIds].filter((id) => !known.has(id));
+    if (missing.length) {
+      const { data: more, error } = await supabaseAdmin.from("rentals").select("id,application_id,driver_id,vehicle_id").in("id", missing);
+      if (error) throw new Error(error.message);
+      for (const r of (more ?? []) as Record<string, unknown>[]) known.set(String(r.id), r);
+    }
+    const appIds = [...new Set([...rentalIds].map((id) => known.get(id)?.application_id).filter(Boolean).map(String))];
+    const names = new Map<string, string>();
+    if (appIds.length) {
+      const { data: apps, error } = await supabaseAdmin.from("applications").select("id,full_name").in("id", appIds);
+      if (error) throw new Error(error.message);
+      for (const a of (apps ?? []) as { id: string; full_name: string | null }[]) names.set(a.id, (a.full_name ?? "").trim());
+    }
+    const rentals: Record<string, WeekRenter> = {};
+    for (const id of rentalIds) {
+      const r = known.get(id);
+      const applicationId = r?.application_id ? String(r.application_id) : null;
+      rentals[id] = { name: (applicationId && names.get(applicationId)) || "Renter", applicationId, vehicleId: r?.vehicle_id ? String(r.vehicle_id) : null };
+    }
+    return { calendar, rentals };
+  });
