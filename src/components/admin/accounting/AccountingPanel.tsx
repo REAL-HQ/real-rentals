@@ -25,6 +25,7 @@ import {
   listOnlyScope,
   periodDays,
   periodWithBasis,
+  compactRange,
   readAccountingFilters,
   recordCount,
   resetFilters,
@@ -294,7 +295,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     try {
       const out = await listRows();
       if (!out) return toast.error("Could Not Print.");
-      printRows(`Accounting · ${out.title}`, [summaryLeft, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
+      printRows(`Accounting · ${out.title}`, [printSummary, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
     } catch {
       toast.error("Could Not Print.");
     }
@@ -303,7 +304,15 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels, dayNow);
+  // One compact muted line under the cards (Dolmar t918u): the cards already say "This Month · Actuals Through ...",
+  // so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
+  const rangeLine = state.view === "overview" && source === "owner_pnl" && owner.view
+    ? compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)
+    : "";
+  const filtersLine = filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels);
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : [rangeLine, filtersLine].filter(Boolean).join(" · ");
+  // Print has no cards, so it keeps the period too.
+  const printSummary = fixedView ? FIXED_COSTS_COPY.projectedBasis : [filterSummary(filters, keys, summaryLabels, dayNow), rangeLine].filter(Boolean).join(" · ");
   const count = state.view === "revenue"
     ? (revenueCount == null ? undefined : recordCount(revenueCount, "Payment", "Payments"))
     : state.sub === "ledger"

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { collectedOn, etToday, etYmdOf, monthRange, previousMonthRange, quarterRange, businessWeek } from "../src/lib/money-rules";
 import { resolveRange, priorRange } from "../src/lib/date-range";
 import { resolvePnlRange, trendSpan, TREND_MIN_MONTHS } from "../src/lib/owner-pnl-range";
-import { periodDays, actualsThrough } from "../src/lib/accounting-filters";
+import { periodDays, actualsThrough, compactRange } from "../src/lib/accounting-filters";
 import { buildLedgerSnapshot, collectedInRange, ledgerPaymentFromRow, ledgerToday } from "../src/lib/rental-ledger";
 import { collectedItemsInRange } from "../src/lib/week-calendar";
 import { buildWeeklyBilledCollected } from "../src/lib/overview-weekly-revenue";
@@ -285,5 +285,37 @@ describe("Revenue Vs Expenses: the latest month is always the far right bar (t91
     // Pastel series colors stay.
     expect(chart).toContain("PNL_REVENUE");
     expect(chart).toContain("PNL_NET_LOSS");
+  });
+});
+
+describe("One compact range line under the cards (t918u)", () => {
+  const DEC1 = new Date("2026-12-01T15:00:00Z");
+  test("This Month vs Last Month in the current year has no year and no dashes", () => {
+    const line = compactRange("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30", DEC1);
+    expect(line).toBe("Dec 1 to Dec 31 vs Nov 1 to Nov 30");
+    expect(line).not.toMatch(/[\u2013\u2014]/);
+  });
+  test("years show when the ranges cross years or are not this year", () => {
+    expect(compactRange("2026-01-01", "2026-01-31", "2025-12-01", "2025-12-31", DEC1)).toBe("Jan 1, 2026 to Jan 31, 2026 vs Dec 1, 2025 to Dec 31, 2025");
+    expect(compactRange("2025-01-01", "2025-12-31", "2024-01-01", "2024-12-31", DEC1)).toBe("Jan 1, 2025 to Dec 31, 2025 vs Jan 1, 2024 to Dec 31, 2024");
+    // Late on Dec 31 ET is still that year; Jan 1 UTC must not add years.
+    expect(compactRange("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30", new Date("2027-01-01T03:00:00Z"))).toBe("Dec 1 to Dec 31 vs Nov 1 to Nov 30");
+  });
+  test("one day shows one date; no compare shows one range; bad input shows nothing", () => {
+    expect(compactRange("2026-12-01", "2026-12-01", "2026-11-30", "2026-11-30", DEC1)).toBe("Dec 1 vs Nov 30");
+    expect(compactRange("2026-11-01", "2026-11-30", null, null, DEC1)).toBe("Nov 1 to Nov 30");
+    expect(compactRange(null, "2026-11-30", null, null, DEC1)).toBe("");
+  });
+  test("the old two lines are gone: no period on the summary line, no long range in the report", () => {
+    const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
+    expect(panel).toContain('filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels)');
+    expect(panel).toContain("[rangeLine, filtersLine].filter(Boolean)");
+    expect(panel).not.toContain("filterSummary(filters, keys, summaryLabels, dayNow);");
+    const report = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
+    expect(report).not.toContain("Compared With");
+    expect(report).not.toContain("formatDateUs(view.from)");
+    const toolbar = readFileSync("src/components/admin/accounting/AccountingToolbar.tsx", "utf8");
+    expect(toolbar).toContain("if (!left && !right && !note) return null;");
+    expect(toolbar).toMatch(/data-testid="accounting-summary"[^>]*>|text-\[12px\] text-\[#55555E\]/);
   });
 });

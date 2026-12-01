@@ -614,7 +614,9 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("the P&L panel shows the lines, the Month By Month bar, and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve", "formatDateUs(view.from)"]) expect(panel).toContain(text);
+    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve"]) expect(panel).toContain(text);
+    // t918u: the range is one compact line on the Accounting summary line, built by compactRange.
+    expect(readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8")).toContain("compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)");
     // t870u: no all-time figures under another period, so the All-Time Fixed Costs card is gone.
     expect(panel).not.toContain("All-Time Fixed Costs");
     expect(panel).not.toContain("{view.from} –");
