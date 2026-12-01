@@ -48,6 +48,7 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { RevenueLedger, revenueRows, type RevenueParams } from "./RevenueLedger";
+import { WeekCalendarPanel } from "./WeekCalendar";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
@@ -388,6 +389,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           : owner.response?.status === "disabled" ? <p className="text-sm text-[#55555E]">P&L Is Off</p> : null
       )}
       {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} q={q} vehicleText={vehicleText} sort={plSort.sort} dir={plSort.dir} onSort={onSort(VEHICLE_PL_SORTS)} />}
+      {/* This Week (Dolmar t899u): projected and collected by day, who pays. Owner, like Revenue. */}
+      {state.view === "revenue" && <WeekCalendarPanel refreshKey={refreshKey} />}
       {state.view === "revenue" && (
         <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} />
       )}
