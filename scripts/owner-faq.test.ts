@@ -145,6 +145,19 @@ describe("owner FAQ", () => {
     expect(partners).toContain("Our half is our management fee.");
   });
 
+  test("the program is called the Vehicle Owner Program, with no em dash in the title", () => {
+    const partners = readFileSync("src/routes/partners.tsx", "utf8");
+    const home = readFileSync("src/routes/index.tsx", "utf8");
+    for (const text of [partners, home]) expect(/Partner Program/i.test(text)).toBe(false);
+    expect(partners).toContain('{ title: "Vehicle Owner Program | REAL RENTALS" }');
+    expect(partners).toContain(">Vehicle Owner Program</div>");
+    expect(partners).toContain("Real Rentals Vehicle Owner Program.");
+    expect(home).toContain(">Vehicle Owner Program</div>");
+    expect(home).toContain("Learn About The Vehicle Owner Program");
+    const title = partners.match(/\{ title: "([^"]*)" \}/)?.[1] ?? "";
+    expect(/[\u2013\u2014]/.test(title)).toBe(false);
+  });
+
   test("the partners page renders this list", () => {
     const src = readFileSync("src/routes/partners.tsx", "utf8");
     expect(src).toContain('import { OWNER_FAQS } from "@/lib/owner-faq"');
