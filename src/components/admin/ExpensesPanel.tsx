@@ -123,6 +123,7 @@ export type VehiclePlData = { rows: VehiclePL[]; totals: VehiclePlTotals; loadin
  * ONCE and hands the same result to the KPI cards and the table, so the cards
  * can never disagree with the rows under them.
  */
+const EMPTY_PL_ROWS: VehiclePL[] = [];
 const EMPTY_PL_TOTALS: VehiclePlTotals = { revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 };
 
 export function useVehiclePl(from: string | null, to: string | null, enabled = true): VehiclePlData {
@@ -162,11 +163,12 @@ export function useVehiclePl(from: string | null, to: string | null, enabled = t
     return () => {
       cancelled = true;
     };
+    // key is derived from from and to.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load, key, tick, enabled]);
+  }, [load, from, to, tick, enabled]);
   const fresh = readFor(stored, key);
   return {
-    rows: fresh?.rows ?? [],
+    rows: fresh?.rows ?? EMPTY_PL_ROWS,
     totals: fresh?.totals ?? EMPTY_PL_TOTALS,
     loading: loading || (enabled && !fresh && !problem),
     problem,
