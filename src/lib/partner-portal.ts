@@ -323,9 +323,9 @@ export function escapeHtml(s: string): string {
 export const PARTNER_PORTAL_URL = "https://drivereal.com/partner";
 
 /** Which portal sections a partner may open. Payments and bank unlock on activation. */
-export function partnerSections(status: string | null | undefined): { vehicles: true; addVehicle: true; profile: true; earnings: boolean; payouts: boolean; bank: boolean } {
+export function partnerSections(status: string | null | undefined): { vehicles: true; addVehicle: true; profile: true; earnings: boolean; service: boolean; payouts: boolean; bank: boolean } {
   const active = String(status ?? "").toLowerCase() === "active";
-  return { vehicles: true, addVehicle: true, profile: true, earnings: active, payouts: active, bank: active };
+  return { vehicles: true, addVehicle: true, profile: true, earnings: active, service: active, payouts: active, bank: active };
 }
 
 export type SubmissionStatusView = "under_review" | "approved" | "declined";
