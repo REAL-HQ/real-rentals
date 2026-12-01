@@ -115,7 +115,7 @@ describe("pickup checklist", () => {
     assert.deepEqual(items, []);
   });
 
-  it("omits payment and deposit when nothing is recorded, and shows an unpaid deposit from the existing reading", () => {
+  it("omits payment when nothing is recorded, and shows a failed rent payment without a security deposit line", () => {
     const quiet = pickupChecklist({
       ...base,
       agreements: [{ status: "signed", signedAt: "2026-10-01T00:00:00Z" }],
@@ -162,9 +162,9 @@ describe("pickup checklist", () => {
       owed.items.map((item) => [item.id, item.label, item.detail]),
       [
         ["payment", "Next Payment Due", "Failed"],
-        ["deposit", "Refundable Deposit", "Unpaid · $200 Due"],
       ],
     );
+    assert.equal(owed.items.some((item) => /deposit/i.test(item.id + item.label + item.detail)), false);
   });
 });
 

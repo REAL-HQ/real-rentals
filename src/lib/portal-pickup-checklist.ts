@@ -2,16 +2,15 @@
  * Read-only pickup checklist for an approved driver who is not yet renting.
  *
  * Document lines use documentExpiryTone, the vault's expiry reading.
- * Payment and deposit lines use derivePaymentStatus / deriveDepositDisplay,
- * and only when those functions have a real outstanding result. Wording is
- * the strings those surfaces already show. Nothing here writes.
+ * Payment lines use derivePaymentStatus, and only when that function has a
+ * real outstanding result. Wording is the strings that surface already shows.
+ * Nothing here writes. Security deposit is not shown to the driver.
  */
 
 import { DOC_CATEGORIES } from "@/lib/documents.functions";
 import { documentExpiryTone } from "@/lib/document-expiry";
 import { awaitsDriverSignature } from "@/lib/portal-agreement-state";
 import {
-  deriveDepositDisplay,
   derivePaymentStatus,
   PAYMENT_STATUS_LABEL,
   type PayRental,
@@ -131,15 +130,6 @@ export function pickupChecklist(input: {
       id: "payment",
       label: "Next Payment Due",
       detail: PAYMENT_STATUS_LABEL[paymentStatus],
-    });
-  }
-
-  const deposit = deriveDepositDisplay(input.rentals, input.payments);
-  if (deposit.detail && (deposit.detail.startsWith("Unpaid") || deposit.detail.startsWith("Partial Of"))) {
-    items.push({
-      id: "deposit",
-      label: "Refundable Deposit",
-      detail: deposit.detail,
     });
   }
 

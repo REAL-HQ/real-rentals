@@ -360,10 +360,14 @@ describe("Demo Driver data", () => {
 });
 
 describe("Portal copy and View Only order", () => {
-  test("Dashboard tile reads Security Deposit, never Deposit Held, and is separate from the Reservation Fee", () => {
+  test("The driver portal says nothing about a security deposit: no tile, no tab, no page", () => {
     const portal = readFileSync("src/routes/portal.tsx", "utf8");
+    expect(portal).not.toContain('label="Security Deposit"');
     expect(portal).not.toContain('label="Deposit Held"');
-    expect(portal).toContain('label="Security Deposit"');
+    expect(portal).not.toContain('id: "deposit"');
+    expect(portal).not.toContain("DepositView");
+    expect(portal).not.toMatch(/Refundable Deposit/);
+    expect(readFileSync("src/components/portal/DriverOverview.tsx", "utf8")).not.toMatch(/deposit/i);
   });
 
   test("Portal date ranges use Mon D, YYYY and 'to', never ISO, arrows or en dashes", () => {

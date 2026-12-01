@@ -62,7 +62,7 @@ function money(value: number | null): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** A paid charge with money collected. net_collected wins; amount is the fallback the deposit display already uses. */
+/** A paid charge with money collected. net_collected wins; amount is the fallback. */
 export function paymentCollected(row: PickupChecklistInput["payments"][number]): boolean {
   if (String(row.status ?? "").trim().toLowerCase() !== "paid") return false;
   const net = row.netCollected == null ? money(row.amount) : money(row.netCollected);
@@ -89,23 +89,16 @@ export function pickupChecklist(input: PickupChecklistInput): PickupChecklist | 
   if (String(input.status ?? "").trim().toLowerCase() !== "approved") return null;
 
   const signed = agreementSigned(input.agreements);
-  const depositPaid = input.payments.some(
-    (row) => String(row.type ?? "").trim().toLowerCase() === "deposit" && paymentCollected(row),
-  );
   const rentPaid = input.payments.some(
     (row) => String(row.type ?? "").trim().toLowerCase() === "rent" && paymentCollected(row),
   );
-  const paid = depositPaid || rentPaid || input.depositHeld;
+  const paid = rentPaid;
   const license = docApproved(input.documents, ["license_front"]);
   const docs = license;
   const date = text(input.pickupDate);
   const time = text(input.pickupTime);
 
-  let paymentDetail = "No deposit or first week payment is collected.";
-  if (depositPaid && rentPaid) paymentDetail = "Deposit and first week are paid.";
-  else if (depositPaid) paymentDetail = "Deposit is paid.";
-  else if (rentPaid) paymentDetail = "First week is paid.";
-  else if (input.depositHeld) paymentDetail = "Deposit is held on your rental.";
+  const paymentDetail = rentPaid ? "First week is paid." : "No first week payment is collected.";
 
   const steps: PickupStep[] = [
     {
@@ -120,7 +113,7 @@ export function pickupChecklist(input: PickupChecklistInput): PickupChecklist | 
     },
     {
       id: "payment",
-      label: "Deposit Or First Week Paid",
+      label: "First Week Paid",
       done: paid,
       detail: paymentDetail,
       link: "payments",

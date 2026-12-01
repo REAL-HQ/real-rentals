@@ -43,7 +43,7 @@ import { ReservationFeeNextStep } from "@/components/esign/ReservationFeeNextSte
 import type { ReservationFeeSigningStep } from "@/lib/reservation-fee";
 import { portalAgreementState, portalAgreementStatusLabel } from "@/lib/portal-agreement-state";
 import { saveAgreementPdf } from "@/lib/agreement-download";
-import { DocumentVault } from "@/components/admin/DocumentVault";
+import { DriverDocuments } from "@/components/portal/DriverDocuments";
 import { DocumentUpdateCard } from "@/components/portal/DocumentUpdateCard";
 import { PORTAL_DOCUMENT_UPDATE_ENABLED } from "@/lib/portal-document-update";
 import { getPortalDocumentUpdates } from "@/lib/portal-document-update.functions";
@@ -82,7 +82,6 @@ import {
   FileText,
   Image as ImageIcon,
   CreditCard,
-  Wallet,
   Wrench,
   AlertTriangle,
   Users,
@@ -143,7 +142,6 @@ const TABS = [
   { id: "documents", label: "Documents", icon: FileText },
   { id: "pictures", label: "Pictures", icon: ImageIcon },
   { id: "payments", label: "Payments", icon: CreditCard },
-  { id: "deposit", label: "Deposit", icon: Wallet },
   { id: "maintenance", label: "Maintenance", icon: Wrench },
   { id: "issue", label: "Report Issue", icon: AlertTriangle },
   { id: "vendors", label: "Vendors", icon: Store },
@@ -192,9 +190,8 @@ function DriverAgreementGate() {
  * Tabs that only make sense once a vehicle is actually assigned.
  *
  * An approved applicant has an account from the moment we approve them, which
- * is well before they have a car. Showing them a Deposit tab reading $0 and a
- * Maintenance tab listing nothing is worse than not showing it: it reads like
- * something is broken.
+ * is well before they have a car. Showing them a Maintenance tab listing
+ * nothing is worse than not showing it: it reads like something is broken.
  *
  * What is left — Dashboard, Documents, Payments, Pictures, Report Issue,
  * Referrals, Settings — all render truthfully with no active rental.
@@ -202,9 +199,9 @@ function DriverAgreementGate() {
  * still the driver's to look at. Payments shows outstanding tolls and
  * citations from any earlier rental and nothing at all otherwise, Report
  * Issue files against a null rental by design, and Referrals needs no
- * vehicle. The three below are the ones that cannot mean anything yet.
+ * vehicle. The two below are the ones that cannot mean anything yet.
  */
-const RENTAL_TABS = new Set<Tab>(["vehicle", "deposit", "maintenance"]);
+const RENTAL_TABS = new Set<Tab>(["vehicle", "maintenance"]);
 
 
 /** Staff View As a real driver: that driver's account id, or null (also null for the Demo Driver). */
@@ -547,8 +544,6 @@ function PortalBody({ tab, onNavigate }: { tab: Tab; onNavigate: (t: Tab) => voi
       )
     ) : tab === "payments" ? (
       <PaymentsView data={data} />
-    ) : tab === "deposit" ? (
-      <DepositView data={data} />
     ) : tab === "maintenance" ? (
       <MaintenanceView data={data} />
     ) : (
@@ -651,6 +646,7 @@ function PortalDocumentUpdate() {
 }
 
 function DocumentsView() {
+  const queryClient = useContext(QueryClientContext) ?? null;
   const docsPreviewId = usePreviewDriver();
   const viewOnly = useViewOnly();
   const fetchDocs = usePortalRead(getDriverDocuments);
@@ -668,17 +664,19 @@ function DocumentsView() {
       <div className="rounded-2xl border border-border bg-white p-5">
         <h3 className="font-semibold">Your Documents</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Every upload stays on file. The newest file in each category is marked Latest, with its upload date and time.
+          Tap a document to see its files, dates and status. Every upload stays on file, and the newest is marked Latest.
         </p>
         <div className="mt-4">
-          <DocumentVault
-            mode="driver"
+          <DriverDocuments
+            documents={portalDocuments}
+            loading={isLoading}
             readOnly={viewOnly}
-            initialDocuments={portalDocuments}
-            externalLoading={isLoading}
+            onChanged={() => { void queryClient?.invalidateQueries({ queryKey: ["driver-documents"] }); }}
           />
         </div>
       </div>
+
+      <SignedAgreementsHistory />
 
       <AddDriverCard previewDriverId={docsPreviewId} />
 
@@ -710,6 +708,49 @@ function DocumentsView() {
           </ul>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Agreements the driver has already signed: title, date and the PDF. Read only. */
+function SignedAgreementsHistory() {
+  const fetchAgreements = usePortalRead(getMyAgreements);
+  const getPdf = useViewAsServerFn(getAgreementPdf);
+  const { data } = useQuery({ queryKey: ["driver-agreements"], queryFn: () => fetchAgreements() });
+  const signed = (data ?? [])
+    .map((a) => ({ ...a, state: portalAgreementState(a) }))
+    .filter((a) => a.state === "signed")
+    .sort((a, b) => Date.parse(b.signed_at ?? "") - Date.parse(a.signed_at ?? ""));
+  if (signed.length === 0) return null;
+  return (
+    <div className="rounded-2xl border border-border bg-white p-5" data-testid="signed-agreements">
+      <h3 className="font-semibold">Signed Agreements</h3>
+      <ul className="mt-3 divide-y divide-border">
+        {signed.map((a) => (
+          <li key={a.id} className="flex items-center justify-between gap-4 py-3">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{a.title}</div>
+              <div className="text-xs text-muted-foreground">{a.signed_at ? `Signed ${fmtDate(a.signed_at)}` : "Signed"}</div>
+            </div>
+            {a.document_id ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    saveAgreementPdf(await getPdf({ data: { agreementId: a.id } }));
+                  } catch (e: any) {
+                    if (isViewOnlyError(e)) return;
+                    toast.error(e?.message || "Could not download the PDF");
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-real-red"
+              >
+                <Download className="w-3.5 h-3.5" /> PDF
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -1975,21 +2016,38 @@ function DashboardView({
   data: DriverDashboard;
   onNavigate: (t: Tab) => void;
 }) {
-  const { rental, vehicle, payments, maintenance, notifications } = data;
+  const { rental, vehicle, payments, maintenance } = data;
   const applicationStatus = data.applicationStatus;
   const activeMaint = maintenance.filter((m) => m.status !== "completed");
-  const lastPayment = payments.find((p) => p.status === "paid");
   const businessPhone = useBusinessPhone();
 
   const overviewData = useDriverOverviewData();
 
   return (
     <div className="space-y-6">
+      {activeMaint.length > 0 && (
+        <div
+          role="status"
+          data-testid="driver-maintenance-announcement"
+          className="flex w-full items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <Wrench className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-semibold">Upcoming Maintenance</div>
+            <div className="mt-1">
+              {activeMaint
+                .slice(0, 2)
+                .map((m) => `${m.item}${m.due_date ? ` (due ${fmtDate(m.due_date)})` : ""}`)
+                .join(" • ")}
+            </div>
+          </div>
+        </div>
+      )}
       <DriverOverviewPage
         overview={overviewData.overview}
         loading={overviewData.loading}
         payments={payments}
-        alerts={overviewData.alerts}
+        weeksRented={rental ? { weeks: rental.weeks_rented, since: rental.start_date } : null}
         onNavigate={(t) => onNavigate(t as Tab)}
       />
       {MY_CAR_CARD_ENABLED ? <MyCarGate onNavigate={onNavigate} /> : null}
@@ -2023,24 +2081,6 @@ function DashboardView({
       ) : null}
       {DRIVER_AGREEMENT_VIEW_ENABLED ? <DriverAgreementGate /> : null}
       {PICKUP_CHECKLIST_ENABLED === true ? <PickupChecklistSlot onNavigate={onNavigate} /> : null}
-      {activeMaint.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 text-sm flex items-start gap-3">
-          <Wrench className="w-4 h-4 mt-0.5 shrink-0" />
-          <div>
-            <div className="font-semibold">Upcoming Maintenance</div>
-            <div className="mt-1">
-              {activeMaint
-                .slice(0, 2)
-                .map(
-                  (m) =>
-                    `${m.item}${m.due_date ? ` (due ${fmtDate(m.due_date)})` : ""}`,
-                )
-                .join(" • ")}
-            </div>
-          </div>
-        </div>
-      )}
-
       {!rental ? (
         <>
           <PreRentalPanel onNavigate={onNavigate} status={data.applicationStatus} />
@@ -2052,92 +2092,6 @@ function DashboardView({
           ) : null}
         </>
       ) : null}
-
-      {rental && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <MetricTile
-            label="Security Deposit"
-            value={rental.deposit_amount == null ? "Not Set" : fmt(rental.deposit_amount)}
-            sub={rental.deposit_held == null ? "Not Set" : rental.deposit_held ? "On File" : "None Collected"}
-            tooltip="Your refundable security deposit is held for the duration of your rental and refunded 14 to 30 days after your rental ends, less any unpaid balance. It is separate from the Reservation Fee."
-          />
-          <MetricTile
-            label="Weeks Rented"
-            value={`${rental.weeks_rented}`}
-            sub={
-              rental.start_date ? `Since ${fmtDate(rental.start_date)}` : "—"
-            }
-          />
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-border bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold">Recent Invoices & Receipts</h3>
-            {lastPayment && (
-              <span className="text-xs text-muted-foreground">
-                Last paid{" "}
-                {lastPayment.paid_date ? fmtDate(lastPayment.paid_date) : ""}
-              </span>
-            )}
-          </div>
-          {payments.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-border">
-              {payments.slice(0, 6).map((p) => (
-                <li key={p.id} className="py-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-sm">
-                      {p.paid_date ? fmtDate(p.paid_date) : "Pending"}
-                    </div>
-                    <div className="text-xs text-muted-foreground ">
-                      {p.type} · {formatStatusLabel(p.status)}
-                    </div>
-                  </div>
-                  <div className="text-sm font-medium">{fmt(p.amount)}</div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("payments")}
-                    className="inline-flex items-center gap-1 text-xs text-real-red hover:underline"
-                  >
-                    Details
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-border bg-white p-5">
-          <h3 className="font-semibold">Prepay & Save</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Pay 4 weeks up front and lock in a discount. Ask driver support for current prepay
-            offers in your market.
-          </p>
-          <a
-            href={businessPhone.tel}
-            className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg border border-real-red text-real-red px-5 py-2.5 text-sm font-semibold hover:bg-real-red hover:text-white transition"
-          >
-            <Phone className="w-4 h-4" /> Ask About Prepay
-          </a>
-        </div>
-      </div>
-
-      {notifications.length > 0 && (
-        <div className="rounded-2xl border border-border bg-white p-5">
-          <h3 className="font-semibold">Notifications</h3>
-          <ul className="mt-3 divide-y divide-border">
-            {notifications.slice(0, 5).map((n) => (
-              <li key={n.id} className="py-3">
-                <div className="text-sm font-medium">{n.title}</div>
-                {n.body && <div className="text-xs text-muted-foreground mt-0.5">{n.body}</div>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       <MyRentalsCard />
     </div>
@@ -2492,23 +2446,6 @@ function UpdateCardButton() {
     >
       <RefreshCw className="w-4 h-4" /> Update Card
     </button>
-  );
-}
-
-function DepositView({ data }: { data: DriverDashboard }) {
-  const r = data.rental;
-  return (
-    <div className="w-full rounded-2xl border border-border bg-white p-6">
-      <h3 className="font-semibold">Refundable Deposit</h3>
-      <div className="mt-4 text-3xl font-semibold">{r?.deposit_amount == null ? "Not Set" : fmt(r.deposit_amount)}</div>
-      <div className="mt-1 text-sm text-muted-foreground">
-        {r?.deposit_held == null ? "Not Set" : r.deposit_held ? "Currently held on your rental." : "Not yet collected."}
-      </div>
-      <div className="mt-5 rounded-lg bg-soft p-4 text-sm text-muted-foreground">
-        Your deposit is refunded 14 to 30 days after your rental ends, less any unpaid balance,
-        tolls, or vehicle-condition charges spelled out in your rental agreement.
-      </div>
-    </div>
   );
 }
 

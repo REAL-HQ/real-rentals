@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Car, CreditCard, Wallet } from "lucide-react";
+import { CalendarDays, Car, CreditCard, Wallet } from "lucide-react";
 import { EmptyNote, FeedRow, OverviewSection, SummaryCard } from "@/components/portal/OverviewCards";
 import type { DriverOverview } from "@/lib/driver-overview";
 import type { DriverDashboard } from "@/lib/portal.functions";
-import { portalDate, type PortalFeedItem } from "@/lib/portal-topbar";
+import { portalDate } from "@/lib/portal-topbar";
+import { fmtDate } from "@/lib/date-format";
 
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -22,14 +23,15 @@ function VehicleThumb({ photo, fallback }: { photo: string | null; fallback: str
 }
 
 /**
- * Driver portal Overview: My Vehicle, Next Payment and Balance, then sections
- * for recent payments, documents and notifications. Only the driver's own data.
+ * Driver portal Overview: My Vehicle, Next Payment, Balance and Weeks Rented,
+ * then recent payments and documents. Notifications live only in the top bar
+ * bell. Only the driver's own data.
  */
-export function DriverOverviewPage({ overview, loading, payments, alerts, onNavigate }: {
+export function DriverOverviewPage({ overview, loading, payments, weeksRented, onNavigate }: {
   overview: DriverOverview | null;
   loading: boolean;
   payments: DriverDashboard["payments"];
-  alerts: readonly PortalFeedItem[];
+  weeksRented?: { weeks: number; since: string | null } | null;
   onNavigate: (tab: string) => void;
 }) {
   const o = overview;
@@ -41,7 +43,7 @@ export function DriverOverviewPage({ overview, loading, payments, alerts, onNavi
   return (
     <div className="space-y-6" data-testid="driver-overview">
       {o?.hasRental && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <SummaryCard
             testId="driver-card-vehicle"
             icon={Car}
@@ -75,10 +77,17 @@ export function DriverOverviewPage({ overview, loading, payments, alerts, onNavi
             }
             onView={() => onNavigate("payments")}
           />
+          <SummaryCard
+            testId="driver-card-weeks"
+            icon={CalendarDays}
+            label="Weeks Rented"
+            value={weeksRented ? `${weeksRented.weeks}` : dash}
+            sub={weeksRented?.since ? `Since ${fmtDate(weeksRented.since)}` : ""}
+          />
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 gap-4 ${o?.hasRental ? "lg:grid-cols-2" : ""}`}>
         {o?.hasRental && (
           <OverviewSection title="Recent Payments" action={{ label: "View All", onClick: () => onNavigate("payments") }} testId="driver-overview-payments">
             {payments.length === 0 ? (
@@ -103,15 +112,6 @@ export function DriverOverviewPage({ overview, loading, payments, alerts, onNavi
             <EmptyNote>All Documents Are Current</EmptyNote>
           ) : (
             docs.map((d) => <FeedRow key={d.id} title={d.label} detail={d.detail} dot onClick={() => onNavigate("documents")} />)
-          )}
-        </OverviewSection>
-        <OverviewSection title="Notifications" testId="driver-overview-notifications">
-          {alerts.length === 0 ? (
-            <EmptyNote>No Recent Activity</EmptyNote>
-          ) : (
-            alerts.slice(0, 6).map((a) => (
-              <FeedRow key={a.id} title={a.title} detail={[a.body, a.at ? portalDate(a.at) : ""].filter(Boolean).join(" · ")} dot={a.action} onClick={a.tab ? () => onNavigate(a.tab as string) : undefined} />
-            ))
           )}
         </OverviewSection>
       </div>
