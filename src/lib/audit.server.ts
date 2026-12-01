@@ -30,6 +30,12 @@ export type AuditEntry = {
   entityType?: string | null;
   entityId?: string | null;
   metadata?: Record<string, unknown>;
+  /**
+   * For a service (not a signed-in user) such as FLEET: stored as actor_email
+   * and actor_role when no Actor is passed. actor_user_id stays null, because
+   * it is a foreign key to auth.users.
+   */
+  actorLabel?: { email: string; role: string };
 };
 
 /**
@@ -56,8 +62,8 @@ export async function logAudit(actor: Actor | null, entry: AuditEntry): Promise<
 
     await supabaseAdmin.from("audit_log").insert({
       actor_user_id: actor?.userId ?? null,
-      actor_email: actor?.email ?? null,
-      actor_role: actor?.role ?? null,
+      actor_email: actor?.email ?? entry.actorLabel?.email ?? null,
+      actor_role: actor?.role ?? entry.actorLabel?.role ?? null,
       action: entry.action,
       entity_type: entry.entityType ?? null,
       entity_id: entry.entityId ?? null,
