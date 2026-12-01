@@ -178,6 +178,15 @@ export const saveFixedCost = createServerFn({ method: "POST" })
       }
       id = q.data.id as string;
     }
+    if (data.kind === "insurance" && row.rental_id) {
+      // Adding the cost resolves any Skip reminder for this rental. Best effort.
+      try {
+        const { updateReminder } = await import("./insurance-cost-sync.server");
+        await updateReminder(admin, row.rental_id, { type: "resolve" }, context.userId);
+      } catch {
+        // Check Policy clears on its own: the row's updated_at is newer than the change.
+      }
+    }
     const { logAudit } = await import("@/lib/audit.server");
     await logAudit(actor, {
       action: data.id ? "fixed_cost.updated" : "fixed_cost.created",
