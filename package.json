@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test:amend-agreement": "bun test scripts/rental-amendment.test.ts && node scripts/rental-amendment-render.test.mjs",
-    "test:contact-closed": "bun test scripts/contact-closed.test.ts",
+    "test:contact-closed": "bun test scripts/contact-closed.test.ts && bun test scripts/contact-reopen.test.ts",
     "test:quo": "bun test scripts/quo-sms.test.ts",
     "test:bad-email": "bun test scripts/bad-email-suppression.test.ts && node scripts/lead-priorities.test.mjs",
     "test:readiness": "node scripts/vehicle-readiness-phase1.test.mjs",
