@@ -66,7 +66,7 @@ describe("waitlist promotions enter the missing-items follow-up (t352u item 5)",
     expect(decideOutreach({ ...i, activeEnrollment: false, lastOutboundAt: hoursAgo(2) }).send).toBe(false);
   });
   test("the sweep reads source and current_step", () => {
-    expect(readFileSync("src/lib/missing-items-outreach.server.ts", "utf8")).toMatch(/legal_hold,source,current_step"/);
+    expect(readFileSync("src/lib/missing-items-outreach.server.ts", "utf8")).toMatch(/legal_hold,source,current_step,contact_status"/);
   });
 });
 
