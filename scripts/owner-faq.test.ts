@@ -7,7 +7,7 @@ import { EXISTING_OWNER_FAQ_COUNT, OWNER_FAQS } from "../src/lib/owner-faq";
 
 const EXISTING = [
   { q: "Do I keep the title to my vehicle?", a: "Yes. The title stays in your name at all times. We operate the vehicle on your behalf under a written management agreement." },
-  { q: "How do payouts work?", a: "Compensation is a revenue share only. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50 between you and Real Rentals. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
+  { q: "How do payouts work?", a: "Our only pay is a management fee. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50. Your half is paid to you, and our half is our management fee. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
   { q: "Who pays for maintenance and repairs?", a: "We coordinate maintenance and repairs. All expenses are shared 50/50 between you and Real Rentals before payout, and each one is itemized on your monthly statement. When the vehicle is down, there is no revenue to share for that time." },
   { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage, while your car is rented. Terms are set in writing in the management agreement." },
   { q: "How do you screen the drivers?", a: "We carefully screen every driver before they're placed in a vehicle." },
@@ -78,11 +78,11 @@ describe("owner FAQ", () => {
     expect(byQ["Are There Usage Limits?"]).toBe(
       "Our program runs on unlimited miles with no usage restrictions. If you need limited miles or any limitations, we may not be the best fit.",
     );
-    expect(byQ["Is There A Fixed Monthly Payment?"]).toContain("Our program is revenue share only.");
+    expect(byQ["Is There A Fixed Monthly Payment?"]).toContain("Our only pay is our management fee, which is our half of what is left after expenses.");
     expect(byQ["Do You Accept My Vehicle?"]).toContain("2015 or newer");
     expect(byQ["Where Are Vehicles Managed?"]).toContain("coverage areas");
     expect(byQ["How do payouts work?"]).toBe(
-      "Compensation is a revenue share only. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50 between you and Real Rentals. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time.",
+      "Our only pay is a management fee. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50. Your half is paid to you, and our half is our management fee. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time.",
     );
     expect(byQ["Who pays for maintenance and repairs?"]).toContain("All expenses are shared 50/50");
     expect(byQ["Is insurance included for my vehicle?"]).toContain("full coverage with rideshare, including liability and physical damage");
@@ -129,6 +129,20 @@ describe("owner FAQ", () => {
     expect(investor).toContain("it must pass a mechanic inspection");
     expect(investor).not.toMatch(/a: "[^"]*[\u2013\u2014][^"]*"/);
     expect(investor.includes("$")).toBe(false);
+  });
+
+  test("our 50% is described as a management fee, with no JV wording", () => {
+    const owner = OWNER_FAQS.map((f) => `${f.q} ${f.a}`).join("\n");
+    const investor = readFileSync("src/routes/investor-faq.tsx", "utf8");
+    const partners = readFileSync("src/routes/partners.tsx", "utf8");
+    for (const text of [owner, investor, partners]) {
+      expect(/\bJV\b|joint[\s-]+venture/i.test(text)).toBe(false);
+      expect(/no management fees?/i.test(text)).toBe(false);
+      expect(/revenue share only/i.test(text)).toBe(false);
+    }
+    expect(owner).toContain("our half is our management fee");
+    expect(investor).toContain("our half is our management fee");
+    expect(partners).toContain("Our half is our management fee.");
   });
 
   test("the partners page renders this list", () => {

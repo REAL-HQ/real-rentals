@@ -29,7 +29,7 @@ export const Route = createFileRoute("/partners")({
 });
 
 const BENEFITS = [
-  { I: Banknote, t: "Monthly Payouts", d: "A transparent revenue split on every dollar of rent your car collects." },
+  { I: Banknote, t: "Monthly Payouts", d: "After expenses, rent is split 50/50. Our half is our management fee." },
   { I: ShieldCheck, t: "We Screen Drivers", d: "Background, MVR, identity, and platform checks on every renter." },
   { I: Umbrella, t: "Insurance Included", d: "Every vehicle in our program is covered by insurance we include and set up." },
   { I: MapPin, t: "GPS & Recovery", d: "Every car is GPS-tracked, with recovery and asset protection included." },

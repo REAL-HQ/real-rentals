@@ -81,6 +81,29 @@ for (const file of files) {
 ok(offenders.length === 0, `${files.length} public files carry no trip threshold`);
 for (const o of offenders) console.log(`       ${o}`);
 
+console.log("\nNO JV OR 'NO MANAGEMENT FEE' WORDING ON ANY PUBLIC OR OWNER-FACING SURFACE");
+{
+  // Our 50% after expenses is our management fee (Dolmar, Dec 1 2026), and the
+  // owner program is never called a JV or joint venture in public copy.
+  const ownerFiles = [...files, "src/lib/owner-faq.ts"];
+  const hits = [];
+  for (const file of ownerFiles) {
+    const src = readFileSync(file, "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, " ")
+      .replace(/^\s*\/\/.*$/gm, " ");
+    for (const [re, what] of [
+      [/\bJV\b/i, "JV"],
+      [/joint[\s-]+venture/i, "joint venture"],
+      [/no management fees?/i, "no management fee"],
+    ]) {
+      const m = src.match(re);
+      if (m) hits.push(`${file}: ${what} (${JSON.stringify(m[0])})`);
+    }
+  }
+  ok(hits.length === 0, `${ownerFiles.length} public files carry no JV, joint venture, or 'no management fee' wording`);
+  for (const h of hits) console.log(`       ${h}`);
+}
+
 console.log("\nTHE APPLICANT IS STILL ASKED FOR THEIR TRIP COUNT");
 const wizard = readFileSync("src/components/site/ApplicationWizard.tsx", "utf8");
 ok(/How Many Trips Have You Completed/i.test(wizard), "the question is still there");
