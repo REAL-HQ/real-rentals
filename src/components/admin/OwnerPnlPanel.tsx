@@ -390,17 +390,17 @@ function SortHead({ label, onClick, active, align = "left" }: { label: string; o
   );
 }
 
-// Series colors (Dolmar t896u, Nov 30 2026): Revenue yellow, Expenses red,
-// Fixed Costs blue, Net green. All from the site palette: Revenue is the
-// --warning yellow (oklch 0.8 0.15 85), Expenses the Real red used by the
-// Expenses card amount, Fixed Costs the admin blue (blue-600), Net the Paid
-// green. A losing month keeps the rose Net bar.
+// Series colors (Dolmar t896u, then pastel per t900u, Nov 30 2026): Revenue
+// yellow, Expenses red, Fixed Costs blue, Net green, all as soft pastels in the
+// same hue families. Picked deep enough to read on white and far apart from
+// each other (Expenses vs the losing-month rose most of all). The KPI card
+// amounts keep their own strong green and red; only the chart is pastel.
 export const PNL_SERIES_COLORS = {
-  revenue: "#EAB532",
-  expenses: "#D03020",
-  fixed: "#2563EB",
-  net: "#50C060",
-  netLoss: "#FF637E",
+  revenue: "#F2CC6B",
+  expenses: "#F09A8E",
+  fixed: "#9EBDF2",
+  net: "#97D6A4",
+  netLoss: "#F4A6C8",
 } as const;
 const PNL_REVENUE = PNL_SERIES_COLORS.revenue;
 const PNL_EXPENSES = PNL_SERIES_COLORS.expenses;

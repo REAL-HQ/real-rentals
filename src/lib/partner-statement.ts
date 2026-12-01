@@ -34,6 +34,8 @@ export type PartnerCharge = {
   created: number;
   /** Payment row ids from charge metadata. Empty when the charge did not name them. */
   paymentIds?: string[];
+  /** Renter, lead or rental id from the charge or invoice metadata (Accounting renter lookup). */
+  renterHint?: { renterId?: string | null; leadId?: string | null; rentalId?: string | null };
 };
 export type PartnerPaymentLink = {
   id: string;

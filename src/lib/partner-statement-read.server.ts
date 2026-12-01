@@ -1,5 +1,6 @@
 import { createReadOnlyStripe } from "./stripe-reader.server";
 import type { PartnerCharge } from "./partner-statement";
+import { renterHintOf } from "./renter-lookup";
 
 /**
  * Read-only Stripe charges for Partner Statement and Owner P&L.
@@ -109,7 +110,15 @@ function mapCharge(row: RawCharge): PartnerCharge | null {
     succeeded: row.paid === true && row.captured === true && row.status === "succeeded" && row.amount_captured > 0,
     created: row.created,
     paymentIds: paymentIdsOf(row.metadata),
+    ...renterHintField(row.metadata, invoice),
   };
+}
+
+function renterHintField(metadata: unknown, invoice: unknown): { renterHint?: PartnerCharge["renterHint"] } {
+  const invoiceMeta = invoice && typeof invoice === "object" ? (invoice as { metadata?: unknown }).metadata : null;
+  const lineMeta = invoice && typeof invoice === "object" ? (invoice as { subscription_details?: { metadata?: unknown } }).subscription_details?.metadata : null;
+  const hint = renterHintOf(metadata, invoiceMeta, lineMeta);
+  return hint ? { renterHint: hint } : {};
 }
 
 function paymentIdsOf(metadata: unknown): string[] {
