@@ -45,7 +45,7 @@ export function AvailableCarsBoard({ canAssign }: { canAssign: boolean }) {
         <Input placeholder="Search plate, VIN last 6, unit, make, model, color" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-md" />
         <span className="text-sm text-muted-foreground">{shown.length} available</span>
       </div>
-      {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : shown.length === 0 ? <EmptyState title="No Available Cars" /> : (
+      {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : shown.length === 0 ? <EmptyState title="No Available Vehicles" /> : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((c) => (
             <div key={c.id} className="rounded-lg border bg-white overflow-hidden">

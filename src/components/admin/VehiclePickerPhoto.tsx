@@ -13,7 +13,7 @@ export function VehiclePickerPhoto({
   className = "h-9 w-12 rounded-md",
   iconClassName = "h-4 w-4",
   onEnlarge,
-  label = "Car",
+  label = "Vehicle",
 }: {
   vehicleId: string;
   className?: string;

@@ -53,7 +53,17 @@ describe("shared cell is used in every list", () => {
     ["BillingHealthPanel", "components/admin/BillingHealthPanel.tsx"],
     ["MaintenanceDue", "components/admin/MaintenanceDue.tsx"],
     ["MaintenanceSchedules", "components/admin/MaintenanceSchedules.tsx"],
-    ["OwnerPnlPanel By Car", "components/admin/OwnerPnlPanel.tsx"],
+    ["OwnerPnlPanel By Vehicle", "components/admin/OwnerPnlPanel.tsx"],
+    ["VehiclesPanel", "components/admin/VehiclesPanel.tsx"],
+    ["VehicleProfitPanel", "components/admin/VehicleProfitPanel.tsx"],
+    ["UnifiedFinancePanel", "components/admin/UnifiedFinancePanel.tsx"],
+    ["IncidentBoard", "components/admin/IncidentBoard.tsx"],
+    ["PhotoStudioFleet", "components/admin/PhotoStudioFleet.tsx"],
+    ["MaintenancePanel", "components/admin/MaintenancePanel.tsx"],
+    ["InspectionsPanel", "components/admin/InspectionsPanel.tsx"],
+    ["AdminGlobalSearch", "components/admin/AdminGlobalSearch.tsx"],
+    ["RevenueLedger", "components/admin/accounting/RevenueLedger.tsx"],
+    ["ExpenseLedger", "components/admin/accounting/ExpenseLedger.tsx"],
   ];
   for (const [name, file] of users) test(name, () => expect(src(file)).toMatch(/(Linked)?VehicleCell/));
 
@@ -76,11 +86,31 @@ describe("shared cell is used in every list", () => {
     expect(cell).toContain("setOpen(false)");
     expect(src("components/admin/ReservationsPanel.tsx")).toContain("vehicleId={row.vehicleId}");
   });
-  test("Owner P&L keeps the car name and uses the small shared thumbnail", () => {
+  test("Owner P&L uses the shared two-line Vehicle cell, not a one-line label", () => {
     const panel = src("components/admin/OwnerPnlPanel.tsx");
-    expect(panel).toContain('<LinkedVehicleCell vehicleId={row.id} size="sm" thumbOnly fallback={{ label: row.label }} />');
-    expect(panel).toContain("<span>{row.label}</span>");
-    expect(panel).toContain("thumbOnly");
+    expect(panel).toContain('<LinkedVehicleCell vehicleId={row.id} fallback={{ label: row.label }} />');
+    expect(panel).not.toContain("thumbOnly");
+    expect(panel).not.toContain("<span>{row.label}</span>");
+    expect(panel).toContain('<SortHead label="Vehicle"');
+    expect(panel).toContain('label: "By Vehicle"');
+    expect(panel).not.toContain('label: "By Car"');
+  });
+  test("a missing VIN shows only the plate", () => {
+    expect(vehicleCellParts({ year: 2018, make: "Ford", model: "Fusion", plate: "CZO8DA" }).detailLine).toBe("CZO8DA");
+  });
+  test("Vehicles list, manager P&L and pickers share the same cell parts", () => {
+    const vehicles = src("components/admin/VehiclesPanel.tsx");
+    expect(vehicles).toContain("<VehicleListCell");
+    expect(vehicles).toContain("<VehicleCell");
+    expect(vehicles).not.toContain('<th className="px-3 py-2 font-medium">Photo</th>');
+    expect(src("components/admin/ExpensesPanel.tsx")).toContain("<LinkedVehicleCell vehicleId={r.vehicle_id}");
+    expect(src("components/admin/VehicleCombobox.tsx")).toContain("vehicleCellParts");
+    expect(src("lib/accounting-nav.ts")).toContain('label: "By Vehicle"');
+    expect(src("components/admin/accounting/AccountingPanel.tsx")).toContain('recordCount(');
+    expect(src("components/admin/accounting/AccountingPanel.tsx")).toContain(', "Vehicle", "Vehicles")');
+    expect(src("components/admin/accounting/AccountingFiltersForm.tsx")).toContain('noneLabel="All Vehicles"');
+    expect(src("components/admin/accounting/RevenueLedger.tsx")).toContain("No Vehicle");
+    expect(src("components/admin/accounting/labels.ts")).toContain('label: "No Vehicle"');
   });
   test("card endpoint is staff only and returns no full VIN", () => {
     const f = src("lib/vehicle-cards.functions.ts");

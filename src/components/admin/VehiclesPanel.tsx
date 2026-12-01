@@ -19,6 +19,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
+import { VehicleCell } from "./VehicleCell";
 import { listVehicleMedia, type VehicleMedia } from "@/lib/vehicle-media.functions";
 import { VehicleProfile } from "./VehicleProfile";
 import { VehiclePhotoViewer } from "./VehiclePhotos";
@@ -68,13 +69,45 @@ function vehicleName(v: VehicleListRow) {
   return [v.year, displayVehicleWord(v.make ?? ""), displayVehicleWord(v.model ?? "")].filter(Boolean).join(" ");
 }
 
-/** The table's lead thumbnail and its on-demand, staff-only original gallery. */
-function VehicleListThumbnail({ vehicle }: { vehicle: VehicleListRow }) {
+/** Icon-only copy control used next to the shared plate / VIN line. */
+function CopyVinButton({ vin }: { vin: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Copy full VIN ${vin}`}
+      title={`Copy ${vin}`}
+      onClick={(event) => { event.stopPropagation(); void navigator.clipboard.writeText(vin); toast.success(`VIN copied: ${vin}`); }}
+      className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-white hover:text-foreground"
+    >
+      <Copy className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function CopyVin({ vin }: { vin: string | null }) {
+  if (!vin) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate font-mono" title={vin}>…{vin.slice(-6)}</span>
+      <CopyVinButton vin={vin} />
+    </span>
+  );
+}
+
+/** Shared vehicle cell plus the Vehicles-list photo gallery and copy-VIN control. */
+function VehicleListCell({
+  vehicle,
+  titleExtra,
+  after,
+}: {
+  vehicle: VehicleListRow;
+  titleExtra?: React.ReactNode;
+  after?: React.ReactNode;
+}) {
   const loadMedia = useServerFn(listVehicleMedia);
   const staffPath = vehicle.thumbnailPath ?? null;
   const [opening, setOpening] = useState(false);
   const [viewer, setViewer] = useState<{ items: VehicleMedia[]; index: number } | null>(null);
-  const name = vehicleName(vehicle);
 
   async function openPhotos(event: React.MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
@@ -97,26 +130,18 @@ function VehicleListThumbnail({ vehicle }: { vehicle: VehicleListRow }) {
     }
   }
 
-  if (!staffPath) {
-    return (
-      <span className="grid h-9 w-12 place-items-center rounded-md border border-border bg-soft text-muted-foreground" title="No Vehicle Photo">
-        <Car className="h-4 w-4" aria-label="No Vehicle Photo" />
-      </span>
-    );
-  }
-
   return (
     <>
-      <button
-        type="button"
-        disabled={opening}
-        onClick={openPhotos}
-        aria-label={`View Photos: ${name}`}
-        title={opening ? "Loading Photos…" : `View ${name} Photos`}
-        className="block h-9 w-12 overflow-hidden rounded-md border border-border bg-soft text-muted-foreground transition-colors hover:border-real-red disabled:cursor-wait"
-      >
-        <VehicleStaffPhoto path={staffPath} name={name} className="h-full w-full object-cover" />
-      </button>
+      <VehicleCell
+        vehicleId={vehicle.id}
+        vehicle={{ year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin }}
+        thumbnailPath={staffPath}
+        onThumbClick={staffPath ? openPhotos : undefined}
+        thumbBusy={opening}
+        titleExtra={titleExtra}
+        after={after}
+        trailing={vehicle.vin ? <CopyVinButton vin={vehicle.vin} /> : null}
+      />
       {viewer && (
         <VehiclePhotoViewer
           items={viewer.items}
@@ -126,24 +151,6 @@ function VehicleListThumbnail({ vehicle }: { vehicle: VehicleListRow }) {
         />
       )}
     </>
-  );
-}
-
-function CopyVin({ vin }: { vin: string | null }) {
-  if (!vin) return <span className="text-muted-foreground">—</span>;
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate font-mono" title={vin}>…{vin.slice(-6)}</span>
-      <button
-        type="button"
-        aria-label={`Copy full VIN ${vin}`}
-        title={`Copy ${vin}`}
-        onClick={(event) => { event.stopPropagation(); void navigator.clipboard.writeText(vin); toast.success(`VIN copied: ${vin}`); }}
-        className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-white hover:text-foreground"
-      >
-        <Copy className="h-3.5 w-3.5" />
-      </button>
-    </span>
   );
 }
 
@@ -362,18 +369,30 @@ function FleetVehicles({
             </div>}
             <div className="p-4">
               <div className="h-4 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground"><span className="mr-2 tabular-nums">#{rowNumber(index)}</span>{v.unit_number ?? ""}</div>
-              <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
+              {view === "list" ? (
+                <div className="mt-1.5">
+                  <VehicleListCell
+                    vehicle={v}
+                    titleExtra={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+                    after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
+                  />
+                </div>
+              ) : (
+                <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
+              )}
               <dl className="mt-2.5 grid grid-cols-[44px_1fr] items-center gap-y-0.5 text-[13px] leading-6">
                 <dt className="text-muted-foreground">Color</dt>
                 <dd className="truncate">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</dd>
-                <dt className="text-muted-foreground">Plate</dt>
-                <dd className="truncate font-mono">{v.license_plate || <span className="text-muted-foreground">—</span>}</dd>
-                <dt className="text-muted-foreground">VIN</dt>
-                <dd className="min-w-0"><CopyVin vin={v.vin} /></dd>
+                {view !== "list" ? <>
+                  <dt className="text-muted-foreground">Plate</dt>
+                  <dd className="truncate font-mono">{v.license_plate || <span className="text-muted-foreground">—</span>}</dd>
+                  <dt className="text-muted-foreground">VIN</dt>
+                  <dd className="min-w-0"><CopyVin vin={v.vin} /></dd>
+                </> : null}
               </dl>
               <div className="mt-2.5 text-[13px] text-muted-foreground"><Rate v={v} /></div>
               <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} /><Availability v={v} /></div>
-              {v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
+              {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
                 {v.status === "archived" ? (
                   <>
@@ -576,15 +595,12 @@ function FleetVehicles({
 
       {view !== "due" && view === "list" && rows.length > 0 && (
         <div data-vehicles-table-scroller className="hidden md:block mt-3 min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-white" role="region" aria-label="Vehicles Table" tabIndex={0}>
-          <table className="w-full min-w-[64rem] text-[13px] [&_th]:px-2.5 [&_th]:py-1.5 [&_td]:px-2.5 [&_td]:py-1">
+          <table className="w-full min-w-[48rem] text-[13px] [&_th]:px-2.5 [&_th]:py-1.5 [&_td]:px-2.5 [&_td]:py-1">
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
-                <th className="px-3 py-2 font-medium">Photo</th>
                 <th className="px-3 py-2 font-medium">Vehicle</th>
                 <th className="px-3 py-2 font-medium">Color</th>
-                <th className="px-3 py-2 font-medium">Plate</th>
-                <th className="px-3 py-2 font-medium">VIN</th>
                 <th className="px-3 py-2 font-medium">Readiness</th>
                 <th className="px-3 py-2 font-medium">Availability</th>
                 <th className="px-3 py-2 font-medium">Weekly Rate</th>
@@ -594,11 +610,14 @@ function FleetVehicles({
               {rows.map((v, index) => (
                 <tr key={v.id} className="group border-t border-border cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
                   <td className="w-10 px-3 py-2 tabular-nums text-muted-foreground">{rowNumber(index)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap"><VehicleListThumbnail vehicle={v} /></td>
-                  <td className="px-3 py-2 max-w-[220px] truncate">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}{v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}</td>
+                  <td className="px-3 py-2 min-w-0 max-w-[20rem]">
+                    <VehicleListCell
+                      vehicle={v}
+                      titleExtra={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+                      after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
+                    />
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
-                  <td className="px-3 py-2 font-mono whitespace-nowrap">{v.license_plate || <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2"><CopyVin vin={v.vin} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>

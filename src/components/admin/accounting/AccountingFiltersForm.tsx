@@ -62,7 +62,7 @@ export function AccountingFiltersForm({ keys, draft, onDraft, options }: { keys:
       )}
       {keys.includes("vehicle") && (
         <FilterField label="Vehicle">
-          <VehicleCombobox vehicles={options.vehicles} value={draft.vehicleId || null} onChange={(id) => set({ vehicleId: id ?? "" })} placeholder="All Cars" noneLabel="All Cars" aria-label="Vehicle" />
+          <VehicleCombobox vehicles={options.vehicles} value={draft.vehicleId || null} onChange={(id) => set({ vehicleId: id ?? "" })} placeholder="All Vehicles" noneLabel="All Vehicles" aria-label="Vehicle" />
         </FilterField>
       )}
       {keys.includes("renter") && (

@@ -238,7 +238,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   };
   const vehicleName = (id: string) => {
     const v = (vehicles as { id: string }[]).find((x) => x.id === id);
-    return v ? formatVehicleLabel(v as never) : "One Car";
+    return v ? formatVehicleLabel(v as never) : "One Vehicle";
   };
   const summaryLabels = {
     vehicle: filters.vehicleId ? vehicleName(filters.vehicleId) : "",
@@ -311,10 +311,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
         : state.view === "overview" && owner.view
-          ? state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Car", "Cars")
+          ? state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Vehicle", "Vehicles")
           : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
           : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
-          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Car", "Cars") : undefined;
+          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Vehicle", "Vehicles") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
   const listOnly = !fixedView && state.view !== "overview" && listOnlyScope(filters, keys, kpiKeys, q);
   const listSection: ListTotals["kind"] | null = state.view === "revenue" ? "revenue"
@@ -358,7 +358,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.view === "revenue"
         ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
         : null;
-  // Overview search narrows its tables (By Car, By Category, renters, manager cars); Summary has no list.
+  // Overview search narrows its tables (By Vehicle, By Category, renters, manager vehicles); Summary has no list.
   const showSearch = !(state.view === "overview" && source === "owner_pnl" && (state.report === "summary" || state.report === "by_month"));
 
   return (

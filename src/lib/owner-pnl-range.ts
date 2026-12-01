@@ -183,7 +183,7 @@ export type PnlRevenueRow = {
 
 export const REVENUE_STATUS_LABEL: Record<OwnerRevenueLine["status"], string> = {
   counted: "Counted",
-  unattributed: "No Car",
+  unattributed: "No Vehicle",
   deposit: "Held Funds",
   unmatched: "Unmatched",
 };
@@ -545,7 +545,7 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Category", "This Range"],
     ...view.current.expenses.map((row) => [row.label, centsText(row.cents)]),
     [],
-    ["Car", "Revenue", "Expenses", ...(fx ? ["Fixed Costs"] : []), "Fees", "Net", "All-Time Revenue", "All-Time Net", "Days Rented", "Days Idle", "Utilization", "Payback"],
+    ["Vehicle", "Revenue", "Expenses", ...(fx ? ["Fixed Costs"] : []), "Fees", "Net", "All-Time Revenue", "All-Time Net", "Days Rented", "Days Idle", "Utilization", "Payback"],
     ...view.cars.map((row) => [
       row.label, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), "", centsText(row.netCents),
       centsText(row.allTimeRevenueCents), centsText(row.allTimeNetCents),

@@ -59,7 +59,7 @@ export function FleetAvailability({ canOpenWaitingList }: { canOpenWaitingList: 
 
           {query.data.total === 0 && (
             <p className="rounded-2xl border border-[#EDEDF0] bg-white px-5 py-8 text-center text-[13px] text-[#55555E]">
-              No Cars On The Board
+              No Vehicles On The Board
             </p>
           )}
 

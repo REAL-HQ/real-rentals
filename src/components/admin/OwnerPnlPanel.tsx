@@ -22,7 +22,7 @@ import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 /** View switch (Dolmar, Nov 28 2026): one report at a time, same filters. */
 export const PNL_VIEWS = [
   { id: "summary", label: "Summary" },
-  { id: "by_car", label: "By Car" },
+  { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
 ] as const;
@@ -143,7 +143,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
 }
 
 /**
- * The Overview report. Compact Summary, By Car, By Category or By Month: one
+ * The Overview report. Compact Summary, By Vehicle, By Category or By Month: one
  * at a time, so the statement, the car table and the month table are never
  * all on screen together. All-time totals show only under All Time.
  */
@@ -155,7 +155,7 @@ export function OwnerPnlReport({
 }: {
   view: OwnerPnlView;
   pnlView: PnlViewId;
-  /** Accounting toolbar search: narrows the By Car, By Category and renter tables, never the totals. */
+  /** Accounting toolbar search: narrows the By Vehicle, By Category and renter tables, never the totals. */
   q?: string;
   vehicleText?: Map<string, string>;
 }) {
@@ -185,7 +185,7 @@ export function OwnerPnlReport({
   return (
     <div className="owner-pnl space-y-5" data-testid="owner-pnl-report">
       <style>{PRINT_CSS}</style>
-      {/* Summary | By Car | By Category | By Month, Export CSV and Print live in the Accounting toolbar (t874u). */}
+      {/* Summary | By Vehicle | By Category | By Month, Export CSV and Print live in the Accounting toolbar (t874u). */}
       <p className="text-sm text-[#55555E]">
         {formatDateUs(view.from)} to {formatDateUs(view.through)}
         {view.compareFrom && view.compareThrough ? ` · Compared With ${formatDateUs(view.compareFrom)} to ${formatDateUs(view.compareThrough)}` : ""}
@@ -287,13 +287,13 @@ export function OwnerPnlReport({
 
       {pnlView === "by_car" && (
         <>
-          <Section title="Vehicle Profitability" hint={allTime ? "All-time totals per car. Stripe fees are not split by car. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by car."}>
-            {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Car Totals In This Range"}</Empty> : (
+          <Section title="Vehicle Profitability" hint={allTime ? "All-time totals per vehicle. Stripe fees are not split by vehicle. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by vehicle."}>
+            {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
-                      <SortHead label="Car" active={sort === "label"} onClick={() => toggleSort("label")} />
+                      <SortHead label="Vehicle" active={sort === "label"} onClick={() => toggleSort("label")} />
                       <SortHead label="Revenue" align="right" active={sort === "revenueCents"} onClick={() => toggleSort("revenueCents")} />
                       <SortHead label="Expenses" align="right" active={sort === "expenseCents"} onClick={() => toggleSort("expenseCents")} />
                       {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} onClick={() => toggleSort("fixedCents")} /> : null}
@@ -308,11 +308,8 @@ export function OwnerPnlReport({
                   <tbody>
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
-                        <td className="px-3 py-3 font-medium whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <LinkedVehicleCell vehicleId={row.id} size="sm" thumbOnly fallback={{ label: row.label }} />
-                            <span>{row.label}</span>
-                          </div>
+                        <td className="min-w-0 max-w-[16rem] px-3 py-3">
+                          <LinkedVehicleCell vehicleId={row.id} fallback={{ label: row.label }} />
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.expenseCents)}</td>

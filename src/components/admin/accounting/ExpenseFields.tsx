@@ -71,7 +71,7 @@ function Suggestions({ suggestion, vehicles, onUse }: { suggestion: IntakeSugges
   if (suggestion.amount !== null) chips.push({ key: "amount", label: money(suggestion.amount), patch: { amount: suggestion.amount.toFixed(2) } });
   if (suggestion.date) chips.push({ key: "date", label: formatDateUs(suggestion.date), patch: { incurredOn: suggestion.date } });
   if (suggestion.invoice) chips.push({ key: "invoice", label: suggestion.invoice, patch: { reference: suggestion.invoice } });
-  const ambiguous = v.kind === "ambiguous" ? `${v.candidates.length} Cars Match` : null;
+  const ambiguous = v.kind === "ambiguous" ? `${v.candidates.length} Vehicles Match` : null;
   if (!chips.length && !ambiguous) return null;
   return (
     <div className="rounded-lg border border-[#EDEDF0] bg-[#FAFAFB] p-3" data-testid="expense-suggestions">

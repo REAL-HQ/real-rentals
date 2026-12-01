@@ -63,7 +63,7 @@ export function MaintenanceDue({
         className="mt-6"
         icon={<Wrench className="w-6 h-6" strokeWidth={1.75} />}
         title={fleetEmpty ? "No Vehicles Yet" : "No Matching Vehicles"}
-        hint={fleetEmpty ? "Cars appear here once they are in the fleet. Missing service dates show as Unknown." : "Try clearing a filter."}
+        hint={fleetEmpty ? "Vehicles appear here once they are in the fleet. Missing service dates show as Unknown." : "Try clearing a filter."}
       />
     );
   }

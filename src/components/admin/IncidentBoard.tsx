@@ -21,6 +21,7 @@ import {
   type IncidentType,
 } from "@/lib/incident-board";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
 
 type VehicleChoice = { id: string; label: string };
@@ -204,7 +205,7 @@ export function IncidentBoard() {
           <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 font-medium">Car</th>
+                <th className="px-3 py-2 font-medium">Vehicle</th>
                 <th className="px-3 py-2 font-medium">Driver</th>
                 <th className="px-3 py-2 font-medium">Type</th>
                 <th className="px-3 py-2 font-medium">Date</th>
@@ -223,7 +224,7 @@ export function IncidentBoard() {
                   className={`border-t border-border ${ROW_OPEN_CLASS} ${row.id === openId ? "bg-[#FAFAFB]" : ""}`}
                   {...rowOpenProps(() => setOpenId(row.id === openId ? null : row.id))}
                 >
-                  <td className="px-3 py-2">{row.vehicle}</td>
+                  <td className="min-w-0 max-w-[16rem] px-3 py-2">{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.vehicle }} /> : (row.vehicle || "No Vehicle")}</td>
                   <td className="px-3 py-2">{row.driver}</td>
                   <td className="px-3 py-2">{row.typeLabel}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{row.occurredEt}</td>
