@@ -107,7 +107,7 @@ export function AdminGlobalSearch({ userId, allowed, onSelect }: {
                     data-search-result onClick={() => { onSelect(result); setQuery(""); setOpen(false); }}
                     className="block border-b border-border px-3 py-2.5 outline-none last:border-0 hover:bg-muted focus-visible:bg-muted">
                     {result.kind === "vehicles" ? (
-                      <LinkedVehicleCell vehicleId={result.id} size="sm" fallback={{ label: result.label }} />
+                      <LinkedVehicleCell vehicleId={result.id} size="sm" fallback={{ label: result.label, plate: result.plate, vinLast6: result.vinLast6 }} />
                     ) : (
                       <>
                         <div className="text-[13px] font-medium">{result.label}</div>

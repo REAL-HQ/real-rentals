@@ -171,7 +171,12 @@ export function InspectionsPanel() {
               <li key={r.id} className={`p-4 flex items-center justify-between gap-3 ${ROW_OPEN_CLASS}`} {...rowOpenProps(() => setOpenId(r.id))}>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: vName(r.vehicle_id) }} />
+                    <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={(() => {
+                      const v = vehicles.find((x) => x.id === r.vehicle_id);
+                      return v
+                        ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin, unitNumber: v.unit_number, label: vName(r.vehicle_id) }
+                        : { label: vName(r.vehicle_id) };
+                    })()} />
                     <StatusPill
                       status={
                         r.status === "passed"

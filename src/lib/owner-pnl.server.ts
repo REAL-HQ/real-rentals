@@ -105,7 +105,7 @@ export async function loadOwnerPnlDirectory(
     return query;
   }, signal);
   const vehicles = await readStable(async (cursor) => {
-    let query = supabase.from("vehicles").select("id,year,make,model,license_plate").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+    let query = supabase.from("vehicles").select("id,year,make,model,license_plate,vin").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
     if (cursor) query = query.gt("id", cursor);
     if (signal) query = query.abortSignal(signal);
     return query;
@@ -151,7 +151,7 @@ export async function loadOwnerPnlDirectory(
       reason: row.reason, notes: row.notes,
     })),
     vehicles: vehicles.map((row) => ({
-      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate,
+      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin,
     })),
     refunds: refunds.map((row) => ({
       id: row.id, amount: row.amount, status: row.status, createdAt: row.created_at, paymentIds: row.payment_ids ?? [],
@@ -252,7 +252,20 @@ export async function runOwnerPnlView(input: {
     chargesCover,
     collectLines: input.collectLines,
   });
-  return view ? { status: "ready", view } : { status: "unavailable", reason: "The range could not be dated", view: null };
+  if (!view) return { status: "unavailable", reason: "The range could not be dated", view: null };
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadVehicleThumbnailPaths } = await import("@/lib/vehicle-thumbs.server");
+    const { isVehicleUuid } = await import("@/lib/vehicle-cell");
+    const ids = view.cars.map((car) => car.id).filter(isVehicleUuid);
+    if (ids.length) {
+      const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
+      for (const car of view.cars) car.thumbnailPath = thumbs.get(car.id) ?? null;
+    }
+  } catch {
+    // Plate and VIN stay on the row even if photos cannot be read.
+  }
+  return { status: "ready", view };
 }
 
 async function settleFees(

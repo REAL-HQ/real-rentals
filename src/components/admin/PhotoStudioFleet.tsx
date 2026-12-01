@@ -146,7 +146,7 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.vehicleId} className="border-t border-[#EDEDF0]">
-                  <td className="min-w-0 max-w-[16rem] py-1.5 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} size="sm" fallback={{ label: row.label }} /></td>
+                  <td className="min-w-0 max-w-[16rem] py-1.5 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} size="sm" fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vin: row.vin }} /></td>
                   <td className="py-1.5 pr-3">{row.labeled}</td>
                   <td className="py-1.5 pr-3">{row.unknown}</td>
                   <td className="py-1.5 pr-3">{row.generated}</td>

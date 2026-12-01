@@ -224,7 +224,7 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
             {rows.map((r) => (
               <tr key={r.vehicle_id} {...rowNav(navigate, r.vehicle_id ? { tab: "vehicles", id: r.vehicle_id } : null, "border-t border-border")}>
                 <td className="min-w-0 max-w-[16rem] px-4 py-3">
-                  <LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.label }} />
+                  <LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.label, year: r.year, make: r.make, model: r.model, plate: r.license_plate }} />
                   {r.status && (
                     <span className="block text-xs text-muted-foreground">{formatStatusLabel(r.status)}</span>
                   )}
@@ -521,7 +521,7 @@ export function Ledger({
                   <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                     {fmtDate(r.incurred_on + "T00:00:00")}
                   </td>
-                  <td className="px-4 py-3"><LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.vehicle_label }} /></td>
+                  <td className="px-4 py-3"><LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /></td>
                   <td className="px-4 py-3 max-lg:whitespace-nowrap">
                     {EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category}
                   </td>
@@ -731,7 +731,7 @@ export function ExpenseForm({
           <Field label="Vehicle" full>
             {editing ? (
               <div className="rounded-lg border border-border bg-[#FAFAFB] px-3 py-2" data-testid="expense-edit-vehicle">
-                <LinkedVehicleCell vehicleId={vehicleId} size="sm" fallback={{ label: expense?.vehicle_label ?? null }} />
+                <LinkedVehicleCell vehicleId={vehicleId} size="sm" fallback={{ label: expense?.vehicle_label ?? null, plate: expense?.vehicle_plate, vin: expense?.vehicle_vin }} />
               </div>
             ) : (
               <VehicleCombobox

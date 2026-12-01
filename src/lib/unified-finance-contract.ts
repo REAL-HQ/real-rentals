@@ -52,6 +52,10 @@ export type UnifiedFinanceReport = {
 export type VehicleProfitLine = {
   vehicleId: string;
   label: string;
+  year?: number | null;
+  make?: string | null;
+  model?: string | null;
+  plate?: string | null;
   revenueCents: number;
   expenseCents: number;
   maintenanceCents: number;

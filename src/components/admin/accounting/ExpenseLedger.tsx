@@ -145,7 +145,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     data-testid="expense-row"
                   >
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(r.incurred_on)}</td>}
-                    {show("vehicle") && <td className={TD}><LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label }} /></td>}
+                    {show("vehicle") && <td className={TD}><LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /></td>}
                     {show("category") && <td className={`${TD} whitespace-nowrap`}>{expenseCategoryLabel(r.category)}</td>}
                     {show("vendor") && <td className={`${TD} max-w-[10rem] truncate`}>{r.vendor_name ?? <span className="text-[#8A8A93]">-</span>}</td>}
                     {show("description") && <td className={`${TD} max-w-[16rem] truncate`} title={r.description}>{r.description}</td>}

@@ -26,7 +26,7 @@ function directory(): OwnerPnlDirectory {
     maintenance: [],
     refunds: [],
     vehicles: [
-      { id: "v1", year: 2019, make: "Toyota", model: "Camry", licensePlate: "AAA111" },
+      { id: "v1", year: 2019, make: "Toyota", model: "Camry", licensePlate: "AAA111", vin: "4T1B11HK0KU171975" },
       { id: "v2", year: 2020, make: "Honda", model: "Civic", licensePlate: "BBB222" },
     ],
     people: [
@@ -95,6 +95,11 @@ describe("owner p&l ranges", () => {
     expect(view?.current.netCents).toBe(35000 + 8000 + 4000 - 1500 - 175);
     expect(view?.allTime.revenueCents).toBe(view?.current.revenueCents);
     const camry = view?.cars.find((row) => row.id === "v1");
+    expect(camry?.plate).toBe("AAA111");
+    expect(camry?.vinLast6).toBe("171975");
+    expect(camry?.year).toBe(2019);
+    expect(camry?.make).toBe("Toyota");
+    expect(camry?.model).toBe("Camry");
     expect(camry?.revenueCents).toBe(35000);
     expect(camry?.feesCents).toBeNull();
     expect(camry?.netCents).toBe(34000);

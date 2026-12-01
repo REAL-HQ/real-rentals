@@ -146,7 +146,7 @@ function VehicleRow({ row }: { row: VehicleProfitRow }) {
   const perDay = row.daysRented === 0 ? "No Rented Days" : formatCents(row.revenuePerRentedDayCents) || "—";
   return (
     <tr {...rowNav(navigate, row.vehicleId ? { tab: "vehicles", id: row.vehicleId } : null, "border-b align-top")}>
-      <td className="min-w-0 max-w-[16rem] py-2 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label }} /></td>
+      <td className="min-w-0 max-w-[16rem] py-2 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }} /></td>
       <td className="py-2 pr-3">{formatCents(row.revenueCents) || "—"}</td>
       <td className="py-2 pr-3">{formatCents(row.expenseCents) || "—"}</td>
       <td className="py-2 pr-3">{formatCents(row.maintenanceCents) || "—"}</td>

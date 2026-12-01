@@ -3,6 +3,7 @@ import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/o
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { excludeCoveredExpenses, makeFixedCalculator, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
+import { vinLast6 } from "@/lib/vehicle-label";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
 import {
@@ -60,6 +61,12 @@ export type PnlFilter = {
 export type PnlCarRow = {
   id: string;
   label: string;
+  year?: number | null;
+  make?: string | null;
+  model?: string | null;
+  plate?: string | null;
+  vinLast6?: string | null;
+  thumbnailPath?: string | null;
   revenueCents: number;
   expenseCents: number;
   feesCents: null;
@@ -378,11 +385,13 @@ export function buildOwnerPnlView(input: {
   const rangeRows = new Map(current.vehicles.map((row) => [row.id, row]));
   const ids = new Set<string>([...rangeRows.keys(), ...lifetime.keys()]);
   const purchases = new Map((directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
+  const directoryVehicles = new Map((directory.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
     const life = lifetime.get(id);
+    const vehicle = directoryVehicles.get(id);
     const rented = daysRented(directory.rentals, id, input.range.current.from, input.range.current.through);
     const revenue = rangeRow?.incomeCents ?? 0;
     const expense = rangeRow?.expenseCents ?? 0;
@@ -393,9 +402,15 @@ export function buildOwnerPnlView(input: {
     const allNet = (life?.netCents ?? 0) - (fxAll?.byCar[id]?.totalCents ?? 0);
     if (!rangeRow && !life && rented === 0) return [];
     const price = purchases.get(id) ?? null;
+    const plate = vehicle?.licensePlate?.trim() ? vehicle.licensePlate.trim().toUpperCase() : null;
     return [{
       id,
-      label: rangeRow?.label || life?.label || "Vehicle",
+      label: rangeRow?.label || life?.label || (vehicle ? carLabel(vehicle) : "Vehicle"),
+      year: vehicle?.year ?? null,
+      make: vehicle?.make ?? null,
+      model: vehicle?.model ?? null,
+      plate,
+      vinLast6: vinLast6(vehicle?.vin) || null,
       revenueCents: revenue,
       expenseCents: expense,
       feesCents: null,

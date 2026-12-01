@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getVehicleCards, type VehicleCardData } from "@/lib/vehicle-cards.functions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { vehicleCellParts, type VehicleCellInput } from "@/lib/vehicle-cell";
+import { isVehicleUuid, linkedVehicleDisplay, vehicleCardsFromResponse, vehicleCellParts, type VehicleCellInput } from "@/lib/vehicle-cell";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
 
 const vehicleLink =
@@ -123,28 +123,33 @@ export function VehicleCell({
   );
 }
 
-type Pending = { resolve: (c: VehicleCardData | null) => void; reject: (e: unknown) => void };
+type Pending = { resolve: (c: VehicleCardData | null) => void };
 let queue = new Map<string, Pending[]>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 /** One server read for every row that asked within the same 25 ms, not one per row. */
 function batchedVehicleCard(id: string, load: (ids: string[]) => Promise<VehicleCardData[]>): Promise<VehicleCardData | null> {
-  return new Promise((resolve, reject) => {
-    queue.set(id, [...(queue.get(id) ?? []), { resolve, reject }]);
+  return new Promise((resolve) => {
+    queue.set(id, [...(queue.get(id) ?? []), { resolve }]);
     if (timer) return;
     timer = setTimeout(async () => {
       const batch = queue;
       queue = new Map();
       timer = null;
       const ids = [...batch.keys()];
+      const valid = ids.filter(isVehicleUuid);
+      for (const pid of ids) {
+        if (!isVehicleUuid(pid)) for (const w of batch.get(pid) ?? []) w.resolve(null);
+      }
       try {
-        for (let i = 0; i < ids.length; i += 200) {
-          const part = ids.slice(i, i + 200);
-          const cards = new Map((await load(part)).map((c) => [c.id, c]));
+        for (let i = 0; i < valid.length; i += 200) {
+          const part = valid.slice(i, i + 200);
+          const cards = new Map(vehicleCardsFromResponse<VehicleCardData>(await load(part)).map((c) => [c.id, c]));
           for (const pid of part) for (const w of batch.get(pid) ?? []) w.resolve(cards.get(pid) ?? null);
         }
-      } catch (e) {
-        for (const waiters of batch.values()) for (const w of waiters) w.reject(e);
+      } catch {
+        // A failed batch must not blank every row: each cell keeps its fallback photo, plate and VIN.
+        for (const waiters of batch.values()) for (const w of waiters) w.resolve(null);
       }
     }, 25);
   });
@@ -158,21 +163,23 @@ function batchedVehicleCard(id: string, load: (ids: string[]) => Promise<Vehicle
 export function LinkedVehicleCell({
   vehicleId,
   fallback,
+  thumbnailPath = null,
   ...rest
 }: {
   vehicleId: string | null | undefined;
   fallback?: VehicleCellInput;
+  thumbnailPath?: string | null;
 } & Omit<React.ComponentProps<typeof VehicleCell>, "vehicle" | "thumbnailPath">) {
   const fetchCards = useServerFn(getVehicleCards);
   const q = useQuery({
     queryKey: ["vehicle-card", vehicleId],
-    enabled: !!vehicleId,
+    enabled: isVehicleUuid(vehicleId),
     staleTime: 5 * 60_000,
     queryFn: () => batchedVehicleCard(vehicleId as string, (ids) => fetchCards({ data: { vehicleIds: ids } })),
   });
-  if (!vehicleId) return <span className="text-sm text-muted-foreground">No Vehicle Assigned</span>;
-  const c = q.data;
-  return <VehicleCell {...rest} vehicleId={vehicleId} vehicle={c ? { ...fallback, ...c } : fallback} thumbnailPath={c?.thumbnailPath ?? null} />;
+  if (!vehicleId || vehicleId === "none") return <span className="text-sm text-muted-foreground">No Vehicle Assigned</span>;
+  const shown = linkedVehicleDisplay(fallback, q.data, thumbnailPath);
+  return <VehicleCell {...rest} vehicleId={vehicleId} vehicle={shown.vehicle} thumbnailPath={shown.thumbnailPath} />;
 }
 
 /** LinkedVehicleCell when the row has a vehicle id; otherwise the plain label it already had. */
