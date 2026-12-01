@@ -134,7 +134,7 @@ describe("outreach paths are wired to the closed rule", () => {
     has("src/lib/sms.server.ts", /isLeadOutreachSmsKind\(args\.kind\) && args\.applicationId/);
     has("src/lib/sms.server.ts", /reason: "contact_closed"/);
     has("src/lib/email.server.ts", /isLeadOutreachEmailWorkflow\(wf\)/);
-    has("src/lib/email.server.ts", /blocked: "closed"/);
+    has("src/lib/email.server.ts", /contact closed \(declined or unqualified\): automated email suppressed/);
     has("src/lib/sms.server.ts", /isDncSuppressed\(supabaseAdmin, \{ applicationId/);
   });
   test("FLEET: queues, review sweep, events and upload resend skip closed leads", () => {

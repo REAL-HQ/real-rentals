@@ -72,7 +72,7 @@ export type SendResult = {
    * "off": the Owner switched it off. "held": the switches could not be read,
    * so it was held (recorded as failed "Held: ...") and may be retried.
    */
-  blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc" | "closed";
+  blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc";
   retriable?: boolean;
 };
 
@@ -278,7 +278,8 @@ export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo,
       for (const r of emailRecipients(to, cc)) {
         if (await isEmailContactClosed(supabaseAdmin, r)) {
           console.info("[email] lead is Closed; automated outreach email suppressed", { workflow: wf });
-          return { ok: false, blocked: "closed", error: "contact closed (declined or unqualified): automated email suppressed" };
+          // "off": the same "stopped before the provider, do not retry" outcome callers already handle.
+          return { ok: false, blocked: "off", error: "contact closed (declined or unqualified): automated email suppressed" };
         }
       }
     }
