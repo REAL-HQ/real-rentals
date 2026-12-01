@@ -110,6 +110,9 @@ export async function loadProjectedRevenue(
       paidDate: text(row.paid_date),
       netCollected: money(row.net_collected),
       type: text(row.type),
+      status: text(row.status),
+      amount: money(row.amount),
+      refundedAmount: money(row.refunded_amount),
     });
   }
   const { loadDailyRentPlans } = await import("./daily-rent-plans.server");

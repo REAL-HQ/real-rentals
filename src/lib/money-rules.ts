@@ -64,6 +64,11 @@ export function etToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Today's Eastern date for an instant, or null when the instant is invalid. The one ET day helper every money module delegates to. */
+export function etYmdOf(date: Date): string | null {
+  return date instanceof Date && !Number.isNaN(date.getTime()) ? etToday(date) : null;
+}
+
 /** Eastern calendar date of a date-only value or a timestamp; null when unreadable. */
 export function etDay(value: string | null | undefined): string | null {
   const v = String(value ?? "").trim();
@@ -89,4 +94,60 @@ export function weekStart(ymd: string): string {
 export function businessWeek(ymd: string): { from: string; through: string } {
   const from = weekStart(ymd);
   return { from, through: addDays(from, 6) };
+}
+
+// ---------------------------------------------------------------------------
+// Eastern calendar months. "This Month" everywhere is the ET calendar month of
+// etToday(): on Dec 1 at 00:30 ET (05:30 UTC) it is December, and at 23:30 ET
+// on Nov 30 (04:30 UTC Dec 1) it is still November.
+
+/** "YYYY-MM" of a calendar date. */
+export function monthKeyOf(ymd: string): string {
+  return ymd.slice(0, 7);
+}
+
+/** The calendar month containing `ymd`: first through last day. */
+export function monthRange(ymd: string): { from: string; through: string } {
+  const [y, m] = ymd.split("-").map(Number);
+  const from = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
+  const through = new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10);
+  return { from, through };
+}
+
+/** The calendar month before the one containing `ymd`. */
+export function previousMonthRange(ymd: string): { from: string; through: string } {
+  return monthRange(addDays(monthRange(ymd).from, -1));
+}
+
+/** The calendar quarter containing `ymd`. */
+export function quarterRange(ymd: string): { from: string; through: string } {
+  const [y, m] = ymd.split("-").map(Number);
+  const q = Math.floor((m! - 1) / 3) * 3 + 1;
+  const from = `${String(y).padStart(4, "0")}-${String(q).padStart(2, "0")}-01`;
+  return { from, through: monthRange(`${String(y).padStart(4, "0")}-${String(q + 2).padStart(2, "0")}-01`).through };
+}
+
+/**
+ * Collected money on one payments row, in either shape (snake_case rows or the
+ * ledger's camelCase): its ET paid day and net amount, or null when the row is
+ * not collected (status Paid or Refunded) or has no paid day. Deposits are held
+ * money: callers that want revenue drop them by type.
+ */
+export function collectedOn(row: {
+  status?: unknown;
+  paid_date?: unknown; paidDate?: unknown;
+  net_collected?: unknown; netCollected?: unknown;
+  amount?: unknown;
+  refunded_amount?: unknown; refundedAmount?: unknown;
+}): { day: string; net: number } | null {
+  if (!isCollectedStatus(row.status)) return null;
+  const day = etDay(String(row.paid_date ?? row.paidDate ?? "") || null);
+  if (!day) return null;
+  const net = collectedNet({
+    status: row.status,
+    net_collected: row.net_collected ?? row.netCollected,
+    amount: row.amount,
+    refunded_amount: row.refunded_amount ?? row.refundedAmount,
+  });
+  return { day, net };
 }

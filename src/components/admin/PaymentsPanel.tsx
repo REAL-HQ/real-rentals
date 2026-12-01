@@ -36,6 +36,8 @@ import { MoreVertical, ChevronDown, Check, ListFilter } from "lucide-react";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
+import { useEasternDay } from "@/hooks/use-eastern-day";
+import { etToday } from "@/lib/money-rules";
 import { coveredRentIds, ledgerPaymentFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, feesOnlyLeft, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
@@ -428,9 +430,12 @@ export function PaymentsPanel({
     return unbilledOwed(ledgerSnapshot.data.rentals, { overdueOnly: statusFilter === "overdue", kinds: typeFilter === "rent" ? ["rent"] : undefined }).total;
   }, [ledgerSnapshot.data, typeFilter, statusFilter]);
   const outstandingTotal = Math.round((totalDue + unbilledInView) * 100) / 100;
+  // The Eastern day is a dependency, so the week and month cards move at midnight ET on an open page.
+  const etDayNow = useEasternDay();
   const summary = useMemo(
-    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans }),
-    [livePayments, coveredIds, rentals, collectionItems, dailyPlans],
+    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans, now: new Date() }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [livePayments, coveredIds, rentals, collectionItems, dailyPlans, etDayNow],
   );
 
   const statusCount = (status: string) => {
@@ -861,7 +866,8 @@ function AddPayment({
     type: "rent",
     status: "current",
     amount: 0,
-    due_date: new Date().toISOString().slice(0, 10),
+    // Eastern date: toISOString() is UTC, a day ahead after 7 PM ET.
+    due_date: etToday(),
   });
   return (
     <ModalShell onClose={onClose} size="md" label="Add Payment">

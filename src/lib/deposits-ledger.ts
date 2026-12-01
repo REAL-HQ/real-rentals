@@ -1,3 +1,4 @@
+import { etYmdOf } from "@/lib/money-rules";
 import { matchDriver, type DriverMatchApplication, type DriverMatchRental } from "./stripe-driver-match";
 
 /**
@@ -93,13 +94,9 @@ export type DepositsLedgerReport = {
 
 const CLOSED = new Set(["refunded", "partially_refunded", "applied", "forfeited"]);
 
+/** Eastern calendar date of an instant (money-rules.ts etYmdOf, the one ET day helper). */
 export function etYmd(date: Date): string | null {
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  return year && month && day ? `${year}-${month}-${day}` : null;
+  return etYmdOf(date);
 }
 
 export function addCalendarDays(ymd: string, days: number): string | null {

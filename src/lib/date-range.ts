@@ -7,6 +7,8 @@
 // the month, "This Month" compares against the eleven days before it started,
 // not against a full previous month that would always look larger.
 
+import { addDays, etToday, monthRange, quarterRange, weekStart } from "@/lib/money-rules";
+
 export type RangeKey =
   | "today"
   | "yesterday"
@@ -33,55 +35,41 @@ export const RANGE_LABELS: Array<{ key: RangeKey; label: string }> = [
 /** Inclusive day range, as the YYYY-MM-DD strings payments.paid_date stores. */
 export type DayRange = { from: string; to: string };
 
-const iso = (d: Date) => {
-  // Local calendar date, not UTC: a payment taken at 7pm on the 3rd belongs to
-  // the 3rd for whoever is reading the dashboard, not the 4th.
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
-const addDays = (d: Date, n: number) => {
-  const c = new Date(d);
-  c.setDate(c.getDate() + n);
-  return c;
-};
+// Eastern Time calendar days (money-rules.ts), never the browser's or the
+// server's clock zone: "This Month" on Dec 1 at 00:30 ET is December on every
+// screen, wherever it is read (Dolmar t911u, Dec 1 2026).
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
 
 export function resolveRange(
   key: RangeKey,
   today = new Date(),
   custom?: Partial<DayRange>,
 ): DayRange {
-  const t = new Date(today);
-  t.setHours(0, 0, 0, 0);
+  const t = etToday(today);
 
   switch (key) {
     case "today":
-      return { from: iso(t), to: iso(t) };
+      return { from: t, to: t };
     case "yesterday": {
       const y = addDays(t, -1);
-      return { from: iso(y), to: iso(y) };
+      return { from: y, to: y };
     }
-    case "this_week": {
+    case "this_week":
       // Weeks start Sunday, matching the Billed vs Collected buckets.
-      const start = addDays(t, -t.getDay());
-      return { from: iso(start), to: iso(t) };
-    }
+      return { from: weekStart(t), to: t };
     case "last_7":
-      return { from: iso(addDays(t, -6)), to: iso(t) };
+      return { from: addDays(t, -6), to: t };
     case "this_month":
-      return { from: iso(new Date(t.getFullYear(), t.getMonth(), 1)), to: iso(t) };
+      return { from: monthRange(t).from, to: t };
     case "last_30":
-      return { from: iso(addDays(t, -29)), to: iso(t) };
-    case "this_quarter": {
-      const q = Math.floor(t.getMonth() / 3) * 3;
-      return { from: iso(new Date(t.getFullYear(), q, 1)), to: iso(t) };
-    }
+      return { from: addDays(t, -29), to: t };
+    case "this_quarter":
+      return { from: quarterRange(t).from, to: t };
     case "this_year":
-      return { from: iso(new Date(t.getFullYear(), 0, 1)), to: iso(t) };
+      return { from: `${t.slice(0, 4)}-01-01`, to: t };
     case "custom": {
-      const from = custom?.from || iso(addDays(t, -29));
-      const to = custom?.to || iso(t);
+      const from = custom?.from || addDays(t, -29);
+      const to = custom?.to || t;
       // Tolerate a backwards custom range rather than returning nothing.
       return from <= to ? { from, to } : { from: to, to: from };
     }
@@ -90,18 +78,15 @@ export function resolveRange(
 
 /** The equally long stretch ending the day before `range` starts. */
 export function priorRange(range: DayRange): DayRange {
-  const from = new Date(range.from + "T00:00:00");
-  const to = new Date(range.to + "T00:00:00");
-  const days = Math.round((to.getTime() - from.getTime()) / 864e5) + 1;
-  const priorTo = addDays(from, -1);
-  const priorFrom = addDays(priorTo, -(days - 1));
-  return { from: iso(priorFrom), to: iso(priorTo) };
+  const days = daysBetween(range.from, range.to) + 1;
+  const priorTo = addDays(range.from, -1);
+  return { from: addDays(priorTo, -(days - 1)), to: priorTo };
 }
 
 /** Short human label for a resolved range, e.g. "Mar 1 – Mar 11". */
 export function describeRange(r: DayRange): string {
-  const f = new Date(r.from + "T00:00:00");
-  const t = new Date(r.to + "T00:00:00");
-  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const f = new Date(r.from + "T12:00:00Z");
+  const t = new Date(r.to + "T12:00:00Z");
+  const fmt = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
   return r.from === r.to ? fmt(f) : `${fmt(f)} – ${fmt(t)}`;
 }

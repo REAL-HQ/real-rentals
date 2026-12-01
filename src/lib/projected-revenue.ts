@@ -17,10 +17,9 @@
  * credited to the first week. Deposits and late fees are not included. No database access.
  */
 import { scheduledRent } from "./rental-ledger";
-import { businessWeek } from "./money-rules";
+import { businessWeek, collectedOn, monthRange as sharedMonthRange } from "./money-rules";
 import type { DailyRentPlan } from "./rent-standing";
 import {
-  addCalendarDays,
   dollarsToCents,
   etToday,
   type ForecastRental,
@@ -50,6 +49,10 @@ export type CollectedRentRow = {
   paidDate: string | null;
   netCollected: number | null;
   type: string | null;
+  /** Paid or Refunded. The read filters on it, so a row without it counts as Paid. */
+  status?: string | null;
+  amount?: number | null;
+  refundedAmount?: number | null;
 };
 
 /** Sunday through Saturday containing today (America/New_York calendar date, money-rules.ts). */
@@ -61,13 +64,7 @@ export function weekRange(today: string): { from: string; through: string } | nu
 /** Calendar month containing today (America/New_York calendar date). */
 export function monthRange(today: string): { from: string; through: string } | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
-  const [year, month] = today.split("-").map(Number);
-  const from = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-01`;
-  const nextMonth = month === 12 ? 1 : month! + 1;
-  const nextYear = month === 12 ? year! + 1 : year!;
-  const firstNext = `${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}-01`;
-  const through = addCalendarDays(firstNext, -1);
-  return through ? { from, through } : null;
+  return sharedMonthRange(today);
 }
 
 /**
@@ -113,10 +110,10 @@ export function collectedRentCents(rows: CollectedRentRow[], from: string, throu
   let cents = 0;
   for (const row of rows) {
     if (!RENT_LIKE.has(String(row.type ?? "").trim().toLowerCase())) continue;
-    const paid = dateOnly(row.paidDate);
-    if (!paid || paid < from || paid > through) continue;
-    if (row.netCollected == null || !Number.isFinite(row.netCollected)) continue;
-    const amount = dollarsToCents(row.netCollected);
+    // The shared collected rule (money-rules.ts collectedOn), like Payments and the week calendar.
+    const got = collectedOn({ ...row, status: row.status ?? "paid" });
+    if (!got || got.day < from || got.day > through) continue;
+    const amount = dollarsToCents(got.net);
     if (amount === null) continue;
     cents += amount;
   }

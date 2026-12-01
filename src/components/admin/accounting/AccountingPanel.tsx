@@ -47,6 +47,7 @@ import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements
 import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
+import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRows, type RevenueParams } from "./RevenueLedger";
 import { WeekCalendarPanel } from "./WeekCalendar";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
@@ -113,8 +114,18 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const q = search.q ?? "";
   const keys = filtersFor(state, source);
   const kpiKeys = kpiFilterKeys(state, source);
-  const days = periodDays(filters);
+  // The ET day drives every period read: cards, Overview, Revenue, Ledger and
+  // the week all move to the new day together (Dolmar t909u, Dec 1 2026).
+  const day = useEasternDay();
+  const dayNow = useMemo(() => new Date(`${day}T12:00:00-05:00`), [day]);
+  const days = periodDays(filters, dayNow);
   const [refreshKey, setRefreshKey] = useState(0);
+  const firstDay = useRef(day);
+  useEffect(() => {
+    if (firstDay.current === day) return;
+    firstDay.current = day;
+    setRefreshKey((n) => n + 1);
+  }, [day]);
   const vehicles = useExpenseVehicles();
   const vehicleText = useMemo(() => vehicleTextMap(vehicles as never), [vehicles]);
 
@@ -133,6 +144,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     driverId: kpiOn("renter") ? filters.renterId : "",
     source: kpiOn("source") ? filters.source : "",
     category: kpiOn("category") ? filters.category : "",
+    day,
   }, source === "owner_pnl");
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
@@ -202,9 +214,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     ...sortState<ExpenseSort>(EXPENSE_SORTS, "date"), page,
   };
   // Totals do not depend on sort or page, so those stay out of the keys.
-  const revenueKey = JSON.stringify({ ...revenueParams, sort: null, dir: null, page: null });
-  const ledgerKey = JSON.stringify({ ...ledgerParams, sort: null, dir: null, page: null });
-  const reimbursementKey = JSON.stringify({ from: days?.from ?? null, to: days?.through ?? null, v: filters.vehicleId, r: filters.renterId, m: filters.source, q });
+  const revenueKey = JSON.stringify({ ...revenueParams, sort: null, dir: null, page: null, day });
+  const ledgerKey = JSON.stringify({ ...ledgerParams, sort: null, dir: null, page: null, day });
+  const reimbursementKey = JSON.stringify({ from: days?.from ?? null, to: days?.through ?? null, v: filters.vehicleId, r: filters.renterId, m: filters.source, q, day });
   listKeys.current = { revenue: revenueKey, ledger: ledgerKey, reimbursements: reimbursementKey };
 
   // ---- filter options
@@ -291,7 +303,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels, new Date());
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels, dayNow);
   const count = state.view === "revenue"
     ? (revenueCount == null ? undefined : recordCount(revenueCount, "Payment", "Payments"))
     : state.sub === "ledger"
@@ -378,7 +390,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         )}
       />
       {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
-      <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />
+      {/* Fixed is projected monthly costs only, not actuals (Dolmar t910u, Dec 1 2026): no Revenue, Expenses, Profit cards there. */}
+      {!fixedView && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters, dayNow)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
 
       {state.view === "overview" && source === "owner_pnl" && (

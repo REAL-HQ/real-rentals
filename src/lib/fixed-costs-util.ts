@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { CAR_OVERRIDES_SETTING, type CarOverride } from "./fixed-costs";
 
 export const FETCH_LIMIT = 2000;
@@ -10,7 +11,7 @@ export function isMissingTable(error: { code?: string | null; message?: string |
 }
 
 export function easternToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return etToday();
 }
 
 /** Read the stored per-car overrides, dropping anything that is not a non-negative number. */

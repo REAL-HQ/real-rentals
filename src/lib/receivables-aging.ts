@@ -1,3 +1,4 @@
+import { etToday as sharedEtToday } from "@/lib/money-rules";
 /**
  * Read-only rent receivables aging. Money is copied into the result.
  * Nothing here writes a payment, a rental, or a refund.
@@ -95,13 +96,9 @@ export function rentalStatusLabel(status: string): string {
   return STATUS_LABEL[status] ?? status;
 }
 
+/** Today in Eastern Time (money-rules.ts, the one ET day helper). */
 export function etToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return sharedEtToday(now);
 }
 
 export function addCalendarDays(iso: string, days: number): string | null {

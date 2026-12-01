@@ -1,3 +1,4 @@
+import { collectedOn, etToday, monthKeyOf } from "@/lib/money-rules";
 /**
  * Partner Portal v2 — client-safe rules (Dolmar, Nov 17 2026).
  *
@@ -255,10 +256,12 @@ export function partnerMonths(
   }
   const gross = new Map<string, number>();
   for (const p of payments) {
-    if (String(p.type ?? "") !== "rent") continue;
-    if (!["paid", "refunded"].includes(String(p.status ?? ""))) continue;
-    const k = String(p.paid_date ?? "").slice(0, 7);
-    gross.set(k, (gross.get(k) ?? 0) + Number(p.net_collected ?? 0));
+    if (String(p.type ?? "").trim().toLowerCase() !== "rent") continue;
+    // The shared collected rule (money-rules.ts): Paid or Refunded, net of refunds, by ET paid day.
+    const got = collectedOn(p);
+    if (!got) continue;
+    const k = monthKeyOf(got.day);
+    gross.set(k, (gross.get(k) ?? 0) + got.net);
   }
   const exp = new Map<string, number>();
   for (const e of expenses) {
@@ -275,10 +278,7 @@ export function partnerMonths(
 }
 
 export function etYearMonth(d: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit" }).formatToParts(d);
-  const y = parts.find((p) => p.type === "year")?.value ?? "1970";
-  const m = parts.find((p) => p.type === "month")?.value ?? "01";
-  return `${y}-${m}`;
+  return monthKeyOf(etToday(d));
 }
 
 export function round2(n: number): number {
