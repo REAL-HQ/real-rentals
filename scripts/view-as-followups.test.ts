@@ -19,14 +19,20 @@ describe("View As picker", () => {
   test("empty state says no accounts yet with no search, no match with a search", () => {
     expect(viewAsPickerEmpty("partner", "")).toEqual({
       title: "No Partner Accounts Yet",
-      detail: "Partners show here once an owner is approved. Use Demo Partner to preview.",
+      detailLines: [
+        "Partners show here once an owner is approved.",
+        "Use Demo Partner to preview.",
+      ],
     });
     expect(viewAsPickerEmpty("partner", "a").title).toBe("No Partners Match");
-    expect(viewAsPickerEmpty("driver", "").title).toBe("No Driver Accounts Yet");
+    expect(viewAsPickerEmpty("driver", "")).toEqual({
+      title: "No Driver Accounts Yet",
+      detailLines: ["Use Demo Driver to preview."],
+    });
     expect(viewAsPickerEmpty("driver", "zz").title).toBe("No Drivers Match");
     for (const p of ["partner", "driver"] as const) for (const q of ["", "x"]) {
       const e = viewAsPickerEmpty(p, q);
-      expect(`${e.title} ${e.detail}`).not.toMatch(/—|Found/);
+      expect(`${e.title} ${e.detailLines.join(" ")}`).not.toMatch(/—|Found/);
     }
   });
 
@@ -35,6 +41,20 @@ describe("View As picker", () => {
     expect(src).toContain("showDemoInPicker(q)");
     expect(src).toContain("viewAsPickerEmpty(portal, debounced)");
     expect(src).not.toContain("No {noun} Found");
+  });
+
+  test("partner empty hint is two centered rows, one sentence each, no mid-sentence wrap", () => {
+    const empty = viewAsPickerEmpty("partner", "");
+    expect(empty.detailLines).toEqual([
+      "Partners show here once an owner is approved.",
+      "Use Demo Partner to preview.",
+    ]);
+    expect(empty.detailLines).toHaveLength(2);
+    const src = read("src/components/portal/ViewAsBar.tsx");
+    expect(src).toContain("empty.detailLines.map((line)");
+    expect(src).toContain('className="whitespace-nowrap"');
+    expect(src).toContain('className="mt-0.5 text-[11px] leading-snug text-[#8E8E96]"');
+    expect(src).not.toContain("{viewAsPickerEmpty(portal, debounced).detail}");
   });
 });
 

@@ -76,6 +76,8 @@ export type PartnerSubmissionView = {
   status: SubmissionStatusView;
   photoCount: number;
   hasRegistration: boolean;
+  /** Bundled sample/fixture photo only. Real submissions load through getMySubmissionPhotoUrl. */
+  photoUrl?: string | null;
 };
 
 export type PartnerPortalData = {

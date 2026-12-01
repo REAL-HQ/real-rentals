@@ -21,6 +21,7 @@ import type { VaultDocument } from "@/lib/documents.functions";
 import type { getMyAgreements } from "@/lib/agreements.functions";
 import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.functions";
 import { partnerSections } from "@/lib/partner-portal";
+import { DEMO_SONATA_SUBMISSION_ID, DEMO_VEHICLE_PHOTOS } from "@/lib/demo-vehicle-photos";
 
 type MyAgreements = Awaited<ReturnType<typeof getMyAgreements>>;
 
@@ -111,7 +112,7 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
     model: "Camry",
     trim: "SE",
     color: "Silver",
-    photo: null,
+    photo: DEMO_VEHICLE_PHOTOS.camrySeSilver,
     plate: DEMO_PLATE,
     vin_last6: DEMO_VIN_LAST6,
     status: "rented",
@@ -165,7 +166,7 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
         end_date: null,
         open_ended: true,
         weekly_rate: weekly,
-        vehicle: { year: 2022, make: "Toyota", model: "Camry", trim: "SE", color: "Silver", plate: DEMO_PLATE, photo: null },
+        vehicle: { year: 2022, make: "Toyota", model: "Camry", trim: "SE", color: "Silver", plate: DEMO_PLATE, photo: DEMO_VEHICLE_PHOTOS.camrySeSilver },
         agreement: { id: "00000000-0000-4000-8000-0000000c0001", status: "signed", signed_at: at(now, -43) },
       },
     ],
@@ -324,17 +325,17 @@ export function buildDemoPartner(now: Date = new Date()): { partnerPortal: Partn
       {
         id: carA, label: "2022 Toyota Camry SE", year: 2022, make: "Toyota", model: "Camry", trim: "SE", color: "Silver",
         vin: "1DEMO00000P000001", plate: "DEMO01", status: "rented", statusLabel: "Rented", weeklyRate: 375,
-        photoPath: "/preview/sample-car.svg",
+        photoPath: DEMO_VEHICLE_PHOTOS.camrySeSilver,
         rentals: [{ start: demoDay(now, -42), end: null, active: true }, { start: demoDay(now, -120), end: demoDay(now, -60), active: false }],
       },
       {
         id: carB, label: "2020 Honda Accord EX", year: 2020, make: "Honda", model: "Accord", trim: "EX", color: "White",
         vin: "1DEMO00000P000002", plate: "DEMO02", status: "listed", statusLabel: "Listed, Awaiting Renter", weeklyRate: 350,
-        photoPath: "/preview/sample-car.svg", rentals: [],
+        photoPath: DEMO_VEHICLE_PHOTOS.accordWhite, rentals: [],
       },
     ],
     submissions: [
-      { id: "00000000-0000-4000-8000-0000000e1021", createdAt: demoDay(now, -8), label: "2021 Hyundai Sonata SEL", vin: "1DEMO00000P000003", status: "under_review", photoCount: 0, hasRegistration: true },
+      { id: DEMO_SONATA_SUBMISSION_ID, createdAt: demoDay(now, -8), label: "2021 Hyundai Sonata SEL", vin: "1DEMO00000P000003", status: "under_review", photoCount: 1, hasRegistration: true, photoUrl: DEMO_VEHICLE_PHOTOS.sonata },
     ],
   };
   const partnerFinancials: PartnerFinancials = {

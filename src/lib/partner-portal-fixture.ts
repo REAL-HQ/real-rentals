@@ -5,8 +5,7 @@
  */
 import { partnerSections } from "@/lib/partner-portal";
 import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.functions";
-
-const PHOTO = "/preview/sample-car.svg";
+import { DEMO_VEHICLE_PHOTOS } from "@/lib/demo-vehicle-photos";
 
 export function activeFixture(): { portal: PartnerPortalData; financials: PartnerFinancials } {
   const portal: PartnerPortalData = {
@@ -33,13 +32,13 @@ export function activeFixture(): { portal: PartnerPortalData; financials: Partne
         make: "Honda",
         model: "Accord",
         trim: "EX",
-        color: "Silver",
+        color: "White",
         vin: "1HGCV1F3XKA000001",
         plate: "SAMPLE1",
         status: "rented",
         statusLabel: "Rented",
         weeklyRate: 375,
-        photoPath: PHOTO,
+        photoPath: DEMO_VEHICLE_PHOTOS.accordWhite,
         rentals: [
           { start: "2026-11-02", end: null, active: true },
           { start: "2026-09-01", end: "2026-10-12", active: false },
@@ -58,7 +57,7 @@ export function activeFixture(): { portal: PartnerPortalData; financials: Partne
         status: "listed",
         statusLabel: "Listed, Awaiting Renter",
         weeklyRate: 325,
-        photoPath: PHOTO,
+        photoPath: DEMO_VEHICLE_PHOTOS.fusionSeWhite,
         rentals: [],
       },
     ],
@@ -69,8 +68,9 @@ export function activeFixture(): { portal: PartnerPortalData; financials: Partne
         label: "2018 Toyota Camry SE",
         vin: "4T1B11HK5JU000222",
         status: "under_review",
-        photoCount: 0,
+        photoCount: 1,
         hasRegistration: true,
+        photoUrl: DEMO_VEHICLE_PHOTOS.camrySeSilver,
       },
     ],
   };

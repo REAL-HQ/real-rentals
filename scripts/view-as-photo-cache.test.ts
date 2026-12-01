@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { buildDemoPortal } from "../src/lib/driver-view-as-demo";
+import { DEMO_VEHICLE_PHOTOS } from "../src/lib/demo-vehicle-photos";
 import { portalVehiclePhotoCandidates } from "../src/lib/portal-vehicle-photo";
 import { buildPortalPaymentHistory } from "../src/lib/portal-payment-history";
 
@@ -10,9 +11,10 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 const comp = read("src/components/portal/RentalCarPhoto.tsx");
 
 describe("Your Rental car photo", () => {
-  test("Demo Driver has no photo, so the card goes straight to the placeholder", () => {
+  test("Demo Driver uses the bundled Camry photo, same file as the Demo Partner Camry", () => {
     const demo = buildDemoPortal(new Date("2026-12-01T12:00:00Z"));
-    expect(portalVehiclePhotoCandidates(demo.dashboard.vehicle)).toEqual([]);
+    expect(portalVehiclePhotoCandidates(demo.dashboard.vehicle)).toEqual([DEMO_VEHICLE_PHOTOS.camrySeSilver]);
+    expect(portalVehiclePhotoCandidates(demo.rentalHistory[0].vehicle)).toEqual([DEMO_VEHICLE_PHOTOS.camrySeSilver]);
   });
 
   test("placeholder is drawn inline: no external image that can fail to load", () => {

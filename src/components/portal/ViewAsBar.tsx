@@ -44,7 +44,12 @@ export function ViewAsBar({
       <ViewAsPicker current={current} state={state} onPickDemo={onPickDemo} onPickDriver={onPickDriver} />
       <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/80">View Only</span>
       <span className="hidden flex-1 text-xs text-white/60 lg:block">
-        {state.mode === "demo" ? `Sample data. No real ${portal} is shown.` : "You are still signed in as yourself."}
+        {state.mode === "demo" ? (
+          <>
+            Sample data. No real {portal} is shown.{" "}
+            <a href="/demo-vehicles/CREDITS.md" className="underline decoration-white/30 hover:decoration-white/80">Photo Credits</a>
+          </>
+        ) : "You are still signed in as yourself."}
       </span>
       <button
         type="button"
@@ -127,12 +132,19 @@ function ViewAsPicker({
             <CommandGroup heading={noun}>
               {isLoading ? <div className="px-2 py-4 text-center text-xs text-[#8E8E96]">Searching…</div> : null}
               {error ? <div className="px-2 py-4 text-center text-xs text-[#D03020]">Search Failed</div> : null}
-              {data && data.rows.length === 0 && !isLoading ? (
+              {data && data.rows.length === 0 && !isLoading ? (() => {
+                const empty = viewAsPickerEmpty(portal, debounced);
+                return (
                 <div data-testid="view-as-empty" className="px-3 py-4 text-center">
-                  <div className="text-xs font-medium text-[#55555E]">{viewAsPickerEmpty(portal, debounced).title}</div>
-                  <div className="mt-0.5 text-[11px] text-[#8E8E96]">{viewAsPickerEmpty(portal, debounced).detail}</div>
+                  <div className="text-xs font-medium text-[#55555E]">{empty.title}</div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-[#8E8E96]">
+                    {empty.detailLines.map((line) => (
+                      <div key={line} className="whitespace-nowrap">{line}</div>
+                    ))}
+                  </div>
                 </div>
-              ) : null}
+                );
+              })() : null}
               {data?.rows.map((r) => (
                 <CommandItem
                   key={r.id}

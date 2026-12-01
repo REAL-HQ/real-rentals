@@ -110,15 +110,19 @@ export function showDemoInPicker(query: string): boolean {
 /**
  * Empty state for the View As picker. With no search, says there are no
  * accounts yet (and points to the demo); with a search, says nothing matches.
+ * detailLines are separate sentences so the dropdown can put each on its own row.
  */
-export function viewAsPickerEmpty(portal: ViewAsPortal, query: string): { title: string; detail: string } {
+export function viewAsPickerEmpty(portal: ViewAsPortal, query: string): { title: string; detailLines: string[] } {
   const searching = query.trim() !== "";
   if (portal === "partner") {
     return searching
-      ? { title: "No Partners Match", detail: "Try a name, business, plate or email." }
-      : { title: "No Partner Accounts Yet", detail: "Partners show here once an owner is approved. Use Demo Partner to preview." };
+      ? { title: "No Partners Match", detailLines: ["Try a name, business, plate or email."] }
+      : { title: "No Partner Accounts Yet", detailLines: [
+          "Partners show here once an owner is approved.",
+          "Use Demo Partner to preview.",
+        ] };
   }
   return searching
-    ? { title: "No Drivers Match", detail: "Try a name, plate or email." }
-    : { title: "No Driver Accounts Yet", detail: "Use Demo Driver to preview." };
+    ? { title: "No Drivers Match", detailLines: ["Try a name, plate or email."] }
+    : { title: "No Driver Accounts Yet", detailLines: ["Use Demo Driver to preview."] };
 }
