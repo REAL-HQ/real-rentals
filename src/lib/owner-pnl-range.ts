@@ -4,6 +4,7 @@ import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { excludeCoveredExpenses, makeFixedCalculator, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { validFinanceDate } from "@/lib/unified-finance";
+import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
 import {
   OWNER_INCOME_SOURCES,
   buildOwnerPnlMonth,
@@ -580,7 +581,7 @@ function narrowDirectory(directory: OwnerPnlDirectory, filter: PnlFilter): Owner
   if (filter.vehicleId) vehicleIds.add(filter.vehicleId);
   const payments = directory.payments.filter((payment) => {
     const vehicle = paymentVehicleId(payment, directory.rentals);
-    const driver = driverOf(payment, directory.rentals);
+    const driver = driverOf(payment, directory);
     if (filter.vehicleId && vehicle !== filter.vehicleId) return false;
     if (filter.driverId && driver !== filter.driverId) return false;
     return true;
@@ -608,34 +609,16 @@ function chargesFor(charges: OwnerCharge[], directory: OwnerPnlDirectory, filter
   });
 }
 
-function driverOf(payment: OwnerPaymentLink, rentals: OwnerRentalLink[]): string | null {
-  if (payment.driverId) return payment.driverId;
-  if (!payment.rentalId) return null;
-  return rentals.find((rental) => rental.id === payment.rentalId)?.driverId ?? null;
+// Renter of a payment or charge: one key (the renter's user id) and one order
+// for every Accounting view, the Renter filter and the renter totals (t902u).
+// See renter-lookup.ts for why payments.driver_id cannot be read directly.
+function driverOf(payment: OwnerPaymentLink, directory: OwnerPnlDirectory): string | null {
+  return renterOfPayment(payment, directory);
 }
 
 function driverOfCharge(charge: OwnerCharge, directory: OwnerPnlDirectory): string | null {
-  const named = (charge.paymentIds ?? []).map((id) => directory.payments.find((payment) => payment.id === id)).filter((payment): payment is OwnerPaymentLink => !!payment);
-  const hits = named.length
-    ? named
-    : directory.payments.filter((payment) => (
-      (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId)
-      || (charge.invoiceId && payment.invoiceId === charge.invoiceId)
-      || (charge.subscriptionId && payment.subscriptionId === charge.subscriptionId)
-    ));
-  const drivers = new Set(hits.map((payment) => driverOf(payment, directory.rentals)).filter((id): id is string => !!id));
-  if (drivers.size === 1) return [...drivers][0]!;
-  if (charge.subscriptionId) {
-    const rows = directory.rentals.filter((rental) => rental.subscriptionId === charge.subscriptionId && rental.driverId);
-    const ids = new Set(rows.map((rental) => rental.driverId as string));
-    if (ids.size === 1) return [...ids][0]!;
-  }
-  if (charge.customerId) {
-    const rows = directory.rentals.filter((rental) => rental.customerId === charge.customerId && rental.driverId);
-    const ids = new Set(rows.map((rental) => rental.driverId as string));
-    if (ids.size === 1) return [...ids][0]!;
-  }
-  return null;
+  const decision = decideCharge(charge, directory.payments, directory.rentals);
+  return renterOfCharge(charge, directory, decision.kind === "vehicle" ? decision.vehicleId : null);
 }
 
 /**
@@ -678,7 +661,7 @@ export function revenueRows(
     } else {
       payment = paymentById.get(line.id) ?? null;
       if (payment) {
-        driverId = driverOf(payment, directory.rentals);
+        driverId = driverOf(payment, directory);
         reference = payment.paymentIntentId || payment.invoiceId || payment.id;
       }
     }
@@ -748,7 +731,7 @@ function renterRevenue(
     if (matched) continue;
     const cents = decimalSourceCents(payment.amount ?? null);
     if (cents === null) continue;
-    add(driverOf(payment, directory.rentals), cents);
+    add(driverOf(payment, directory), cents);
   }
   return [...totals.entries()].map(([id, revenueCents]) => ({
     id,
@@ -783,7 +766,8 @@ function unattributedRows(
     if (status !== "paid" && status !== "refunded") continue;
     if ((payment.type ?? "").trim().toLowerCase() === "deposit") continue;
     const vehicle = paymentVehicleId(payment, directory.rentals);
-    const driver = driverOf(payment, directory.rentals);
+    // Any renter link at all (even one we cannot name) keeps the row off No Car, as before.
+    const driver = payment.driverId || driverOf(payment, directory);
     if (vehicle || driver) continue;
     const source = paymentSource(payment);
     if (allow && !allow.has(source)) continue;
@@ -811,7 +795,7 @@ function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFilter, to
     const status = (payment.status ?? "").trim().toLowerCase();
     if (!OWED.has(status) && !OVERDUE_STATUS.has(status)) continue;
     const vehicle = paymentVehicleId(payment, directory.rentals);
-    const driver = driverOf(payment, directory.rentals);
+    const driver = driverOf(payment, directory);
     if (filter.vehicleId && vehicle !== filter.vehicleId) continue;
     if (filter.driverId && driver !== filter.driverId) continue;
     const cents = owedCents(payment);
