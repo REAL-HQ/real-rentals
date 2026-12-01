@@ -20,8 +20,8 @@ import type { RenterAddDriverState } from "@/lib/add-driver-requests.server";
 import type { VaultDocument } from "@/lib/documents.functions";
 import type { getMyAgreements } from "@/lib/agreements.functions";
 import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.functions";
-import { partnerSections } from "@/lib/partner-portal";
 import type { PartnerInbox } from "@/lib/partner-inbox";
+import { partnerSections } from "@/lib/partner-portal";
 
 type MyAgreements = Awaited<ReturnType<typeof getMyAgreements>>;
 

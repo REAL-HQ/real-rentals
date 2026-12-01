@@ -74,8 +74,8 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   [listConditionMedia, { kind: "demo", sample: "conditionMedia" }],
   // Partner Portal reads.
   [getMyPartnerPortal, { kind: "demo", sample: "partnerPortal" }],
-  [getMyPartnerFinancials, { kind: "demo", sample: "partnerFinancials" }],
   [getMyPartnerInbox, { kind: "demo", sample: "partnerInbox" }],
+  [getMyPartnerFinancials, { kind: "demo", sample: "partnerFinancials" }],
   [getMySubmissionPhotoUrl, { kind: "read" }],
   // Reads behind switches that are Off today: no sample data, quietly empty in the demo.
   [getPortalNotices, { kind: "read" }],
