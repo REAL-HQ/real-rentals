@@ -1,5 +1,6 @@
 import { AppSelect } from "@/components/ui/app-select";
 import { addDays, etToday, monthRange, previousMonthRange } from "@/lib/money-rules";
+import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -103,12 +104,15 @@ export function UnifiedFinancePanel() {
   const [basis, setBasis] = useState<"cash" | "accrual">("cash");
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
-  const [response, setResponse] = useState<UnifiedFinanceResponse | null>(null);
+  const [stored, setStored] = useState<KeyedRead<UnifiedFinanceResponse> | null>(null);
   const request = useMemo<UnifiedFinanceRequest>(() => ({
     period: periodRange(periodId),
     basis,
     currency: "USD",
   }), [periodId, basis]);
+  // The report is shown only under the period and basis it was read for (keyed-read.ts).
+  const requestKey = readKey({ from: request.period.from, to: request.period.to, basis: request.basis, currency: request.currency });
+  const response = readFor(stored, requestKey);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,7 +136,7 @@ export function UnifiedFinancePanel() {
         if (cancelled) return;
         const now = financeSessionSnapshot(queryClient);
         if (now.userId !== session.userId || now.revision !== session.revision) return;
-        setResponse(result);
+        setStored({ key: requestKey, value: result });
         setProblem(null);
       }).catch((error: unknown) => {
         if (cancelled) return;
@@ -151,6 +155,7 @@ export function UnifiedFinancePanel() {
       cancelled = true;
       window.clearTimeout(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryClient, read, request]);
 
   const report = response?.status === "ready" ? response.report : null;

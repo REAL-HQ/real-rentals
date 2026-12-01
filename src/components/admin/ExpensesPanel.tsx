@@ -1,5 +1,6 @@
 import { LinkedVehicleCell } from "./VehicleCell";
 import { etToday, monthRange as monthRange_, previousMonthRange } from "@/lib/money-rules";
+import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { searchCars, sortVehiclePl, type VehiclePlSort } from "@/lib/accounting-overview";
 import { SortTh } from "./accounting/TableBits";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
@@ -122,10 +123,15 @@ export type VehiclePlData = { rows: VehiclePL[]; totals: VehiclePlTotals; loadin
  * ONCE and hands the same result to the KPI cards and the table, so the cards
  * can never disagree with the rows under them.
  */
+const EMPTY_PL_ROWS: VehiclePL[] = [];
+const EMPTY_PL_TOTALS: VehiclePlTotals = { revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 };
+
 export function useVehiclePl(from: string | null, to: string | null, enabled = true): VehiclePlData {
   const load = useServerFn(getVehiclePL);
-  const [rows, setRows] = useState<VehiclePL[]>([]);
-  const [totals, setTotals] = useState<VehiclePlTotals>({ revenue: 0, expenses: 0, maintenance: 0, net: 0, days_on_rent: 0 });
+  // Rows and totals are tagged with the range they were read for (keyed-read.ts):
+  // a new period shows Loading, never the last period's rows or cards.
+  const key = readKey({ from, to });
+  const [stored, setStored] = useState<KeyedRead<{ rows: VehiclePL[]; totals: VehiclePlTotals }> | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -146,8 +152,7 @@ export function useVehiclePl(from: string | null, to: string | null, enabled = t
     load({ data: { from, to } })
       .then((res) => {
         if (cancelled) return;
-        setRows(res.rows);
-        setTotals(res.totals);
+        setStored({ key, value: { rows: res.rows, totals: res.totals } });
       })
       .catch(() => {
         if (cancelled) return;
@@ -158,8 +163,17 @@ export function useVehiclePl(from: string | null, to: string | null, enabled = t
     return () => {
       cancelled = true;
     };
+    // key is derived from from and to.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, from, to, tick, enabled]);
-  return { rows, totals, loading, problem, retry };
+  const fresh = readFor(stored, key);
+  return {
+    rows: fresh?.rows ?? EMPTY_PL_ROWS,
+    totals: fresh?.totals ?? EMPTY_PL_TOTALS,
+    loading: loading || (enabled && !fresh && !problem),
+    problem,
+    retry,
+  };
 }
 
 export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir = "desc", onSort }: {
