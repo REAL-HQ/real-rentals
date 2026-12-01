@@ -150,6 +150,7 @@ export function AccountingToolbar({ left, right }: { left?: ReactNode; right: Re
 
 /** Muted line under the toolbar: period and active filters left, record count right. */
 export function SummaryLine({ left, right, note }: { left: string; right?: string; note?: string | null }) {
+  if (!left && !right && !note) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] text-[#55555E]" data-testid="accounting-summary">
       <span>{left}{note ? <span className="ml-2 text-[#B45309]" data-testid="accounting-scope-note">{note}</span> : null}</span>

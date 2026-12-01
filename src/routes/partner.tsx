@@ -6,7 +6,7 @@ import { Nav } from "@/components/site/Nav";
 import { Logo } from "@/components/site/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Eye, EyeOff, Car, PlusCircle, DollarSign, Receipt, Landmark, UserRound, Lock, Info } from "lucide-react";
+import { Eye, EyeOff, Lock, Info, Menu } from "lucide-react";
 import adminHero from "@/assets/admin-hero.jpg";
 import {
   claimMyPartnerAccess,
@@ -37,15 +37,23 @@ import { recordPartnerPreview } from "@/lib/partner-preview.functions";
 import { canViewAsDriver, isViewOnlyError, parseViewAs, partnerViewAsHref, type ViewAsState } from "@/lib/driver-view-as";
 import { availableExperiences, experienceHref, isPortalPreview, storeExperience, type Experience } from "@/lib/experience";
 import { tierFromRoles, type StaffTier } from "@/lib/roles";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import {
+  PARTNER_PORTAL_NAV,
+  isPartnerPortalTab,
+  isServiceExpense,
+  partnerPortalNavLabel,
+  partnerPortalSectionLocked,
+  type PartnerPortalTab,
+} from "@/lib/partner-portal-nav";
 
-const TABS = ["vehicles", "add", "earnings", "payouts", "bank", "profile"] as const;
-type PortalTab = (typeof TABS)[number];
+type PortalTab = PartnerPortalTab;
 type PortalSearch = { tab?: PortalTab; email?: string; signup?: string; setup?: string; fixture?: "1"; sample?: "prospect" };
 
 export const Route = createFileRoute("/partner")({
   head: () => ({ meta: [{ title: "Partner Portal — REAL RENTALS" }, { name: "robots", content: "noindex" }] }),
   validateSearch: (raw: Record<string, unknown>): PortalSearch => ({
-    tab: TABS.includes(raw.tab as PortalTab) ? (raw.tab as PortalTab) : undefined,
+    tab: isPartnerPortalTab(raw.tab) ? raw.tab : undefined,
     email: typeof raw.email === "string" ? raw.email.slice(0, 160) : undefined,
     signup: raw.signup === "1" || raw.signup === 1 ? "1" : undefined,
     setup: typeof raw.setup === "string" ? raw.setup.slice(0, 10) : undefined,
@@ -185,15 +193,6 @@ function PartnerGate({ search }: { search: PortalSearch }) {
   return <PartnerDashboard initialTab={search.tab ?? (search.setup ? "bank" : "vehicles")} />;
 }
 
-const TAB_META: Record<PortalTab, { label: string; icon: any }> = {
-  vehicles: { label: "My Vehicles", icon: Car },
-  add: { label: "Add A Vehicle", icon: PlusCircle },
-  earnings: { label: "Earnings & Expenses", icon: DollarSign },
-  payouts: { label: "Payouts & Receipts", icon: Receipt },
-  bank: { label: "Bank & Payouts", icon: Landmark },
-  profile: { label: "Profile & Alerts", icon: UserRound },
-};
-
 function DevFixture({ initialTab, sample }: { initialTab: PortalTab; sample?: "prospect" }) {
   const [pack, setPack] = useState<{ portal: PartnerPortalData; financials: PartnerFinancials } | null>(null);
   useEffect(() => {
@@ -225,10 +224,10 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials }: { i
   if (!preview && (portalQ.error || !portalQ.data)) return <Shell><p className="text-real-red">{(portalQ.error as Error)?.message ?? "Could not load your portal."}</p></Shell>;
   const data = preview ?? portalQ.data;
   if (!data) return <Shell><p className="text-real-red">Could not load your portal.</p></Shell>;
-  const locked = (t: PortalTab) => (t === "earnings" && !data.sections.earnings) || (t === "payouts" && !data.sections.payouts) || (t === "bank" && !data.sections.bank);
+  const locked = (t: PortalTab) => partnerPortalSectionLocked(data.sections, t);
 
   return (
-    <Shell partnerName={data.partner.businessName || data.partner.name}>
+    <Shell partnerName={data.partner.businessName || data.partner.name} tab={tab} onGo={go} locked={locked}>
       <header className="border-b border-border pb-6 mb-6">
         <h1 className="text-2xl font-semibold">Welcome, {data.partner.name.split(" ")[0]}</h1>
         <p className="text-sm text-muted-foreground mt-1">
@@ -236,20 +235,10 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials }: { i
           {data.submissions.filter((s) => s.status === "under_review").length ? ` · ${data.submissions.filter((s) => s.status === "under_review").length} under review` : ""}
         </p>
       </header>
-      <nav className="mb-8 flex flex-wrap gap-2" aria-label="Partner portal sections">
-        {TABS.map((t) => {
-          const M = TAB_META[t];
-          return (
-            <button key={t} type="button" onClick={() => go(t)} aria-current={tab === t ? "page" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ${tab === t ? "bg-black text-white" : "bg-white border border-border hover:bg-soft"}`}>
-              {locked(t) ? <Lock className="h-3.5 w-3.5" /> : <M.icon className="h-3.5 w-3.5" />}{M.label}
-            </button>
-          );
-        })}
-      </nav>
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={() => go("add")} />}
       {tab === "add" && <AddVehicleTab onDone={() => go("vehicles")} />}
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} />)}
+      {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} />)}
       {tab === "bank" && (locked("bank") ? <LockedCard /> : <BankTab data={data} />)}
       {tab === "profile" && <ProfileTab data={data} />}
@@ -266,42 +255,122 @@ function LockedCard() {
   );
 }
 
-function Shell({ partnerName, children }: { partnerName?: string; children: React.ReactNode }) {
+function PartnerNavLinks({ tab, onGo, locked, onPick }: {
+  tab?: PortalTab;
+  onGo?: (t: PortalTab) => void;
+  locked?: (t: PortalTab) => boolean;
+  onPick?: () => void;
+}) {
+  return (
+    <nav className="flex-1 px-2.5 pb-4 overflow-y-auto overflow-x-hidden" aria-label="Partner portal sections" data-testid="partner-portal-nav">
+      {PARTNER_PORTAL_NAV.map((group) => (
+        <div key={group.group} className="mb-4 last:mb-0">
+          <div className="px-3 mb-1 text-[10px] font-semibold tracking-[0.12em] text-[#55555E]">{group.group}</div>
+          <div className="space-y-0.5">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              const isLocked = locked?.(item.id) ?? false;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => { onGo?.(item.id); onPick?.(); }}
+                  aria-current={active ? "page" : undefined}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition ${
+                    active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  {isLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Icon className="w-4 h-4 shrink-0" />}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function Shell({ partnerName, children, tab, onGo, locked }: {
+  partnerName?: string;
+  children: React.ReactNode;
+  tab?: PortalTab;
+  onGo?: (t: PortalTab) => void;
+  locked?: (t: PortalTab) => boolean;
+}) {
   const chrome = useContext(ViewAsChrome);
+  const [mobileNav, setMobileNav] = useState(false);
+  const identity = (
+    <div className="px-4 py-3 border-t border-white/10">
+      <div className="text-[11px] tracking-wider text-white/50">Partner</div>
+      <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
+    </div>
+  );
+  const drawer = (
+    <Sheet open={mobileNav} onOpenChange={setMobileNav}>
+      <SheetContent side="left" className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col">
+        <SheetTitle className="sr-only">Navigation</SheetTitle>
+        <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+        {chrome?.switcher}
+        {identity}
+        <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} onPick={() => setMobileNav(false)} />
+        {!chrome && (
+          <div className="mt-auto p-4">
+            <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+  const mobileBar = (
+    <div className="md:hidden flex items-center gap-2 px-3 py-2 border-b border-border bg-white min-w-0">
+      <button
+        type="button"
+        aria-label="Open Navigation"
+        onClick={() => setMobileNav(true)}
+        className="w-11 h-11 -ml-1 grid place-items-center rounded-lg shrink-0 hover:bg-soft"
+      >
+        <Menu className="w-5 h-5" strokeWidth={1.75} />
+      </button>
+      <div className="text-sm font-medium truncate">{tab ? partnerPortalNavLabel(tab) : ""}</div>
+    </div>
+  );
   if (chrome) {
     return (
-      <div className="min-h-screen flex bg-white" data-testid="partner-view-as">
-        <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
+      <div className="min-h-screen flex bg-white overflow-x-hidden" data-testid="partner-view-as">
+        <aside className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
           <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
           {chrome.switcher}
-          <div className="px-4 py-3 border-t border-white/10">
-            <div className="text-[11px] tracking-wider text-white/50">Partner</div>
-            <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
-          </div>
+          {identity}
+          <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
         </aside>
+        {drawer}
         <div className="flex-1 min-w-0 flex flex-col">
           {chrome.bar}
           <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
-          <main className="flex-1 p-5 md:p-8 max-w-5xl w-full">{children}</main>
+          {mobileBar}
+          <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
         </div>
       </div>
     );
   }
   return (
-    <div className="min-h-screen flex bg-white">
-      <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
+    <div className="min-h-screen flex bg-white overflow-x-hidden">
+      <aside className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
-        <div className="px-4 py-3 border-t border-white/10">
-          <div className="text-[11px] tracking-wider text-white/50">Partner</div>
-          <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
-        </div>
+        {identity}
+        <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
         <div className="mt-auto p-4">
-          <button onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
+          <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
         </div>
       </aside>
+      {drawer}
       <div className="flex-1 min-w-0 flex flex-col">
         <Nav />
-        <main className="flex-1 p-5 md:p-8 max-w-5xl w-full">{children}</main>
+        {mobileBar}
+        <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
       </div>
     </div>
   );
@@ -502,6 +571,66 @@ function EarningsTab({ preview }: { preview?: PartnerFinancials }) {
           </div>
         )}
         <p className="mt-2 text-xs text-muted-foreground">Estimates from payments received and recorded costs, split per your agreement. Your payout statement is the final record.</p>
+      </section>
+    </div>
+  );
+}
+
+function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: PartnerFinancials }) {
+  const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
+  const previewData = usePreviewPartnerData();
+  const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
+  if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load service records.</p>;
+  const loaded = preview ?? q.data;
+  if (!loaded) return <p className="text-sm text-real-red">Could not load service records.</p>;
+  if ("locked" in loaded) return <LockedCard />;
+  const inService = data.vehicles.filter((v) => v.status === "in_service");
+  const expenses = loaded.expenses.filter((e) => isServiceExpense(e.category));
+  return (
+    <div className="space-y-8" data-testid="partner-service">
+      <section>
+        <h2 className="text-sm font-semibold tracking-wider text-muted-foreground mb-3">Vehicles In Service</h2>
+        {inService.length === 0 ? (
+          <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No vehicles are in service right now.</div>
+        ) : (
+          <div className="space-y-2">
+            {inService.map((v) => (
+              <div key={v.id} className="rounded-lg border border-border bg-white p-3 flex items-center justify-between gap-3 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium truncate">{v.label}</div>
+                  <div className="text-xs text-muted-foreground">{[v.plate ? `Plate ${v.plate}` : "", v.vin ? `VIN ${v.vin}` : ""].filter(Boolean).join(" · ")}</div>
+                </div>
+                <span className={`rounded-md px-2 py-0.5 text-[11px] whitespace-nowrap ${STATUS_STYLE[v.status]}`}>{v.statusLabel}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <section>
+        <h2 className="text-sm font-semibold tracking-wider text-muted-foreground mb-3">Service And Maintenance</h2>
+        {expenses.length === 0 ? (
+          <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No service or maintenance expenses in the last 6 months.</div>
+        ) : (
+          <div className="rounded-xl bg-soft overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
+                <tr><th className="text-left p-3">Date</th><th className="text-left p-3">Vehicle</th><th className="text-left p-3">Category</th><th className="text-right p-3">Amount</th></tr>
+              </thead>
+              <tbody>
+                {expenses.map((e) => (
+                  <tr key={e.id} className="border-t border-border">
+                    <td className="p-3">{fmtDate(e.date)}</td>
+                    <td className="p-3">{e.vehicleLabel}</td>
+                    <td className="p-3">{e.label}</td>
+                    <td className="p-3 text-right">{money(e.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">Estimates from recorded costs, split per your agreement. Your payout statement is the final record.</p>
       </section>
     </div>
   );

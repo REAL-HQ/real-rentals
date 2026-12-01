@@ -186,10 +186,7 @@ export function OwnerPnlReport({
     <div className="owner-pnl space-y-5" data-testid="owner-pnl-report">
       <style>{PRINT_CSS}</style>
       {/* Summary | By Vehicle | By Category | By Month, Export CSV and Print live in the Accounting toolbar (t874u). */}
-      <p className="text-sm text-[#55555E]">
-        {formatDateUs(view.from)} to {formatDateUs(view.through)}
-        {view.compareFrom && view.compareThrough ? ` · Compared With ${formatDateUs(view.compareFrom)} to ${formatDateUs(view.compareThrough)}` : ""}
-      </p>
+      {/* The range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30") is on the Accounting summary line, one compact line under the cards (t918u). */}
       {!view.current.revenueComplete && <p className="text-sm text-[#D03020]">Revenue Is Incomplete. Amounts that depend on it are left blank.</p>}
       {!view.current.expensesComplete && <p className="text-sm text-[#D03020]">Expenses Are Incomplete. Amounts that depend on them are left blank.</p>}
       {!view.current.refundsComplete && <p className="text-sm text-[#D03020]">Refunds Are Incomplete. Amounts that depend on them are left blank.</p>}

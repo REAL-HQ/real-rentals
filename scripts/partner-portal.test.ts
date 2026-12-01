@@ -19,6 +19,14 @@ import {
   toPartnerVehicle,
   withinPartnerTextingHours,
 } from "../src/lib/partner-portal";
+import {
+  PARTNER_PORTAL_NAV,
+  PARTNER_PORTAL_TABS,
+  isPartnerPortalTab,
+  isServiceExpense,
+  partnerPortalNavLabel,
+  partnerPortalSectionLocked,
+} from "../src/lib/partner-portal-nav";
 import { sendPartnerRentalNotice } from "../src/lib/partner-notices.server";
 import { columnMissing, finishIntake, startIntake, sendPartnerSubmissionAlert } from "../src/lib/partner-intake.server";
 import { claimPartnerAccess, likeExact } from "../src/lib/partner-portal.server";
@@ -150,8 +158,8 @@ describe("partner whitelists never carry renter, agreement or insurance data", (
   });
 
   test("sections unlock only when active", () => {
-    expect(partnerSections("prospect")).toMatchObject({ earnings: false, payouts: false, bank: false, vehicles: true, addVehicle: true });
-    expect(partnerSections("active")).toMatchObject({ earnings: true, payouts: true, bank: true });
+    expect(partnerSections("prospect")).toMatchObject({ earnings: false, service: false, payouts: false, bank: false, vehicles: true, addVehicle: true });
+    expect(partnerSections("active")).toMatchObject({ earnings: true, service: true, payouts: true, bank: true });
     expect(submissionStatusView("new")).toBe("under_review");
     expect(submissionStatusView("approved")).toBe("approved");
   });
@@ -423,5 +431,62 @@ describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () =
   test("select fields keep the hidden form select inside the field (no sideways scroll at 390px)", () => {
     const src = readFileSync("src/components/partner/PartnerVehicleFields.tsx", "utf8");
     expect(src).toMatch(/<label className="relative block \[&>select\]:!left-0">\s*<span[^>]*>\{label\}<\/span>\s*<AppSelect/);
+  });
+});
+
+describe("partner portal left menu", () => {
+  test("deep-link tabs keep existing values and add service", () => {
+    expect([...PARTNER_PORTAL_TABS]).toEqual(["vehicles", "add", "earnings", "service", "payouts", "bank", "profile"]);
+    expect(isPartnerPortalTab("vehicles")).toBe(true);
+    expect(isPartnerPortalTab("service")).toBe(true);
+    expect(isPartnerPortalTab("earnings")).toBe(true);
+    expect(isPartnerPortalTab("unknown")).toBe(false);
+  });
+
+  test("menu groups use short Title Case labels", () => {
+    const items = PARTNER_PORTAL_NAV.flatMap((g) => g.items);
+    expect(PARTNER_PORTAL_NAV.map((g) => g.group)).toEqual(["VEHICLES", "EARNINGS", "SERVICE", "PAYOUTS", "BANK", "PROFILE"]);
+    expect(items.map((i) => i.id)).toEqual([...PARTNER_PORTAL_TABS]);
+    expect(items.map((i) => i.label)).toEqual(["My Vehicles", "Add Vehicle", "Earnings", "Service", "Payouts", "Bank", "Profile"]);
+    for (const item of items) {
+      expect(item.label).toBe(item.label.replace(/\b\w/g, (c) => c.toUpperCase()));
+      expect(item.label.split(/\s+/).length).toBeLessThanOrEqual(2);
+      expect(item.label.includes("\u2014")).toBe(false);
+    }
+    expect(partnerPortalNavLabel("add")).toBe("Add Vehicle");
+    expect(partnerPortalNavLabel("service")).toBe("Service");
+  });
+
+  test("service and earnings stay locked until the partner is active", () => {
+    const prospect = partnerSections("prospect");
+    const active = partnerSections("active");
+    expect(partnerPortalSectionLocked(prospect, "service")).toBe(true);
+    expect(partnerPortalSectionLocked(prospect, "earnings")).toBe(true);
+    expect(partnerPortalSectionLocked(prospect, "vehicles")).toBe(false);
+    expect(partnerPortalSectionLocked(active, "service")).toBe(false);
+    expect(partnerPortalSectionLocked(active, "add")).toBe(false);
+  });
+
+  test("service expenses are maintenance-related, not program coverage or tracking", () => {
+    expect(isServiceExpense("maintenance")).toBe(true);
+    expect(isServiceExpense("Repair")).toBe(true);
+    expect(isServiceExpense("tires")).toBe(true);
+    expect(isServiceExpense("insurance")).toBe(false);
+    expect(isServiceExpense("gps")).toBe(false);
+    expect(isServiceExpense("registration")).toBe(false);
+  });
+
+  test("the portal uses the left menu and a mobile drawer, not the old pill row", () => {
+    const page = readFileSync("src/routes/partner.tsx", "utf8");
+    expect(page).toContain("data-testid=\"partner-portal-nav\"");
+    expect(page).toContain('aria-label="Partner portal sections"');
+    expect(page).toContain('aria-label="Open Navigation"');
+    expect(page).toContain("<Sheet");
+    expect(page).toContain('tab === "service"');
+    expect(page).toContain("data-testid=\"partner-service\"");
+    expect(page).not.toContain("Add A Vehicle");
+    expect(page).not.toContain("Earnings & Expenses");
+    expect(page).not.toContain("flex-wrap gap-2");
+    expect(page).toContain("data-testid=\"partner-view-as\"");
   });
 });
