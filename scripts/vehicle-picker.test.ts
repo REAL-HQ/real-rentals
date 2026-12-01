@@ -35,7 +35,7 @@ describe("shared picker wiring", () => {
   test("picker has a search box, thumbnail enlarge lightbox, plate and VIN last 6", () => {
     expect(combo).toContain("CommandInput");
     expect(combo).toContain("vehicleMatchesQuery");
-    expect(combo).toContain("vinLast6");
+    expect(combo).toContain("vehicleCellParts");
     expect(combo).toContain("license_plate");
     expect(combo).toContain("onEnlarge={setEnlarged}");
     expect(combo).toContain('data-testid="vehicle-photo-lightbox"');
@@ -56,7 +56,8 @@ describe("shared picker wiring", () => {
     expect(combo).toContain("w-[var(--radix-popover-trigger-width)] min-w-[min(28rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)]");
     expect(combo).not.toContain("48rem");
     expect(combo).not.toContain("sm:grid-cols-[1rem_3rem_minmax(0,1fr)_5rem_5rem_6rem]");
-    expect(combo).toContain('VIN …{vinLast6(v.vin)');
+    expect(combo).toContain("parts.detailLine");
+    expect(combo).toContain("vehicleCellParts");
   });
   test("lightbox sits above the list popover", () => {
     expect(combo).toContain('overlayClassName="z-[300]"');

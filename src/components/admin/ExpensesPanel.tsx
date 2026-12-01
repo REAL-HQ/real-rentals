@@ -200,7 +200,7 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
       <EmptyState
         icon={<TrendingUp className="w-6 h-6" strokeWidth={1.75} />}
         title="No Vehicles Yet"
-        hint="Add your cars, and this will show what each one earns against what it costs."
+        hint="Add your vehicles, and this will show what each one earns against what it costs."
       />
     );
   }
@@ -223,10 +223,10 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
           <tbody>
             {rows.map((r) => (
               <tr key={r.vehicle_id} {...rowNav(navigate, r.vehicle_id ? { tab: "vehicles", id: r.vehicle_id } : null, "border-t border-border")}>
-                <td className="px-4 py-3 max-lg:whitespace-nowrap">
-                  <span className="font-medium">{r.label}</span>
+                <td className="min-w-0 max-w-[16rem] px-4 py-3">
+                  <LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.label }} />
                   {r.status && (
-                    <span className="block text-xs text-muted-foreground ">{formatStatusLabel(r.status)}</span>
+                    <span className="block text-xs text-muted-foreground">{formatStatusLabel(r.status)}</span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{money2(r.revenue)}</td>
@@ -260,7 +260,7 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
 
       <p className="text-xs text-muted-foreground" data-testid="vehicle-basis-note">
         Vehicle Basis. Excludes Owner-Only Items: Stripe Fees, Refunds And Fixed Costs.
-        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each car. Held funds are excluded, since they are held rather than earned.
+        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each vehicle. Held funds are excluded, since they are held rather than earned.
         Maintenance counts the company's share only, and service already recorded as a linked expense is counted once, under Expenses.
       </p>
     </div>

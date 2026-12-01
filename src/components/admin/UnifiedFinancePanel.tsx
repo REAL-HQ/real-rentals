@@ -7,6 +7,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Landmark } from "lucide-react";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { EmptyState } from "./ui";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { getUnifiedFinanceReport } from "@/lib/unified-finance.functions";
 import { financeSessionSnapshot } from "@/lib/unified-finance-session";
 import { unifiedFinanceQueryOptions } from "@/lib/unified-finance-query";
@@ -261,7 +262,7 @@ export function UnifiedFinancePanel() {
           <EmptyState
             icon={<Landmark className="w-6 h-6" strokeWidth={1.75} />}
             title="No Vehicles Yet"
-            hint="Add your cars, and this will show what each one earns against what it costs."
+            hint="Add your vehicles, and this will show what each one earns against what it costs."
           />
         )}
         {vehicles?.complete && vehicles.rows.length > 0 && (
@@ -279,7 +280,7 @@ export function UnifiedFinancePanel() {
               <tbody>
                 {vehicles.rows.map((row) => (
                   <tr key={row.vehicleId} className="border-t border-border">
-                    <td className="px-4 py-3 font-medium">{row.label}</td>
+                    <td className="min-w-0 max-w-[16rem] px-4 py-3"><LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label }} /></td>
                     <td className="px-4 py-3 text-right tabular-nums">{moneyCents(row.revenueCents)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{moneyCents(row.expenseCents)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{moneyCents(row.maintenanceCents)}</td>

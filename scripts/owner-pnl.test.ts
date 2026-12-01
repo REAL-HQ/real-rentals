@@ -207,8 +207,8 @@ describe("monthly owner p&l", () => {
 
 describe("P&L views and filters (Dolmar, Nov 28 2026)", () => {
   const src = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-  it("Summary, By Car, By Category and By Month switch one report at a time", () => {
-    for (const label of ["Summary", "By Car", "By Category", "By Month"]) expect(src).toContain(`label: "${label}"`);
+  it("Summary, By Vehicle, By Category and By Month switch one report at a time", () => {
+    for (const label of ["Summary", "By Vehicle", "By Category", "By Month"]) expect(src).toContain(`label: "${label}"`);
     for (const id of ["summary", "by_car", "by_category", "by_month"]) expect(src).toContain(`pnlView === "${id}"`);
   });
   it("date, car, renter and category filters stay, with white dropdowns and CSV export", () => {

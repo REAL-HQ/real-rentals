@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -23,6 +23,11 @@ export function VehicleCell({
   size = "md",
   thumbOnly = false,
   className = "",
+  onThumbClick,
+  thumbBusy = false,
+  titleExtra,
+  after,
+  trailing,
 }: {
   vehicle: VehicleCellInput | null | undefined;
   vehicleId?: string | null;
@@ -31,6 +36,15 @@ export function VehicleCell({
   /** The shared photo box only, so a list can keep its own name beside it. */
   thumbOnly?: boolean;
   className?: string;
+  /** Replaces the enlarge-photo dialog, e.g. the Vehicles list opens the gallery. */
+  onThumbClick?: (e: MouseEvent<HTMLButtonElement>) => void;
+  thumbBusy?: boolean;
+  /** Badge or mark shown after the year/make/model line. */
+  titleExtra?: ReactNode;
+  /** Content under the two text lines, such as a swap notice. */
+  after?: ReactNode;
+  /** Content after the plate / VIN line, such as a copy-VIN button. */
+  trailing?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -46,13 +60,19 @@ export function VehicleCell({
       {thumbnailPath ? (
         <button
           type="button"
-          aria-label={`Enlarge Photo Of ${p.title}`}
+          aria-label={onThumbClick ? `View Photos: ${p.title}` : `Enlarge Photo Of ${p.title}`}
+          title={thumbBusy ? "Loading Photos…" : onThumbClick ? `View ${p.title} Photos` : undefined}
+          disabled={thumbBusy}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (onThumbClick) {
+              onThumbClick(e);
+              return;
+            }
             setOpen(true);
           }}
-          className={`${box} shrink-0 overflow-hidden rounded-md border border-border bg-soft cursor-zoom-in`}
+          className={`${box} shrink-0 overflow-hidden rounded-md border border-border bg-soft ${onThumbClick ? "disabled:cursor-wait" : "cursor-zoom-in"}`}
         >
           <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
         </button>
@@ -63,11 +83,18 @@ export function VehicleCell({
       )}
       {thumbOnly ? null : (
         <span className="min-w-0">
-          <span className="block truncate font-medium leading-tight" data-vehicle-title>{p.title}</span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground" data-vehicle-details>{p.detailLine}</span>
+          <span className="block truncate font-medium leading-tight" data-vehicle-title>
+            {p.title}
+            {titleExtra}
+          </span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1">
+            <span className="block truncate text-xs text-muted-foreground" data-vehicle-details>{p.detailLine}</span>
+            {trailing}
+          </span>
+          {after}
         </span>
       )}
-      {thumbnailPath ? (
+      {thumbnailPath && !onThumbClick ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="max-w-3xl" onClick={(e) => e.stopPropagation()}>
             <DialogHeader>

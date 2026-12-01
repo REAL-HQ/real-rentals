@@ -3,6 +3,7 @@ import { rowNav } from "@/lib/row-click";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AdminTableScroll } from "./AdminTableScroll";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { getVehicleProfitReport } from "@/lib/vehicle-profitability.functions";
 import { VEHICLE_PROFITABILITY_OFF } from "@/lib/vehicle-profitability-flag";
 import {
@@ -145,7 +146,7 @@ function VehicleRow({ row }: { row: VehicleProfitRow }) {
   const perDay = row.daysRented === 0 ? "No Rented Days" : formatCents(row.revenuePerRentedDayCents) || "—";
   return (
     <tr {...rowNav(navigate, row.vehicleId ? { tab: "vehicles", id: row.vehicleId } : null, "border-b align-top")}>
-      <td className="py-2 pr-3">{row.label}</td>
+      <td className="min-w-0 max-w-[16rem] py-2 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label }} /></td>
       <td className="py-2 pr-3">{formatCents(row.revenueCents) || "—"}</td>
       <td className="py-2 pr-3">{formatCents(row.expenseCents) || "—"}</td>
       <td className="py-2 pr-3">{formatCents(row.maintenanceCents) || "—"}</td>

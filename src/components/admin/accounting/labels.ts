@@ -23,7 +23,7 @@ export const REIMBURSEMENT_METHOD_OPTIONS = REIMBURSEMENT_METHODS.map((m) => ({ 
 
 export const REVENUE_STATUS_OPTIONS = [
   { value: "counted", label: "Counted" },
-  { value: "unattributed", label: "No Car" },
+  { value: "unattributed", label: "No Vehicle" },
   { value: "deposit", label: "Held Funds" },
   { value: "unmatched", label: "Unmatched" },
 ];

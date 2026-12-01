@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ColumnVisibility } from "./columns";
 
-/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Car ...): black when selected (t874u). */
+/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Vehicle ...): black when selected (t874u). */
 export function SegmentPills<T extends string>({ items, value, onChange, label, testId }: { items: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testId?: string }) {
   return (
     <div role="tablist" aria-label={label} className="inline-flex max-w-full flex-wrap gap-1.5" data-testid={testId}>
