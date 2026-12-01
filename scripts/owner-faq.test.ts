@@ -9,7 +9,7 @@ const EXISTING = [
   { q: "Do I keep the title to my vehicle?", a: "Yes. The title stays in your name at all times. We operate the vehicle on your behalf under a written management agreement." },
   { q: "How do payouts work?", a: "Compensation is a revenue share only. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50 between you and Real Rentals. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
   { q: "Who pays for maintenance and repairs?", a: "We coordinate maintenance and repairs. All expenses are shared 50/50 between you and Real Rentals before payout, and each one is itemized on your monthly statement. When the vehicle is down, there is no revenue to share for that time." },
-  { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage. Exact limits, deductibles, and terms are provided in writing in the management agreement and policy documents." },
+  { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage, while your car is rented. Terms are set in writing in the management agreement." },
   { q: "How do you screen the drivers?", a: "We carefully screen every driver before they're placed in a vehicle." },
   { q: "What if a driver stops paying or disappears?", a: "We handle it, including collections and, if needed, recovery of the vehicle." },
   { q: "Can I pull my car out of the program?", a: "Yes. We ask for ample notice, at least 30 days." },
@@ -104,6 +104,31 @@ describe("owner FAQ", () => {
       expect(/kill switch/i.test(text)).toBe(false);
       expect(/out-of-state|out of state/i.test(text)).toBe(false);
     }
+  });
+
+  test("partner-facing FAQs do not volunteer insurance details or the old vehicle rule", () => {
+    const investor = readFileSync("src/routes/investor-faq.tsx", "utf8");
+    const owner = OWNER_FAQS.map((f) => `${f.q} ${f.a}`).join("\n");
+    const NO_INSURANCE_DETAILS = [
+      /exact limits/i,
+      /policy documents/i,
+      /policy details/i,
+      /on request/i,
+      /proof of insurance/i,
+      /\bcarrier\b/i,
+      /\bbroker\b/i,
+      /insurance agent/i,
+      /\b2018 or newer\b/i,
+      /80,000/,
+    ];
+    for (const re of NO_INSURANCE_DETAILS) {
+      expect(re.test(owner)).toBe(false);
+      expect(re.test(investor)).toBe(false);
+    }
+    expect(investor).toContain("2015 or newer. There is no mileage cutoff.");
+    expect(investor).toContain("it must pass a mechanic inspection");
+    expect(investor).not.toMatch(/a: "[^"]*[\u2013\u2014][^"]*"/);
+    expect(investor.includes("$")).toBe(false);
   });
 
   test("the partners page renders this list", () => {
