@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { searchPreviewDrivers } from "@/lib/driver-preview.functions";
 import { searchPreviewPartners } from "@/lib/partner-preview.functions";
-import { DEMO_DRIVER_LABEL, DEMO_PARTNER_LABEL, viewAsPortal, type ViewAsState } from "@/lib/driver-view-as";
+import { DEMO_DRIVER_LABEL, DEMO_PARTNER_LABEL, showDemoInPicker, viewAsPickerEmpty, viewAsPortal, type ViewAsState } from "@/lib/driver-view-as";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
 import { cn } from "@/lib/utils";
 
@@ -108,6 +108,7 @@ function ViewAsPicker({
         <Command shouldFilter={false} className="rounded-xl bg-white">
           <CommandInput value={q} onValueChange={setQ} placeholder="Search Name, Plate Or Email" aria-label={`Search ${noun}`} />
           <CommandList className="max-h-[50vh]">
+            {showDemoInPicker(q) ? (
             <CommandGroup>
               <CommandItem
                 value={DEMO_VALUE}
@@ -122,10 +123,16 @@ function ViewAsPicker({
                 <Check className={cn("h-4 w-4 text-[#D03020]", selectedId === DEMO_VALUE ? "opacity-100" : "opacity-0")} />
               </CommandItem>
             </CommandGroup>
+            ) : null}
             <CommandGroup heading={noun}>
               {isLoading ? <div className="px-2 py-4 text-center text-xs text-[#8E8E96]">Searching…</div> : null}
               {error ? <div className="px-2 py-4 text-center text-xs text-[#D03020]">Search Failed</div> : null}
-              {data && data.rows.length === 0 ? <div className="px-2 py-4 text-center text-xs text-[#8E8E96]">No {noun} Found</div> : null}
+              {data && data.rows.length === 0 && !isLoading ? (
+                <div data-testid="view-as-empty" className="px-3 py-4 text-center">
+                  <div className="text-xs font-medium text-[#55555E]">{viewAsPickerEmpty(portal, debounced).title}</div>
+                  <div className="mt-0.5 text-[11px] text-[#8E8E96]">{viewAsPickerEmpty(portal, debounced).detail}</div>
+                </div>
+              ) : null}
               {data?.rows.map((r) => (
                 <CommandItem
                   key={r.id}
