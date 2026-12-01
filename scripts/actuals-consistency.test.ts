@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { collectedOn, etToday, etYmdOf, monthRange, previousMonthRange, quarterRange, businessWeek } from "../src/lib/money-rules";
 import { resolveRange, priorRange } from "../src/lib/date-range";
-import { resolvePnlRange } from "../src/lib/owner-pnl-range";
+import { resolvePnlRange, trendSpan, TREND_MIN_MONTHS } from "../src/lib/owner-pnl-range";
 import { periodDays, actualsThrough } from "../src/lib/accounting-filters";
 import { buildLedgerSnapshot, collectedInRange, ledgerPaymentFromRow, ledgerToday } from "../src/lib/rental-ledger";
 import { collectedItemsInRange } from "../src/lib/week-calendar";
@@ -235,5 +235,52 @@ describe("A period switch never shows the last period's numbers (Last Month afte
     // The Revenue list key carries the period, so Last Month is a different read.
     const panel = read("src/components/admin/accounting/AccountingPanel.tsx");
     expect(panel).toMatch(/const revenueParams: RevenueParams = \{\s*preset: filters\.period/);
+  });
+});
+
+describe("Revenue Vs Expenses: the latest month is always the far right bar (t913u)", () => {
+  // Dec 1, 2026, 10:00 AM ET. Late at night ET is still Dec 1 too.
+  const NOW = new Date("2026-12-01T15:00:00Z");
+  const LATE = new Date("2026-12-02T04:30:00Z");
+  const span = (preset: Parameters<typeof resolvePnlRange>[0]["preset"], now = NOW, from: string | null = null, through: string | null = null) => {
+    const r = resolvePnlRange({ preset, now, from, through })!;
+    return { from: r.trendFrom, through: r.trendThrough };
+  };
+
+  test("This Month ends at the current ET month with 12 months filled to the left", () => {
+    expect(span("this_month")).toEqual({ from: "2026-01-01", through: "2026-12-01" });
+    expect(span("this_month", LATE)).toEqual({ from: "2026-01-01", through: "2026-12-01" });
+  });
+
+  test("Last Month anchors the right edge at November", () => {
+    expect(span("last_month")).toEqual({ from: "2025-12-01", through: "2026-11-30" });
+  });
+
+  test("short periods still fill 12 months; long periods keep every month back to their start", () => {
+    for (const preset of ["this_quarter", "last_quarter", "last_90", "ytd"] as const) {
+      const s = span(preset);
+      const end = s.through.slice(0, 7);
+      const [y, m] = end.split("-").map(Number);
+      const months = (y! * 12 + m!) - (Number(s.from.slice(0, 4)) * 12 + Number(s.from.slice(5, 7))) + 1;
+      expect(months).toBeGreaterThanOrEqual(TREND_MIN_MONTHS);
+      expect(s.through <= "2026-12-01").toBe(true);
+    }
+    expect(span("last_quarter").through).toBe("2026-09-30");
+    expect(span("custom", NOW, "2026-11-01", "2026-11-15")).toEqual({ from: "2025-12-01", through: "2026-11-15" });
+    expect(span("custom", NOW, "2024-03-10", "2026-11-15")).toEqual({ from: "2024-03-10", through: "2026-11-15" });
+    expect(trendSpan("this_month", { from: "2026-12-01", through: "2026-12-31" } as never, "2026-12-01")).toEqual({ from: "2026-01-01", through: "2026-12-01" });
+  });
+
+  test("the chart columns share the full width and open scrolled to the latest month", () => {
+    const src = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
+    const chart = src.slice(src.indexOf("function TrendChart("), src.indexOf("function Bar("));
+    expect(chart).toContain("gridTemplateColumns: `repeat(${points.length}, minmax(3.5rem, 1fr))`");
+    expect(chart).toContain("grid w-full");
+    expect(chart).toContain("el.scrollLeft = el.scrollWidth");
+    expect(chart).not.toContain("min-w-max");
+    expect(chart).not.toContain("w-14");
+    // Pastel series colors stay.
+    expect(chart).toContain("PNL_REVENUE");
+    expect(chart).toContain("PNL_NET_LOSS");
   });
 });

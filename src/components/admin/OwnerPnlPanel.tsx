@@ -201,7 +201,7 @@ export function OwnerPnlReport({
 
       {pnlView === "summary" && (
         <>
-          <Section title="Revenue Vs Expenses" hint={view.trendCapped ? "The latest 36 months." : "Each month in this period."}>
+          <Section title="Revenue Vs Expenses" hint={view.trendCapped ? "The latest 36 months." : "Each month up to this period."}>
             <TrendChart points={view.trend} />
           </Section>
           <Section title="P&L Statement" hint="This period beside the prior period of the same length.">
@@ -425,6 +425,12 @@ const PNL_NET_LOSS = PNL_SERIES_COLORS.netLoss;
 function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
   const max = Math.max(1, ...points.flatMap((point) => [Math.abs(point.revenueCents ?? 0), Math.abs(point.expenseCents ?? 0), Math.abs(point.fixedCents ?? 0), Math.abs(point.netCents ?? 0)]));
   const hasFixed = points.some((point) => point.fixedCents !== undefined);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const lastMonth = points[points.length - 1]?.month ?? "";
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [lastMonth, points.length]);
   if (points.length === 0) return <Empty>No Months In This Range</Empty>;
   return (
     <div className="rounded-xl border border-[#EDEDF0] bg-white p-3">
@@ -434,10 +440,11 @@ function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
         {hasFixed ? <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_FIXED }} /> Fixed Costs</span> : null}
         <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_NET }} /> Net</span>
       </div>
-      <div className="overflow-x-auto">
-        <div className="flex items-end gap-3 min-w-max">
+      {/* Columns share the full width evenly (min 3.5rem each), oldest left and the latest month at the far right (t913u). When more months than fit, it scrolls and opens at the right end. */}
+      <div ref={scrollRef} className="overflow-x-auto" data-testid="pnl-trend-scroll">
+        <div className="grid w-full items-end gap-3" style={{ gridTemplateColumns: `repeat(${points.length}, minmax(3.5rem, 1fr))` }} data-testid="pnl-trend-grid">
           {points.map((point) => (
-            <div key={point.month} className="flex w-14 flex-col items-center gap-1">
+            <div key={point.month} className="flex min-w-0 flex-col items-center gap-1" data-month={point.month}>
               <div className="flex h-28 items-end gap-1">
                 <Bar cents={point.revenueCents} max={max} color={PNL_REVENUE} title={`${point.label} Revenue ${money(point.revenueCents)}`} series="revenue" />
                 <Bar cents={point.expenseCents} max={max} color={PNL_EXPENSES} title={`${point.label} Expenses ${money(point.expenseCents)}`} series="expenses" />

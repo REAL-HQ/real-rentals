@@ -877,13 +877,21 @@ function carLabel(vehicle: { year: number | null; make: string | null; model: st
   return [name, vehicle.licensePlate?.trim()].filter(Boolean).join(" · ") || "Vehicle";
 }
 
-function trendSpan(preset: PnlPreset, current: OwnerPnlWindow, today: string): { from: string; through: string } {
-  if (preset === "all_time" || preset === "ytd" || preset === "custom" || preset === "last_year" || preset === "this_quarter" || preset === "last_quarter" || preset === "last_90") {
-    return { from: current.from, through: current.through < today ? current.through : today };
-  }
+/** Months the Revenue Vs Expenses chart always shows, at the least. */
+export const TREND_MIN_MONTHS = 12;
+
+/**
+ * The chart's month window (t913u). The right edge is the selected period's last month,
+ * clipped to the current Eastern month, so the current month (or Last Month's month) is
+ * always the far right bar. Earlier months fill the left so there are always at least
+ * TREND_MIN_MONTHS bars; a longer period (All Time, Last Year, a long Custom range)
+ * shows every month back to its start.
+ */
+export function trendSpan(_preset: PnlPreset, current: OwnerPnlWindow, today: string): { from: string; through: string } {
   const end = current.through < today ? current.through : today;
-  const startMonth = shiftMonths(end.slice(0, 7), -11);
-  return { from: `${startMonth}-01`, through: end };
+  const minStart = `${shiftMonths(end.slice(0, 7), -(TREND_MIN_MONTHS - 1))}-01`;
+  const periodStart = current.from <= end ? current.from : end;
+  return { from: periodStart < minStart ? periodStart : minStart, through: end };
 }
 
 function monthsFrom(from: string, through: string): string[] {
