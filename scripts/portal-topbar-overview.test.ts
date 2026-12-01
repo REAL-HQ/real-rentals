@@ -228,6 +228,34 @@ describe("source guards", () => {
     expect(portal).toContain('queryKey: ["driver-billing"]');
   });
 
+  test("Overview cards are My Vehicle, Next Payment, then Balance, in one desktop row", () => {
+    const overview = read("src/components/portal/DriverOverview.tsx");
+    expect(overview).toContain('grid-cols-1 md:grid-cols-3');
+    const ids = [...overview.matchAll(/testId="(driver-card-[^"]+)"/g)].map((m) => m[1]);
+    expect(ids).toEqual(["driver-card-vehicle", "driver-card-next", "driver-card-due"]);
+    expect(overview).not.toContain("driver-card-autopay");
+    expect(overview).not.toContain("driver-card-documents");
+    expect(overview).toContain('testId="driver-overview-documents"');
+  });
+
+  test("the driver portal shows no Autopay or Next Charge copy", () => {
+    const files = [
+      "src/routes/portal.tsx",
+      "src/components/portal/DriverOverview.tsx",
+      "src/lib/driver-overview.ts",
+      "src/lib/driver-help.ts",
+    ];
+    for (const f of files) {
+      const src = read(f);
+      expect(/autopay|auto-pay|auto pay|next charge/i.test(src), f).toBe(false);
+    }
+    // Payments still shows rate, card and Pay Now, under Payment, with the rental due date.
+    const portal = read("src/routes/portal.tsx");
+    expect(portal).toContain('font-semibold mb-4">Payment');
+    expect(portal).toContain("Next Payment");
+    expect(portal).toContain("Pay Now");
+  });
+
   test("demo data fills the owner Inbox and the driver Documents card", () => {
     const demo = read("src/lib/driver-view-as-demo.ts");
     expect(demo).toContain("demoPartnerInbox");
