@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/app-select";
+import { requestInsurancePrompt } from "@/lib/insurance-cost-sync";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Car, Repeat } from "lucide-react";
@@ -202,7 +203,7 @@ export function SwapVehiclePanel({
         </div>
       )}
       {!enabled && <p className="mt-1 text-[11px] text-[#9A9AA3]">{opt?.ok === false && error ? error : SWAP_OFF_MESSAGE}</p>}
-      {enabled && openSwap && <OpenSwapCard swap={openSwap} onDone={reload} />}
+      {enabled && openSwap && <OpenSwapCard swap={openSwap} rentalId={rentalId} onDone={reload} />}
       {enabled && !openSwap && open && opt && (
         <SwapForm rentalId={rentalId} opt={opt} onClose={() => { setOpen(false); onClosed?.(); }} onSent={() => { setOpen(false); reload(); }} />
       )}
@@ -406,7 +407,7 @@ function SwapForm({ rentalId, opt, onClose, onSent }: { rentalId: string; opt: O
   );
 }
 
-function OpenSwapCard({ swap, onDone }: { swap: { id: string; status: SwapStatus; swap_number: number; to_vehicle_id: string }; onDone: () => void }) {
+function OpenSwapCard({ swap, rentalId, onDone }: { swap: { id: string; status: SwapStatus; swap_number: number; to_vehicle_id: string }; rentalId: string; onDone: () => void }) {
   const complete = useServerFn(completeSwapVehicle);
   const cancel = useServerFn(cancelSwapVehicle);
   const [returnMiles, setReturnMiles] = useState("");
@@ -421,13 +422,14 @@ function OpenSwapCard({ swap, onDone }: { swap: { id: string; status: SwapStatus
   // The new car's insurance card is optional (Dolmar t549u/t550u, Nov 21 2026): it never blocks Complete Swap.
   const ready = swap.status === "signed" && miles(returnMiles) !== null && miles(pickupMiles) !== null && returnFuel && pickupFuel;
 
-  async function run(fn: () => Promise<Record<string, any>>) {
+  async function run(fn: () => Promise<Record<string, any>>, afterOk?: () => void) {
     setBusy(true);
     setError(null);
     try {
       const r = await fn();
       if (!r.ok) throw new Error(String(r.error ?? "Nothing was changed"));
       onDone();
+      afterOk?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Nothing was changed");
     } finally {
@@ -508,6 +510,8 @@ function OpenSwapCard({ swap, onDone }: { swap: { id: string; status: SwapStatus
                     pickupFuel: pickupFuel as (typeof SWAP_FUEL_LEVELS)[number],
                   },
                 }),
+                // Optional, after the swap is complete: the new car may change the insurance cost.
+                () => requestInsurancePrompt({ rentalId, reason: "vehicle_swap" }),
               )
             }
             className="rounded-md bg-[#D03020] px-3 py-1.5 text-[13px] text-white disabled:opacity-50"

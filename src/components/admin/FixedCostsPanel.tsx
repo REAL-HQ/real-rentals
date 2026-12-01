@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { FIXED_COSTS_LOAD_ERROR, loadWithRetry } from "@/lib/fixed-costs-load";
 import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -39,6 +41,9 @@ import {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 import { LinkedVehicleCell } from "./VehicleCell";
+import { closeInsuranceReminder } from "@/lib/insurance-cost-sync.functions";
+import { RenterInsuranceReminders } from "./RenterInsuranceReminders";
+import { announceReminderChanged, INSURANCE_COPY as IC, INSURANCE_REMINDER_CHANGED_EVENT, missingPolicyLabel } from "@/lib/insurance-cost-sync";
 
 const money = (n: number | null | undefined) =>
   n == null ? "-" : n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -113,6 +118,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const saveOverride = useServerFn(saveCarOverride);
+  const closeReminder = useServerFn(closeInsuranceReminder);
   const [ov, setOv] = useState<{ vehicleId: string; label: string; reserve: string; goal: string } | null>(null);
   // One tab per section, kept in the URL as &section= so a refresh stays put (Dolmar t856u).
   const urlSearch = useSearch({ strict: false }) as { section?: string };
@@ -126,11 +132,18 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   const [ownQuery, setQuery] = useState("");
   const query = sharedQuery ?? ownQuery;
 
+  // Latest load wins, so a slow earlier call (focus, Refresh) never overwrites a newer one.
+  const loadSeq = useRef(0);
   const refresh = useCallback(() => {
+    const seq = ++loadSeq.current;
     setError(null);
-    load()
-      .then(setRes)
-      .catch((e) => setError(e instanceof Error ? e.message : "Could Not Load Fixed Costs"));
+    loadWithRetry(() => load())
+      .then((next) => { if (seq === loadSeq.current) setRes(next); })
+      .catch((e) => {
+        if (seq !== loadSeq.current) return;
+        if (typeof console !== "undefined") console.warn("Fixed Costs load failed", e);
+        setError(FIXED_COSTS_LOAD_ERROR);
+      });
   }, [load]);
   useEffect(() => { refresh(); }, [refresh, refreshKey]);
   // A car's price can change on another page or in a vehicle drawer: reload so Rent stays live.
@@ -139,7 +152,9 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
     window.addEventListener(VEHICLE_SAVED_EVENT, onChange);
     window.addEventListener("vehicle-profile-refresh", onChange);
     window.addEventListener("focus", onChange);
+    window.addEventListener(INSURANCE_REMINDER_CHANGED_EVENT, onChange);
     return () => {
+      window.removeEventListener(INSURANCE_REMINDER_CHANGED_EVENT, onChange);
       window.removeEventListener(VEHICLE_SAVED_EVENT, onChange);
       window.removeEventListener("vehicle-profile-refresh", onChange);
       window.removeEventListener("focus", onChange);
@@ -158,7 +173,16 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   }, [report]);
 
   if (!FIXED_COSTS_ENABLED) return null;
-  if (error) return <p className="text-[13px] text-[#D03020]">{error}</p>;
+  if (error) {
+    return (
+      <div className="rounded-[16px] border border-[#E8E8EC] bg-white p-4" data-testid="fixed-costs-error">
+        <div className="text-[15px] font-medium text-[#55555E]">{error}</div>
+        <button type="button" onClick={refresh} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#D03020] hover:underline" data-testid="fixed-costs-retry">
+          <RefreshCw className="h-3 w-3" aria-hidden="true" /> Retry
+        </button>
+      </div>
+    );
+  }
   if (!res || !report) return <p className="text-[13px] text-[#55555E]">Loading Fixed Costs</p>;
   const setupNeeded = res.status === "setup_needed";
   const t = report.totals;
@@ -169,7 +193,38 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   // Search filters the rows of the open tab. Totals always stay full-fleet.
   const carHits = report.cars.map((_, i) => i).filter((i) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: report.cars[i].vehicle, renter: report.cars[i].renter })));
   const rowHits = (rows: FixedCostRow[]) => rows.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter, label: r.label, provider: r.provider })));
-  const noPolicyHits = report.rentersWithoutPolicy.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter })));
+  const followUps = report.insurance?.followUps ?? [];
+  const notTrackedIds = new Set(followUps.filter((f) => f.notTracked).map((f) => f.rentalId));
+  const noPolicyAll = report.rentersWithoutPolicy.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter })));
+  const noPolicyHits = noPolicyAll.filter((r) => !notTrackedIds.has(r.rentalId));
+  const notTrackedHits = noPolicyAll.filter((r) => notTrackedIds.has(r.rentalId));
+  const missingPolicyCount = report.insurance?.missingCount ?? report.rentersWithoutPolicy.length;
+  const checkHits = followUps.filter((f) => f.checkPolicy).filter((f) => {
+    const row = report.rows.find((r) => r.target.rentalId === f.rentalId);
+    return matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: row?.vehicle ?? null, renter: f.renter }));
+  });
+  const renterHint = [
+    t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : null,
+    missingPolicyLabel(missingPolicyCount),
+    followUps.some((f) => f.checkPolicy) ? `${followUps.filter((f) => f.checkPolicy).length} ${IC.checkPolicy}` : null,
+  ].filter(Boolean).join(" · ") || undefined;
+
+  const reminderAction = async (rentalId: string, action: "dismiss" | "no_insurance" | "track") => {
+    setBusy(true);
+    try {
+      await closeReminder({ data: { rentalId, action } });
+      announceReminderChanged();
+      toast.success(action === "dismiss" ? "Reminder Dismissed" : action === "no_insurance" ? "Insurance Not Tracked" : "Insurance Tracked");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could Not Save");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openRentalCost = (rentalId: string, vehicleId: string | null) => {
+    const row = report.rows.find((r) => r.kind === "insurance" && r.target.rentalId === rentalId);
+    setDraft(row ? draftFromRow(row) : { id: null, kind: "insurance", scope: "rental", vehicleId, rentalId, title: C.addCost, label: "", provider: "", amount: "", frequency: "monthly", nextDueOn: "", notes: "" });
+  };
 
   const submit = async () => {
     if (!draft) return;
@@ -259,7 +314,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
           <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
           <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} />
-          <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={t.missingInsurance ? `${t.missingInsurance} ${C.missingCost}` : undefined} />
+          <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={renterHint} />
           <Total onClick={() => setSection("reserve")} active={section === "reserve"} label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
         </div>
       </div>
@@ -606,7 +661,10 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                       <td className="px-4 py-2 text-right tabular-nums font-medium">{money(row.monthly)}</td>
                       <td className="px-4 py-2 tabular-nums">{row.nextDueOn ? formatDateUs(row.nextDueOn) : "-"}</td>
                       <td className="px-4 py-2">
-                        <StatusPill status={row.status} />
+                        <span className="inline-flex flex-wrap items-center gap-1">
+                          <StatusPill status={row.status} />
+                          {row.checkPolicy ? <span data-testid="check-policy-pill" className="inline-flex rounded-full bg-[#FFF8E1] px-2 py-0.5 text-[12px] font-medium text-[#5C4A00]">{IC.checkPolicy}</span> : null}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -614,6 +672,15 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
               </table>
             </div>
           )}
+          {id === "renter" ? (
+            <RenterInsuranceReminders
+              items={checkHits.map((f) => ({ followUp: f, plate: report.rows.find((r) => r.target.rentalId === f.rentalId)?.vehicle?.plate ?? null }))}
+              busy={busy}
+              disabled={setupNeeded}
+              onAdd={(f) => openRentalCost(f.rentalId, f.vehicleId)}
+              onAct={(rentalId, action) => void reminderAction(rentalId, action)}
+            />
+          ) : null}
           {id === "renter" && noPolicyHits.length > 0 ? (
             <div className="border-t border-[#F0F0F2] px-4 py-3" data-testid="fixed-costs-no-policy">
               <p className="text-[12px] font-medium text-[#55555E]">{C.noPolicyYet} ({noPolicyHits.length})</p>
@@ -629,6 +696,28 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                     >
                       {C.add}
                     </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void reminderAction(r.rentalId, "no_insurance")}
+                      title="Stop Tracking Insurance For This Rental"
+                      className="h-6 rounded-full border border-[#E4E4E8] bg-white px-2 text-[12px] hover:bg-[#F4F4F6] disabled:opacity-50"
+                    >
+                      {IC.noInsurance}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {id === "renter" && notTrackedHits.length > 0 ? (
+            <div className="border-t border-[#F0F0F2] px-4 py-3" data-testid="fixed-costs-not-tracked">
+              <p className="text-[12px] font-medium text-[#55555E]">{IC.notTracked} ({notTrackedHits.length})</p>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {notTrackedHits.map((r) => (
+                  <li key={r.rentalId} className="inline-flex items-center gap-2 rounded-full border border-[#EDEDF0] px-3 py-1 text-[13px] text-[#55555E]">
+                    <span>{r.renter ?? C.unnamed}{r.vehicle?.plate ? ` · ${r.vehicle.plate}` : ""}</span>
+                    <button type="button" disabled={busy} onClick={() => void reminderAction(r.rentalId, "track")} className="h-6 rounded-full border border-[#E4E4E8] bg-white px-2 text-[12px] hover:bg-[#F4F4F6] disabled:opacity-50">{IC.track}</button>
                   </li>
                 ))}
               </ul>

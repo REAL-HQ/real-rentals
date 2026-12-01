@@ -15,7 +15,7 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
   const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
     supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
-    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes").eq("active", true).limit(FETCH_LIMIT),
+    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,updated_at").eq("active", true).limit(FETCH_LIMIT),
   ]);
   if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
   if (rentalsQ.error) throw new Error(rentalsQ.error.message);
@@ -53,6 +53,10 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
     items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
     overrides,
   });
+  if (!setupNeeded) {
+    const { attachInsuranceFollowUps } = await import("./insurance-cost-sync.server");
+    await attachInsuranceFollowUps(admin, report, allRentals.filter((r) => r.status === "active").map((r) => ({ ...r, renter: r.application_id ? names.get(r.application_id) ?? null : null })), items);
+  }
   return setupNeeded ? { status: "setup_needed", report } : { status: "ok", report };
 }
 

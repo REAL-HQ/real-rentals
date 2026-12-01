@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { requestInsurancePrompt } from "@/lib/insurance-cost-sync";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -99,6 +100,8 @@ export function SwitchReservationVehicleDialog({
       }
       onOpenChange(false);
       onSwitched();
+      // Optional, after the switch is saved: the new car may change the insurance cost.
+      requestInsurancePrompt({ rentalId, reason: "vehicle_switch" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could Not Switch The Vehicle");
     } finally {
