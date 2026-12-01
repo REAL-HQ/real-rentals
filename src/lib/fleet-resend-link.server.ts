@@ -27,6 +27,7 @@
  *
  * Every resend is audited ("FLEET (automated)"). See docs/fleet-resend-link.md.
  */
+import { isContactClosed } from "@/lib/contact-closed";
 import { fleetAdmin, fleetAudit, fleetJson, fleetRequestBody, idempotencyKey, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { parseResendChannels, resendAgreementSigners, SignerResendError, maskEmail } from "@/lib/agreement-resend.server";
 import { withinTextingHours } from "@/lib/failed-payment-link";
@@ -176,11 +177,12 @@ async function resendUpload(admin: Admin, body: Record<string, any>, deps: Resen
   if (!UUID_RE.test(String(body.lead_id ?? ""))) return fleetJson(400, { ok: false, error: "lead_id must be a UUID." });
   const leadId = String(body.lead_id);
   const a = await admin.from("applications")
-    .select("id,full_name,status,email,phone,sms_consent,sms_opt_out_at,license_photo_url,profile_screenshot_url,income_proof_url,vehicle_size,pickup_date,expected_duration,gig_status,drive_type,deleted_at,primary_application_id,legal_hold")
+    .select("id,full_name,status,email,phone,sms_consent,sms_opt_out_at,license_photo_url,profile_screenshot_url,income_proof_url,vehicle_size,pickup_date,expected_duration,gig_status,drive_type,deleted_at,primary_application_id,legal_hold,contact_status")
     .eq("id", leadId).maybeSingle();
   if (a.error) return fleetJson(503, { ok: false, error: "Could not read the application." });
   const app = a.data;
   if (!app || app.deleted_at) return fleetJson(404, { ok: false, error: "Lead not found." });
+  if (isContactClosed(app)) return fleetJson(409, { ok: false, error: "This lead is Closed (Declined or Unqualified). No link sent.", reason: "contact_closed" });
   if (!UPLOAD_OPEN.includes(String(app.status)) || app.primary_application_id) return fleetJson(409, { ok: false, error: `The application is ${app.status}; no upload link to send.` });
 
   const blocked = await common(admin, deps, now, leadId);

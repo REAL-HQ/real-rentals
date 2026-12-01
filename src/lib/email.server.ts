@@ -266,6 +266,24 @@ export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo,
       }
     }
   }
+  // Closed leads (Declined, Unqualified) get no automated lead outreach email.
+  // Not DNC: reopening the lead lifts it. Receipts, agreements, decision
+  // notices, the Step 1 thank-you and sign-in emails are not lead outreach.
+  {
+    const wf = track?.workflow ?? "";
+    const { isLeadOutreachEmailWorkflow } = await import("@/lib/contact-closed");
+    if (isLeadOutreachEmailWorkflow(wf)) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { isEmailContactClosed } = await import("@/lib/contact-closed.server");
+      for (const r of emailRecipients(to, cc)) {
+        if (await isEmailContactClosed(supabaseAdmin, r)) {
+          console.info("[email] lead is Closed; automated outreach email suppressed", { workflow: wf });
+          // "off": the same "stopped before the provider, do not retry" outcome callers already handle.
+          return { ok: false, blocked: "off", error: "contact closed (declined or unqualified): automated email suppressed" };
+        }
+      }
+    }
+  }
   // Bad addresses get no automated email: a past bounce or complaint, a typo
   // domain (gmail.vom) or a test domain (.invalid). Staff writing by hand,
   // sign-in emails a person asks for, and internal team notifications are not

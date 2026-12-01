@@ -43,6 +43,7 @@ import {
   readContactStatus,
   type ContactStatusKey,
 } from "@/lib/contact-status";
+import { CLOSED_CONTACT_STATUSES } from "@/lib/contact-closed";
 import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
 import { fleetAdmin, fleetAudit, fleetJson, fleetRequestBody, idempotencyKey, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 
@@ -50,7 +51,7 @@ export const CONTACT_STATUS_AUDIT_ACTION = "contact_status.set";
 export const FLEET_CONTACT_SETTABLE: readonly ContactStatusKey[] = ["attempted", "voicemail", "contacted", "follow_up", "documents", "unresponsive"];
 /** Statuses staff keep. Declined and Unqualified also close the lead. */
 export const FLEET_CONTACT_STAFF_ONLY: readonly ContactStatusKey[] = ["new", "interested", "declined", "unqualified"];
-export const CONTACT_CLOSED_STATUSES: readonly string[] = ["declined", "unqualified"];
+export const CONTACT_CLOSED_STATUSES: readonly string[] = CLOSED_CONTACT_STATUSES;
 const COLUMNS = "contact_status,contact_status_note,contact_follow_up_on,contact_status_at,contact_status_by";
 const NOTE_MAX = 1000;
 

@@ -1,3 +1,4 @@
+import { isContactClosed } from "@/lib/contact-closed";
 import { CLOSED_RESUME_STATUSES, isClosedResumeStatus } from "@/lib/application-resume-flag";
 import type { SendResult } from "@/lib/email.server";
 
@@ -147,8 +148,11 @@ export function isRecoveryCandidate(row: {
   deleted_at?: unknown;
   purged_at?: unknown;
   email?: unknown;
+  contact_status?: unknown;
 }): boolean {
   if (row.deleted_at || row.purged_at) return false;
+  // Declined and Unqualified leads are closed: no recovery nudges.
+  if (isContactClosed(row)) return false;
   if (typeof row.email !== "string" || !row.email.trim()) return false;
   if (isClosedResumeStatus(row.status)) return false;
   return !hasApplied(row.current_step, row.status);
@@ -214,7 +218,7 @@ export async function runWizardRecovery(
   const h48 = iso(48);
 
   const cols =
-    "id, full_name, email, current_step, status, created_at, deleted_at, purged_at, recovery_email_sent_24h, recovery_email_sent_72h";
+    "id, full_name, email, current_step, status, created_at, deleted_at, purged_at, recovery_email_sent_24h, recovery_email_sent_72h, contact_status";
   const db = admin as any;
 
   // 24h nudge: created between 26h and 24h ago, not sent yet, open draft.
@@ -248,7 +252,7 @@ export async function runWizardRecovery(
   const { data: batchAbandoned, error: errAb } = await db
     .from("applications")
     .select(
-      "id, full_name, email, city, state, pickup_date, market_id, current_step, status, deleted_at, purged_at",
+      "id, full_name, email, city, state, pickup_date, market_id, current_step, status, deleted_at, purged_at, contact_status",
     )
     .eq("status", "partial")
     .lt("created_at", h3)

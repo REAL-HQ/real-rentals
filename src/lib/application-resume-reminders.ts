@@ -1,6 +1,7 @@
 // Read-only list of partial applications that have been idle for more than 24 hours.
 // No database access and no sends. Last activity is shown in America/New_York.
 
+import { isContactClosed } from "@/lib/contact-closed";
 import { contactStatusLabel } from "@/lib/contact-status";
 
 export const RESUME_REMINDER_TIME_ZONE = "America/New_York";
@@ -75,6 +76,7 @@ export function buildResumeReminders(input: {
   const rows: Array<ResumeReminderRow & { at: number }> = [];
   for (const application of input.applications) {
     if (!application.id || !isPartialApplication(application.status)) continue;
+    if (isContactClosed(application)) continue;
     if (!isIdleOver24Hours(application, input.now)) continue;
     const at = lastActivityInstant(application);
     if (at == null) continue;
