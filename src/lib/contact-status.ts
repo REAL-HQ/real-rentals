@@ -31,6 +31,25 @@ export const CONTACT_STATUSES = [
 
 export type ContactStatusKey = (typeof CONTACT_STATUSES)[number]["key"];
 
+/**
+ * FLEET (the automation) sets Contact Status through /api/public/fleet/contact-status.
+ * contact_status_by is a plain uuid with no foreign key, so FLEET is stored as
+ * this fixed id (never a real user). The lists and the popover read it back
+ * as "FLEET" instead of a blank author.
+ */
+export const FLEET_CONTACT_ACTOR_ID = "00000000-0000-4000-8000-00000000f1ee";
+export const FLEET_CONTACT_LABEL = "FLEET";
+
+/** True when FLEET (not a staff member) made the last Contact Status change. */
+export function contactChangedByFleet(by: unknown): boolean {
+  return typeof by === "string" && by.toLowerCase() === FLEET_CONTACT_ACTOR_ID;
+}
+
+/** "FLEET" when FLEET set it, else null (staff names are not stored on the row). */
+export function contactAuthorLabel(by: unknown): string | null {
+  return contactChangedByFleet(by) ? FLEET_CONTACT_LABEL : null;
+}
+
 export const CONTACT_STATUS_KEYS = CONTACT_STATUSES.map((s) => s.key) as ContactStatusKey[];
 
 /**

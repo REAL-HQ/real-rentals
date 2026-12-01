@@ -9,6 +9,7 @@ import {
   leadVisibleNextStep,
   type LeadAvatarQuality,
 } from "@/lib/lead-card";
+import { contactAuthorLabel } from "@/lib/contact-status";
 import type { PriorityLead } from "@/lib/lead-priorities";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,8 @@ export function LeadCardBody({
     | "contact_follow_up_on"
     | "contact_status_note"
   > & {
+    /** Who set the Latest Note: FLEET's fixed id reads as "FLEET". Optional so older callers keep working. */
+    contact_status_by?: string | null;
     effective_follow_up_on?: string | null;
     contacted_at?: string | null;
   };
@@ -62,6 +65,7 @@ export function LeadCardBody({
   const urgency = leadUrgency(lead, today);
   const next = leadVisibleNextStep(lead.bucket);
   const note = lead.contact_status_note?.trim() || "";
+  const noteAuthor = contactAuthorLabel(lead.contact_status_by);
   const activity = leadActivity(lead);
   const activityTitle = activity.when
     ? `${activity.label} · ${activity.when.long}`
@@ -145,10 +149,18 @@ export function LeadCardBody({
                 className="relative z-10 line-clamp-1 cursor-default break-words text-xs text-muted-foreground pointer-events-auto"
                 title={note}
               >
+                {noteAuthor && (
+                  <span className="mr-1 font-semibold text-foreground" data-contact-status-note-author>
+                    {noteAuthor}:
+                  </span>
+                )}
                 {note}
               </p>
             </TooltipTrigger>
-            <TooltipContent className="max-w-xs text-xs">{note}</TooltipContent>
+            <TooltipContent className="max-w-xs text-xs">
+              {noteAuthor ? `${noteAuthor}: ` : ""}
+              {note}
+            </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       )}

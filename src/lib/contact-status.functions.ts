@@ -3,7 +3,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireStaff } from "@/lib/roles.server";
 import { logAudit } from "@/lib/audit";
+import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
 import {
+  FLEET_CONTACT_LABEL,
   CONTACT_STATUS_KEYS,
   contactStatusBlockers,
   contactStatusLabel,
@@ -154,8 +156,10 @@ export const setContactStatus = createServerFn({ method: "POST" })
 
 export type ContactStatusEvent = {
   at: string;
-  /** The staff member's email, or null when the entry predates one. */
+  /** The staff member's email, "FLEET" for FLEET's automated entries, or null when the entry predates one. */
   actor: string | null;
+  /** True when FLEET (the automation) made this change. */
+  byFleet: boolean;
   from: ContactStatusKey | null;
   to: ContactStatusKey | null;
   note: string | null;
@@ -190,9 +194,11 @@ export const getContactStatusHistory = createServerFn({ method: "POST" })
       const m = (r.metadata ?? {}) as Record<string, unknown>;
       const side = (k: "from" | "to") => (m[k] ?? {}) as Record<string, unknown>;
       const to = side("to");
+      const byFleet = m.decided_by === FLEET_ACTOR_LABEL || r.actor_email === FLEET_ACTOR_LABEL;
       return {
         at: String(r.created_at),
-        actor: r.actor_email ? String(r.actor_email) : null,
+        byFleet,
+        actor: byFleet ? FLEET_CONTACT_LABEL : r.actor_email ? String(r.actor_email) : null,
         from: normalizeContactStatus(side("from").status),
         to: normalizeContactStatus(to.status),
         note: typeof to.note === "string" ? to.note : null,

@@ -57,6 +57,7 @@ import { Route as ApiPublicFleetApplicantDecisionRouteImport } from './routes/ap
 import { Route as ApiPublicFleetApplicantsRouteImport } from './routes/api/public/fleet/applicants'
 import { Route as ApiPublicFleetAssignVehicleRouteImport } from './routes/api/public/fleet/assign-vehicle'
 import { Route as ApiPublicFleetBackgroundReportRouteImport } from './routes/api/public/fleet/background-report'
+import { Route as ApiPublicFleetContactStatusRouteImport } from './routes/api/public/fleet/contact-status'
 import { Route as ApiPublicFleetDriverDocumentRouteImport } from './routes/api/public/fleet/driver-document'
 import { Route as ApiPublicFleetGpsReadingsRouteImport } from './routes/api/public/fleet/gps-readings'
 import { Route as ApiPublicFleetHandoffRouteImport } from './routes/api/public/fleet/handoff'
@@ -346,6 +347,12 @@ const ApiPublicFleetBackgroundReportRoute =
     path: '/api/public/fleet/background-report',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetContactStatusRoute =
+  ApiPublicFleetContactStatusRouteImport.update({
+    id: '/api/public/fleet/contact-status',
+    path: '/api/public/fleet/contact-status',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetDriverDocumentRoute =
   ApiPublicFleetDriverDocumentRouteImport.update({
     id: '/api/public/fleet/driver-document',
@@ -593,6 +600,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
@@ -677,6 +685,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
@@ -762,6 +771,7 @@ export interface FileRoutesById {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
@@ -848,6 +858,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/contact-status'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
@@ -932,6 +943,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/contact-status'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
@@ -1016,6 +1028,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/contact-status'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
@@ -1101,6 +1114,7 @@ export interface RootRouteChildren {
   ApiPublicFleetApplicantsRoute: typeof ApiPublicFleetApplicantsRoute
   ApiPublicFleetAssignVehicleRoute: typeof ApiPublicFleetAssignVehicleRoute
   ApiPublicFleetBackgroundReportRoute: typeof ApiPublicFleetBackgroundReportRoute
+  ApiPublicFleetContactStatusRoute: typeof ApiPublicFleetContactStatusRoute
   ApiPublicFleetDriverDocumentRoute: typeof ApiPublicFleetDriverDocumentRoute
   ApiPublicFleetGpsReadingsRoute: typeof ApiPublicFleetGpsReadingsRoute
   ApiPublicFleetHandoffRoute: typeof ApiPublicFleetHandoffRoute
@@ -1475,6 +1489,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetBackgroundReportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/contact-status': {
+      id: '/api/public/fleet/contact-status'
+      path: '/api/public/fleet/contact-status'
+      fullPath: '/api/public/fleet/contact-status'
+      preLoaderRoute: typeof ApiPublicFleetContactStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/driver-document': {
       id: '/api/public/fleet/driver-document'
       path: '/api/public/fleet/driver-document'
@@ -1765,6 +1786,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetApplicantsRoute: ApiPublicFleetApplicantsRoute,
   ApiPublicFleetAssignVehicleRoute: ApiPublicFleetAssignVehicleRoute,
   ApiPublicFleetBackgroundReportRoute: ApiPublicFleetBackgroundReportRoute,
+  ApiPublicFleetContactStatusRoute: ApiPublicFleetContactStatusRoute,
   ApiPublicFleetDriverDocumentRoute: ApiPublicFleetDriverDocumentRoute,
   ApiPublicFleetGpsReadingsRoute: ApiPublicFleetGpsReadingsRoute,
   ApiPublicFleetHandoffRoute: ApiPublicFleetHandoffRoute,
