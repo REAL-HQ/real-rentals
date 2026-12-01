@@ -93,7 +93,6 @@ import {
   MapPin,
   ArrowRight,
   CheckCircle2,
-  XCircle,
   RefreshCw,
   Store,
 } from "lucide-react";
@@ -2384,18 +2383,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
 
       {billing && billing.rentalId && (
         <div className="rounded-2xl border border-border bg-white p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold">Autopay</h3>
-            {billing.autopayActive ? (
-              <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                <CheckCircle2 className="w-3 h-3" /> Active
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">
-                <XCircle className="w-3 h-3" /> Off
-              </span>
-            )}
-          </div>
+          <h3 className="font-semibold mb-4">Payment</h3>
           <div className="grid sm:grid-cols-3 gap-4 text-sm">
             <div>
               <div className="text-[10px] tracking-wider text-muted-foreground">
@@ -2405,11 +2393,11 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
             </div>
             <div>
               <div className="text-[10px] tracking-wider text-muted-foreground">
-                Next Charge
+                Next Payment
               </div>
               <div className="mt-1 font-medium">
-                {billing.nextChargeDate
-                  ? fmtDate(billing.nextChargeDate)
+                {(data.rental?.next_due?.date ?? data.rental?.next_payment_due)
+                  ? fmtDate(data.rental.next_due?.date ?? data.rental.next_payment_due!)
                   : "—"}
               </div>
             </div>

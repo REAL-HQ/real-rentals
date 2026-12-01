@@ -1,11 +1,9 @@
 /**
- * Driver portal Overview and top bar data (Dec 1, 2026). Pure functions over
- * what the portal already loads for the signed-in driver: the dashboard, the
- * billing read (the same autopay and next charge rule as Payments, see
- * autopay-status.ts) and the driver's own documents. Nothing here reads or
- * writes anything, and no other renter's data can reach it.
+ * Driver portal Overview and top bar data. Pure functions over what the portal
+ * already loads for the signed-in driver: the dashboard, the billing read
+ * (balance only) and the driver's own documents. Nothing here reads or writes
+ * anything, and no other renter's data can reach it.
  */
-import { formatChargeDate } from "@/lib/autopay-status";
 import { DOC_EXPIRY_WINDOW_DAYS, addCalendarDays, easternDate } from "@/lib/driver-doc-expiry";
 import { REQUIRED_VAULT_CATEGORIES, requirementCategory } from "@/lib/required-docs";
 import type { DriverDashboard } from "@/lib/portal.functions";
@@ -69,7 +67,6 @@ export type DriverOverview = {
   hasRental: boolean;
   balance: { amount: number; status: DriverBalanceStatus; label: string };
   nextPayment: { amount: number | null; date: string | null; dateLabel: string };
-  autopay: { on: boolean; nextCharge: string | null; nextChargeLabel: string; card: string | null };
   vehicle: { label: string; plate: string | null; last6: string | null; photo: string | null; photoFallback: string | null } | null;
   documents: DocAttention[];
 };
@@ -94,12 +91,6 @@ export function driverOverview(
     hasRental: Boolean(rental),
     balance: { amount: owedCents / 100, status, label: owedCents > 0 ? "Amount Due" : "Balance" },
     nextPayment: { amount: nextAmount, date: nextDate, dateLabel: nextDate ? portalDate(nextDate) : "Set By Your Agreement" },
-    autopay: {
-      on: Boolean(billing?.autopayActive),
-      nextCharge: billing?.autopayActive ? billing.nextChargeDate : null,
-      nextChargeLabel: billing?.autopayActive && billing.nextChargeDate ? formatChargeDate(billing.nextChargeDate) : "",
-      card: billing?.card?.last4 ? `${billing.card.brand ?? "Card"} ····${billing.card.last4}` : null,
-    },
     vehicle: v ? { label: car || "Your Vehicle", plate: v.plate, last6: v.vin_last6, photo: v.photo, photoFallback: v.photo_fallback ?? null } : null,
     documents: driverDocAttention(docs, now),
   };

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Car, CreditCard, FileText, Repeat, Wallet } from "lucide-react";
+import { Car, CreditCard, Wallet } from "lucide-react";
 import { EmptyNote, FeedRow, OverviewSection, SummaryCard } from "@/components/portal/OverviewCards";
 import type { DriverOverview } from "@/lib/driver-overview";
 import type { DriverDashboard } from "@/lib/portal.functions";
@@ -22,9 +22,8 @@ function VehicleThumb({ photo, fallback }: { photo: string | null; fallback: str
 }
 
 /**
- * Driver portal Overview (Dec 1, 2026): the back office Overview look with what
- * a driver needs: what they owe, the next payment, autopay, their vehicle and
- * their documents. Only the driver's own data.
+ * Driver portal Overview: My Vehicle, Next Payment and Balance, then sections
+ * for recent payments, documents and notifications. Only the driver's own data.
  */
 export function DriverOverviewPage({ overview, loading, payments, alerts, onNavigate }: {
   overview: DriverOverview | null;
@@ -41,64 +40,43 @@ export function DriverOverviewPage({ overview, loading, payments, alerts, onNavi
 
   return (
     <div className="space-y-6" data-testid="driver-overview">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
-        {o?.hasRental && (
-          <>
-            <SummaryCard
-              testId="driver-card-due"
-              icon={Wallet}
-              tint={!o ? "white" : o.balance.status === "Past Due" ? "red" : owes ? "yellow" : "green"}
-              label={o.balance.label}
-              value={usd(o.balance.amount)}
-              sub={
-                <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>{o.balance.status}</span>
-                  {canPay && (
-                    <button type="button" onClick={() => onNavigate("payments")} className="rounded-full bg-[#D03020] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#B5281A]">Pay Now</button>
-                  )}
-                </span>
-              }
-              onView={() => onNavigate("payments")}
-            />
-            <SummaryCard
-              testId="driver-card-next"
-              icon={CreditCard}
-              label="Next Payment"
-              value={o.nextPayment.amount != null ? usd(o.nextPayment.amount) : dash}
-              sub={o.nextPayment.date ? `Due ${o.nextPayment.dateLabel}` : o.nextPayment.dateLabel}
-              onView={() => onNavigate("payments")}
-            />
-            <SummaryCard
-              testId="driver-card-autopay"
-              icon={Repeat}
-              tint={o.autopay.on ? "green" : "white"}
-              label="Autopay"
-              value={o.autopay.on ? "On" : "Off"}
-              sub={o.autopay.on ? (o.autopay.nextChargeLabel ? `Next Charge ${o.autopay.nextChargeLabel}` : "Charges On Your Due Date") : "Pay From Payments"}
-              onView={() => onNavigate("payments")}
-            />
-            <SummaryCard
-              testId="driver-card-vehicle"
-              icon={Car}
-              iconSlot={o.vehicle ? <VehicleThumb photo={o.vehicle.photo} fallback={o.vehicle.photoFallback} /> : undefined}
-              label="My Vehicle"
-              value={o.vehicle?.label ?? dash}
-              sub={o.vehicle ? [o.vehicle.plate, o.vehicle.last6].filter(Boolean).join(" · ") || "Plate Coming Soon" : ""}
-              onView={() => onNavigate("vehicle")}
-            />
-          </>
-        )}
-        <SummaryCard
-          testId="driver-card-documents"
-          icon={FileText}
-          tint={loading ? "white" : docs.length > 0 ? "red" : "green"}
-          label="Documents"
-          badge={docs.length}
-          value={loading ? dash : docs.length > 0 ? `${docs.length} Need Attention` : "All Current"}
-          sub={loading ? "" : docs[0] ? `${docs[0].label}: ${docs[0].detail}` : "Nothing Missing Or Expiring"}
-          onView={() => onNavigate("documents")}
-        />
-      </div>
+      {o?.hasRental && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <SummaryCard
+            testId="driver-card-vehicle"
+            icon={Car}
+            iconSlot={o.vehicle ? <VehicleThumb photo={o.vehicle.photo} fallback={o.vehicle.photoFallback} /> : undefined}
+            label="My Vehicle"
+            value={o.vehicle?.label ?? dash}
+            sub={o.vehicle ? [o.vehicle.plate, o.vehicle.last6].filter(Boolean).join(" · ") || "Plate Coming Soon" : ""}
+            onView={() => onNavigate("vehicle")}
+          />
+          <SummaryCard
+            testId="driver-card-next"
+            icon={CreditCard}
+            label="Next Payment"
+            value={o.nextPayment.amount != null ? usd(o.nextPayment.amount) : dash}
+            sub={o.nextPayment.date ? `Due ${o.nextPayment.dateLabel}` : o.nextPayment.dateLabel}
+            onView={() => onNavigate("payments")}
+          />
+          <SummaryCard
+            testId="driver-card-due"
+            icon={Wallet}
+            tint={!o ? "white" : o.balance.status === "Past Due" ? "red" : owes ? "yellow" : "green"}
+            label={o.balance.label}
+            value={usd(o.balance.amount)}
+            sub={
+              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>{o.balance.status}</span>
+                {canPay && (
+                  <button type="button" onClick={() => onNavigate("payments")} className="rounded-full bg-[#D03020] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#B5281A]">Pay Now</button>
+                )}
+              </span>
+            }
+            onView={() => onNavigate("payments")}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {o?.hasRental && (
