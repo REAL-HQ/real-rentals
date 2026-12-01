@@ -101,3 +101,24 @@ export class DemoEmptyError extends Error {
 export function plateSearchKey(term: string): string {
   return term.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 }
+
+/** The Demo Driver / Demo Partner row is pinned only while the search box is empty. */
+export function showDemoInPicker(query: string): boolean {
+  return query.trim() === "";
+}
+
+/**
+ * Empty state for the View As picker. With no search, says there are no
+ * accounts yet (and points to the demo); with a search, says nothing matches.
+ */
+export function viewAsPickerEmpty(portal: ViewAsPortal, query: string): { title: string; detail: string } {
+  const searching = query.trim() !== "";
+  if (portal === "partner") {
+    return searching
+      ? { title: "No Partners Match", detail: "Try a name, business, plate or email." }
+      : { title: "No Partner Accounts Yet", detail: "Partners show here once an owner is approved. Use Demo Partner to preview." };
+  }
+  return searching
+    ? { title: "No Drivers Match", detail: "Try a name, plate or email." }
+    : { title: "No Driver Accounts Yet", detail: "Use Demo Driver to preview." };
+}

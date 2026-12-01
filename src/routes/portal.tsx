@@ -55,6 +55,7 @@ import { PORTAL_PAYMENT_HISTORY_ENABLED } from "@/lib/portal-payment-history";
 import { DRIVER_DOC_EXPIRY_CARD_ENABLED } from "@/lib/driver-doc-expiry";
 import { DRIVER_AGREEMENT_VIEW_ENABLED } from "@/lib/driver-agreement-view";
 import { DriverStaffPhotos } from "@/components/portal/DriverStaffPhotos";
+import { RentalCarPhoto } from "@/components/portal/RentalCarPhoto";
 import { getDriverStaffPhotos, openDriverStaffPhoto } from "@/lib/driver-staff-photos.functions";
 import { ConditionUploader } from "@/components/admin/InspectionsPanel";
 import { CONDITION_SECTIONS, ROLE_SUBSECTION, groupConditionPhotos } from "@/lib/condition-photos";
@@ -1976,19 +1977,10 @@ function DashboardView({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 rounded-2xl border border-border overflow-hidden bg-white">
-            <div className="aspect-[16/9] bg-soft relative">
-              {vehicle?.photo ? (
-                <img
-                  src={vehicle.photo}
-                  alt=""
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              ) : (
-                <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                  <Car className="w-12 h-12" />
-                </div>
-              )}
-            </div>
+            <RentalCarPhoto
+              vehicle={vehicle}
+              label={vehicle ? `${vehicle.year ?? ""} ${vehicle.make ?? ""} ${vehicle.model ?? ""}`.trim() || "Your Car" : "Your Car"}
+            />
             <div className="p-5 flex items-center justify-between gap-4 flex-wrap">
               <div>
                 <div className="text-xs tracking-wider text-muted-foreground">
@@ -2228,11 +2220,7 @@ function VehicleView({ data }: { data: DriverDashboard }) {
   const v = data.vehicle;
   return (
     <div className="rounded-2xl border border-border bg-white overflow-hidden">
-      <div className="aspect-[16/9] bg-soft relative">
-        {v.photo ? (
-          <img src={v.photo} alt="" className="absolute inset-0 w-full h-full object-cover" />
-        ) : null}
-      </div>
+      <RentalCarPhoto vehicle={v} label={`${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}`.trim() || "Your Car"} />
       <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
         <Field label="Year" value={v.year} />
         <Field label="Make" value={v.make} />
