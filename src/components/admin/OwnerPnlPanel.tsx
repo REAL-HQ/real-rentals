@@ -84,9 +84,9 @@ export type OwnerPnlParams = {
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
   const { preset, from, through, vehicleId, driverId, source, category, day = "" } = params;
-  const [loading, setLoading] = useState(true);
+  const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
-  const [response, setResponse] = useState<OwnerPnlViewResponse | null>(null);
+  const [read_, setResponse] = useState<OwnerPnlViewResponse | null>(null);
   const [responseDay, setResponseDay] = useState<string | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
@@ -132,9 +132,10 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   }, [read, enabled, preset, from, through, vehicleId, driverId, source, category, day, expensesTick]);
 
   // A response from an earlier day is stale: show Loading, never last month's totals.
-  const current = responseDay === day ? response : null;
-  const view = current?.status === "ready" ? current.view : null;
-  return { response: current, view, loading: loading || (enabled && !current && !problem), problem, retry };
+  const response = responseDay === day ? read_ : null;
+  const loading = reading || (enabled && !response && !problem);
+  const view = response?.status === "ready" ? response.view : null;
+  return { response, view, loading, problem, retry };
 }
 
 /**
