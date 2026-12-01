@@ -4,18 +4,31 @@
 // still an Owner on every request.
 import type { StaffTier } from "@/lib/roles";
 
-export type Experience = "owner" | "admin" | "driver";
+export type Experience = "owner" | "admin" | "driver" | "partner";
 
 export const EXPERIENCE_LABELS: Record<Experience, string> = {
   owner: "Owner",
   admin: "Admin",
   driver: "Driver",
+  partner: "Partner",
 };
 
-/** Which experiences this account may open (driver preview for Owner/Manager only). */
+/** Previews open their portal; staff views stay in /admin. */
+export function experienceHref(e: Experience): string {
+  if (e === "driver") return "/portal?preview=1";
+  if (e === "partner") return "/partner?preview=1";
+  return "/admin";
+}
+
+/** Experiences that are a portal preview, not a staff view. */
+export function isPortalPreview(e: Experience | null | undefined): boolean {
+  return e === "driver" || e === "partner";
+}
+
+/** Which experiences this account may open (driver and partner previews for Owner/Manager only). */
 export function availableExperiences(tier: StaffTier | null, isDriver: boolean): Experience[] {
-  if (tier === "owner") return ["owner", "admin", "driver"];
-  if (tier === "manager") return ["admin", "driver"];
+  if (tier === "owner") return ["owner", "admin", "driver", "partner"];
+  if (tier === "manager") return ["admin", "driver", "partner"];
   if (tier === "coordinator") return ["admin"];
   return isDriver ? ["driver"] : [];
 }
@@ -28,7 +41,7 @@ const KEY = "rr-experience";
 export function readStoredExperience(): Experience | null {
   if (typeof window === "undefined") return null;
   const v = window.localStorage.getItem(KEY);
-  return v === "owner" || v === "admin" || v === "driver" ? v : null;
+  return v === "owner" || v === "admin" || v === "driver" || v === "partner" ? v : null;
 }
 export function storeExperience(e: Experience) {
   if (typeof window !== "undefined") window.localStorage.setItem(KEY, e);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { getPortalPaymentHistory } from "@/lib/portal-payment-history.functions";
 import {
   PORTAL_PAYMENT_HISTORY_ENABLED,
@@ -16,7 +16,7 @@ export function PaymentHistoryCard({ previewDriverId }: { previewDriverId?: stri
 }
 
 function PaymentHistoryCardLive({ previewDriverId }: { previewDriverId?: string }) {
-  const load = useServerFn(getPortalPaymentHistory);
+  const load = useViewAsServerFn(getPortalPaymentHistory);
   const [history, setHistory] = useState<PortalPaymentHistory | null>(null);
   const [error, setError] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);

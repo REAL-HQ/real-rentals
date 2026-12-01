@@ -254,7 +254,9 @@ import { adminListDriverDocuments, type VaultDocument } from "@/lib/documents.fu
 import { InterviewDrawer } from "./InterviewDrawer";
 import { RecordCallDialog } from "./RecordCallDialog";
 import { acknowledgeApplication } from "@/lib/applications.functions";
-import { ClipboardList, Clock as ClockIcon, ExternalLink } from "lucide-react";
+import { ClipboardList, Clock as ClockIcon, ExternalLink, Eye } from "lucide-react";
+import { storeExperience } from "@/lib/experience";
+import { viewAsHref } from "@/lib/driver-view-as";
 import { WaitlistPanel } from "./WaitlistPanel";
 import { DeleteDriverDialog } from "./DeleteDriverDialog";
 import { RecentlyDeletedDialog } from "./RecentlyDeletedDialog";
@@ -3071,6 +3073,21 @@ function DriverDetail({
               </div>
             </div>
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              {(isOwner || isManager) && driver.user_id ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Staff View As: read only, audit logged, staff stay signed in as themselves.
+                    storeExperience("driver");
+                    window.location.assign(viewAsHref({ driverId: driver.user_id }));
+                  }}
+                  data-testid="profile-view-as"
+                  title="See this driver's portal from their side. View Only."
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#55555E] hover:border-[#C4C4CB] hover:text-[#111114] transition-colors"
+                >
+                  <Eye className="w-3.5 h-3.5" strokeWidth={2} /> View As Driver
+                </button>
+              ) : null}
               {canSwap ? (
                 <button
                   type="button"

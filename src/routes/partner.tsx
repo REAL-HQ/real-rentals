@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Nav } from "@/components/site/Nav";
@@ -30,6 +30,13 @@ import {
   type VehicleFiles, type VehicleFormState,
 } from "@/components/partner/PartnerVehicleFields";
 import { newIdempotencyKey, uploadPlanned } from "@/components/partner/partner-upload";
+import { ViewAsProvider, useViewAsServerFn, useViewOnly, viewOnlyToast } from "@/components/portal/view-as";
+import { ViewAsBar } from "@/components/portal/ViewAsBar";
+import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
+import { recordPartnerPreview } from "@/lib/partner-preview.functions";
+import { canViewAsDriver, isViewOnlyError, parseViewAs, partnerViewAsHref, type ViewAsState } from "@/lib/driver-view-as";
+import { availableExperiences, experienceHref, isPortalPreview, storeExperience, type Experience } from "@/lib/experience";
+import { tierFromRoles, type StaffTier } from "@/lib/roles";
 
 const TABS = ["vehicles", "add", "earnings", "payouts", "bank", "profile"] as const;
 type PortalTab = (typeof TABS)[number];
@@ -54,8 +61,90 @@ function PartnerPage() {
   if (import.meta.env.DEV && search.fixture === "1") {
     return <DevFixture initialTab={search.tab ?? "vehicles"} sample={search.sample} />;
   }
+  const viewAs = typeof window === "undefined" ? null : parseViewAs(window.location.search, "partner");
+  if (viewAs) return <PartnerViewAsGate state={viewAs} search={search} />;
   return <PartnerGate search={search} />;
 }
+
+/** Staff View As a partner (Owner/Manager only; the server checks again on every read). */
+const PreviewPartnerCtx = createContext<string | null>(null);
+/** Adds the View As partner id to a portal READ. Never sent with a write. */
+function usePreviewPartnerData() {
+  const id = useContext(PreviewPartnerCtx);
+  return id ? { previewPartnerId: id } : {};
+}
+
+function PartnerViewAsGate({ state, search }: { state: ViewAsState; search: PortalSearch }) {
+  const [tier, setTier] = useState<StaffTier | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      const uid = data.session?.user?.id;
+      if (!uid) { if (live) setTier(null); return; }
+      const { data: rows } = await supabase.from("user_roles").select("role").eq("user_id", uid);
+      if (live) setTier(tierFromRoles(((rows ?? []) as any[]).map((r) => String(r.role))));
+    });
+    return () => { live = false; };
+  }, []);
+  if (tier === undefined) {
+    return <div className="min-h-screen flex flex-col bg-white"><Nav /><div className="container-real py-32 text-center text-muted-foreground">Loading…</div></div>;
+  }
+  // Not staff: the normal partner sign-in and portal. Never claims a partner record for staff.
+  if (!canViewAsDriver(tier)) return <PartnerGate search={search} />;
+  return <PartnerViewAs state={state} tier={tier} initialTab={search.tab ?? "vehicles"} />;
+}
+
+function PartnerViewAs({ state, tier, initialTab }: { state: ViewAsState; tier: StaffTier | null; initialTab: PortalTab }) {
+  const partnerId = state.mode === "partner" ? state.partnerId : null;
+  const [name, setName] = useState<string | null>(null);
+  const [viewError, setViewError] = useState<string | null>(null);
+  const record = useServerFn(recordPartnerPreview);
+  useEffect(() => {
+    if (!partnerId) return;
+    let live = true;
+    const k = `partner-preview-session:${partnerId}`;
+    let sessionKey = sessionStorage.getItem(k);
+    if (!sessionKey) { sessionKey = crypto.randomUUID(); sessionStorage.setItem(k, sessionKey); }
+    record({ data: { partnerId, event: "start", sessionKey } })
+      .then((r) => live && setName(r.name))
+      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a partner." : "Could not open this partner."));
+    const end = () => { sessionStorage.removeItem(k); record({ data: { partnerId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
+    window.addEventListener("pagehide", end);
+    return () => { live = false; window.removeEventListener("pagehide", end); };
+  }, [partnerId]);
+  const options = availableExperiences(tier, false);
+  function choose(e: Experience) {
+    storeExperience(e);
+    if (e !== "partner") window.location.assign(experienceHref(e));
+  }
+  function exit() {
+    const back = options.find((e) => !isPortalPreview(e));
+    if (back) storeExperience(back);
+    window.location.assign("/admin");
+  }
+  const bar = (
+    <ViewAsBar
+      state={state}
+      driverName={name}
+      onPickDemo={() => window.location.assign(partnerViewAsHref())}
+      onPickDriver={(id) => window.location.assign(partnerViewAsHref({ partnerId: id }))}
+      onExit={exit}
+    />
+  );
+  const switcher = <ExperienceSwitcher value="partner" options={options} onChange={choose} />;
+  return (
+    <ViewAsProvider state={state}>
+      <PreviewPartnerCtx.Provider value={partnerId}>
+        <ViewAsChrome.Provider value={{ bar, switcher }}>
+          {viewError ? <Shell><p className="text-real-red text-sm">{viewError}</p></Shell> : <PartnerDashboard initialTab={initialTab} />}
+        </ViewAsChrome.Provider>
+      </PreviewPartnerCtx.Provider>
+    </ViewAsProvider>
+  );
+}
+
+/** View As bar and role switcher, drawn by Shell in place of the partner's Nav and Sign Out. */
+const ViewAsChrome = createContext<{ bar: React.ReactNode; switcher: React.ReactNode } | null>(null);
 
 function PartnerGate({ search }: { search: PortalSearch }) {
   const [session, setSession] = useState<any>(null);
@@ -119,8 +208,9 @@ function DevFixture({ initialTab, sample }: { initialTab: PortalTab; sample?: "p
 }
 
 export function PartnerDashboard({ initialTab, preview, previewFinancials }: { initialTab: PortalTab; preview?: PartnerPortalData; previewFinancials?: PartnerFinancials }) {
-  const fetchPortal = useServerFn(getMyPartnerPortal);
-  const portalQ = useQuery({ queryKey: ["partner", "portal"], queryFn: () => fetchPortal(), enabled: !preview });
+  const fetchPortal = useViewAsServerFn(getMyPartnerPortal);
+  const previewData = usePreviewPartnerData();
+  const portalQ = useQuery({ queryKey: ["partner", "portal"], queryFn: () => fetchPortal({ data: previewData }), enabled: !preview });
   const [tab, setTab] = useState<PortalTab>(initialTab);
 
   function go(t: PortalTab) {
@@ -177,6 +267,26 @@ function LockedCard() {
 }
 
 function Shell({ partnerName, children }: { partnerName?: string; children: React.ReactNode }) {
+  const chrome = useContext(ViewAsChrome);
+  if (chrome) {
+    return (
+      <div className="min-h-screen flex bg-white" data-testid="partner-view-as">
+        <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
+          <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+          {chrome.switcher}
+          <div className="px-4 py-3 border-t border-white/10">
+            <div className="text-[11px] tracking-wider text-white/50">Partner</div>
+            <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
+          </div>
+        </aside>
+        <div className="flex-1 min-w-0 flex flex-col">
+          {chrome.bar}
+          <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
+          <main className="flex-1 p-5 md:p-8 max-w-5xl w-full">{children}</main>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen flex bg-white">
       <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
@@ -249,8 +359,9 @@ function VehiclesTab({ data, onAdd }: { data: PartnerPortalData; onAdd: () => vo
 }
 
 function SubmissionRow({ s }: { s: PartnerPortalData["submissions"][number] }) {
-  const photoFn = useServerFn(getMySubmissionPhotoUrl);
-  const photoQ = useQuery({ queryKey: ["partner", "sub-photo", s.id], queryFn: () => photoFn({ data: { submissionId: s.id } }), staleTime: 5 * 60_000, enabled: s.photoCount > 0 });
+  const photoFn = useViewAsServerFn(getMySubmissionPhotoUrl);
+  const previewData = usePreviewPartnerData();
+  const photoQ = useQuery({ queryKey: ["partner", "sub-photo", s.id], queryFn: () => photoFn({ data: { submissionId: s.id, ...previewData } }), staleTime: 5 * 60_000, enabled: s.photoCount > 0 });
   const label = s.status === "approved" ? "Approved" : s.status === "declined" ? "Not Accepted" : "Under Review";
   return (
     <div className="rounded-lg border border-border bg-white p-3 flex items-center gap-3 text-sm">
@@ -281,7 +392,7 @@ function VehicleCard({ v }: { v: PartnerPortalVehicle }) {
           <div className="text-[11px] tracking-wider text-muted-foreground mb-2">Rental Activity</div>
           {active ? <div className="text-sm">On rent since {fmtDate(active.start)}</div> : <div className="text-sm text-muted-foreground">Not on rent right now.</div>}
           {v.rentals.filter((r) => !r.active).slice(0, 4).map((r, i) => (
-            <div key={i} className="text-xs text-muted-foreground mt-1">Rented {fmtDate(r.start)} – {fmtDate(r.end)}</div>
+            <div key={i} className="text-xs text-muted-foreground mt-1">Rented {fmtDate(r.start)} to {fmtDate(r.end)}</div>
           ))}
         </div>
       </div>
@@ -291,16 +402,19 @@ function VehicleCard({ v }: { v: PartnerPortalVehicle }) {
 
 function AddVehicleTab({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
-  const start = useServerFn(startPartnerVehicle);
-  const finish = useServerFn(finishPartnerIntake);
+  const start = useViewAsServerFn(startPartnerVehicle);
+  const finish = useViewAsServerFn(finishPartnerIntake);
   const [vehicle, setVehicle] = useState<VehicleFormState>(EMPTY_VEHICLE);
   const [files, setFiles] = useState<VehicleFiles>(EMPTY_FILES);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const idem = useRef(newIdempotencyKey());
+  const viewOnly = useViewOnly();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // View As: say View Only first, before any field checks.
+    if (viewOnly) { viewOnlyToast(); return; }
     const errs: Record<string, string | undefined> = { ...validateVehicle(vehicle) };
     const { list, meta } = filesPayload(files);
     const fp = meta.map(intakeFileProblem).find(Boolean);
@@ -319,6 +433,7 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
       await qc.invalidateQueries({ queryKey: ["partner", "portal"] });
       onDone();
     } catch (err: any) {
+      if (isViewOnlyError(err)) return;
       toast.error(err?.message || "Could not submit. Try again. It won't be duplicated.");
     } finally {
       setBusy(null);
@@ -338,8 +453,9 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
 }
 
 function EarningsTab({ preview }: { preview?: PartnerFinancials }) {
-  const fetchFin = useServerFn(getMyPartnerFinancials);
-  const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6 } }), enabled: !preview });
+  const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
+  const previewData = usePreviewPartnerData();
+  const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load earnings.</p>;
   const loaded = preview ?? q.data;
@@ -396,9 +512,10 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
 }
 
 function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
-  const fetchFin = useServerFn(getMyPartnerFinancials);
-  const receipt = useServerFn(getMyPayoutReceiptUrl);
-  const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6 } }), enabled: !preview });
+  const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
+  const previewData = usePreviewPartnerData();
+  const receipt = useViewAsServerFn(getMyPayoutReceiptUrl);
+  const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load payouts.</p>;
   const loaded = preview ?? q.data;
@@ -406,8 +523,8 @@ function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
   if ("locked" in loaded) return <LockedCard />;
   const payouts = loaded.payouts;
   async function open(id: string) {
-    try { const { url } = await receipt({ data: { payoutId: id } }); window.open(url, "_blank", "noopener"); }
-    catch (e: any) { toast.error(e?.message || "Could not open the receipt"); }
+    try { const { url } = await receipt({ data: { payoutId: id, ...previewData } }); window.open(url, "_blank", "noopener"); }
+    catch (e: any) { if (isViewOnlyError(e)) return; toast.error(e?.message || "Could not open the receipt"); }
   }
   if (!payouts.length) return <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No payouts yet. Payouts are sent monthly after your car's first full month on rent.</div>;
   return (
@@ -417,7 +534,7 @@ function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
         <tbody>
           {payouts.map((p) => (
             <tr key={p.id} className="border-t border-border">
-              <td className="p-3">{fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}</td>
+              <td className="p-3">{fmtDate(p.periodStart)} to {fmtDate(p.periodEnd)}</td>
               <td className="p-3 text-right">{money(p.partnerShare)}</td>
               <td className="p-3 text-right text-muted-foreground">{money(p.expenses)}</td>
               <td className="p-3 text-right font-medium">{money(p.net)}</td>
@@ -432,12 +549,14 @@ function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
 }
 
 function BankTab({ data }: { data: PartnerPortalData }) {
-  const startSetup = useServerFn(startMyPayoutSetup);
-  const refresh = useServerFn(refreshMyPayoutSetup);
+  const startSetup = useViewAsServerFn(startMyPayoutSetup);
+  const refresh = useViewAsServerFn(refreshMyPayoutSetup);
+  const viewOnly = useViewOnly();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!PARTNER_STRIPE_CONNECT_ENABLED || !data.partner.payoutSetupStarted) return;
+    // View As never refreshes bank setup (that call writes to the partner record).
+    if (viewOnly || !PARTNER_STRIPE_CONNECT_ENABLED || !data.partner.payoutSetupStarted) return;
     refresh().then(() => qc.invalidateQueries({ queryKey: ["partner", "portal"] })).catch(() => {});
   }, [data.partner.payoutSetupStarted, refresh, qc]);
   async function go() {
@@ -446,7 +565,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
       const r = await startSetup();
       if (r.ok) window.location.href = r.url;
       else toast.info(r.reason === "disabled" ? "Bank setup opens soon. We'll email you." : "Bank setup isn't available yet.");
-    } catch (e: any) { toast.error(e?.message || "Could not start bank setup"); }
+    } catch (e: any) { if (isViewOnlyError(e)) return; toast.error(e?.message || "Could not start bank setup"); }
     finally { setBusy(false); }
   }
   return (
@@ -469,7 +588,8 @@ function BankTab({ data }: { data: PartnerPortalData }) {
 }
 
 function ProfileTab({ data }: { data: PartnerPortalData }) {
-  const save = useServerFn(updateMyPartnerProfile);
+  const save = useViewAsServerFn(updateMyPartnerProfile);
+  const viewOnly = useViewOnly();
   const qc = useQueryClient();
   const p = data.partner;
   const [form, setForm] = useState({
@@ -480,13 +600,15 @@ function ProfileTab({ data }: { data: PartnerPortalData }) {
   const set = (k: keyof typeof form, v: any) => setForm((f) => ({ ...f, [k]: v }));
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // View As: say View Only first, before any field checks.
+    if (viewOnly) { viewOnlyToast(); return; }
     if (form.phone.replace(/\D/g, "").length < 10) { toast.error("Enter a 10-digit phone number"); return; }
     setBusy(true);
     try {
       await save({ data: { ...form, business_name: form.business_name || null, address_line1: form.address_line1 || null, address_line2: form.address_line2 || null, city: form.city || null, state: form.state || null, postal_code: form.postal_code || null } });
       toast.success("Profile saved");
       await qc.invalidateQueries({ queryKey: ["partner", "portal"] });
-    } catch (err: any) { toast.error(err?.message || "Could not save"); }
+    } catch (err: any) { if (isViewOnlyError(err)) return; toast.error(err?.message || "Could not save"); }
     finally { setBusy(false); }
   }
   return (

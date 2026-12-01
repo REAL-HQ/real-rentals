@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { DRIVER_DOC_EXPIRY_CARD_ENABLED } from "@/lib/driver-doc-expiry";
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
 
@@ -10,7 +10,7 @@ import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
  * the vault's replace flow.
  */
 export function DriverDocExpiryCard({ onOpenDocuments }: { onOpenDocuments: () => void }) {
-  const load = useServerFn(getDriverDocExpiry);
+  const load = useViewAsServerFn(getDriverDocExpiry);
   const { data, isLoading, error } = useQuery({
     queryKey: ["driver-doc-expiry"],
     queryFn: () => load(),

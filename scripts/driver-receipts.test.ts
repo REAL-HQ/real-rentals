@@ -82,7 +82,7 @@ describe("driver receipts", () => {
     assert.equal(receipts[0]?.businessName, "REAL RENTALS");
     assert.equal(receipts[0]?.driverName, "Ada Lovelace");
     assert.equal(receipts[0]?.vehicle, "2022 Toyota Camry · ABC123");
-    assert.equal(receipts[0]?.period, "Oct 1, 2026 – Oct 8, 2026");
+    assert.equal(receipts[0]?.period, "Oct 1, 2026 to Oct 8, 2026");
     assert.deepEqual(receipts[0]?.missing, []);
   });
 

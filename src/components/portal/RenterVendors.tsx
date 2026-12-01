@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { useEffect, useState } from "react";
 import { LayoutGrid, List, Phone, Globe, MapPin } from "lucide-react";
 import { getRenterVendors, setRenterVendorView } from "@/lib/renter-portal.functions";
@@ -36,8 +36,8 @@ export function RenterVendors({
   previewDriverId?: string | null;
   readOnly?: boolean;
 } = {}) {
-  const read = useServerFn(getRenterVendors);
-  const save = useServerFn(setRenterVendorView);
+  const read = useViewAsServerFn(getRenterVendors);
+  const save = useViewAsServerFn(setRenterVendorView);
   const { data, isLoading } = useQuery({
     queryKey: ["renter-vendors", previewDriverId ?? "self"],
     queryFn: () => read({ data: previewDriverId ? { previewDriverId } : {} }),

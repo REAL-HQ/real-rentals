@@ -64,7 +64,10 @@ import {
   signCheckoutInspection,
 } from "@/lib/inspections.functions";
 import { getMyCharges } from "@/lib/charges.functions";
-import { searchPreviewDrivers, recordDriverPreview } from "@/lib/driver-preview.functions";
+import { recordDriverPreview } from "@/lib/driver-preview.functions";
+import { ViewAsProvider, useViewAs, useViewAsServerFn, useViewOnly, viewOnlyToast } from "@/components/portal/view-as";
+import { ViewAsBar } from "@/components/portal/ViewAsBar";
+import { canViewAsDriver, isViewOnlyError, parseViewAs, viewAsHref } from "@/lib/driver-view-as";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { NEXT_STEPS_CARD_ENABLED } from "@/lib/next-steps";
 import { getMyNextSteps } from "@/lib/next-steps.functions";
@@ -116,7 +119,7 @@ import { RENTER_PORTAL_ENABLED } from "@/lib/renter-portal";
 import { MY_CAR_CARD_ENABLED } from "@/lib/my-car-card";
 import { getMyCar } from "@/lib/my-car-card.functions";
 import { tierFromRoles, type StaffTier } from "@/lib/roles";
-import { availableExperiences, storeExperience, type Experience } from "@/lib/experience";
+import { availableExperiences, experienceHref, isPortalPreview, storeExperience, type Experience } from "@/lib/experience";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { fmtDate } from "@/lib/date-format";
@@ -200,37 +203,36 @@ function DriverAgreementGate() {
 const RENTAL_TABS = new Set<Tab>(["vehicle", "deposit", "maintenance"]);
 
 
-/** Staff read-only "Viewing as" preview: the selected driver's account id, or null. */
+/** Staff View As a real driver: that driver's account id, or null (also null for the Demo Driver). */
 const PreviewDriverCtx = createContext<string | null>(null);
 function usePreviewDriver() {
   return useContext(PreviewDriverCtx);
 }
-/** Portal read: in preview, asks the server for that driver's data (server re-checks Owner/Manager). */
+/** Portal read: in View As, asks the server for that driver's data (server re-checks Owner/Manager) or answers from demo data. */
 function usePortalRead<F extends (...a: any[]) => Promise<any>>(fn: F): (..._a: any[]) => ReturnType<F> {
   const id = usePreviewDriver();
-  const f = useServerFn(fn) as any;
+  const f = useViewAsServerFn(fn) as any;
   return (..._a: any[]) => f({ data: id ? { previewDriverId: id } : {} });
 }
-/** Portal write: refused in preview (and refused again on the server for staff). */
+/** Portal write: refused with a View Only toast in View As (and refused again on the server for staff). */
 function usePortalWrite<F extends (...a: any[]) => Promise<any>>(fn: F): F {
-  const id = usePreviewDriver();
-  const f = useServerFn(fn) as any;
-  return (id ? async () => { throw new Error("Driver Preview is read-only."); } : f) as F;
+  return useViewAsServerFn(fn);
 }
 /** Portal read that also sends the caller's payload. Preview id is added here, never trusted alone. */
 function usePortalCall<F extends (opts: { data: any }) => Promise<any>>(fn: F) {
   const id = usePreviewDriver();
-  const f = useServerFn(fn) as any;
+  const f = useViewAsServerFn(fn) as any;
   return (data: Record<string, unknown>) =>
     f({ data: { ...data, ...(id ? { previewDriverId: id } : {}) } });
 }
+/** A read that has no meaning for a real driver seen by staff: empty for them, demo data for the Demo Driver. */
 function usePreviewNull<F extends (...a: any[]) => Promise<any>>(fn: F, empty: Awaited<ReturnType<F>>): F {
   const id = usePreviewDriver();
-  const f = useServerFn(fn) as any;
+  const f = useViewAsServerFn(fn) as any;
   return (id ? async () => empty : f) as F;
 }
 function ReadOnlyNote({ what }: { what: string }) {
-  return <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{what} are disabled in Driver Preview.</div>;
+  return <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{what} are off in View As.</div>;
 }
 
 function PortalOpensAtPickup() {
@@ -353,8 +355,9 @@ function Portal() {
   if (!staffTier && (gate === "pre_pickup" || gateFailed)) {
     return <PortalOpensAtPickup />;
   }
-  if (!isDriver && wantsPreview && availableExperiences(staffTier, false).includes("driver")) {
-    return <DriverPreview tier={staffTier} />;
+  // Staff View As: Owner/Manager only (the server checks again on every read).
+  if (wantsPreview && canViewAsDriver(staffTier) && availableExperiences(staffTier, false).includes("driver")) {
+    return <DriverViewAs tier={staffTier} />;
   }
   if (!isDriver) {
     return <ApplicantHome />;
@@ -425,6 +428,7 @@ function Portal() {
 
 function PortalBody({ tab, onNavigate }: { tab: Tab; onNavigate: (t: Tab) => void }) {
   const previewId = usePreviewDriver();
+  const viewOnly = useViewOnly();
   const fetchDashboard = usePortalRead(getDriverDashboard);
   const { data, isLoading, error } = useQuery({
     queryKey: ["driver-dashboard"],
@@ -461,14 +465,14 @@ function PortalBody({ tab, onNavigate }: { tab: Tab; onNavigate: (t: Tab) => voi
             onOpenSettings={() => onNavigate("settings")}
             onOpenPictures={() => onNavigate("pictures")}
             previewDriverId={previewId}
-            readOnly={!!previewId}
+            readOnly={viewOnly}
           />
         ) : null}
         <VehicleView data={data} />
       </div>
     ) : tab === "vendors" ? (
       RENTER_PORTAL_ENABLED ? (
-        <RenterVendors previewDriverId={previewId} readOnly={!!previewId} />
+        <RenterVendors previewDriverId={previewId} readOnly={viewOnly} />
       ) : (
         <Stub label="Vendors" />
       )
@@ -557,6 +561,7 @@ function fmt(amount: number) {
 
 function PortalDocumentUpdate() {
   const previewId = usePreviewDriver();
+  const viewOnly = useViewOnly();
   const fetchUpdates = usePortalRead(getPortalDocumentUpdates);
   const { data, isError, isLoading, refetch } = useQuery({
     queryKey: ["portal-document-update", previewId ?? "self"],
@@ -568,7 +573,7 @@ function PortalDocumentUpdate() {
   return (
     <DocumentUpdateCard
       items={data}
-      readOnly={previewId != null}
+      readOnly={viewOnly}
       onUploaded={() => {
         void refetch();
       }}
@@ -578,6 +583,7 @@ function PortalDocumentUpdate() {
 
 function DocumentsView() {
   const docsPreviewId = usePreviewDriver();
+  const viewOnly = useViewOnly();
   const fetchDocs = usePortalRead(getDriverDocuments);
   const { data, isLoading } = useQuery({
     queryKey: ["driver-documents"],
@@ -598,7 +604,7 @@ function DocumentsView() {
         <div className="mt-4">
           <DocumentVault
             mode="driver"
-            readOnly={Boolean(docsPreviewId)}
+            readOnly={viewOnly}
             initialDocuments={portalDocuments}
             externalLoading={isLoading}
           />
@@ -642,8 +648,8 @@ function DocumentsView() {
 function AgreementsView() {
   const fetchAgreements = usePortalRead(getMyAgreements);
   const sign = usePortalWrite(signMyAgreement);
-  const recordFeeConsent = useServerFn(recordReservationFeeSmsConsent);
-  const getPdf = useServerFn(getAgreementPdf);
+  const recordFeeConsent = useViewAsServerFn(recordReservationFeeSmsConsent);
+  const getPdf = useViewAsServerFn(getAgreementPdf);
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["driver-agreements"],
     queryFn: () => fetchAgreements(),
@@ -704,6 +710,7 @@ function AgreementsView() {
                       try {
                         saveAgreementPdf(await getPdf({ data: { agreementId: a.id } }));
                       } catch (e: any) {
+                        if (isViewOnlyError(e)) return;
                         toast.error(e?.message || "Could not download the PDF");
                       }
                     }}
@@ -766,6 +773,7 @@ function AgreementsView() {
                           setOpenId(null);
                           await refetch();
                         } catch (e: any) {
+                          if (isViewOnlyError(e)) return;
                           toast.error(e?.message || "Could not record your signature");
                         } finally {
                           setBusy(false);
@@ -811,6 +819,7 @@ function RoadsideHelpForm({ onReported }: { onReported: () => void }) {
       setKind(ROADSIDE_TYPES[0].kind);
       onReported();
     } catch (err) {
+      if (isViewOnlyError(err)) return;
       toast.error(err instanceof Error ? err.message : "Could not send roadside request");
     } finally {
       setBusy(false);
@@ -936,6 +945,7 @@ function ProfileForm({ profile, onSaved }: { profile: any; onSaved: () => void }
       toast.success("Details updated");
       onSaved();
     } catch (err) {
+      if (isViewOnlyError(err)) return;
       toast.error(err instanceof Error ? err.message : "Could not save your details");
     } finally {
       setBusy(false);
@@ -1054,6 +1064,7 @@ function CheckoutSignOffCard() {
       setOpen(false);
       await refetch();
     } catch (e) {
+      if (isViewOnlyError(e)) return;
       toast.error(e instanceof Error ? e.message : "Could not record your signature");
     } finally {
       setBusy(false);
@@ -1241,6 +1252,8 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 function PicturesView() {
   const picsPreviewId = usePreviewDriver();
+  const viewAs = useViewAs();
+  const viewOnly = viewAs != null;
   const fetchPics = usePortalRead(getDriverPictures);
   const loadStaffPhotos = usePortalRead(getDriverStaffPhotos);
   const openStaffPhoto = usePortalCall(openDriverStaffPhoto);
@@ -1277,7 +1290,7 @@ function PicturesView() {
   return (
     <div className="w-full space-y-5">
       <DriverStaffPhotos
-        cacheKey={picsPreviewId ?? "self"}
+        cacheKey={picsPreviewId ?? (viewAs ? "demo" : "self")}
         load={() => loadStaffPhotos()}
         open={(photo) => openStaffPhoto({ id: photo.id, kind: photo.kind })}
       />
@@ -1315,7 +1328,7 @@ function PicturesView() {
                   onChanged={() => refetchCondition()}
                 />
 
-                {picsPreviewId ? (
+                {viewOnly ? (
                   <ReadOnlyNote what={`${section.title} · ${ROLE_SUBSECTION.driver}`} />
                 ) : (
                   <ConditionUploader
@@ -1382,6 +1395,7 @@ function PicturesView() {
 }
 
 function SettingsView() {
+  const viewOnly = useViewOnly();
   const fetchProfile = usePortalRead(getDriverProfile);
   const submitIssue = usePortalWrite(createDriverIssue);
   const { data, isLoading, refetch } = useQuery({
@@ -1407,6 +1421,7 @@ function SettingsView() {
       toast.success("Request sent. Our team will update your details.");
       setNote("");
     } catch (err) {
+      if (isViewOnlyError(err)) return;
       toast.error(err instanceof Error ? err.message : "Could not send request");
     } finally {
       setBusy(false);
@@ -1466,6 +1481,7 @@ function SettingsView() {
         </button>
       </form>
 
+      {!viewOnly && (
       <div className="rounded-2xl border border-border bg-white p-5 flex items-center justify-between gap-4">
         <div>
           <h3 className="font-semibold">Session</h3>
@@ -1483,6 +1499,7 @@ function SettingsView() {
           Sign Out
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -1512,6 +1529,7 @@ function IssuesViewInner() {
       setSeverity("normal");
       refetch();
     } catch (err) {
+      if (isViewOnlyError(err)) return;
       toast.error(err instanceof Error ? err.message : "Could not submit issue");
     } finally {
       setBusy(false);
@@ -1658,6 +1676,7 @@ function ReferralsView() {
       setEmail("");
       refetch();
     } catch (err) {
+      if (isViewOnlyError(err)) return;
       toast.error(err instanceof Error ? err.message : "Could not submit referral");
     } finally {
       setBusy(false);
@@ -1860,11 +1879,11 @@ function PortalPickupChecklist() {
 }
 
 function PickupChecklistSlot({ onNavigate }: { onNavigate: (tab: "documents" | "payments") => void }) {
-  const previewId = usePreviewDriver();
+  const viewOnly = useViewOnly();
   const [card, setCard] = useState<ReactNode>(null);
   useEffect(() => {
     if (PICKUP_CHECKLIST_ENABLED !== true) return;
-    if (previewId) return;
+    if (viewOnly) return;
     let live = true;
     void import("@/lib/pickup-checklist-client").then(async (mod) => {
       const checklist = await mod.loadPickupChecklist();
@@ -1876,7 +1895,7 @@ function PickupChecklistSlot({ onNavigate }: { onNavigate: (tab: "documents" | "
     return () => {
       live = false;
     };
-  }, [onNavigate, previewId]);
+  }, [onNavigate, viewOnly]);
   return card;
 }
 
@@ -2027,10 +2046,10 @@ function DashboardView({
             }
           />
           <MetricTile
-            label="Deposit Held"
+            label="Security Deposit"
             value={rental.deposit_amount == null ? "Not Set" : fmt(rental.deposit_amount)}
             sub={rental.deposit_held == null ? "Not Set" : rental.deposit_held ? "On File" : "None Collected"}
-            tooltip="Your refundable deposit is held for the duration of your rental and refunded 14 to 30 days after your rental ends, less any unpaid balance."
+            tooltip="Your refundable security deposit is held for the duration of your rental and refunded 14 to 30 days after your rental ends, less any unpaid balance. It is separate from the Reservation Fee."
           />
           <MetricTile
             label="Weeks Rented"
@@ -2151,8 +2170,8 @@ function MyRentalsCard() {
                 <span className="font-mono text-xs text-muted-foreground">{r.vehicle.plate}</span>
               )}
               <span className="text-muted-foreground">
-                {r.start_date ?? "Start date not recorded"} →{" "}
-                {r.end_date ?? (r.open_ended ? "Open-ended" : "End date not recorded")}
+                {r.start_date ? fmtDate(r.start_date) || r.start_date : "Start Date Not Recorded"} to{" "}
+                {r.end_date ? fmtDate(r.end_date) || r.end_date : r.open_ended ? "Open Ended" : "End Date Not Recorded"}
               </span>
               <span className="rounded-full bg-soft px-2 py-0.5 text-xs">{r.phase}</span>
               {r.agreement?.signed_at && (
@@ -2311,8 +2330,10 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   const [billing, setBilling] = useState<RentalBilling | null>(null);
   const [busy, setBusy] = useState(false);
   const previewId = usePreviewDriver();
+  const viewOnly = useViewOnly();
   const queryClient = useContext(QueryClientContext) ?? null;
-  const loadBilling = () => getRentalBilling({ data: previewId ? { previewDriverId: previewId } : {} });
+  const loadBilling = usePortalRead(getRentalBilling);
+  const payBalance = usePortalWrite(payRentalBalance);
 
   useEffect(() => {
     loadBilling()
@@ -2321,11 +2342,11 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   }, []);
 
   async function payNow() {
-    if (previewId) { toast.error("Driver Preview is read-only."); return; }
+    if (viewOnly) { viewOnlyToast(); return; }
     if (!billing?.rentalId || billing.processing || billing.outstandingCents < 50) return;
     setBusy(true);
     try {
-      const res = await payRentalBalance({
+      const res = await payBalance({
         data: {
           rentalId: billing.rentalId,
           amountCents: billing.outstandingCents,
@@ -2341,6 +2362,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
       const b = await loadBilling();
       setBilling(b);
     } catch (e) {
+      if (isViewOnlyError(e)) return;
       toast.error(e instanceof Error ? e.message : "Payment failed");
     } finally {
       setBusy(false);
@@ -2565,141 +2587,146 @@ function MaintenanceView({ data }: { data: DriverDashboard }) {
 }
 
 /**
- * Driver Preview for Owners/Managers. Shows the real portal navigation with no
- * driver data: staff accounts have no driver record, and this view never reads
- * another driver's data (no impersonation, no new access path).
+ * Staff View As for Owners/Managers (t895u). Demo Driver shows sample data
+ * built in the browser; a picked driver shows their real portal, read through
+ * the server's Owner/Manager check (portalScope) and audit logged. The staff
+ * member stays signed in as themselves: no driver session is created, and
+ * every write is refused with a View Only toast here and on the server.
  */
-function DriverPreview({ tier }: { tier: StaffTier | null }) {
-  const [tab, setTab] = useState<Tab>(() => (addDriverReturn(typeof window === "undefined" ? "" : window.location.search) ? "documents" : initialPortalTab<Tab>(typeof window === "undefined" ? "" : window.location.search, "dashboard", typeof window === "undefined" ? null : window.localStorage)) as Tab);
-  const [picking, setPicking] = useState(false);
+function DriverViewAs({ tier }: { tier: StaffTier | null }) {
+  const state = useMemo(
+    () => parseViewAs(typeof window === "undefined" ? "?preview=1" : window.location.search, "driver") ?? { mode: "demo" as const, portal: "driver" as const },
+    [],
+  );
+  const driverId = state.mode === "driver" ? state.driverId : null;
   const [driverName, setDriverName] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const options = availableExperiences(tier, false);
-  const current = TABS.find((t) => t.id === tab)!;
-  const driverId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("driver") : null;
-  const validId = driverId && /^[0-9a-f-]{36}$/i.test(driverId) ? driverId : null;
+  const [viewError, setViewError] = useState<string | null>(null);
   const record = useServerFn(recordDriverPreview);
 
   useEffect(() => {
-    if (!validId) return;
+    if (!driverId) return;
     let live = true;
-    // One key per genuine preview session (survives Strict Mode re-runs and refresh).
-    const k = `driver-preview-session:${validId}`;
+    // One key per genuine View As session (survives Strict Mode re-runs and refresh).
+    const k = `driver-preview-session:${driverId}`;
     let sessionKey = sessionStorage.getItem(k);
     if (!sessionKey) { sessionKey = crypto.randomUUID(); sessionStorage.setItem(k, sessionKey); }
-    record({ data: { driverId: validId, event: "start", sessionKey } })
+    record({ data: { driverId, event: "start", sessionKey } })
       .then((r) => live && setDriverName(r.name))
-      .catch((e) => live && setPreviewError(e instanceof Error ? e.message : "Could not open this driver."));
-    const end = () => { sessionStorage.removeItem(k); record({ data: { driverId: validId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
+      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a driver." : "Could not open this driver."));
+    const end = () => { sessionStorage.removeItem(k); record({ data: { driverId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
     window.addEventListener("pagehide", end);
     return () => { live = false; window.removeEventListener("pagehide", end); };
-  }, [validId]);
+  }, [driverId]);
 
   function choose(e: Experience) {
     storeExperience(e);
-    if (e !== "driver") window.location.assign("/admin");
+    if (e !== "driver") window.location.assign(experienceHref(e));
   }
-  function exitPreview() { window.location.assign("/portal?preview=1"); }
-  function openDriver(id: string) { window.location.assign(`/portal?preview=1&driver=${encodeURIComponent(id)}`); }
+  function exitViewAs() {
+    const back = availableExperiences(tier, false).find((e) => !isPortalPreview(e));
+    if (back) storeExperience(back);
+    window.location.assign("/admin");
+  }
 
-  const nav = (onPick?: () => void) => TABS.map((t) => {
+  return (
+    <ViewAsProvider state={state}>
+      <PreviewDriverCtx.Provider value={driverId}>
+        <ViewAsShell
+          tier={tier}
+          state={state}
+          driverName={driverName}
+          viewError={viewError}
+          onChoose={choose}
+          onExit={exitViewAs}
+          onPickDemo={() => window.location.assign(viewAsHref())}
+          onPickDriver={(id) => window.location.assign(viewAsHref({ driverId: id }))}
+        />
+      </PreviewDriverCtx.Provider>
+    </ViewAsProvider>
+  );
+}
+
+function ViewAsShell({
+  tier,
+  state,
+  driverName,
+  viewError,
+  onChoose,
+  onExit,
+  onPickDemo,
+  onPickDriver,
+}: {
+  tier: StaffTier | null;
+  state: NonNullable<ReturnType<typeof parseViewAs>>;
+  driverName: string | null;
+  viewError: string | null;
+  onChoose: (e: Experience) => void;
+  onExit: () => void;
+  onPickDemo: () => void;
+  onPickDriver: (id: string) => void;
+}) {
+  const [tab, setTab] = useState<Tab>(() => (addDriverReturn(typeof window === "undefined" ? "" : window.location.search) ? "documents" : initialPortalTab<Tab>(typeof window === "undefined" ? "" : window.location.search, "dashboard", typeof window === "undefined" ? null : window.localStorage)) as Tab);
+  const options = availableExperiences(tier, false);
+  // Same tab rule as the real portal: rental tabs only when there is a rental.
+  const fetchDashboard = usePortalRead(getDriverDashboard);
+  const { data: dash } = useQuery({
+    queryKey: ["driver-dashboard"],
+    queryFn: () => fetchDashboard(),
+    enabled: !viewError,
+  });
+  const hasRental = Boolean(dash?.rental);
+  const visibleTabs = useMemo(() => TABS.filter((t) => hasRental || !RENTAL_TABS.has(t.id)), [hasRental]);
+  useEffect(() => {
+    if (dash && !visibleTabs.some((t) => t.id === tab)) setTab("dashboard");
+  }, [dash, visibleTabs, tab]);
+  const current = TABS.find((t) => t.id === tab)!;
+
+  const nav = (compact: boolean) => visibleTabs.map((t) => {
     const Icon = t.icon;
     const active = tab === t.id;
-    return (
-      <button key={t.id} type="button" onClick={() => { setTab(t.id); onPick?.(); }}
+    return compact ? (
+      <button key={t.id} type="button" onClick={() => setTab(t.id)}
+        className={`min-h-11 px-3 rounded-lg text-sm whitespace-nowrap ${active ? "bg-real-red" : "bg-white/5 text-white/70"}`}>
+        {t.label}
+      </button>
+    ) : (
+      <button key={t.id} type="button" onClick={() => setTab(t.id)}
         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"}`}>
-        <Icon className="w-4 h-4" /> {t.label}
+        <Icon className="w-4 h-4" /> <span>{t.label}</span>
       </button>
     );
   });
   return (
-    <div className="min-h-screen flex bg-white">
+    <div className="min-h-screen flex bg-white" data-testid="driver-view-as">
       <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
-        <ExperienceSwitcher value="driver" options={options} onChange={choose} />
+        <ExperienceSwitcher value="driver" options={options} onChange={onChoose} />
         <nav className="flex-1 px-3 space-y-1">
-          {nav()}
+          {nav(false)}
           {DRIVER_HELP_ENABLED ? <DriverHelpLink /> : null}
         </nav>
       </aside>
-      <main className="flex-1 min-w-0">
-        <div className="md:hidden bg-[#0b0b0d] pt-3">
-          <ExperienceSwitcher value="driver" options={options} onChange={choose} />
-          <div className="flex gap-1 overflow-x-auto px-3 pb-3 [&>button]:w-auto [&>button]:shrink-0">
-            {nav()}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <ViewAsBar state={state} driverName={driverName} onPickDemo={onPickDemo} onPickDriver={onPickDriver} onExit={onExit} />
+        <div className="md:hidden bg-[#0b0b0d] text-white">
+          <ExperienceSwitcher value="driver" options={options} onChange={onChoose} />
+          <div className="flex overflow-x-auto px-2 py-2 gap-1">
+            {nav(true)}
             {DRIVER_HELP_ENABLED ? <DriverHelpLink compact /> : null}
           </div>
         </div>
-        {validId ? (
-          <div role="status" className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-            <span className="flex-1 min-w-[180px]"><strong>Viewing As {driverName ?? "Driver"}</strong> — Read-Only. You are still signed in as yourself.</span>
-            <button type="button" onClick={() => setPicking(true)} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-sm font-medium">Change Driver</button>
-            <button type="button" onClick={exitPreview} className="min-h-9 rounded-lg bg-real-red px-3 text-sm font-medium text-white">Exit Preview</button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-            <span className="flex-1 min-w-[180px]"><strong>Preview Driver</strong> — sample layout only. No driver data is loaded.</span>
-            <button type="button" onClick={() => setPicking(true)} className="min-h-9 rounded-lg bg-real-red px-3 text-sm font-medium text-white">Select Driver</button>
-          </div>
-        )}
-        <div className="w-full p-6 md:p-10">
-          {validId ? (
-            previewError ? (
-              <div className="text-sm text-real-red">{previewError}</div>
+        <main className="flex-1 min-w-0 bg-white">
+          <header className="bg-white border-b border-border px-4 py-4 md:px-8 md:py-6">
+            <h1 className="text-2xl font-semibold">{current.label}</h1>
+          </header>
+          <div className="p-4 md:p-8">
+            {viewError ? (
+              <div className="text-sm text-real-red">{viewError}</div>
             ) : (
-              <PreviewDriverCtx.Provider value={validId}>
-                <PortalBody tab={tab} onNavigate={setTab} />
-              </PreviewDriverCtx.Provider>
-            )
-          ) : (
-            <>
-              <h1 className="text-2xl font-semibold">{current.label}</h1>
-              <div className="mt-6 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                A driver sees their own {current.label.toLowerCase()} information here.
-              </div>
-            </>
-          )}
-        </div>
-      </main>
-      {picking && <DriverPicker onClose={() => setPicking(false)} onPick={openDriver} />}
-    </div>
-  );
-}
-
-function DriverPicker({ onClose, onPick }: { onClose: () => void; onPick: (id: string) => void }) {
-  const search = useServerFn(searchPreviewDrivers);
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(0);
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(0); }, 250); return () => clearTimeout(t); }, [q]);
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["preview-driver-search", debounced, page],
-    queryFn: () => search({ data: { q: debounced, page } }),
-  });
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 pt-[10vh]" onClick={onClose}>
-      <div role="dialog" aria-label="Select Driver" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Select Driver</h2>
-          <button type="button" onClick={onClose} className="text-sm text-muted-foreground">Close</button>
-        </div>
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Name, Email, Phone Or ID"
-          className="mt-3 w-full min-h-11 rounded-lg border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-real-red" />
-        <div className="mt-3 max-h-[50vh] overflow-y-auto divide-y divide-border">
-          {isLoading && <div className="py-6 text-center text-sm text-muted-foreground">Searching…</div>}
-          {error && <div className="py-6 text-center text-sm text-real-red">{(error as Error).message}</div>}
-          {data && data.rows.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">No Drivers Found</div>}
-          {data?.rows.map((r) => (
-            <button key={r.id} type="button" onClick={() => onPick(r.id)} className="w-full py-3 text-left hover:bg-soft px-2 rounded-lg">
-              <div className="text-sm font-medium">{r.name || "Unnamed Driver"}</div>
-              <div className="text-xs text-muted-foreground">{[r.email, r.phone, r.status].filter(Boolean).join(" · ")}</div>
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 flex justify-between">
-          <button type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="text-sm disabled:opacity-40">Previous</button>
-          <button type="button" disabled={!data?.hasMore} onClick={() => setPage((p) => p + 1)} className="text-sm disabled:opacity-40">Next</button>
-        </div>
+              <PortalBody tab={tab} onNavigate={setTab} />
+            )}
+          </div>
+        </main>
       </div>
     </div>
   );

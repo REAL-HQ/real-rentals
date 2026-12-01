@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileText, UserPlus } from "lucide-react";
@@ -62,8 +62,8 @@ const QUERY_KEY = ["portal-add-driver"];
  * the renter has no requests. Preview mode is read only.
  */
 export function AddDriverCard({ previewDriverId }: { previewDriverId?: string | null }) {
-  const load = useServerFn(getMyAddDriverState);
-  const pay = useServerFn(payAddDriver);
+  const load = useViewAsServerFn(getMyAddDriverState);
+  const pay = useViewAsServerFn(payAddDriver);
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: [...QUERY_KEY, previewDriverId ?? null],
@@ -226,8 +226,8 @@ function AddDriverModal({
   onClose: () => void;
   onSent: (id: string) => void;
 }) {
-  const startUpload = useServerFn(createAddDriverUploadUrl);
-  const submit = useServerFn(submitAddDriver);
+  const startUpload = useViewAsServerFn(createAddDriverUploadUrl);
+  const submit = useViewAsServerFn(submitAddDriver);
   const [form, setForm] = useState<AddDriverForm>(() => emptyAddDriverForm(mainAddress));
   const [sending, setSending] = useState(false);
   const [tried, setTried] = useState(false);

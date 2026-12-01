@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
 import { toast } from "sonner";
 import { Trash2, ExternalLink, Lock, History, Loader2, AlertTriangle, Archive, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -73,14 +73,14 @@ export function DocumentVault({
   initialDocuments?: VaultDocument[];
   externalLoading?: boolean;
 }) {
-  const listAdmin = useServerFn(adminListDriverDocuments);
-  const listMine = useServerFn(getMyVault);
-  const startUpload = useServerFn(createDocumentUploadUrl);
-  const confirmUpload = useServerFn(confirmDocumentUpload);
-  const patchMeta = useServerFn(updateDocumentMeta);
-  const removeDoc = useServerFn(deleteDocument);
-  const archiveDoc = useServerFn(archiveDocument);
-  const restoreDoc = useServerFn(restoreDocument);
+  const listAdmin = useViewAsServerFn(adminListDriverDocuments);
+  const listMine = useViewAsServerFn(getMyVault);
+  const startUpload = useViewAsServerFn(createDocumentUploadUrl);
+  const confirmUpload = useViewAsServerFn(confirmDocumentUpload);
+  const patchMeta = useViewAsServerFn(updateDocumentMeta);
+  const removeDoc = useViewAsServerFn(deleteDocument);
+  const archiveDoc = useViewAsServerFn(archiveDocument);
+  const restoreDoc = useViewAsServerFn(restoreDocument);
 
   const [fetchedDocs, setDocs] = useState<VaultDocument[]>([]);
   const [appId, setAppId] = useState<string | null>(applicationId ?? null);

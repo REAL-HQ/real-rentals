@@ -1,4 +1,7 @@
 import { PhoneInput } from "@/components/ui/phone-input";
+import { Eye } from "lucide-react";
+import { storeExperience } from "@/lib/experience";
+import { partnerViewAsHref } from "@/lib/driver-view-as";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -264,6 +267,15 @@ export function PartnersPanel({
                 triggerClassName="h-8 w-36 bg-white text-foreground"
               />
               {p.status === "active" && <RecordPayoutButton partnerId={p.id} partnerName={p.name} />}
+              <button
+                type="button"
+                data-testid="partner-view-as"
+                title="See this partner's portal from their side. View Only."
+                onClick={() => { storeExperience("partner"); window.location.assign(partnerViewAsHref({ partnerId: p.id })); }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs hover:bg-[#F4F4F6]"
+              >
+                <Eye className="h-3.5 w-3.5" /> View As Partner
+              </button>
               <button onClick={() => remove(p.id)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-real-red hover:text-white hover:border-real-red">Delete</button>
             </div>
             <LinkLoginRow partner={p} onLinked={refresh} />
