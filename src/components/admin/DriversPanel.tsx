@@ -4,6 +4,7 @@ import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { isForSaleVehicleStatus } from "@/lib/fleet-summary";
 import { LeadActivity } from "./LeadActivity";
 import { AppSelect } from "@/components/ui/app-select";
+import { CLOSED_CONTACT_FILTER_KEY, isClosedContactStatus, isContactClosed } from "@/lib/contact-closed";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { getOnboardingChecklist } from "@/lib/onboarding-checklist.functions";
 import {
@@ -1042,10 +1043,17 @@ setDocCounts(requiredDocCounts(rows));
 
   // Group by primary_application_id (falls back to id). Primary row = the one
   // whose id === groupKey; others render as collapsed history.
+  // Declined and Unqualified leads are Closed: out of every list by default,
+  // found in the Closed tab, or by picking that Contact status on purpose.
+  // Someone who is renting right now is never hidden by their Contact Status.
+  const isClosedLead = (a: Application) => isContactClosed(a as any) && !activeRenters.has(a.id);
   const grouped = useMemo(() => {
     const q = externalSearch.trim().toLowerCase();
+    const showClosed = isClosedContactStatus(contactFilter);
     const filteredRows = (
-      filter === "all"
+      filter === CLOSED_CONTACT_FILTER_KEY
+        ? drivers
+        : filter === "all"
         ? drivers
         : filter === "waitlist"
           ? drivers.filter((a) => held.has(a.id))
@@ -1061,6 +1069,7 @@ setDocCounts(requiredDocCounts(rows));
             ? drivers.filter((a) => cancelledBookingIds.has(a.id))
             : drivers.filter((a) => a.status === filter && !held.has(a.id))
     )
+      .filter((a) => (filter === CLOSED_CONTACT_FILTER_KEY ? isClosedLead(a) : showClosed || !isClosedLead(a)))
       // readContactStatus already answers New for a row that has no value, so
       // filtering by New finds the leads nobody has worked yet.
       .filter((a) => contactFilter === "all" || readContactStatus(a).state.status === contactFilter)
@@ -1095,6 +1104,7 @@ setDocCounts(requiredDocCounts(rows));
     const q = externalSearch.trim().toLowerCase();
     return (funnel?.rows ?? []).filter((r) => {
       if (contactFilter !== "all" && readContactStatus(r.contact).state.status !== contactFilter) return false;
+      if (!isClosedContactStatus(contactFilter) && isContactClosed(r.contact as any)) return false;
       if (!q) return true;
       return r.fullName.toLowerCase().includes(q);
     });
@@ -1334,19 +1344,22 @@ setDocCounts(requiredDocCounts(rows));
 
   const FILTER_LABEL: Record<string, string> = {
     all: "All", new: "New", reviewing: "Reviewing", approved: "Approved", waitlist: "Waitlist",
-    active: "Active", suspended: "Suspended", declined: "Declined", closed: "Closed",
+    active: "Active", suspended: "Suspended", declined: "Declined", closed: "Closed Apps",
+    [CLOSED_CONTACT_FILTER_KEY]: "Closed",
     needs_staff: "Needs Staff", blacklisted: "Blacklisted",
   };
-  const PRIMARY_FILTER_ORDER = ["all", "new", "reviewing", "approved", "waitlist", "active"];
+  const PRIMARY_FILTER_ORDER = ["all", "new", "reviewing", "approved", "waitlist", "active", CLOSED_CONTACT_FILTER_KEY];
+  const openDrivers = drivers.filter((a) => !isClosedLead(a));
   const MENU_FILTER_ORDER = ["needs_staff", "blacklisted", "suspended", "declined", "closed"];
-  const bookingCount = (ids: Set<string>) => (bookingReadFailed && ids.size === 0 ? "…" : drivers.filter((a) => ids.has(a.id)).length);
+  const bookingCount = (ids: Set<string>) => (bookingReadFailed && ids.size === 0 ? "…" : openDrivers.filter((a) => ids.has(a.id)).length);
   const filterCount = (s: string) => {
     if (s === "active" && activeReadFailed && activeRenters.size === 0) return "…";
     if (s === "completed-booking") return bookingCount(completedBookingIds);
     if (s === "cancelled-booking") return bookingCount(cancelledBookingIds);
-    if (s === "needs_staff") return needsStaffFlags == null ? "…" : drivers.filter((a) => needsStaff.has(a.id)).length;
-    if (s === "blacklisted") return blacklistEntries == null ? "…" : drivers.filter((a) => blacklisted.has(a.id)).length;
-    const count = applicationFilterCount(s, drivers, held, activeRenters, waitlistCount);
+    if (s === "needs_staff") return needsStaffFlags == null ? "…" : openDrivers.filter((a) => needsStaff.has(a.id)).length;
+    if (s === "blacklisted") return blacklistEntries == null ? "…" : openDrivers.filter((a) => blacklisted.has(a.id)).length;
+    if (s === CLOSED_CONTACT_FILTER_KEY) return drivers.filter((a) => isClosedLead(a)).length;
+    const count = applicationFilterCount(s, openDrivers, held, activeRenters, waitlistCount);
     return count == null ? "…" : count;
   };
   const expiryCounts = { expired: 0, expiring: 0, ok: 0, unknown: 0 };
@@ -1538,7 +1551,7 @@ setDocCounts(requiredDocCounts(rows));
                   onChange={(e) => setContactFilter(e.target.value)}
                   className="w-full rounded-md border border-border bg-white px-2 py-1.5 text-xs text-foreground"
                 >
-                  <option value="all">All ({drivers.length})</option>
+                  <option value="all">All ({openDrivers.length})</option>
                   {CONTACT_STATUSES.map((cs) => (
                     <option key={cs.key} value={cs.key}>
                       {cs.label} ({drivers.filter((a) => readContactStatus(a).state.status === cs.key).length})

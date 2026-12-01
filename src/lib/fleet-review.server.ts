@@ -36,6 +36,7 @@ import {
   withCategoryFiles,
   type FleetDoc,
 } from "@/lib/fleet-review";
+import { isContactClosed } from "@/lib/contact-closed";
 import { computeReadiness } from "@/lib/readiness";
 import { fleetContactsFor, listDriverContacts } from "@/lib/driver-contacts.server";
 import { last10Digits, normalizeDriverEmail } from "@/lib/driver-contacts";
@@ -306,7 +307,8 @@ export async function listAwaitingReview(admin: Admin, opts: { readyOnly?: boole
     .in("status", [...FLEET_REVIEW_STAGES]).is("deleted_at", null)
     .order("created_at", { ascending: false }).limit(500);
   if (res.error) throw new Error("Could not read applications.");
-  const apps = ((res.data ?? []) as any[]).filter((a) => !a.primary_application_id);
+  // Declined and Unqualified leads are closed: FLEET does not review or work them.
+  const apps = ((res.data ?? []) as any[]).filter((a) => !a.primary_application_id && !isContactClosed(a));
   const ids = apps.map((a) => a.id);
   const [docsRes, scrRes, flags, rentid] = await Promise.all([
     ids.length ? admin.from("documents").select("driver_id,category,review_status,is_current,created_at").in("driver_id", ids) : Promise.resolve({ data: [] }),
@@ -805,7 +807,7 @@ export async function sweepReadyForReview(admin: Admin, opts: { now?: Date; wind
   const list = [...ids].slice(0, 200);
   const [apps, docs, existing] = await Promise.all([
     // gig_status decides which documents count as "ready" (hardDocCategoriesFor).
-    admin.from("applications").select("id,full_name,phone,email,status,deleted_at,primary_application_id,created_at,gig_status").in("id", list),
+    admin.from("applications").select("id,full_name,phone,email,status,deleted_at,primary_application_id,created_at,gig_status,contact_status").in("id", list),
     admin.from("documents").select("driver_id,category,review_status,is_current").in("driver_id", list),
     admin.from("fleet_webhook_deliveries").select("dedupe_key").in("dedupe_key", list.map((id) => `application_ready_for_review:${id}`)),
   ]);
@@ -818,6 +820,7 @@ export async function sweepReadyForReview(admin: Admin, opts: { now?: Date; wind
   for (const app of (apps.data ?? []) as any[]) {
     const key = `application_ready_for_review:${app.id}`;
     if (seen.has(key) || app.primary_application_id) continue;
+    if (isContactClosed(app)) continue;
     const d = docsBy.get(app.id) ?? [];
     if (!readyForReview(app, d)) continue;
     const id = await enqueueFleetEvent(admin, {

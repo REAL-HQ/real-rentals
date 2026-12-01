@@ -6,6 +6,8 @@
  * loader both return before a role check and before any read. Nothing here
  * sends email or SMS. Staff copy the reminder and send it themselves.
  */
+import { isContactClosed } from "@/lib/contact-closed";
+
 export const BOOKING_FOLLOWUP_ENABLED: boolean = false as boolean;
 
 export const BOOKING_FOLLOWUP_LIMIT = 100;
@@ -199,6 +201,8 @@ export function takeUnbooked(
   const kept: FollowupApplication[] = [];
   for (const app of applications) {
     if (applicationHasBooking(app, rentals)) continue;
+    // Declined and Unqualified leads are closed: not in the follow-up list.
+    if (isContactClosed({ contact_status: app.contactStatus })) continue;
     kept.push(app);
     if (kept.length >= limit) break;
   }
@@ -314,6 +318,7 @@ export function buildBookingFollowups(input: {
   for (const app of input.applications) {
     const reason = followupReason(app);
     if (!reason) continue;
+    if (isContactClosed({ contact_status: app.contactStatus })) continue;
     if (applicationHasBooking(app, input.rentals)) continue;
     const waitingSince = isApprovedStatus(app.status) ? (approvedAt.get(app.id) ?? null) : null;
     const waiting = daysWaiting(waitingSince, input.now);

@@ -12,6 +12,7 @@
 // caller cannot accidentally bypass it.
 
 import { isStaffOrManualMessageKind } from "@/lib/blacklist";
+import { CONTACT_CLOSED_REASON, isLeadOutreachSmsKind } from "@/lib/contact-closed";
 import { resolveQuoSender, smsProviderStatus } from "@/lib/sms-provider.server";
 import { findDisallowedOutboundUrls, outboundRefusalMessage } from "@/lib/public-app-url";
 import { contactSmsDecision, isDriverContactsTableMissing, samePhone } from "@/lib/driver-contacts";
@@ -215,6 +216,29 @@ export async function sendSms(args: SendSmsArgs): Promise<SmsResult> {
         step_id: args.stepId ?? null,
       });
       return { ok: false, skipped: true, reason: "dnc" };
+    }
+  }
+
+  // 1d. Closed leads (Declined, Unqualified) get no automated lead outreach.
+  //     This is the DNC-style backstop behind each sender's own check. It is
+  //     not DNC: reopening the lead (any other Contact Status) lifts it, and
+  //     receipts, agreements, rent and pickup notices are not lead outreach.
+  if (isLeadOutreachSmsKind(args.kind) && args.applicationId) {
+    const { isApplicationContactClosed } = await import("@/lib/contact-closed.server");
+    if (await isApplicationContactClosed(supabaseAdmin, args.applicationId)) {
+      await logMessage(supabaseAdmin, {
+        channel: "sms",
+        to_address: to,
+        body: args.body,
+        status: "skipped",
+        error: CONTACT_CLOSED_REASON,
+        kind: args.kind ?? null,
+        application_id: args.applicationId,
+        workflow_id: args.workflowId ?? null,
+        enrollment_id: args.enrollmentId ?? null,
+        step_id: args.stepId ?? null,
+      });
+      return { ok: false, skipped: true, reason: "contact_closed" };
     }
   }
 

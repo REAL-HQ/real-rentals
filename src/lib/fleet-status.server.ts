@@ -13,6 +13,7 @@
  * activation are always staff; FLEET can never mark anyone insured or verified.
  * See docs/fleet-status.md.
  */
+import { isContactClosed } from "@/lib/contact-closed";
 import { cleanText, fleetAdmin, fleetJson, fleetRequestBody, tableMissing, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { paymentOwed, reportedOwes, standingFromPaymentRow } from "@/lib/rental-owes";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
@@ -319,7 +320,7 @@ export async function fleetDigest(admin: Admin, now: Date) {
   const since24 = new Date(now.getTime() - 86400_000).toISOString();
   const since7d = new Date(now.getTime() - 7 * 86400_000).toISOString();
   const [appsRes, agrRes, rentRes, payRes, nsRes, whRes] = await Promise.all([
-    admin.from("applications").select("id,full_name,status,vehicle_id,created_at,insurance_status,primary_application_id").in("status", [...OPEN_STAGES, "active"]).is("deleted_at", null).limit(2000),
+    admin.from("applications").select("id,full_name,status,vehicle_id,created_at,insurance_status,primary_application_id,contact_status").in("status", [...OPEN_STAGES, "active"]).is("deleted_at", null).limit(2000),
     admin.from("agreements").select(AGR_COLS).in("status", [...OPEN_AGREEMENT, "signed"]).is("voided_at", null).limit(2000),
     admin.from("rentals").select(RENTAL_COLS).in("status", ["active", "reserved", "pending", "upcoming", "closed"]).limit(2000),
     admin.from("payments").select(PAY_COLS).not("status", "in", `(${SETTLED_PAYMENT.join(",")})`).limit(2000),
@@ -327,7 +328,8 @@ export async function fleetDigest(admin: Admin, now: Date) {
     admin.from("fleet_webhook_deliveries").select("event_type,status,created_at").gte("created_at", since24).limit(5000),
   ]);
   if (appsRes.error) throw new Error("Could not read applications.");
-  const apps = arr(appsRes).filter((a) => !a.primary_application_id);
+  // Declined and Unqualified leads are closed: not in FLEET's queues (renters stay).
+  const apps = arr(appsRes).filter((a) => !a.primary_application_id && !(isContactClosed(a) && a.status !== "active"));
   const byId = new Map(apps.map((a) => [a.id, a]));
   const name = (id: string | null | undefined) => (id ? byId.get(id)?.full_name ?? null : null);
   const stages: Record<string, number> = {};

@@ -26,6 +26,7 @@
  */
 
 import { notDrivingGigYet } from "@/lib/fleet-review";
+import { isContactClosed } from "@/lib/contact-closed";
 
 export const MISSING_ITEMS_SETTINGS_KEY = "missing_items_outreach";
 export const MISSING_ITEMS_AUTOMATION_KEY = "missing_items_outreach";
@@ -173,6 +174,8 @@ export type OutreachApp = {
   deleted_at?: string | null;
   primary_application_id?: string | null;
   legal_hold?: boolean | null;
+  /** Declined and Unqualified are closed: no outreach (contact-closed.ts). */
+  contact_status?: string | null;
   /** Where the lead came from; "fleet_waitlist" = promoted off the waitlist to New. */
   source?: string | null;
   current_step?: string | null;
@@ -288,6 +291,7 @@ function baseRefusal(i: DecisionInput): string | null {
   if (a.deleted_at) return "deleted";
   if (a.primary_application_id) return "duplicate";
   if (a.legal_hold === true) return "legal_hold";
+  if (isContactClosed(a)) return "contact_closed";
   if (i.disqualified) return "disqualified";
   if (NEVER_STATUSES.includes(status) || !i.settings.statuses.includes(status)) return `status_${status || "blank"}`;
   if (!i.items.length) return "nothing_missing";
@@ -530,6 +534,7 @@ export function decideAutoClose(i: AutoCloseInput): AutoCloseDecision {
   if (a.deleted_at) return { close: false, reason: "deleted" };
   if (a.primary_application_id) return { close: false, reason: "duplicate" };
   if (a.legal_hold === true) return { close: false, reason: "legal_hold" };
+  if (isContactClosed(a)) return { close: false, reason: "contact_closed" };
   if (NEVER_STATUSES.includes(status) || !i.settings.statuses.includes(status)) return { close: false, reason: `status_${status || "blank"}` };
   if (!i.items.length) return { close: false, reason: "nothing_missing" };
   if (i.disqualified) return { close: false, reason: "disqualified" };
