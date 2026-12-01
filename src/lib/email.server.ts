@@ -72,7 +72,7 @@ export type SendResult = {
    * "off": the Owner switched it off. "held": the switches could not be read,
    * so it was held (recorded as failed "Held: ...") and may be retried.
    */
-  blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc";
+  blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc" | "closed";
   retriable?: boolean;
 };
 
@@ -262,6 +262,23 @@ export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo,
             console.info("[email] recipient is on the DNC List; automated email suppressed", { workflow: wf || null });
             return { ok: false, blocked: "dnc", error: DNC_SUPPRESSED_ERROR };
           }
+        }
+      }
+    }
+  }
+  // Closed leads (Declined, Unqualified) get no automated lead outreach email.
+  // Not DNC: reopening the lead lifts it. Receipts, agreements, decision
+  // notices, the Step 1 thank-you and sign-in emails are not lead outreach.
+  {
+    const wf = track?.workflow ?? "";
+    const { isLeadOutreachEmailWorkflow } = await import("@/lib/contact-closed");
+    if (isLeadOutreachEmailWorkflow(wf)) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { isEmailContactClosed } = await import("@/lib/contact-closed.server");
+      for (const r of emailRecipients(to, cc)) {
+        if (await isEmailContactClosed(supabaseAdmin, r)) {
+          console.info("[email] lead is Closed; automated outreach email suppressed", { workflow: wf });
+          return { ok: false, blocked: "closed", error: "contact closed (declined or unqualified): automated email suppressed" };
         }
       }
     }
