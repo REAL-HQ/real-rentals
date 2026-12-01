@@ -20,6 +20,7 @@ import type { RenterAddDriverState } from "@/lib/add-driver-requests.server";
 import type { VaultDocument } from "@/lib/documents.functions";
 import type { getMyAgreements } from "@/lib/agreements.functions";
 import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.functions";
+import type { PartnerInbox } from "@/lib/partner-inbox";
 import { partnerSections } from "@/lib/partner-portal";
 
 type MyAgreements = Awaited<ReturnType<typeof getMyAgreements>>;
@@ -46,6 +47,7 @@ export type DemoPortal = {
   conditionMedia: [];
   partnerPortal: PartnerPortalData;
   partnerFinancials: PartnerFinancials;
+  partnerInbox: PartnerInbox;
 };
 
 /** Fixed, obviously fake ids so nothing can match a real row. */
@@ -118,9 +120,11 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
   };
   const weekly = 375;
   const docs = [
-    doc(now, "101", "drivers_license", "Driver License", -50, 900),
+    doc(now, "101", "license_front", "Driver License", -50, 900),
     doc(now, "102", "insurance", "Insurance Card", -45, 140),
     doc(now, "103", "proof_of_address", "Proof Of Address", -50, null),
+    doc(now, "104", "gig_profile", "Gig Profile", -50, null),
+    doc(now, "105", "income", "Income Proof", -50, null),
   ];
   return {
     dashboard: {
@@ -294,7 +298,42 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
 export const DEMO_PARTNER_NAME = "Demo Partner";
 
 /** Sample Partner Portal: two cars, a submission, earnings, expenses and a paid payout. */
-export function buildDemoPartner(now: Date = new Date()): { partnerPortal: PartnerPortalData; partnerFinancials: PartnerFinancials } {
+/** Sample Inbox for the Demo Partner: two notes from Real Rentals and one alert. All made up. */
+export function demoPartnerInbox(now: Date = new Date()): PartnerInbox {
+  return {
+    unavailable: false,
+    messages: [
+      {
+        id: "00000000-0000-4000-8000-0000000e1051",
+        subject: "Payout Sent",
+        body: "Your payout for last month was sent. You can see the amounts and the receipt under Payouts in your portal.",
+        channel: "email",
+        from: "Real Rentals",
+        at: at(now, -5),
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000e1052",
+        subject: "Welcome To The Program",
+        body: "Welcome aboard. We handle renters, payments and maintenance. You will always see when a vehicle is rented and what it earned.",
+        channel: "email",
+        from: "Real Rentals",
+        at: at(now, -40),
+      },
+    ],
+    notifications: [
+      {
+        id: "00000000-0000-4000-8000-0000000e1061",
+        kind: "info",
+        title: "Sample Alert",
+        body: "Alerts about your vehicles and payouts show here.",
+        at: at(now, -2),
+        read: false,
+      },
+    ],
+  };
+}
+
+export function buildDemoPartner(now: Date = new Date()): { partnerPortal: PartnerPortalData; partnerFinancials: PartnerFinancials; partnerInbox: PartnerInbox } {
   const month = (back: number) => {
     const [y, m] = demoDay(now, 0).split("-").map(Number);
     const d = new Date(Date.UTC(y, m - 1 - back, 15));
@@ -363,5 +402,5 @@ export function buildDemoPartner(now: Date = new Date()): { partnerPortal: Partn
       },
     ],
   };
-  return { partnerPortal, partnerFinancials };
+  return { partnerPortal, partnerFinancials, partnerInbox: demoPartnerInbox(now) };
 }

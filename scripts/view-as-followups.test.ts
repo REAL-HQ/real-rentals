@@ -71,7 +71,10 @@ describe("renter car photo", () => {
 
   test("dashboard and Vehicle tab use RentalCarPhoto; no big empty box", () => {
     const portal = read("src/routes/portal.tsx");
-    expect(portal.match(/<RentalCarPhoto/g)?.length).toBe(2);
+    // The Vehicle tab keeps RentalCarPhoto; the Overview card uses a small thumbnail with the same fallback chain.
+    expect(portal.match(/<RentalCarPhoto/g)?.length).toBe(1);
+    const overview = read("src/components/portal/DriverOverview.tsx");
+    expect(overview).toContain("photoFallback");
     expect(portal).not.toMatch(/\{v\.photo \? \(\s*<img[^]*?\) : null\}/);
     const comp = read("src/components/portal/RentalCarPhoto.tsx");
     expect(comp).toContain("onError");
