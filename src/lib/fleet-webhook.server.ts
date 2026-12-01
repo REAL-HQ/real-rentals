@@ -32,6 +32,7 @@
  * secret = FLEET_WEBHOOK_SIGNING_SECRET, or FLEET_WEBHOOK_KEY when unset.
  * See docs/fleet-webhooks.md for how to verify.
  */
+import { isContactClosed } from "@/lib/contact-closed";
 import { REQUIRED_DOC_TYPES } from "@/components/admin/types";
 import { canonicalRequiredDoc } from "@/lib/required-docs";
 import { toE164 } from "@/lib/sms.server";
@@ -75,6 +76,14 @@ export type FleetEvent =
   | (typeof FLEET_STAFF_EVENTS)[number]
   | (typeof FLEET_RESERVATION_REFUND_EVENTS)[number]
   | (typeof FLEET_CAPACITY_EVENTS)[number];
+
+/** Lead events FLEET acts on. Held for a Closed lead (Declined or Unqualified). */
+export const FLEET_CLOSED_HELD_EVENTS: readonly string[] = [
+  "lead_created",
+  "stage_changed",
+  "application_ready_for_review",
+  "documents_uploaded",
+];
 
 export const FLEET_MAX_ATTEMPTS = 8;
 /** Wait before attempt n+1 after n failed attempts. */
@@ -336,6 +345,17 @@ export async function dispatchFleetWebhooks(admin: Admin, opts: { ids?: string[]
       .select("id");
     if (!Array.isArray(claimed) || !claimed.length) continue;
 
+    // Declined and Unqualified leads are closed: FLEET is not told about their
+    // lead events, so no bot works them. A person who texts or calls in still
+    // reaches staff (quo events are not held).
+    if (row.application_id && FLEET_CLOSED_HELD_EVENTS.includes(row.event_type)) {
+      const { data: lead } = await admin.from("applications").select("contact_status").eq("id", row.application_id).maybeSingle();
+      if (lead && isContactClosed(lead as { contact_status?: unknown })) {
+        await admin.from("fleet_webhook_deliveries").update({ status: "skipped", last_error: "contact closed (declined or unqualified)" }).eq("id", row.id);
+        out.skipped++;
+        continue;
+      }
+    }
     let payload: Record<string, unknown> | null = row.payload ?? {};
     if (row.event_type === "lead_created" || row.event_type === "stage_changed") {
       payload = row.application_id
