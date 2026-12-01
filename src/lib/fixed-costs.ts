@@ -257,6 +257,8 @@ export type FixedCostItem = {
   next_due_on: string | null;
   active: boolean;
   notes: string | null;
+  /** Last save. Check Policy compares it with the rental's latest car or policy change. */
+  updated_at?: string | null;
 };
 
 export type FixedCostVehicle = {
@@ -305,6 +307,8 @@ export type FixedCostRow = {
   /** Normalized monthly cost; null when Missing or covered by a fleet line. */
   monthly: number | null;
   status: FixedCostRowStatus;
+  /** The renter's car or policy changed after this cost was saved, or a Skip left a reminder. */
+  checkPolicy?: boolean;
 };
 
 export type FixedCostTotals = {
@@ -375,6 +379,12 @@ export type FixedCostsReport = {
   rentersWithoutPolicy: { rentalId: string; vehicleId: string | null; vehicle: FixedCostRow["vehicle"]; renter: string | null }[];
   defaults: Record<FixedCostKind, FixedCostItem | null>;
   totals: FixedCostTotals;
+  /** Insurance follow-ups (Check Policy, reminders, No Insurance). Absent when not loaded. */
+  insurance?: {
+    followUps: import("./insurance-cost-sync").InsuranceFollowUp[];
+    /** Insured renters with no cost row, leaving out No Insurance ones. */
+    missingCount: number;
+  };
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

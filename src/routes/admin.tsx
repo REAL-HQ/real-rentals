@@ -1,4 +1,5 @@
 import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from "@tanstack/react-router";
+import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -971,6 +972,8 @@ function Admin() {
 
   return (
     <DncProvider>
+      {/* Optional insurance cost prompt after a swap, switch or insurance upload; never blocks them. */}
+      {tier ? <InsuranceCostPromptHost /> : null}
       <div className="min-h-screen flex bg-[#FAFAFB] text-[#111114]">
         {/* Single business navigation rail */}
         <aside aria-label="Main Navigation" className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#141416] sticky top-0 h-screen">
