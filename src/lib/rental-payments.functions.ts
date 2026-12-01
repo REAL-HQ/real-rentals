@@ -316,9 +316,12 @@ export const startRentalAutopay = createServerFn({ method: 'POST' })
         ...subscriptionChargeMetadata(chargeMetadata),
       });
 
+      const { nextChargeOnFromSubscription } = await import('@/lib/autopay-status');
       await supabaseAdmin.from('rentals').update({
         stripe_subscription_id: sub.id,
         autopay_active: true,
+        // Next Charge (autopay-status.ts): the first charge on the billing anchor.
+        autopay_next_charge_on: nextChargeOnFromSubscription(sub) ?? (startTs ? (await import('@/lib/rent-reminders')).easternDateOf(startTs) : null),
       }).eq('id', data.rentalId);
 
       return { ok: true, subscriptionId: sub.id };
@@ -462,38 +465,30 @@ export const getRentalBilling = createServerFn({ method: 'GET' })
     // Same computation as Pay Now collects (payRentalBalance), so the two always agree.
     const { rentalBalance } = await import('@/lib/payment-collection.server');
     const { processing, cents: outstandingCents } = await rentalBalance(supabase, rental.id);
-    // A daily rent plan in force: show the daily rate and the first unpaid day, the same
-    // standing Bookings and Payments read (rental-ledger.ts).
+    // The shared ledger (rental-ledger.ts, autopay-status.ts), the same Bookings, the
+    // renter profile and Payments read: the daily rate while a daily plan is in force,
+    // Autopay On, and Next Charge = when Stripe charges the card (never a Due date that
+    // has already passed). With autopay off it is the next rent date.
     let dailyRate: number | null = null;
-    let nextChargeDate: string | null = rental.next_payment_due ?? null;
+    let autopayActive = Boolean(rental.autopay_active && rental.stripe_subscription_id);
+    let nextChargeDate: string | null = autopayActive ? null : rental.next_payment_due ?? null;
     try {
       const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-      const { loadDailyRentPlans } = await import('@/lib/daily-rent-plans.server');
-      const { activeDailyPlan } = await import('@/lib/rent-standing');
-      const { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday, rentalLedger } = await import('@/lib/rental-ledger');
-      const plans = await loadDailyRentPlans(supabaseAdmin);
-      const today = ledgerToday();
-      const plan = plans.get(rental.id) ?? null;
-      const active = activeDailyPlan(plan, today);
-      if (active) {
-        const [{ data: lr }, { data: lp }] = await Promise.all([
-          (supabaseAdmin as any).from('rentals').select(LEDGER_RENTAL_COLUMNS).eq('id', rental.id).maybeSingle(),
-          (supabaseAdmin as any).from('payments').select(LEDGER_PAYMENT_COLUMNS).eq('rental_id', rental.id).limit(1000),
-        ]);
-        dailyRate = active.dailyRate;
-        if (lr) {
-          const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(lr), payments: ((lp ?? []) as any[]).map(ledgerPaymentFromRow), dailyPlan: plan });
-          nextChargeDate = ledger.nextRentDue ?? nextChargeDate;
-        }
+      const { rentalAutopayStatus } = await import('@/lib/autopay-status.server');
+      const status = await rentalAutopayStatus(supabaseAdmin, rental.id);
+      if (status) {
+        dailyRate = status.cadence === 'daily' ? status.dailyRate : null;
+        autopayActive = status.autopay;
+        nextChargeDate = status.autopay ? status.nextCharge : status.nextRentDue ?? nextChargeDate;
       }
     } catch {
-      // No plan read: the weekly rate and date stay.
+      // No ledger read: the rental row's autopay flag and date stay.
     }
     return {
       rentalId: rental.id,
       weeklyRate: Number(rental.weekly_rate ?? 0),
       dailyRate,
-      autopayActive: Boolean(rental.autopay_active),
+      autopayActive,
       paymentStatus: rental.payment_status ?? 'current',
       card: rental.card_last4 ? {
         brand: rental.card_brand, last4: rental.card_last4, expMonth: rental.card_exp_month, expYear: rental.card_exp_year,

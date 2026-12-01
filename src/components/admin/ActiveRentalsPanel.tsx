@@ -30,6 +30,7 @@ import { RentalLengthSort } from "./RentalLengthSort";
 import { listActiveRentals } from "@/lib/active-rentals.functions";
 import { getRentalLateFees, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
 import { RecordPaymentDialog, WaiveLateFeeDialog, lateFeeLabel } from "./RentPaymentActions";
+import { autopayRowLabel, formatChargeDate } from "@/lib/autopay-status";
 import { OverdueStatus } from "./OverdueStatus";
 import { ManageLateFeesDialog } from "./ManageLateFeesDialog";
 import { ReturnFlowDialog } from "./ReturnFlowDialog";
@@ -275,6 +276,15 @@ export function ActiveRentalsPanel({
                       {owedOf(row) > 0 && row.owedBreakdown && row.owedByKind && row.owedByKind.fee + row.owedByKind.toll + row.owedByKind.other > 0 ? (
                         <span className="block truncate text-[11px] text-muted-foreground" data-testid="owed-breakdown">
                           {row.owedBreakdown}
+                        </span>
+                      ) : null}
+                      {row.autopay ? (
+                        <span
+                          className="block whitespace-nowrap text-[11px] font-medium text-emerald-700"
+                          data-testid="autopay-indicator"
+                          title={row.nextCharge ? `Next Charge ${formatChargeDate(row.nextCharge)}` : undefined}
+                        >
+                          {autopayRowLabel(true, row.nextCharge)}
                         </span>
                       ) : null}
                     </td>

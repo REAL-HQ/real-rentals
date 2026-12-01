@@ -10,6 +10,7 @@ import {
 import { activeDailyPlan } from "@/lib/rent-standing";
 import { tierAllows } from "@/lib/roles";
 import { vinLast6 } from "@/lib/vehicle-label";
+import { isAutopayOn } from "@/lib/autopay-status";
 
 // Overview → Active Renters, expanded.
 //
@@ -53,7 +54,7 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
 
     const { data: rentals, error } = await supabaseAdmin
       .from("rentals")
-      .select("id,application_id,vehicle_id,start_date,weekly_rate,next_payment_due,end_date,autopay_active")
+      .select("id,application_id,vehicle_id,start_date,weekly_rate,next_payment_due,end_date,autopay_active,stripe_subscription_id")
       .eq("status", "active")
       .order("start_date", { ascending: true })
       .limit(RENTAL_LIMIT);
@@ -168,7 +169,8 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
         vinLast6: vinLast6(vehicle?.vin) || null,
         weeklyRate: rental.weekly_rate == null ? null : Number(rental.weekly_rate),
         dailyRate: activeDailyPlan(dailyPlans?.get(rental.id) ?? null, today)?.dailyRate ?? null,
-        autopayOn: rental.autopay_active === true,
+        // Same Autopay On rule as Bookings, the profile and Payments (autopay-status.ts).
+        autopayOn: isAutopayOn({ autopayActive: rental.autopay_active === true, stripeSubscriptionId: (rental as { stripe_subscription_id?: string | null }).stripe_subscription_id ?? null }),
         endDate: rental.end_date,
         startDate: rental.start_date,
         nextDue: owed ? owed.nextDue : dateOnly(rental.next_payment_due),

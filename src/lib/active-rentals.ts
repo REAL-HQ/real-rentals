@@ -6,6 +6,7 @@
 import { isIssueClosed } from "@/lib/driver-issues";
 import { isRentRow } from "@/lib/payment-category";
 import { type DailyRentPlan } from "@/lib/rent-standing";
+import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 import { owedBreakdownLabel, rentalLedger, type ChargeKind, type LedgerPayment, type RentalLedger } from "@/lib/rental-ledger";
 
 /** Same window the vehicle profile already uses for plate, registration, and insurance. */
@@ -123,6 +124,8 @@ export type ActiveRentalSource = {
   nextPaymentDue: string | null;
   autopayActive?: boolean | null;
   stripeSubscriptionId?: string | null;
+  /** rentals.autopay_next_charge_on (webhook-synced Stripe next charge date). */
+  autopayNextChargeOn?: string | null;
   balanceDueCents?: number | null;
 };
 
@@ -189,6 +192,10 @@ export type ActiveRentalRow = {
   upcoming?: { date: string; amount: number } | null;
   /** Earliest date anything is due and the total due by then. */
   nextDue?: { date: string; amount: number } | null;
+  /** Autopay On (autopay-status.ts), the same rule as the booking detail, profile, Payments and Overview. */
+  autopay?: boolean;
+  /** Next autopay charge date (autopay-status.ts). Separate from Due. Null when autopay is off. */
+  nextCharge?: string | null;
   /** Null when the payments read failed or no payment row exists. */
   lastPaymentStatus: string | null;
   /** Null when the payments read failed or there is no payment to attribute. */
@@ -286,6 +293,7 @@ export function buildActiveRentalRows(args: {
               nextPaymentDue: rental.nextPaymentDue,
               autopayActive: rental.autopayActive ?? null,
               stripeSubscriptionId: rental.stripeSubscriptionId ?? null,
+              autopayNextChargeOn: rental.autopayNextChargeOn ?? null,
               balanceDueCents: rental.balanceDueCents ?? 0,
             },
             payments: args.payments.rows.filter((p) => p.rentalId === rental.id).map(toLedger),
@@ -314,6 +322,7 @@ export function buildActiveRentalRows(args: {
         owedBreakdown: ledger ? owedBreakdownLabel(ledger.owedByKind) : null,
         upcoming: ledger ? ledger.upcoming : null,
         nextDue: ledger ? ledger.nextDue : null,
+        ...autopayOf(rental, ledger, args.today),
         ...dueStatusOf(ledger),
         paymentsLoaded: args.payments.ok,
         openIssues: issueCount,
@@ -324,6 +333,16 @@ export function buildActiveRentalRows(args: {
       };
     }),
   );
+}
+
+/** Autopay On and the next charge date, from the ledger or (payments not loaded) the rental row alone. */
+function autopayOf(rental: ActiveRentalSource, ledger: RentalLedger | null, today: string): { autopay: boolean; nextCharge: string | null } {
+  if (ledger) return { autopay: ledger.autopay, nextCharge: ledger.nextCharge };
+  const autopay = isAutopayOn(rental);
+  return {
+    autopay,
+    nextCharge: autopayNextCharge({ autopay, today, cadence: "weekly", storedNextChargeOn: rental.autopayNextChargeOn ?? null, nextRentDue: dateOnly(rental.nextPaymentDue) }),
+  };
 }
 
 /**

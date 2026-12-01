@@ -192,7 +192,7 @@ export function PaymentsPanel({
   const [showManual, setShowManual] = useState(false);
   const [paymentsSection, setPaymentsSection] = useState<"ledger" | "stripe" | "collections">(initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger");
   const canSeeCollections = tier === "owner" || tier === "manager";
-  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>([]);
+  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>([]);
   // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh
   // key so a change here reloads Bookings and Overview too (ledger-refresh.ts).
   const ledgerVersion = useLedgerVersion();
@@ -224,7 +224,7 @@ export function PaymentsPanel({
       .then(({ data }) => setVehicles((data as any) || []));
     supabase
       .from("rentals")
-      .select("id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,start_date,end_date,balance_due_cents")
+      .select("id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,autopay_next_charge_on,start_date,end_date,balance_due_cents")
       .eq("status", "active")
       .then(({ data }) => setRentals((data as any) || []));
   }, [preview, ledgerVersion]);
