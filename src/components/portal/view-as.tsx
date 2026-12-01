@@ -4,6 +4,7 @@
 // through (real driver) or answer from sample data (Demo Driver), and every
 // other call is refused with a "View Only" toast before it reaches the server.
 import { useMemo, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ViewAsCtx, type ViewAsContextValue, type ViewAsResolve } from "@/components/portal/view-as-context";
 import {
@@ -124,12 +125,25 @@ export function resolveViewAsCall<F extends (...a: any[]) => Promise<any>>(
   }) as unknown as F;
 }
 
+/** One cache per View As identity: Demo Driver, each real driver, Demo Partner, each real partner. */
+export function viewAsCacheKey(state: ViewAsState): string {
+  return state.mode === "driver" ? `driver:${state.driverId}` : state.mode === "partner" ? `partner:${state.partnerId}` : `demo-${state.portal}`;
+}
+
 export function ViewAsProvider({ state, children }: { state: ViewAsState; children: ReactNode }) {
-  const driverKey = state.mode === "driver" ? state.driverId : state.mode === "partner" ? state.partnerId : `demo-${state.portal}`;
+  const driverKey = viewAsCacheKey(state);
+  // Portal queries use fixed keys (e.g. ["driver-dashboard"]). A separate query
+  // cache per View As identity keeps demo data, one real driver's data and the
+  // app's own cache from ever being served for another.
+  const client = useMemo(() => new QueryClient(), [driverKey]);
   const value = useMemo<ViewAsContextValue>(() => {
     const demo = state.mode === "demo" ? buildDemoPortal(new Date()) : null;
     const resolve: ViewAsResolve = (fn, call) => resolveViewAsCall(state, demo, fn, call);
     return { state, resolve };
   }, [driverKey]);
-  return <ViewAsCtx.Provider value={value}>{children}</ViewAsCtx.Provider>;
+  return (
+    <QueryClientProvider client={client}>
+      <ViewAsCtx.Provider value={value}>{children}</ViewAsCtx.Provider>
+    </QueryClientProvider>
+  );
 }
