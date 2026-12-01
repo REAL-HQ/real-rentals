@@ -8,6 +8,7 @@ import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
+import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 
 /**
@@ -86,8 +87,10 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const { preset, from, through, vehicleId, driverId, source, category, day = "" } = params;
   const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
-  const [read_, setResponse] = useState<OwnerPnlViewResponse | null>(null);
-  const [responseDay, setResponseDay] = useState<string | null>(null);
+  // The response is tagged with every param it was read for (keyed-read.ts): a
+  // new period, filter or ET day shows Loading, never the last period's cards.
+  const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, day });
+  const [stored, setStored] = useState<KeyedRead<OwnerPnlViewResponse> | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
   // (a cold server right after a publish can fail or time out the first call).
@@ -117,7 +120,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
         category: category || null,
       },
     })
-      .then((result) => { if (!cancelled) { autoRetried.current = false; setResponse(result); setResponseDay(day); } })
+      .then((result) => { if (!cancelled) { autoRetried.current = false; setStored({ key, value: result }); } })
       .catch((error: unknown) => {
         if (cancelled) return;
         if (!autoRetried.current) {
@@ -129,10 +132,11 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [read, enabled, preset, from, through, vehicleId, driverId, source, category, day, expensesTick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [read, enabled, key, expensesTick]);
 
-  // A response from an earlier day is stale: show Loading, never last month's totals.
-  const response = responseDay === day ? read_ : null;
+  // Only the response read for these exact params (period, filters, ET day) is ever shown.
+  const response = readFor(stored, key);
   const loading = reading || (enabled && !response && !problem);
   const view = response?.status === "ready" ? response.view : null;
   return { response, view, loading, problem, retry };

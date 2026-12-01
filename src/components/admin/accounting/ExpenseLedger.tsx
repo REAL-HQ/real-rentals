@@ -103,8 +103,12 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
     notifyExpensesChanged(r.id);
   }
 
-  if (loading && (!res || resFilterKey !== filterKey)) return <p className="text-sm text-[#55555E]" data-testid="expense-ledger-loading">Loading Expenses</p>;
-  if (!res) return null;
+  // Rows are shown only under the filters (period included) they were read for: a
+  // failed read for a new period never leaves the old period's rows on screen.
+  if (!res || resFilterKey !== filterKey) {
+    if (loading) return <p className="text-sm text-[#55555E]" data-testid="expense-ledger-loading">Loading Expenses</p>;
+    return res ? <p className="text-sm text-[#D03020]" data-testid="expense-ledger-error">Could Not Load Expenses</p> : null;
+  }
   const show = columns.shown;
   const cols = columns.defs.filter((c) => show(c.id));
   const offset = (res.page - 1) * res.pageSize;

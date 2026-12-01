@@ -15,6 +15,8 @@ import { collectedRentCents, monthRange as projectedMonthRange, weekRange } from
 import { partnerMonths, etYearMonth } from "../src/lib/partner-portal";
 import { easternToday as paymentsToday } from "../src/lib/payments-summary";
 import { easternDay } from "../src/hooks/use-eastern-day";
+import { readFor, readKey } from "../src/lib/keyed-read";
+import { kpiCardStatus } from "../src/lib/accounting-kpi-scope";
 import { etYmd as ownerEtYmd } from "../src/lib/owner-pnl";
 import { etYmd as weeklyEtYmd } from "../src/lib/weekly-cash-flow";
 import { etYmd as statementEtYmd } from "../src/lib/driver-statement";
@@ -164,7 +166,8 @@ describe("Pages never keep last month's numbers on an open page", () => {
     expect(src).toMatch(/\{!fixedView && <KpiCards/);
     expect(src).toContain("periodWithBasis(filters, dayNow)");
     const hook = read("src/components/admin/OwnerPnlPanel.tsx");
-    expect(hook).toContain("responseDay === day");
+    expect(hook).toContain("readFor(stored, key)");
+    expect(hook).toMatch(/const key = readKey\(\{ preset,[^)]*day \}\)/);
   });
   test("Overview, Payments and the shared ledger snapshot re-read on a new Eastern day", () => {
     expect(read("src/components/admin/OverviewPanel.tsx")).toContain("useEasternDay()");
@@ -178,5 +181,59 @@ describe("Pages never keep last month's numbers on an open page", () => {
       const dayFormatters = [...src.matchAll(/DateTimeFormat\([^)]*?\{([^}]*)\}/gs)].filter((m) => /timeZone/.test(m[1]!) && /day: "2-digit"/.test(m[1]!) && !/hour/.test(m[1]!));
       expect([f, dayFormatters.length]).toEqual([f, 0]);
     }
+  });
+});
+
+describe("A period switch never shows the last period's numbers (Last Month after This Month)", () => {
+  const dec = readKey({ preset: "this_month", vehicleId: "", driverId: "", source: "", category: "", day: "2026-12-01" });
+  const nov = readKey({ preset: "last_month", vehicleId: "", driverId: "", source: "", category: "", day: "2026-12-01" });
+  const decemberRead = { key: dec, value: { revenueCents: 0, from: "2026-12-01", through: "2026-12-31" } };
+
+  test("a December read is never returned for Last Month, and comes back for This Month", () => {
+    expect(dec).not.toBe(nov);
+    expect(readFor(decemberRead, nov)).toBeNull();
+    expect(readFor(decemberRead, dec)).toEqual(decemberRead.value);
+    expect(readFor(null, dec)).toBeNull();
+  });
+
+  test("equal params give equal keys: order and empty filters do not matter", () => {
+    expect(readKey({ b: "x", a: 1, c: "" })).toBe(readKey({ a: 1, b: "x", d: undefined, e: null }));
+    expect(readKey({ preset: "custom", from: "2026-11-01", through: "2026-11-15" })).not.toBe(readKey({ preset: "custom", from: "2026-11-01", through: "2026-11-30" }));
+    expect(readKey({ day: "2026-11-30", preset: "this_month" })).not.toBe(readKey({ day: "2026-12-01", preset: "this_month" }));
+  });
+
+  test("while the new period loads (or after it fails) the cards say Loading or Error, never ready with old totals", () => {
+    const base = readFor(decemberRead, nov) as never;
+    expect(kpiCardStatus({ base, baseLoading: true, baseProblem: null, listOnly: false, listSection: false, list: null })).toBe("loading");
+    expect(kpiCardStatus({ base, baseLoading: false, baseProblem: "Timed Out", listOnly: false, listSection: false, list: null })).toBe("error");
+  });
+
+  const read = (p: string) => readFileSync(p, "utf8");
+  test("every period-filtered read shows only the result read for its exact params", () => {
+    const pnl = read("src/components/admin/OwnerPnlPanel.tsx");
+    expect(pnl).not.toContain("setResponse(");
+    expect(pnl).toContain("}, [read, enabled, key, expensesTick]);");
+    const vpl = read("src/components/admin/ExpensesPanel.tsx");
+    expect(vpl).toContain("const key = readKey({ from, to });");
+    expect(vpl).toContain("const fresh = readFor(stored, key);");
+    expect(vpl).not.toMatch(/setRows\(res\.rows\)/);
+    const unified = read("src/components/admin/UnifiedFinancePanel.tsx");
+    expect(unified).toContain("const response = readFor(stored, requestKey);");
+    expect(unified).not.toContain("setResponse(");
+    const partner = read("src/components/admin/PartnerStatementPanel.tsx");
+    expect(partner).toContain("const response = readFor(stored, key);");
+    expect(partner).toMatch(/readKey\(\{ period, partnerId \}\)/);
+  });
+
+  test("the Revenue and Expense lists never keep rows read for another period", () => {
+    for (const [file, id] of [["src/components/admin/accounting/ExpenseLedger.tsx", "expense-ledger"], ["src/components/admin/accounting/RevenueLedger.tsx", "revenue-ledger"]] as const) {
+      const src = read(file);
+      expect(src).toContain("if (!res || resFilterKey !== filterKey) {");
+      expect(src).toContain(`data-testid="${id}-error"`);
+      expect(src).not.toContain("if (loading && (!res || resFilterKey !== filterKey))");
+    }
+    // The Revenue list key carries the period, so Last Month is a different read.
+    const panel = read("src/components/admin/accounting/AccountingPanel.tsx");
+    expect(panel).toMatch(/const revenueParams: RevenueParams = \{\s*preset: filters\.period/);
   });
 });

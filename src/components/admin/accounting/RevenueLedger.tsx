@@ -90,8 +90,12 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, key, refreshKey]);
 
-  if (loading && (!res || resFilterKey !== filterKey)) return <p className="text-sm text-[#55555E]" data-testid="revenue-ledger-loading">Loading Revenue</p>;
-  if (!res) return null;
+  // Rows are shown only under the filters (period included) they were read for: a
+  // failed read for a new period never leaves the old period's rows on screen.
+  if (!res || resFilterKey !== filterKey) {
+    if (loading) return <p className="text-sm text-[#55555E]" data-testid="revenue-ledger-loading">Loading Revenue</p>;
+    return res ? <p className="text-sm text-[#D03020]" data-testid="revenue-ledger-error">Could Not Load Revenue</p> : null;
+  }
   if (res.status === "disabled") return <p className="text-sm text-[#55555E]">Revenue Is Off</p>;
   if (res.status === "unavailable") return <p className="text-sm text-[#D03020]">{res.reason}</p>;
   const page = res.page;
