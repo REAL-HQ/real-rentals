@@ -47,6 +47,7 @@ import { getDriverAgreements, getDriverAgreementPdf } from "@/lib/driver-agreeme
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
 import { getMyApplicationTimeline } from "@/lib/application-timeline.functions";
 import { getMyPartnerPortal, getMyPartnerFinancials, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl } from "@/lib/partner-portal.functions";
+import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 
 type Entry = { kind: PortalCallKind; sample?: keyof DemoPortal };
 
@@ -74,6 +75,7 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   // Partner Portal reads.
   [getMyPartnerPortal, { kind: "demo", sample: "partnerPortal" }],
   [getMyPartnerFinancials, { kind: "demo", sample: "partnerFinancials" }],
+  [getMyPartnerInbox, { kind: "demo", sample: "partnerInbox" }],
   [getMySubmissionPhotoUrl, { kind: "read" }],
   // Reads behind switches that are Off today: no sample data, quietly empty in the demo.
   [getPortalNotices, { kind: "read" }],

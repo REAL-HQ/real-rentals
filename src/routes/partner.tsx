@@ -6,7 +6,7 @@ import { Nav } from "@/components/site/Nav";
 import { Logo } from "@/components/site/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Eye, EyeOff, Lock, Info, Menu } from "lucide-react";
+import { Car, Eye, EyeOff, Lock, Info, Menu, Settings, UserRound } from "lucide-react";
 import adminHero from "@/assets/admin-hero.jpg";
 import {
   claimMyPartnerAccess,
@@ -20,6 +20,7 @@ import {
   type PartnerPortalData,
   type PartnerFinancials,
 } from "@/lib/partner-portal.functions";
+import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 import { startPartnerVehicle, finishPartnerIntake } from "@/lib/partner-intake.functions";
 import { PARTNER_STRIPE_CONNECT_ENABLED, intakeFileProblem, type PartnerPortalVehicle } from "@/lib/partner-portal";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
@@ -39,13 +40,23 @@ import { availableExperiences, experienceHref, isPortalPreview, storeExperience,
 import { tierFromRoles, type StaffTier } from "@/lib/roles";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
+  PARTNER_ACCOUNT_SECTIONS,
   PARTNER_PORTAL_NAV,
+  accountSectionFor,
+  isAccountTab,
   isPartnerPortalTab,
   isServiceExpense,
+  partnerNavItemFor,
   partnerPortalNavLabel,
   partnerPortalSectionLocked,
   type PartnerPortalTab,
 } from "@/lib/partner-portal-nav";
+import { PortalTopBar } from "@/components/portal/PortalTopBar";
+import { PartnerOverview } from "@/components/partner/PartnerOverview";
+import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
+import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
+import { partnerAlerts, partnerSearchItems } from "@/lib/partner-overview";
+import { sortFeed } from "@/lib/portal-topbar";
 
 type PortalTab = PartnerPortalTab;
 type PortalSearch = { tab?: PortalTab; email?: string; signup?: string; setup?: string; fixture?: "1"; sample?: "prospect" };
@@ -67,7 +78,7 @@ function PartnerPage() {
   const search = Route.useSearch();
   // Local preview only. Vite strips this in a production build (import.meta.env.DEV is false).
   if (import.meta.env.DEV && search.fixture === "1") {
-    return <DevFixture initialTab={search.tab ?? "vehicles"} sample={search.sample} />;
+    return <DevFixture initialTab={search.tab ?? "overview"} sample={search.sample} />;
   }
   const viewAs = typeof window === "undefined" ? null : parseViewAs(window.location.search, "partner");
   if (viewAs) return <PartnerViewAsGate state={viewAs} search={search} />;
@@ -99,7 +110,7 @@ function PartnerViewAsGate({ state, search }: { state: ViewAsState; search: Port
   }
   // Not staff: the normal partner sign-in and portal. Never claims a partner record for staff.
   if (!canViewAsDriver(tier)) return <PartnerGate search={search} />;
-  return <PartnerViewAs state={state} tier={tier} initialTab={search.tab ?? "vehicles"} />;
+  return <PartnerViewAs state={state} tier={tier} initialTab={search.tab ?? "overview"} />;
 }
 
 function PartnerViewAs({ state, tier, initialTab }: { state: ViewAsState; tier: StaffTier | null; initialTab: PortalTab }) {
@@ -143,7 +154,7 @@ function PartnerViewAs({ state, tier, initialTab }: { state: ViewAsState; tier: 
   return (
     <ViewAsProvider state={state}>
       <PreviewPartnerCtx.Provider value={partnerId}>
-        <ViewAsChrome.Provider value={{ bar, switcher }}>
+        <ViewAsChrome.Provider value={{ bar, switcher, exit }}>
           {viewError ? <Shell><p className="text-real-red text-sm">{viewError}</p></Shell> : <PartnerDashboard initialTab={initialTab} />}
         </ViewAsChrome.Provider>
       </PreviewPartnerCtx.Provider>
@@ -152,7 +163,7 @@ function PartnerViewAs({ state, tier, initialTab }: { state: ViewAsState; tier: 
 }
 
 /** View As bar and role switcher, drawn by Shell in place of the partner's Nav and Sign Out. */
-const ViewAsChrome = createContext<{ bar: React.ReactNode; switcher: React.ReactNode } | null>(null);
+const ViewAsChrome = createContext<{ bar: React.ReactNode; switcher: React.ReactNode; exit: () => void } | null>(null);
 
 function PartnerGate({ search }: { search: PortalSearch }) {
   const [session, setSession] = useState<any>(null);
@@ -190,26 +201,33 @@ function PartnerGate({ search }: { search: PortalSearch }) {
   }
   if (!session) return <PartnerSignIn initialEmail={search.email ?? ""} initialMode={search.signup ? "signup" : "signin"} />;
   if (access !== "yes") return <NoAccess email={session.user.email ?? ""} reason={reason} onSignOut={signOut} />;
-  return <PartnerDashboard initialTab={search.tab ?? (search.setup ? "bank" : "vehicles")} />;
+  return <PartnerDashboard initialTab={search.tab ?? (search.setup ? "bank" : "overview")} />;
 }
 
 function DevFixture({ initialTab, sample }: { initialTab: PortalTab; sample?: "prospect" }) {
-  const [pack, setPack] = useState<{ portal: PartnerPortalData; financials: PartnerFinancials } | null>(null);
+  const [pack, setPack] = useState<{ portal: PartnerPortalData; financials: PartnerFinancials; inbox: PartnerInbox } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    import("@/lib/partner-portal-fixture").then((m) => {
-      if (!cancelled) setPack(sample === "prospect" ? m.prospectFixture() : m.activeFixture());
+    Promise.all([import("@/lib/partner-portal-fixture"), import("@/lib/driver-view-as-demo")]).then(([m, demo]) => {
+      if (!cancelled) setPack({ ...(sample === "prospect" ? m.prospectFixture() : m.activeFixture()), inbox: demo.demoPartnerInbox() });
     });
     return () => { cancelled = true; };
   }, [sample]);
   if (!pack) return <Shell><p className="text-muted-foreground">Loading Preview…</p></Shell>;
-  return <PartnerDashboard initialTab={initialTab} preview={pack.portal} previewFinancials={pack.financials} />;
+  return <PartnerDashboard initialTab={initialTab} preview={pack.portal} previewFinancials={pack.financials} previewInbox={pack.inbox} />;
 }
 
-export function PartnerDashboard({ initialTab, preview, previewFinancials }: { initialTab: PortalTab; preview?: PartnerPortalData; previewFinancials?: PartnerFinancials }) {
+export function PartnerDashboard({ initialTab, preview, previewFinancials, previewInbox }: { initialTab: PortalTab; preview?: PartnerPortalData; previewFinancials?: PartnerFinancials; previewInbox?: PartnerInbox }) {
   const fetchPortal = useViewAsServerFn(getMyPartnerPortal);
+  const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
+  const fetchInbox = useViewAsServerFn(getMyPartnerInbox);
   const previewData = usePreviewPartnerData();
+  const chrome = useContext(ViewAsChrome);
   const portalQ = useQuery({ queryKey: ["partner", "portal"], queryFn: () => fetchPortal({ data: previewData }), enabled: !preview });
+  // The Overview and the top bar share these with the Earnings and Service tabs (same query key).
+  const earningsOpen = preview ? preview.sections.earnings : Boolean(portalQ.data?.sections.earnings);
+  const finQ = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !previewFinancials && earningsOpen });
+  const inboxQ = useQuery({ queryKey: ["partner", "inbox"], queryFn: () => fetchInbox({ data: previewData }), enabled: !previewInbox && Boolean(preview ?? portalQ.data), retry: false });
   const [tab, setTab] = useState<PortalTab>(initialTab);
 
   function go(t: PortalTab) {
@@ -218,6 +236,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials }: { i
     url.searchParams.set("tab", t);
     url.searchParams.delete("setup");
     window.history.replaceState(null, "", url.toString());
+    window.scrollTo?.({ top: 0 });
   }
 
   if (!preview && portalQ.isLoading) return <Shell><p className="text-muted-foreground">Loading…</p></Shell>;
@@ -225,24 +244,88 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials }: { i
   const data = preview ?? portalQ.data;
   if (!data) return <Shell><p className="text-real-red">Could not load your portal.</p></Shell>;
   const locked = (t: PortalTab) => partnerPortalSectionLocked(data.sections, t);
+  const fin = previewFinancials ?? finQ.data;
+  const finLoaded = fin && !("locked" in fin) ? fin : null;
+  const inbox = previewInbox ?? inboxQ.data ?? EMPTY_PARTNER_INBOX;
+  const alerts = partnerAlerts(data, finLoaded);
+  const underReview = data.submissions.filter((s) => s.status === "under_review").length;
+  const subtitle = tab === "overview"
+    ? "Vehicles, Earnings And Payouts At A Glance"
+    : `${data.partner.status === "active" ? "Active Partner" : "Application Under Review"} · ${data.vehicles.length} vehicle${data.vehicles.length === 1 ? "" : "s"} in the program${underReview ? ` · ${underReview} under review` : ""}`;
+  const displayName = data.partner.businessName || data.partner.name;
+
+  const topBar = (openMenu: () => void) => (
+    <PortalTopBar
+      portal="partner"
+      userKey={data.partner.id}
+      onMenu={openMenu}
+      searchLabel="Search your vehicles, payouts and service"
+      searchPlaceholder="Search Vehicles, Payouts, Service..."
+      searchItems={partnerSearchItems(data, finLoaded)}
+      onSearchSelect={(item) => go(item.tab as PortalTab)}
+      primary={{ label: "Add", actions: [{ id: "add-vehicle", label: "Add Vehicle", icon: Car, onSelect: () => go("add") }] }}
+      inbox={{ items: partnerInboxFeed(inbox), onOpen: () => go("inbox") }}
+      notifications={{ items: partnerBellFeed(alerts, inbox), onSelect: (n) => go((n.tab ?? "inbox") as PortalTab), onViewAll: () => go("inbox") }}
+      sticky={!chrome}
+      profile={{
+        name: displayName,
+        email: data.partner.email ?? "",
+        badge: data.partner.status === "active" ? "Partner" : "Applicant",
+        items: [
+          { id: "profile", label: "Profile", icon: UserRound, onSelect: () => go("profile") },
+          { id: "account", label: "Account", icon: Settings, onSelect: () => go("account") },
+        ],
+        onSignOut: () => { if (chrome) chrome.exit(); else void supabase.auth.signOut(); },
+        signOutLabel: chrome ? "Exit View As" : "Sign Out",
+      }}
+    />
+  );
 
   return (
-    <Shell partnerName={data.partner.businessName || data.partner.name} tab={tab} onGo={go} locked={locked}>
+    <Shell partnerName={displayName} tab={tab} onGo={go} locked={locked} topBar={topBar}>
       <header className="border-b border-border pb-6 mb-6">
-        <h1 className="text-2xl font-semibold">Welcome, {data.partner.name.split(" ")[0]}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {data.partner.status === "active" ? "Active Partner" : "Application Under Review"} · {data.vehicles.length} vehicle{data.vehicles.length === 1 ? "" : "s"} in the program
-          {data.submissions.filter((s) => s.status === "under_review").length ? ` · ${data.submissions.filter((s) => s.status === "under_review").length} under review` : ""}
-        </p>
+        <h1 className="text-2xl font-semibold">{tab === "overview" ? "Overview" : isAccountTab(tab) ? "Account" : partnerPortalNavLabel(tab)}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
       </header>
+      {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={() => go("add")} />}
       {tab === "add" && <AddVehicleTab onDone={() => go("vehicles")} />}
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} />)}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} />)}
-      {tab === "bank" && (locked("bank") ? <LockedCard /> : <BankTab data={data} />)}
-      {tab === "profile" && <ProfileTab data={data} />}
+      {tab === "inbox" && (
+        <PartnerInboxPage userKey={data.partner.id} inbox={previewInbox ?? inboxQ.data} loading={!previewInbox && inboxQ.isLoading} failed={!previewInbox && inboxQ.isError} alerts={sortFeed(partnerBellFeed(alerts, inbox))} onGo={go} />
+      )}
+      {isAccountTab(tab) && <AccountTab tab={tab} data={data} onGo={go} locked={locked} />}
     </Shell>
+  );
+}
+
+function AccountTab({ tab, data, onGo, locked }: { tab: PortalTab; data: PartnerPortalData; onGo: (t: PortalTab) => void; locked: (t: PortalTab) => boolean }) {
+  const section = accountSectionFor(tab);
+  return (
+    <div className="space-y-6" data-testid="partner-account">
+      <nav aria-label="Account sections" className="flex gap-1 overflow-x-auto border-b border-border">
+        {PARTNER_ACCOUNT_SECTIONS.map((item) => {
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onGo(item.id)}
+              aria-current={active ? "page" : undefined}
+              className={`min-h-11 shrink-0 px-4 text-sm -mb-px border-b-2 ${active ? "border-real-red text-real-red font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            >
+              {locked(item.id) ? <Lock className="mr-1.5 inline h-3.5 w-3.5" /> : null}
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+      {section === "profile" && <ProfileTab data={data} section="profile" />}
+      {section === "bank" && (locked("bank") ? <LockedCard /> : <BankTab data={data} />)}
+      {section === "alerts" && <ProfileTab data={data} section="alerts" />}
+    </div>
   );
 }
 
@@ -269,7 +352,7 @@ function PartnerNavLinks({ tab, onGo, locked, onPick }: {
           <div className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
-              const active = tab === item.id;
+              const active = (tab ? partnerNavItemFor(tab) : undefined) === item.id;
               const isLocked = locked?.(item.id) ?? false;
               return (
                 <button
@@ -293,12 +376,14 @@ function PartnerNavLinks({ tab, onGo, locked, onPick }: {
   );
 }
 
-function Shell({ partnerName, children, tab, onGo, locked }: {
+function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   partnerName?: string;
   children: React.ReactNode;
   tab?: PortalTab;
   onGo?: (t: PortalTab) => void;
   locked?: (t: PortalTab) => boolean;
+  /** The portal top bar (search, Add, Inbox, bell, avatar). Without it the loading screens keep the plain header. */
+  topBar?: (openMenu: () => void) => React.ReactNode;
 }) {
   const chrome = useContext(ViewAsChrome);
   const [mobileNav, setMobileNav] = useState(false);
@@ -337,6 +422,7 @@ function Shell({ partnerName, children, tab, onGo, locked }: {
       <div className="text-sm font-medium truncate">{tab ? partnerPortalNavLabel(tab) : ""}</div>
     </div>
   );
+  const header = topBar ? topBar(() => setMobileNav(true)) : null;
   if (chrome) {
     return (
       <div className="min-h-screen flex bg-white overflow-x-hidden" data-testid="partner-view-as">
@@ -350,7 +436,7 @@ function Shell({ partnerName, children, tab, onGo, locked }: {
         <div className="flex-1 min-w-0 flex flex-col">
           {chrome.bar}
           <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
-          {mobileBar}
+          {header ?? mobileBar}
           <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
         </div>
       </div>
@@ -368,8 +454,7 @@ function Shell({ partnerName, children, tab, onGo, locked }: {
       </aside>
       {drawer}
       <div className="flex-1 min-w-0 flex flex-col">
-        <Nav />
-        {mobileBar}
+        {header ?? <><Nav />{mobileBar}</>}
         <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
       </div>
     </div>
@@ -716,7 +801,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
   );
 }
 
-function ProfileTab({ data }: { data: PartnerPortalData }) {
+function ProfileTab({ data, section = "profile" }: { data: PartnerPortalData; section?: "profile" | "alerts" }) {
   const save = useViewAsServerFn(updateMyPartnerProfile);
   const viewOnly = useViewOnly();
   const qc = useQueryClient();
@@ -731,7 +816,7 @@ function ProfileTab({ data }: { data: PartnerPortalData }) {
     e.preventDefault();
     // View As: say View Only first, before any field checks.
     if (viewOnly) { viewOnlyToast(); return; }
-    if (form.phone.replace(/\D/g, "").length < 10) { toast.error("Enter a 10-digit phone number"); return; }
+    if (form.phone.replace(/\D/g, "").length < 10) { toast.error(section === "alerts" ? "Add your phone number under Profile first" : "Enter a 10-digit phone number"); return; }
     setBusy(true);
     try {
       await save({ data: { ...form, business_name: form.business_name || null, address_line1: form.address_line1 || null, address_line2: form.address_line2 || null, city: form.city || null, state: form.state || null, postal_code: form.postal_code || null } });
@@ -741,29 +826,37 @@ function ProfileTab({ data }: { data: PartnerPortalData }) {
     finally { setBusy(false); }
   }
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl" data-testid="partner-profile">
+    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl" data-testid={section === "alerts" ? "partner-alerts" : "partner-profile"}>
       <div className="md:col-span-2 text-sm text-muted-foreground">{p.name} · {p.email}</div>
-      <div>
-        <label className="text-[10px] tracking-wider text-muted-foreground">Phone</label>
-        <PhoneInput mode="us" value={form.phone} onValueChange={(v) => set("phone", v)} className="mt-1 w-full bg-soft rounded-lg px-5 py-3 text-sm" />
-      </div>
-      <Field label="Business Name (Optional)" value={form.business_name} onChange={(v) => set("business_name", v)} />
-      <Field label="Street Address" value={form.address_line1} onChange={(v) => set("address_line1", v)} />
-      <Field label="Apt / Suite" value={form.address_line2} onChange={(v) => set("address_line2", v)} />
-      <Field label="City" value={form.city} onChange={(v) => set("city", v)} />
-      <div className="grid grid-cols-2 gap-4">
-        <Select label="State" value={form.state} onChange={(v) => set("state", v)} options={US_STATES} />
-        <Field label="ZIP" value={form.postal_code} onChange={(v) => set("postal_code", v.replace(/[^0-9-]/g, "").slice(0, 10))} />
-      </div>
-      <label className="md:col-span-2 flex items-start gap-3 text-sm">
-        <input type="checkbox" checked={form.notifyRentals} onChange={(e) => set("notifyRentals", e.target.checked)} className="mt-0.5 h-[18px] w-[18px]" />
-        <span>Tell me when one of my vehicles goes out on rent.</span>
-      </label>
-      <label className="md:col-span-2 flex items-start gap-3 text-xs text-muted-foreground">
-        <input type="checkbox" checked={form.smsConsent} onChange={(e) => set("smsConsent", e.target.checked)} className="mt-0.5 h-[18px] w-[18px]" />
-        <span>Also text me those updates (8 AM–9 PM ET). Msg &amp; data rates may apply. Reply STOP to opt out.</span>
-      </label>
-      <div className="md:col-span-2"><button disabled={busy} className="rounded-lg bg-real-red px-6 py-3 text-sm font-medium text-white disabled:opacity-60">{busy ? "Saving…" : "Save Profile"}</button></div>
+      {section === "profile" && (
+        <>
+          <div>
+            <label className="text-[10px] tracking-wider text-muted-foreground">Phone</label>
+            <PhoneInput mode="us" value={form.phone} onValueChange={(v) => set("phone", v)} className="mt-1 w-full bg-soft rounded-lg px-5 py-3 text-sm" />
+          </div>
+          <Field label="Business Name (Optional)" value={form.business_name} onChange={(v) => set("business_name", v)} />
+          <Field label="Street Address" value={form.address_line1} onChange={(v) => set("address_line1", v)} />
+          <Field label="Apt / Suite" value={form.address_line2} onChange={(v) => set("address_line2", v)} />
+          <Field label="City" value={form.city} onChange={(v) => set("city", v)} />
+          <div className="grid grid-cols-2 gap-4">
+            <Select label="State" value={form.state} onChange={(v) => set("state", v)} options={US_STATES} />
+            <Field label="ZIP" value={form.postal_code} onChange={(v) => set("postal_code", v.replace(/[^0-9-]/g, "").slice(0, 10))} />
+          </div>
+        </>
+      )}
+      {section === "alerts" && (
+        <>
+          <label className="md:col-span-2 flex items-start gap-3 text-sm">
+            <input type="checkbox" checked={form.notifyRentals} onChange={(e) => set("notifyRentals", e.target.checked)} className="mt-0.5 h-[18px] w-[18px]" />
+            <span>Tell me when one of my vehicles goes out on rent.</span>
+          </label>
+          <label className="md:col-span-2 flex items-start gap-3 text-xs text-muted-foreground">
+            <input type="checkbox" checked={form.smsConsent} onChange={(e) => set("smsConsent", e.target.checked)} className="mt-0.5 h-[18px] w-[18px]" />
+            <span>Also text me those updates (8 AM to 9 PM ET). Msg &amp; data rates may apply. Reply STOP to opt out.</span>
+          </label>
+        </>
+      )}
+      <div className="md:col-span-2"><button disabled={busy} className="rounded-lg bg-real-red px-6 py-3 text-sm font-medium text-white disabled:opacity-60">{busy ? "Saving…" : section === "alerts" ? "Save Alerts" : "Save Profile"}</button></div>
     </form>
   );
 }

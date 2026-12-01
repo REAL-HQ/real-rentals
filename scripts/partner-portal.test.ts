@@ -436,7 +436,13 @@ describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () =
 
 describe("partner portal left menu", () => {
   test("deep-link tabs keep existing values and add service", () => {
-    expect([...PARTNER_PORTAL_TABS]).toEqual(["vehicles", "add", "earnings", "service", "payouts", "bank", "profile"]);
+    expect([...PARTNER_PORTAL_TABS]).toEqual([
+      "overview", "vehicles", "add", "earnings", "service", "payouts", "inbox", "account", "bank", "profile", "alerts",
+    ]);
+    expect(isPartnerPortalTab("overview")).toBe(true);
+    expect(isPartnerPortalTab("inbox")).toBe(true);
+    expect(isPartnerPortalTab("bank")).toBe(true);
+    expect(isPartnerPortalTab("alerts")).toBe(true);
     expect(isPartnerPortalTab("vehicles")).toBe(true);
     expect(isPartnerPortalTab("service")).toBe(true);
     expect(isPartnerPortalTab("earnings")).toBe(true);
@@ -445,9 +451,12 @@ describe("partner portal left menu", () => {
 
   test("menu groups use short Title Case labels", () => {
     const items = PARTNER_PORTAL_NAV.flatMap((g) => g.items);
-    expect(PARTNER_PORTAL_NAV.map((g) => g.group)).toEqual(["VEHICLES", "EARNINGS", "SERVICE", "PAYOUTS", "BANK", "PROFILE"]);
-    expect(items.map((i) => i.id)).toEqual([...PARTNER_PORTAL_TABS]);
-    expect(items.map((i) => i.label)).toEqual(["My Vehicles", "Add Vehicle", "Earnings", "Service", "Payouts", "Bank", "Profile"]);
+    expect(PARTNER_PORTAL_NAV.map((g) => g.group)).toEqual([
+      "OVERVIEW", "VEHICLES", "EARNINGS", "SERVICE", "PAYOUTS", "INBOX", "ACCOUNT",
+    ]);
+    expect(PARTNER_PORTAL_NAV[0].items[0].id).toBe("overview");
+    expect(items.map((i) => i.id)).toEqual(["overview", "vehicles", "add", "earnings", "service", "payouts", "inbox", "account"]);
+    expect(items.map((i) => i.label)).toEqual(["Overview", "My Vehicles", "Add Vehicle", "Earnings", "Service", "Payouts", "Inbox", "Account"]);
     for (const item of items) {
       expect(item.label).toBe(item.label.replace(/\b\w/g, (c) => c.toUpperCase()));
       expect(item.label.split(/\s+/).length).toBeLessThanOrEqual(2);
@@ -455,6 +464,10 @@ describe("partner portal left menu", () => {
     }
     expect(partnerPortalNavLabel("add")).toBe("Add Vehicle");
     expect(partnerPortalNavLabel("service")).toBe("Service");
+    // Old deep links still land on a section, under Account.
+    expect(partnerPortalNavLabel("bank")).toBe("Account");
+    expect(partnerPortalNavLabel("profile")).toBe("Account");
+    expect(partnerPortalNavLabel("alerts")).toBe("Account");
   });
 
   test("service and earnings stay locked until the partner is active", () => {
