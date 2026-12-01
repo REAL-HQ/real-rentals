@@ -34,8 +34,9 @@ describe("Your Rental car photo", () => {
     expect(body).toMatch(/el\.complete && !el\.naturalWidth\) next\(\)/);
   });
 
-  test("dashboard and Vehicle tab both use RentalCarPhoto", () => {
-    expect(read("src/routes/portal.tsx").match(/<RentalCarPhoto/g)?.length).toBe(2);
+  test("Vehicle tab uses RentalCarPhoto; the Overview card uses a thumbnail with the same fallbacks", () => {
+    expect(read("src/routes/portal.tsx").match(/<RentalCarPhoto/g)?.length).toBe(1);
+    expect(read("src/components/portal/DriverOverview.tsx")).toContain("photoFallback");
   });
 });
 
