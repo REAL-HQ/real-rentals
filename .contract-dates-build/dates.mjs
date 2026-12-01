@@ -100,6 +100,10 @@ function fmtContractDate(v) {
 function fmtContractDateOnly(v) {
   return parseDateOnly(v) ? fmtContractDate(v) : "";
 }
+function pickAgreementRental(rows) {
+  const withStart = rows.filter((r) => !!r?.start_date);
+  return withStart.find((r) => r.status === "active") ?? withStart.find((r) => r.status === "reserved") ?? null;
+}
 export {
   CONTRACT_TIME_ZONE,
   MAX_RENTAL_MONTHS,
@@ -116,6 +120,7 @@ export {
   minTermWeeks,
   newAgreementDue,
   parseDateOnly,
+  pickAgreementRental,
   rentalEndBeforeMinimum,
   rentalEndPastCap
 };

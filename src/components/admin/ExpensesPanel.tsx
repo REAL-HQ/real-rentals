@@ -1,4 +1,5 @@
 import { LinkedVehicleCell } from "./VehicleCell";
+import { etToday, monthRange as monthRange_, previousMonthRange } from "@/lib/money-rules";
 import { searchCars, sortVehiclePl, type VehiclePlSort } from "@/lib/accounting-overview";
 import { SortTh } from "./accounting/TableBits";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
@@ -62,17 +63,14 @@ function money2(n: number): string {
 type VehicleOption = { id: string; label: string };
 
 /**
- * Browser-local first and last day, then UTC dates via toISOString.
- * P&L and the ledger use this while receipt gaps are off.
- * The receipt-gap ledger uses easternLedgerRange instead, because a local
- * Date near midnight can shift a day when it is written as UTC.
+ * Eastern Time calendar months (money-rules.ts): the current ET month and the
+ * `monthsBack` before it, first day through the last day of this month.
  */
 function monthRange(monthsBack: number): { from: string; to: string } {
-  const now = new Date();
-  const from = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
-  const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { from: iso(from), to: iso(to) };
+  const today = etToday();
+  let from = monthRange_(today).from;
+  for (let i = 0; i < monthsBack; i++) from = previousMonthRange(from).from;
+  return { from, to: monthRange_(today).through };
 }
 
 /** The old Expenses period ids. Accounting passes its own range; this maps it for the receipt-gap windows. */

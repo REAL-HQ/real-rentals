@@ -1,4 +1,4 @@
-import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, etToday } from "@/lib/money-rules";
+import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, collectedOn, etToday } from "@/lib/money-rules";
 
 /**
  * Overview "Billed vs Collected" series.
@@ -29,6 +29,10 @@ export type CollectedRow = {
   paid_date?: string | null;
   net_collected?: number | null;
   type?: string | null;
+  /** Paid or Refunded. The read filters on it, so a row without it counts as Paid. */
+  status?: string | null;
+  amount?: number | null;
+  refunded_amount?: number | null;
 };
 
 export type BilledRow = {
@@ -120,10 +124,12 @@ export function buildWeeklyBilledCollected(input: {
   for (const p of input.collected) {
     if (!p.paid_date || !isOverviewRevenueType(p.type ?? "rent")) continue;
     // Rows without an explicit type historically counted as rent on this chart.
-    const day = toEtDay(p.paid_date);
-    if (day == null || day > today) continue;
+    // The shared collected rule (money-rules.ts collectedOn), like Payments and the week calendar.
+    const got = collectedOn({ ...p, status: p.status ?? "paid" });
+    const day = got ? dayNumber(got.day) : null;
+    if (!got || day == null || day > today) continue;
     const idx = Math.floor((sundayOf(day) - start) / 7);
-    if (idx >= 0 && idx < weeks) series[idx].collected += Number(p.net_collected ?? 0);
+    if (idx >= 0 && idx < weeks) series[idx].collected += got.net;
   }
   for (const p of input.billed) {
     if (!p.due_date || !isOverviewRevenueType(p.type) || !countsAsBilled(p)) continue;

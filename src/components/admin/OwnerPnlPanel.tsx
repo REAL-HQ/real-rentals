@@ -72,15 +72,22 @@ export type OwnerPnlParams = {
   driverId: string;
   source: string;
   category: string;
+  /**
+   * Eastern Time day the read is for (useEasternDay). A new day re-reads, and a
+   * response read on an earlier day is never shown: This Month on Dec 1 is
+   * December, even on a page opened Nov 30.
+   */
+  day?: string;
 };
 
 /** The one Owner P&L read. Refreshes when an expense is added or edited. */
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
-  const { preset, from, through, vehicleId, driverId, source, category } = params;
-  const [loading, setLoading] = useState(true);
+  const { preset, from, through, vehicleId, driverId, source, category, day = "" } = params;
+  const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
-  const [response, setResponse] = useState<OwnerPnlViewResponse | null>(null);
+  const [read_, setResponse] = useState<OwnerPnlViewResponse | null>(null);
+  const [responseDay, setResponseDay] = useState<string | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
   // (a cold server right after a publish can fail or time out the first call).
@@ -110,7 +117,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
         category: category || null,
       },
     })
-      .then((result) => { if (!cancelled) { autoRetried.current = false; setResponse(result); } })
+      .then((result) => { if (!cancelled) { autoRetried.current = false; setResponse(result); setResponseDay(day); } })
       .catch((error: unknown) => {
         if (cancelled) return;
         if (!autoRetried.current) {
@@ -122,8 +129,11 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [read, enabled, preset, from, through, vehicleId, driverId, source, category, expensesTick]);
+  }, [read, enabled, preset, from, through, vehicleId, driverId, source, category, day, expensesTick]);
 
+  // A response from an earlier day is stale: show Loading, never last month's totals.
+  const response = responseDay === day ? read_ : null;
+  const loading = reading || (enabled && !response && !problem);
   const view = response?.status === "ready" ? response.view : null;
   return { response, view, loading, problem, retry };
 }

@@ -1,3 +1,4 @@
+import { etYmdOf } from "@/lib/money-rules";
 import { weekStart } from "./money-rules";
 /**
  * Read-only weekly cash flow. Weeks are Sunday through Saturday, Eastern Time (money-rules.ts),
@@ -52,13 +53,9 @@ export type CashTotals = {
 };
 export type WeeklyCashFlowReport = { weeks: CashWeek[]; totals: CashTotals };
 
+/** Eastern calendar date of an instant (money-rules.ts etYmdOf, the one ET day helper). */
 export function etYmd(date: Date): string | null {
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  return year && month && day ? `${year}-${month}-${day}` : null;
+  return etYmdOf(date);
 }
 
 export function addCalendarDays(ymd: string, days: number): string | null {

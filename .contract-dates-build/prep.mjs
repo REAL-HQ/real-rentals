@@ -4,7 +4,7 @@ var __export = (target, all) => {
     __defProp(target, name2, { get: all[name2], enumerable: true });
 };
 
-// node_modules/zod/v3/external.js
+// ../real-rentals/node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
   BRAND: () => BRAND,
@@ -116,7 +116,7 @@ __export(external_exports, {
   void: () => voidType
 });
 
-// node_modules/zod/v3/helpers/util.js
+// ../real-rentals/node_modules/zod/v3/helpers/util.js
 var util;
 (function(util2) {
   util2.assertEqual = (_) => {
@@ -250,7 +250,7 @@ var getParsedType = (data) => {
   }
 };
 
-// node_modules/zod/v3/ZodError.js
+// ../real-rentals/node_modules/zod/v3/ZodError.js
 var ZodIssueCode = util.arrayToEnum([
   "invalid_type",
   "invalid_literal",
@@ -368,7 +368,7 @@ ZodError.create = (issues) => {
   return error;
 };
 
-// node_modules/zod/v3/locales/en.js
+// ../real-rentals/node_modules/zod/v3/locales/en.js
 var errorMap = (issue, _ctx) => {
   let message;
   switch (issue.code) {
@@ -471,7 +471,7 @@ var errorMap = (issue, _ctx) => {
 };
 var en_default = errorMap;
 
-// node_modules/zod/v3/errors.js
+// ../real-rentals/node_modules/zod/v3/errors.js
 var overrideErrorMap = en_default;
 function setErrorMap(map) {
   overrideErrorMap = map;
@@ -480,7 +480,7 @@ function getErrorMap() {
   return overrideErrorMap;
 }
 
-// node_modules/zod/v3/helpers/parseUtil.js
+// ../real-rentals/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
   const { data, path, errorMaps, issueData } = params;
   const fullPath = [...path, ...issueData.path || []];
@@ -590,14 +590,14 @@ var isDirty = (x) => x.status === "dirty";
 var isValid = (x) => x.status === "valid";
 var isAsync = (x) => typeof Promise !== "undefined" && x instanceof Promise;
 
-// node_modules/zod/v3/helpers/errorUtil.js
+// ../real-rentals/node_modules/zod/v3/helpers/errorUtil.js
 var errorUtil;
 (function(errorUtil2) {
   errorUtil2.errToObj = (message) => typeof message === "string" ? { message } : message || {};
   errorUtil2.toString = (message) => typeof message === "string" ? message : message?.message;
 })(errorUtil || (errorUtil = {}));
 
-// node_modules/zod/v3/types.js
+// ../real-rentals/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
   constructor(parent, value, path, key) {
     this._cachedPath = [];
@@ -4168,7 +4168,10 @@ var PrepSchema = external_exports.object({
   drivers: external_exports.object({ mode: external_exports.enum(["none", "listed"]), list: external_exports.array(AdditionalDriverSchema).max(4) }),
   // "not_applicable": an updated agreement for a renter whose rental is already
   // running (no Reservation Fee is taken; v1.14 prints "Not Applicable").
-  reservation: external_exports.object({ mode: external_exports.enum(["not_required", "required", "not_applicable"]), amount: external_exports.number().nonnegative().max(1e4).nullable() }),
+  // "paid": the renter already paid the Reservation Fee (for example under an
+  // earlier agreement before a vehicle switch). It prints as Paid, comes off the
+  // first payment, and signing never asks for it again (Dolmar, Nov 30 2026).
+  reservation: external_exports.object({ mode: external_exports.enum(["not_required", "required", "not_applicable", "paid"]), amount: external_exports.number().nonnegative().max(1e4).nullable() }),
   deposit: external_exports.object({
     mode: external_exports.enum(["none", "required", "waived"]),
     amount: external_exports.number().nonnegative().max(25e3).nullable(),
@@ -4232,6 +4235,11 @@ function applyPrep(prep, ctx) {
     const a = prep.reservation.amount ?? 0;
     if (!(a > 0)) blockers.push({ field: "reservation_fee", label: "Reservation Fee amount", why: "Required was selected; enter the amount." });
     reservationLine = `[X] Required: ${a > 0 ? usd(a) : "$0.00"} (due when pickup or delivery is scheduled)      [ ] Not required for this rental`;
+  }
+  if (prep.reservation.mode === "paid") {
+    const a = prep.reservation.amount ?? 0;
+    if (!(a > 0)) blockers.push({ field: "reservation_fee", label: "Reservation Fee amount", why: "Already Paid was selected; enter the amount paid." });
+    reservationLine = `[X] Required: ${a > 0 ? usd(a) : "$0.00"} (Paid)      [ ] Not required for this rental`;
   }
   const noDepositWording = /no security deposit/i.test(ctx.depositClause);
   if (prep.deposit.mode === "required") {
@@ -4435,7 +4443,7 @@ function paymentRows(prep, ctx) {
   const chargeWeekly = already ? weekly : Math.round((weekly + driverWeekly) * 100) / 100;
   const weeks = prep.payment.schedule === "every_4_weeks" ? 4 : 1;
   const each = Math.round((chargeWeekly + waiver) * weeks * 100) / 100;
-  const fee = prep.reservation.mode === "required" ? prep.reservation.amount ?? 0 : 0;
+  const fee = prep.reservation.mode === "required" || prep.reservation.mode === "paid" ? prep.reservation.amount ?? 0 : 0;
   if (fee > each) {
     blockers.push({ field: "reservation_fee", label: "A Reservation Fee no larger than the first payment", why: `The Reservation Fee (${usd(fee)}) is applied to the first payment (${usd(each)}) and cannot exceed it.` });
     return out;

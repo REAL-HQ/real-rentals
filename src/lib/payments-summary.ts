@@ -14,7 +14,7 @@ import {
   type ChargeKind,
   type DueItem,
 } from "@/lib/rental-ledger";
-import { OWED_STATUSES as SHARED_OWED_STATUSES, weekStart } from "@/lib/money-rules";
+import { OWED_STATUSES as SHARED_OWED_STATUSES, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 
 /** Statuses the Overdue filter and the Overdue Now card count (no 'collections'). */
@@ -73,7 +73,7 @@ export function daysBetweenYmd(from: string, to: string): number {
 }
 /** Today's calendar date in Eastern Time. */
 export function easternToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return etToday(now);
 }
 /** First day (Sunday) of the ET business week containing `ymd` (money-rules.ts). */
 export function weekStartSunday(ymd: string): string {

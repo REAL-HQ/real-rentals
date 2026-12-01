@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/app-select";
+import { addDays, etToday, monthRange, previousMonthRange } from "@/lib/money-rules";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -53,19 +54,14 @@ const PERIODS = [
   { id: "all", label: "All Time" },
 ] as const;
 
-function ymd(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
+/** Eastern Time months (money-rules.ts). `to` is the first day of next month, exclusive. */
 function periodRange(id: string): { from: string; to: string } {
   if (id === "all") return { from: "1900-01-01", to: "3000-01-01" };
-  const now = new Date();
+  const today = etToday();
   const months = id === "12" ? 11 : id === "3" ? 2 : 0;
-  const from = new Date(now.getFullYear(), now.getMonth() - months, 1);
-  const to = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  return { from: ymd(from), to: ymd(to) };
+  let from = monthRange(today).from;
+  for (let i = 0; i < months; i++) from = previousMonthRange(from).from;
+  return { from, to: addDays(monthRange(today).through, 1) };
 }
 
 function UnmatchedCounts({ unmatched }: { unmatched: NonNullable<UnifiedFinanceReport["unmatched"]> }) {

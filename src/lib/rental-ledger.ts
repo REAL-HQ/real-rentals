@@ -27,7 +27,7 @@ import {
   type RentStanding,
   type StandingPayment,
 } from "@/lib/rent-standing";
-import { NOT_BILLED_STATUSES, SETTLED_STATUSES, weekStart } from "@/lib/money-rules";
+import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 
 // ---------------------------------------------------------------------------
@@ -506,13 +506,12 @@ export type CollectedSummary = { total: number; byKind: Record<CollectedKind, nu
 export function collectedInRange(payments: readonly LedgerPayment[], from: string, through: string): CollectedSummary {
   const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
   for (const p of payments) {
-    const s = statusOf(p);
-    if (s !== "paid" && s !== "refunded") continue;
+    // The shared collected rule (money-rules.ts collectedOn): every money page counts the same rows.
+    const got = collectedOn(p);
+    if (!got || got.day < from || got.day > through) continue;
     const kind = chargeKindOf(p);
     if (kind === "deposit") continue;
-    const d = ymd(p.paidDate);
-    if (!d || d < from || d > through) continue;
-    byKind[kind] = money(byKind[kind] + paymentNet(p));
+    byKind[kind] = money(byKind[kind] + got.net);
   }
   const total = money(Object.values(byKind).reduce((s, v) => s + v, 0));
   return { total, byKind };
@@ -795,7 +794,7 @@ export function buildLedgerSnapshot(input: {
 
 /** Eastern calendar day. */
 export function ledgerToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return etToday(now);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+import { etYmdOf } from "@/lib/money-rules";
 import type { OwnerFeeRead } from "./owner-pnl-fees";
 import { decimalSourceCents } from "./unified-finance-live-mapping";
 import { validFinanceDate } from "./unified-finance";
@@ -297,13 +298,9 @@ export function categoryLabel(category: string | null): string {
   return category.trim().split(/[_\s]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(" ");
 }
 
+/** Eastern calendar date of an instant (money-rules.ts etYmdOf, the one ET day helper). */
 export function etYmd(date: Date): string | null {
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  return year && month && day ? `${year}-${month}-${day}` : null;
+  return etYmdOf(date);
 }
 
 export function currentEtMonth(now: Date): string | null {

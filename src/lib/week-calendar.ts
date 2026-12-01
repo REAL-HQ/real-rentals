@@ -27,7 +27,7 @@ import {
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
-import { addDays, NOT_BILLED_STATUSES, weekStart } from "@/lib/money-rules";
+import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
@@ -110,7 +110,7 @@ const zero = (): Record<ChargeKind, number> => ({ rent: 0, fee: 0, toll: 0, othe
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 /** Never expected (rental-ledger.ts NOT_EXPECTED). */
 const NOT_EXPECTED: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES, "collections"]);
-const PAID: ReadonlySet<string> = new Set(["paid", "refunded"]);
+const PAID: ReadonlySet<string> = COLLECTED_STATUSES;
 
 function oneOffLabel(p: LedgerPayment): string {
   const k = chargeKindOf(p);
@@ -185,12 +185,13 @@ export function expectedItemsInRange(args: {
 export function collectedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
   for (const p of payments) {
-    if (!PAID.has(statusOf(p))) continue;
+    // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
+    const got = collectedOn(p);
+    if (!got || got.day < from || got.day > through) continue;
     const kind = chargeKindOf(p);
     if (kind === "deposit") continue;
-    const d = ymd(p.paidDate);
-    if (!d || d < from || d > through) continue;
-    const amount = money(paymentNet(p));
+    const d = got.day;
+    const amount = money(got.net);
     out.push({
       key: `paid:${p.id ?? `${d}:${out.length}`}`,
       paymentId: p.id ?? null,

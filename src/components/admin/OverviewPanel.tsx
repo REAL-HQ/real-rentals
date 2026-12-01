@@ -8,7 +8,7 @@ import LeadPriorities from "./LeadPriorities";
 import OverviewToday from "./OverviewToday";
 import { BookingFollowupSlot } from "./BookingFollowupSlot";
 import { BookingConversion } from "./BookingConversion";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { displayPersonName } from "@/lib/display-normalize";
 import {
@@ -41,6 +41,7 @@ import { isUnpaidReservationFee } from "@/lib/payments-summary";
 import { collectedInRange, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
+import { useEasternDay } from "@/hooks/use-eastern-day";
 import { getOverviewApplicants } from "@/lib/admin-overview.functions";
 import { MaintenanceDueTile } from "./MaintenanceLog";
 import { MAINTENANCE_LOG_ENABLED } from "@/lib/maintenance-log-flag";
@@ -182,6 +183,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   // Payments > Overdue Now: covered weeks and daily plans honored, Reservation Fee holds left out.
   // The raw read above stays as the fallback while the snapshot loads or for tiers without it.
   const ledgerSnap = useLedgerSnapshot(canSeeCollections);
+  // Eastern Time day (money-rules.ts): a page left open past midnight ET re-reads every period number.
+  const etDayNow = useEasternDay();
   const overdueAmt = ledgerSnap.data ? ledgerSnap.data.overdue.total : rawOverdueAmt;
   const overdueCount = ledgerSnap.data ? ledgerSnap.data.overdue.rows : rawOverdueCount;
   const overdueRenters = ledgerSnap.data ? ledgerSnap.data.overdue.renters : rawOverdueRenters;
@@ -192,6 +195,14 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const [renterSummary, setRenterSummary] = useState<ActiveRentersSummary | null>(null);
   const [renterSummaryFailed, setRenterSummaryFailed] = useState(false);
   const [opsRefreshKey, setOpsRefreshKey] = useState(0);
+  // A new Eastern day reloads every Overview read (the 12-week chart, projected
+  // rent, revenue), the same way a payment change does.
+  const firstEtDay = useRef(etDayNow);
+  useEffect(() => {
+    if (firstEtDay.current === etDayNow) return;
+    firstEtDay.current = etDayNow;
+    setOpsRefreshKey((n) => n + 1);
+  }, [etDayNow]);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [weekly, setWeekly] = useState<WeekPoint[]>([]);
   const [rangeKey, setRangeKey] = useState<RangeKey>("last_7");
@@ -287,7 +298,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           .in("status", [...COLLECTIONS_WATCH_STATUSES]),
         supabase
           .from("payments")
-          .select("net_collected, paid_date, type")
+          .select("net_collected, paid_date, type, status, amount, refunded_amount")
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", d84),
@@ -367,7 +378,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       setWeekly(
         buildWeeklyBilledCollected({
           now,
-          collected: (pay12wQ.data ?? []) as { paid_date: string | null; net_collected: number | null; type: string | null }[],
+          collected: (pay12wQ.data ?? []) as { paid_date: string | null; net_collected: number | null; type: string | null; status: string | null; amount: number | null; refunded_amount: number | null }[],
           billed: billedRows,
           label: (d) => fmtDate(d),
         }),
@@ -388,7 +399,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   // than the whole dashboard.
   const range = useMemo(
     () => resolveRange(rangeKey, new Date(), customRange),
-    [rangeKey, customRange],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rangeKey, customRange, etDayNow],
   );
   const compare = useMemo(() => priorRange(range), [range]);
 

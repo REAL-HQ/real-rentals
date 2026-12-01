@@ -1,3 +1,4 @@
+import { etToday as sharedEtToday } from "@/lib/money-rules";
 import { weekStart } from "./money-rules";
 /**
  * Read-only 4-week rental income projection. Eastern Time weeks are Sunday
@@ -52,13 +53,9 @@ export type RevenueForecastReport = {
   warnings: string[];
 };
 
+/** Today in Eastern Time (money-rules.ts, the one ET day helper). */
 export function etToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return sharedEtToday(now);
 }
 
 export function addCalendarDays(ymd: string, days: number): string | null {
