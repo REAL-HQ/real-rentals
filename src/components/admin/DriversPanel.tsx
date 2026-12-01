@@ -1,4 +1,5 @@
 import { LinkedVehicleCell } from "./VehicleCell";
+import { InsuranceReminderBanner } from "./InsuranceReminderBanner";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { isForSaleVehicleStatus } from "@/lib/fleet-summary";
 import { LeadActivity } from "./LeadActivity";
@@ -3003,6 +3004,7 @@ function DriverDetail({
           <BlacklistMatchAlert applicationId={driver.id} canClear={isOwner} />
           <FleetNeedsStaffBanner applicationId={driver.id} canResolve={isManager || isOwner} canClearBlacklistMatch={isOwner} />
           <BotTextPauseBanner applicationId={driver.id} />
+          <InsuranceReminderBanner applicationId={driver.id} canClose={isManager || isOwner} isOwner={isOwner} />
           {/* Identity: its own box, with the record tabs directly below it */}
           <div className="rounded-xl border border-[#EDEDF0] bg-white p-4 shadow-[0_1px_2px_rgba(17,17,20,0.05)]">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:flex max-lg:flex-wrap">
