@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { searchCars, searchRows, sortVehiclePl, vehicleTextMap, VEHICLE_PL_SORTS, type VehiclePlSort } from "@/lib/accounting-overview";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
@@ -31,6 +31,7 @@ import {
   type AccountingFilters,
 } from "@/lib/accounting-filters";
 import { managerKpis, ownerKpis } from "@/lib/accounting-kpis";
+import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
 import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
@@ -133,12 +134,18 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     category: kpiOn("category") ? filters.category : "",
   }, source === "owner_pnl");
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
-  const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading ? managerKpis(vpl.totals) : null;
+  const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
   const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
 
   // ---- list results, for the summary line and Previous / Next
   const [ledgerPage, setLedgerPage] = useState<ExpensePage | null>(null);
   const [revenueCount, setRevenueCount] = useState<number | null>(null);
+  // Each list total is tagged with the params it was read for, so the cards
+  // never pair one filter's list total with another filter's P&L.
+  const [revenueTotal, setRevenueTotal] = useState<{ key: string; cents: number | null; count: number | null } | null>(null);
+  const [ledgerTotal, setLedgerTotal] = useState<{ key: string; page: ExpensePage | null } | null>(null);
+  const [reimbursementTotal, setReimbursementTotal] = useState<{ key: string; rows: RenterReimbursement[] | null } | null>(null);
+  const listKeys = useRef({ revenue: "", ledger: "", reimbursements: "" });
   const [reimbursements, setReimbursements] = useState<RenterReimbursement[] | null>(null);
 
   // ---- modals
@@ -193,6 +200,11 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     vehicleId: filters.vehicleId, category: filters.category, vendorId: filters.vendor, status: filters.status, q,
     ...sortState<ExpenseSort>(EXPENSE_SORTS, "date"), page,
   };
+  // Totals do not depend on sort or page, so those stay out of the keys.
+  const revenueKey = JSON.stringify({ ...revenueParams, sort: null, dir: null, page: null });
+  const ledgerKey = JSON.stringify({ ...ledgerParams, sort: null, dir: null, page: null });
+  const reimbursementKey = JSON.stringify({ from: days?.from ?? null, to: days?.through ?? null, v: filters.vehicleId, r: filters.renterId, m: filters.source, q });
+  listKeys.current = { revenue: revenueKey, ledger: ledgerKey, reimbursements: reimbursementKey };
 
   // ---- filter options
   const renters = useMemo(() => {
@@ -290,7 +302,38 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
           : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
           : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Car", "Cars") : undefined;
-  const scopeNote = !fixedView && listOnlyScope(filters, keys, kpiKeys, q) ? "List Only. Cards Show Period Totals." : null;
+  // ---- cards follow the list: the filtered list's own total replaces the side it covers
+  const listOnly = !fixedView && state.view !== "overview" && listOnlyScope(filters, keys, kpiKeys, q);
+  const listSection: ListTotals["kind"] | null = state.view === "revenue" ? "revenue"
+    : state.view === "expenses" && state.sub === "ledger" ? "expenses"
+    : reimbursementsView ? "reimbursements" : null;
+  const listTotals: ListTotals | null = listSection === "revenue"
+    ? pickListTotals("revenue", revenueTotal && { key: revenueTotal.key, totals: revenueTotal.count != null ? { kind: "revenue", cents: revenueTotal.cents, count: revenueTotal.count } : null }, revenueKey)
+    : listSection === "expenses"
+      ? pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey)
+      : listSection === "reimbursements"
+        ? pickListTotals("reimbursements", reimbursementTotal && { key: reimbursementTotal.key, totals: reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null }, reimbursementKey)
+        : null;
+  const cardKpis = scopedKpis(kpis, listTotals, listOnly);
+  const cardStatus = kpiCardStatus({
+    base: kpis,
+    baseLoading: kpiLoading,
+    baseProblem: source === "owner_pnl" ? owner.problem ?? (owner.response && owner.response.status !== "ready" ? (owner.response as { reason?: string }).reason ?? "Totals Are Unavailable" : null) : vpl.problem ?? null,
+    listOnly,
+    listSection: !!listSection,
+    list: listTotals,
+  });
+  const cardsFollowList = !!cardKpis?.listScope;
+  // A list-only filter reaches the cards only once its list total is in; until then
+  // (or when a total is capped) the summary line says the cards are period totals.
+  const scopeNote = !fixedView && listOnlyScope(filters, keys, kpiKeys, q) && !cardsFollowList ? "List Only. Cards Show Period Totals." : null;
+  const cardFilterLabels = fixedView ? [] : activeFilterLabels(
+    filters,
+    cardsFollowList ? keys : keys.filter((key) => kpiKeys.includes(key)),
+    summaryLabels,
+    cardsFollowList ? q : "",
+  );
+  const clearFilters = () => go({ car: undefined, renter: undefined, source: undefined, cat: undefined, vendor: undefined, status: undefined, q: undefined, page: undefined }, true);
 
   // ---- left toolbar controls
   const views = accountingViewsFor(tier);
@@ -308,7 +351,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   return (
     <div className="accounting min-w-0 space-y-4" data-testid="accounting-panel">
       <HeaderTabs views={views} value={state.view} onChange={setView} />
-      <KpiCards kpis={kpis} loading={kpiLoading} period={periodWithBasis(filters)} />
       <AccountingToolbar
         left={left}
         right={(
@@ -334,6 +376,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           </>
         )}
       />
+      {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
+      <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
 
       {state.view === "overview" && source === "owner_pnl" && (
@@ -345,10 +389,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       )}
       {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} q={q} vehicleText={vehicleText} sort={plSort.sort} dir={plSort.dir} onSort={onSort(VEHICLE_PL_SORTS)} />}
       {state.view === "revenue" && (
-        <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n) => setRevenueCount(n)} />
+        <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} />
       )}
       {state.view === "expenses" && state.sub === "ledger" && (
-        <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={setLedgerPage} />
+        <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={(p) => { setLedgerPage(p); setLedgerTotal({ key: listKeys.current.ledger, page: p }); }} />
       )}
       {fixedView && <FixedCostsPanel query={q} refreshKey={refreshKey} />}
       {reimbursementsView && (
@@ -359,7 +403,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           refreshKey={refreshKey}
           shown={reimbursementCols.shown}
           onOpen={(i) => setOpenReimbursement(i)}
-          onRows={setReimbursements}
+          onRows={(rows) => { setReimbursements(rows); setReimbursementTotal({ key: listKeys.current.reimbursements, rows }); }}
         />
       )}
 

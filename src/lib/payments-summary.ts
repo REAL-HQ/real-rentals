@@ -15,6 +15,7 @@ import {
   type DueItem,
 } from "@/lib/rental-ledger";
 import { OWED_STATUSES as SHARED_OWED_STATUSES, weekStart } from "@/lib/money-rules";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
 
 /** Statuses the Overdue filter and the Overdue Now card count (no 'collections'). */
 export const OVERDUE_STATUSES: ReadonlySet<string> = new Set<string>(COLLECTIONS_WATCH_STATUSES);
@@ -160,7 +161,9 @@ export function buildPaymentsSummary(input: {
 }): PaymentsSummary {
   const now = input.now ?? new Date();
   const today = easternToday(now);
-  const payments = input.payments;
+  // A due row a separate paid row already settled counts nowhere (superseded-charges.ts),
+  // the same rows the Payments list and Outstanding read.
+  const payments = withoutSupersededCharges(input.payments);
 
   // 2 and 3. Due This Week and Collected vs Expected: the shared ledger, the same
   // numbers Overview and the FLEET status read (rental-ledger.ts).

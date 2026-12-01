@@ -33,8 +33,16 @@ export function Pager({ page, pages, total, pageSize, onPage, noun }: { page: nu
   );
 }
 
+/**
+ * Rounded white card around a list table. overflow: clip, never hidden or
+ * auto: either of those makes the card a scroll container, and the sticky
+ * column header (AdminTableScroll, styles.css Layer 3) then measures its
+ * top offset (page chrome height) from the card instead of the page, so the
+ * header is pushed down over the first rows and leaves an empty strip at the
+ * top. clip still rounds the corners without creating a scroll container.
+ */
 export function TableCard({ children, testId }: { children: ReactNode; testId?: string }) {
-  return <div className="overflow-hidden rounded-xl border border-[#EDEDF0] bg-white" data-testid={testId}>{children}</div>;
+  return <div className="overflow-clip rounded-xl border border-[#EDEDF0] bg-white" data-testid={testId}>{children}</div>;
 }
 
 export type TableRows = (string | number | null | undefined)[][];

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { searchCars, searchRows } from "@/lib/accounting-overview";
 import { useServerFn } from "@tanstack/react-start";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
@@ -82,6 +82,11 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const [problem, setProblem] = useState<string | null>(null);
   const [response, setResponse] = useState<OwnerPnlViewResponse | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
+  // Retry: the cards' Retry button, plus one automatic retry after a failed read
+  // (a cold server right after a publish can fail or time out the first call).
+  // It reuses the refresh tick, so a retry is just another refresh.
+  const autoRetried = useRef(false);
+  const retry = useCallback(() => setExpensesTick((n) => n + 1), []);
   useEffect(() => {
     const onChange = () => setExpensesTick((n) => n + 1);
     window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
@@ -105,16 +110,22 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
         category: category || null,
       },
     })
-      .then((result) => { if (!cancelled) setResponse(result); })
+      .then((result) => { if (!cancelled) { autoRetried.current = false; setResponse(result); } })
       .catch((error: unknown) => {
-        if (!cancelled) setProblem(error instanceof Error ? error.message : "Owner P&L unavailable");
+        if (cancelled) return;
+        if (!autoRetried.current) {
+          autoRetried.current = true;
+          window.setTimeout(() => setExpensesTick((n) => n + 1), 1500);
+          return;
+        }
+        setProblem(error instanceof Error ? error.message : "Owner P&L unavailable");
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [read, enabled, preset, from, through, vehicleId, driverId, source, category, expensesTick]);
 
   const view = response?.status === "ready" ? response.view : null;
-  return { response, view, loading, problem };
+  return { response, view, loading, problem, retry };
 }
 
 /**
@@ -379,16 +390,23 @@ function SortHead({ label, onClick, active, align = "left" }: { label: string; o
   );
 }
 
-// Flat fills. The pill washes (blue-100, amber-100, rose-100, Paid green at 8%)
-// disappear on a white card at this bar width, so each series keeps that
-// family at a brighter pastel that still reads: Tailwind blue-400 (New and
-// Contacted), amber-400 which is also --chart-4 (Promising and reviewing),
-// the Paid green, and rose-400 (Needs Staff) when net is negative.
-const PNL_REVENUE = "#51A2FF";
-const PNL_EXPENSES = "#FFB900";
-const PNL_FIXED = "#E0A030";
-const PNL_NET = "#50C060";
-const PNL_NET_LOSS = "#FF637E";
+// Series colors (Dolmar t896u, Nov 30 2026): Revenue yellow, Expenses red,
+// Fixed Costs blue, Net green. All from the site palette: Revenue is the
+// --warning yellow (oklch 0.8 0.15 85), Expenses the Real red used by the
+// Expenses card amount, Fixed Costs the admin blue (blue-600), Net the Paid
+// green. A losing month keeps the rose Net bar.
+export const PNL_SERIES_COLORS = {
+  revenue: "#EAB532",
+  expenses: "#D03020",
+  fixed: "#2563EB",
+  net: "#50C060",
+  netLoss: "#FF637E",
+} as const;
+const PNL_REVENUE = PNL_SERIES_COLORS.revenue;
+const PNL_EXPENSES = PNL_SERIES_COLORS.expenses;
+const PNL_FIXED = PNL_SERIES_COLORS.fixed;
+const PNL_NET = PNL_SERIES_COLORS.net;
+const PNL_NET_LOSS = PNL_SERIES_COLORS.netLoss;
 
 function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
   const max = Math.max(1, ...points.flatMap((point) => [Math.abs(point.revenueCents ?? 0), Math.abs(point.expenseCents ?? 0), Math.abs(point.fixedCents ?? 0), Math.abs(point.netCents ?? 0)]));
@@ -407,10 +425,10 @@ function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
           {points.map((point) => (
             <div key={point.month} className="flex w-14 flex-col items-center gap-1">
               <div className="flex h-28 items-end gap-1">
-                <Bar cents={point.revenueCents} max={max} color={PNL_REVENUE} />
-                <Bar cents={point.expenseCents} max={max} color={PNL_EXPENSES} />
-                {hasFixed ? <Bar cents={point.fixedCents ?? 0} max={max} color={PNL_FIXED} /> : null}
-                <Bar cents={point.netCents} max={max} color={(point.netCents ?? 0) < 0 ? PNL_NET_LOSS : PNL_NET} />
+                <Bar cents={point.revenueCents} max={max} color={PNL_REVENUE} title={`${point.label} Revenue ${money(point.revenueCents)}`} series="revenue" />
+                <Bar cents={point.expenseCents} max={max} color={PNL_EXPENSES} title={`${point.label} Expenses ${money(point.expenseCents)}`} series="expenses" />
+                {hasFixed ? <Bar cents={point.fixedCents ?? 0} max={max} color={PNL_FIXED} title={`${point.label} Fixed Costs ${money(point.fixedCents ?? 0)}`} series="fixed" /> : null}
+                <Bar cents={point.netCents} max={max} color={(point.netCents ?? 0) < 0 ? PNL_NET_LOSS : PNL_NET} title={`${point.label} Net ${money(point.netCents)}`} series="net" />
               </div>
               <span className="text-[10px] text-[#55555E]">{point.label}</span>
             </div>
@@ -421,9 +439,9 @@ function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
   );
 }
 
-function Bar({ cents, max, color }: { cents: number | null; max: number; color: string }) {
+function Bar({ cents, max, color, title, series }: { cents: number | null; max: number; color: string; title?: string; series?: string }) {
   const height = cents === null ? 0 : Math.max(2, Math.round((Math.abs(cents) / max) * 112));
-  return <div className="w-2 rounded-sm" style={{ height, backgroundColor: color }} />;
+  return <div className="w-2 rounded-sm" style={{ height, backgroundColor: color }} title={title} aria-label={title} data-series={series} />;
 }
 
 function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, string, string])[] {

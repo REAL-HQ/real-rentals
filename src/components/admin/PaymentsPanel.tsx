@@ -21,7 +21,7 @@ import { AdminTableScroll } from "./AdminTableScroll";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { cycleColumnSort, sortRows, type ColumnSort } from "@/lib/admin-table-sort";
 import { etDateISO, paidOnDate, paidOnSortValue, sortPaymentsByActivity } from "@/lib/payments-list-sort";
-import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
+import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
 import { StatusPill, EmptyState, paymentStatusTone } from "./ui";
 import {
@@ -37,6 +37,7 @@ import { fmtDate as formatDate } from "@/lib/date-format";
 import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { coveredRentIds, ledgerPaymentFromRow, unbilledOwed } from "@/lib/rental-ledger";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, feesOnlyLeft, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
 import { CollectionsPanel } from "./CollectionsPanel";
 import { PaymentSummaryCards } from "./PaymentSummaryCards";
@@ -73,6 +74,7 @@ const STATUSES = [
   "collections",
   "refunded",
   "waived",
+  "void",
 ] as const;
 /** ?filter=collections-tab opens Payments > Collections (the renter profile's Collections card links here). */
 export const COLLECTIONS_TAB_FILTER = "collections-tab";
@@ -352,16 +354,19 @@ export function PaymentsPanel({
   // $0 invoices owe nothing. Unpaid Reservation Fees are holds, shown on
   // Reserved. Paid, refunded, void and waived fees stay on this list.
   // Outstanding already skips unpaid fees via countsAsOwed.
+  // A due row a separate paid row already settled is gone everywhere: the list,
+  // Outstanding and every card read the same rows (superseded-charges.ts, t893u).
+  const livePayments = useMemo(() => withoutSupersededCharges(payments), [payments]);
   const ledgerPayments = useMemo(
-    () => payments.filter((p) => !isZeroMoneyRow(p) && !isUnpaidReservationFee(p)),
-    [payments],
+    () => livePayments.filter((p) => !isZeroMoneyRow(p) && !isUnpaidReservationFee(p)),
+    [livePayments],
   );
 
   // Filter first, then sort a copy. Outstanding is computed from the filtered
   // set so clicking a header never changes the total.
   const byStatus = (
     statusFilter === "all"
-      ? ledgerPayments
+      ? ledgerPayments.filter((p) => !isHiddenFromAll(p))
       : statusFilter === DUE_TAB_FILTER
         ? ledgerPayments.filter((p) => isDueTabRow(p))
       : statusFilter === "overdue"
@@ -378,8 +383,8 @@ export function PaymentsPanel({
   // Rent rows a later payment already paid for, or a daily plan replaced (same rule as Bookings
   // and Overview, rental-ledger.ts): not owed.
   const coveredIds = useMemo(
-    () => coveredRentIds(payments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)), dailyPlans),
-    [payments, dailyPlans],
+    () => coveredRentIds(livePayments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)), dailyPlans),
+    [livePayments, dailyPlans],
   );
 
   const sorted = columnSort
@@ -424,12 +429,12 @@ export function PaymentsPanel({
   }, [ledgerSnapshot.data, typeFilter, statusFilter]);
   const outstandingTotal = Math.round((totalDue + unbilledInView) * 100) / 100;
   const summary = useMemo(
-    () => buildPaymentsSummary({ payments: payments as any, coveredIds, rentals, collectionItems, dailyPlans }),
-    [payments, coveredIds, rentals, collectionItems, dailyPlans],
+    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans }),
+    [livePayments, coveredIds, rentals, collectionItems, dailyPlans],
   );
 
   const statusCount = (status: string) => {
-    if (status === "all") return ledgerPayments.length;
+    if (status === "all") return ledgerPayments.filter((payment) => !isHiddenFromAll(payment)).length;
     if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment)).length;
     if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment)).length;
     if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any)).length;
