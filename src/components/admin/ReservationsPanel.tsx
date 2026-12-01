@@ -301,7 +301,7 @@ export function ReservationsPanel({
             ))}
           </div>
           <p className="text-sm text-[#55555E]">
-            Cars held for a renter before pickup.
+            Vehicles held for a renter before pickup.
             {feeOn ? " Reservation Fee (applied to week 1)." : " Reservation Fee Off."}
           </p>
         </div>

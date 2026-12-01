@@ -184,6 +184,34 @@ export function periodWithBasis(f: Pick<AccountingFilters, "period" | "from" | "
   return through ? `${periodLabel(f)} · ${through}` : periodLabel(f);
 }
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/**
+ * One short range line under the cards (Dolmar t918u, Dec 1 2026): "Dec 1 to Dec 31 vs Nov 1 to Nov 30".
+ * Years show only when the dates span more than one year or are not in the current ET year.
+ * A one-day range shows one date. No em or en dashes.
+ */
+export function compactRange(
+  from: string | null | undefined,
+  through: string | null | undefined,
+  compareFrom?: string | null,
+  compareThrough?: string | null,
+  now = new Date(),
+): string {
+  const ymd = /^\d{4}-\d{2}-\d{2}$/;
+  if (!from || !through || !ymd.test(from) || !ymd.test(through)) return "";
+  const hasCompare = !!compareFrom && !!compareThrough && ymd.test(compareFrom) && ymd.test(compareThrough);
+  const dates = hasCompare ? [from, through, compareFrom!, compareThrough!] : [from, through];
+  const thisYear = resolvePnlRange({ preset: "today", now, from: null, through: null })?.current.from.slice(0, 4) ?? String(now.getFullYear());
+  const withYear = dates.some((d) => d.slice(0, 4) !== thisYear);
+  const day = (d: string) => {
+    const label = `${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+    return withYear ? `${label}, ${d.slice(0, 4)}` : label;
+  };
+  const span = (a: string, b: string) => (a === b ? day(a) : `${day(a)} to ${day(b)}`);
+  return hasCompare ? `${span(from, through)} vs ${span(compareFrom!, compareThrough!)}` : span(from, through);
+}
+
 /** Muted line under the toolbar: "This Month · Ford Fusion · Fuel". */
 export function filterSummary(
   f: AccountingFilters,

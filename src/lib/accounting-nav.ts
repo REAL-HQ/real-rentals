@@ -29,7 +29,7 @@ export type ExpenseSubtab = (typeof EXPENSE_SUBTABS)[number]["id"];
 /** Overview report switch, the same four views the Owner P&L had. */
 export const REPORT_VIEWS = [
   { id: "summary", label: "Summary" },
-  { id: "by_car", label: "By Car" },
+  { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
 ] as const;

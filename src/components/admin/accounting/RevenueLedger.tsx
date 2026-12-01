@@ -124,7 +124,7 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
                 {page.rows.map((row) => (
                   <tr key={row.id} className="border-t border-[#EDEDF0]" data-testid="revenue-row">
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(row.date)}</td>}
-                    {show("vehicle") && <td className={TD}>{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} size="sm" /> : <span className="text-[#55555E]">No Car</span>}</td>}
+                    {show("vehicle") && <td className={TD}>{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} size="sm" /> : <span className="text-[#55555E]">No Vehicle</span>}</td>}
                     {show("renter") && <td className={TD}><RenterCell name={row.renterName} /></td>}
                     {show("category") && <td className={`${TD} whitespace-nowrap`}>{row.categoryLabel}</td>}
                     {show("source") && <td className={`${TD} whitespace-nowrap`}>{row.sourceLabel}</td>}
@@ -151,7 +151,7 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
         </TableCard>
       )}
       <p className="text-[12px] text-[#55555E] print:text-black">
-        Counted rows make up Revenue. No Car, Held Funds and Unmatched rows are shown for review and are not in Revenue. Fees are the Stripe fee on each charge.
+        Counted rows make up Revenue. No Vehicle, Held Funds and Unmatched rows are shown for review and are not in Revenue. Fees are the Stripe fee on each charge.
       </p>
     </div>
   );
@@ -164,7 +164,7 @@ export async function revenueRows(read: (args: { data: ReturnType<typeof request
   for (let page = 1; page <= 200; page++) {
     const res = await read({ data: request(params, page, 100) });
     if (res.status !== "ready") return null;
-    for (const r of res.page.rows) rows.push([r.date, r.vehicleLabel ?? (r.vehicleId ? "Vehicle" : "No Car"), r.renterName ?? "", r.categoryLabel, r.sourceLabel, r.reference, (r.amountCents / 100).toFixed(2), r.feesCents == null ? "" : (r.feesCents / 100).toFixed(2), r.netCents == null ? "" : (r.netCents / 100).toFixed(2), r.statusLabel]);
+    for (const r of res.page.rows) rows.push([r.date, r.vehicleLabel ?? (r.vehicleId ? "Vehicle" : "No Vehicle"), r.renterName ?? "", r.categoryLabel, r.sourceLabel, r.reference, (r.amountCents / 100).toFixed(2), r.feesCents == null ? "" : (r.feesCents / 100).toFixed(2), r.netCents == null ? "" : (r.netCents / 100).toFixed(2), r.statusLabel]);
     if (page * 100 >= res.page.total) {
       rows.push(["Counted Total", "", "", "", "", "", (res.page.totals.countedCents / 100).toFixed(2), (res.page.totals.feesCents / 100).toFixed(2), (res.page.totals.netCents / 100).toFixed(2), ""]);
       break;

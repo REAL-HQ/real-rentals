@@ -43,7 +43,7 @@ describe("Vehicles list wiring", () => {
     expect(fn).toContain("swap_notice: swapNotices.get(r.id) ?? null");
   });
   test("cards and table rows both show the notice", () => {
-    expect(ui.match(/<SwapNotice v=\{v\} \/>/g)?.length).toBe(2);
+    expect(ui.match(/<SwapNotice v=\{v\} \/>/g)?.length).toBe(3);
     expect(ui).toContain('data-testid="vehicle-swap-notice"');
   });
 });

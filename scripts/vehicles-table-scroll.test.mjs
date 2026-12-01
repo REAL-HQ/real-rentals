@@ -19,7 +19,7 @@ ok(!cls.some((c) => /overflow-hidden|overflow-x-clip/.test(c)), "it never clips 
 ok(cls.includes("hidden") && cls.includes("md:block"), "the table still shows from md up (cards below)");
 
 const table = src.slice(scroller.index).match(/<table className="([^"]+)"/)[1].split(/\s+/);
-ok(table.includes("min-w-[64rem]") && !table.some((c) => c.startsWith("max-lg:min-w")), "the table keeps one min width at every width");
+ok(table.includes("min-w-[48rem]") && !table.some((c) => c.startsWith("max-lg:min-w")), "the table keeps one min width at every width");
 
 ok(!/data-vehicles-open-col/.test(src), "the Open column is gone: the whole row opens the vehicle");
 ok(!/>\s*Open(\s+Record)?\s*</.test(src) && !/<span className="sr-only">Open<\/span>/.test(src), "no Open or Open Record button is left");

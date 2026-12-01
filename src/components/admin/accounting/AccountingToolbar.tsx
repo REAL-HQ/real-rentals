@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ColumnVisibility } from "./columns";
 
-/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Car ...): black when selected (t874u). */
+/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Vehicle ...): black when selected (t874u). */
 export function SegmentPills<T extends string>({ items, value, onChange, label, testId }: { items: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testId?: string }) {
   return (
     <div role="tablist" aria-label={label} className="inline-flex max-w-full flex-wrap gap-1.5" data-testid={testId}>
@@ -150,6 +150,7 @@ export function AccountingToolbar({ left, right }: { left?: ReactNode; right: Re
 
 /** Muted line under the toolbar: period and active filters left, record count right. */
 export function SummaryLine({ left, right, note }: { left: string; right?: string; note?: string | null }) {
+  if (!left && !right && !note) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] text-[#55555E]" data-testid="accounting-summary">
       <span>{left}{note ? <span className="ml-2 text-[#B45309]" data-testid="accounting-scope-note">{note}</span> : null}</span>

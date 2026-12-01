@@ -25,6 +25,7 @@ import {
   listOnlyScope,
   periodDays,
   periodWithBasis,
+  compactRange,
   readAccountingFilters,
   recordCount,
   resetFilters,
@@ -238,7 +239,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   };
   const vehicleName = (id: string) => {
     const v = (vehicles as { id: string }[]).find((x) => x.id === id);
-    return v ? formatVehicleLabel(v as never) : "One Car";
+    return v ? formatVehicleLabel(v as never) : "One Vehicle";
   };
   const summaryLabels = {
     vehicle: filters.vehicleId ? vehicleName(filters.vehicleId) : "",
@@ -294,7 +295,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     try {
       const out = await listRows();
       if (!out) return toast.error("Could Not Print.");
-      printRows(`Accounting · ${out.title}`, [summaryLeft, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
+      printRows(`Accounting · ${out.title}`, [printSummary, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
     } catch {
       toast.error("Could Not Print.");
     }
@@ -303,7 +304,15 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : filterSummary(filters, keys, summaryLabels, dayNow);
+  // One compact muted line under the cards (Dolmar t918u): the cards already say "This Month · Actuals Through ...",
+  // so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
+  const rangeLine = state.view === "overview" && source === "owner_pnl" && owner.view
+    ? compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)
+    : "";
+  const filtersLine = filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels);
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : [rangeLine, filtersLine].filter(Boolean).join(" · ");
+  // Print has no cards, so it keeps the period too.
+  const printSummary = fixedView ? FIXED_COSTS_COPY.projectedBasis : [filterSummary(filters, keys, summaryLabels, dayNow), rangeLine].filter(Boolean).join(" · ");
   const count = state.view === "revenue"
     ? (revenueCount == null ? undefined : recordCount(revenueCount, "Payment", "Payments"))
     : state.sub === "ledger"
@@ -311,10 +320,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
         : state.view === "overview" && owner.view
-          ? state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Car", "Cars")
+          ? state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Vehicle", "Vehicles")
           : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
           : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
-          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Car", "Cars") : undefined;
+          : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Vehicle", "Vehicles") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
   const listOnly = !fixedView && state.view !== "overview" && listOnlyScope(filters, keys, kpiKeys, q);
   const listSection: ListTotals["kind"] | null = state.view === "revenue" ? "revenue"
@@ -358,7 +367,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.view === "revenue"
         ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
         : null;
-  // Overview search narrows its tables (By Car, By Category, renters, manager cars); Summary has no list.
+  // Overview search narrows its tables (By Vehicle, By Category, renters, manager vehicles); Summary has no list.
   const showSearch = !(state.view === "overview" && source === "owner_pnl" && (state.report === "summary" || state.report === "by_month"));
 
   return (
