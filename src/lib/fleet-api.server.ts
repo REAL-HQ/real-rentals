@@ -11,7 +11,7 @@ export type FleetDeps = {
   admin?: any;
   env?: FleetEnv;
   now?: () => Date;
-  audit?: (e: { action: string; summary: string; entityType?: string | null; entityId?: string | null; metadata?: Record<string, unknown> }) => Promise<void>;
+  audit?: (e: { action: string; summary: string; entityType?: string | null; entityId?: string | null; metadata?: Record<string, unknown>; actorLabel?: { email: string; role: string } }) => Promise<void>;
 };
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

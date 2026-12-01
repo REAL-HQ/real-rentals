@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/date-format";
 import {
   CONTACT_STATUSES,
+  contactAuthorLabel,
   CONTACT_STATUS_TONE,
   contactStatusBlockers,
   contactStatusForm,
@@ -138,6 +139,8 @@ export function ContactStatusCell({
     await persist(next);
   }
 
+  const author = contactAuthorLabel(state.changedBy);
+
   const tone = appearance === "neutral"
     ? "bg-secondary text-muted-foreground"
     : CONTACT_STATUS_TONE[state.status] ?? CONTACT_STATUS_TONE.new;
@@ -161,7 +164,7 @@ export function ContactStatusCell({
         data-contact-status={state.status}
         title={
           state.changedAt
-            ? `Contact Status: ${contactStatusLabel(state.status)} — set ${fmtDate(state.changedAt)}`
+            ? `Contact Status: ${contactStatusLabel(state.status)} — set ${fmtDate(state.changedAt)}${author ? ` by ${author}` : ""}`
             : `Contact Status: ${contactStatusLabel(state.status)}`
         }
         className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-medium hover:opacity-80 ${tone}`}
@@ -218,7 +221,7 @@ export function ContactStatusCell({
               <div className="mt-4 text-[10px] font-medium tracking-wider text-muted-foreground">
                 Latest Note
               </div>
-              <NotePreview note={state.note} />
+              <NotePreview note={state.note} author={author} />
             </div>
           </div>
         ) : (
@@ -292,6 +295,7 @@ export function ContactStatusCell({
             {state.changedAt && (
               <div className="mt-2 border-t border-border pt-2 text-[10px] text-muted-foreground">
                 Last set {fmtDate(state.changedAt)}
+                {author ? ` by ${author}` : ""}
               </div>
             )}
           </div>
@@ -319,7 +323,7 @@ export function ContactStatusCell({
 }
 
 /** Display-only preview of the stored note: clamps to ~5 lines, never alters the text. */
-function NotePreview({ note }: { note: string | null | undefined }) {
+function NotePreview({ note, author }: { note: string | null | undefined; author?: string | null }) {
   const [expanded, setExpanded] = useState(false);
   if (!note) return <div className="mt-1 text-[12px] text-muted-foreground">No Note</div>;
   const long = note.length > 220 || note.split("\n").length > 5;
@@ -333,6 +337,11 @@ function NotePreview({ note }: { note: string | null | undefined }) {
       >
         {note}
       </p>
+      {author && (
+        <div className="mt-0.5 text-[10px] font-medium text-muted-foreground" data-contact-status-note-author>
+          By {author}
+        </div>
+      )}
       {long && (
         <button
           type="button"

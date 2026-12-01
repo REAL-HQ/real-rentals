@@ -13,6 +13,9 @@
  * activation are always staff; FLEET can never mark anyone insured or verified.
  * See docs/fleet-status.md.
  */
+import { FLEET_CONTACT_ACTOR_ID, readContactStatus } from "@/lib/contact-status";
+import { CONTACT_CLOSED_STATUSES, FLEET_CONTACT_SETTABLE } from "@/lib/fleet-contact-status.server";
+import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
 import { cleanText, fleetAdmin, fleetJson, fleetRequestBody, tableMissing, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { paymentOwed, reportedOwes, standingFromPaymentRow } from "@/lib/rental-owes";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
@@ -224,6 +227,42 @@ export async function botPauseFor(admin: Admin, leadId: string): Promise<{ reaso
   return h ? { reason: h.reason, since: h.since } : null;
 }
 
+/**
+ * The driver lead's Contact Status as staff see it, read on its own so a
+ * database without the contact_status columns still answers the rest of the
+ * journey. `contact_status_by` is "FLEET" (set through /fleet/contact-status),
+ * "staff" (set in the back office, with the email in `contact_status_by_name`
+ * when the audit log has it) or null (never set). FLEET sends contact_status_at
+ * back as `if_unchanged_since` so it never overwrites a newer staff change.
+ */
+export async function contactStatusFor(admin: Admin, leadId: string) {
+  const empty = { contact_status: null, contact_status_note: null, contact_follow_up_on: null, contact_status_at: null, contact_status_by: null, contact_status_by_name: null, contact_closed: false, contact_fleet_may_set: [...FLEET_CONTACT_SETTABLE] };
+  try {
+    const r = await admin.from("applications").select("contact_status,contact_status_note,contact_follow_up_on,contact_status_at,contact_status_by").eq("id", leadId).maybeSingle();
+    if (r.error || !r.data) return empty;
+    const st = readContactStatus(r.data).state;
+    const fleet = st.changedBy?.toLowerCase() === FLEET_CONTACT_ACTOR_ID;
+    let name: string | null = fleet ? FLEET_ACTOR_LABEL : null;
+    if (!fleet && st.changedBy) {
+      const a = await admin.from("audit_log").select("actor_email,created_at").eq("entity_type", "application").eq("entity_id", leadId).eq("action", "contact_status.set").order("created_at", { ascending: false }).limit(1);
+      const email = arr(a)[0]?.actor_email;
+      name = typeof email === "string" && email ? email : null;
+    }
+    return {
+      contact_status: st.status,
+      contact_status_note: st.note,
+      contact_follow_up_on: st.followUpOn,
+      contact_status_at: st.changedAt,
+      contact_status_by: fleet ? "FLEET" : st.changedBy ? "staff" : null,
+      contact_status_by_name: name,
+      contact_closed: CONTACT_CLOSED_STATUSES.includes(st.status),
+      contact_fleet_may_set: [...FLEET_CONTACT_SETTABLE],
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export async function leadStatus(admin: Admin, leadId: string, now: Date) {
   const a = await admin.from("applications").select(APP_COLS).eq("id", leadId).maybeSingle();
   if (a.error) throw new Error("Could not read the application.");
@@ -246,6 +285,7 @@ export async function leadStatus(admin: Admin, leadId: string, now: Date) {
   const lastIn = arr(quoIn)[0] ?? null;
   const lastOut = arr(outMsg)[0] ?? null;
   const contacts = await fleetContactsFor(admin, leadId, app);
+  const contactStatus = await contactStatusFor(admin, leadId);
   return {
     lead_id: app.id,
     name: app.full_name ?? null,
@@ -253,6 +293,7 @@ export async function leadStatus(admin: Admin, leadId: string, now: Date) {
     phone: app.phone ?? null,
     contacts,
     stage: app.status,
+    ...contactStatus,
     applied_at: app.created_at ?? null,
     sms_ok: app.sms_consent === true && !app.sms_opt_out_at,
     background_check_status: app.background_check_status ?? null,

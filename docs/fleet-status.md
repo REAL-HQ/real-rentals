@@ -54,6 +54,12 @@ One renter's journey:
   no calls, no link resends. A staff-text pause is light: `next` is unchanged
   and nothing is flagged. Unreadable counts as paused (`until: null`).
 
+- Contact Status (the dialing log staff keep in Drivers): `contact_status`,
+  `contact_status_note` (Latest Note), `contact_follow_up_on`,
+  `contact_status_at`, `contact_status_by` (`FLEET`, `staff` or null),
+  `contact_status_by_name`, `contact_closed` (Declined or Unqualified) and
+  `contact_fleet_may_set`. See [fleet-contact-status.md](fleet-contact-status.md).
+
 `phone` and `email` are the primary contacts. `contacts` lists every phone and email on the profile:
 
 ```json
