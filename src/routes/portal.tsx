@@ -448,7 +448,7 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Driver portal sections" data-testid="driver-portal-nav">{navButtons()}</nav>
       </aside>
       <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-        <SheetContent side="left" className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col">
+        <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col [&>button]:text-white [&>button]:bg-transparent! [&>button]:ring-offset-0 [&>button]:focus:ring-white/40">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
           {chrome?.switcher}

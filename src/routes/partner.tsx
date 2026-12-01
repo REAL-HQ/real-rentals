@@ -305,7 +305,7 @@ function AccountTab({ tab, data, onGo, locked }: { tab: PortalTab; data: Partner
   const section = accountSectionFor(tab);
   return (
     <div className="space-y-6" data-testid="partner-account">
-      <nav aria-label="Account sections" className="flex gap-1 overflow-x-auto border-b border-border">
+      <nav aria-label="Account sections" className="flex flex-wrap gap-1 border-b border-border">
         {PARTNER_ACCOUNT_SECTIONS.map((item) => {
           const active = section === item.id;
           return (
@@ -395,7 +395,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   );
   const drawer = (
     <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-      <SheetContent side="left" className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col">
+      <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col [&>button]:text-white [&>button]:bg-transparent! [&>button]:ring-offset-0 [&>button]:focus:ring-white/40">
         <SheetTitle className="sr-only">Navigation</SheetTitle>
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
         {chrome?.switcher}
@@ -437,7 +437,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
           {chrome.bar}
           <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
           {header ?? mobileBar}
-          <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
+          <main className="flex-1 p-5 md:p-8 max-w-[1600px] w-full min-w-0">{children}</main>
         </div>
       </div>
     );
@@ -455,7 +455,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
       {drawer}
       <div className="flex-1 min-w-0 flex flex-col">
         {header ?? <><Nav />{mobileBar}</>}
-        <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
+        <main className="flex-1 p-5 md:p-8 max-w-[1600px] w-full min-w-0">{children}</main>
       </div>
     </div>
   );
@@ -595,7 +595,7 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="partner-add-vehicle">
+    <form onSubmit={submit} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-5xl" data-testid="partner-add-vehicle">
       <p className="md:col-span-2 text-sm text-muted-foreground">Add another car to the program. Our team reviews it and lists it when it's ready.</p>
       <PartnerVehicleFields value={vehicle} onChange={setVehicle} errors={errors as any} files={files} onFiles={setFiles} disabled={!!busy} showIdUpload={false} />
       {errors.files && <div className="md:col-span-2 text-xs text-real-red">{errors.files}</div>}
@@ -783,7 +783,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
     finally { setBusy(false); }
   }
   return (
-    <div className="space-y-4 max-w-xl" data-testid="partner-bank">
+    <div className="space-y-4 max-w-2xl" data-testid="partner-bank">
       <div className="rounded-xl bg-soft p-5 text-sm">
         <div className="font-medium">How You Get Paid</div>
         <p className="mt-2 text-muted-foreground">Payouts go straight to your bank account. Bank details are entered on a secure page hosted by Stripe, our payments provider. Real Rentals never sees or stores your account or routing number.</p>
@@ -826,7 +826,7 @@ function ProfileTab({ data, section = "profile" }: { data: PartnerPortalData; se
     finally { setBusy(false); }
   }
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl" data-testid={section === "alerts" ? "partner-alerts" : "partner-profile"}>
+    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl" data-testid={section === "alerts" ? "partner-alerts" : "partner-profile"}>
       <div className="md:col-span-2 text-sm text-muted-foreground">{p.name} · {p.email}</div>
       {section === "profile" && (
         <>
