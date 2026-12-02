@@ -12,6 +12,8 @@ export type PartnerMessageView = {
   subject: string | null;
   body: string;
   channel: "email" | "sms" | "system";
+  /** True for a chat message written in the portal or the staff inbox (no email or text was sent). */
+  inApp?: boolean;
   from: "Real Rentals" | "You";
   at: string;
 };
@@ -33,7 +35,7 @@ export type PartnerInbox = {
 };
 
 /** Only these columns are read. No to_address, thread, delivery or staff fields. */
-export const PARTNER_MESSAGE_COLUMNS = "id,subject,body,channel,direction,created_at" as const;
+export const PARTNER_MESSAGE_COLUMNS = "id,subject,body,channel,direction,kind,created_at" as const;
 export const PARTNER_NOTIFICATION_COLUMNS = "id,kind,title,body,read,created_at" as const;
 
 const MAX_BODY = 4000;
@@ -50,6 +52,7 @@ export function toPartnerMessage(row: Record<string, unknown>): PartnerMessageVi
     subject: typeof row.subject === "string" && row.subject.trim() ? row.subject.trim().slice(0, 200) : null,
     body: body.slice(0, MAX_BODY),
     channel,
+    inApp: String(row.kind ?? "") === "in_app",
     from: direction === "inbound" ? "You" : "Real Rentals",
     at: String(row.created_at ?? ""),
   };

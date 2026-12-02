@@ -417,7 +417,8 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
   const canPay = Boolean(overview && owes && overview.balance.amount >= 0.5);
   const navButtons = (onPick?: () => void) => (
     <>
-      {tabs.map((t) => {
+      {/* Settings lives in the profile menu at the top right. */}
+      {tabs.filter((t) => t.id !== "settings").map((t) => {
         const Icon = t.icon;
         const active = tab === t.id;
         return (
@@ -469,14 +470,13 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
             email: identity.email,
             badge: "Driver",
             items: [
-              { id: "profile", label: "Profile", icon: SettingsIcon, onSelect: () => onTab("settings") },
-              { id: "documents", label: "Documents", icon: FileText, onSelect: () => onTab("documents") },
+              { id: "settings", label: "Settings", icon: SettingsIcon, onSelect: () => onTab("settings") },
             ],
             onSignOut: () => {
               if (chrome) chrome.exit();
               else void supabase.auth.signOut().then(() => toast.success("Signed out"));
             },
-            signOutLabel: chrome ? "Exit View As" : "Sign Out",
+            signOutLabel: chrome ? "Exit View As" : "Logout",
           }}
         />
         {chrome ? <div className="md:hidden bg-[#0b0b0d]">{chrome.switcher}</div> : null}

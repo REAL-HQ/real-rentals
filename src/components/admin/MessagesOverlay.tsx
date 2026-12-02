@@ -13,6 +13,14 @@ import {
 } from "@/lib/messages.functions";
 import { fmtDate } from "@/lib/date-format";
 import { DncBadge, useDnc } from "@/components/admin/DncGuard";
+import {
+  ChatAvatar, ChatBanner, ChatComposer, ChatContextPanel, ChatConversationRow, ChatFilterSelect, ChatThreadHeader, ChatThreadMessages,
+  quoteForReply, type ChatMessage, type ChatPerson,
+} from "@/components/inbox/ChatInbox";
+import {
+  getOwnerConversation, markOwnerConversationRead, searchMessageOwners, sendStaffOwnerMessage,
+} from "@/lib/owner-messages.functions";
+import { channelLabelFor, ownerConversationKey, partnerIdFromKey } from "@/lib/owner-messages";
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]?.toUpperCase() ?? "").join("") || "?";
@@ -55,7 +63,21 @@ const STATE_LABEL: Record<string, string> = {
 const CH_ICON = { email: Mail, sms: MessageSquare, internal: StickyNote, system: Info } as const;
 const CH_LABEL = { email: "Email", sms: "Text", internal: "Note", system: "System" } as const;
 
-type Filter = "all" | "unread";
+type Filter = "all" | "unread" | "attention";
+type LabelFilter = "all" | "reply" | "owners" | "drivers" | "sms" | "email";
+const VIEW_OPTIONS = [
+  { value: "all", label: "All Conversations" },
+  { value: "attention", label: "Attention" },
+  { value: "unread", label: "Unread" },
+];
+const LABEL_OPTIONS = [
+  { value: "all", label: "All Labels" },
+  { value: "reply", label: "Needs Reply" },
+  { value: "owners", label: "Owners" },
+  { value: "drivers", label: "Drivers" },
+  { value: "sms", label: "Texts" },
+  { value: "email", label: "Emails" },
+];
 
 export function MessagesOverlay({
   open, applicationId, onSelect, onClose, onUnreadChange,
@@ -72,6 +94,10 @@ export function MessagesOverlay({
   const markRead = useServerFn(markConversationRead);
   const search = useServerFn(searchMessagePeople);
   const send = useServerFn(sendStaffMessage);
+  const getOwner = useServerFn(getOwnerConversation);
+  const markOwnerRead = useServerFn(markOwnerConversationRead);
+  const sendOwner = useServerFn(sendStaffOwnerMessage);
+  const searchOwners = useServerFn(searchMessageOwners);
   const { confirmContact, lookup: dncLookup } = useDnc();
 
   const [convs, setConvs] = useState<ConversationSummary[] | null>(null);
@@ -90,7 +116,10 @@ export function MessagesOverlay({
   const [sending, setSending] = useState(false);
   const [fromId, setFromId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [chFilter, setChFilter] = useState<"all" | "email" | "sms">("all");
+  const [chFilter, setChFilter] = useState<LabelFilter>("all");
+  const [ownerThread, setOwnerThread] = useState<Awaited<ReturnType<typeof getOwner>> | null>(null);
+  const [owners, setOwners] = useState<Awaited<ReturnType<typeof searchOwners>>>([]);
+  const ownerKey = partnerIdFromKey(applicationId) ? applicationId : null;
   const [tab, setTab] = useState<"details" | "rental">("details");
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -107,7 +136,14 @@ export function MessagesOverlay({
 
   const loadThread = useCallback(async (id: string) => {
     setLoadingThread(true);
+    const pid = partnerIdFromKey(id);
     try {
+      if (pid) {
+        const r = await getOwner({ data: { partnerId: pid } });
+        setOwnerThread(r);
+        void markOwnerRead({ data: { partnerId: pid } }).then(loadList);
+        return;
+      }
       const r = await get({ data: { applicationId: id } });
       setThread(r);
       setFromId(r.person.smsDefaultFrom ?? null);
@@ -118,10 +154,11 @@ export function MessagesOverlay({
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not open conversation");
       setThread(null);
+      setOwnerThread(null);
     } finally {
       setLoadingThread(false);
     }
-  }, [get, markRead, loadList]);
+  }, [get, getOwner, markRead, markOwnerRead, loadList]);
 
   useEffect(() => { if (open) void loadList(); }, [open, loadList]);
   // Only re-run when the open target changes. Including loadThread in the
@@ -133,6 +170,7 @@ export function MessagesOverlay({
       setComposing(false);
       setMobile("thread");
       setThread(null);
+      setOwnerThread(null);
       void loadThread(applicationId);
     } else {
       setThread(null);
@@ -150,19 +188,41 @@ export function MessagesOverlay({
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
   }, [open, onClose]);
   useEffect(() => {
-    if (!composing || peopleQ.trim().length < 2) { setPeople([]); return; }
-    const t = setTimeout(() => { void search({ data: { q: peopleQ } }).then(setPeople).catch(() => setPeople([])); }, 250);
+    if (!composing || peopleQ.trim().length < 2) { setPeople([]); setOwners([]); return; }
+    const t = setTimeout(() => {
+      void search({ data: { q: peopleQ } }).then(setPeople).catch(() => setPeople([]));
+      void searchOwners({ data: { q: peopleQ } }).then(setOwners).catch(() => setOwners([]));
+    }, 250);
     return () => clearTimeout(t);
-  }, [composing, peopleQ, search]);
+  }, [composing, peopleQ, search, searchOwners]);
 
   const shown = useMemo(() => {
     let l = convs ?? [];
     if (filter === "unread") l = l.filter((c) => c.unread > 0);
-    if (chFilter !== "all") l = l.filter((c) => c.lastChannel === chFilter);
+    if (filter === "attention") l = l.filter((c) => c.unread > 0 || c.lastDirection === "inbound");
+    if (chFilter === "reply") l = l.filter((c) => c.unread > 0 || c.lastDirection === "inbound");
+    if (chFilter === "owners") l = l.filter((c) => c.kind === "owner");
+    if (chFilter === "drivers") l = l.filter((c) => c.kind !== "owner");
+    if (chFilter === "sms" || chFilter === "email") l = l.filter((c) => c.lastChannel === chFilter && c.lastKind !== "in_app");
     const q = query.trim().toLowerCase();
     if (q) l = l.filter((c) => c.name.toLowerCase().includes(q) || c.lastBody.toLowerCase().includes(q));
     return l;
   }, [convs, filter, query, chFilter]);
+
+  async function submitOwner() {
+    const pid = partnerIdFromKey(applicationId);
+    if (!pid || !body.trim() || sending) return;
+    setSending(true);
+    try {
+      const r = await sendOwner({ data: { partnerId: pid, body } });
+      if (r.ok) { setBody(""); toast.success("Message Sent"); } else toast.error(r.error);
+      await loadThread(ownerConversationKey(pid));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Message was not sent");
+    } finally {
+      setSending(false);
+    }
+  }
 
   async function submit() {
     if (!thread || !body.trim() || sending) return;
@@ -187,7 +247,53 @@ export function MessagesOverlay({
   const chAvail = person ? (channel === "email" ? person.email_channel : person.sms_channel) : null;
   const noChannel = person && !person.email_channel.available && !person.sms_channel.available;
 
-  const hasBothChannels = !!convs && convs.some((c) => c.lastChannel === "sms") && convs.some((c) => c.lastChannel === "email");
+  const ownerPeople: ChatPerson[] = ownerThread ? [{ id: ownerKey ?? "owner", name: ownerThread.owner.name, role: "Owner" }, { id: "real-rentals-team", name: "Real Rentals Team", role: "Staff" }] : [];
+  const ownerMsgs: ChatMessage[] = (ownerThread?.messages ?? []).map((m) => ({
+    id: m.id, body: m.body, subject: m.subject, at: m.createdAt,
+    mine: m.direction !== "inbound",
+    author: m.direction === "inbound" ? ownerThread!.owner.name.split(" ")[0] : "Real Rentals",
+    channelLabel: channelLabelFor(m.channel, m.kind),
+  }));
+  const personMsgs: ChatMessage[] = (thread?.messages ?? []).map((m) => {
+    const out = m.direction !== "inbound";
+    const Icon = CH_ICON[m.channel] ?? MessageSquare;
+    const bad = !!m.deliveryState && ["failed", "bounced", "complained", "skipped"].includes(m.deliveryState);
+    return {
+      id: m.id, body: m.body, subject: m.subject, at: m.createdAt, mine: out,
+      author: out ? "You" : (person?.name.split(" ")[0] ?? ""),
+      channelLabel: CH_LABEL[m.channel], channelIcon: <Icon className="w-3 h-3" />,
+      status: out && m.deliveryState ? { text: STATE_LABEL[m.deliveryState] ?? m.deliveryState, bad } : null,
+      error: bad ? m.deliveryError : null,
+    };
+  });
+  const ownerCenter = (
+    <>
+      <ChatThreadHeader
+        people={ownerPeople.length ? ownerPeople : [{ id: ownerKey ?? "owner", name: "Owner" }]}
+        title={ownerThread?.owner.name ?? (loadingThread ? "Loading…" : "Owner")}
+        subtitle="Owner · In App Only"
+        onBack={() => { onSelect(null); setMobile("list"); }}
+        onInfo={() => { setShowInfo((v) => !v); setMobile("info"); }}
+        infoOpen={showInfo}
+      />
+      <ChatBanner>In-app messages show in the Owner Portal. No email or text is sent.</ChatBanner>
+      <ChatThreadMessages
+        messages={ownerMsgs}
+        endRef={endRef}
+        empty="No messages with this Owner yet. Write the first one below."
+        onReply={(m) => setBody((b) => quoteForReply(m.body, m.author) + b)}
+      />
+      <ChatComposer
+        value={body}
+        onChange={setBody}
+        onSend={() => void submitOwner()}
+        sending={sending}
+        disabled={!ownerThread}
+        placeholder="Write a reply"
+        maxLength={2000}
+      />
+    </>
+  );
   const listPane = (
     <aside className={`${mobile === "list" ? "flex" : "hidden"} md:flex flex-col min-h-0 border-r border-[#EDEDF0] bg-white`}>
       <div className="px-4 md:px-3 pt-4 pb-3 border-b border-[#EDEDF0]">
@@ -196,7 +302,7 @@ export function MessagesOverlay({
           <button aria-label="Search Conversations" title="Search" onClick={() => setSearchOpen((v) => !v)}
             className="w-9 h-9 grid place-items-center rounded-lg text-[#55555E] hover:bg-[#F4F4F6]"><Search className="w-[18px] h-[18px]" /></button>
           <button aria-label="Mark All As Read" title="Mark All as Read" disabled={!convs?.some((c) => c.unread > 0)}
-            onClick={async () => { for (const c of convs ?? []) if (c.unread > 0) await markRead({ data: { applicationId: c.applicationId } }); void loadList(); }}
+            onClick={async () => { for (const c of convs ?? []) if (c.unread > 0) { const pid = partnerIdFromKey(c.applicationId); if (pid) await markOwnerRead({ data: { partnerId: pid } }); else await markRead({ data: { applicationId: c.applicationId } }); } void loadList(); }}
             className="w-9 h-9 grid place-items-center rounded-lg text-[#55555E] hover:bg-[#F4F4F6] disabled:text-[#C4C4CB] disabled:hover:bg-transparent"><CheckCheck className="w-[18px] h-[18px]" /></button>
           <button aria-label="New Message" title="New Message"
             onClick={() => { setComposing(true); setPeopleQ(""); onSelect(null); setMobile("thread"); }}
@@ -209,22 +315,9 @@ export function MessagesOverlay({
               className="w-full h-10 pl-9 pr-3 text-[13px] rounded-lg bg-white border border-[#E4E4E8] focus:outline-none focus:border-[#C4C4CB]" />
           </div>
         )}
-        <div className={`mt-3 grid gap-2 ${hasBothChannels ? "grid-cols-2" : "grid-cols-1"}`}>
-          <AppSelect value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter Conversations"
-            style={{ colorScheme: "light" }}
-            className="h-10 px-3 text-[13px] rounded-lg bg-white border border-[#E4E4E8] text-[#33333A] focus:outline-none">
-            <option value="all">All Conversations</option>
-            <option value="unread">Unread</option>
-          </AppSelect>
-          {hasBothChannels && (
-            <AppSelect value={chFilter} onChange={(e) => setChFilter(e.target.value as typeof chFilter)} aria-label="Channel"
-              style={{ colorScheme: "light" }}
-              className="h-10 px-3 text-[13px] rounded-lg bg-white border border-[#E4E4E8] text-[#33333A] focus:outline-none">
-              <option value="all">All Channels</option>
-              <option value="sms">Text</option>
-              <option value="email">Email</option>
-            </AppSelect>
-          )}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <ChatFilterSelect label="Filter Conversations" value={filter} options={VIEW_OPTIONS} onChange={(v) => setFilter(v as Filter)} />
+          <ChatFilterSelect label="Labels" value={chFilter} options={LABEL_OPTIONS} onChange={(v) => setChFilter(v as LabelFilter)} />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">
@@ -240,26 +333,22 @@ export function MessagesOverlay({
           <ul>
             {shown.map((c) => {
               const Icon = CH_ICON[c.lastChannel] ?? MessageSquare;
-              const active = c.applicationId === applicationId;
+              const isOwner = c.kind === "owner";
+              const needsReply = c.unread > 0 || c.lastDirection === "inbound";
               return (
-                <li key={c.applicationId}>
-                  <button onClick={() => onSelect(c.applicationId)}
-                    className={`w-full text-left px-4 py-4 flex gap-3 border-b border-[#EDEDF0] ${active ? "bg-[#FAFAFB]" : "hover:bg-[#FAFAFB]"}`}>
-                    <Avatar name={c.name} id={c.applicationId} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[15px] font-semibold truncate text-[#111114]">{c.name}</span>
-                        <DncBadge entry={dncLookup({ applicationId: c.applicationId })} />
-                        <span className="ml-auto text-[12px] text-[#9A9AA3] tabular-nums shrink-0">{fmtAgo(c.lastAt)}</span>
-                        {c.unread > 0 && <span aria-label={`${c.unread} unread`} className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0" />}
-                      </div>
-                      <p className="mt-0.5 text-[13px] leading-snug text-[#55555E] line-clamp-2 break-words">{c.lastBody}</p>
-                      <div className="mt-1 flex items-center gap-1.5 text-[12px] font-medium text-[#9A9AA3]">
-                        <Icon className="w-3 h-3" />{CH_LABEL[c.lastChannel] ?? "Message"}
-                      </div>
-                    </div>
-                  </button>
-                </li>
+                <ChatConversationRow
+                  key={c.applicationId}
+                  id={c.applicationId}
+                  name={c.name}
+                  at={c.lastAt}
+                  preview={c.lastBody}
+                  unread={c.unread > 0}
+                  active={c.applicationId === applicationId}
+                  badge={isOwner ? null : <DncBadge entry={dncLookup({ applicationId: c.applicationId })} />}
+                  label={isOwner ? { text: "Owner", tone: "blue" } : needsReply ? { text: "Needs Reply", tone: "amber" } : null}
+                  meta={<span className="inline-flex items-center gap-1"><Icon className="w-3 h-3" />{c.lastKind === "in_app" ? "In App" : CH_LABEL[c.lastChannel] ?? "Message"}</span>}
+                  onClick={() => onSelect(c.applicationId)}
+                />
               );
             })}
           </ul>
@@ -268,12 +357,6 @@ export function MessagesOverlay({
     </aside>
   );
 
-  const groups: { day: string; items: ThreadMessage[] }[] = [];
-  for (const m of thread?.messages ?? []) {
-    const day = dayLabel(m.createdAt);
-    const g = groups[groups.length - 1];
-    if (g && g.day === day) g.items.push(m); else groups.push({ day, items: [m] });
-  }
 
   const centerPane = (
     <section className={`${mobile === "thread" ? "flex" : "hidden"} md:flex flex-col min-h-0 bg-white`}>
@@ -300,10 +383,28 @@ export function MessagesOverlay({
                 </li>
               ))}
             </ul>
+            {owners.length > 0 && (
+              <>
+                <div className="mt-4 text-[11px] tracking-wider text-[#9A9AA3] font-semibold">Owners</div>
+                <ul className="mt-1 rounded-lg bg-white border border-[#EDEDF0] divide-y divide-[#F4F4F6]">
+                  {owners.map((o) => (
+                    <li key={o.id}>
+                      <button onClick={() => { setComposing(false); onSelect(o.key); }} className="w-full text-left px-3 py-2.5 min-h-[48px] hover:bg-[#FAFAFB] flex items-center gap-3">
+                        <ChatAvatar name={o.name} id={o.key} size={32} />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13px] font-medium truncate">{o.name}</div>
+                          <div className="text-[11px] text-[#9A9AA3]">Owner · In App</div>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             {peopleQ.trim().length >= 2 && people.length === 0 && <p className="mt-3 text-[12px] text-[#9A9AA3]">No matching drivers or applicants.</p>}
           </div>
         </div>
-      ) : !applicationId ? (
+      ) : ownerKey ? ownerCenter : !applicationId ? (
         <div className="flex-1 grid place-items-center text-[13px] text-[#9A9AA3]">Select a conversation or start a new one.</div>
       ) : (
         <>
@@ -323,58 +424,30 @@ export function MessagesOverlay({
               title="Conversation Info"
               className="w-10 h-10 grid place-items-center rounded-lg border border-[#E4E4E8] text-[#55555E] hover:bg-[#F4F4F6]"><Info className="w-5 h-5" /></button>
           </header>
-          <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4">
-            {loadingThread && !thread ? (
-              <div className="text-[12px] text-[#9A9AA3]">Loading…</div>
-            ) : !thread ? (
-              <div className="h-full grid place-items-center text-center px-6 text-[13px] text-[#9A9AA3]">
-                <div>
-                  <p className="font-medium text-[#55555E]">Could Not Open This Conversation</p>
-                  <p className="mt-1">Try New Message, or open the driver record and message from there.</p>
-                  <button
-                    type="button"
-                    onClick={() => { setComposing(true); onSelect(null); setMobile("thread"); }}
-                    className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#111114] px-4 text-[13px] font-medium text-white"
-                  >
-                    New Message
-                  </button>
-                </div>
+          {loadingThread && !thread ? (
+            <div className="flex-1 px-6 py-4 text-[12px] text-[#9A9AA3]">Loading…</div>
+          ) : !thread ? (
+            <div className="flex-1 grid place-items-center text-center px-6 text-[13px] text-[#9A9AA3]">
+              <div>
+                <p className="font-medium text-[#55555E]">Could Not Open This Conversation</p>
+                <p className="mt-1">Try New Message, or open the driver record and message from there.</p>
+                <button
+                  type="button"
+                  onClick={() => { setComposing(true); onSelect(null); setMobile("thread"); }}
+                  className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#111114] px-4 text-[13px] font-medium text-white"
+                >
+                  New Message
+                </button>
               </div>
-            ) : groups.length === 0 ? (
-              <div className="h-full grid place-items-center text-center text-[13px] text-[#9A9AA3]">
-                No messages with {person?.name ?? "this person"} yet. Write the first one below.
-              </div>
-            ) : (
-              groups.map((g) => (
-                <div key={g.day} className="mb-3">
-                  <div className="my-4 flex items-center gap-4 text-[12px] font-medium text-[#55555E]"><span className="h-px flex-1 bg-[#EDEDF0]" />{g.day}<span className="h-px flex-1 bg-[#EDEDF0]" /></div>
-                  <div className="space-y-2">
-                    {g.items.map((m) => {
-                      const out = m.direction !== "inbound";
-                      const Icon = CH_ICON[m.channel] ?? MessageSquare;
-                      const bad = m.deliveryState && ["failed", "bounced", "complained", "skipped"].includes(m.deliveryState);
-                      return (
-                        <div key={m.id} className={`flex ${out ? "justify-end" : "justify-start"}`}>
-                          <div className={`max-w-[80%] md:max-w-[70%] rounded-xl px-4 py-2.5 text-[14px] leading-relaxed text-[#111114] border ${out ? "bg-[#FFF8EC] border-[#F6E7CC]" : "bg-[#F6F6F8] border-[#EDEDF0]"}`}>
-                            <div className="mb-1 flex items-center gap-1.5 text-[12px]">
-                              <span className="font-semibold text-[#33333A]">{out ? "You" : person?.name.split(" ")[0]}</span>
-                              <span className="text-[#77777F]">{new Date(m.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-                              <span className="text-[#9A9AA3] inline-flex items-center gap-1">· <Icon className="w-3 h-3" />{CH_LABEL[m.channel]}</span>
-                            </div>
-                            {m.subject && <div className="text-[13px] font-semibold mb-0.5">{m.subject}</div>}
-                            <div className="whitespace-pre-wrap break-words">{m.body}</div>
-                            {out && m.deliveryState && <div className={`mt-1 text-[11px] ${bad ? "text-[#D03020]" : "text-[#9A9AA3]"}`}>{STATE_LABEL[m.deliveryState] ?? m.deliveryState}</div>}
-                            {bad && m.deliveryError && <div className="mt-0.5 text-[11px] text-[#D03020]">{m.deliveryError}</div>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-            <div ref={endRef} />
-          </div>
+            </div>
+          ) : (
+            <ChatThreadMessages
+              messages={personMsgs}
+              endRef={endRef}
+              empty={`No messages with ${person?.name ?? "this person"} yet. Write the first one below.`}
+              onReply={(m) => setBody((b) => quoteForReply(m.body, m.author) + b)}
+            />
+          )}
           {person && (
             <footer className="shrink-0 border-t border-[#EDEDF0] bg-white p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
               {noChannel ? (
@@ -434,7 +507,39 @@ export function MessagesOverlay({
     </section>
   );
 
-  const infoPane = person && applicationId ? (
+  const ownerSide = ownerKey && ownerThread ? (
+    <aside className={`${mobile === "info" ? "flex" : "hidden"} md:hidden ${showInfo ? "xl:flex" : ""} flex-col min-h-0 border-l border-[#EDEDF0] bg-white overflow-y-auto`}>
+      <ChatContextPanel
+        people={ownerPeople}
+        messages={ownerMsgs}
+        onBack={() => setMobile("thread")}
+        extraTabs={[{
+          id: "details",
+          label: "Details",
+          content: (
+            <div data-testid="owner-details">
+              <div className="p-5 text-center border-b border-[#EDEDF0]">
+                <div className="mx-auto w-fit"><ChatAvatar name={ownerThread.owner.name} id={ownerKey} size={56} /></div>
+                <div className="mt-2 text-[15px] font-semibold">{ownerThread.owner.name}</div>
+                <div className="text-[12px] text-[#9A9AA3]">Owner · {formatStatusLabel(ownerThread.owner.status ?? "")}</div>
+                <Link to="/admin" search={{ tab: "partners" } as any} onClick={onClose}
+                  className="mt-3 inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#EDEDF0] text-[12px] font-medium hover:bg-[#FAFAFB]">
+                  View Owners <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              <dl className="p-5 space-y-4 text-[13px]">
+                {ownerThread.owner.businessName && <div><dt className="text-[11px] tracking-wider text-[#9A9AA3] font-semibold">Business</dt><dd className="mt-0.5">{ownerThread.owner.businessName}</dd></div>}
+                <div><dt className="text-[11px] tracking-wider text-[#9A9AA3] font-semibold flex items-center gap-1.5"><Mail className="w-3 h-3" /> Email</dt><dd className="mt-0.5 break-all">{ownerThread.owner.email ?? "None"}</dd></div>
+                <div><dt className="text-[11px] tracking-wider text-[#9A9AA3] font-semibold">Portal Login</dt><dd className="mt-0.5">{ownerThread.owner.hasLogin ? "Yes" : "Not Yet"}</dd></div>
+              </dl>
+            </div>
+          ),
+        }]}
+      />
+    </aside>
+  ) : null;
+
+  const infoPane = ownerKey ? ownerSide : person && applicationId ? (
     <aside className={`${mobile === "info" ? "flex" : "hidden"} md:hidden ${showInfo ? "xl:flex" : ""} flex-col min-h-0 border-l border-[#EDEDF0] bg-white overflow-y-auto`}>
       <div className="flex items-center gap-2 px-4 h-14 border-b border-[#EDEDF0] md:hidden">
         <button aria-label="Back To Conversation" onClick={() => setMobile("thread")} className="w-11 h-11 -ml-2 grid place-items-center rounded-lg"><ArrowLeft className="w-5 h-5" /></button>

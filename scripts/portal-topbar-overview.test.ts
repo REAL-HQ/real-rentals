@@ -93,7 +93,7 @@ describe("owner overview periods", () => {
 
 describe("owner inbox (read-only, existing tables)", () => {
   test("only whitelisted columns are selected and no phone or contact columns", () => {
-    expect(PARTNER_MESSAGE_COLUMNS).toBe("id,subject,body,channel,direction,created_at");
+    expect(PARTNER_MESSAGE_COLUMNS).toBe("id,subject,body,channel,direction,kind,created_at");
     expect(PARTNER_NOTIFICATION_COLUMNS).toBe("id,kind,title,body,read,created_at");
     for (const c of [PARTNER_MESSAGE_COLUMNS, PARTNER_NOTIFICATION_COLUMNS]) {
       expect(c).not.toMatch(/phone|to_|from_|email|driver|renter/);
@@ -147,7 +147,7 @@ describe("owner account deep links", () => {
   test("bank, profile and alerts open under Account", () => {
     for (const t of ["account", "bank", "profile", "alerts"] as const) expect(isAccountTab(t)).toBe(true);
     expect(isAccountTab("payouts")).toBe(false);
-    expect(partnerNavItemFor("bank")).toBe("account");
+    expect(partnerNavItemFor("bank")).toBe("settings");
     expect(partnerNavItemFor("vehicles")).toBe("vehicles");
     expect(accountSectionFor("bank")).toBe("bank");
     expect(accountSectionFor("account")).toBe("profile");
@@ -212,13 +212,13 @@ describe("source guards", () => {
     expect(bar).toContain("order-last");
   });
 
-  test("the owner top bar has Add Vehicle, Inbox, notifications and a Profile, Account, Sign Out menu", () => {
+  test("the owner top bar has Add Vehicle, Inbox, notifications and a Settings, Logout menu", () => {
     const partner = read("src/routes/partner.tsx");
     expect(partner).toContain('label: "Add"');
     expect(partner).toMatch(/Add Vehicle/);
     expect(partner).toContain("inbox={");
     expect(partner).toContain("partnerBellFeed");
-    for (const label of ['"Profile"', '"Account"']) expect(partner).toContain(label);
+    for (const label of ['"Settings"', '"Logout"']) expect(partner).toContain(label);
   });
 
   test("the driver Overview replaced the old Next Payment Due tile and vehicle block", () => {

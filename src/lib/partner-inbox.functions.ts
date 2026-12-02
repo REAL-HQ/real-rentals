@@ -32,7 +32,7 @@ export const getMyPartnerInbox = createServerFn({ method: "GET" })
         .in("direction", ["outbound", "inbound"])
         .in("channel", ["email", "sms", "system"])
         .order("created_at", { ascending: false })
-        .limit(50),
+        .limit(200),
       admin
         .from("notifications")
         .select(PARTNER_NOTIFICATION_COLUMNS)
