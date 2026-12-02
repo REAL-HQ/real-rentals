@@ -102,10 +102,14 @@ const SENT_COLS = [
   "owner_name:metadata->owner_agreement->owner->>name",
   "owner_fee:metadata->owner_agreement->terms->>feePct",
   "doc_recipient_name:metadata->documents->recipient->>name",
+  "doc_template:metadata->documents->>template",
 ].join(",");
 
 export function toSentRow(r: any, signer: { name?: string | null; email?: string | null } | undefined, now = Date.now()): SentDocumentRow {
-  const metadata = r.has_amendment ? { amendment: { kind: r.amendment_kind ?? undefined } } : {};
+  const metadata = {
+    ...(r.has_amendment ? { amendment: { kind: r.amendment_kind ?? undefined } } : {}),
+    ...(r.doc_template ? { documents: { template: r.doc_template } } : {}),
+  };
   const facts = { source: r.source, metadata, status: r.status, token_expires_at: r.token_expires_at, archive_status: r.archive_status };
   const fee = Number(r.owner_fee);
   return {
