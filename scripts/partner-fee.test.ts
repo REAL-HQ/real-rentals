@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
   accountFeePct,
@@ -8,7 +9,7 @@ import {
   parseFeePct,
   singleFeePct,
 } from "../src/lib/partner-fee";
-import { partnerMonths, partnerMonthsByVehicle } from "../src/lib/partner-portal";
+import { earningsLine, partnerMonths, partnerMonthsByVehicle } from "../src/lib/partner-portal";
 
 const CAR = "00000000-0000-4000-8000-000000000011";
 const OTHER = "00000000-0000-4000-8000-000000000012";
@@ -81,36 +82,58 @@ describe("earnings use the effective fee per vehicle", () => {
     { id: "e2", vehicleId: OTHER, date: "2026-11-12", category: "maintenance", label: "Tires", amount: 40 },
   ];
 
-  test("a 50% fee matches the single-split helper, and the fee dollars equal the owner share", () => {
+  test("a 50% fee splits revenue in half, and net is earnings minus the owner's expenses", () => {
     const single = partnerMonths(payments, expenses, 50, 1, now);
     const byCar = partnerMonthsByVehicle(payments, expenses, () => 50, 1, now);
+    const line = earningsLine(byCar[0]!, 50);
     expect(byCar[0]).toMatchObject({
       grossRent: single[0]!.grossRent,
       partnerShare: single[0]!.partnerShare,
       partnerExpenseShare: single[0]!.partnerExpenseShare,
       net: single[0]!.net,
-      feeAmount: single[0]!.partnerShare,
     });
+    expect(line).toEqual({ revenue: 1500, fee: 750, earnings: 750, expenses: 60, net: 690 });
   });
 
-  test("owner share 60 (fee 40) keeps the owner's amounts and charges 40% of gross as the fee", () => {
-    const single = partnerMonths(payments, expenses, 60, 1, now);
-    const byCar = partnerMonthsByVehicle(payments, expenses, () => 40, 1, now);
-    expect(byCar[0]!.partnerShare).toBe(single[0]!.partnerShare);
-    expect(byCar[0]!.partnerExpenseShare).toBe(single[0]!.partnerExpenseShare);
-    expect(byCar[0]!.net).toBe(single[0]!.net);
-    expect(byCar[0]!.feeAmount).toBe(600);
+  test("a 30% fee is our cut: 1000 revenue gives fee 300 and earnings 700", () => {
+    const months = partnerMonthsByVehicle(
+      [{ vehicle_id: CAR, type: "rent", status: "paid", paid_date: "2026-11-10", net_collected: 1000 }],
+      [{ id: "e1", vehicleId: CAR, date: "2026-11-12", category: "maintenance", label: "Oil Change", amount: 100 }],
+      () => 30,
+      1,
+      now,
+    );
+    expect(earningsLine(months[0]!, 30)).toEqual({ revenue: 1000, fee: 300, earnings: 700, expenses: 70, net: 630 });
   });
 
-  test("mixed fees add each car's own percent", () => {
-    const byCar = partnerMonthsByVehicle(payments, expenses, (id) => (id === CAR ? 50 : 40), 1, now);
-    expect(byCar[0]).toMatchObject({
-      grossRent: 1500,
-      feeAmount: 700,
-      partnerShare: 800,
-      expenses: 120,
-      partnerExpenseShare: 64,
-      net: 736,
-    });
+  test("a per-vehicle override replaces the account fee on that car only", () => {
+    const account = 50;
+    const months = partnerMonthsByVehicle(payments, expenses, (id) => effectiveFeePct(account, id === CAR ? 30 : null), 1, now);
+    expect(earningsLine(months[0]!, null)).toEqual({ revenue: 1500, fee: 550, earnings: 950, expenses: 76, net: 874 });
+  });
+});
+
+describe("earnings tab shows fee, then earnings, then expenses, then net", () => {
+  const page = readFileSync(new URL("../src/routes/partner.tsx", import.meta.url), "utf8");
+  const tab = page.slice(page.indexOf("function EarningsTab"), page.indexOf("function ServiceTab"));
+
+  test("five cards and six month columns, in that order", () => {
+    const at = (s: string) => tab.indexOf(s);
+    const order = [
+      at('label="Revenue"'),
+      at("label={feeLabel}"),
+      at('label="Earnings"'),
+      at('label="Expenses"'),
+      at('label="Net"'),
+      at(">Month</th>"),
+      at(">Revenue</th>"),
+      at(">{feeLabel}</th>"),
+      at(">Earnings</th>"),
+      at(">Expenses</th>"),
+    ];
+    expect(order.every((n) => n >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(tab).toContain('testId="partner-stat-expenses"');
+    expect(tab).toContain("lg:grid-cols-5");
   });
 });

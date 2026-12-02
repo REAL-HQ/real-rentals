@@ -240,12 +240,12 @@ export const PARTNER_PAYMENT_COLUMNS = "vehicle_id,net_collected,type,paid_date,
 export type PartnerMonth = {
   month: string; // YYYY-MM (Eastern)
   grossRent: number;
-  /** Owner share of gross rent (100 − fee). */
+  /** Owner earnings: gross rent minus our fee. */
   partnerShare: number;
   expenses: number;
-  /** Owner share of expenses. */
+  /** Owner share of expenses. Shown as Expenses on the earnings tab. */
   partnerExpenseShare: number;
-  /** Owner share of gross minus owner share of expenses. */
+  /** Earnings minus the owner's share of expenses. */
   net: number;
   /** Our fee on gross rent. Omitted by the single-split helper; the earnings tab then uses fee × gross. */
   feeAmount?: number;
@@ -302,9 +302,9 @@ export function partnerMonths(
 }
 
 /**
- * Same months, with our fee applied per vehicle. The owner keeps
- * (100 − fee) of that car's rent and of its expenses. Fee dollars are our
- * percent of that car's rent. A missing vehicle id uses `accountFeePct`.
+ * Same months, with our fee applied per vehicle. Fee dollars are our percent
+ * of that car's rent. Earnings are the rest. Expenses are the owner's share
+ * of recorded costs. A missing or invalid fee uses 50%.
  */
 export function partnerMonthsByVehicle(
   payments: Array<{ vehicle_id?: unknown; vehicleId?: unknown; net_collected?: unknown; paid_date?: unknown; type?: unknown; status?: unknown }>,
@@ -359,6 +359,23 @@ export function partnerMonthsByVehicle(
       feeAmount: round2(b.fee),
     };
   });
+}
+
+const DEFAULT_FEE = 50;
+
+/**
+ * One earnings row. Fee is our cut of revenue. Earnings is revenue minus that
+ * fee. Expenses is the owner's share of costs. Net is earnings minus expenses.
+ */
+export function earningsLine(
+  month: Pick<PartnerMonth, "grossRent" | "feeAmount" | "partnerExpenseShare">,
+  feePct: number | null,
+): { revenue: number; fee: number; earnings: number; expenses: number; net: number } {
+  const revenue = round2(month.grossRent);
+  const fee = month.feeAmount != null ? round2(month.feeAmount) : round2(revenue * ((feePct ?? DEFAULT_FEE) / 100));
+  const earnings = round2(revenue - fee);
+  const expenses = round2(month.partnerExpenseShare);
+  return { revenue, fee, earnings, expenses, net: round2(earnings - expenses) };
 }
 
 export function etYearMonth(d: Date): string {

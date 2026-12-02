@@ -6,7 +6,7 @@ import { Nav } from "@/components/site/Nav";
 import { Logo } from "@/components/site/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Banknote, Car, Info, Lock, Menu, Percent, Scale, Settings, UserRound, Wallet } from "lucide-react";
+import { Banknote, Car, Info, Lock, Menu, Percent, Receipt, Scale, Settings, UserRound, Wallet } from "lucide-react";
 import {
   claimMyPartnerAccess,
   getMyPartnerPortal,
@@ -59,7 +59,7 @@ import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
 import { ExpenseReceiptsModal, type ReceiptExpense } from "@/components/partner/ExpenseReceiptsModal";
 import { VehicleCell } from "@/components/admin/VehicleCell";
 import { accountFeePct, earningsFeeLabel } from "@/lib/partner-fee";
-import { round2 } from "@/lib/partner-portal";
+import { earningsLine } from "@/lib/partner-portal";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
 import { partnerAlerts, partnerSearchItems } from "@/lib/partner-overview";
 import { sortFeed } from "@/lib/portal-topbar";
@@ -624,12 +624,6 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
   );
 }
 
-function feeDollars(gross: number, feeAmount: number | undefined, feePct: number | null): number {
-  if (feeAmount != null) return feeAmount;
-  if (feePct != null) return round2(gross * (feePct / 100));
-  return round2(gross * 0.5);
-}
-
 function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehicles: PartnerPortalVehicle[] }) {
   const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
   const fetchReceipts = useViewAsServerFn(getMyVehicleReceipts);
@@ -645,9 +639,10 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
   const f = loaded;
   const feePct = f.feePct === undefined ? accountFeePct({ splitPct: f.splitPct }) : f.feePct;
   const feeLabel = earningsFeeLabel(feePct);
-  const total = f.months.reduce(
-    (a, m) => ({ g: a.g + m.grossRent, fee: a.fee + feeDollars(m.grossRent, m.feeAmount, feePct), e: a.e + m.partnerExpenseShare, n: a.n + m.net }),
-    { g: 0, fee: 0, e: 0, n: 0 },
+  const lines = f.months.map((m) => earningsLine(m, feePct));
+  const total = lines.reduce(
+    (a, m) => ({ revenue: a.revenue + m.revenue, fee: a.fee + m.fee, earnings: a.earnings + m.earnings, expenses: a.expenses + m.expenses, net: a.net + m.net }),
+    { revenue: 0, fee: 0, earnings: 0, expenses: 0, net: 0 },
   );
   const byId = new Map(vehicles.map((v) => [v.id, v]));
   const openVehicle = open ? byId.get(open.vehicleId) ?? null : null;
@@ -675,11 +670,12 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
   }
   return (
     <div className="space-y-8" data-testid="partner-earnings">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat icon={Banknote} label="Revenue" value={money(total.g)} testId="partner-stat-revenue" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat icon={Banknote} label="Revenue" value={money(total.revenue)} testId="partner-stat-revenue" />
         <Stat icon={Percent} label={feeLabel} value={money(total.fee)} testId="partner-stat-fee" />
-        <Stat icon={Wallet} label="Earnings" value={money(total.e)} testId="partner-stat-earnings" />
-        <Stat icon={Scale} label="Net" value={money(total.n)} strong testId="partner-stat-net" />
+        <Stat icon={Wallet} label="Earnings" value={money(total.earnings)} testId="partner-stat-earnings" />
+        <Stat icon={Receipt} label="Expenses" value={money(total.expenses)} testId="partner-stat-expenses" />
+        <Stat icon={Scale} label="Net" value={money(total.net)} strong testId="partner-stat-net" className="col-span-2 lg:col-span-1" />
       </div>
       <div className="rounded-xl bg-soft overflow-x-auto">
         <table className="w-full text-sm">
@@ -689,19 +685,24 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
               <th className="text-right p-3">Revenue</th>
               <th className="text-right p-3">{feeLabel}</th>
               <th className="text-right p-3">Earnings</th>
+              <th className="text-right p-3">Expenses</th>
               <th className="text-right p-3">Net</th>
             </tr>
           </thead>
           <tbody>
-            {f.months.map((m) => (
-              <tr key={m.month} className="border-t border-border">
-                <td className="p-3">{monthLabel(m.month)}</td>
-                <td className="p-3 text-right tabular-nums">{money(m.grossRent)}</td>
-                <td className="p-3 text-right tabular-nums">{money(feeDollars(m.grossRent, m.feeAmount, feePct))}</td>
-                <td className="p-3 text-right tabular-nums text-muted-foreground">{money(m.partnerExpenseShare)}</td>
-                <td className="p-3 text-right tabular-nums font-medium">{money(m.net)}</td>
-              </tr>
-            ))}
+            {f.months.map((m, i) => {
+              const line = lines[i]!;
+              return (
+                <tr key={m.month} className="border-t border-border">
+                  <td className="p-3">{monthLabel(m.month)}</td>
+                  <td className="p-3 text-right tabular-nums">{money(line.revenue)}</td>
+                  <td className="p-3 text-right tabular-nums">{money(line.fee)}</td>
+                  <td className="p-3 text-right tabular-nums">{money(line.earnings)}</td>
+                  <td className="p-3 text-right tabular-nums text-muted-foreground">{money(line.expenses)}</td>
+                  <td className="p-3 text-right tabular-nums font-medium">{money(line.net)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -824,9 +825,9 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
   );
 }
 
-function Stat({ label, value, icon: Icon, strong, testId }: { label: string; value: string; icon: typeof Banknote; strong?: boolean; testId?: string }) {
+function Stat({ label, value, icon: Icon, strong, testId, className = "" }: { label: string; value: string; icon: typeof Banknote; strong?: boolean; testId?: string; className?: string }) {
   return (
-    <div className="rounded-xl bg-soft p-4" data-testid={testId}>
+    <div className={`rounded-xl bg-soft p-4 ${className}`} data-testid={testId}>
       <div className="flex items-center gap-2 text-[11px] tracking-wider text-muted-foreground">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-white text-foreground">
           <Icon className="h-3.5 w-3.5" aria-hidden />
