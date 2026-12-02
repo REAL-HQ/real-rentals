@@ -557,6 +557,7 @@ function Overview({
           <Row label="Weekly" value={money(v.weekly_rate) ?? "Not Set"} />
           <Row label="Monthly" value={money(v.monthly_rate) ?? "Not Set"} />
           <Row label="Deposit" value={v.deposit == null ? "Not Set" : Number(v.deposit) === 0 ? "$0" : money(v.deposit)} />
+          <Row label="Fee Override" value={v.management_fee_pct == null || v.management_fee_pct === "" ? "Account Default" : `${v.management_fee_pct}%`} />
           {p.canEdit && (
             <>
               <button onClick={() => setApplyOpen(true)} className="mt-2 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-border bg-background hover:bg-muted">Apply Template</button>
@@ -1013,6 +1014,15 @@ function SectionDrawer({
               value={num("deposit")}
               onChange={(v) => set("deposit", v)}
               suffix="$"
+            />
+            <NumberField
+              label="Fee Override (%)"
+              value={num("management_fee_pct")}
+              onChange={(v) => set("management_fee_pct", v)}
+              suffix="%"
+              hint="Blank uses this owner's account fee. A number here wins for this car."
+              error={err("management_fee_pct")}
+              testId="vehicle-fee-override"
             />
           </div>
           <Area

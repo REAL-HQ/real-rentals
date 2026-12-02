@@ -78,6 +78,34 @@ export const getMyPayoutReceiptUrl = createServerFn({ method: "POST" })
     return { url: signed.signedUrl as string };
   });
 
+/**
+ * Signed receipt images for one of the caller's vehicles. The path must be
+ * that vehicle's own receipts-bucket key. No vendor, description, or path is
+ * returned. Preview (View As) is read-only and audited like the other portal reads.
+ */
+export const getMyVehicleReceipts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ vehicleId: z.string().uuid(), previewPartnerId }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "expense_receipts");
+    const { data: vehicle } = await admin.from("vehicles").select("id,partner_id").eq("id", data.vehicleId).maybeSingle();
+    if (!vehicle || vehicle.partner_id !== partner.id) throw new Error("Receipt not available");
+    const { data: rows, error } = await admin
+      .from("vehicle_expenses")
+      .select("id,vehicle_id,receipt_path,receipt_mime")
+      .eq("vehicle_id", data.vehicleId);
+    if (error || !rows) throw new Error("Receipt not available");
+    const { isExpenseReceiptPathFor } = await import("@/lib/partner-fee");
+    const receipts: Array<{ expenseId: string; url: string; mime: string | null }> = [];
+    for (const row of rows as Array<{ id: string; vehicle_id: string; receipt_path: string | null; receipt_mime: string | null }>) {
+      if (!isExpenseReceiptPathFor(data.vehicleId, row.receipt_path)) continue;
+      const signed = await admin.storage.from("receipts").createSignedUrl(row.receipt_path as string, 3600);
+      if (!signed.data?.signedUrl) continue;
+      receipts.push({ expenseId: row.id, url: signed.data.signedUrl as string, mime: row.receipt_mime ?? null });
+    }
+    return { receipts };
+  });
+
 export const updateMyPartnerProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>

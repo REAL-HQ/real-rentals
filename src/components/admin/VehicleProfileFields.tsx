@@ -159,6 +159,7 @@ export function NumberField({
   hint,
   error,
   suffix,
+  testId,
 }: {
   label: string;
   value: number | null;
@@ -166,12 +167,14 @@ export function NumberField({
   hint?: string;
   error?: string;
   suffix?: string;
+  testId?: string;
 }) {
   return (
     <Field label={label} hint={hint} error={error}>
       <div className="relative">
         <input
           type="number"
+          data-testid={testId}
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
           className={`${inputCls} ${suffix ? "pr-10" : ""} ${error ? "border-[#D03020]" : ""}`}

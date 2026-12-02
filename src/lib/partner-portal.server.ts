@@ -9,7 +9,7 @@ import {
   PARTNER_PAYMENT_COLUMNS,
   PARTNER_RENTAL_COLUMNS,
   PARTNER_VEHICLE_COLUMNS,
-  partnerMonths,
+  partnerMonthsByVehicle,
   partnerSections,
   submissionStatusView,
   toPartnerExpense,
@@ -20,6 +20,7 @@ import {
   type SubmissionStatusView,
 } from "@/lib/partner-portal";
 import { columnMissing } from "@/lib/partner-intake.server";
+import { accountFeePct, effectiveFeePct, isExpenseReceiptPathFor, singleFeePct } from "@/lib/partner-fee";
 import { attachPayoutDetails } from "@/lib/partner-payouts";
 
 type Admin = any;
@@ -181,24 +182,56 @@ export type PartnerFinancials = {
   months: PartnerMonth[];
   expenses: Array<PartnerExpenseView & { vehicleLabel: string }>;
   payouts: PartnerPayoutView[];
+  /** Owner share stored on the partner (partners.revenue_split_pct). Payout rows still use this. */
   splitPct: number | null;
+  /**
+   * Our fee percent for the earnings labels. Null when the owner's cars do not
+   * share one fee. Omitted on older fixtures; the tab then derives it from splitPct.
+   */
+  feePct?: number | null;
 };
 
+async function readAccountFeeColumn(admin: Admin, partnerId: string): Promise<unknown> {
+  const r = await admin.from("partners").select("management_fee_pct").eq("id", partnerId).maybeSingle();
+  if (r.error && columnMissing(r.error)) return undefined;
+  if (r.error) return undefined;
+  return (r.data as { management_fee_pct?: unknown } | null)?.management_fee_pct;
+}
+
 export async function buildFinancials(admin: Admin, partner: PartnerRow, months = 6, now = new Date()): Promise<PartnerFinancials> {
-  const { data: vehicles } = await admin.from("vehicles").select("id,year,make,model,license_plate,vin").eq("partner_id", partner.id);
-  const ids = (vehicles ?? []).map((v: any) => v.id);
+  let vehicleQuery = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,management_fee_pct").eq("partner_id", partner.id);
+  if (vehicleQuery.error && columnMissing(vehicleQuery.error)) {
+    vehicleQuery = await admin.from("vehicles").select("id,year,make,model,license_plate,vin").eq("partner_id", partner.id);
+  }
+  const vehicles = vehicleQuery.data ?? [];
+  const ids = vehicles.map((v: any) => v.id);
   const since = new Date(now);
   since.setMonth(since.getMonth() - months);
   const sinceIso = since.toISOString().slice(0, 10);
-  const [{ data: payments }, { data: expRows }] = ids.length
+  const [{ data: payments }, { data: expRows }, feeColumn] = ids.length
     ? await Promise.all([
         admin.from("payments").select(PARTNER_PAYMENT_COLUMNS).in("vehicle_id", ids).eq("type", "rent").in("status", ["paid", "refunded"]).gte("paid_date", sinceIso),
         admin.from("vehicle_expenses").select(PARTNER_EXPENSE_COLUMNS).in("vehicle_id", ids).gte("incurred_on", sinceIso).order("incurred_on", { ascending: false }),
+        readAccountFeeColumn(admin, partner.id),
       ])
-    : [{ data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, await readAccountFeeColumn(admin, partner.id)];
   const expenses = (expRows ?? []).map(toPartnerExpense).filter(Boolean) as PartnerExpenseView[];
-  const labels = new Map<string, string>((vehicles ?? []).map((v: any) => [v.id, [v.year, v.make, v.model].filter(Boolean).join(" ")]));
+  const receiptFlags = new Map<string, boolean>();
+  if (ids.length) {
+    const flags = await admin.from("vehicle_expenses").select("id,vehicle_id,receipt_path").in("vehicle_id", ids).gte("incurred_on", sinceIso);
+    if (!flags.error) {
+      for (const row of flags.data ?? []) {
+        const path = (row as { receipt_path?: string | null }).receipt_path;
+        const vehicleId = String((row as { vehicle_id?: string }).vehicle_id ?? "");
+        receiptFlags.set(String((row as { id?: string }).id ?? ""), isExpenseReceiptPathFor(vehicleId, path));
+      }
+    }
+  }
+  const labels = new Map<string, string>(vehicles.map((v: any) => [v.id, [v.year, v.make, v.model].filter(Boolean).join(" ")]));
   const split = partner.revenue_split_pct === null || partner.revenue_split_pct === undefined ? null : Number(partner.revenue_split_pct);
+  const accountFee = accountFeePct({ management_fee_pct: feeColumn, revenue_split_pct: partner.revenue_split_pct });
+  const feeById = new Map<string, number>(vehicles.map((v: any) => [v.id, effectiveFeePct(accountFee, v.management_fee_pct)]));
+  const feeFor = (vehicleId: string) => feeById.get(vehicleId) ?? accountFee;
 
   let pr = await admin
     .from("payouts")
@@ -222,7 +255,11 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
     method: p.method ?? null,
     hasReceipt: !!p.receipt_path,
   }));
-  const labeledExpenses = expenses.map((e) => ({ ...e, vehicleLabel: labels.get(e.vehicleId) ?? "Vehicle" }));
+  const labeledExpenses = expenses.map((e) => ({
+    ...e,
+    vehicleLabel: labels.get(e.vehicleId) ?? "Vehicle",
+    hasReceipt: receiptFlags.get(e.id) === true,
+  }));
   const payoutVehicles = (vehicles ?? []).map((v: any) => ({
     id: v.id,
     label: [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle",
@@ -236,11 +273,13 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
     splitPct: split,
   });
 
+  const feeValues = vehicles.length ? vehicles.map((v: any) => feeFor(v.id)) : [accountFee];
   return {
-    months: partnerMonths(payments ?? [], expenses, split ?? 50, months, now),
+    months: partnerMonthsByVehicle(payments ?? [], expenses, feeFor, months, now),
     expenses: labeledExpenses,
     payouts,
     splitPct: split,
+    feePct: singleFeePct(feeValues),
   };
 }
 

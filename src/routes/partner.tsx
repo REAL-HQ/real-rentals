@@ -6,13 +6,14 @@ import { Nav } from "@/components/site/Nav";
 import { Logo } from "@/components/site/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Car, Lock, Info, Menu, Settings, UserRound } from "lucide-react";
+import { Banknote, Car, Info, Lock, Menu, Percent, Receipt, Scale, Settings, UserRound, Wallet } from "lucide-react";
 import {
   claimMyPartnerAccess,
   getMyPartnerPortal,
   getMyPartnerFinancials,
   getMyPayoutReceiptUrl,
   getMySubmissionPhotoUrl,
+  getMyVehicleReceipts,
   updateMyPartnerProfile,
   startMyPayoutSetup,
   refreshMyPayoutSetup,
@@ -55,6 +56,10 @@ import { PartnerOverview } from "@/components/partner/PartnerOverview";
 import { OwnerAgreementsCard } from "@/components/partner/OwnerAgreementsCard";
 import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
 import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
+import { ExpenseReceiptsModal, type ReceiptExpense } from "@/components/partner/ExpenseReceiptsModal";
+import { VehicleCell } from "@/components/admin/VehicleCell";
+import { accountFeePct, earningsFeeLabel } from "@/lib/partner-fee";
+import { earningsLine } from "@/lib/partner-portal";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
 import { partnerAlerts, partnerSearchItems } from "@/lib/partner-overview";
 import { sortFeed } from "@/lib/portal-topbar";
@@ -301,7 +306,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       {tab === "overview" && <OwnerAgreementsCard preview={Boolean(preview) || Boolean(previewData?.previewPartnerId)} />}
       {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
-      {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} />)}
+      {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "inbox" && (
@@ -619,40 +624,85 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
   );
 }
 
-function EarningsTab({ preview }: { preview?: PartnerFinancials }) {
+function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehicles: PartnerPortalVehicle[] }) {
   const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
+  const fetchReceipts = useViewAsServerFn(getMyVehicleReceipts);
   const previewData = usePreviewPartnerData();
   const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
+  const [open, setOpen] = useState<{ vehicleId: string; expenseId: string } | null>(null);
+  const [signed, setSigned] = useState<Record<string, string>>({});
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load earnings.</p>;
   const loaded = preview ?? q.data;
   if (!loaded) return <p className="text-sm text-real-red">Could not load earnings.</p>;
   if ("locked" in loaded) return <LockedCard />;
   const f = loaded;
-  const total = f.months.reduce((a, m) => ({ g: a.g + m.grossRent, s: a.s + m.partnerShare, e: a.e + m.partnerExpenseShare, n: a.n + m.net }), { g: 0, s: 0, e: 0, n: 0 });
+  const feePct = f.feePct === undefined ? accountFeePct({ splitPct: f.splitPct }) : f.feePct;
+  const feeLabel = earningsFeeLabel(feePct);
+  const lines = f.months.map((m) => earningsLine(m, feePct));
+  const total = lines.reduce(
+    (a, m) => ({ revenue: a.revenue + m.revenue, fee: a.fee + m.fee, earnings: a.earnings + m.earnings, expenses: a.expenses + m.expenses, net: a.net + m.net }),
+    { revenue: 0, fee: 0, earnings: 0, expenses: 0, net: 0 },
+  );
+  const byId = new Map(vehicles.map((v) => [v.id, v]));
+  const openVehicle = open ? byId.get(open.vehicleId) ?? null : null;
+  const openExpenses = (open ? f.expenses.filter((e) => e.vehicleId === open.vehicleId) : []) as ReceiptExpense[];
+  const receiptUrls: Record<string, string> = {};
+  for (const e of openExpenses) {
+    if (e.previewUrl) receiptUrls[e.id] = e.previewUrl;
+    if (signed[e.id]) receiptUrls[e.id] = signed[e.id];
+  }
+  async function openReceipts(vehicleId: string, expenseId: string) {
+    setOpen({ vehicleId, expenseId });
+    const rows = f.expenses.filter((e) => e.vehicleId === vehicleId);
+    if (rows.every((e) => e.previewUrl || !e.hasReceipt)) return;
+    try {
+      const r = await fetchReceipts({ data: { vehicleId, ...previewData } });
+      setSigned((cur) => {
+        const next = { ...cur };
+        for (const row of r.receipts) next[row.expenseId] = row.url;
+        return next;
+      });
+    } catch (err: unknown) {
+      if (isViewOnlyError(err)) return;
+      toast.error(err instanceof Error ? err.message : "Could not open receipts");
+    }
+  }
   return (
     <div className="space-y-8" data-testid="partner-earnings">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat label="Rent Collected (6 Mo)" value={money(total.g)} />
-        <Stat label={`Your Share${f.splitPct ? ` (${f.splitPct}%)` : ""}`} value={money(total.s)} />
-        <Stat label="Your Share Of Expenses" value={money(total.e)} />
-        <Stat label="Estimated Net" value={money(total.n)} strong />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat icon={Banknote} label="Revenue" value={money(total.revenue)} testId="partner-stat-revenue" />
+        <Stat icon={Percent} label={feeLabel} value={money(total.fee)} testId="partner-stat-fee" />
+        <Stat icon={Wallet} label="Earnings" value={money(total.earnings)} testId="partner-stat-earnings" />
+        <Stat icon={Receipt} label="Expenses" value={money(total.expenses)} testId="partner-stat-expenses" />
+        <Stat icon={Scale} label="Net" value={money(total.net)} strong testId="partner-stat-net" className="col-span-2 lg:col-span-1" />
       </div>
       <div className="rounded-xl bg-soft overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
-            <tr><th className="text-left p-3">Month</th><th className="text-right p-3">Rent Collected</th><th className="text-right p-3">Your Share</th><th className="text-right p-3">Expenses (Your Share)</th><th className="text-right p-3">Net</th></tr>
+            <tr>
+              <th className="text-left p-3">Month</th>
+              <th className="text-right p-3">Revenue</th>
+              <th className="text-right p-3">{feeLabel}</th>
+              <th className="text-right p-3">Earnings</th>
+              <th className="text-right p-3">Expenses</th>
+              <th className="text-right p-3">Net</th>
+            </tr>
           </thead>
           <tbody>
-            {f.months.map((m) => (
-              <tr key={m.month} className="border-t border-border">
-                <td className="p-3">{monthLabel(m.month)}</td>
-                <td className="p-3 text-right">{money(m.grossRent)}</td>
-                <td className="p-3 text-right">{money(m.partnerShare)}</td>
-                <td className="p-3 text-right text-muted-foreground">{money(m.partnerExpenseShare)}</td>
-                <td className="p-3 text-right font-medium">{money(m.net)}</td>
-              </tr>
-            ))}
+            {f.months.map((m, i) => {
+              const line = lines[i]!;
+              return (
+                <tr key={m.month} className="border-t border-border">
+                  <td className="p-3">{monthLabel(m.month)}</td>
+                  <td className="p-3 text-right tabular-nums">{money(line.revenue)}</td>
+                  <td className="p-3 text-right tabular-nums">{money(line.fee)}</td>
+                  <td className="p-3 text-right tabular-nums">{money(line.earnings)}</td>
+                  <td className="p-3 text-right tabular-nums text-muted-foreground">{money(line.expenses)}</td>
+                  <td className="p-3 text-right tabular-nums font-medium">{money(line.net)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -661,15 +711,56 @@ function EarningsTab({ preview }: { preview?: PartnerFinancials }) {
         {f.expenses.length === 0 ? <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No expenses in the last 6 months.</div> : (
           <div className="rounded-xl bg-soft overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-white text-[11px] tracking-wider text-muted-foreground"><tr><th className="text-left p-3">Date</th><th className="text-left p-3">Vehicle</th><th className="text-left p-3">Category</th><th className="text-right p-3">Amount</th></tr></thead>
-              <tbody>{f.expenses.map((e) => (
-                <tr key={e.id} className="border-t border-border"><td className="p-3">{fmtDate(e.date)}</td><td className="p-3">{e.vehicleLabel}</td><td className="p-3">{e.label}</td><td className="p-3 text-right">{money(e.amount)}</td></tr>
-              ))}</tbody>
+              <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="text-left p-3">Date</th>
+                  <th className="text-left p-3">Vehicle</th>
+                  <th className="text-left p-3">Category</th>
+                  <th className="text-right p-3">Amount</th>
+                  <th className="p-3"><span className="sr-only">Receipts</span></th>
+                </tr>
+              </thead>
+              <tbody>{f.expenses.map((e) => {
+                const v = byId.get(e.vehicleId);
+                return (
+                  <tr key={e.id} className="border-t border-border" data-testid="partner-expense-row">
+                    <td className="p-3 whitespace-nowrap">{fmtDate(e.date)}</td>
+                    <td className="p-3 min-w-[220px]">
+                      <VehicleCell
+                        size="lg"
+                        photoUrl={resolvePhotoUrl(v?.photoPath ?? null)}
+                        vehicle={{
+                          year: v?.year,
+                          make: v?.make,
+                          model: v?.model,
+                          label: e.vehicleLabel,
+                          plate: v?.plate,
+                          vin: v?.vin,
+                        }}
+                      />
+                    </td>
+                    <td className="p-3">{e.label}</td>
+                    <td className="p-3 text-right tabular-nums">{money(e.amount)}</td>
+                    <td className="p-3 text-right">
+                      <button type="button" className="text-sm text-real-red underline whitespace-nowrap" data-testid="view-receipts" onClick={() => void openReceipts(e.vehicleId, e.id)}>View Receipts</button>
+                    </td>
+                  </tr>
+                );
+              })}</tbody>
             </table>
           </div>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">Estimates from payments received and recorded costs, split per your agreement. Your payout statement is the final record.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Estimates from payments received and recorded costs, using your fee. Your payout statement is the final record.</p>
       </section>
+      {open ? (
+        <ExpenseReceiptsModal
+          vehicle={openVehicle}
+          expenses={openExpenses}
+          initialId={open.expenseId}
+          receiptUrls={receiptUrls}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -734,8 +825,18 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
   );
 }
 
-function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return <div className="rounded-xl bg-soft p-4"><div className="text-[11px] tracking-wider text-muted-foreground">{label}</div><div className={`mt-1 text-lg ${strong ? "font-semibold" : ""}`}>{value}</div></div>;
+function Stat({ label, value, icon: Icon, strong, testId, className = "" }: { label: string; value: string; icon: typeof Banknote; strong?: boolean; testId?: string; className?: string }) {
+  return (
+    <div className={`rounded-xl bg-soft p-4 ${className}`} data-testid={testId}>
+      <div className="flex items-center gap-2 text-[11px] tracking-wider text-muted-foreground">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-white text-foreground">
+          <Icon className="h-3.5 w-3.5" aria-hidden />
+        </span>
+        <span>{label}</span>
+      </div>
+      <div className={`mt-2 text-lg tabular-nums ${strong ? "font-semibold" : ""}`}>{value}</div>
+    </div>
+  );
 }
 
 function PayoutsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehicles: PartnerPortalVehicle[] }) {
