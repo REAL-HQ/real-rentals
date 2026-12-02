@@ -941,6 +941,7 @@ export const VEHICLE_SECTIONS = {
     "weekly_rate",
     "monthly_rate",
     "deposit",
+    "management_fee_pct",
     "badges",
     "uber_eligibility",
   ],
@@ -1024,6 +1025,7 @@ const NUMERIC_FIELDS = new Set([
   "weekly_rate",
   "monthly_rate",
   "deposit",
+  "management_fee_pct",
   "key_count",
   "gps_odometer",
   "oil_interval_miles",
@@ -1047,6 +1049,7 @@ const FIELD_LABEL: Record<string, string> = {
   internal_notes: "internal notes",
   weekly_rate: "weekly rate",
   monthly_rate: "monthly rate",
+  management_fee_pct: "fee override",
   partner_id: "partner",
   miles_per_tank: "range",
   fuel_type: "fuel",
@@ -1224,6 +1227,12 @@ async function applySection(
           return { ok: false, error: `${FIELD_LABEL[key] ?? key} must be a number.`, field: key };
         v = n;
       }
+      if (key === "management_fee_pct" && v !== null && v !== undefined) {
+        const { parseFeePct } = await import("@/lib/partner-fee");
+        const fee = parseFeePct(v);
+        if (fee == null) return { ok: false, error: "Fee override must be between 1 and 99, or blank to use the account fee.", field: key };
+        v = fee;
+      }
       patch[key] = v ?? null;
     }
 
@@ -1379,12 +1388,32 @@ async function applySection(
         capacityBefore = await readFleetCapacity(supabaseAdmin);
       } catch { capacityBefore = null; }
     }
-    const { data: persisted, error } = await supabaseAdmin
+    let feeColumnMissing = false;
+    let updatePatch: Record<string, unknown> = patch;
+    let persistedResult = await supabaseAdmin
       .from("vehicles")
-      .update(patch as any)
+      .update(updatePatch as any)
       .eq("id", data.id)
       .select("*")
       .maybeSingle();
+    if (persistedResult.error && "management_fee_pct" in updatePatch) {
+      const { columnMissing } = await import("@/lib/partner-intake.server");
+      if (columnMissing(persistedResult.error)) {
+        feeColumnMissing = true;
+        const rest = { ...updatePatch };
+        delete rest.management_fee_pct;
+        if (!Object.keys(rest).length) {
+          return {
+            ok: false,
+            error: "Fee override needs the database update before it can be saved. This car keeps the account fee until then.",
+            field: "management_fee_pct",
+          };
+        }
+        updatePatch = rest;
+        persistedResult = await supabaseAdmin.from("vehicles").update(updatePatch as any).eq("id", data.id).select("*").maybeSingle();
+      }
+    }
+    const { data: persisted, error } = persistedResult;
     if (error) {
       const msg = String(error.message);
       const notReady = notReadyMessage(msg);
@@ -1404,10 +1433,10 @@ async function applySection(
     }
 
     if (!persisted) return { ok: false, error: "No vehicle changes were saved. Refresh the record and try again." };
-    if (Object.keys(diffFields(patch, persisted, Object.keys(patch))).length) {
+    if (Object.keys(diffFields(updatePatch, persisted, Object.keys(updatePatch))).length) {
       return { ok: false, error: "Some changes could not be confirmed. Your draft is still here; refresh the record before trying again." };
     }
-    const changed = diffFields(before as any, persisted, Object.keys(patch));
+    const changed = diffFields(before as any, persisted, Object.keys(updatePatch));
     const changedKeys = Object.keys(changed);
     if (changedKeys.length) {
       const label = before.unit_number || `${before.year} ${before.make} ${before.model}`;
@@ -1448,6 +1477,10 @@ async function applySection(
     const rejected: RefusedField[] = [];
     for (const k of intended) {
       if (!allowed.includes(k)) continue; // already in `ignored`
+      if (k === "management_fee_pct" && feeColumnMissing) {
+        rejected.push({ ...named(k), reason: "Fee override needs the database update before it can be saved." });
+        continue;
+      }
       if (TITLE_KEYS.includes(k)) {
         if (!canTitle) rejected.push({ ...named(k), reason: "Title details are Owner-only." });
         else (titleMoved.has(k) ? saved : unchanged).push(named(k));

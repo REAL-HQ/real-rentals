@@ -24,7 +24,7 @@ import { AppSelect } from "@/components/ui/app-select";
  * and the one-button decision: "List This Car" activates the partner, creates
  * the vehicle at the rate you type, and publishes the photos you tick.
  */
-export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => void; preview?: { submissions: StaffSubmission[]; schema: "v2" | "legacy" } }) {
+export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => void; preview?: { submissions: StaffSubmission[]; schema: "v2" | "legacy"; listingOpen?: boolean } }) {
   const list = useServerFn(listPartnerSubmissions);
   const q = useQuery({ queryKey: ["admin", "partner-submissions"], queryFn: () => list(), enabled: !preview });
   const [filter, setFilter] = useState<"open" | "approved" | "declined" | "all">("open");
@@ -50,17 +50,17 @@ export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => v
         {data.schema === "legacy" && <span className="text-[11px] text-amber-700">Owner Portal database update not installed. Listing is unavailable until it is.</span>}
       </div>
       <div className="space-y-3">
-        {rows.map((s) => <SubmissionCard key={s.id} s={s} legacy={data.schema === "legacy"} onChanged={() => { if (!preview) void q.refetch(); onChanged?.(); }} />)}
+        {rows.map((s, i) => <SubmissionCard key={s.id} s={s} legacy={data.schema === "legacy"} startListing={Boolean(preview?.listingOpen && i === 0)} onChanged={() => { if (!preview) void q.refetch(); onChanged?.(); }} />)}
         {rows.length === 0 && <EmptyState title="Nothing Here" hint="New submissions from drivereal.com/partners appear here." />}
       </div>
     </div>
   );
 }
 
-function SubmissionCard({ s, legacy, onChanged }: { s: StaffSubmission; legacy: boolean; onChanged: () => void }) {
+function SubmissionCard({ s, legacy, onChanged, startListing = false }: { s: StaffSubmission; legacy: boolean; onChanged: () => void; startListing?: boolean }) {
   const docUrl = useServerFn(getSubmissionDocumentUrl);
   const decline = useServerFn(declinePartnerSubmission);
-  const [listing, setListing] = useState(false);
+  const [listing, setListing] = useState(startListing);
   const open = !["approved", "enrolled", "declined"].includes(s.status.toLowerCase());
   async function openDoc(kind: "registration" | "id_document") {
     try { const { url } = await docUrl({ data: { submissionId: s.id, kind } }); window.open(url, "_blank", "noopener"); }
@@ -104,18 +104,21 @@ function SubmissionCard({ s, legacy, onChanged }: { s: StaffSubmission; legacy: 
 function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () => void; onDone: () => void }) {
   const approve = useServerFn(approvePartnerSubmission);
   const [rate, setRate] = useState("");
-  const [split, setSplit] = useState("50");
+  const [fee, setFee] = useState("50");
+  const [vehicleFee, setVehicleFee] = useState("");
   const [listNow, setListNow] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set(s.photos.map((p) => p.path)));
   const [busy, setBusy] = useState(false);
   async function go() {
     const weeklyRate = rate ? Number(rate) : null;
     if (listNow && !(weeklyRate && weeklyRate > 0)) { toast.error("Enter the weekly rate to list the car."); return; }
-    const pct = Number(split);
-    if (!(pct > 0 && pct < 100)) { toast.error("Owner split must be between 1 and 99%."); return; }
+    const pct = Number(fee);
+    if (!(pct > 0 && pct < 100)) { toast.error("Fee must be between 1% and 99%."); return; }
+    const override = vehicleFee.trim() === "" ? undefined : Number(vehicleFee);
+    if (override !== undefined && !(override > 0 && override < 100)) { toast.error("Vehicle fee override must be between 1% and 99%, or blank."); return; }
     setBusy(true);
     try {
-      const r = await approve({ data: { submissionId: s.id, listNow, weeklyRate, revenueSplitPct: pct, publishPhotoPaths: [...picked] } });
+      const r = await approve({ data: { submissionId: s.id, listNow, weeklyRate, feePct: pct, vehicleFeePct: override, publishPhotoPaths: [...picked] } });
       toast.success(`${listNow ? "Listed" : "Approved"}. Owner is active.${r.invite?.status === "sent" ? " Invite sent." : ""}${r.photos.failed ? ` ${r.photos.failed} photo(s) didn\'t copy.` : ""}`);
       if (r.invite && !r.invite.ok && r.invite.status !== "duplicate") toast.error(r.invite.error || "Approved, but the invite email could not be sent. Use Resend Invite.");
       onDone();
@@ -130,9 +133,12 @@ function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () =>
         <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <label className="block"><span className="text-[11px] text-muted-foreground">Weekly Rate ($)</span>
             <input value={rate} onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-1 w-full rounded-md bg-soft px-3 py-2" placeholder="375" /></label>
-          <label className="block"><span className="text-[11px] text-muted-foreground">Owner Split (%)</span>
-            <input value={split} onChange={(e) => setSplit(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-1 w-full rounded-md bg-soft px-3 py-2" /></label>
+          <label className="block"><span className="text-[11px] text-muted-foreground">Fee (%)</span>
+            <input value={fee} onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" data-testid="list-owner-fee" className="mt-1 w-full rounded-md bg-soft px-3 py-2" /></label>
+          <label className="block col-span-2"><span className="text-[11px] text-muted-foreground">Vehicle Fee Override (%)</span>
+            <input value={vehicleFee} onChange={(e) => setVehicleFee(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" data-testid="list-vehicle-fee-override" placeholder="Account Fee" className="mt-1 w-full rounded-md bg-soft px-3 py-2" /></label>
         </div>
+        <p className="mt-2 text-xs text-muted-foreground">Fee applies to this owner's whole account. A number on the car wins over that default.</p>
         <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={listNow} onChange={(e) => setListNow(e.target.checked)} className="h-[18px] w-[18px]" /> List on drivereal.com now (status Available)</label>
         {!listNow && <p className="mt-1 text-xs text-muted-foreground">The car goes in as Needs Setup; photos are copied to its gallery but not published.</p>}
         {s.photos.length > 0 && (

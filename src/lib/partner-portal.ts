@@ -1,4 +1,6 @@
 import { collectedOn, etToday, monthKeyOf } from "@/lib/money-rules";
+import { parseFeePct } from "@/lib/partner-fee";
+export { effectiveFeePct } from "@/lib/partner-fee";
 /**
  * Partner Portal v2 — client-safe rules (Dolmar, Nov 17 2026).
  *
@@ -12,8 +14,9 @@ import { collectedOn, etToday, monthKeyOf } from "@/lib/money-rules";
  *   - Rentals: only that the car is rented, and the start/end DATES. Never a
  *     renter name, contact, vetting result, agreement, or document.
  *   - Expenses: date, a category label and amount. Insurance premiums are shown
- *     as "Program Coverage" with no vendor, description, reference, notes or
- *     receipt, so a carrier or broker name can never appear.
+ *     as "Program Coverage" with no vendor, description, reference or notes, so
+ *     a carrier or broker name cannot appear as text. Receipt images are a
+ *     separate signed-URL read, and only for a path under that owner's vehicle.
  *   - Payouts: period, amounts, paid date and the receipt we attach.
  *
  * Sending, storage and SQL live in partner-portal.functions.ts,
@@ -179,7 +182,18 @@ export function toPartnerVehicle(
   };
 }
 
-export type PartnerExpenseView = { id: string; vehicleId: string; date: string; category: string; label: string; amount: number };
+export type PartnerExpenseView = {
+  id: string;
+  vehicleId: string;
+  date: string;
+  category: string;
+  label: string;
+  amount: number;
+  /** True when a private receipt file exists. The storage path is never included. */
+  hasReceipt?: boolean;
+  /** Local fixture image only. Live rows leave this empty and sign a URL on open. */
+  previewUrl?: string | null;
+};
 
 const EXPENSE_LABELS: Record<string, string> = {
   registration: "Registration",
@@ -201,8 +215,9 @@ export const NON_PARTNER_EXPENSE_CATEGORIES = new Set(["finance", "purchase"]);
 
 /**
  * A partner sees date, category label and amount. Vendor, description,
- * reference, notes, payment method and receipt are dropped for every row, so
- * an insurance carrier or broker name cannot leak through free text.
+ * reference, notes and payment method are dropped for every row, so an
+ * insurance carrier or broker name cannot leak through free text. Receipt
+ * files are not on this object; the portal signs them in a separate read.
  */
 export function toPartnerExpense(e: Record<string, unknown>): PartnerExpenseView | null {
   const category = String(e.category ?? "other").toLowerCase();
@@ -225,18 +240,34 @@ export const PARTNER_PAYMENT_COLUMNS = "vehicle_id,net_collected,type,paid_date,
 export type PartnerMonth = {
   month: string; // YYYY-MM (Eastern)
   grossRent: number;
+  /** Owner share of gross rent (100 − fee). */
   partnerShare: number;
   expenses: number;
+  /** Owner share of expenses. */
   partnerExpenseShare: number;
+  /** Owner share of gross minus owner share of expenses. */
   net: number;
+  /** Our fee on gross rent. Omitted by the single-split helper; the earnings tab then uses fee × gross. */
+  feeAmount?: number;
 };
+
+function recentMonthKeys(months: number, now: Date): string[] {
+  const keys: string[] = [];
+  const nowEt = etYearMonth(now);
+  let [y, m] = nowEt.split("-").map(Number);
+  for (let i = 0; i < months; i++) {
+    keys.push(`${y}-${String(m).padStart(2, "0")}`);
+    m -= 1;
+    if (m === 0) { m = 12; y -= 1; }
+  }
+  return keys;
+}
 
 /**
  * Month-by-month earnings. Revenue is rent net_collected on paid/refunded
- * rows (refunds are already netted by apply_payment_refund). Expenses are
- * split by the same percentage as revenue unless the agreement says otherwise
- * (staff can override per payout); this view is an estimate and the payout
- * receipt is the record.
+ * rows (refunds are already netted by apply_payment_refund). `splitPct` is
+ * the owner's share. Expenses use the same share. This view is an estimate
+ * and the payout receipt is the record.
  */
 export function partnerMonths(
   payments: Array<{ net_collected?: unknown; paid_date?: unknown; type?: unknown; status?: unknown }>,
@@ -246,14 +277,7 @@ export function partnerMonths(
   now = new Date(),
 ): PartnerMonth[] {
   const pct = Number.isFinite(splitPct) && splitPct > 0 && splitPct < 100 ? splitPct / 100 : 0.5;
-  const keys: string[] = [];
-  const nowEt = etYearMonth(now);
-  let [y, m] = nowEt.split("-").map(Number);
-  for (let i = 0; i < months; i++) {
-    keys.push(`${y}-${String(m).padStart(2, "0")}`);
-    m -= 1;
-    if (m === 0) { m = 12; y -= 1; }
-  }
+  const keys = recentMonthKeys(months, now);
   const gross = new Map<string, number>();
   for (const p of payments) {
     if (String(p.type ?? "").trim().toLowerCase() !== "rent") continue;
@@ -274,6 +298,66 @@ export function partnerMonths(
     const ex = round2(exp.get(k) ?? 0);
     const exShare = round2(ex * pct);
     return { month: k, grossRent: g, partnerShare: share, expenses: ex, partnerExpenseShare: exShare, net: round2(share - exShare) };
+  });
+}
+
+/**
+ * Same months, with our fee applied per vehicle. The owner keeps
+ * (100 − fee) of that car's rent and of its expenses. Fee dollars are our
+ * percent of that car's rent. A missing vehicle id uses `accountFeePct`.
+ */
+export function partnerMonthsByVehicle(
+  payments: Array<{ vehicle_id?: unknown; vehicleId?: unknown; net_collected?: unknown; paid_date?: unknown; type?: unknown; status?: unknown }>,
+  expenses: PartnerExpenseView[],
+  feeForVehicle: (vehicleId: string) => number,
+  months = 6,
+  now = new Date(),
+): PartnerMonth[] {
+  const keys = recentMonthKeys(months, now);
+  type Bucket = { gross: number; fee: number; share: number; exp: number; expShare: number };
+  const buckets = new Map<string, Bucket>();
+  const bucket = (k: string): Bucket => {
+    let b = buckets.get(k);
+    if (!b) {
+      b = { gross: 0, fee: 0, share: 0, exp: 0, expShare: 0 };
+      buckets.set(k, b);
+    }
+    return b;
+  };
+  const rates = (vehicleId: string) => {
+    const feePct = parseFeePct(feeForVehicle(vehicleId)) ?? 50;
+    return { fee: feePct / 100, owner: (100 - feePct) / 100 };
+  };
+  for (const p of payments) {
+    if (String(p.type ?? "").trim().toLowerCase() !== "rent") continue;
+    const got = collectedOn(p);
+    if (!got) continue;
+    const id = String(p.vehicle_id ?? (p as { vehicleId?: unknown }).vehicleId ?? "");
+    const { fee, owner } = rates(id);
+    const b = bucket(monthKeyOf(got.day));
+    b.gross += got.net;
+    b.fee += got.net * fee;
+    b.share += got.net * owner;
+  }
+  for (const e of expenses) {
+    const { owner } = rates(e.vehicleId);
+    const b = bucket(e.date.slice(0, 7));
+    b.exp += e.amount;
+    b.expShare += e.amount * owner;
+  }
+  return keys.map((k) => {
+    const b = buckets.get(k) ?? { gross: 0, fee: 0, share: 0, exp: 0, expShare: 0 };
+    const share = round2(b.share);
+    const exShare = round2(b.expShare);
+    return {
+      month: k,
+      grossRent: round2(b.gross),
+      partnerShare: share,
+      expenses: round2(b.exp),
+      partnerExpenseShare: exShare,
+      net: round2(share - exShare),
+      feeAmount: round2(b.fee),
+    };
   });
 }
 

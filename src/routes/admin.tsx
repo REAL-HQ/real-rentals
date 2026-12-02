@@ -2,7 +2,7 @@ import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from
 import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Nav } from "@/components/site/Nav";
 import { supabase } from "@/integrations/supabase/client";
 import { VehiclesPanel } from "@/components/admin/VehiclesPanel";
@@ -192,6 +192,9 @@ type AdminSearch = {
   vehicle?: string;
   /** Incidents form prefilled from a driver issue. Does not create the incident. */
   issue?: string;
+  /** Dev-only fee screenshots. Never set in production. */
+  fixture?: "1";
+  shot?: "add" | "owner" | "vehicle" | "list";
 };
 
 /**
@@ -206,7 +209,7 @@ type AdminSearch = {
  * through, and by the normalization effect that strips a stale parameter
  * arriving from a hand-edited or forwarded URL.
  */
-const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly string[]> = {
+const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" | "shot">, readonly string[]> = {
   // A selected record. Only tabs that can show one.
   //
   // "inspections" is here because the Vehicle Readiness card sends the
@@ -307,6 +310,8 @@ export const Route = createFileRoute("/admin")({
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
+    if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
+    if (feeFixtureEnabled() && (raw.shot === "add" || raw.shot === "owner" || raw.shot === "vehicle" || raw.shot === "list")) out.shot = raw.shot;
     return out;
   },
   head: () => ({
@@ -320,8 +325,29 @@ export const Route = createFileRoute("/admin")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: Admin,
+  component: AdminEntry,
 });
+
+/** Dev, or a local screenshot build with VITE_FEE_FIXTURE=1. Production builds leave this off. */
+function feeFixtureEnabled(): boolean {
+  return import.meta.env.DEV || import.meta.env.VITE_FEE_FIXTURE === "1";
+}
+
+const PartnerFeeFixture = feeFixtureEnabled()
+  ? lazy(() => import("@/components/admin/PartnerFeeFixture").then((m) => ({ default: m.PartnerFeeFixture })))
+  : null;
+
+function AdminEntry() {
+  const search = Route.useSearch();
+  if (PartnerFeeFixture && search.fixture === "1") {
+    return (
+      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading Preview</p>}>
+        <PartnerFeeFixture shot={search.shot ?? "add"} />
+      </Suspense>
+    );
+  }
+  return <Admin />;
+}
 
 type Tab = string;
 

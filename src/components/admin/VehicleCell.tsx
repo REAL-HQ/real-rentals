@@ -21,6 +21,7 @@ export function VehicleCell({
   vehicleId = null,
   thumbnailPath = null,
   size = "md",
+  photoUrl = null,
   thumbOnly = false,
   className = "",
   onThumbClick,
@@ -32,7 +33,9 @@ export function VehicleCell({
   vehicle: VehicleCellInput | null | undefined;
   vehicleId?: string | null;
   thumbnailPath?: string | null;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
+  /** Already-resolved image. Used when the caller cannot download the staff bucket (the owner portal). */
+  photoUrl?: string | null;
   /** The shared photo box only, so a list can keep its own name beside it. */
   thumbOnly?: boolean;
   className?: string;
@@ -54,10 +57,16 @@ export function VehicleCell({
     setOpen(false);
     void navigate({ to: "/admin", search: { tab: "vehicles", id: vehicleId } as never });
   };
-  const box = size === "sm" ? "h-7 w-10" : "h-8 w-11";
+  const box = size === "lg" ? "h-12 w-12 rounded-lg" : size === "sm" ? "h-7 w-10 rounded-md" : "h-8 w-11 rounded-md";
+  const thumb = photoUrl ? (
+    <img src={photoUrl} alt="" className="h-full w-full object-cover" />
+  ) : (
+    <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
+  );
+  const canOpen = Boolean(photoUrl || thumbnailPath);
   return (
     <div className={`flex min-w-0 items-center gap-2 ${className}`} data-testid="vehicle-cell">
-      {thumbnailPath ? (
+      {canOpen ? (
         <button
           type="button"
           aria-label={onThumbClick ? `View Photos: ${p.title}` : `Enlarge Photo Of ${p.title}`}
@@ -72,12 +81,12 @@ export function VehicleCell({
             }
             setOpen(true);
           }}
-          className={`${box} shrink-0 overflow-hidden rounded-md border border-border bg-soft ${onThumbClick ? "disabled:cursor-wait" : "cursor-zoom-in"}`}
+          className={`${box} shrink-0 overflow-hidden border border-border bg-soft ${onThumbClick ? "disabled:cursor-wait" : "cursor-zoom-in"}`}
         >
-          <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
+          {thumb}
         </button>
       ) : (
-        <span className={`${box} shrink-0 overflow-hidden rounded-md border border-border bg-soft`}>
+        <span className={`${box} shrink-0 overflow-hidden border border-border bg-soft`}>
           <VehicleStaffPhoto path={null} name={p.title} className="h-full w-full object-cover" />
         </span>
       )}
@@ -94,7 +103,7 @@ export function VehicleCell({
           {after}
         </span>
       )}
-      {thumbnailPath && !onThumbClick ? (
+      {(thumbnailPath || photoUrl) && !onThumbClick ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="max-w-3xl" onClick={(e) => e.stopPropagation()}>
             <DialogHeader>
@@ -107,7 +116,11 @@ export function VehicleCell({
               </DialogTitle>
             </DialogHeader>
             <div className="overflow-hidden rounded-lg bg-soft">
-              <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="max-h-[70vh] w-full object-contain" />
+              {photoUrl ? (
+                <img src={photoUrl} alt={p.title} className="max-h-[70vh] w-full object-contain" />
+              ) : (
+                <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="max-h-[70vh] w-full object-contain" />
+              )}
             </div>
             {vehicleId ? (
               <button type="button" className={`text-left text-sm text-muted-foreground ${vehicleLink}`} data-testid="vehicle-photo-plate" onClick={openVehicle}>

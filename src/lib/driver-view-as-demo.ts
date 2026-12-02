@@ -402,13 +402,15 @@ export function buildDemoPartner(now: Date = new Date()): { partnerPortal: Partn
   };
   const partnerFinancials: PartnerFinancials = {
     splitPct: 50,
+    feePct: 50,
     months: [
-      { month: month(0), grossRent: 1500, partnerShare: 750, expenses: 120, partnerExpenseShare: 60, net: 690 },
-      { month: month(1), grossRent: 1500, partnerShare: 750, expenses: 80, partnerExpenseShare: 40, net: 710 },
-      { month: month(2), grossRent: 1125, partnerShare: 562.5, expenses: 0, partnerExpenseShare: 0, net: 562.5 },
+      { month: month(0), grossRent: 1500, partnerShare: 750, expenses: 120, partnerExpenseShare: 60, net: 690, feeAmount: 750 },
+      { month: month(1), grossRent: 1500, partnerShare: 750, expenses: 80, partnerExpenseShare: 40, net: 710, feeAmount: 750 },
+      { month: month(2), grossRent: 1125, partnerShare: 562.5, expenses: 0, partnerExpenseShare: 0, net: 562.5, feeAmount: 562.5 },
     ],
     expenses: [
-      { id: "00000000-0000-4000-8000-0000000e1041", vehicleId: carA, date: `${month(1)}-12`, category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2022 Toyota Camry SE" },
+      { id: "00000000-0000-4000-8000-0000000e1042", vehicleId: carA, date: `${month(0)}-02`, category: "insurance", label: "Program Coverage", amount: 120, vehicleLabel: "2022 Toyota Camry SE", hasReceipt: true, previewUrl: "/preview/receipt-coverage.svg" },
+      { id: "00000000-0000-4000-8000-0000000e1041", vehicleId: carA, date: `${month(1)}-12`, category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2022 Toyota Camry SE", hasReceipt: true, previewUrl: "/preview/receipt-oil.svg" },
     ],
     payouts: [
       {

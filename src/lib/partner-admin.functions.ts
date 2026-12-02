@@ -122,20 +122,29 @@ export const approvePartnerSubmission = createServerFn({ method: "POST" })
         submissionId: z.string().uuid(),
         listNow: z.boolean(),
         weeklyRate: z.number().positive().max(5000).nullable(),
-        revenueSplitPct: z.number().gt(0).lt(100),
+        /** Our fee for this owner's account. Preferred. */
+        feePct: z.number().gt(0).lt(100).optional(),
+        /** Older callers sent the owner share. Used only when feePct is absent. */
+        revenueSplitPct: z.number().gt(0).lt(100).optional(),
+        /** Per-vehicle fee. Null clears an override. Omitted leaves the car on the account fee. */
+        vehicleFeePct: z.number().gt(0).lt(100).nullable().optional(),
         publishPhotoPaths: z.array(z.string().max(300)).max(12).default([]),
       })
+      .refine((d) => d.feePct != null || d.revenueSplitPct != null, { message: "Enter the fee." })
       .refine((d) => !d.listNow || (d.weeklyRate ?? 0) > 0, { message: "Enter the weekly rate to list the car." })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
     const actor = await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { ownerSharePctFromFee } = await import("@/lib/partner-fee");
+    const feePct = data.feePct ?? ownerSharePctFromFee(data.revenueSplitPct as number);
+    const ownerShare = data.feePct != null ? ownerSharePctFromFee(data.feePct) : (data.revenueSplitPct as number);
     const { data: res, error } = await (supabaseAdmin as any).rpc("approve_partner_submission", {
       _submission_id: data.submissionId,
       _actor: actor.userId,
       _weekly_rate: data.weeklyRate,
-      _revenue_split_pct: data.revenueSplitPct,
+      _revenue_split_pct: ownerShare,
       _list_now: data.listNow,
     });
     if (error) {
@@ -144,16 +153,24 @@ export const approvePartnerSubmission = createServerFn({ method: "POST" })
     }
     const vehicleId = String(res?.vehicle_id ?? "");
     const partnerId = String(res?.partner_id ?? "");
-    const { copySubmissionPhotos } = await import("@/lib/partner-admin.server");
+    const { copySubmissionPhotos, writeOwnerFee } = await import("@/lib/partner-admin.server");
     const photos = vehicleId
       ? await copySubmissionPhotos(supabaseAdmin, { submissionId: data.submissionId, vehicleId, paths: data.publishPhotoPaths, publish: data.listNow, actorId: actor.userId })
       : { copied: 0, published: 0, failed: 0 };
+    const feeWrite = partnerId
+      ? await writeOwnerFee(supabaseAdmin, {
+          partnerId,
+          feePct,
+          vehicleId: vehicleId || null,
+          vehicleFeePct: data.vehicleFeePct === undefined ? undefined : data.vehicleFeePct,
+        }).catch(() => ({ feeStored: false, vehicleFeeStored: false }))
+      : { feeStored: false, vehicleFeeStored: false };
     await logAudit(actor, {
       action: "partner.submission.listed",
       summary: data.listNow ? "Listed an owner car and activated the owner" : "Approved an owner car (not listed yet) and activated the owner",
       entityType: "vehicle",
       entityId: vehicleId,
-      metadata: { submission_id: data.submissionId, partner_id: partnerId, photos },
+      metadata: { submission_id: data.submissionId, partner_id: partnerId, photos, fee_pct: feePct, owner_share_pct: ownerShare, fee_stored: feeWrite.feeStored, vehicle_fee_stored: feeWrite.vehicleFeeStored },
     });
     let invite: { ok: boolean; status: string; error?: string } | null = null;
     if (partnerId) {
@@ -169,6 +186,26 @@ export const approvePartnerSubmission = createServerFn({ method: "POST" })
       }
     }
     return { ok: true, vehicleId, partnerId, status: String(res?.status ?? ""), photos, invite };
+  });
+
+/** Manager+: our fee for one owner's whole account. Owner share is stored as the complement. */
+export const setOwnerManagementFee = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ partnerId: z.string().uuid(), feePct: z.number().gt(0).lt(100) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const actor = await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { writeOwnerFee } = await import("@/lib/partner-admin.server");
+    const { ownerSharePctFromFee } = await import("@/lib/partner-fee");
+    const wrote = await writeOwnerFee(supabaseAdmin, { partnerId: data.partnerId, feePct: data.feePct });
+    await logAudit(actor, {
+      action: "partner.fee.updated",
+      summary: `Set owner fee to ${data.feePct}%`,
+      entityType: "partner",
+      entityId: data.partnerId,
+      metadata: { fee_pct: data.feePct, owner_share_pct: ownerSharePctFromFee(data.feePct), fee_stored: wrote.feeStored },
+    });
+    return { ok: true as const, feeStored: wrote.feeStored, ownerSharePct: ownerSharePctFromFee(data.feePct) };
   });
 
 export const declinePartnerSubmission = createServerFn({ method: "POST" })
