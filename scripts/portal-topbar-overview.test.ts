@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   badgeLabel, countUnseen, feedSeenKey, initialsOf, isUnseen, portalDate, readSeen, searchPortalItems, sortFeed, writeSeen,
 } from "../src/lib/portal-topbar";
-import { PARTNER_PERIODS, deltaLabel, monthKeyBack, partnerPeriodTotals } from "../src/lib/partner-overview";
+import { PARTNER_PERIODS, deltaLabel, monthKeyBack, partnerPaidToDate, partnerPeriodTotals } from "../src/lib/partner-overview";
 import {
   PARTNER_MESSAGE_COLUMNS, PARTNER_NOTIFICATION_COLUMNS, messagePreview, partnerBellFeed, partnerInboxFeed, toPartnerMessage, toPartnerNotification,
 } from "../src/lib/partner-inbox";
@@ -261,5 +261,20 @@ describe("source guards", () => {
     expect(demo).toContain("demoPartnerInbox");
     for (const c of ["license_front", "gig_profile", "income"]) expect(demo).toContain(`"${c}"`);
     expect(read("src/components/portal/view-as.tsx")).toContain("getMyPartnerInbox");
+  });
+});
+
+describe("partner earnings paid to date", () => {
+  test("sums only paid payouts", () => {
+    const fin = {
+      payouts: [
+        { status: "paid", net: 100 },
+        { status: "pending", net: 50 },
+        { status: "paid", net: 25.555 },
+      ],
+    };
+    expect(partnerPaidToDate(fin as any)).toBe(125.56);
+    expect(partnerPaidToDate({ payouts: [] })).toBe(0);
+    expect(partnerPaidToDate(null)).toBe(0);
   });
 });

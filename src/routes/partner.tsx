@@ -39,6 +39,7 @@ import { canViewAsDriver, isViewOnlyError, parseViewAs, partnerViewAsHref, type 
 import { availableExperiences, experienceHref, isPortalPreview, storeExperience, type Experience } from "@/lib/experience";
 import { tierFromRoles, type StaffTier } from "@/lib/roles";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   PARTNER_ACCOUNT_SECTIONS,
   PARTNER_PORTAL_NAV,
@@ -228,15 +229,24 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   const earningsOpen = preview ? preview.sections.earnings : Boolean(portalQ.data?.sections.earnings);
   const finQ = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !previewFinancials && earningsOpen });
   const inboxQ = useQuery({ queryKey: ["partner", "inbox"], queryFn: () => fetchInbox({ data: previewData }), enabled: !previewInbox && Boolean(preview ?? portalQ.data), retry: false });
-  const [tab, setTab] = useState<PortalTab>(initialTab);
+  const [tab, setTab] = useState<PortalTab>(initialTab === "add" ? "vehicles" : initialTab);
+  const [addOpen, setAddOpen] = useState(initialTab === "add");
 
   function go(t: PortalTab) {
+    if (t === "add") {
+      setAddOpen(true);
+      return;
+    }
     setTab(t);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", t);
     url.searchParams.delete("setup");
     window.history.replaceState(null, "", url.toString());
     window.scrollTo?.({ top: 0 });
+  }
+
+  function openAdd() {
+    setAddOpen(true);
   }
 
   if (!preview && portalQ.isLoading) return <Shell><p className="text-muted-foreground">Loading…</p></Shell>;
@@ -250,7 +260,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   const alerts = partnerAlerts(data, finLoaded);
   const underReview = data.submissions.filter((s) => s.status === "under_review").length;
   const subtitle = tab === "overview"
-    ? "Vehicles, Earnings And Payouts At A Glance"
+    ? "Vehicles, Earnings And Payments At A Glance"
     : `${data.partner.status === "active" ? "Active Partner" : "Application Under Review"} · ${data.vehicles.length} vehicle${data.vehicles.length === 1 ? "" : "s"} in the program${underReview ? ` · ${underReview} under review` : ""}`;
   const displayName = data.partner.businessName || data.partner.name;
 
@@ -259,11 +269,11 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       portal="partner"
       userKey={data.partner.id}
       onMenu={openMenu}
-      searchLabel="Search your vehicles, payouts and service"
-      searchPlaceholder="Search Vehicles, Payouts, Service..."
+      searchLabel="Search your vehicles, payments and service"
+      searchPlaceholder="Search Vehicles, Payments, Service..."
       searchItems={partnerSearchItems(data, finLoaded)}
       onSearchSelect={(item) => go(item.tab as PortalTab)}
-      primary={{ label: "Add", actions: [{ id: "add-vehicle", label: "Add Vehicle", icon: Car, onSelect: () => go("add") }] }}
+      primary={{ label: "Add", actions: [{ id: "add-vehicle", label: "Add Vehicle", icon: Car, onSelect: openAdd }] }}
       inbox={{ items: partnerInboxFeed(inbox), onOpen: () => go("inbox") }}
       notifications={{ items: partnerBellFeed(alerts, inbox), onSelect: (n) => go((n.tab ?? "inbox") as PortalTab), onViewAll: () => go("inbox") }}
       sticky={!chrome}
@@ -282,14 +292,14 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   );
 
   return (
+    <>
     <Shell partnerName={displayName} tab={tab} onGo={go} locked={locked} topBar={topBar}>
       <header className="border-b border-border pb-6 mb-6">
         <h1 className="text-2xl font-semibold">{tab === "overview" ? "Overview" : isAccountTab(tab) ? "Account" : partnerPortalNavLabel(tab)}</h1>
         <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
       </header>
       {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
-      {tab === "vehicles" && <VehiclesTab data={data} onAdd={() => go("add")} />}
-      {tab === "add" && <AddVehicleTab onDone={() => go("vehicles")} />}
+      {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} />)}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} />)}
@@ -298,6 +308,15 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       )}
       {isAccountTab(tab) && <AccountTab tab={tab} data={data} onGo={go} locked={locked} />}
     </Shell>
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] max-w-5xl overflow-y-auto bg-white sm:max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>Add Vehicle</DialogTitle>
+          </DialogHeader>
+          <AddVehicleTab onDone={() => { setAddOpen(false); go("vehicles"); }} />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -305,7 +324,7 @@ function AccountTab({ tab, data, onGo, locked }: { tab: PortalTab; data: Partner
   const section = accountSectionFor(tab);
   return (
     <div className="space-y-6" data-testid="partner-account">
-      <nav aria-label="Account sections" className="flex gap-1 overflow-x-auto border-b border-border">
+      <nav aria-label="Account sections" className="flex flex-wrap gap-1 border-b border-border">
         {PARTNER_ACCOUNT_SECTIONS.map((item) => {
           const active = section === item.id;
           return (
@@ -345,33 +364,26 @@ function PartnerNavLinks({ tab, onGo, locked, onPick }: {
   onPick?: () => void;
 }) {
   return (
-    <nav className="flex-1 px-2.5 pb-4 overflow-y-auto overflow-x-hidden" aria-label="Partner portal sections" data-testid="partner-portal-nav">
-      {PARTNER_PORTAL_NAV.map((group) => (
-        <div key={group.group} className="mb-4 last:mb-0">
-          <div className="px-3 mb-1 text-[10px] font-semibold tracking-[0.12em] text-[#55555E]">{group.group}</div>
-          <div className="space-y-0.5">
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const active = (tab ? partnerNavItemFor(tab) : undefined) === item.id;
-              const isLocked = locked?.(item.id) ?? false;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => { onGo?.(item.id); onPick?.(); }}
-                  aria-current={active ? "page" : undefined}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition ${
-                    active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  {isLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Icon className="w-4 h-4 shrink-0" />}
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+    <nav className="flex-1 space-y-0.5 px-2.5 pb-4 overflow-y-auto overflow-x-hidden" aria-label="Partner portal sections" data-testid="partner-portal-nav">
+      {PARTNER_PORTAL_NAV.map((item) => {
+        const Icon = item.icon;
+        const active = (tab ? partnerNavItemFor(tab) : undefined) === item.id;
+        const isLocked = locked?.(item.id) ?? false;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => { onGo?.(item.id); onPick?.(); }}
+            aria-current={active ? "page" : undefined}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition ${
+              active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
+            }`}
+          >
+            {isLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Icon className="w-4 h-4 shrink-0" />}
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -395,7 +407,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   );
   const drawer = (
     <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-      <SheetContent side="left" className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col">
+      <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col [&>button]:text-white [&>button]:bg-transparent! [&>button]:ring-offset-0 [&>button]:focus:ring-white/40">
         <SheetTitle className="sr-only">Navigation</SheetTitle>
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
         {chrome?.switcher}
@@ -425,7 +437,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   const header = topBar ? topBar(() => setMobileNav(true)) : null;
   if (chrome) {
     return (
-      <div className="min-h-screen flex bg-white overflow-x-hidden" data-testid="partner-view-as">
+      <div className="min-h-screen flex bg-white" data-testid="partner-view-as">
         <aside className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
           <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
           {chrome.switcher}
@@ -433,17 +445,17 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
           <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
         </aside>
         {drawer}
-        <div className="flex-1 min-w-0 flex flex-col">
+        <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
           {chrome.bar}
           <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
           {header ?? mobileBar}
-          <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
+          <main className="flex-1 p-5 md:p-8 w-full min-w-0">{children}</main>
         </div>
       </div>
     );
   }
   return (
-    <div className="min-h-screen flex bg-white overflow-x-hidden">
+    <div className="min-h-screen flex bg-white">
       <aside className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
         {identity}
@@ -453,9 +465,9 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         </div>
       </aside>
       {drawer}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
         {header ?? <><Nav />{mobileBar}</>}
-        <main className="flex-1 p-5 md:p-8 max-w-5xl w-full min-w-0">{children}</main>
+        <main className="flex-1 p-5 md:p-8 w-full min-w-0">{children}</main>
       </div>
     </div>
   );
@@ -595,7 +607,7 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="partner-add-vehicle">
+    <form onSubmit={submit} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-5xl" data-testid="partner-add-vehicle">
       <p className="md:col-span-2 text-sm text-muted-foreground">Add another car to the program. Our team reviews it and lists it when it's ready.</p>
       <PartnerVehicleFields value={vehicle} onChange={setVehicle} errors={errors as any} files={files} onFiles={setFiles} disabled={!!busy} showIdUpload={false} />
       {errors.files && <div className="md:col-span-2 text-xs text-real-red">{errors.files}</div>}
@@ -731,16 +743,16 @@ function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
   const receipt = useViewAsServerFn(getMyPayoutReceiptUrl);
   const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load payouts.</p>;
+  if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load payments.</p>;
   const loaded = preview ?? q.data;
-  if (!loaded) return <p className="text-sm text-real-red">Could not load payouts.</p>;
+  if (!loaded) return <p className="text-sm text-real-red">Could not load payments.</p>;
   if ("locked" in loaded) return <LockedCard />;
   const payouts = loaded.payouts;
   async function open(id: string) {
     try { const { url } = await receipt({ data: { payoutId: id, ...previewData } }); window.open(url, "_blank", "noopener"); }
     catch (e: any) { if (isViewOnlyError(e)) return; toast.error(e?.message || "Could not open the receipt"); }
   }
-  if (!payouts.length) return <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No payouts yet. Payouts are sent monthly after your car's first full month on rent.</div>;
+  if (!payouts.length) return <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No payments yet. Payments are sent monthly after your car's first full month on rent.</div>;
   return (
     <div className="rounded-xl bg-soft overflow-x-auto" data-testid="partner-payouts">
       <table className="w-full text-sm">
@@ -783,7 +795,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
     finally { setBusy(false); }
   }
   return (
-    <div className="space-y-4 max-w-xl" data-testid="partner-bank">
+    <div className="space-y-4 max-w-2xl" data-testid="partner-bank">
       <div className="rounded-xl bg-soft p-5 text-sm">
         <div className="font-medium">How You Get Paid</div>
         <p className="mt-2 text-muted-foreground">Payouts go straight to your bank account. Bank details are entered on a secure page hosted by Stripe, our payments provider. Real Rentals never sees or stores your account or routing number.</p>
@@ -826,7 +838,7 @@ function ProfileTab({ data, section = "profile" }: { data: PartnerPortalData; se
     finally { setBusy(false); }
   }
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl" data-testid={section === "alerts" ? "partner-alerts" : "partner-profile"}>
+    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl" data-testid={section === "alerts" ? "partner-alerts" : "partner-profile"}>
       <div className="md:col-span-2 text-sm text-muted-foreground">{p.name} · {p.email}</div>
       {section === "profile" && (
         <>

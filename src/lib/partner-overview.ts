@@ -145,6 +145,11 @@ export function partnerPayoutSummary(fin: Pick<PartnerFinancials, "payouts" | "m
   };
 }
 
+/** Total net already paid out to the partner, from the payout rows already loaded. */
+export function partnerPaidToDate(fin: Pick<PartnerFinancials, "payouts"> | null | undefined): number {
+  return round2((fin?.payouts ?? []).filter((p) => p.status === "paid").reduce((a, p) => a + p.net, 0));
+}
+
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export { usd as partnerUsd };
 
@@ -200,11 +205,11 @@ export function partnerAlerts(
 
 const SECTION_SEARCH: Array<{ tab: string; label: string; detail: string }> = [
   { tab: "overview", label: "Overview", detail: "Summary" },
-  { tab: "vehicles", label: "My Vehicles", detail: "Vehicles" },
+  { tab: "vehicles", label: "Vehicles", detail: "Vehicles" },
   { tab: "add", label: "Add Vehicle", detail: "Submit a vehicle" },
   { tab: "earnings", label: "Earnings", detail: "Rent, share and expenses" },
   { tab: "service", label: "Service", detail: "Maintenance and repairs" },
-  { tab: "payouts", label: "Payouts", detail: "Payout history and receipts" },
+  { tab: "payouts", label: "Payments", detail: "Payment history and receipts" },
   { tab: "inbox", label: "Inbox", detail: "Messages and alerts" },
   { tab: "bank", label: "Bank", detail: "Bank and payout setup" },
   { tab: "profile", label: "Profile", detail: "Contact details" },
@@ -225,7 +230,7 @@ export function partnerSearchItems(
     items.push({ id: `s:${s.id}`, label: s.label, detail: "Submitted Vehicle", group: "Vehicles", tab: "vehicles" });
   }
   for (const p of fin?.payouts ?? []) {
-    items.push({ id: `p:${p.id}`, label: `Payout ${portalDate(p.periodEnd)}`, detail: `${usd(p.net)} · ${p.status === "paid" ? "Paid" : "Pending"}`, group: "Payouts", tab: "payouts" });
+    items.push({ id: `p:${p.id}`, label: `Payment ${portalDate(p.periodEnd)}`, detail: `${usd(p.net)} · ${p.status === "paid" ? "Paid" : "Pending"}`, group: "Payments", tab: "payouts" });
   }
   for (const e of (fin?.expenses ?? []).slice(0, 30)) {
     if (isServiceExpense(e.category)) items.push({ id: `e:${e.id}`, label: `${e.label} ${e.vehicleLabel}`, detail: portalDate(e.date), group: "Service", tab: "service" });

@@ -83,7 +83,7 @@ export function SummaryCard({
 /** A white section below the cards: a title, an optional View All link and a body. */
 export function OverviewSection({ title, action, children, testId }: { title: string; action?: { label: string; onClick: () => void } | null; children: ReactNode; testId?: string }) {
   return (
-    <section data-testid={testId} className="min-w-0 rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+    <section data-testid={testId} className="min-w-0 h-full rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
       <div className="flex items-center justify-between gap-2 border-b border-[#F4F4F6] px-4 py-3 sm:px-5">
         <h2 className="text-sm font-semibold text-[#111114]">{title}</h2>
         {action && (

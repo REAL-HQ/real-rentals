@@ -449,25 +449,27 @@ describe("partner portal left menu", () => {
     expect(isPartnerPortalTab("unknown")).toBe(false);
   });
 
-  test("menu groups use short Title Case labels", () => {
-    const items = PARTNER_PORTAL_NAV.flatMap((g) => g.items);
-    expect(PARTNER_PORTAL_NAV.map((g) => g.group)).toEqual([
-      "OVERVIEW", "VEHICLES", "EARNINGS", "SERVICE", "PAYOUTS", "INBOX", "ACCOUNT",
-    ]);
-    expect(PARTNER_PORTAL_NAV[0].items[0].id).toBe("overview");
-    expect(items.map((i) => i.id)).toEqual(["overview", "vehicles", "add", "earnings", "service", "payouts", "inbox", "account"]);
-    expect(items.map((i) => i.label)).toEqual(["Overview", "My Vehicles", "Add Vehicle", "Earnings", "Service", "Payouts", "Inbox", "Account"]);
-    for (const item of items) {
+  test("the left menu is a flat list of short Title Case labels, with no section headings", () => {
+    expect(PARTNER_PORTAL_NAV.map((i) => i.id)).toEqual(["overview", "vehicles", "earnings", "service", "payouts", "inbox", "account"]);
+    expect(PARTNER_PORTAL_NAV.map((i) => i.label)).toEqual(["Overview", "Vehicles", "Earnings", "Service", "Payments", "Inbox", "Account"]);
+    expect(PARTNER_PORTAL_NAV.some((i) => i.id === "add")).toBe(false);
+    for (const item of PARTNER_PORTAL_NAV) {
       expect(item.label).toBe(item.label.replace(/\b\w/g, (c) => c.toUpperCase()));
       expect(item.label.split(/\s+/).length).toBeLessThanOrEqual(2);
       expect(item.label.includes("\u2014")).toBe(false);
     }
-    expect(partnerPortalNavLabel("add")).toBe("Add Vehicle");
+    expect(partnerPortalNavLabel("add")).toBe("Vehicles");
+    expect(partnerPortalNavLabel("vehicles")).toBe("Vehicles");
+    expect(partnerPortalNavLabel("payouts")).toBe("Payments");
     expect(partnerPortalNavLabel("service")).toBe("Service");
     // Old deep links still land on a section, under Account.
     expect(partnerPortalNavLabel("bank")).toBe("Account");
     expect(partnerPortalNavLabel("profile")).toBe("Account");
     expect(partnerPortalNavLabel("alerts")).toBe("Account");
+    const page = readFileSync("src/routes/partner.tsx", "utf8");
+    expect(page).not.toContain("group.group");
+    expect(page).not.toMatch(/>OVERVIEW</);
+    expect(page).not.toMatch(/>PAYOUTS</);
   });
 
   test("service and earnings stay locked until the partner is active", () => {
