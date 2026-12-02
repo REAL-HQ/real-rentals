@@ -15,6 +15,8 @@ import {
   type OwnerVehicle,
 } from "@/lib/owner-agreement";
 import { DOCUMENT_TEMPLATES, LINK_LABEL, documentTemplate } from "@/lib/document-templates";
+import { templateDoc } from "@/lib/template-docs";
+import { TemplateDocComposer } from "@/components/admin/TemplateDocComposer";
 import { LinkedTemplateComposer, PdfDocumentComposer, SentDocuments } from "@/components/admin/DocumentsComposers";
 import { previewOwnerAgreement, sendOwnerAgreement } from "@/lib/owner-agreement.functions";
 
@@ -82,7 +84,7 @@ export function DocumentsPanel() {
     <div className="space-y-6" data-testid="documents-panel">
       <section>
         <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Templates</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {DOCUMENT_TEMPLATES.map((t) => (
             <div key={t.id} className={`flex flex-col rounded-xl border bg-white p-4 ${template === t.id ? "border-[#D03020]" : "border-border"}`} data-testid={`doc-template-${t.id}`}>
               <div className="font-medium">{t.label}</div>
@@ -96,6 +98,9 @@ export function DocumentsPanel() {
 
       {chosen?.id === "owner_agreement" && (
         <OwnerAgreementComposer owners={owners} presetPartnerId={presetPartner} onSent={reload} onClose={() => setTemplate(null)} />
+      )}
+      {chosen && templateDoc(chosen.id) && (
+        <TemplateDocComposer key={chosen.id} template={templateDoc(chosen.id)!} onSent={reload} onClose={() => setTemplate(null)} />
       )}
       {chosen?.id === "uploaded_pdf" && <PdfDocumentComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />}
       {chosen && (chosen.id === "rental_agreement" || chosen.id === "swap_addendum" || chosen.id === "florida_addendum") && (
