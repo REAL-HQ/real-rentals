@@ -73,6 +73,12 @@ export function documentTypeLabel(row: SentRowFacts): string {
 
 export const SENT_TYPES = ["Owner Agreement", "Rental Agreement", "Swap Addendum", "Updated Agreement", ...TEMPLATE_DOCS.map((t) => t.title), "Uploaded PDF"] as const;
 
+/** Documents page: Sent is the default. Anything else, including a missing value, is Sent. */
+export type DocumentsView = "sent" | "templates";
+export function parseDocumentsView(view: string | null | undefined): DocumentsView {
+  return view === "templates" ? "templates" : "sent";
+}
+
 /** Sent list Status badge: Sent, Viewed, Signed, Voided, plus Expired for an unsigned link past its date. */
 export function documentStatusLabel(row: { status?: string | null; token_expires_at?: string | null }, now = Date.now()): "Sent" | "Viewed" | "Signed" | "Voided" | "Expired" | "Draft" {
   const s = String(row.status ?? "");

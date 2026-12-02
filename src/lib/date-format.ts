@@ -76,11 +76,25 @@ const ET_PARTS = new Intl.DateTimeFormat("en-US", {
  * A date-only value ("2026-11-21") has no real time, so it shows the date
  * alone; no invented midnight.
  */
-export function fmtActivityStamp(v: DateInput): string {
-  if (typeof v === "string" && DATE_ONLY.test(v.trim())) return fmtDate(v);
+function etParts(v: DateInput): Record<string, string> | null {
+  if (typeof v === "string" && DATE_ONLY.test(v.trim())) return null;
   const d = toDate(v);
-  if (!d) return "";
+  if (!d) return null;
   const p: Record<string, string> = {};
   for (const part of ET_PARTS.formatToParts(d)) p[part.type] = part.value;
+  return p;
+}
+
+export function fmtActivityStamp(v: DateInput): string {
+  if (typeof v === "string" && DATE_ONLY.test(v.trim())) return fmtDate(v);
+  const p = etParts(v);
+  if (!p) return "";
   return `${p.month} ${p.day}, ${p.year} · ${p.hour}:${p.minute} ${p.dayPeriod.toUpperCase()} ET`;
+}
+
+/** Clock time in America/New_York: "2:35 PM ET". Empty when there is no timestamp. */
+export function fmtTimeEt(v: DateInput): string {
+  const p = etParts(v);
+  if (!p?.hour || !p.minute || !p.dayPeriod) return "";
+  return `${p.hour}:${p.minute} ${p.dayPeriod.toUpperCase()} ET`;
 }

@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate, useSearch as useRouterSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   OWNER_TERM_FIELDS,
   defaultOwnerTerms,
@@ -14,7 +17,8 @@ import {
   type OwnerTerms,
   type OwnerVehicle,
 } from "@/lib/owner-agreement";
-import { DOCUMENT_TEMPLATES, LINK_LABEL, documentTemplate } from "@/lib/document-templates";
+import { DOCUMENT_TEMPLATES, LINK_LABEL, SENT_TYPES, documentTemplate, parseDocumentsView, type DocumentsView } from "@/lib/document-templates";
+import type { SentDocumentRow } from "@/lib/sent-documents.functions";
 import { templateDoc } from "@/lib/template-docs";
 import { TemplateDocComposer } from "@/components/admin/TemplateDocComposer";
 import { LinkedTemplateComposer, PdfDocumentComposer, SentDocuments } from "@/components/admin/DocumentsComposers";
@@ -58,32 +62,103 @@ export function StatusBadge({ status, archiveStatus }: { status: string; archive
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{text}</span>;
 }
 
+const tabTrigger = "rounded-md px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shadow-none data-[state=active]:bg-white data-[state=active]:text-[#111114] data-[state=active]:shadow-sm data-[state=inactive]:text-[#55555E] hover:text-[#111114]";
+
 /**
- * Admin Documents (Dolmar t957u): pick a template, fill its blanks, name who
- * it goes to (optionally linked to a driver, owner or rental), preview, then
- * Send. One Sent list covers every type. Rental, swap and Florida addendum
- * use the same dialogs as the renter's profile and the rental, so those flows
- * are unchanged.
+ * Sent | Templates, plus All Types on Sent, in the page title row
+ * (admin.tsx's #documents-header-actions). Same pill as the other admin toggles.
  */
-export function DocumentsPanel() {
-  const [template, setTemplate] = useState<string | null>(null);
+function DocumentsHeader({ view, type, onType }: { view: DocumentsView; type: string; onType: (next: string) => void }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => { setHost(document.getElementById("documents-header-actions")); }, []);
+  const bar = (
+    <>
+      <TabsList aria-label="Documents" data-testid="documents-view-tabs" className="h-auto w-max shrink-0 rounded-lg bg-[#F0F0F2] p-0.5 text-[#55555E]">
+        <TabsTrigger value="sent" className={tabTrigger}>Sent</TabsTrigger>
+        <TabsTrigger value="templates" className={tabTrigger}>Templates</TabsTrigger>
+      </TabsList>
+      {view === "sent" && (
+        <div className="w-48 shrink-0">
+          <Select value={type} onValueChange={onType}>
+            <SelectTrigger className="bg-white text-foreground" data-testid="documents-sent-type"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Types</SelectItem>
+              {SENT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+    </>
+  );
+  if (!host) return <div className="flex flex-wrap items-center justify-end gap-2">{bar}</div>;
+  return createPortal(bar, host);
+}
+
+/**
+ * Admin Documents (Dolmar t957u): Sent list, or pick a template, fill its blanks,
+ * name who it goes to (optionally linked to a driver, owner or rental), preview,
+ * then Send. Rental, swap and Florida addendum use the same dialogs as the
+ * renter's profile and the rental, so those flows are unchanged.
+ * The open tab is ?view=sent (default) or ?view=templates.
+ */
+export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; rows?: SentDocumentRow[] } } = {}) {
+  const search = useRouterSearch({ strict: false }) as { view?: string; partner?: string };
+  const navigate = useNavigate();
+  const presetPartner = search?.partner || null;
+  const [template, setTemplate] = useState<string | null>(presetPartner ? "owner_agreement" : null);
   const [owners, setOwners] = useState<OwnerOption[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
-  const presetPartner = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("partner") : null;
+  const [sentType, setSentType] = useState("all");
   const reload = () => setReloadKey((k) => k + 1);
+  const rawView = typeof search?.view === "string" ? search.view : undefined;
+
+  const setView = useCallback((next: string) => {
+    if (preview) return;
+    const view: DocumentsView = next === "templates" ? "templates" : "sent";
+    void navigate({
+      to: "/admin",
+      search: (prev: Record<string, unknown>) => ({ ...prev, tab: "documents", view }),
+      replace: true,
+    } as never);
+  }, [navigate, preview]);
 
   useEffect(() => {
+    if (preview) return;
     supabase.from("partners").select("id,name,email,phone,business_name,address_line1,address_line2,city,state,postal_code").order("name")
       .then(({ data }) => setOwners((data as OwnerOption[] | null) ?? []));
-    if (presetPartner) setTemplate("owner_agreement");
+    if (presetPartner && rawView !== "templates") {
+      void navigate({
+        to: "/admin",
+        search: (prev: Record<string, unknown>) => ({ ...prev, tab: "documents", view: "templates" }),
+        replace: true,
+      } as never);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (preview || !rawView || rawView === "sent" || rawView === "templates") return;
+    void navigate({
+      to: "/admin",
+      search: (prev: Record<string, unknown>) => ({ ...prev, tab: "documents", view: "sent" }),
+      replace: true,
+    } as never);
+  }, [preview, rawView, navigate]);
+
+  const view: DocumentsView = preview
+    ? preview.view
+    : presetPartner && rawView !== "sent"
+      ? "templates"
+      : parseDocumentsView(rawView);
   const chosen = documentTemplate(template);
 
   return (
-    <div className="space-y-6" data-testid="documents-panel">
-      <section>
-        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Templates</h2>
+    <Tabs value={view} onValueChange={setView} className="space-y-6" data-testid="documents-panel">
+      <DocumentsHeader view={view} type={sentType} onType={setSentType} />
+      <TabsContent value="sent" className="mt-0">
+        <SentDocuments reloadKey={reloadKey} type={sentType} previewRows={preview?.rows} />
+      </TabsContent>
+      <TabsContent value="templates" className="mt-0 space-y-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {DOCUMENT_TEMPLATES.map((t) => (
             <div key={t.id} className={`flex flex-col rounded-xl border bg-white p-4 ${template === t.id ? "border-[#D03020]" : "border-border"}`} data-testid={`doc-template-${t.id}`}>
@@ -94,21 +169,19 @@ export function DocumentsPanel() {
             </div>
           ))}
         </div>
-      </section>
 
-      {chosen?.id === "owner_agreement" && (
-        <OwnerAgreementComposer owners={owners} presetPartnerId={presetPartner} onSent={reload} onClose={() => setTemplate(null)} />
-      )}
-      {chosen && templateDoc(chosen.id) && (
-        <TemplateDocComposer key={chosen.id} template={templateDoc(chosen.id)!} onSent={reload} onClose={() => setTemplate(null)} />
-      )}
-      {chosen?.id === "uploaded_pdf" && <PdfDocumentComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />}
-      {chosen && (chosen.id === "rental_agreement" || chosen.id === "swap_addendum" || chosen.id === "florida_addendum") && (
-        <LinkedTemplateComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />
-      )}
-
-      <SentDocuments reloadKey={reloadKey} />
-    </div>
+        {chosen?.id === "owner_agreement" && (
+          <OwnerAgreementComposer owners={owners} presetPartnerId={presetPartner} onSent={reload} onClose={() => setTemplate(null)} />
+        )}
+        {chosen && templateDoc(chosen.id) && (
+          <TemplateDocComposer key={chosen.id} template={templateDoc(chosen.id)!} onSent={reload} onClose={() => setTemplate(null)} />
+        )}
+        {chosen?.id === "uploaded_pdf" && <PdfDocumentComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />}
+        {chosen && (chosen.id === "rental_agreement" || chosen.id === "swap_addendum" || chosen.id === "florida_addendum") && (
+          <LinkedTemplateComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }
 

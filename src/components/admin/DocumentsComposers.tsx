@@ -13,8 +13,9 @@ import { FloridaAddendumPanel } from "@/components/admin/FloridaAddendumPanel";
 import { useDnc } from "@/components/admin/DncGuard";
 import { PAPER_MAX_BYTES } from "@/lib/paper-agreements";
 import { FIELD_LABEL, TEAM_CC, pdfLooksEncrypted, type StandaloneField, type StandaloneFieldType } from "@/lib/standalone-doc";
-import { LINK_LABEL, SENT_TYPES, recipientProblems, type DocumentTemplate, type LinkKind } from "@/lib/document-templates";
+import { LINK_LABEL, recipientProblems, type DocumentTemplate, type LinkKind } from "@/lib/document-templates";
 import { ownerDateLabel } from "@/lib/owner-agreement";
+import { fmtTimeEt } from "@/lib/date-format";
 import {
   searchDocumentRecords,
   listSentDocuments,
@@ -310,8 +311,8 @@ export function SentStatusBadge({ status }: { status: string }) {
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE[status] ?? TONE.Draft}`}>{status}</span>;
 }
 
-/** The one Sent list across every document type. */
-export function SentDocuments({ reloadKey }: { reloadKey: number }) {
+/** The one Sent list across every document type. Type filter lives on the page title row. */
+export function SentDocuments({ reloadKey, type = "all", previewRows }: { reloadKey: number; type?: string; previewRows?: SentDocumentRow[] }) {
   const list = useServerFn(listSentDocuments);
   const linkFn = useServerFn(getDocumentLink);
   const emailFn = useServerFn(emailSentDocumentLink);
@@ -320,16 +321,17 @@ export function SentDocuments({ reloadKey }: { reloadKey: number }) {
   const pdfFn = useServerFn(getSentDocumentPdf);
   const retryFn = useServerFn(retrySentDocumentPdf);
   const { confirmContact } = useDnc();
-  const [rows, setRows] = useState<SentDocumentRow[] | null>(null);
-  const [type, setType] = useState<string>("all");
+  const fixture = previewRows !== undefined;
+  const [rows, setRows] = useState<SentDocumentRow[] | null>(previewRows ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (fixture) return;
     let live = true;
     list({ data: {} }).then((r) => { if (live) setRows(r); }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
-  }, [list, reloadKey, tick]);
+  }, [fixture, list, reloadKey, tick]);
 
   async function act(id: string, f: () => Promise<unknown>, ok?: string) {
     setBusy(id);
@@ -348,18 +350,6 @@ export function SentDocuments({ reloadKey }: { reloadKey: number }) {
   const shown = (rows ?? []).filter((r) => type === "all" || r.type === type);
   return (
     <section data-testid="documents-sent">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-muted-foreground">Sent</h2>
-        <div className="w-48">
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger className="bg-white text-foreground" data-testid="documents-sent-type"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              {SENT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
       {rows === null ? <p className="text-sm text-muted-foreground">Loading</p> : shown.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="documents-sent-empty">Nothing Sent Yet</p> : (
         <div className="overflow-x-auto rounded-xl border border-border bg-white">
           <table className="w-full text-sm" data-testid="documents-sent-table">
@@ -374,7 +364,7 @@ export function SentDocuments({ reloadKey }: { reloadKey: number }) {
                   <tr key={r.id} className="border-t border-border align-top">
                     <td className="p-3"><div className="font-medium">{r.type}</div><div className="text-[11px] text-muted-foreground">{r.number ?? r.title}{r.feePct !== null ? ` · Fee ${r.feePct}%` : ""}</div></td>
                     <td className="p-3">{r.recipientName ?? "-"}<div className="text-[11px] text-muted-foreground">{r.recipientEmail ?? ""}</div></td>
-                    <td className="p-3">{fmtDay(r.sentAt)}</td>
+                    <td className="p-3"><div className="whitespace-nowrap">{fmtDay(r.sentAt)}</div>{r.sentAt && fmtTimeEt(r.sentAt) ? <div className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtTimeEt(r.sentAt)}</div> : null}</td>
                     <td className="p-3">{fmtDay(r.signedAt)}</td>
                     <td className="p-3"><SentStatusBadge status={r.status} /></td>
                     <td className="p-3">
