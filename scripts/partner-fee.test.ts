@@ -136,4 +136,11 @@ describe("earnings tab shows fee, then earnings, then expenses, then net", () =>
     expect(tab).toContain('testId="partner-stat-expenses"');
     expect(tab).toContain("lg:grid-cols-5");
   });
+
+  test("each expense row says View and names the vehicle for assistive tech", () => {
+    expect(tab).toContain('data-testid="view-receipts"');
+    expect(tab).toContain("aria-label={`View receipts for ${e.vehicleLabel}`}");
+    expect(tab).toContain(">View</button>");
+    expect(tab).not.toContain("View Receipts");
+  });
 });
