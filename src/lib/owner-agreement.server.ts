@@ -148,6 +148,31 @@ export async function ownerSigningLink(admin: any, id: string, siteUrl: string):
   return { url: `${siteUrl}/owner-sign/${rec.link_token}`, email: rec.email ?? null, name: rec.name ?? null };
 }
 
+/**
+ * Documents Resend (t957u): a new link for an unsigned owner agreement. The
+ * old link stops working (its token hash is replaced). Emails nothing.
+ */
+export async function rotateOwnerLink(admin: any, id: string, siteUrl: string, actor: Actor | null): Promise<{ url: string; email: string | null; name: string | null }> {
+  const { data: ag } = await admin.from("agreements").select("id,source,status").eq("id", id).maybeSingle();
+  if (!ag || ag.source !== "owner") throw new Error("Owner agreement not found");
+  if (!["sent", "viewed"].includes(String(ag.status))) throw new Error("This agreement is not waiting for a signature");
+  const { randomToken, hashToken } = await import("@/lib/esign.server");
+  const token = randomToken();
+  const tokenHash = await hashToken(token);
+  const now = new Date();
+  const expires = new Date(now.getTime() + OWNER_LINK_TTL_DAYS * 24 * 3600 * 1000).toISOString();
+  const { data: upd, error } = await admin.from("agreements")
+    .update({ token_hash: tokenHash, token_expires_at: expires, sent_at: now.toISOString() })
+    .eq("id", id).in("status", ["sent", "viewed"]).select("id");
+  if (error || !(upd ?? []).length) throw new Error("This agreement changed. Refresh and try again.");
+  const { data: rec } = await admin.from("esign_recipients")
+    .update({ token_hash: tokenHash, token_expires_at: expires, token_revoked_at: null, sent_at: now.toISOString(), link_token: token })
+    .eq("document_id", id).eq("role", "signer").neq("status", "signed").select("email,name").maybeSingle();
+  const { logAudit } = await import("@/lib/audit.server");
+  await logAudit(actor, { action: "document.link_reissued", summary: "Owner agreement link replaced; the old link no longer works", entityType: "esign_document", entityId: id });
+  return { url: `${siteUrl}/owner-sign/${token}`, email: rec?.email ?? null, name: rec?.name ?? null };
+}
+
 export function ownerLinkEmail(args: { name: string | null; url: string }): { subject: string; html: string } {
   const first = (args.name ?? "").trim().split(/\s+/)[0] || "there";
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
