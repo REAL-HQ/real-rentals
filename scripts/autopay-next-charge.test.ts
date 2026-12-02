@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  autopayActiveFromSubscription,
   autopayDetailLabel,
   autopayNextCharge,
   autopayRowLabel,
@@ -27,6 +28,34 @@ describe("isAutopayOn", () => {
     expect(isAutopayOn({ autopayActive: true, stripeSubscriptionId: null })).toBe(false);
     expect(isAutopayOn({ autopayActive: false, stripeSubscriptionId: "sub_1" })).toBe(false);
     expect(isAutopayOn(null)).toBe(false);
+  });
+});
+
+describe("autopayActiveFromSubscription", () => {
+  test("On while Stripe is still collecting, including past_due", () => {
+    expect(autopayActiveFromSubscription({ status: "active" })).toBe(true);
+    expect(autopayActiveFromSubscription({ status: "trialing" })).toBe(true);
+    expect(autopayActiveFromSubscription({ status: "past_due" })).toBe(true);
+    expect(autopayActiveFromSubscription({ status: "past_due", collection_method: "charge_automatically" })).toBe(true);
+  });
+  test("unpaid is On only when Stripe is still auto-collecting and not paused", () => {
+    expect(autopayActiveFromSubscription({ status: "unpaid", collection_method: "charge_automatically" })).toBe(true);
+    expect(autopayActiveFromSubscription({ status: "unpaid", collection_method: "send_invoice" })).toBe(false);
+    expect(autopayActiveFromSubscription({ status: "unpaid" })).toBe(false);
+    expect(autopayActiveFromSubscription({
+      status: "unpaid",
+      collection_method: "charge_automatically",
+      pause_collection: { behavior: "void" },
+    })).toBe(false);
+  });
+  test("Off when canceled, expired, paused, or collection is paused", () => {
+    expect(autopayActiveFromSubscription({ status: "canceled" })).toBe(false);
+    expect(autopayActiveFromSubscription({ status: "incomplete_expired" })).toBe(false);
+    expect(autopayActiveFromSubscription({ status: "paused" })).toBe(false);
+    expect(autopayActiveFromSubscription({ status: "incomplete" })).toBe(false);
+    expect(autopayActiveFromSubscription({ status: "active", pause_collection: { behavior: "keep_as_draft" } })).toBe(false);
+    expect(autopayActiveFromSubscription({ status: "past_due", pause_collection: { behavior: "void" } })).toBe(false);
+    expect(autopayActiveFromSubscription(null)).toBe(false);
   });
 });
 
@@ -150,5 +179,10 @@ describe("every page reads the shared helper", () => {
     expect(s).toContain("syncAutopayNextCharge(");
     expect(s).toContain("autopay_next_charge_on: nextChargeOnFromSubscription(");
     expect(s).toContain("refreshNextChargeAfterInvoice(");
+  });
+  test("webhook treats past_due as autopay On while Stripe is still collecting", () => {
+    const s = src("src/routes/api/public/payments/webhook.ts");
+    expect(s).toContain("autopayActiveFromSubscription(");
+    expect(s).not.toContain("autopay_active: sub.status === 'active' || sub.status === 'trialing'");
   });
 });

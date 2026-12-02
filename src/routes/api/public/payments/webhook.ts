@@ -853,9 +853,11 @@ async function handleSubscriptionCreated(sub: any) {
 
 async function handleSubscriptionUpdated(sub: any) {
   const admin: any = getSupabase();
-  const { nextChargeOnFromSubscription } = await import('@/lib/autopay-status');
+  const { autopayActiveFromSubscription, nextChargeOnFromSubscription } = await import('@/lib/autopay-status');
   await admin.from('rentals').update({
-    autopay_active: sub.status === 'active' || sub.status === 'trialing',
+    // On for active, trialing, and past_due (Stripe is still retrying). Off when
+    // canceled, expired, paused, or no longer collecting. See autopayActiveFromSubscription.
+    autopay_active: autopayActiveFromSubscription(sub),
     // Next Charge follows Stripe: trial end, then each period end; null once it stops charging.
     autopay_next_charge_on: nextChargeOnFromSubscription(sub),
     ...(sub.status === 'canceled' ? { stripe_subscription_id: null } : {}),
