@@ -7,7 +7,7 @@ import { Car, DollarSign, Inbox, LayoutDashboard, Receipt, UserRound, Wrench } f
  * sub-sections of Account, so old ?tab=bank and ?tab=profile links still land
  * on the same form.
  */
-export const PARTNER_PORTAL_TABS = ["overview", "vehicles", "add", "earnings", "service", "payouts", "inbox", "account", "bank", "profile", "alerts"] as const;
+export const PARTNER_PORTAL_TABS = ["overview", "vehicles", "add", "earnings", "service", "payouts", "inbox", "account", "settings", "bank", "profile", "alerts"] as const;
 export type PartnerPortalTab = (typeof PARTNER_PORTAL_TABS)[number];
 
 export function isPartnerPortalTab(value: unknown): value is PartnerPortalTab {
@@ -31,8 +31,16 @@ export const PARTNER_PORTAL_NAV: PartnerPortalNavItem[] = [
   { id: "earnings", label: "Earnings", icon: DollarSign },
   { id: "service", label: "Service", icon: Wrench },
   { id: "payouts", label: "Payments", icon: Receipt },
+];
+
+/**
+ * Reached from the top bar, not the left menu (Dec 2, 2026): the Inbox icon
+ * opens Inbox and the profile menu opens Settings. Old ?tab=account links
+ * open Settings.
+ */
+export const PARTNER_HEADER_ONLY_TABS: { id: PartnerPortalTab; label: string; icon: LucideIcon }[] = [
   { id: "inbox", label: "Inbox", icon: Inbox },
-  { id: "account", label: "Account", icon: UserRound },
+  { id: "settings", label: "Settings", icon: UserRound },
 ];
 
 /** Account sub-sections: Profile, Bank and Alerts. The first two keep their old deep links. */
@@ -44,7 +52,7 @@ export const PARTNER_ACCOUNT_SECTIONS = [
 export type PartnerAccountSection = (typeof PARTNER_ACCOUNT_SECTIONS)[number]["id"];
 
 export function isAccountTab(tab: PartnerPortalTab): boolean {
-  return tab === "account" || tab === "profile" || tab === "bank" || tab === "alerts";
+  return tab === "account" || tab === "settings" || tab === "profile" || tab === "bank" || tab === "alerts";
 }
 
 /** The sub-section an Account tab value opens. ?tab=account opens Profile. */
@@ -54,14 +62,14 @@ export function accountSectionFor(tab: PartnerPortalTab): PartnerAccountSection 
 
 /** The left-menu item a tab belongs to (Bank, Profile and Alerts live under Account; Add opens under Vehicles). */
 export function partnerNavItemFor(tab: PartnerPortalTab): PartnerPortalTab {
-  if (isAccountTab(tab)) return "account";
+  if (isAccountTab(tab)) return "settings";
   if (tab === "add") return "vehicles";
   return tab;
 }
 
 export function partnerPortalNavLabel(tab: PartnerPortalTab): string {
   const home = partnerNavItemFor(tab);
-  return PARTNER_PORTAL_NAV.find((item) => item.id === home)?.label ?? "Overview";
+  return [...PARTNER_PORTAL_NAV, ...PARTNER_HEADER_ONLY_TABS].find((item) => item.id === home)?.label ?? "Overview";
 }
 
 /** Maintenance and related costs already exposed on the earnings expense list. */

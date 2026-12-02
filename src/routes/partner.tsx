@@ -234,7 +234,14 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   const earningsOpen = preview ? preview.sections.earnings : Boolean(portalQ.data?.sections.earnings);
   const finQ = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !previewFinancials && earningsOpen });
   const inboxQ = useQuery({ queryKey: ["partner", "inbox"], queryFn: () => fetchInbox({ data: previewData }), enabled: !previewInbox && Boolean(preview ?? portalQ.data), retry: false });
-  const [tab, setTab] = useState<PortalTab>(initialTab === "add" ? "vehicles" : initialTab);
+  // Old ?tab=account links open Settings.
+  const [tab, setTab] = useState<PortalTab>(initialTab === "add" ? "vehicles" : initialTab === "account" ? "settings" : initialTab);
+  useEffect(() => {
+    if (initialTab !== "account" || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", "settings");
+    window.history.replaceState(null, "", url.toString());
+  }, [initialTab]);
   const [addOpen, setAddOpen] = useState(initialTab === "add");
 
   function go(t: PortalTab) {
@@ -287,11 +294,10 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
         email: data.partner.email ?? "",
         badge: data.partner.status === "active" ? "Owner" : "Applicant",
         items: [
-          { id: "profile", label: "Profile", icon: UserRound, onSelect: () => go("profile") },
-          { id: "account", label: "Account", icon: Settings, onSelect: () => go("account") },
+          { id: "settings", label: "Settings", icon: Settings, onSelect: () => go("settings") },
         ],
         onSignOut: () => { if (chrome) chrome.exit(); else void supabase.auth.signOut(); },
-        signOutLabel: chrome ? "Exit View As" : "Sign Out",
+        signOutLabel: chrome ? "Exit View As" : "Logout",
       }}
     />
   );
@@ -300,7 +306,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
     <>
     <Shell partnerName={displayName} tab={tab} onGo={go} locked={locked} topBar={topBar}>
       <header className="border-b border-border pb-6 mb-6">
-        <h1 className="text-2xl font-semibold">{tab === "overview" ? "Overview" : isAccountTab(tab) ? "Account" : partnerPortalNavLabel(tab)}</h1>
+        <h1 className="text-2xl font-semibold">{tab === "overview" ? "Overview" : isAccountTab(tab) ? "Settings" : partnerPortalNavLabel(tab)}</h1>
         <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
       </header>
       {tab === "overview" && <OwnerAgreementsCard preview={Boolean(preview) || Boolean(previewData?.previewPartnerId)} />}
@@ -310,7 +316,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "inbox" && (
-        <PartnerInboxPage userKey={data.partner.id} inbox={previewInbox ?? inboxQ.data} loading={!previewInbox && inboxQ.isLoading} failed={!previewInbox && inboxQ.isError} alerts={sortFeed(partnerBellFeed(alerts, inbox))} onGo={go} />
+        <PartnerInboxPage userKey={data.partner.id} inbox={previewInbox ?? inboxQ.data} loading={!previewInbox && inboxQ.isLoading} failed={!previewInbox && inboxQ.isError} alerts={sortFeed(partnerBellFeed(alerts, inbox))} onGo={go} readOnly={Boolean(preview) || Boolean(previewInbox) || Boolean(previewData?.previewPartnerId)} onRefresh={previewInbox ? undefined : () => void inboxQ.refetch()} />
       )}
       {isAccountTab(tab) && <AccountTab tab={tab} data={data} onGo={go} locked={locked} />}
     </Shell>
@@ -419,11 +425,6 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         {chrome?.switcher}
         {identity}
         <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} onPick={() => setMobileNav(false)} />
-        {!chrome && (
-          <div className="mt-auto p-4">
-            <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
-          </div>
-        )}
       </SheetContent>
     </Sheet>
   );
@@ -466,9 +467,6 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
         {identity}
         <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
-        <div className="mt-auto p-4">
-          <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
-        </div>
       </aside>
       {drawer}
       <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">

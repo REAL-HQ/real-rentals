@@ -23,7 +23,9 @@ describe("partner portal width", () => {
 
   test("Overview and Inbox lay their cards out in grids so they stretch", () => {
     expect(read("src/components/partner/PartnerOverview.tsx")).toContain("xl:grid-cols-4");
-    expect(read("src/components/partner/PartnerInbox.tsx")).toContain("lg:grid-cols-3");
+    // The Inbox is the shared three-pane chat inbox now.
+    expect(read("src/components/partner/PartnerInbox.tsx")).toContain("<ChatInboxShell");
+    expect(read("src/components/inbox/ChatInbox.tsx")).toContain("xl:grid-cols-[320px_1fr_300px]");
   });
 });
 
