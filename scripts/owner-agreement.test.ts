@@ -126,9 +126,24 @@ describe("engine wiring (one signing path)", () => {
     expect(sql).toContain("'owner'::text");
     expect(sql).toContain("add column if not exists partner_id uuid references public.partners(id) on delete restrict");
   });
-  test("Documents lists Owner Agreement first", () => {
-    expect(DOCUMENT_TEMPLATES[0].id).toBe("owner_agreement");
-    expect(DOCUMENT_TEMPLATES.filter((t) => t.sendHere).map((t) => t.id)).toEqual(["owner_agreement"]);
+  test("Documents lists every template, Owner Agreement first", () => {
+    expect(DOCUMENT_TEMPLATES.map((t) => t.id)).toEqual(["owner_agreement", "rental_agreement", "swap_addendum", "florida_addendum", "uploaded_pdf"]);
+    expect(DOCUMENT_TEMPLATES.find((t) => t.id === "rental_agreement")?.requires).toBe("driver");
+    expect(DOCUMENT_TEMPLATES.find((t) => t.id === "swap_addendum")?.requires).toBe("rental");
+    expect(DOCUMENT_TEMPLATES.find((t) => t.id === "uploaded_pdf")?.links).toEqual(["none", "driver", "owner", "rental"]);
+    for (const t of DOCUMENT_TEMPLATES) expect(t.label.split(" ").length).toBeLessThanOrEqual(2);
+  });
+  test("owner agreement can go to a potential owner with no owner record", () => {
+    expect(ownerFormProblems(form({ partnerId: "" as any }))).toEqual([]);
+    expect(OwnerAgreementFormSchema.parse(form({ partnerId: "" as any })).partnerId).toBeNull();
+    expect(server).toContain('action: "partner.split.not_linked"');
+    const sql = readFileSync("supabase/migrations/20261202040000_owner_agreements_esign.sql", "utf8");
+    expect(sql).not.toMatch(/add constraint agreements_owner_partner_chk/);
+  });
+  test("/sign never opens or signs an owner agreement", () => {
+    const fns = readFileSync("src/lib/agreements.functions.ts", "utf8");
+    expect(fns).toContain('if ((ag as { source?: string }).source === "owner") return null;');
+    expect(fns).toContain('if (!ag || (ag as { source?: string }).source === "owner") throw new Error("This signing link is no longer valid");');
   });
 });
 
