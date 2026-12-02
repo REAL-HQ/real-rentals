@@ -13,7 +13,18 @@
 // Title Case labels, no long dashes, dates like "Dec 24, 2026". No insurer,
 // broker or tracking vendor names; nothing about remote vehicle controls.
 import { layoutSafeValue } from "@/lib/agreement-layout";
-import { ownerDateLabel, usd, numberWords } from "@/lib/owner-agreement";
+import { OWNER_TERM_DEFAULTS, ownerDateLabel, usd, numberWords } from "@/lib/owner-agreement";
+
+// Default dollar amounts come from the live terms in the repo, never invented
+// (scripts/template-docs.test.ts checks each against its source):
+//   Reservation Fee $50   reservation-fee.ts RESERVATION_FEE_DEFAULT_AMOUNT (agreement-prep.ts DEFAULT_RESERVATION_FEE)
+//   Citation Fee $25      rental agreement v1.16 to v1.20 fee_citation_admin (V120_TERM_DEFAULTS)
+//   Additional Driver $100 per week  additional-driver-copy.ts ADDITIONAL_DRIVER_WEEKLY_CENTS (v1.16 to v1.20 fee_additional_driver)
+//   Toll Fee $0           rental agreement v1.20 Section 4: tolls at the actual amount owed, no added fee
+//   Security Deposit $0   rental agreement: "There is no security deposit" (deposit_clause)
+//   Minimum Term 90, Notice Days 30  owner-agreement.ts OWNER_TERM_DEFAULTS
+// Amounts with no source (Change Fee, Grace Days, Keys And Fobs) start blank and are required.
+export const TEMPLATE_DEFAULT_AMOUNTS = { reservationFee: "50", citationFee: "25", additionalDriverWeekly: "100", tollFee: "0", securityDeposit: "0" } as const;
 
 export const TEMPLATE_DOC_VERSION = "1.0";
 
@@ -93,8 +104,8 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "newDate", label: "New Pickup", kind: "date", required: true },
       { key: "newTime", label: "Pickup Time", kind: "text", placeholder: "10:00 AM" },
       { key: "reason", label: "Reason", kind: "textarea" },
-      { key: "changeFee", label: "Change Fee", kind: "money", default: "0", help: "0 means no fee" },
-      { key: "reservationFee", label: "Reservation Fee", kind: "money", default: "50" },
+      { key: "changeFee", label: "Change Fee", kind: "money", required: true, help: "Enter 0 for no fee" },
+      { key: "reservationFee", label: "Reservation Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.reservationFee },
     ],
   },
   {
@@ -116,7 +127,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "fuelIn", label: "Fuel In", kind: "select", options: FUEL, required: true, default: "Full" },
       { key: "condition", label: "Condition", kind: "textarea", required: true, placeholder: "Clean, no new damage" },
       { key: "charges", label: "Charges", kind: "items", help: "One line per charge. Leave empty for none." },
-      { key: "securityDeposit", label: "Security Deposit", kind: "money", default: "0", help: "0 means none was held" },
+      { key: "securityDeposit", label: "Security Deposit", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.securityDeposit, help: "0 means none was held" },
       { key: "depositHandling", label: "Handling", kind: "select", options: ["None Held", "Refund In Full", "Apply To Charges"], default: "None Held" },
       { key: "balancePayment", label: "Balance Paid By", kind: "select", options: ["No Balance", "Card On File", "Payment Plan", "Paid At Return"], default: "No Balance" },
     ],
@@ -158,7 +169,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "startDate", label: "First Payment", kind: "date", required: true },
       { key: "payments", label: "Payments", kind: "number", required: true, help: "Number of installments" },
       { key: "autopay", label: "Autopay", kind: "select", options: ["Card On File", "Off"], required: true, default: "Card On File" },
-      { key: "graceDays", label: "Grace Days", kind: "number", default: "3", help: "Days to fix a missed payment" },
+      { key: "graceDays", label: "Grace Days", kind: "number", required: true, help: "Days to fix a missed payment" },
     ],
   },
   {
@@ -177,7 +188,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "dob", label: "Date Of Birth", kind: "date", required: true },
       { key: "vehicle", label: "Vehicle", kind: "text", prefill: "vehicle" },
       { key: "effectiveDate", label: "Start Date", kind: "date", required: true },
-      { key: "weeklyFee", label: "Weekly Fee", kind: "money", default: "10" },
+      { key: "weeklyFee", label: "Weekly Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.additionalDriverWeekly },
     ],
   },
   {
@@ -193,8 +204,8 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "plate", label: "Plate", kind: "text", prefill: "plate" },
       { key: "startDate", label: "Rental Start", kind: "date", required: true, prefill: "rentalStart" },
       { key: "cardLast4", label: "Card Last 4", kind: "text", placeholder: "1234" },
-      { key: "citationFee", label: "Citation Fee", kind: "money", default: "25", help: "Admin fee per citation" },
-      { key: "tollFee", label: "Toll Fee", kind: "money", default: "0", help: "Admin fee per toll. 0 means none" },
+      { key: "citationFee", label: "Citation Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.citationFee, help: "Admin fee per citation" },
+      { key: "tollFee", label: "Toll Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.tollFee, help: "Admin fee per toll. 0 means none" },
     ],
   },
   {
@@ -217,7 +228,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "plateState", label: "Plate State", kind: "text", default: "FL", prefill: "plateState" },
       { key: "mileage", label: "Mileage", kind: "number", required: true, prefill: "mileage" },
       { key: "condition", label: "Condition", kind: "select", options: ["Excellent", "Good", "Fair", "Poor"], required: true, default: "Good" },
-      { key: "keys", label: "Keys And Fobs", kind: "number", required: true, default: "2" },
+      { key: "keys", label: "Keys And Fobs", kind: "number", required: true },
       { key: "existingDamage", label: "Existing Damage", kind: "textarea", required: true, default: "None" },
       { key: "photos", label: "Photos", kind: "textarea", required: true, placeholder: "24 intake photos, on file" },
       { key: "items", label: "Items Included", kind: "textarea", placeholder: "Registration, owner's manual, spare tire" },
@@ -237,8 +248,8 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "agreementDate", label: "Agreement Date", kind: "date", help: "Effective Date of the owner agreement" },
       { key: "vehicles", label: "Vehicles", kind: "textarea", required: true, prefill: "vehicles", help: "One per line: year, make, model, VIN, plate" },
       { key: "firstRental", label: "First Rental", kind: "date", help: "Starts the Minimum Term" },
-      { key: "minTermDays", label: "Minimum Term", kind: "number", default: "90", help: "Days, per the owner agreement" },
-      { key: "noticeDays", label: "Notice Days", kind: "number", default: "30", help: "Days, per the owner agreement" },
+      { key: "minTermDays", label: "Minimum Term", kind: "number", required: true, default: String(OWNER_TERM_DEFAULTS.minTermDays), help: "Days, per the owner agreement" },
+      { key: "noticeDays", label: "Notice Days", kind: "number", required: true, default: String(OWNER_TERM_DEFAULTS.noticeDays), help: "Days, per the owner agreement" },
       { key: "noticeDate", label: "Notice Date", kind: "date", required: true },
       { key: "endDate", label: "End Date", kind: "date", required: true },
       { key: "pickup", label: "Pickup", kind: "text", default: "Real Rentals' location" },
@@ -428,10 +439,10 @@ export function templateProblems(id: string, v: TemplateValues): string[] {
 /** Earliest allowed end date: notice date plus notice days, and not before the Minimum Term ends. */
 export function earliestOwnerEnd(v: TemplateValues): { date: string; why: string } | null {
   if (!isYmd(v.noticeDate)) return null;
-  const notice = int(v.noticeDays) ?? 30;
-  const min = int(v.minTermDays) ?? 90;
-  const byNotice = addDays(v.noticeDate, Number.isNaN(notice) ? 30 : notice);
-  const byTerm = isYmd(v.firstRental) ? addDays(v.firstRental, Number.isNaN(min) ? 90 : min) : null;
+  const notice = int(v.noticeDays) ?? OWNER_TERM_DEFAULTS.noticeDays;
+  const min = int(v.minTermDays) ?? OWNER_TERM_DEFAULTS.minTermDays;
+  const byNotice = addDays(v.noticeDate, Number.isNaN(notice) ? OWNER_TERM_DEFAULTS.noticeDays : notice);
+  const byTerm = isYmd(v.firstRental) ? addDays(v.firstRental, Number.isNaN(min) ? OWNER_TERM_DEFAULTS.minTermDays : min) : null;
   if (byTerm && byTerm > byNotice) return { date: byTerm, why: "the Minimum Term" };
   return { date: byNotice, why: "the notice period" };
 }
@@ -576,8 +587,7 @@ export function renderTemplateBody(id: TemplateDocId, v: TemplateValues): string
     case "payment_plan": {
       const rows = paymentSchedule(v);
       const down = money(v.downPayment) ?? 0;
-      const grace = int(v.graceDays) ?? 3;
-      const g = Number.isNaN(grace) ? 3 : grace;
+      const g = int(v.graceDays) ?? 0;
       const auto = v.autopay === "Card On File";
       L.push(...head(t, [`This agreement is between ${RR} ("REAL RENTALS," "we," or "us") and ${s(v.renterName)} ("you"). It sets up a plan to pay a balance you owe.`]));
       L.push("## Plan Details", "|#35 Item | Details",
@@ -687,7 +697,7 @@ export function renderTemplateBody(id: TemplateDocId, v: TemplateValues): string
     case "owner_termination": {
       const fromOwner = v.noticeFrom !== "Real Rentals";
       const vehicles = multi(v.vehicles);
-      const nd = int(v.noticeDays) ?? 30, mt = int(v.minTermDays) ?? 90;
+      const nd = int(v.noticeDays) ?? OWNER_TERM_DEFAULTS.noticeDays, mt = int(v.minTermDays) ?? OWNER_TERM_DEFAULTS.minTermDays;
       L.push(...head(t, [`This notice is between ${RR} ("Real Rentals") and ${s(v.ownerName)} (the "Owner") under the Vehicle Management Agreement${v.agreementDate ? ` dated ${dateL(v.agreementDate)}` : ""} (the "Agreement").`]));
       L.push("## Notice", "|#35 Item | Details",
         `| Owner | ${s(v.ownerName)}`,
@@ -695,8 +705,8 @@ export function renderTemplateBody(id: TemplateDocId, v: TemplateValues): string
         `| Notice Date | ${dateL(v.noticeDate)}`,
         `| End Date | ${dateL(v.endDate)}`,
         ...(v.firstRental ? [`| First Rental | ${dateL(v.firstRental)}`] : []),
-        `| Minimum Term | ${Number.isNaN(mt) ? 90 : mt} days`,
-        `| Notice Period | ${Number.isNaN(nd) ? 30 : nd} days`,
+        `| Minimum Term | ${Number.isNaN(mt) ? OWNER_TERM_DEFAULTS.minTermDays : mt} days`,
+        `| Notice Period | ${Number.isNaN(nd) ? OWNER_TERM_DEFAULTS.noticeDays : nd} days`,
         `| Pickup | ${s(v.pickup) || "Real Rentals' location"}`,
         "");
       L.push("## Vehicles", ...vehicles.map((x) => `- ${x}`), "");
