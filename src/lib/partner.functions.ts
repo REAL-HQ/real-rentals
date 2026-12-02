@@ -39,7 +39,7 @@ export const linkPartnerLogin = createServerFn({ method: "POST" })
       if (list.users.length < 200) break;
       page += 1;
     }
-    if (!userId) throw new Error(`No user account found for ${data.email}. Approve the partner to send a setup invite, or check the email.`);
+    if (!userId) throw new Error(`No user account found for ${data.email}. Approve the owner to send a setup invite, or check the email.`);
 
     // Set partners.user_id
     const { error: pErr } = await supabaseAdmin

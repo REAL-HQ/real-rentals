@@ -48,7 +48,7 @@ function PrivacyPage() {
 
           <div>
             <h2 className="text-xl font-semibold text-foreground">Sharing</h2>
-            <p className="mt-3">We do not sell your personal information. We share data with service providers (hosting, analytics, communications) under contract, and with rental partners only as needed to fulfill your request. After you sign, we share the renter information needed to obtain your policy with the insurance carrier, so the policy can be issued in your name.</p>
+            <p className="mt-3">We do not sell your personal information. We share data with service providers (hosting, analytics, communications) under contract, and with rental providers only as needed to fulfill your request. After you sign, we share the renter information needed to obtain your policy with the insurance carrier, so the policy can be issued in your name.</p>
           </div>
 
           <div>

@@ -64,7 +64,7 @@ export function PartnerStatementPanel() {
         if (!cancelled) setStored({ key, value: result });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setProblem(error instanceof Error ? error.message : "Partner statement unavailable");
+        if (!cancelled) setProblem(error instanceof Error ? error.message : "Owner statement unavailable");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -84,19 +84,19 @@ export function PartnerStatementPanel() {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-lg font-semibold">Partner Statement</h2>
+          <h2 className="text-lg font-semibold">Owner Statement</h2>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Attributed revenue, vehicle expenses, and this partner&apos;s share. Unattributed charges stay separate and are not in the share.
+            Attributed revenue, vehicle expenses, and this owner&apos;s share. Unattributed charges stay separate and are not in the share.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <AppSelect
             value={partnerId}
             onChange={(event) => setPartnerId(event.target.value)}
-            aria-label="Partner"
+            aria-label="Owner"
             className="rounded-lg border border-border bg-white px-3 py-2 text-sm"
           >
-            <option value="">Choose A Partner</option>
+            <option value="">Choose An Owner</option>
             {partners.map((partner) => (
               <option key={partner.id} value={partner.id}>{partner.name}</option>
             ))}
@@ -127,14 +127,14 @@ export function PartnerStatementPanel() {
 
       {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {problem && <p className="text-sm text-[#D03020]">{problem}</p>}
-      {response?.status === "disabled" && <p className="text-sm text-muted-foreground">Partner Statement Is Off</p>}
+      {response?.status === "disabled" && <p className="text-sm text-muted-foreground">Owner Statement Is Off</p>}
       {response?.status === "unavailable" && <p className="text-sm text-[#D03020]">{response.reason}</p>}
 
       {response?.status === "ready" && !statement && (
         <EmptyState
           icon={<Handshake className="w-6 h-6" strokeWidth={1.75} />}
-          title={partners.length ? "Choose a Partner" : "No Partners Yet"}
-          hint={partners.length ? "The statement lists that partner's vehicles for the period." : "Add a partner, then open their statement here."}
+          title={partners.length ? "Choose an Owner" : "No Owners Yet"}
+          hint={partners.length ? "The statement lists that owner's vehicles for the period." : "Add an owner, then open their statement here."}
         />
       )}
 
@@ -154,12 +154,12 @@ export function PartnerStatementPanel() {
               ["Revenue", statement.revenueCents],
               ["Expenses", statement.expenseCents],
               ["Net", statement.netCents],
-              ["Partner Share", statement.partnerShareCents],
+              ["Owner Share", statement.partnerShareCents],
             ] as const).map(([label, cents]) => (
               <div key={label} className="rounded-xl border border-border p-4">
                 <p className="text-xs text-muted-foreground">{label}</p>
                 <p className="mt-1 text-2xl font-semibold tabular-nums">
-                  {label === "Partner Share" && statement.split === "not_configured" ? statement.splitLabel : money(cents) || "—"}
+                  {label === "Owner Share" && statement.split === "not_configured" ? statement.splitLabel : money(cents) || "—"}
                 </p>
               </div>
             ))}
@@ -167,8 +167,8 @@ export function PartnerStatementPanel() {
           {statement.vehicles.length === 0 ? (
             <EmptyState
               icon={<Handshake className="w-6 h-6" strokeWidth={1.75} />}
-              title="No Vehicles For This Partner"
-              hint="Vehicles show here when vehicles.partner_id names this partner."
+              title="No Vehicles For This Owner"
+              hint="Vehicles show here when vehicles.partner_id names this owner."
             />
           ) : (
             <AdminTableScroll className="rounded-xl border border-border">
@@ -179,7 +179,7 @@ export function PartnerStatementPanel() {
                     <th className="px-4 py-2.5 font-medium text-right">Revenue</th>
                     <th className="px-4 py-2.5 font-medium text-right">Expenses</th>
                     <th className="px-4 py-2.5 font-medium text-right">Net</th>
-                    <th className="px-4 py-2.5 font-medium text-right">Partner Share</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Owner Share</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -12,7 +12,7 @@ export const setPartnerStatus = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await supabaseAdmin.from("partners").select("id,name,email,status,user_id").eq("id", data.partnerId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!row) throw new Error("Partner not found");
+    if (!row) throw new Error("Owner not found");
     const previous = String(row.status ?? "");
     if (previous !== data.status) {
       const up = await supabaseAdmin.from("partners").update({ status: data.status }).eq("id", data.partnerId);
@@ -31,7 +31,7 @@ export const setPartnerStatus = createServerFn({ method: "POST" })
     const { logAudit } = await import("@/lib/audit");
     await logAudit(actor, {
       action: "partner.status.set",
-      summary: `Set partner status to ${data.status}`,
+      summary: `Set owner status to ${data.status}`,
       entityType: "partner",
       entityId: data.partnerId,
       metadata: { previous, status: data.status, invite: invite?.status ?? null },
@@ -47,7 +47,7 @@ export const resendPartnerInvite = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await supabaseAdmin.from("partners").select("id,name,email,status,user_id").eq("id", data.partnerId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!row) throw new Error("Partner not found");
+    if (!row) throw new Error("Owner not found");
     const { sendPartnerPortalInvite, productionPartnerMailer } = await import("@/lib/partner-invite.server");
     const invite = await sendPartnerPortalInvite({
       admin: supabaseAdmin as any,
@@ -58,7 +58,7 @@ export const resendPartnerInvite = createServerFn({ method: "POST" })
     const { logAudit } = await import("@/lib/audit");
     await logAudit(actor, {
       action: "partner.invite.resent",
-      summary: "Resent the partner portal setup invite",
+      summary: "Resent the owner portal setup invite",
       entityType: "partner",
       entityId: data.partnerId,
       metadata: { invite: invite.status },

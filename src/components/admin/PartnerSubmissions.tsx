@@ -47,7 +47,7 @@ export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => v
             {f === "open" ? "Needs Review" : f[0].toUpperCase() + f.slice(1)}
           </button>
         ))}
-        {data.schema === "legacy" && <span className="text-[11px] text-amber-700">Partner Portal database update not installed. Listing is unavailable until it is.</span>}
+        {data.schema === "legacy" && <span className="text-[11px] text-amber-700">Owner Portal database update not installed. Listing is unavailable until it is.</span>}
       </div>
       <div className="space-y-3">
         {rows.map((s) => <SubmissionCard key={s.id} s={s} legacy={data.schema === "legacy"} onChanged={() => { if (!preview) void q.refetch(); onChanged?.(); }} />)}
@@ -112,11 +112,11 @@ function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () =>
     const weeklyRate = rate ? Number(rate) : null;
     if (listNow && !(weeklyRate && weeklyRate > 0)) { toast.error("Enter the weekly rate to list the car."); return; }
     const pct = Number(split);
-    if (!(pct > 0 && pct < 100)) { toast.error("Partner split must be between 1 and 99%."); return; }
+    if (!(pct > 0 && pct < 100)) { toast.error("Owner split must be between 1 and 99%."); return; }
     setBusy(true);
     try {
       const r = await approve({ data: { submissionId: s.id, listNow, weeklyRate, revenueSplitPct: pct, publishPhotoPaths: [...picked] } });
-      toast.success(`${listNow ? "Listed" : "Approved"}. Partner is active.${r.invite?.status === "sent" ? " Invite sent." : ""}${r.photos.failed ? ` ${r.photos.failed} photo(s) didn\'t copy.` : ""}`);
+      toast.success(`${listNow ? "Listed" : "Approved"}. Owner is active.${r.invite?.status === "sent" ? " Invite sent." : ""}${r.photos.failed ? ` ${r.photos.failed} photo(s) didn\'t copy.` : ""}`);
       if (r.invite && !r.invite.ok && r.invite.status !== "duplicate") toast.error(r.invite.error || "Approved, but the invite email could not be sent. Use Resend Invite.");
       onDone();
     } catch (e: any) { toast.error(e?.message || "Could not list this car"); }
@@ -126,11 +126,11 @@ function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () =>
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="List this car">
         <h2 className="text-lg font-semibold">List {s.year} {s.make} {s.model}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Makes {s.fullName} an active partner (unlocks their earnings, payouts and bank setup) and adds the car to the fleet.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Makes {s.fullName} an active owner (unlocks their earnings, payouts and bank setup) and adds the car to the fleet.</p>
         <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <label className="block"><span className="text-[11px] text-muted-foreground">Weekly Rate ($)</span>
             <input value={rate} onChange={(e) => setRate(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-1 w-full rounded-md bg-soft px-3 py-2" placeholder="375" /></label>
-          <label className="block"><span className="text-[11px] text-muted-foreground">Partner Split (%)</span>
+          <label className="block"><span className="text-[11px] text-muted-foreground">Owner Split (%)</span>
             <input value={split} onChange={(e) => setSplit(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-1 w-full rounded-md bg-soft px-3 py-2" /></label>
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={listNow} onChange={(e) => setListNow(e.target.checked)} className="h-[18px] w-[18px]" /> List on drivereal.com now (status Available)</label>
@@ -152,7 +152,7 @@ function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () =>
         )}
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-md border border-border px-4 py-2 text-sm">Cancel</button>
-          <button type="button" disabled={busy} onClick={go} className="rounded-md bg-real-red text-white px-4 py-2 text-sm font-medium disabled:opacity-60" data-testid="confirm-list">{busy ? "Working…" : listNow ? "List Car & Activate Partner" : "Approve & Activate Partner"}</button>
+          <button type="button" disabled={busy} onClick={go} className="rounded-md bg-real-red text-white px-4 py-2 text-sm font-medium disabled:opacity-60" data-testid="confirm-list">{busy ? "Working…" : listNow ? "List Car & Activate Owner" : "Approve & Activate Owner"}</button>
         </div>
       </div>
     </div>
@@ -184,7 +184,7 @@ export function RecordPayoutButton({ partnerId, partnerName }: { partnerId: stri
         if (error) toast.error("Payout saved, but the receipt didn't upload.");
         else await attach({ data: { payoutId: r.payoutId, path: r.upload.path } });
       }
-      toast.success(r.receiptUnavailable ? "Payout recorded. Receipts need the Partner Portal database update." : "Payout recorded");
+      toast.success(r.receiptUnavailable ? "Payout recorded. Receipts need the Owner Portal database update." : "Payout recorded");
       setOpen(false);
       await qc.invalidateQueries({ queryKey: ["admin", "partner-payouts"] });
     } catch (e: any) { toast.error(e?.message || "Could not record payout"); }
@@ -200,7 +200,7 @@ export function RecordPayoutButton({ partnerId, partnerName }: { partnerId: stri
           <label>Period Start<input type="date" value={f.periodStart} onChange={(e) => set("periodStart", e.target.value)} className={input} /></label>
           <label>Period End<input type="date" value={f.periodEnd} onChange={(e) => set("periodEnd", e.target.value)} className={input} /></label>
           <label>Rent Collected ($)<input value={f.grossRent} onChange={(e) => set("grossRent", e.target.value)} inputMode="decimal" className={input} /></label>
-          <label>Partner Share ($)<input value={f.partnerShare} onChange={(e) => set("partnerShare", e.target.value)} inputMode="decimal" className={input} /></label>
+          <label>Owner Share ($)<input value={f.partnerShare} onChange={(e) => set("partnerShare", e.target.value)} inputMode="decimal" className={input} /></label>
           <label>Expenses ($)<input value={f.expenses} onChange={(e) => set("expenses", e.target.value)} inputMode="decimal" className={input} /></label>
           <label>Payout ($)<input value={f.net} onChange={(e) => set("net", e.target.value)} inputMode="decimal" className={input} /></label>
           <label>Paid On<input type="date" value={f.paidAt} onChange={(e) => set("paidAt", e.target.value)} className={input} /></label>
@@ -210,7 +210,7 @@ export function RecordPayoutButton({ partnerId, partnerName }: { partnerId: stri
             <FileUploader value={receiptFiles} onChange={setReceiptFiles} accept="application/pdf,image/*" maxFiles={1} maxBytes={25 * 1024 * 1024} variant="inline" label="Attach Receipt" disabled={busy} />
           </div>
         </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">The partner sees the period, amounts, paid date and the receipt in their portal.</p>
+        <p className="mt-2 text-[11px] text-muted-foreground">The owner sees the period, amounts, paid date and the receipt in their portal.</p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => setOpen(false)} className="rounded-md border border-border px-4 py-2 text-sm">Cancel</button>
           <button type="button" disabled={busy} onClick={save} className="rounded-md bg-real-red text-white px-4 py-2 text-sm disabled:opacity-60">{busy ? "Saving…" : "Save Payout"}</button>

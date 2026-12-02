@@ -50,7 +50,7 @@ export async function provisionPartnerLogin(
   let created = false;
   if (!userId) {
     const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: partner.name ? { full_name: partner.name } : undefined });
-    if (error || !data?.user?.id) throw new Error(error?.message ?? "Could not create the partner login.");
+    if (error || !data?.user?.id) throw new Error(error?.message ?? "Could not create the owner login.");
     userId = data.user.id as string;
     created = true;
   }
@@ -90,7 +90,7 @@ export async function sendPartnerPortalInvite(args: {
 }): Promise<PartnerInviteSendResult> {
   const email = String(args.partner.email ?? "").trim().toLowerCase();
   if (!email || !email.includes("@")) return { ok: false, status: "no_email", error: "No email on file." };
-  if (args.partner.status !== "active") return { ok: false, status: "not_approved", error: "The partner is not approved yet." };
+  if (args.partner.status !== "active") return { ok: false, status: "not_approved", error: "The owner is not approved yet." };
 
   const provision = args.provision ?? provisionPartnerLogin;
   let setupUrl: string;

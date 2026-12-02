@@ -222,7 +222,7 @@ function Partners() {
               {sent.missing.length > 0 && (
                 <p className="mt-3 text-sm text-real-red">These files didn't upload: {sent.missing.join(", ")}. We'll collect them when we call.</p>
               )}
-              <p className="mt-6 text-sm text-muted-foreground">Once we approve you as a partner, we'll email <strong>{sent.email}</strong> a link to set up your login.</p>
+              <p className="mt-6 text-sm text-muted-foreground">Once we approve you as an owner, we'll email <strong>{sent.email}</strong> a link to set up your login.</p>
             </div>
           ) : (
             <form onSubmit={submit} noValidate className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="partner-intake-form">
@@ -260,7 +260,7 @@ function Partners() {
                   {submitting ? (progress ?? "Submitting…") : "Submit Vehicle"}
                 </button>
                 <p className="text-xs text-muted-foreground">
-                  You keep the title at all times · Insurance included for the renter · Cancel with notice. Already a partner? <a href="/partner" className="underline">Sign in</a>.
+                  You keep the title at all times · Insurance included for the renter · Cancel with notice. Already an owner? <a href="/partner" className="underline">Sign in</a>.
                 </p>
               </div>
             </form>

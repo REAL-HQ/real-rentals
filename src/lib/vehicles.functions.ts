@@ -25,7 +25,7 @@ export const OWNERSHIP_TYPES = [
   { value: "owned", label: "Owned" },
   { value: "financed", label: "Financed" },
   { value: "leased", label: "Leased" },
-  { value: "partner", label: "Partner Vehicle" },
+  { value: "partner", label: "Owner Vehicle" },
 ] as const;
 
 export const BODY_TYPES = [

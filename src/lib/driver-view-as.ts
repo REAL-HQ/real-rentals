@@ -13,7 +13,7 @@ import type { StaffTier } from "@/lib/roles";
 export const VIEW_ONLY = "View Only";
 export const VIEW_ONLY_DETAIL = "Changes are off while you View As.";
 export const DEMO_DRIVER_LABEL = "Demo Driver";
-export const DEMO_PARTNER_LABEL = "Demo Partner";
+export const DEMO_PARTNER_LABEL = "Demo Owner";
 
 /** Which portal is being viewed. */
 export type ViewAsPortal = "driver" | "partner";
@@ -115,8 +115,8 @@ export function viewAsPickerEmpty(portal: ViewAsPortal, query: string): { title:
   const searching = query.trim() !== "";
   if (portal === "partner") {
     return searching
-      ? { title: "No Partners Match", detail: "Try a name, business, plate or email." }
-      : { title: "No Partner Accounts Yet", detail: "Partners show here once an owner is approved. Use Demo Partner to preview." };
+      ? { title: "No Owners Match", detail: "Try a name, business, plate or email." }
+      : { title: "No Owner Accounts Yet", detail: "Owners show here once an owner is approved. Use Demo Owner to preview." };
   }
   return searching
     ? { title: "No Drivers Match", detail: "Try a name, plate or email." }

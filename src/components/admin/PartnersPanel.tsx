@@ -40,11 +40,11 @@ const PARTNER_STATUSES = ["prospect","active","paused","closed"] as const;
  * Lender groups the two capital-providing stored types.
  *
  * private_lender is labeled "Private Lender" — a lender by name.
- * capital_partner is labeled "Capital Partner". It is its own check-constraint
- * value, not an alias of private_lender. The only writer is Convert To Partner
+ * capital_partner is labeled "Capital Lender". It is its own check-constraint
+ * value, not an alias of private_lender. The only writer is Convert To Owner
  * on an investor lead, which stores a capital range. It is included because it
  * is the other money-in type beside private_lender (not a vehicle owner, not a
- * JV partner, and not other).
+ * jv_partner (labeled Owner), and not other).
  *
  * The database still allows vehicle_owner, capital_partner, private_lender,
  * jv_partner, and other. Nothing here adds a value or rewrites a row.
@@ -54,14 +54,14 @@ export const LENDER_PARTNER_TYPES = ["private_lender", "capital_partner"] as con
 export const PARTNER_FILTERS = [
   { id: "all", label: "All" },
   { id: "lender", label: "Lender" },
-  { id: "jv_partner", label: "JV Partner" },
+  { id: "jv_partner", label: "Owner" },
 ] as const;
 
 export function isLenderPartnerType(partnerType: string | null | undefined): boolean {
   return partnerType === "private_lender" || partnerType === "capital_partner";
 }
 
-/** All matches every stored type, including ones outside Lender and JV Partner. */
+/** All matches every stored type, including ones outside Lender and Owner. */
 export function partnerMatchesFilter(partnerType: string | null | undefined, filter: string): boolean {
   if (filter === "all") return true;
   if (filter === "lender") return isLenderPartnerType(partnerType);
@@ -76,7 +76,7 @@ export function partnerFilterCount(partners: { partner_type: string }[], filter:
 /** Form choices. `stored` is the check-constraint value a new choice writes. */
 export const PARTNER_FORM_TYPES = [
   { value: "lender", label: "Lender", stored: "private_lender" },
-  { value: "jv_partner", label: "JV Partner", stored: "jv_partner" },
+  { value: "jv_partner", label: "Owner", stored: "jv_partner" },
 ] as const;
 
 /** Lender types share one option so the control can say "Lender" without a new stored value. */
@@ -87,7 +87,7 @@ export function partnerFormValue(stored: string | null | undefined): string {
 }
 
 /**
- * Add and edit offer Lender and JV Partner.
+ * Add and edit offer Lender and Owner (stored as jv_partner).
  * A stored type outside those two stays as an extra selected option so the
  * control is not blank and opening it does not rewrite the row.
  */
@@ -192,7 +192,7 @@ export function PartnersPanel({
     setPartners(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
   }
   async function remove(id: string) {
-    if (!confirm("Delete partner?")) return;
+    if (!confirm("Delete owner?")) return;
     const { error } = await supabase.from("partners").delete().eq("id", id);
     if (error) return toast.error(error.message);
     setPartners(p => p.filter(x => x.id !== id));
@@ -202,7 +202,7 @@ export function PartnersPanel({
     if (error) return toast.error(error.message);
     setPartners(cur => [data as Partner, ...cur]);
     setShowAdd(false);
-    toast.success("Partner added");
+    toast.success("Owner added");
   }
   async function convertOwner(o: FleetOwner) {
     await add({ name: o.full_name, email: o.email, phone: o.phone, partner_type: "vehicle_owner", status: "prospect", vehicles_contributed: 1, notes: `Converted from fleet owner submission. Vehicle: ${o.year} ${o.make} ${o.model}` });
@@ -256,7 +256,7 @@ export function PartnersPanel({
             </button>
           ))}
         </div>
-        <button onClick={() => setShowAdd(true)} className="ml-auto rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150">+ Add Partner</button>
+        <button onClick={() => setShowAdd(true)} className="ml-auto rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150">+ Add Owner</button>
       </div>
 
       <div className="space-y-2">
@@ -283,11 +283,11 @@ export function PartnersPanel({
               <button
                 type="button"
                 data-testid="partner-view-as"
-                title="See this partner's portal from their side. View Only."
+                title="See this owner's portal from their side. View Only."
                 onClick={() => { storeExperience("partner"); window.location.assign(partnerViewAsHref({ partnerId: p.id })); }}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs hover:bg-[#F4F4F6]"
               >
-                <Eye className="h-3.5 w-3.5" /> View As Partner
+                <Eye className="h-3.5 w-3.5" /> View As Owner
               </button>
               <button onClick={() => remove(p.id)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-real-red hover:text-white hover:border-real-red">Delete</button>
             </div>
@@ -302,7 +302,7 @@ export function PartnersPanel({
               className="mt-2 w-full bg-white border border-border rounded-md px-3 py-2 text-sm" />
           </div>
         ))}
-        {filtered.length === 0 && <EmptyState title="No Partners" hint="Add a fleet partner to start assigning vehicles and tracking payouts." />}
+        {filtered.length === 0 && <EmptyState title="No Owners" hint="Add a fleet owner to start assigning vehicles and tracking payouts." />}
       </div>
 
       {(!preview || preview.submissions) && (
@@ -336,7 +336,7 @@ export function PartnersPanel({
                 <div className="font-medium">{l.name} <span className="text-xs text-muted-foreground">· Investor</span></div>
                 <div className="text-xs text-muted-foreground">{l.email} · {l.capital_range || "—"}</div>
               </div>
-              <button onClick={() => convertInvestor(l)} className="rounded-md bg-black text-white px-3 py-1.5 text-xs">Convert To Partner</button>
+              <button onClick={() => convertInvestor(l)} className="rounded-md bg-black text-white px-3 py-1.5 text-xs">Convert To Owner</button>
             </div>
           ))}
           {legacyOwners.length === 0 && legacyInvestors.length === 0 && (
@@ -444,7 +444,7 @@ function LegacyOwnerRow({
           </div>
         </button>
         <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={onConvert} className="rounded-md bg-black px-3 py-1.5 text-xs text-white">Convert To Partner</button>
+          <button type="button" onClick={onConvert} className="rounded-md bg-black px-3 py-1.5 text-xs text-white">Convert To Owner</button>
           <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
             <DropdownMenuTrigger asChild>
               <button
@@ -528,7 +528,7 @@ function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()} data-testid="add-partner-dialog">
-        <h2 className="text-lg font-semibold mb-4">Add Partner</h2>
+        <h2 className="text-lg font-semibold mb-4">Add Owner</h2>
         <div className="space-y-3 text-sm">
           <input placeholder="Name" value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full bg-soft rounded-md px-3 py-2" />
           <input placeholder="Email" value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-soft rounded-md px-3 py-2" />
@@ -595,7 +595,7 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
     setBusy(true);
     try {
       await linkFn({ data: { partnerId: partner.id, email } });
-      toast.success(`Linked ${email} as partner login`);
+      toast.success(`Linked ${email} as owner login`);
       setEmail("");
       onLinked();
     } catch (e: any) {
@@ -607,7 +607,7 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-muted-foreground">Partner login:</span>
+      <span className="text-muted-foreground">Owner login:</span>
       {linked ? (
         <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] text-[#127A3E] px-2 py-0.5 text-[11px] font-medium">Linked ✓</span>
       ) : (

@@ -61,7 +61,7 @@ type PortalTab = PartnerPortalTab;
 type PortalSearch = { tab?: PortalTab; email?: string; signup?: string; setup?: string; fixture?: "1"; sample?: "prospect" };
 
 export const Route = createFileRoute("/partner")({
-  head: () => ({ meta: [{ title: "Partner Portal — REAL RENTALS" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Owner Portal | REAL RENTALS" }, { name: "robots", content: "noindex" }] }),
   validateSearch: (raw: Record<string, unknown>): PortalSearch => ({
     tab: isPartnerPortalTab(raw.tab) ? raw.tab : undefined,
     email: typeof raw.email === "string" ? raw.email.slice(0, 160) : undefined,
@@ -125,7 +125,7 @@ function PartnerViewAs({ state, tier, initialTab }: { state: ViewAsState; tier: 
     if (!sessionKey) { sessionKey = crypto.randomUUID(); sessionStorage.setItem(k, sessionKey); }
     record({ data: { partnerId, event: "start", sessionKey } })
       .then((r) => live && setName(r.name))
-      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a partner." : "Could not open this partner."));
+      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a vehicle owner." : "Could not open this owner."));
     const end = () => { sessionStorage.removeItem(k); record({ data: { partnerId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
     window.addEventListener("pagehide", end);
     return () => { live = false; window.removeEventListener("pagehide", end); };
@@ -259,7 +259,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   const underReview = data.submissions.filter((s) => s.status === "under_review").length;
   const subtitle = tab === "overview"
     ? "Vehicles, Earnings And Payments At A Glance"
-    : `${data.partner.status === "active" ? "Active Partner" : "Application Under Review"} · ${data.vehicles.length} vehicle${data.vehicles.length === 1 ? "" : "s"} in the program${underReview ? ` · ${underReview} under review` : ""}`;
+    : `${data.partner.status === "active" ? "Active Owner" : "Application Under Review"} · ${data.vehicles.length} vehicle${data.vehicles.length === 1 ? "" : "s"} in the program${underReview ? ` · ${underReview} under review` : ""}`;
   const displayName = data.partner.businessName || data.partner.name;
 
   const topBar = (openMenu: () => void) => (
@@ -278,7 +278,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       profile={{
         name: displayName,
         email: data.partner.email ?? "",
-        badge: data.partner.status === "active" ? "Partner" : "Applicant",
+        badge: data.partner.status === "active" ? "Owner" : "Applicant",
         items: [
           { id: "profile", label: "Profile", icon: UserRound, onSelect: () => go("profile") },
           { id: "account", label: "Account", icon: Settings, onSelect: () => go("account") },
@@ -362,7 +362,7 @@ function PartnerNavLinks({ tab, onGo, locked, onPick }: {
   onPick?: () => void;
 }) {
   return (
-    <nav className="flex-1 space-y-0.5 px-2.5 pb-4 overflow-y-auto overflow-x-hidden" aria-label="Partner portal sections" data-testid="partner-portal-nav">
+    <nav className="flex-1 space-y-0.5 px-2.5 pb-4 overflow-y-auto overflow-x-hidden" aria-label="Owner portal sections" data-testid="partner-portal-nav">
       {PARTNER_PORTAL_NAV.map((item) => {
         const Icon = item.icon;
         const active = (tab ? partnerNavItemFor(tab) : undefined) === item.id;
@@ -399,7 +399,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   const [mobileNav, setMobileNav] = useState(false);
   const identity = (
     <div className="px-4 py-3 border-t border-white/10">
-      <div className="text-[11px] tracking-wider text-white/50">Partner</div>
+      <div className="text-[11px] tracking-wider text-white/50">Owner</div>
       <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
     </div>
   );
@@ -891,15 +891,15 @@ function PartnerSignIn({ initialEmail = "" }: { initialEmail?: string }) {
 function NoAccess({ email, reason, onSignOut }: { email: string; reason: string | null; onSignOut: () => void }) {
   const message =
     reason === "email_unconfirmed" ? "Confirm your email first. Open the link we sent you, then come back here."
-    : reason === "not_approved" ? "Your partner login is set up after we approve you. Watch your email for a link."
-    : reason === "no_partner_record" ? "We couldn't find an approved partner record for this email. If you've already applied, wait for your approval email."
-    : reason === "linked_to_another_account" ? "This email's partner record is already linked to a different login. Contact us and we'll sort it out."
-    : "Your account is signed in but isn't linked to a partner record yet. Contact us and we'll grant access.";
+    : reason === "not_approved" ? "Your owner login is set up after we approve you. Watch your email for a link."
+    : reason === "no_partner_record" ? "We couldn't find an approved owner record for this email. If you've already applied, wait for your approval email."
+    : reason === "linked_to_another_account" ? "This email's owner record is already linked to a different login. Contact us and we'll sort it out."
+    : "Your account is signed in but isn't linked to an owner record yet. Contact us and we'll grant access.";
   return (
     <div className="min-h-screen flex flex-col">
       <Nav />
       <div className="container-real py-32 text-center max-w-lg">
-        <h1 className="text-2xl font-semibold">No Partner Access Yet</h1>
+        <h1 className="text-2xl font-semibold">No Owner Access Yet</h1>
         <p className="mt-3 text-sm text-muted-foreground">{message}</p>
         {email && <p className="mt-3 text-muted-foreground text-xs">Signed in as {email}</p>}
         <div className="mt-6 flex justify-center gap-3">

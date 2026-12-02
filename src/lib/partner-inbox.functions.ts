@@ -21,7 +21,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export const getMyPartnerInbox = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ previewPartnerId: z.string().regex(UUID, "Invalid partner").optional() }).parse(d ?? {}))
+  .inputValidator((d: unknown) => z.object({ previewPartnerId: z.string().regex(UUID, "Invalid owner").optional() }).parse(d ?? {}))
   .handler(async ({ data, context }): Promise<PartnerInbox> => {
     const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "inbox");
     const [msgs, notifs] = await Promise.all([

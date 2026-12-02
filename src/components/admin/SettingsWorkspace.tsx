@@ -36,7 +36,7 @@ const DESCRIPTIONS: Record<string, string> = {
   deposits: "Default security deposit and refund window. The $50 Reservation Fee is not a deposit; its switch is in Automations.",
   applications: "Who qualifies to apply.",
   payments: "Late fees, grace period and default payment method.",
-  partners: "Default revenue share and contract term for vehicle partners.",
+  partners: "Default revenue share and contract term for vehicle owners.",
   notifications: "Where applicant alerts go, and whether email delivery is working.",
   automations: "Every automated email and text, its templates, and an on/off switch for each.",
   team: "Invite staff, set their tier and remove access.",

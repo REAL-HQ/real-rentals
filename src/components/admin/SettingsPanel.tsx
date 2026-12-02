@@ -54,7 +54,7 @@ const SECTIONS: {
     { key: "min_age", label: "Minimum Driver Age", type: "number" },
     { key: "min_years_licensed", label: "Minimum Years Licensed", type: "number" },
   ]},
-  { key: "partner_settings", title: "Partner Settings", fields: [
+  { key: "partner_settings", title: "Owner Settings", fields: [
     { key: "default_revenue_share", label: "Default Revenue Share (%)", type: "number" },
     { key: "default_term_months", label: "Default Contract Term (Months)", type: "number" },
   ]},

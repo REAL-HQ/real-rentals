@@ -469,7 +469,7 @@ function Overview({
     ["Fuel", titleCase(v.fuel_type)],
     ["MPG", v.mpg],
     ["Range per Tank", miles(v.miles_per_tank)],
-    ["Partner", p.partnerName],
+    ["Owner", p.partnerName],
     ["Platforms", Array.isArray(v.uber_eligibility) && v.uber_eligibility.length ? v.uber_eligibility.join(", ") : null],
   ] as [string, React.ReactNode][]).filter(([, val]) => val != null && val !== "");
   const plate = v.license_plate ? `${v.plate_state ? `${v.plate_state} ` : ""}${v.license_plate}` : null;
@@ -516,7 +516,7 @@ function Overview({
             <div className="mt-4 pt-4 border-t border-[#F4F4F6]">
               <MicroLabel className="mb-1.5">Internal Notes</MicroLabel>
               <p className="text-[13px] text-[#55555E] leading-relaxed whitespace-pre-wrap">{String(v.internal_notes)}</p>
-              <div className="text-[11px] text-[#9A9AA3] mt-1.5">Never shown to renters or partners.</div>
+              <div className="text-[11px] text-[#9A9AA3] mt-1.5">Never shown to renters or owners.</div>
             </div>
           )}
         </SectionCard>

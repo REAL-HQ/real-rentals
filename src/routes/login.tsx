@@ -32,7 +32,7 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       { title: "Sign In — REAL RENTALS" },
-      { name: "description", content: "Sign in to your REAL RENTALS driver portal, partner portal or team back office." },
+      { name: "description", content: "Sign in to your REAL RENTALS driver portal, owner portal or team back office." },
       { property: "og:title", content: "Sign In — REAL RENTALS" },
       { property: "og:description", content: "Sign in to your REAL RENTALS account." },
       { property: "og:type", content: "website" },
@@ -123,7 +123,7 @@ function LoginPage() {
 
   function needRole(): LoginRoleId | null {
     if (!role) {
-      setErr("Choose whether you're signing in as a Driver, Partner or Team member.");
+      setErr("Choose whether you're signing in as a Driver, Owner or Team member.");
       return null;
     }
     return role;

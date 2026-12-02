@@ -10,7 +10,7 @@ export const EXPERIENCE_LABELS: Record<Experience, string> = {
   owner: "Owner",
   admin: "Admin",
   driver: "Driver",
-  partner: "Partner",
+  partner: "Vehicle Owner",
 };
 
 /** Previews open their portal; staff views stay in /admin. */

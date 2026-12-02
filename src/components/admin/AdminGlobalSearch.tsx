@@ -13,7 +13,7 @@ import { LinkedVehicleCell } from "./VehicleCell";
 const GROUPS = [
   { kind: "drivers", label: "Drivers", icon: Users },
   { kind: "vehicles", label: "Vehicles", icon: Car },
-  { kind: "partners", label: "Partners", icon: Handshake },
+  { kind: "partners", label: "Owners", icon: Handshake },
 ] as const;
 
 export function AdminGlobalSearch({ userId, allowed, onSelect }: {
@@ -84,9 +84,9 @@ export function AdminGlobalSearch({ userId, allowed, onSelect }: {
         }
       }}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
-      <input ref={input} type="search" aria-label="Search drivers, vehicles and partners"
+      <input ref={input} type="search" aria-label="Search drivers, vehicles and owners"
         aria-expanded={show} aria-controls={show ? "admin-search-results" : undefined}
-        placeholder="Search Drivers, Vehicles, Partners…" value={query}
+        placeholder="Search Drivers, Vehicles, Owners…" value={query}
         onFocus={() => setOpen(true)}
         onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
         className="w-full rounded-full border border-border bg-popover py-2 pl-10 pr-9 text-[13px] text-popover-foreground outline-none placeholder:text-muted-foreground focus:border-brand/40 focus:ring-2 focus:ring-brand/20 [&::-webkit-search-cancel-button]:appearance-none" />

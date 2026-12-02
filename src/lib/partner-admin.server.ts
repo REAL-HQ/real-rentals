@@ -4,16 +4,16 @@ type Admin = any;
 const APPROVAL_ERRORS: Record<string, string> = {
   submission_not_found: "That submission no longer exists.",
   submission_already_approved: "That car was already approved.",
-  split_out_of_range: "The partner split must be between 1% and 99%.",
+  split_out_of_range: "The owner split must be between 1% and 99%.",
   weekly_rate_required: "Enter the weekly rate to list the car.",
-  vin_belongs_to_another_partner: "A vehicle with this VIN already belongs to another partner.",
+  vin_belongs_to_another_partner: "A vehicle with this VIN already belongs to another owner.",
 };
 
 export function approvalErrorMessage(error: { message?: string; code?: string } | null | undefined): string {
   const msg = String(error?.message ?? "");
   for (const [k, v] of Object.entries(APPROVAL_ERRORS)) if (msg.includes(k)) return v;
   if (/approve_partner_submission/.test(msg) && /not find|does not exist/i.test(msg)) {
-    return "The Partner Portal database update is not installed yet (migration 20261117070000_partner_portal_v2).";
+    return "The Owner Portal database update is not installed yet (migration 20261117070000_partner_portal_v2).";
   }
   if (/vehicles_vin_unique_idx/.test(msg)) return "A vehicle with this VIN is already in the fleet.";
   if (/guard|rate|vin/i.test(msg)) return `The car could not be listed: ${msg}`;
@@ -57,7 +57,7 @@ export async function copySubmissionPhotos(
         file_name: p.split("/").pop() ?? null,
         mime_type: type,
         size_bytes: (dl.data as Blob).size ?? null,
-        caption: "From partner submission",
+        caption: "From owner submission",
         is_primary: lead || (!args.publish && copied === 0 && !hasLead),
         published: args.publish,
         sort_order: sort++,

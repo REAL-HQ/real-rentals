@@ -32,7 +32,7 @@ function TermsPage() {
 
           <div>
             <h2 className="text-xl font-semibold text-foreground">Eligibility</h2>
-            <p className="mt-3">You must be at least {MIN_RENTER_AGE} years old and hold a valid U.S. driver's license to apply for a rental. Approval is subject to verification and partner availability.</p>
+            <p className="mt-3">You must be at least {MIN_RENTER_AGE} years old and hold a valid U.S. driver's license to apply for a rental. Approval is subject to verification and vehicle availability.</p>
           </div>
 
           <div>
