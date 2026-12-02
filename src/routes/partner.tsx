@@ -52,6 +52,7 @@ import {
 } from "@/lib/partner-portal-nav";
 import { PortalTopBar } from "@/components/portal/PortalTopBar";
 import { PartnerOverview } from "@/components/partner/PartnerOverview";
+import { OwnerAgreementsCard } from "@/components/partner/OwnerAgreementsCard";
 import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
 import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
@@ -297,6 +298,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
         <h1 className="text-2xl font-semibold">{tab === "overview" ? "Overview" : isAccountTab(tab) ? "Account" : partnerPortalNavLabel(tab)}</h1>
         <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
       </header>
+      {tab === "overview" && <OwnerAgreementsCard preview={Boolean(preview) || Boolean(previewData?.previewPartnerId)} />}
       {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} />)}
