@@ -16,11 +16,12 @@ export const REVENUE_COLUMNS: ColumnDef[] = [
   { id: "status", label: "Status" },
 ];
 
+// Vendor is not a column here. It stays on the expense details drawer, the
+// vendor filter, search, the edit form and the CSV export.
 export const LEDGER_COLUMNS: ColumnDef[] = [
   { id: "date", label: "Date", locked: true },
   { id: "vehicle", label: "Vehicle", locked: true },
   { id: "category", label: "Category" },
-  { id: "vendor", label: "Vendor" },
   { id: "description", label: "Description" },
   { id: "method", label: "Method" },
   { id: "amount", label: "Amount", locked: true },
