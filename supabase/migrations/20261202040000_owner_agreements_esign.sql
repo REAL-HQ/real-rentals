@@ -17,7 +17,7 @@ alter table public.agreements
   add constraint agreements_source_chk check (source = any (array['rental'::text, 'standalone'::text, 'owner'::text]));
 
 alter table public.agreements
-  add column if not exists partner_id uuid references public.partners(id) on delete set null;
+  add column if not exists partner_id uuid references public.partners(id) on delete restrict;
 
 alter table public.agreements drop constraint if exists agreements_owner_partner_chk;
 alter table public.agreements
