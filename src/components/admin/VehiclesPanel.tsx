@@ -484,9 +484,9 @@ function FleetVehicles({
             </SelectContent>
           </Select>
           <Select value={partnerFilter} onValueChange={(v) => setList({ partner: v })}>
-            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Partner"><SelectValue placeholder="Partner" /></SelectTrigger>
+            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Owner"><SelectValue placeholder="Owner" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Partner: All</SelectItem>
+              <SelectItem value="all">Owner: All</SelectItem>
               <SelectItem value="__none__">Unassigned</SelectItem>
               {partners.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
             </SelectContent>

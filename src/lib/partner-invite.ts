@@ -5,7 +5,7 @@
  */
 
 export const PARTNER_INVITE_WORKFLOW = "partner_portal_invite";
-export const PARTNER_INVITE_SUBJECT = "Set Up Your Partner Login";
+export const PARTNER_INVITE_SUBJECT = "Set Up Your Owner Login";
 
 export type PartnerInviteReason = "approval" | "resend";
 
@@ -37,8 +37,8 @@ export function partnerInviteCopy(args: {
   const name = partnerInviteGreetingName(args.name);
   const intro =
     args.reason === "resend"
-      ? `Hi ${name}, here's a new link to set up your partner login and sign in to your partner portal.`
-      : `Hi ${name}, we've approved you as a partner. Use the link below to set up your account and sign in to your partner portal.`;
+      ? `Hi ${name}, here's a new link to set up your owner login and sign in to your owner portal.`
+      : `Hi ${name}, we've approved you as an owner. Use the link below to set up your account and sign in to your owner portal.`;
   const text = [
     intro,
     "",
@@ -55,7 +55,7 @@ export function partnerInviteCopy(args: {
   const safeEmail = escapeHtml(args.email);
   const html = `
     <div style="max-width:560px;margin:0 auto;padding:24px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#111;line-height:1.55">
-      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">Set Up Your Partner Login</h1>
+      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">Set Up Your Owner Login</h1>
       <p style="color:#444;font-size:15px;margin:0 0 20px">${escapeHtml(intro)}</p>
       <p style="margin:0 0 20px">
         <a href="${safeUrl}" style="display:inline-block;background:#D03020;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Set Up Your Login</a>

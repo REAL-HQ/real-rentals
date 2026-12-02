@@ -26,7 +26,7 @@ import { CAR_TAKEN_SMS_PREVIEWS } from "@/lib/first-to-pay";
 
 export const AUTOMATION_CONTROLS_KEY = "automation_controls";
 
-export type AutomationAudience = "Applicants" | "Renters" | "Partners" | "Team";
+export type AutomationAudience = "Applicants" | "Renters" | "Owners" | "Team";
 export type AutomationChannel = "Email" | "SMS";
 
 /** Where the on/off switch lives. "code" means it cannot be turned on from the back office. */
@@ -504,23 +504,23 @@ export const AUTOMATIONS: AutomationDef[] = [
   },
   {
     key: "partner_rental_notice",
-    title: "Partner Rental Notice",
-    audience: "Partners",
+    title: "Owner Rental Notice",
+    audience: "Owners",
     channels: ["SMS", "Email"],
-    trigger: "Staff start a rental on a car owned by a partner.",
-    cadence: "Once per rental: an email to the partner, plus a text 8 AM–9 PM ET when the partner gave SMS consent. Never names the renter.",
+    trigger: "Staff start a rental on an owner's car.",
+    cadence: "Once per rental: an email to the owner, plus a text 8 AM–9 PM ET when the owner gave SMS consent. Never names the renter.",
     emailWorkflows: ["partner_rental_notice"],
     control: { kind: "setting" },
     previews: [],
     defaultOn: false,
-    note: "Off until turned on. Needs migration 20261117070000_partner_portal_v2 (once-per-rental claim table and partner consent fields).",
+    note: "Off until turned on. Needs migration 20261117070000_partner_portal_v2 (once-per-rental claim table and owner consent fields).",
   },
   {
     key: "partner_submission_alert",
-    title: "Partner Submission Alert",
+    title: "Owner Submission Alert",
     audience: "Team",
     channels: ["Email"],
-    trigger: "Someone submits a vehicle on drivereal.com/partners or adds one in the partner portal.",
+    trigger: "Someone submits a vehicle on drivereal.com/partners or adds one in the owner portal.",
     cadence: "Once per submission, to team@drivereal.com.",
     emailWorkflows: ["partner_submission_alert"],
     control: { kind: "setting" },

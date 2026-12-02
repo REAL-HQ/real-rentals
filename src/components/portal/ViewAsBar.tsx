@@ -31,7 +31,7 @@ export function ViewAsBar({
   onExit: () => void;
 }) {
   const portal = viewAsPortal(state);
-  const current = state.mode === "demo" ? (portal === "partner" ? DEMO_PARTNER_LABEL : DEMO_DRIVER_LABEL) : driverName ?? (portal === "partner" ? "Partner" : "Driver");
+  const current = state.mode === "demo" ? (portal === "partner" ? DEMO_PARTNER_LABEL : DEMO_DRIVER_LABEL) : driverName ?? (portal === "partner" ? "Owner" : "Driver");
   return (
     <div
       role="status"
@@ -74,7 +74,7 @@ function ViewAsPicker({
   const searchPartners = useServerFn(searchPreviewPartners);
   const search = portal === "partner" ? searchPartners : searchDrivers;
   const demoLabel = portal === "partner" ? DEMO_PARTNER_LABEL : DEMO_DRIVER_LABEL;
-  const noun = portal === "partner" ? "Partners" : "Drivers";
+  const noun = portal === "partner" ? "Owners" : "Drivers";
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -96,7 +96,7 @@ function ViewAsPicker({
           type="button"
           role="combobox"
           aria-expanded={open}
-          aria-label={`View As: ${current}. Change ${portal === "partner" ? "Partner" : "Driver"}`}
+          aria-label={`View As: ${current}. Change ${portal === "partner" ? "Owner" : "Driver"}`}
           data-testid="view-as-picker"
           className="inline-flex h-9 min-w-[200px] max-w-[320px] items-center justify-between gap-2 rounded-lg border border-[#EDEDF0] bg-white px-3 text-left text-sm font-medium text-[#111114] shadow-sm hover:bg-[#FAFAFB]"
         >
@@ -141,7 +141,7 @@ function ViewAsPicker({
                   className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-[#111114] data-[selected=true]:bg-[#F4F4F6] data-[selected=true]:text-[#111114]"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{r.name || (portal === "partner" ? "Unnamed Partner" : "Unnamed Driver")}</span>
+                    <span className="block truncate text-[13px] font-medium">{r.name || (portal === "partner" ? "Unnamed Owner" : "Unnamed Driver")}</span>
                     <span className="block truncate text-[11px] text-[#8E8E96]">
                       {[r.plate, r.email, r.status ? formatStatusLabel(r.status) : null].filter(Boolean).join(" · ")}
                     </span>

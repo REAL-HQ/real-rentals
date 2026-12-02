@@ -10,13 +10,13 @@ async function requirePartner(userId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { loadPartnerByUser } = await import("@/lib/partner-portal.server");
   const partner = await loadPartnerByUser(supabaseAdmin, userId);
-  if (!partner) throw new Error("Forbidden: no partner record linked to this account");
+  if (!partner) throw new Error("Forbidden: no owner record linked to this account");
   return { admin: supabaseAdmin, partner };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Reads may name a partner for staff View As; checked in partnerScope, never trusted alone. */
-const previewPartnerId = z.string().regex(UUID, "Invalid partner").optional();
+const previewPartnerId = z.string().regex(UUID, "Invalid owner").optional();
 
 /**
  * The partner a portal READ is for. Without previewPartnerId it is the
@@ -31,7 +31,7 @@ export async function partnerScope(userId: string, previewId: string | null | un
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { loadPartnerById } = await import("@/lib/partner-portal.server");
   const partner = await loadPartnerById(supabaseAdmin, previewId);
-  if (!partner) throw new Error("Partner not found");
+  if (!partner) throw new Error("Owner not found");
   if (section === "portal") await logViewAs(actor, "partner", partner.id, "access", { section });
   return { admin: supabaseAdmin, partner };
 }
@@ -150,7 +150,7 @@ export const startMyPayoutSetup = createServerFn({ method: "POST" })
         country: "US",
         email: partner.email ?? undefined,
         capabilities: { transfers: { requested: true } },
-        business_profile: { product_description: "Vehicle owner in the Real Rentals partner program" },
+        business_profile: { product_description: "Vehicle owner in the Real Rentals Vehicle Owner Program" },
         metadata: { partner_id: partner.id },
       });
       accountId = acct.id;

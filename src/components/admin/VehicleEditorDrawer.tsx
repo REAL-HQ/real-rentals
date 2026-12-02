@@ -667,11 +667,11 @@ export function VehicleEditorDrawer({
           <Group id="ownership" title="Ownership" icon={Building2}>
             <Grid>
               <Text
-                label="Assigned Partner"
+                label="Assigned Owner"
                 value={profile.partnerName ?? ""}
                 onChange={() => {}}
                 readOnly
-                hint="Change a partner assignment from the fleet list."
+                hint="Change an owner assignment from the fleet list."
               />
             </Grid>
 

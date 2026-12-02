@@ -37,12 +37,12 @@ export async function runPartnerStatement(input: {
   const now = input.now ?? new Date();
   if (!periodWindow(input.period, now)) return { status: "unavailable", reason: "The period could not be dated", partners: [], statement: null };
   const directory = await input.load();
-  if (!directory) return { status: "unavailable", reason: "Partner records were incomplete", partners: [], statement: null };
+  if (!directory) return { status: "unavailable", reason: "Owner records were incomplete", partners: [], statement: null };
   const partners = partnerOptions(directory.partners);
   if (!input.partnerId) return { status: "ready", partners, statement: null };
   const known = directory.partners.some((partner) => partner.id === input.partnerId)
     || directory.vehicles.some((vehicle) => vehicle.partnerId === input.partnerId);
-  if (!known) return { status: "unavailable", reason: "Partner was not found", partners, statement: null };
+  if (!known) return { status: "unavailable", reason: "Owner was not found", partners, statement: null };
   const bounds = periodWindow(input.period, now);
   if (!bounds) return { status: "unavailable", reason: "The period could not be dated", partners, statement: null };
   const charges = await input.readCharges({ gte: bounds.gte, lt: bounds.lt });

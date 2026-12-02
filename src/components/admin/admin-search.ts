@@ -16,7 +16,7 @@ export function searchResults(kind: SearchKind, rows: readonly SearchRow[], quer
     if (!terms.every((term) => haystack.includes(term))) return [];
     const label = kind === "drivers" ? text("full_name") || text("email") || "Unnamed Driver"
       : kind === "vehicles" ? [text("year"), text("make"), text("model")].filter(Boolean).join(" ") || "Vehicle"
-      : text("name") || "Unnamed Partner";
+      : text("name") || "Unnamed Owner";
     const plate = text("license_plate").toUpperCase();
     const vin = text("vin");
     const last6 = vin.replace(/\s+/g, "").slice(-6);

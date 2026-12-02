@@ -90,7 +90,7 @@ async function pages(
     if (!next || next === cursor) return null;
     cursor = next;
   }
-  console.warn(`Partner statement page cap reached (${MAX_PAGES})`);
+  console.warn(`Owner statement page cap reached (${MAX_PAGES})`);
   return { rows, capped: true };
 }
 

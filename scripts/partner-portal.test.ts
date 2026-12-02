@@ -371,7 +371,7 @@ describe("claiming partner access", () => {
 describe("approval errors are readable", () => {
   test("mapping", () => {
     expect(approvalErrorMessage({ message: "weekly_rate_required" })).toMatch(/weekly rate/);
-    expect(approvalErrorMessage({ message: "vin_belongs_to_another_partner" })).toMatch(/another partner/);
+    expect(approvalErrorMessage({ message: "vin_belongs_to_another_partner" })).toMatch(/another owner/);
     expect(approvalErrorMessage({ message: "Could not find the function public.approve_partner_submission" })).toMatch(/not installed/);
   });
 });
@@ -502,7 +502,7 @@ describe("partner portal left menu", () => {
   test("the portal uses the left menu and a mobile drawer, not the old pill row", () => {
     const page = readFileSync("src/routes/partner.tsx", "utf8");
     expect(page).toContain("data-testid=\"partner-portal-nav\"");
-    expect(page).toContain('aria-label="Partner portal sections"');
+    expect(page).toContain('aria-label="Owner portal sections"');
     expect(page).toContain('aria-label="Open Navigation"');
     expect(page).toContain("<Sheet");
     expect(page).toContain('tab === "service"');

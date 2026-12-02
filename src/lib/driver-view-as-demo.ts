@@ -319,7 +319,7 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
   };
 }
 
-export const DEMO_PARTNER_NAME = "Demo Partner";
+export const DEMO_PARTNER_NAME = "Demo Owner";
 
 /** Sample Partner Portal: two cars, a submission, earnings, expenses and a paid payout. */
 /** Sample Inbox for the Demo Partner: two notes from Real Rentals and one alert. All made up. */

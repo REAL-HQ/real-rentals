@@ -9,11 +9,11 @@ const EXISTING = [
   { q: "Do I keep the title to my vehicle?", a: "Yes. The title stays in your name at all times. We operate the vehicle on your behalf under a written management agreement." },
   { q: "How do payouts work?", a: "Our only pay is a management fee. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50. Your half is paid to you, and our half is our management fee. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
   { q: "Who pays for maintenance and repairs?", a: "We coordinate maintenance and repairs. All expenses are shared 50/50 between you and Real Rentals before payout, and each one is itemized on your monthly statement. When the vehicle is down, there is no revenue to share for that time." },
-  { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage, while your car is rented. Terms are set in writing in the management agreement." },
+  { q: "Is insurance included for my vehicle?", a: "Yes. Vehicles in our program carry full coverage with rideshare, including liability and physical damage, while your car is rented. Terms are set in writing in the management agreement." },
   { q: "How do you screen the drivers?", a: "We carefully screen every driver before they're placed in a vehicle." },
   { q: "What if a driver stops paying or disappears?", a: "We handle it, including collections and, if needed, recovery of the vehicle." },
   { q: "Can I pull my car out of the program?", a: "Yes. We ask for ample notice, at least 30 days." },
-  { q: "Do I need to live in Tampa?", a: "No. Most of our partners are not local. We handle all local operations, handoffs, inspections, and maintenance." },
+  { q: "Do I need to live in Tampa?", a: "No. Most of our owners are not local. We handle all local operations, handoffs, inspections, and maintenance." },
 ] as const;
 
 const ADDED = [
@@ -90,8 +90,8 @@ describe("owner FAQ", () => {
     expect(byQ["Do You Accept My Vehicle?"]).toContain("you pay for a mechanic inspection");
     expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and GPS tracking installation and removal");
     expect(byQ["What Does Fully Managed Include?"]).toContain("You keep ownership and collect monthly payments.");
-    expect(byQ["Do I need to live in Tampa?"]).toContain("Most of our partners are not local");
-    expect(byQ["Where Are Vehicles Managed?"]).toContain("Most of our partners are not local");
+    expect(byQ["Do I need to live in Tampa?"]).toContain("Most of our owners are not local");
+    expect(byQ["Where Are Vehicles Managed?"]).toContain("Most of our owners are not local");
     expect(byQ["How do you screen the drivers?"]).toBe("We carefully screen every driver before they're placed in a vehicle.");
     expect(byQ["What if a driver stops paying or disappears?"]).toBe("We handle it, including collections and, if needed, recovery of the vehicle.");
     expect(byQ["What Documents Do I Need To Get Started?"]).not.toContain("You do not need to send it up front.");

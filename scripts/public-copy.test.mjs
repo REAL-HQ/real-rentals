@@ -104,6 +104,45 @@ console.log("\nNO JV OR 'NO MANAGEMENT FEE' WORDING ON ANY PUBLIC OR OWNER-FACIN
   for (const h of hits) console.log(`       ${h}`);
 }
 
+console.log("\nPUBLIC AND OWNER-FACING COPY SAYS OWNER, NEVER PARTNER OR JV");
+{
+  // Dolmar, Dec 1 2026: replace "Partner" with "Owner" and drop JV wording, for
+  // legal reasons. Ported from PR 662. Only rendered words are checked: string
+  // literals and JSX text. Paths (/partners, /partner), identifiers, test ids
+  // and query keys stay as they are.
+  const STAFF_ONLY = /^src\/routes\/api\//;
+  const ownerFiles = [
+    ...[...PUBLIC_ROOTS, "src/components/partner"].flatMap(walk).filter((f) => !STAFF.test(f) && !STAFF_ONLY.test(f)),
+    "src/lib/owner-faq.ts",
+    "src/lib/partner-portal.ts",
+    "src/lib/partner-invite.ts",
+    "src/lib/login-roles.ts",
+  ];
+  /** Not about vehicle owners: an emergency contact relationship. */
+  const ALLOWED = ["Spouse, Partner, Parent"];
+  const WORD = /(?<![\/\w.-])(partners?|partnering|partnership|JV|joint[\s-]+ventures?)(?![\w\-\/])/i;
+  const hits = [];
+  for (const file of ownerFiles) {
+    const src = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
+    for (const m of src.matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`|>([^<>]+)</g)) {
+      let text = m[1] ?? m[2] ?? m[3] ?? m[4];
+      text = text.replace(/\{[^{}]*\}/g, " ");
+      if (/;|=>|\(\s*\)/.test(text)) continue; // code between tags, not copy
+      if (/^[\w\-./:${}?=&@#]*$/.test(text.trim())) continue; // a path, key or identifier
+      if (!WORD.test(text) || ALLOWED.some((a) => text.includes(a))) continue;
+      hits.push(`${file}: ${JSON.stringify(text.trim().slice(0, 100))}`);
+    }
+  }
+  ok(hits.length === 0, `${ownerFiles.length} public and owner-facing files never say partner or JV`);
+  for (const h of hits) console.log(`       ${h}`);
+  const nav = readFileSync("src/components/site/Nav.tsx", "utf8");
+  ok(nav.includes('{ to: "/partners", label: "Vehicle Owners" }'), "  nav link reads Vehicle Owners and still goes to /partners");
+  ok(nav.includes('"Owner Portal"'), "  signed-in owners see Owner Portal");
+  ok(readFileSync("src/components/site/Footer.tsx", "utf8").includes("Become An Owner"), "  footer button reads Become An Owner");
+  ok(readFileSync("src/routes/partner.tsx", "utf8").includes('{ title: "Owner Portal | REAL RENTALS" }'), "  owner portal title has no em dash");
+  ok(readFileSync("src/lib/login-roles.ts", "utf8").includes('{ id: "partner", label: "Owner", href: "/partner" }'), "  Sign In As shows Owner, role id unchanged");
+}
+
 console.log("\nTHE APPLICANT IS STILL ASKED FOR THEIR TRIP COUNT");
 const wizard = readFileSync("src/components/site/ApplicationWizard.tsx", "utf8");
 ok(/How Many Trips Have You Completed/i.test(wizard), "the question is still there");

@@ -82,7 +82,7 @@ export const startPartnerVehicle = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadPartnerByUser } = await import("@/lib/partner-portal.server");
     const partner = await loadPartnerByUser(supabaseAdmin, context.userId);
-    if (!partner) throw new Error("Forbidden: no partner record linked to this account");
+    if (!partner) throw new Error("Forbidden: no owner record linked to this account");
     const { startIntake } = await import("@/lib/partner-intake.server");
     return startIntake(supabaseAdmin, {
       idempotencyKey: data.idempotencyKey,

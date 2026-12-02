@@ -103,7 +103,7 @@ export const getSubmissionDocumentUrl = createServerFn({ method: "POST" })
     if (!path || !isIntakePathFor(data.submissionId, data.kind, path)) throw new Error("Not uploaded");
     const { data: signed, error } = await supabaseAdmin.storage.from(PARTNER_DOCS_BUCKET).createSignedUrl(path, 60);
     if (error || !signed) throw new Error("Could not open the file");
-    await logAudit(actor, { action: "partner.submission.document_opened", summary: `Opened ${data.kind === "registration" ? "registration" : "ID"} on a partner submission`, entityType: "fleet_owner_submission", entityId: data.submissionId, metadata: { kind: data.kind } });
+    await logAudit(actor, { action: "partner.submission.document_opened", summary: `Opened ${data.kind === "registration" ? "registration" : "ID"} on an owner submission`, entityType: "fleet_owner_submission", entityId: data.submissionId, metadata: { kind: data.kind } });
     return { url: signed.signedUrl as string };
   });
 
@@ -150,7 +150,7 @@ export const approvePartnerSubmission = createServerFn({ method: "POST" })
       : { copied: 0, published: 0, failed: 0 };
     await logAudit(actor, {
       action: "partner.submission.listed",
-      summary: data.listNow ? "Listed a partner car and activated the partner" : "Approved a partner car (not listed yet) and activated the partner",
+      summary: data.listNow ? "Listed an owner car and activated the owner" : "Approved an owner car (not listed yet) and activated the owner",
       entityType: "vehicle",
       entityId: vehicleId,
       metadata: { submission_id: data.submissionId, partner_id: partnerId, photos },
@@ -181,7 +181,7 @@ export const declinePartnerSubmission = createServerFn({ method: "POST" })
     let up = await supabaseAdmin.from("fleet_owner_submissions").update({ status: "declined", decided_at: new Date().toISOString(), decided_by: actor.userId, decline_reason: data.reason } as any).eq("id", data.submissionId);
     if (up.error && columnMissing(up.error)) up = await supabaseAdmin.from("fleet_owner_submissions").update({ status: "declined" }).eq("id", data.submissionId);
     if (up.error) throw new Error(up.error.message);
-    await logAudit(actor, { action: "partner.submission.declined", summary: "Declined a partner submission", entityType: "fleet_owner_submission", entityId: data.submissionId, metadata: { reason: data.reason } });
+    await logAudit(actor, { action: "partner.submission.declined", summary: "Declined an owner submission", entityType: "fleet_owner_submission", entityId: data.submissionId, metadata: { reason: data.reason } });
     return { ok: true };
   });
 
@@ -232,7 +232,7 @@ export const recordPartnerPayout = createServerFn({ method: "POST" })
       const note = [data.method, data.reference].filter(Boolean).join(" · ") || null;
       row = await supabaseAdmin.from("payouts").insert({ ...base, notes: note } as any).select("id").single();
       if (!row.error) {
-        await logAudit(actor, { action: "partner.payout.recorded", summary: `Recorded a partner payout of $${data.net.toFixed(2)}`, entityType: "partner", entityId: data.partnerId, metadata: { payout_id: row.data.id, period: [data.periodStart, data.periodEnd], schema: "legacy" } });
+        await logAudit(actor, { action: "partner.payout.recorded", summary: `Recorded an owner payout of $${data.net.toFixed(2)}`, entityType: "partner", entityId: data.partnerId, metadata: { payout_id: row.data.id, period: [data.periodStart, data.periodEnd], schema: "legacy" } });
         return { ok: true as const, payoutId: row.data.id as string, upload: null, receiptUnavailable: !!data.receipt };
       }
     }
@@ -248,7 +248,7 @@ export const recordPartnerPayout = createServerFn({ method: "POST" })
       if (s.error || !s.data) throw new Error("Payout saved, but the receipt upload could not start.");
       upload = { path, token: s.data.token };
     }
-    await logAudit(actor, { action: "partner.payout.recorded", summary: `Recorded a partner payout of $${data.net.toFixed(2)}`, entityType: "partner", entityId: data.partnerId, metadata: { payout_id: saved.id, period: [data.periodStart, data.periodEnd] } });
+    await logAudit(actor, { action: "partner.payout.recorded", summary: `Recorded an owner payout of $${data.net.toFixed(2)}`, entityType: "partner", entityId: data.partnerId, metadata: { payout_id: saved.id, period: [data.periodStart, data.periodEnd] } });
     return { ok: true as const, payoutId: saved.id as string, upload, receiptUnavailable: false };
   });
 

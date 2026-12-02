@@ -128,7 +128,7 @@ export const TABS: readonly TabDef[] = [
   // Manager+ like the old Expenses page; Owner-only parts stay Owner-only inside (lib/accounting-nav.ts).
   { id: "accounting", label: "Accounting", icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
   { id: "vendors", label: "Vendors", icon: Truck, minTier: "coordinator", description: "Every Vendor We Work With — Repair Shops, Towing, GPS, Insurance" },
-  { id: "partners", label: "Partners", icon: Handshake, minTier: "manager", group: "BUSINESS", description: "Lenders And JV Partners" },
+  { id: "partners", label: "Owners", icon: Handshake, minTier: "manager", group: "BUSINESS", description: "Lenders And Owners" },
   // Settings is opened from the profile dropdown, not the rail — the tab stays reachable (deep links / LEGACY_TABS).
 ];
 
@@ -162,7 +162,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
   { id: "deposits", label: "Deposits", group: "RENTALS", minTier: "owner" },
   { id: "applications", label: "Applications", group: "RENTALS", minTier: "owner" },
   { id: "payments", label: "Payments", group: "PAYMENTS", minTier: "owner" },
-  { id: "partners", label: "Partners", group: "BUSINESS", minTier: "owner" },
+  { id: "partners", label: "Owners", group: "BUSINESS", minTier: "owner" },
   { id: "notifications", label: "Notifications", group: "COMMUNICATIONS", minTier: "owner" },
   { id: "automations", label: "Automations", group: "AUTOMATION", minTier: "manager" },
   { id: "team", label: "Team", group: "TEAM", minTier: "owner" },
@@ -482,11 +482,11 @@ const INCIDENT_BOARD_TAB: TabDef = {
 /** Shown only while Partner Statement is compiled on. Kept out of TABS so a dark build cannot list it. */
 const PARTNER_STATEMENT_TAB: TabDef = {
   id: "partner_statement",
-  label: "Partner Statement",
+  label: "Owner Statement",
   icon: ScrollText,
   minTier: "owner",
   group: "BUSINESS",
-  description: "Per-Partner Revenue, Expenses And Share For A Period",
+  description: "Per-Owner Revenue, Expenses And Share For A Period",
 };
 
 /** Shown only while Monthly Owner P&L is compiled on. Kept out of TABS so a dark build cannot list it. */
@@ -659,7 +659,7 @@ export const WORKSPACE_TABS: Record<string, readonly { id: string; label: string
   drivers: [{ id: "drivers", label: "Drivers" }, { id: "dnc", label: "DNC" }, { id: "add_drivers", label: "Add Driver" }],
   payments: [{ id: "payments", label: "Payments" }, { id: "charges", label: "Charges" }, { id: "stripe_match", label: "Matching" }, { id: "collections_watch", label: "Watch" }, { id: "deposits_ledger", label: "Deposits" }, { id: "weekly_cash_flow", label: "Cashflow" }],
   maintenance: [{ id: "maintenance", label: "Maintenance" }, { id: "inspections", label: "Inspections" }, { id: "issues", label: "Issues" }],
-  partners: [{ id: "partners", label: "Partners" }, { id: "vendors", label: "Vendors" }],
+  partners: [{ id: "partners", label: "Owners" }, { id: "vendors", label: "Vendors" }],
 };
 
 /**
