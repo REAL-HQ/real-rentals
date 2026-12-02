@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useServerFn } from "@tanstack/react-start";
 import { linkPartnerLogin } from "@/lib/partner.functions";
 import { setPartnerStatus, resendPartnerInvite } from "@/lib/partner-invite.functions";
+import { setOwnerManagementFee } from "@/lib/partner-admin.functions";
+import { accountFeePct, ownerSharePctFromFee, parseFeePct } from "@/lib/partner-fee";
 import { EmptyState } from "./ui";
 import { fmtDateTime } from "@/lib/date-format";
 import { OwnerVehiclePhotoGrid, OwnerVehiclePhotoThumb } from "./owner-vehicle-photos";
@@ -127,7 +129,7 @@ export function PartnersPanel({
     owners?: FleetOwner[];
     investors?: InvestorLead[];
     partners?: Partner[];
-    submissions?: { submissions: StaffSubmission[]; schema: "v2" | "legacy" };
+    submissions?: { submissions: StaffSubmission[]; schema: "v2" | "legacy"; listingOpen?: boolean };
     photoUrls?: Record<string, string>;
     expandedOwnerId?: string | null;
     /** Opens one legacy row's menu. The detail test uses this. */
@@ -180,6 +182,26 @@ export function PartnersPanel({
   }
 
   const setStatusFn = useServerFn(setPartnerStatus);
+  const setFeeFn = useServerFn(setOwnerManagementFee);
+  async function saveFee(id: string, raw: number) {
+    const fee = parseFeePct(raw);
+    if (fee == null) {
+      toast.error("Fee must be between 1% and 99%.");
+      return;
+    }
+    const ownerShare = ownerSharePctFromFee(fee);
+    if (preview) {
+      setPartners((rows) => rows.map((row) => row.id === id ? { ...row, revenue_split_pct: ownerShare } : row));
+      return;
+    }
+    try {
+      const wrote = await setFeeFn({ data: { partnerId: id, feePct: fee } });
+      setPartners((rows) => rows.map((row) => row.id === id ? { ...row, revenue_split_pct: wrote.ownerSharePct, ...(wrote.feeStored ? { management_fee_pct: fee } : {}) } : row));
+      if (!wrote.feeStored) toast.message("Owner share saved. The fee column is waiting on the database update.");
+    } catch (e: any) {
+      toast.error(e?.message || "Could not save the fee");
+    }
+  }
   async function update(id: string, patch: Partial<Partner>) {
     if (patch.status) {
       try {
@@ -202,10 +224,28 @@ export function PartnersPanel({
     if (error) return toast.error(error.message);
     setPartners(p => p.filter(x => x.id !== id));
   }
-  async function add(p: Partial<Partner>) {
-    const { data, error } = await supabase.from("partners").insert(p as any).select().single();
+  async function add(p: Partial<Partner> & { feePct?: number }) {
+    const feePct = p.feePct;
+    const row: Partial<Partner> = { ...p };
+    delete (row as { feePct?: number }).feePct;
+    if (preview) {
+      setPartners((cur) => [{ id: `preview-${cur.length + 1}`, created_at: new Date().toISOString(), ...row } as Partner, ...cur]);
+      setShowAdd(false);
+      return;
+    }
+    const { data, error } = await supabase.from("partners").insert(row as any).select().single();
     if (error) return toast.error(error.message);
-    setPartners(cur => [data as Partner, ...cur]);
+    let saved = data as Partner;
+    if (feePct != null && saved.id) {
+      try {
+        const wrote = await setFeeFn({ data: { partnerId: saved.id, feePct } });
+        saved = { ...saved, revenue_split_pct: wrote.ownerSharePct, ...(wrote.feeStored ? { management_fee_pct: feePct } : {}) } as Partner;
+        if (!wrote.feeStored) toast.message("Owner added. The fee percent is waiting on the database update; the owner share is saved.");
+      } catch (e: any) {
+        toast.error(e?.message || "Owner added, but the fee could not be saved");
+      }
+    }
+    setPartners(cur => [saved, ...cur]);
     setShowAdd(false);
     toast.success("Owner added");
   }
@@ -298,11 +338,18 @@ export function PartnersPanel({
             </div>
             <LinkLoginRow partner={p} onLinked={refresh} />
             <OwnerAgreementLine partnerId={p.id} rows={ownerAgreements} />
-            <div className="grid grid-cols-3 gap-2 mt-3">
+            <div className="grid grid-cols-2 gap-2 mt-3 sm:grid-cols-4">
               <NumInput label="Capital ($)" value={p.capital_committed as any} onSave={(v) => update(p.id, { capital_committed: v })} />
               <NumInput label="Vehicles" value={p.vehicles_contributed as any} onSave={(v) => update(p.id, { vehicles_contributed: v })} />
               <NumInput label="Monthly ($)" value={p.monthly_payment as any} onSave={(v) => update(p.id, { monthly_payment: v })} />
+              <NumInput
+                label="Fee (%)"
+                testId="owner-fee-field"
+                value={accountFeePct({ revenue_split_pct: p.revenue_split_pct, management_fee_pct: (p as { management_fee_pct?: number | null }).management_fee_pct })}
+                onSave={(v) => void saveFee(p.id, v)}
+              />
             </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">Fee applies to this owner's whole account. A car can override it.</p>
             <textarea defaultValue={p.notes || ""} onBlur={(e) => update(p.id, { notes: e.target.value })}
               placeholder="Notes" rows={2}
               className="mt-2 w-full bg-white border border-border rounded-md px-3 py-2 text-sm" />
@@ -519,18 +566,28 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function NumInput({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number) => void }) {
+function NumInput({ label, value, onSave, testId }: { label: string; value: number | null; onSave: (v: number) => void; testId?: string }) {
   return (
     <div className="bg-white border border-border rounded-md px-2 py-1">
       <div className="text-[10px] tracking-wider text-muted-foreground">{label}</div>
-      <input type="number" defaultValue={value ?? 0} onBlur={(e) => onSave(Number(e.target.value) || 0)}
+      <input data-testid={testId} type="number" defaultValue={value ?? 0} onBlur={(e) => onSave(Number(e.target.value) || 0)}
         className="w-full text-sm outline-none" />
     </div>
   );
 }
 
-function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => void; onSave: (p: Partial<Partner>) => void; typeMenuOpen?: boolean }) {
+function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => void; onSave: (p: Partial<Partner> & { feePct?: number }) => void; typeMenuOpen?: boolean }) {
   const [form, setForm] = useState<Partial<Partner>>({ name: "", email: "", phone: "", partner_type: "private_lender", status: "prospect" });
+  const [fee, setFee] = useState("50");
+  function save() {
+    if (!form.name) return;
+    const parsed = parseFeePct(fee);
+    if (parsed == null) {
+      toast.error("Fee must be between 1% and 99%.");
+      return;
+    }
+    onSave({ ...form, revenue_split_pct: ownerSharePctFromFee(parsed), feePct: parsed });
+  }
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()} data-testid="add-partner-dialog">
@@ -546,10 +603,15 @@ function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => 
             triggerClassName="bg-white text-foreground"
             testId="add-partner-type"
           />
+          <label className="block">
+            <span className="text-[11px] text-muted-foreground">Fee (%)</span>
+            <input value={fee} onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" data-testid="owner-fee-input" className="mt-1 w-full rounded-md bg-soft px-3 py-2" />
+          </label>
+          <p className="text-xs text-muted-foreground">Applies to this owner's whole account. A car can override it.</p>
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onClose} className="rounded-md border border-border px-4 py-2 text-sm">Cancel</button>
-          <button onClick={() => form.name && onSave(form)} className="rounded-md bg-real-red text-white px-4 py-2 text-sm">Add</button>
+          <button onClick={save} className="rounded-md bg-real-red text-white px-4 py-2 text-sm">Add</button>
         </div>
       </div>
     </div>
