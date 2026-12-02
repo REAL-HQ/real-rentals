@@ -18,10 +18,10 @@ describe("View As picker", () => {
 
   test("empty state says no accounts yet with no search, no match with a search", () => {
     expect(viewAsPickerEmpty("partner", "")).toEqual({
-      title: "No Partner Accounts Yet",
-      detail: "Partners show here once an owner is approved. Use Demo Partner to preview.",
+      title: "No Owner Accounts Yet",
+      detail: "Owners show here once an owner is approved. Use Demo Owner to preview.",
     });
-    expect(viewAsPickerEmpty("partner", "a").title).toBe("No Partners Match");
+    expect(viewAsPickerEmpty("partner", "a").title).toBe("No Owners Match");
     expect(viewAsPickerEmpty("driver", "").title).toBe("No Driver Accounts Yet");
     expect(viewAsPickerEmpty("driver", "zz").title).toBe("No Drivers Match");
     for (const p of ["partner", "driver"] as const) for (const q of ["", "x"]) {

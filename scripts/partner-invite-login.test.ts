@@ -23,8 +23,8 @@ describe("partner invite copy", () => {
 
   test("subject and body are plain, with no costs or insurance wording", () => {
     expect(copy.subject).toBe(PARTNER_INVITE_SUBJECT);
-    expect(copy.subject).toBe("Set Up Your Partner Login");
-    expect(copy.text).toContain("Hi Jordan, we've approved you as a partner.");
+    expect(copy.subject).toBe("Set Up Your Owner Login");
+    expect(copy.text).toContain("Hi Jordan, we've approved you as an owner.");
     expect(copy.text).toContain("https://drivereal.com/set-password?next=/partner");
     expect(copy.text).toContain("This link is for jordan@example.com only.");
     expect(copy.html).toContain("Set Up Your Login");
@@ -42,7 +42,7 @@ describe("partner invite copy", () => {
       reason: "resend",
     });
     expect(resend.subject).toBe(PARTNER_INVITE_SUBJECT);
-    expect(resend.text).toContain("here's a new link to set up your partner login");
+    expect(resend.text).toContain("here's a new link to set up your owner login");
     expect(resend.text).not.toMatch(/[—–]/);
   });
 });
@@ -73,7 +73,7 @@ describe("approval invite is sent once, and only when approved", () => {
     expect(second).toEqual({ ok: true, status: "duplicate" });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe("jordan@example.com");
-    expect(sent[0]!.subject).toBe("Set Up Your Partner Login");
+    expect(sent[0]!.subject).toBe("Set Up Your Owner Login");
     expect(sent[0]!.idempotencyKey).toBe(approvalInviteIdempotencyKey("p1"));
     expect(sent[0]!.html).toContain("Set Up Your Login");
   });
@@ -119,7 +119,7 @@ describe("unified login roles", () => {
     expect(loginRoleAllowed("driver", { roles: ["driver"] })).toBe(true);
     expect(loginRoleAllowed("driver", { roles: [], hasDriverAccount: true })).toBe(true);
     expect(loginRoleAllowed("driver", { roles: ["partner"] })).toBe(false);
-    expect(LOGIN_ROLE_MISSING.partner).toBe("This Login Isn't Set Up As A Partner");
+    expect(LOGIN_ROLE_MISSING.partner).toBe("This Login Isn't Set Up As An Owner");
     expect(LOGIN_ROLE_MISSING.driver).toBe("This Login Isn't Set Up As A Driver");
     expect(LOGIN_ROLE_MISSING.team).toBe("This Login Isn't Set Up For The Team");
   });
@@ -130,7 +130,7 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
     const partners = read("src/routes/partners.tsx");
     expect(partners).not.toContain("Create Partner Login");
     expect(partners).not.toContain("/partner?signup=1");
-    expect(partners).toContain("Once we approve you as a partner, we'll email");
+    expect(partners).toContain("Once we approve you as an owner, we'll email");
     expect(partners).not.toMatch(/[—–]/);
   });
 
@@ -171,14 +171,14 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
     expect(login).toContain("If an account exists for");
     const roles = read("src/lib/login-roles.ts");
     expect(roles).toContain('label: "Driver"');
-    expect(roles).toContain('label: "Partner"');
+    expect(roles).toContain('label: "Owner"');
     expect(roles).toContain('label: "Team"');
   });
 
   test("the invite workflow is named in the email footer reason", () => {
     const email = read("src/lib/email.server.ts");
     expect(email).toContain("partner_portal_invite");
-    expect(email).toContain("You received this because you were approved as a REAL RENTALS partner.");
+    expect(email).toContain("You received this because you were approved as a REAL RENTALS owner.");
     expect(PARTNER_INVITE_WORKFLOW).toBe("partner_portal_invite");
   });
 });

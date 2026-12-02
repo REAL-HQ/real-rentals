@@ -64,9 +64,9 @@ describe("Combined Media settings section", () => {
 });
 
 describe("One-word settings labels", () => {
-  it("uses Autofill and Partners, and no multi-word list or group titles", () => {
+  it("uses Autofill and Owners, and no multi-word list or group titles", () => {
     assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "safe_autofill")?.label, "Autofill");
-    assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "partners")?.label, "Partners");
+    assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "partners")?.label, "Owners");
     for (const section of SETTINGS_SECTIONS) {
       assert.equal(section.label.includes(" "), false, `${section.id} label is one word`);
       assert.equal(section.group.includes(" "), false, `${section.id} group is one word`);
