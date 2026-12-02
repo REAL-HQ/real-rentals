@@ -64,7 +64,11 @@ export type CompletedDocInput = {
   /** Adopted signature/initials; absent for agreements signed before this existed. */
   adoption?: Adoption | null;
   adoptionSha256?: string | null;
+  /** Who signs: "Renter" (default, rental agreements) or "Owner" (owner agreements). */
+  signerRole?: SignerRole;
 };
+
+export type SignerRole = "Renter" | "Owner";
 
 const W = 612, H = 792, M = 60;
 
@@ -143,6 +147,7 @@ export async function renderCompletedPdf(d: CompletedDocInput): Promise<Uint8Arr
     await layoutStructured(pdf, {
       title: d.title, body: d.body, footerText: `Document ${d.id}`,
       companySignerName: d.companySignerName, companySignerTitle: d.companySignerTitle,
+      ...(d.signerRole && d.signerRole !== "Renter" ? { signerRole: d.signerRole } : {}),
       signed: { signerName: d.signerName, signedAt: d.signedAt, sentAt: d.sentAt, initials: initialsOf(d.signerName), adoption: d.adoption ?? null },
     });
   } else {
@@ -184,11 +189,11 @@ export async function renderCompletedPdf(d: CompletedDocInput): Promise<Uint8Arr
     ["Signer email", d.signerEmail ?? "-"],
     ["IP address", d.ip ?? "-"],
     ["Browser", d.userAgent ?? "-"],
-    ["Authentication", d.authMethod === "portal" ? "Signed-in renter portal session" : "Single-use emailed signing link"],
+    ["Authentication", d.authMethod === "portal" ? `Signed-in ${(d.signerRole ?? "Renter").toLowerCase()} portal session` : "Single-use emailed signing link"],
     ["Signature method", d.adoption ? `${describeMark(d.adoption.signature)}; legal name typed; explicit consent checkbox` : "Typed legal name with explicit consent checkbox"],
     ...(d.adoption ? ([
       ["Initials", describeMark(d.adoption.initials)],
-      ["Acknowledgments", `${d.adoption.acks.filter(Boolean).length} of ${d.adoption.acks.length} initialed individually by the renter`],
+      ["Acknowledgments", `${d.adoption.acks.filter(Boolean).length} of ${d.adoption.acks.length} initialed individually by the ${(d.signerRole ?? "Renter").toLowerCase()}`],
       ["Signature evidence SHA-256", d.adoptionSha256 ?? "-"],
     ] as [string, string][]) : []),
     ["Company signer", `${d.companySignerName}${d.companySignerTitle ? `, ${d.companySignerTitle}` : ""}`],
@@ -217,6 +222,7 @@ export type PreviewDocInput = {
   companySignerName: string;
   companySignerTitle: string | null;
   generatedAt: string;
+  signerRole?: SignerRole;
 };
 
 /**
@@ -269,6 +275,7 @@ export async function renderPreviewPdf(d: PreviewDocInput): Promise<Uint8Array> 
       title: d.title, body: d.body,
       footerText: `PREVIEW - NOT SENT - ${d.templateLabel} - Fingerprint ${d.fingerprint.slice(0, 16)}`,
       companySignerName: d.companySignerName, companySignerTitle: d.companySignerTitle, signed: null,
+      ...(d.signerRole && d.signerRole !== "Renter" ? { signerRole: d.signerRole } : {}),
     });
     for (const p of laid) {
       p.drawText("PREVIEW - NOT SENT", { x: 120, y: 360, size: 46, font: bold, color: wm, opacity: 0.12, rotate: degrees(35) });
@@ -400,6 +407,8 @@ type LayoutOpts = {
   companySignerName: string;
   companySignerTitle: string | null;
   signed: SignedValues | null;
+  /** Signature block role word; absent = "Renter" (rental output unchanged). */
+  signerRole?: SignerRole;
 };
 
 const SM = 48; // designed-layout margin
@@ -514,11 +523,12 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
 
   const drawSig = (agreementNumber: string) => {
     const s = o.signed;
+    const role = o.signerRole ?? "Renter";
     const fmtT = (ts: string | null) => (ts ? new Date(ts).toUTCString().replace("GMT", "UTC") : "");
     const colA = Math.round(CW * 0.6), gap = 18, colB = CW - colA - gap;
     const rows: [[string, string, boolean], [string, string, boolean]][] = [
-      [[s ? `/s/ ${s.signerName}` : "", "Renter Signature", true], [s ? fmtT(s.signedAt) : "", "Date & Time", false]],
-      [[s ? s.signerName : "", "Renter Printed Name", false], [agreementNumber, "Agreement Number", false]],
+      [[s ? `/s/ ${s.signerName}` : "", `${role} Signature`, true], [s ? fmtT(s.signedAt) : "", "Date & Time", false]],
+      [[s ? s.signerName : "", `${role} Printed Name`, false], [agreementNumber, "Agreement Number", false]],
       [[s ? `/s/ ${o.companySignerName}` : "", "REAL RENTALS Representative Signature", true], [s ? fmtT(s.sentAt) : "", "Date & Time", false]],
       [[o.companySignerName, "Representative Printed Name", false], [o.companySignerTitle ?? "", "Title", false]],
     ];
@@ -528,7 +538,7 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
       pair.forEach(([v0, label, isSig], i) => {
         let val = v0;
         const x = i ? SM + colA + gap : SM, w = i ? colB : colA;
-        if (isSig && label === "Renter Signature" && adoption) {
+        if (isSig && label === `${role} Signature` && adoption) {
           const pg = page, yy = y;
           pending.push(() => drawMark(pg, adoption.signature, x + 2, yy + 1, Math.min(w - 4, 260), 24));
           val = "";
@@ -541,7 +551,11 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
     }
     y -= 4;
     text(
-      s
+      role !== "Renter"
+        ? s
+          ? `${role} adopted this signature${s.adoption ? ` (${describeMark(s.adoption.signature)})` : ""}, typed their legal name and gave explicit consent. Company countersignature pre-applied when the agreement was sent.`
+          : `PREVIEW - ${role.toLowerCase()} signature and date are applied when the ${role.toLowerCase()} signs electronically. Company countersignature is applied when the agreement is sent.`
+        : s
         ? s.adoption
           ? `Renter adopted this signature (${describeMark(s.adoption.signature)}) and initials, initialed each acknowledgment individually, typed their legal name and gave explicit consent. Company countersignature pre-applied when the agreement was sent.`
           : "Renter signed electronically by typed legal name with explicit consent; initials above are the renter's electronic initials. Company countersignature pre-applied when the agreement was sent."

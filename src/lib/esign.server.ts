@@ -187,6 +187,17 @@ export async function completeSigning(
   // confirmation, and no reservation fee. The insurer email is sent by the
   // signing handlers after this returns.
   if (ag.source === "standalone") return { result: "won", archived };
+  // An owner agreement: no FLEET renter event, no reservation. The signed
+  // terms set the owner's payout split (audited). Never fails the signature.
+  if (ag.source === "owner") {
+    try {
+      const { onOwnerAgreementSigned } = await import("@/lib/owner-agreement.server");
+      await onOwnerAgreementSigned(admin, args.id);
+    } catch (e) {
+      console.error("[esign] owner agreement signed hook failed", e);
+    }
+    return { result: "won", archived };
+  }
   // FLEET: renter signed. Never blocks or fails the signature.
   try {
     const { notifyFleetAgreementSigned } = await import("@/lib/fleet-webhook.server");
@@ -268,6 +279,7 @@ async function archiveCompletedV1(admin: any, ag: any, actor: Actor | null): Pro
       companySignerTitle: ag.company_signer_title ?? null,
       adoption: (ag.metadata as any)?.signature?.adoption ?? null,
       adoptionSha256: (ag.metadata as any)?.signature?.sha256 ?? null,
+      ...archiveRole(ag),
     });
     const fileSha = await sha256Hex(pdf);
     const identity = await sha256Hex(`completed-v1:${ag.id}:${fileSha}`);
@@ -299,6 +311,7 @@ async function archiveCompletedV1(admin: any, ag: any, actor: Actor | null): Pro
           storage_path: path,
           visibility: ["driver", "admin"],
           file_name: `signed-agreement-${String(ag.id).slice(0, 8)}.pdf`,
+          ...ownerDocumentFields(ag),
           mime_type: "application/pdf",
           uploaded_by_role: "system",
         })
@@ -363,6 +376,31 @@ async function archiveCompletedV1(admin: any, ag: any, actor: Actor | null): Pro
  * Agreement Filing files a paper swap: "Rental Agreement — Swap (follows …)"
  * (metadata.amendment.document_label, set at send by vehicle-swap.server.ts).
  */
+/** The owner (partners.id) an owner agreement is for, from its metadata. */
+function ownerPartnerId(ag: any): string | null {
+  if (ag?.source !== "owner") return null;
+  const id = (ag?.metadata as any)?.owner_agreement?.partner_id;
+  return typeof id === "string" && id ? id : null;
+}
+
+/** Owner agreements archive to the owner's documents; rentals are unchanged (empty object). */
+function ownerDocumentFields(ag: any): Record<string, unknown> {
+  const partnerId = ownerPartnerId(ag);
+  if (!partnerId) return {};
+  return {
+    partner_id: partnerId,
+    kind: "owner_agreement",
+    label: "Signed Owner Agreement",
+    visibility: ["partner", "admin"],
+    file_name: `signed-owner-agreement-${String(ag.id).slice(0, 8)}.pdf`,
+  };
+}
+
+/** Signature block role for the PDF; rentals pass nothing so their bytes are unchanged. */
+function archiveRole(ag: any): { signerRole?: "Owner" } {
+  return ag?.source === "owner" ? { signerRole: "Owner" } : {};
+}
+
 function signedDocumentLabel(ag: any): string {
   const swapLabel = (ag?.metadata as any)?.amendment?.kind === "vehicle_swap" ? (ag.metadata as any).amendment.document_label : null;
   if (typeof swapLabel === "string" && /^Rental Agreement — Swap/.test(swapLabel)) return swapLabel;
@@ -398,9 +436,10 @@ export async function archiveDocument(admin: any, ag: any, actor: Actor | null):
       companySignerTitle: ag.company_signer_title ?? null,
       adoption: (ag.metadata as any)?.signature?.adoption ?? null,
       adoptionSha256: (ag.metadata as any)?.signature?.sha256 ?? null,
+      ...archiveRole(ag),
     });
     const fileSha = await sha256Hex(pdf);
-    const folder = ag.application_id ?? `standalone`;
+    const folder = ag.application_id ?? (ownerPartnerId(ag) ? `owners/${ownerPartnerId(ag)}` : `standalone`);
     const path = `${folder}/agreement-${ag.id}.pdf`;
     const up = await admin.storage
       .from("rental-agreements")
@@ -425,6 +464,7 @@ export async function archiveDocument(admin: any, ag: any, actor: Actor | null):
           storage_path: path,
           visibility: ["driver", "admin"],
           file_name: `signed-agreement-${String(ag.id).slice(0, 8)}.pdf`,
+          ...ownerDocumentFields(ag),
           mime_type: "application/pdf",
           uploaded_by_role: "system",
         })
