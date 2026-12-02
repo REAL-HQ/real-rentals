@@ -15,6 +15,7 @@ import {
   type PartnerPeriodId,
 } from "@/lib/partner-overview";
 import { portalDate } from "@/lib/portal-topbar";
+import { PARTNER_STRIPE_CONNECT_ENABLED } from "@/lib/partner-portal";
 
 type Fin = PartnerFinancials | { locked: true } | null | undefined;
 
@@ -101,7 +102,7 @@ export function PartnerOverview({ data, financials, onGo, now }: { data: Partner
                 detail={payouts.last ? `Paid ${portalDate(payouts.last.paidAt ?? payouts.last.periodEnd)}` : "None Yet"}
                 right={payouts.last ? partnerUsd(payouts.last.amount) : dash}
               />
-              {!data.partner.payoutsEnabled && (
+              {PARTNER_STRIPE_CONNECT_ENABLED && !data.partner.payoutsEnabled && (
                 <FeedRow title="Bank Details" detail="Add Them To Get Paid" onClick={() => onGo("bank")} right="Add" />
               )}
             </>

@@ -69,6 +69,32 @@ describe("payoutRowAmounts", () => {
   });
 });
 
+describe("Fee is our percentage, not the owner share (special deals)", () => {
+  // Owner keeps 60% (fee 40%): Gross 1500, total expenses 100.
+  const deal = { grossRent: 1500, partnerShare: 900, expenses: 60, net: 840 };
+  test("a 40% fee owner sees Fee 40%, with Gross - Expenses = Net and Net x 60% = Payout", () => {
+    const row = payoutRowAmounts(deal, 60);
+    expect(row.model).toBe("after_expenses");
+    expect(row.feePct).toBe(40);
+    expect(feeLabel(row.feePct)).toBe("40%");
+    expect(row.ownerSharePct).toBe(60);
+    expect(row.expenses).toBe(100);
+    expect(row.net).toBe(1400);
+    expect(row.payout).toBe(840);
+    expect(row.payout).toBe(row.net * ((100 - row.feePct!) / 100));
+  });
+  test("inferred from the stored share when the split is missing", () => {
+    const row = payoutRowAmounts(deal, null);
+    expect(row.feePct).toBe(40);
+    expect(row.ownerSharePct).toBe(60);
+  });
+  test("a recorded (overridden) row still shows the fee, not the share", () => {
+    const row = payoutRowAmounts({ grossRent: 1500, partnerShare: 880, expenses: 60, net: 840 }, 60);
+    expect(row.model).toBe("recorded");
+    expect(row.feePct).toBe(40);
+  });
+});
+
 describe("payment labels", () => {
   test("the row shows the month and year, not the date range", () => {
     expect(payoutMonthLabel("2026-11-01")).toBe("Nov 2026");

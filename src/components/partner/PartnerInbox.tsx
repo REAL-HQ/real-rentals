@@ -75,7 +75,8 @@ export function PartnerInboxPage({ userKey, inbox, loading, failed, alerts, onGo
     return [...mapped, ...local.filter((m) => !known.has(m.id))];
   }, [inbox, local]);
   const last = messages[messages.length - 1];
-  const teamUnread = messages.some((m) => !m.mine && Date.parse(m.at) > openedWith);
+  const [teamOpened, setTeamOpened] = useState(false);
+  const teamUnread = !teamOpened && messages.some((m) => !m.mine && Date.parse(m.at) > openedWith);
   const people: ChatPerson[] = [
     { id: TEAM_ID, name: "Real Rentals Team", role: "Owner Support" },
     { id: `owner-${userKey}`, name: "You", role: "Owner" },
@@ -89,6 +90,7 @@ export function PartnerInboxPage({ userKey, inbox, loading, failed, alerts, onGo
   const activeAlert = active?.startsWith("alert:") ? alerts.find((a) => `alert:${a.id}` === active) ?? null : null;
 
   function open(id: string) {
+    if (id === TEAM_ID) setTeamOpened(true);
     setActive(id);
     setMobile("thread");
   }

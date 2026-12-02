@@ -46,7 +46,7 @@ import { getDriverReceipts } from "@/lib/driver-receipts.functions";
 import { getDriverAgreements, getDriverAgreementPdf } from "@/lib/driver-agreement-view.functions";
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
 import { getMyApplicationTimeline } from "@/lib/application-timeline.functions";
-import { getMyPartnerPortal, getMyPartnerFinancials, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl } from "@/lib/partner-portal.functions";
+import { getMyPartnerPortal, getMyPartnerFinancials, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl, getMyVehicleReceipts } from "@/lib/partner-portal.functions";
 import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 
 type Entry = { kind: PortalCallKind; sample?: keyof DemoPortal };
@@ -94,6 +94,8 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   [getRenterPortalFileUrl, { kind: "file" }],
   [getDriverAgreementPdf, { kind: "file" }],
   [getMyPayoutReceiptUrl, { kind: "file" }],
+  // Earnings expense receipts: signed image links for the owner's own car (server checks ownership and View As staff).
+  [getMyVehicleReceipts, { kind: "file" }],
 ]);
 
 export function portalCallKind(fn: unknown): PortalCallKind {

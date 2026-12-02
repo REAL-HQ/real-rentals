@@ -58,6 +58,7 @@ import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
 import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
 import { ExpenseReceiptsModal, type ReceiptExpense } from "@/components/partner/ExpenseReceiptsModal";
 import { VehicleCell } from "@/components/admin/VehicleCell";
+import { vinLast6 } from "@/lib/vehicle-label";
 import { accountFeePct, earningsFeeLabel } from "@/lib/partner-fee";
 import { earningsLine } from "@/lib/partner-portal";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
@@ -538,7 +539,7 @@ function SubmissionRow({ s }: { s: PartnerPortalData["submissions"][number] }) {
       <div className="h-12 w-16 rounded bg-soft overflow-hidden shrink-0">{photoQ.data?.url ? <img src={photoQ.data.url} alt="" className="h-full w-full object-cover" /> : null}</div>
       <div className="flex-1 min-w-0">
         <div className="font-medium truncate">{s.label}</div>
-        <div className="text-xs text-muted-foreground">VIN {s.vin} · Submitted {fmtDate(s.createdAt)} · {s.photoCount} photo{s.photoCount === 1 ? "" : "s"}{s.hasRegistration ? " · Registration on file" : ""}</div>
+        <div className="text-xs text-muted-foreground">{s.vin ? `VIN …${vinLast6(s.vin)} · ` : ""}Submitted {fmtDate(s.createdAt)} · {s.photoCount} photo{s.photoCount === 1 ? "" : "s"}{s.hasRegistration ? " · Registration on file" : ""}</div>
       </div>
       <span className={`rounded-md px-2 py-0.5 text-[11px] ${s.status === "approved" ? "bg-green-100 text-green-800" : s.status === "declined" ? "bg-muted text-muted-foreground" : "bg-amber-50 text-amber-800"}`}>{label}</span>
     </div>
@@ -556,7 +557,7 @@ function VehicleCard({ v }: { v: PartnerPortalVehicle }) {
           <div className="font-medium">{v.label}</div>
           <span className={`rounded-md px-2 py-0.5 text-[11px] whitespace-nowrap ${STATUS_STYLE[v.status]}`}>{v.statusLabel}</span>
         </div>
-        <div className="text-xs text-muted-foreground mt-1">{[v.color, v.vin ? `VIN ${v.vin}` : "", v.plate ? `Plate ${v.plate}` : ""].filter(Boolean).join(" · ")}</div>
+        <div className="text-xs text-muted-foreground mt-1">{[v.color, v.plate ? `Plate ${v.plate}` : "", v.vin ? `VIN …${vinLast6(v.vin)}` : ""].filter(Boolean).join(" · ")}</div>
         {v.weeklyRate ? <div className="text-xs text-muted-foreground mt-1">Listed at {money(v.weeklyRate)}/week</div> : null}
         <div className="mt-4 pt-4 border-t border-border">
           <div className="text-[11px] tracking-wider text-muted-foreground mb-2">Rental Activity</div>
@@ -643,6 +644,7 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
     { revenue: 0, fee: 0, earnings: 0, expenses: 0, net: 0 },
   );
   const byId = new Map(vehicles.map((v) => [v.id, v]));
+  const fullCostTotal = Math.round(f.expenses.reduce((a, e) => a + e.amount, 0) * 100) / 100;
   const openVehicle = open ? byId.get(open.vehicleId) ?? null : null;
   const openExpenses = (open ? f.expenses.filter((e) => e.vehicleId === open.vehicleId) : []) as ReceiptExpense[];
   const receiptUrls: Record<string, string> = {};
@@ -672,7 +674,7 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
         <Stat icon={Banknote} label="Revenue" value={money(total.revenue)} testId="partner-stat-revenue" />
         <Stat icon={Percent} label={feeLabel} value={money(total.fee)} testId="partner-stat-fee" />
         <Stat icon={Wallet} label="Earnings" value={money(total.earnings)} testId="partner-stat-earnings" />
-        <Stat icon={Receipt} label="Expenses" value={money(total.expenses)} testId="partner-stat-expenses" />
+        <Stat icon={Receipt} label="Your Expenses" value={money(total.expenses)} testId="partner-stat-expenses" />
         <Stat icon={Scale} label="Net" value={money(total.net)} strong testId="partner-stat-net" className="col-span-2 lg:col-span-1" />
       </div>
       <div className="rounded-xl bg-soft overflow-x-auto">
@@ -683,7 +685,7 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
               <th className="text-right p-3">Revenue</th>
               <th className="text-right p-3">{feeLabel}</th>
               <th className="text-right p-3">Earnings</th>
-              <th className="text-right p-3">Expenses</th>
+              <th className="text-right p-3">Your Expenses</th>
               <th className="text-right p-3">Net</th>
             </tr>
           </thead>
@@ -714,8 +716,8 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
                   <th className="text-left p-3">Date</th>
                   <th className="text-left p-3">Vehicle</th>
                   <th className="text-left p-3">Category</th>
-                  <th className="text-right p-3">Amount</th>
-                  <th className="p-3"><span className="sr-only">Receipts</span></th>
+                  <th className="text-right p-3">Full Cost</th>
+                  <th className="relative p-3"><span className="sr-only">Receipts</span></th>
                 </tr>
               </thead>
               <tbody>{f.expenses.map((e) => {
@@ -748,7 +750,7 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
             </table>
           </div>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">Estimates from payments received and recorded costs, using your fee. Your payout statement is the final record.</p>
+        <p className="mt-2 text-xs text-muted-foreground" data-testid="partner-expense-note">Full Cost is the whole bill. Your Expenses above is your share of these costs, per your agreement ({fullCostTotal ? `${money(fullCostTotal)} full cost, ${money(total.expenses)} your share` : "none yet"}). Estimates from payments received and recorded costs. Your payout statement is the final record.</p>
       </section>
       {open ? (
         <ExpenseReceiptsModal
@@ -774,6 +776,7 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
   if ("locked" in loaded) return <LockedCard />;
   const inService = data.vehicles.filter((v) => v.status === "in_service");
   const expenses = loaded.expenses.filter((e) => isServiceExpense(e.category));
+  const byId = new Map(data.vehicles.map((v) => [v.id, v]));
   return (
     <div className="space-y-8" data-testid="partner-service">
       <section>
@@ -783,10 +786,9 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
         ) : (
           <div className="space-y-2">
             {inService.map((v) => (
-              <div key={v.id} className="rounded-lg border border-border bg-white p-3 flex items-center justify-between gap-3 text-sm">
+              <div key={v.id} className="rounded-lg border border-border bg-white p-3 flex items-center justify-between gap-3 text-sm" data-testid="partner-service-vehicle">
                 <div className="min-w-0">
-                  <div className="font-medium truncate">{v.label}</div>
-                  <div className="text-xs text-muted-foreground">{[v.plate ? `Plate ${v.plate}` : "", v.vin ? `VIN ${v.vin}` : ""].filter(Boolean).join(" · ")}</div>
+                  <VehicleCell size="lg" photoUrl={resolvePhotoUrl(v.photoPath ?? null)} vehicle={{ year: v.year, make: v.make, model: v.model, label: v.label, plate: v.plate, vin: v.vin }} />
                 </div>
                 <span className={`rounded-md px-2 py-0.5 text-[11px] whitespace-nowrap ${STATUS_STYLE[v.status]}`}>{v.statusLabel}</span>
               </div>
@@ -802,22 +804,27 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
           <div className="rounded-xl bg-soft overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
-                <tr><th className="text-left p-3">Date</th><th className="text-left p-3">Vehicle</th><th className="text-left p-3">Category</th><th className="text-right p-3">Amount</th></tr>
+                <tr><th className="text-left p-3">Date</th><th className="text-left p-3">Vehicle</th><th className="text-left p-3">Category</th><th className="text-right p-3">Full Cost</th></tr>
               </thead>
               <tbody>
-                {expenses.map((e) => (
-                  <tr key={e.id} className="border-t border-border">
-                    <td className="p-3">{fmtDate(e.date)}</td>
-                    <td className="p-3">{e.vehicleLabel}</td>
+                {expenses.map((e) => {
+                  const v = byId.get(e.vehicleId);
+                  return (
+                  <tr key={e.id} className="border-t border-border" data-testid="partner-service-row">
+                    <td className="p-3 whitespace-nowrap">{fmtDate(e.date)}</td>
+                    <td className="p-3 min-w-[220px]">
+                      <VehicleCell size="lg" photoUrl={resolvePhotoUrl(v?.photoPath ?? null)} vehicle={{ year: v?.year, make: v?.make, model: v?.model, label: e.vehicleLabel, plate: v?.plate, vin: v?.vin }} />
+                    </td>
                     <td className="p-3">{e.label}</td>
-                    <td className="p-3 text-right">{money(e.amount)}</td>
+                    <td className="p-3 text-right tabular-nums">{money(e.amount)}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">Estimates from recorded costs, split per your agreement. Your payout statement is the final record.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Full Cost is the whole bill. Your share is taken out per your agreement and shows as Your Expenses on Earnings. Your payout statement is the final record.</p>
       </section>
     </div>
   );

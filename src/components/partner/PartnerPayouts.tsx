@@ -224,9 +224,11 @@ function PayoutDrawer({
     <>
       <SheetHeader className="text-left pr-8">
         <SheetTitle>{month}</SheetTitle>
-        <SheetDescription className="flex items-center gap-2">
-          <StatusBadge status={status} />
-          <span>Payment Details</span>
+        <SheetDescription asChild>
+          <div className="flex items-center gap-2">
+            <StatusBadge status={status} />
+            <span>Payment Details</span>
+          </div>
         </SheetDescription>
       </SheetHeader>
 
