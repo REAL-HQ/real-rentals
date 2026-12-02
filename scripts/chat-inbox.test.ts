@@ -82,4 +82,9 @@ describe("top bar holds Inbox and Settings", () => {
     expect(portal).toContain('tabs.filter((t) => t.id !== "settings")');
     expect(portal).toContain('label: "Settings", icon: SettingsIcon, onSelect: () => onTab("settings")');
   });
+  test("the owner left menu has no Sign Out button; Logout lives in the profile menu", () => {
+    const partner = read("src/routes/partner.tsx");
+    expect(partner).not.toContain('text-sm py-2">Sign Out</button>');
+    expect(partner).toContain('"Logout"');
+  });
 });

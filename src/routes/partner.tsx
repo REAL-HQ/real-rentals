@@ -420,11 +420,6 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         {chrome?.switcher}
         {identity}
         <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} onPick={() => setMobileNav(false)} />
-        {!chrome && (
-          <div className="mt-auto p-4">
-            <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
-          </div>
-        )}
       </SheetContent>
     </Sheet>
   );
@@ -467,9 +462,6 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
         {identity}
         <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
-        <div className="mt-auto p-4">
-          <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-[#1c1c1f] hover:bg-[#2a2a2e] text-sm py-2">Sign Out</button>
-        </div>
       </aside>
       {drawer}
       <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
