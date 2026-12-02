@@ -20,6 +20,7 @@ import {
   type SubmissionStatusView,
 } from "@/lib/partner-portal";
 import { columnMissing } from "@/lib/partner-intake.server";
+import { attachPayoutDetails } from "@/lib/partner-payouts";
 
 type Admin = any;
 
@@ -172,6 +173,8 @@ export type PartnerPayoutView = {
   paidAt: string | null;
   method: string | null;
   hasReceipt: boolean;
+  vehicleEarnings?: import("@/lib/partner-payouts").PayoutVehicleEarning[];
+  expenseItems?: import("@/lib/partner-payouts").PayoutExpenseItem[];
 };
 
 export type PartnerFinancials = {
@@ -182,7 +185,7 @@ export type PartnerFinancials = {
 };
 
 export async function buildFinancials(admin: Admin, partner: PartnerRow, months = 6, now = new Date()): Promise<PartnerFinancials> {
-  const { data: vehicles } = await admin.from("vehicles").select("id,year,make,model").eq("partner_id", partner.id);
+  const { data: vehicles } = await admin.from("vehicles").select("id,year,make,model,license_plate,vin").eq("partner_id", partner.id);
   const ids = (vehicles ?? []).map((v: any) => v.id);
   const since = new Date(now);
   since.setMonth(since.getMonth() - months);
@@ -206,7 +209,7 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
   if (pr.error && columnMissing(pr.error)) {
     pr = await admin.from("payouts").select("id,period_start,period_end,gross_rent,partner_share,maintenance_share,net_amount,status,paid_at").eq("partner_id", partner.id).order("period_end", { ascending: false }).limit(36);
   }
-  const payouts: PartnerPayoutView[] = (pr.data ?? []).map((p: any) => ({
+  const basePayouts: PartnerPayoutView[] = (pr.data ?? []).map((p: any) => ({
     id: p.id,
     periodStart: p.period_start,
     periodEnd: p.period_end,
@@ -219,10 +222,23 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
     method: p.method ?? null,
     hasReceipt: !!p.receipt_path,
   }));
+  const labeledExpenses = expenses.map((e) => ({ ...e, vehicleLabel: labels.get(e.vehicleId) ?? "Vehicle" }));
+  const payoutVehicles = (vehicles ?? []).map((v: any) => ({
+    id: v.id,
+    label: [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle",
+    plate: v.license_plate ?? null,
+    vin: v.vin ?? null,
+  }));
+  const payouts = attachPayoutDetails(basePayouts, {
+    payments: payments ?? [],
+    expenses: labeledExpenses,
+    vehicles: payoutVehicles,
+    splitPct: split,
+  });
 
   return {
     months: partnerMonths(payments ?? [], expenses, split ?? 50, months, now),
-    expenses: expenses.map((e) => ({ ...e, vehicleLabel: labels.get(e.vehicleId) ?? "Vehicle" })),
+    expenses: labeledExpenses,
     payouts,
     splitPct: split,
   };

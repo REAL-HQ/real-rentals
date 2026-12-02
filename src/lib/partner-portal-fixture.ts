@@ -82,6 +82,7 @@ export function activeFixture(): { portal: PartnerPortalData; financials: Partne
       { month: "2026-09", grossRent: 1125, partnerShare: 562.5, expenses: 0, partnerExpenseShare: 0, net: 562.5 },
     ],
     expenses: [
+      { id: "e0", vehicleId: portal.vehicles[0].id, date: "2026-10-12", category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2019 Honda Accord EX" },
       { id: "e1", vehicleId: portal.vehicles[0].id, date: "2026-11-04", category: "insurance", label: "Program Coverage", amount: 120, vehicleLabel: "2019 Honda Accord EX" },
     ],
     payouts: [
@@ -97,6 +98,19 @@ export function activeFixture(): { portal: PartnerPortalData; financials: Partne
         paidAt: "2026-11-05",
         method: "ach",
         hasReceipt: true,
+        vehicleEarnings: [
+          {
+            vehicleId: portal.vehicles[0].id,
+            label: "2019 Honda Accord EX",
+            plate: "SAMPLE1",
+            vin: "1HGCV1F3XKA000001",
+            grossRent: 1500,
+            ownerShare: 750,
+          },
+        ],
+        expenseItems: [
+          { id: "e0", vehicleId: portal.vehicles[0].id, date: "2026-10-12", category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2019 Honda Accord EX" },
+        ],
       },
     ],
   };
