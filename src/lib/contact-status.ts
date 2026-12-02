@@ -353,3 +353,28 @@ export function readContactStatus(row: unknown): { supported: boolean; state: Co
     },
   };
 }
+
+
+/** A short name for a history row: "FLEET", "Rosa", or the stored email. */
+export function contactHistoryAuthor(actor: string | null | undefined, byFleet = false): string {
+  if (byFleet) return FLEET_CONTACT_LABEL;
+  const raw = String(actor ?? "").trim();
+  if (!raw) return "Staff";
+  if (/^fleet(\s*\(automated\))?$/i.test(raw)) return FLEET_CONTACT_LABEL;
+  const local = raw.includes("@") ? raw.slice(0, raw.indexOf("@")) : raw;
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  if (parts.length >= 1 && parts.every((part) => /^[A-Za-z]+$/.test(part))) {
+    return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ");
+  }
+  return raw;
+}
+
+/** "Latest Note · Dec 1, 2026 · 2:47 PM ET · Rosa" when those parts exist. */
+export function latestNoteHeading(parts: { at?: string | null; author?: string | null }, stamp: (at: string) => string): string {
+  const out = ["Latest Note"];
+  const at = parts.at ? stamp(parts.at) : "";
+  if (at) out.push(at);
+  const author = String(parts.author ?? "").trim();
+  if (author) out.push(author);
+  return out.join(" · ");
+}
