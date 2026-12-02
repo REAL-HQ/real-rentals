@@ -123,7 +123,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
               <thead className="bg-[#FAFAFB]">
                 <tr>
                   {cols.map((c) => {
-                    const sortable = ["date", "amount", "vehicle", "category", "vendor"].includes(c.id);
+                    const sortable = ["date", "amount", "vehicle", "category"].includes(c.id);
                     const right = c.id === "amount" || c.id === "actions";
                     if (c.id === "actions") return <th key={c.id} className={`${TH} text-right`}><span className="sr-only">Actions</span></th>;
                     return sortable
@@ -147,7 +147,6 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(r.incurred_on)}</td>}
                     {show("vehicle") && <td className={TD}><LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /></td>}
                     {show("category") && <td className={`${TD} whitespace-nowrap`}>{expenseCategoryLabel(r.category)}</td>}
-                    {show("vendor") && <td className={`${TD} max-w-[10rem] truncate`}>{r.vendor_name ?? <span className="text-[#8A8A93]">-</span>}</td>}
                     {show("description") && <td className={`${TD} max-w-[16rem] truncate`} title={r.description}>{r.description}</td>}
                     {show("method") && <td className={`${TD} whitespace-nowrap`}>{methodLabel(r.payment_method)}</td>}
                     {show("amount") && <td className={`${TD} text-right font-medium tabular-nums`}>{money(r.amount)}</td>}
