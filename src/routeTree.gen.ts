@@ -35,6 +35,7 @@ import { Route as CardApplicationIdRouteImport } from './routes/card.$applicatio
 import { Route as DIdRouteImport } from './routes/d.$id'
 import { Route as FleetIndexRouteImport } from './routes/fleet.index'
 import { Route as FleetIdRouteImport } from './routes/fleet.$id'
+import { Route as OwnerSignTokenRouteImport } from './routes/owner-sign.$token'
 import { Route as PickupRentalIdRouteImport } from './routes/pickup.$rentalId'
 import { Route as PortalHelpRouteImport } from './routes/portal_.help'
 import { Route as PortalRoadsideRouteImport } from './routes/portal_.roadside'
@@ -221,6 +222,11 @@ const FleetIndexRoute = FleetIndexRouteImport.update({
 const FleetIdRoute = FleetIdRouteImport.update({
   id: '/fleet/$id',
   path: '/fleet/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OwnerSignTokenRoute = OwnerSignTokenRouteImport.update({
+  id: '/owner-sign/$token',
+  path: '/owner-sign/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PickupRentalIdRoute = PickupRentalIdRouteImport.update({
@@ -577,6 +583,7 @@ export interface FileRoutesByFullPath {
   '/card/$applicationId': typeof CardApplicationIdRoute
   '/d/$id': typeof DIdRoute
   '/fleet/$id': typeof FleetIdRoute
+  '/owner-sign/$token': typeof OwnerSignTokenRoute
   '/pickup/$rentalId': typeof PickupRentalIdRoute
   '/portal/help': typeof PortalHelpRoute
   '/portal/roadside': typeof PortalRoadsideRoute
@@ -662,6 +669,7 @@ export interface FileRoutesByTo {
   '/card/$applicationId': typeof CardApplicationIdRoute
   '/d/$id': typeof DIdRoute
   '/fleet/$id': typeof FleetIdRoute
+  '/owner-sign/$token': typeof OwnerSignTokenRoute
   '/pickup/$rentalId': typeof PickupRentalIdRoute
   '/portal/help': typeof PortalHelpRoute
   '/portal/roadside': typeof PortalRoadsideRoute
@@ -748,6 +756,7 @@ export interface FileRoutesById {
   '/card/$applicationId': typeof CardApplicationIdRoute
   '/d/$id': typeof DIdRoute
   '/fleet/$id': typeof FleetIdRoute
+  '/owner-sign/$token': typeof OwnerSignTokenRoute
   '/pickup/$rentalId': typeof PickupRentalIdRoute
   '/portal_/help': typeof PortalHelpRoute
   '/portal_/roadside': typeof PortalRoadsideRoute
@@ -835,6 +844,7 @@ export interface FileRouteTypes {
     | '/card/$applicationId'
     | '/d/$id'
     | '/fleet/$id'
+    | '/owner-sign/$token'
     | '/pickup/$rentalId'
     | '/portal/help'
     | '/portal/roadside'
@@ -920,6 +930,7 @@ export interface FileRouteTypes {
     | '/card/$applicationId'
     | '/d/$id'
     | '/fleet/$id'
+    | '/owner-sign/$token'
     | '/pickup/$rentalId'
     | '/portal/help'
     | '/portal/roadside'
@@ -1005,6 +1016,7 @@ export interface FileRouteTypes {
     | '/card/$applicationId'
     | '/d/$id'
     | '/fleet/$id'
+    | '/owner-sign/$token'
     | '/pickup/$rentalId'
     | '/portal_/help'
     | '/portal_/roadside'
@@ -1091,6 +1103,7 @@ export interface RootRouteChildren {
   CardApplicationIdRoute: typeof CardApplicationIdRoute
   DIdRoute: typeof DIdRoute
   FleetIdRoute: typeof FleetIdRoute
+  OwnerSignTokenRoute: typeof OwnerSignTokenRoute
   PickupRentalIdRoute: typeof PickupRentalIdRoute
   PortalHelpRoute: typeof PortalHelpRoute
   PortalRoadsideRoute: typeof PortalRoadsideRoute
@@ -1333,6 +1346,13 @@ declare module '@tanstack/react-router' {
       path: '/fleet/$id'
       fullPath: '/fleet/$id'
       preLoaderRoute: typeof FleetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/owner-sign/$token': {
+      id: '/owner-sign/$token'
+      path: '/owner-sign/$token'
+      fullPath: '/owner-sign/$token'
+      preLoaderRoute: typeof OwnerSignTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pickup/$rentalId': {
@@ -1763,6 +1783,7 @@ const rootRouteChildren: RootRouteChildren = {
   CardApplicationIdRoute: CardApplicationIdRoute,
   DIdRoute: DIdRoute,
   FleetIdRoute: FleetIdRoute,
+  OwnerSignTokenRoute: OwnerSignTokenRoute,
   PickupRentalIdRoute: PickupRentalIdRoute,
   PortalHelpRoute: PortalHelpRoute,
   PortalRoadsideRoute: PortalRoadsideRoute,
