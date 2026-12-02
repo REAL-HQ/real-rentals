@@ -107,6 +107,30 @@ export function autopayDetailLabel(input: { autopay: boolean; nextCharge: string
   return `Autopay On · Next Charge ${date}${rate}`;
 }
 
+type AutopaySubLike = {
+  status?: string | null;
+  collection_method?: string | null;
+  pause_collection?: unknown;
+};
+
+/**
+ * Autopay stays On while Stripe is still auto-collecting, including past_due
+ * (a failed charge Stripe will retry). Off only when the subscription is
+ * canceled, expired, paused, or no longer collecting.
+ *
+ * unpaid is On only when collection_method is charge_automatically and
+ * pause_collection is not set. incomplete and any other status default Off.
+ */
+export function autopayActiveFromSubscription(sub: AutopaySubLike | null | undefined): boolean {
+  if (!sub) return false;
+  const status = String(sub.status ?? "");
+  if (status === "canceled" || status === "incomplete_expired" || status === "paused") return false;
+  if (sub.pause_collection) return false;
+  if (status === "active" || status === "trialing" || status === "past_due") return true;
+  if (status === "unpaid") return sub.collection_method === "charge_automatically";
+  return false;
+}
+
 type SubLike = {
   status?: string | null;
   trial_end?: number | null;
