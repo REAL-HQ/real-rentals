@@ -127,7 +127,7 @@ describe("engine wiring (one signing path)", () => {
     expect(sql).toContain("add column if not exists partner_id uuid references public.partners(id) on delete restrict");
   });
   test("Documents lists every template, Owner Agreement first", () => {
-    expect(DOCUMENT_TEMPLATES.map((t) => t.id)).toEqual(["owner_agreement", "rental_agreement", "swap_addendum", "florida_addendum", "uploaded_pdf"]);
+    expect(DOCUMENT_TEMPLATES.map((t) => t.id)).toEqual(["owner_agreement", "rental_agreement", "swap_addendum", "florida_addendum", "pickup_date_change", "return_agreement", "damage_acknowledgment", "payment_plan", "additional_driver", "toll_fee_authorization", "vehicle_intake", "owner_termination", "uploaded_pdf"]);
     expect(DOCUMENT_TEMPLATES.find((t) => t.id === "rental_agreement")?.requires).toBe("driver");
     expect(DOCUMENT_TEMPLATES.find((t) => t.id === "swap_addendum")?.requires).toBe("rental");
     expect(DOCUMENT_TEMPLATES.find((t) => t.id === "uploaded_pdf")?.links).toEqual(["none", "driver", "owner", "rental"]);

@@ -180,7 +180,9 @@ function SignPage() {
               </>
             ) : agreement?.source === "standalone" ? (
               <p className="mt-2 text-sm text-[#55555E]">
-                Thank you. Your signed copy is saved, and it is being emailed to the insurer with you copied.
+                {agreement?.from_documents
+                  ? "Thank you. Your signed copy is saved, and a copy is being emailed to you."
+                  : "Thank you. Your signed copy is saved, and it is being emailed to the insurer with you copied."}
               </p>
             ) : (
               <>

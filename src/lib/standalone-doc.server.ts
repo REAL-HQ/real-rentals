@@ -368,11 +368,23 @@ export async function stampStandalonePdf(admin: any, ag: any): Promise<{ fileSha
       file_name: `signed-document-${String(ag.id).slice(0, 8)}.pdf`,
       mime_type: "application/pdf",
       uploaded_by_role: "system",
+      ...standaloneOwnerFields(ag),
     }).select("id").single();
     if (docErr || !doc) throw new Error(`documents: ${docErr?.message ?? "no row"}`);
     documentId = doc.id as string;
   }
   return { fileSha, bodySha, documentId, pdf };
+}
+
+/**
+ * A Documents send linked to an owner (no driver): file the signed copy with
+ * the owner (partner_id) instead of a driver. Driver and unlinked documents
+ * are unchanged (empty object).
+ */
+export function standaloneOwnerFields(ag: any): Record<string, unknown> {
+  const link = (ag?.metadata as any)?.documents?.link;
+  if (ag?.application_id || link?.kind !== "owner" || typeof link?.id !== "string" || !link.id) return {};
+  return { partner_id: link.id, kind: "owner_document", visibility: ["partner", "admin"] };
 }
 
 /** archiveDocument's standalone branch: stamp, then the same finalized columns. */
@@ -523,6 +535,10 @@ export type CreateForRecipientArgs = {
   /** Staff ticked Email Link: the signing link is emailed to the recipient only. Never a text. */
   emailNow: boolean;
   actor: Actor;
+  /** Documents template (template-docs.ts): the filled text stored as the body, so its SHA-256 covers the terms. */
+  body?: string;
+  /** Documents template facts kept on the row (id, version, preview fingerprint, filled values). */
+  template?: { id: string; version: string; fingerprint: string; values: Record<string, string> };
 };
 
 /**
@@ -564,7 +580,7 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
     source: "standalone",
     application_id: args.applicationId,
     title,
-    body: standaloneBody(title, inspected.sha256, inspected.pages, inspected.fallback),
+    body: args.body ?? standaloneBody(title, inspected.sha256, inspected.pages, inspected.fallback),
     merge_data: { driver_name: name, driver_email: email },
     metadata: {
       source_pdf: { path, sha256: inspected.sha256, pages: inspected.pages },
@@ -572,7 +588,9 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
       page_sizes: inspected.sizes,
       deliver_to: plan,
       signature_page_fallback: inspected.fallback,
-      documents: { template: "uploaded_pdf", recipient: { name, email, phone }, link: args.link },
+      documents: args.template
+        ? { template: args.template.id, version: args.template.version, fingerprint: args.template.fingerprint, values: args.template.values, recipient: { name, email, phone }, link: args.link }
+        : { template: "uploaded_pdf", recipient: { name, email, phone }, link: args.link },
     },
     status: "sent",
     token_hash: tokenHash,
@@ -607,7 +625,7 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
     summary: `Document "${title}" created for ${name} from Documents`,
     entityType: "esign_document",
     entityId: agreementId,
-    metadata: { sha256: inspected.sha256, fallback: inspected.fallback, link: args.link, signed_copy_to: plan.insurer_email },
+    metadata: { sha256: inspected.sha256, fallback: inspected.fallback, link: args.link, signed_copy_to: plan.insurer_email, ...(args.template ? { template: args.template.id, version: args.template.version } : {}) },
   });
   const { publicAppOrigin } = await import("@/lib/public-app-url");
   const url = `${publicAppOrigin()}/sign/${token}`;

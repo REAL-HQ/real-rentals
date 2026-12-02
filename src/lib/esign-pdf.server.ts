@@ -409,6 +409,22 @@ type LayoutOpts = {
   signed: SignedValues | null;
   /** Signature block role word; absent = "Renter" (rental output unchanged). */
   signerRole?: SignerRole;
+  /**
+   * Admin Documents templates (signed as standalone documents): draw a blank
+   * signer block and record where the signature, printed name and date go,
+   * so the standalone stamper fills exactly those boxes. Absent = unchanged.
+   */
+  docSig?: DocSigBlock;
+};
+
+export type DocSigBox = { type: "signature" | "name" | "date"; page: number; x: number; y: number; w: number; h: number };
+export type DocSigBlock = {
+  /** Signer role word, e.g. "Renter", "Owner", "Additional Driver". */
+  roleLabel: string;
+  /** Printed under the company line, e.g. "Version 1.0". */
+  versionLabel: string;
+  /** Filled by layoutStructured: the boxes the signer's marks are stamped into. */
+  boxes: DocSigBox[];
 };
 
 const SM = 48; // designed-layout margin
@@ -521,7 +537,46 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
     y -= 4;
   };
 
+  // Documents template block: blank signer lines with recorded boxes, then the
+  // company countersignature applied at send. Only runs when o.docSig is set.
+  const drawDocSig = (d: DocSigBlock) => {
+    const colA = Math.round(CW * 0.6), gap = 18, colB = CW - colA - gap;
+    const xB = SM + colA + gap;
+    ensure(4 * 42 + 40);
+    const pageNo = pages.indexOf(page) + 1;
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const lineAt = (x: number, w: number, label: string) => {
+      page.drawLine({ start: { x, y }, end: { x: x + w, y }, thickness: 0.7, color: ink });
+      page.drawText(clean(label), { x: x + 2, y: y - 9, size: 7, font, color: muted });
+    };
+    y -= 32;
+    lineAt(SM, colA, `${d.roleLabel} Signature`);
+    d.boxes.push({ type: "signature", page: pageNo, x: r2(SM + 2), y: r2(y + 1), w: r2(Math.min(colA - 4, 260)), h: 28 });
+    lineAt(xB, colB, "Date");
+    d.boxes.push({ type: "date", page: pageNo, x: r2(xB + 2), y: r2(y + 2), w: r2(colB - 4), h: 14 });
+    y -= 14;
+    y -= 26;
+    lineAt(SM, colA, `${d.roleLabel} Printed Name`);
+    d.boxes.push({ type: "name", page: pageNo, x: r2(SM + 2), y: r2(y + 2), w: r2(colA - 4), h: 14 });
+    page.drawText(clean(d.versionLabel), { x: xB + 2, y: y + 4, size: 9, font, color: ink });
+    lineAt(xB, colB, "Document Version");
+    y -= 14;
+    y -= 26;
+    page.drawText(clean(`/s/ ${o.companySignerName}`).slice(0, 90), { x: SM + 2, y: y + 4, size: 11, font: bold, color: ink });
+    lineAt(SM, colA, "REAL RENTALS Representative Signature");
+    page.drawText(clean(o.companySignerTitle ?? ""), { x: xB + 2, y: y + 4, size: 9, font, color: ink });
+    lineAt(xB, colB, "Title");
+    y -= 14;
+    y -= 6;
+    text(
+      `The ${d.roleLabel.toLowerCase()} signs electronically. The signature, printed name and date are placed in the lines above when they sign, and the Certificate of Completion records the signer's name, email, date, IP address, browser and signature method. The REAL RENTALS countersignature is applied when this document is sent.`,
+      SM, CW, 7.5, ital, muted,
+    );
+    y -= 6;
+  };
+
   const drawSig = (agreementNumber: string) => {
+    if (o.docSig) { drawDocSig(o.docSig); return; }
     const s = o.signed;
     const role = o.signerRole ?? "Renter";
     const fmtT = (ts: string | null) => (ts ? new Date(ts).toUTCString().replace("GMT", "UTC") : "");

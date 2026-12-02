@@ -1715,6 +1715,8 @@ export type SigningView = {
   expired?: boolean;
   source?: string;
   source_pdf?: SourcePdfClient | null;
+  /** Sent from Admin Documents to a named recipient: the signed copy goes to them and REAL RENTALS, not an insurer. */
+  from_documents?: boolean;
 } | null;
 
 export const getAgreementByToken = createServerFn({ method: "POST" })
@@ -1831,6 +1833,7 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
       status: ag.status === "sent" ? "viewed" : (ag.status as string),
       source: (ag as { source?: string }).source,
       source_pdf,
+      from_documents: standaloneDoc && Boolean((ag as { metadata?: any }).metadata?.documents),
     };
   });
 
