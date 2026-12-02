@@ -374,6 +374,7 @@ export function emailReason(workflow: string | undefined): string {
   if (!workflow) return "You received this email from REAL RENTALS about your account or rental.";
   if (STAFF_WORKFLOWS.has(workflow)) return "Internal REAL RENTALS team notification.";
   if (workflow === "approval_confirmation") return "You received this because your REAL RENTALS driver application was approved.";
+  if (workflow === "partner_portal_invite") return "You received this because you were approved as a REAL RENTALS partner.";
   if (workflow === "signup_confirm") return "You received this because you created a REAL RENTALS account.";
   if (workflow.startsWith("application")) return "You received this because you started a driver application with REAL RENTALS.";
   if (workflow === "esign_standalone_delivered") return "You received this because a document was signed with REAL RENTALS.";

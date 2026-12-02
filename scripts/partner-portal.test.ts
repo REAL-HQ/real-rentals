@@ -343,12 +343,20 @@ describe("claiming partner access", () => {
     const admin = fakeAdmin({ partners: [], fleet_owner_submissions: [{ id: SUB, email: "o@example.com", full_name: "O", phone: "1", created_at: "2026-11-16" }], user_roles: [] }, { users: { u1: { email: "o@example.com", email_confirmed_at: null } } });
     expect(await claimPartnerAccess(admin, "u1")).toEqual({ linked: false, reason: "email_unconfirmed" });
   });
-  test("a confirmed submitter gets a prospect partner record and the partner role", async () => {
+  test("a confirmed submitter is not linked until the partner is approved", async () => {
     const tables: Tables = { partners: [], fleet_owner_submissions: [{ id: SUB, email: "contact@example.com", full_name: "Sub Mitter", phone: "8135550100", created_at: "2026-11-16", partner_id: null }], user_roles: [] };
     const admin = fakeAdmin(tables, { users: { u1: { email: "Contact@Example.com", email_confirmed_at: "2026-11-17" } } });
-    expect(await claimPartnerAccess(admin, "u1")).toEqual({ linked: true });
-    expect(tables.partners[0]).toMatchObject({ status: "prospect", email: "contact@example.com", user_id: "u1" });
-    expect(tables.fleet_owner_submissions[0].partner_id).toBe(tables.partners[0].id);
+    expect(await claimPartnerAccess(admin, "u1")).toEqual({ linked: false, reason: "no_partner_record" });
+    expect(tables.partners).toEqual([]);
+    expect(tables.user_roles).toEqual([]);
+  });
+  test("an approved partner can be linked, a prospect cannot", async () => {
+    const prospect = fakeAdmin({ partners: [{ id: PARTNER, email: "o@example.com", status: "prospect", user_id: null }], user_roles: [] }, { users: { u1: { email: "o@example.com", email_confirmed_at: "x" } } });
+    expect(await claimPartnerAccess(prospect, "u1")).toEqual({ linked: false, reason: "not_approved" });
+    const tables: Tables = { partners: [{ id: PARTNER, email: "o@example.com", status: "active", user_id: null }], user_roles: [] };
+    const active = fakeAdmin(tables, { users: { u1: { email: "o@example.com", email_confirmed_at: "x" } } });
+    expect(await claimPartnerAccess(active, "u1")).toEqual({ linked: true });
+    expect(tables.partners[0].user_id).toBe("u1");
     expect(tables.user_roles).toContainEqual({ user_id: "u1", role: "partner" });
   });
   test("a partner row already linked to someone else is not taken over", async () => {

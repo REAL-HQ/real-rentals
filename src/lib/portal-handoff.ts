@@ -10,10 +10,12 @@ import { publicAppUrl } from "@/lib/public-app-url";
 /** Public sign-in URL, optionally with the email prefilled. No auto-login. */
 export function portalLoginUrl(email?: string | null): string {
   const base = publicAppUrl("/login");
+  const params = new URLSearchParams({ role: "driver" });
   const trimmed = String(email ?? "").trim().toLowerCase();
-  if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return base;
-  return `${base}?email=${encodeURIComponent(trimmed)}`;
+  if (trimmed && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) params.set("email", trimmed);
+  return `${base}?${params.toString()}`;
 }
+
 
 export type HandoffApp = {
   id?: string | null;

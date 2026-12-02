@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,8 +6,7 @@ import { Nav } from "@/components/site/Nav";
 import { Logo } from "@/components/site/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Car, Eye, EyeOff, Lock, Info, Menu, Settings, UserRound } from "lucide-react";
-import adminHero from "@/assets/admin-hero.jpg";
+import { Car, Lock, Info, Menu, Settings, UserRound } from "lucide-react";
 import {
   claimMyPartnerAccess,
   getMyPartnerPortal,
@@ -24,7 +23,6 @@ import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 import { startPartnerVehicle, finishPartnerIntake } from "@/lib/partner-intake.functions";
 import { PARTNER_STRIPE_CONNECT_ENABLED, intakeFileProblem, type PartnerPortalVehicle } from "@/lib/partner-portal";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
-import { requestEmailSignup } from "@/lib/auth-signup.functions";
 import { PhoneInput } from "@/components/ui/phone-input";
 import {
   EMPTY_FILES, EMPTY_VEHICLE, Field, PartnerVehicleFields, Select, US_STATES, filesPayload, validateVehicle, vehiclePayload,
@@ -200,7 +198,7 @@ function PartnerGate({ search }: { search: PortalSearch }) {
       </div>
     );
   }
-  if (!session) return <PartnerSignIn initialEmail={search.email ?? ""} initialMode={search.signup ? "signup" : "signin"} />;
+  if (!session) return <PartnerSignIn initialEmail={search.email ?? ""} />;
   if (access !== "yes") return <NoAccess email={session.user.email ?? ""} reason={reason} onSignOut={signOut} />;
   return <PartnerDashboard initialTab={search.tab ?? (search.setup ? "bank" : "overview")} />;
 }
@@ -874,66 +872,18 @@ function ProfileTab({ data, section = "profile" }: { data: PartnerPortalData; se
 }
 
 // ---- Sign in (mirrors admin sign-in but lands at /partner) ----
-function PartnerSignIn({ initialEmail = "", initialMode = "signin" }: { initialEmail?: string; initialMode?: "signin" | "signup" }) {
-  const requestSignup = useServerFn(requestEmailSignup);
-  const [email, setEmail] = useState(initialEmail);
-  const [pw, setPw] = useState("");
-  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [showPw, setShowPw] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setErr(null); setLoading(true);
-    if (mode === "signin") {
-      const { error } = await supabase.auth.signInWithPassword({ email, password: pw });
-      setLoading(false);
-      if (error) setErr(error.message);
-      return;
-    }
-    const res = await requestSignup({ data: { email, password: pw, next: "/partner" } });
-    setLoading(false);
-    if (!res.ok) {
-      setErr(res.error);
-      return;
-    }
-    toast.success("Check your email to confirm your account. The link will bring you back to the partner portal.");
-  }
-
+function PartnerSignIn({ initialEmail = "" }: { initialEmail?: string }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({
+      to: "/login",
+      search: { role: "partner", ...(initialEmail ? { email: initialEmail } : {}) } as any,
+      replace: true,
+    });
+  }, [navigate, initialEmail]);
   return (
-    <div className="min-h-screen grid lg:grid-cols-2">
-      <div className="relative hidden lg:block overflow-hidden bg-black">
-        <img src={adminHero} alt="" className="absolute inset-0 w-full h-full object-cover" />
-        <div className="absolute inset-0 bg-black/50 pointer-events-none" />
-        <div className="relative z-10 p-12"><Logo offset={false} /></div>
-      </div>
-      <div className="flex items-center justify-center px-6 py-12 bg-background">
-        <div className="w-full max-w-sm">
-          <div className="lg:hidden mb-8 flex justify-center"><Logo offset={false} /></div>
-          <h1 className="text-3xl font-semibold">Partner Portal</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Sign in to see your vehicles, when they are rented, your earnings and payouts. New partner? Create an account with the email you used on the partner form.</p>
-          <form onSubmit={submit} className="mt-8 space-y-3">
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required placeholder="Email" className="w-full bg-soft rounded-lg px-5 py-3 text-sm" />
-            <div className="relative">
-              <input value={pw} onChange={(e) => setPw(e.target.value)} type={showPw ? "text" : "password"} required minLength={6} placeholder="Password" className="w-full bg-soft rounded-lg px-5 py-3 pr-12 text-sm" />
-              <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? "Hide password" : "Show password"} className="absolute inset-y-0 right-3 flex items-center text-muted-foreground hover:text-foreground">
-                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            {err && <div className="text-sm text-real-red">{err}</div>}
-            <button disabled={loading} className="w-full rounded-lg bg-real-red text-white py-3 text-sm font-medium hover:bg-red-700 transition disabled:opacity-50">
-              {loading ? "…" : mode === "signin" ? "Sign In" : "Create Account"}
-            </button>
-          </form>
-          <p className="mt-4 text-xs text-muted-foreground">
-            {mode === "signin" ? "Need An Account? " : "Already Have An Account? "}
-            <button type="button" onClick={() => setMode(mode === "signin" ? "signup" : "signin")} className="text-real-red hover:underline font-medium">
-              {mode === "signin" ? "Create Account" : "Sign In"}
-            </button>
-          </p>
-        </div>
-      </div>
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <p className="text-sm text-muted-foreground">Taking you to sign in…</p>
     </div>
   );
 }
@@ -941,7 +891,8 @@ function PartnerSignIn({ initialEmail = "", initialMode = "signin" }: { initialE
 function NoAccess({ email, reason, onSignOut }: { email: string; reason: string | null; onSignOut: () => void }) {
   const message =
     reason === "email_unconfirmed" ? "Confirm your email first. Open the link we sent you, then come back here."
-    : reason === "no_partner_record" ? "We couldn't find a partner submission for this email. Submit your vehicle on the partner page, or sign in with the email you used there."
+    : reason === "not_approved" ? "Your partner login is set up after we approve you. Watch your email for a link."
+    : reason === "no_partner_record" ? "We couldn't find an approved partner record for this email. If you've already applied, wait for your approval email."
     : reason === "linked_to_another_account" ? "This email's partner record is already linked to a different login. Contact us and we'll sort it out."
     : "Your account is signed in but isn't linked to a partner record yet. Contact us and we'll grant access.";
   return (

@@ -231,7 +231,7 @@ export function Nav() {
             )
           ) : !session && !isCityPage ? (
             <Link
-              to="/admin"
+              to="/login"
               className="hidden sm:inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-white px-4 text-[13px] font-medium text-foreground hover:bg-soft transition active:scale-95"
             >
               Log In

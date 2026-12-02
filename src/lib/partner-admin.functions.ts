@@ -155,7 +155,20 @@ export const approvePartnerSubmission = createServerFn({ method: "POST" })
       entityId: vehicleId,
       metadata: { submission_id: data.submissionId, partner_id: partnerId, photos },
     });
-    return { ok: true, vehicleId, partnerId, status: String(res?.status ?? ""), photos };
+    let invite: { ok: boolean; status: string; error?: string } | null = null;
+    if (partnerId) {
+      const { data: partner } = await supabaseAdmin.from("partners").select("id,name,email,status,user_id").eq("id", partnerId).maybeSingle();
+      if (partner) {
+        const { sendPartnerPortalInvite, productionPartnerMailer } = await import("@/lib/partner-invite.server");
+        invite = await sendPartnerPortalInvite({
+          admin: supabaseAdmin as any,
+          partner,
+          reason: "approval",
+          send: productionPartnerMailer(),
+        });
+      }
+    }
+    return { ok: true, vehicleId, partnerId, status: String(res?.status ?? ""), photos, invite };
   });
 
 export const declinePartnerSubmission = createServerFn({ method: "POST" })

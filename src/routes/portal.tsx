@@ -342,7 +342,7 @@ function Portal() {
           </p>
           <Link
             to="/login"
-            search={(typeof window !== "undefined" && wantsPay(window.location.search) ? { pay: "balance" } : {}) as any}
+            search={(typeof window !== "undefined" && wantsPay(window.location.search) ? { role: "driver", pay: "balance" } : { role: "driver" }) as any}
             onClick={() => { if (typeof window !== "undefined" && wantsPay(window.location.search)) rememberPayIntent(window.localStorage); }}
             className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-real-red text-white px-6 py-2.5 text-sm font-medium"
           >
