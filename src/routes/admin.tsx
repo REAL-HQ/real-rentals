@@ -183,6 +183,7 @@ type AdminSearch = {
   partner?: string;
   sort?: string;
   page?: string;
+  /** Vehicles (list | cards | due), Bookings, Accounting, or Documents (sent | templates). */
   view?: string;
   /** Fleet-wide readiness filter: listing_ready | rental_ready | not_ready. */
   ready?: string;
@@ -232,7 +233,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   partner: ["vehicles"],
   sort: ["vehicles", "bookings", "accounting"],
   page: ["vehicles", "bookings", "accounting"],
-  view: ["vehicles", "bookings", "accounting"],
+  view: ["vehicles", "bookings", "accounting", "documents"],
   ready: ["vehicles"],
   phase: ["bookings"],
   vehicle: ["bookings"],
@@ -1216,10 +1217,21 @@ function Admin() {
                     {/* Overview | Revenue | Expenses (AccountingPanel portals them here). No page Add button (t874u). */}
                     <div id="accounting-header-actions" data-testid="accounting-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
                   </div>
+                ) : tab === "documents" ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div className="min-w-0">
+                      <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
+                      {workspace.description ? (
+                        <p className="text-[13px] text-[#55555E] mt-1">{workspace.description}</p>
+                      ) : null}
+                    </div>
+                    {/* Sent | Templates, and All Types on Sent (DocumentsPanel portals them here). */}
+                    <div id="documents-header-actions" data-testid="documents-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
+                  </div>
                 ) : (
                   <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
                 )}
-                {workspace.description ? (
+                {workspace.description && tab !== "documents" ? (
                   <p className="text-[13px] text-[#55555E] mt-1">{workspace.description}</p>
                 ) : null}
               </div>
