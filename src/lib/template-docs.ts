@@ -92,7 +92,7 @@ const FUEL = ["Empty", "1/4", "1/2", "3/4", "Full"] as const;
 export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
   {
     id: "pickup_date_change",
-    label: "Pickup Date Change",
+    label: "Pickup Change",
     title: "Pickup Date Change Addendum",
     description: "Moves a renter's pickup date. The Reservation Fee stays applied.",
     audience: "renter",
