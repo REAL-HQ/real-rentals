@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useServerFn } from "@tanstack/react-start";
 import { linkPartnerLogin } from "@/lib/partner.functions";
+import { setPartnerStatus, resendPartnerInvite } from "@/lib/partner-invite.functions";
 import { EmptyState } from "./ui";
 import { fmtDateTime } from "@/lib/date-format";
 import { OwnerVehiclePhotoGrid, OwnerVehiclePhotoThumb } from "./owner-vehicle-photos";
@@ -173,7 +174,19 @@ export function PartnersPanel({
       .then(({ data }) => setPartners(data || []));
   }
 
+  const setStatusFn = useServerFn(setPartnerStatus);
   async function update(id: string, patch: Partial<Partner>) {
+    if (patch.status) {
+      try {
+        const r = await setStatusFn({ data: { partnerId: id, status: patch.status as "prospect" | "active" | "paused" | "closed" } });
+        setPartners(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
+        if (r.invite?.status === "sent") toast.success("Invite sent. They can set up their login from the email.");
+        else if (r.invite && !r.invite.ok && r.invite.status !== "duplicate") toast.error(r.invite.error || "Approved, but the invite email could not be sent. Use Resend Invite.");
+      } catch (e: any) {
+        toast.error(e?.message || "Could not update status");
+      }
+      return;
+    }
     const { error } = await supabase.from("partners").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
     setPartners(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
@@ -572,6 +585,7 @@ function PartnerTypeSelect({
 
 function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: string | null }; onLinked: () => void }) {
   const linkFn = useServerFn(linkPartnerLogin);
+  const resendFn = useServerFn(resendPartnerInvite);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const linked = !!(partner as any).user_id;
@@ -609,9 +623,30 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
             className="rounded-md bg-black text-white px-3 py-1 disabled:opacity-50">
             {busy ? "…" : "Link Login"}
           </button>
-          <span className="text-muted-foreground">(account must have signed up at /partner first)</span>
+          <span className="text-muted-foreground">(or approve them to email a setup link)</span>
         </>
       )}
+      {partner.status === "active" && partner.email ? (
+        <button
+          type="button"
+          data-testid="partner-resend-invite"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await resendFn({ data: { partnerId: partner.id } });
+              toast.success("Invite sent");
+            } catch (e: any) {
+              toast.error(e?.message || "Could not resend the invite");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="rounded-md border border-border bg-white px-3 py-1 disabled:opacity-50"
+        >
+          {busy ? "…" : "Resend Invite"}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -15,7 +15,13 @@ import { Eye, EyeOff, Loader2, ShieldCheck, AlertTriangle } from "lucide-react";
  * /login identically — an invite is a recovery link for an account that has
  * never had a password, which is the same transaction.
  */
+const SET_PASSWORD_NEXT = ["/portal", "/partner", "/admin", "/login"] as const;
+type SetPasswordNext = (typeof SET_PASSWORD_NEXT)[number];
+
 export const Route = createFileRoute("/set-password")({
+  validateSearch: (s: Record<string, unknown>): { next?: SetPasswordNext } => ({
+    next: SET_PASSWORD_NEXT.includes(s.next as SetPasswordNext) ? (s.next as SetPasswordNext) : undefined,
+  }),
   head: () => ({
     meta: [{ title: "Set Your Password — REAL RENTALS" }, { name: "robots", content: "noindex" }],
   }),
@@ -26,6 +32,7 @@ type Phase = "waiting" | "ready" | "no-session" | "saved";
 
 function SetPasswordPage() {
   const navigate = useNavigate();
+  const { next } = Route.useSearch();
   const [phase, setPhase] = useState<Phase>("waiting");
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -124,10 +131,10 @@ function SetPasswordPage() {
         </p>
         <button
           type="button"
-          onClick={() => navigate({ to: "/portal" })}
+          onClick={() => navigate({ to: next ?? "/login" })}
           className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-real-red text-white px-6 py-2.5 text-sm font-medium"
         >
-          Open My Portal
+          Continue
         </button>
       </Shell>
     );

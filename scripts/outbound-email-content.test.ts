@@ -115,7 +115,7 @@ describe("call sites use the canonical origin", () => {
 
   test("portal login and vehicle share ignore localhost and PUBLIC_SITE_URL", () => {
     process.env.PUBLIC_SITE_URL = "http://localhost:8080";
-    expect(portalLoginUrl("pat@example.com")).toBe("https://drivereal.com/login?email=pat%40example.com");
+    expect(portalLoginUrl("pat@example.com")).toBe("https://drivereal.com/login?role=driver&email=pat%40example.com");
     expect(vehicleShareUrl("http://localhost:8080", "a".repeat(64))).toBe(
       `https://drivereal.com/share/vehicle/${"a".repeat(64)}`,
     );
@@ -136,7 +136,7 @@ describe("call sites use the canonical origin", () => {
     expect(setPw).toContain("verifyOtp");
   });
 
-  test("team invite and partner sign-up send a drivereal.com confirm link instead of client signUp", () => {
+  test("team invite sends a drivereal.com confirm link instead of client signUp, and partners no longer self-sign-up", () => {
     const invite = src("src/routes/invite.tsx");
     const partner = src("src/routes/partner.tsx");
     const signup = src("src/lib/auth-signup.server.ts");
@@ -145,7 +145,7 @@ describe("call sites use the canonical origin", () => {
     const team = src("src/lib/team.functions.ts");
     const email = src("src/lib/email.server.ts");
     expect(invite).toContain("requestEmailSignup");
-    expect(partner).toContain("requestEmailSignup");
+    expect(partner).not.toContain("requestEmailSignup");
     expect(invite).not.toContain("signUp(");
     expect(partner).not.toContain("signUp(");
     expect(invite).not.toContain("emailRedirectTo");

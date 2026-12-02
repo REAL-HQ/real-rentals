@@ -388,9 +388,10 @@ ok(
   "team members still create their account from an invitation, through a drivereal.com confirm email",
 );
 ok(
-  /requestEmailSignup/.test(read("src/routes/partner.tsx")) &&
-    !/auth\.signUp/.test(read("src/routes/partner.tsx")),
-  "partner onboarding keeps its sign-up — staff link the partner record afterwards",
+  !/requestEmailSignup/.test(read("src/routes/partner.tsx")) &&
+    !/auth\.signUp/.test(read("src/routes/partner.tsx")) &&
+    /to: "\/login"/.test(read("src/routes/partner.tsx")),
+  "partner sign-up is closed until staff approve them; they sign in at /login",
 );
 
 console.log(`\n${fail === 0 ? "PASS" : `FAIL — ${fail} assertion(s)`}`);

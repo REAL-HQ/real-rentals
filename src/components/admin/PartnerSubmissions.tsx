@@ -116,7 +116,8 @@ function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () =>
     setBusy(true);
     try {
       const r = await approve({ data: { submissionId: s.id, listNow, weeklyRate, revenueSplitPct: pct, publishPhotoPaths: [...picked] } });
-      toast.success(`${listNow ? "Listed" : "Approved"}. Partner is active.${r.photos.failed ? ` ${r.photos.failed} photo(s) didn't copy.` : ""}`);
+      toast.success(`${listNow ? "Listed" : "Approved"}. Partner is active.${r.invite?.status === "sent" ? " Invite sent." : ""}${r.photos.failed ? ` ${r.photos.failed} photo(s) didn\'t copy.` : ""}`);
+      if (r.invite && !r.invite.ok && r.invite.status !== "duplicate") toast.error(r.invite.error || "Approved, but the invite email could not be sent. Use Resend Invite.");
       onDone();
     } catch (e: any) { toast.error(e?.message || "Could not list this car"); }
     finally { setBusy(false); }

@@ -269,7 +269,7 @@ describe("Partner View As", () => {
   test("Partner portal: writes are guarded, reads carry the View As id, staff never claim a partner", () => {
     const page = readFileSync("src/routes/partner.tsx", "utf8");
     const raw = [...page.matchAll(/useServerFn\((\w+)\)/g)].map((m) => m[1]).sort();
-    expect(raw).toEqual(["claimMyPartnerAccess", "recordPartnerPreview", "requestEmailSignup"]);
+    expect(raw).toEqual(["claimMyPartnerAccess", "recordPartnerPreview"]);
     for (const w of ["updateMyPartnerProfile", "startMyPayoutSetup", "refreshMyPayoutSetup", "startPartnerVehicle", "finishPartnerIntake"]) {
       expect(page).toContain(`useViewAsServerFn(${w})`);
     }
