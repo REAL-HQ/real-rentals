@@ -72,20 +72,41 @@ export function demoDay(now: Date, days: number): string {
 }
 const at = (now: Date, days: number, time = "14:00:00") => `${demoDay(now, days)}T${time}.000Z`;
 
-const doc = (now: Date, id: string, category: string, label: string, days: number, expires: number | null): VaultDocument => ({
+/** A plain sample card drawn as an image, so the preview and the arrows have something to show. */
+function sampleFile(title: string, note: string): string {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">' +
+    '<rect width="800" height="500" fill="#F4F4F6"/><rect x="40" y="40" width="720" height="420" rx="24" fill="#FFFFFF" stroke="#DEDEE3" stroke-width="3"/>' +
+    '<rect x="80" y="90" width="160" height="200" rx="12" fill="#EDEDF0"/>' +
+    `<text x="280" y="140" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#111114">${title}</text>` +
+    `<text x="280" y="190" font-family="Arial, sans-serif" font-size="22" fill="#55555E">${note}</text>` +
+    '<rect x="280" y="230" width="380" height="14" rx="7" fill="#EDEDF0"/><rect x="280" y="266" width="300" height="14" rx="7" fill="#EDEDF0"/>' +
+    '<text x="80" y="420" font-family="Arial, sans-serif" font-size="20" fill="#A0A0A8">Sample file for the Demo Driver</text></svg>';
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const doc = (
+  now: Date,
+  id: string,
+  category: string,
+  label: string,
+  days: number,
+  expires: number | null,
+  opts: { current?: boolean; note?: string } = {},
+): VaultDocument => ({
   id: `00000000-0000-4000-8000-0000000d0${id}`,
   category,
   label,
-  file_name: `${label.replace(/\s+/g, "-").toLowerCase()}.pdf`,
-  mime_type: "application/pdf",
+  file_name: `${label.replace(/\s+/g, "-").toLowerCase()}.svg`,
+  mime_type: "image/svg+xml",
   size_bytes: 182_000,
   expires_at: expires == null ? null : demoDay(now, expires),
-  is_current: true,
+  is_current: opts.current ?? true,
   visibility: ["driver", "staff"],
   uploaded_by_role: "driver",
   created_at: at(now, days),
-  // No file behind sample documents: opening one is View Only.
-  url: null,
+  // A drawn sample card, so the preview and the arrows work in the Demo Driver.
+  url: sampleFile(label, opts.note ?? "Sample document"),
   review_status: "verified",
   review_note: null,
   reviewed_at: at(now, days + 1),
@@ -120,11 +141,14 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
   };
   const weekly = 375;
   const docs = [
-    doc(now, "101", "license_front", "Driver License", -50, 900),
-    doc(now, "102", "insurance", "Insurance Card", -45, 140),
-    doc(now, "103", "proof_of_address", "Proof Of Address", -50, null),
+    doc(now, "101", "license_front", "Driver License Front", -50, 900, { note: "Newest upload" }),
+    doc(now, "106", "license_front", "Driver License Front Earlier", -400, -30, { current: false, note: "Earlier upload" }),
+    doc(now, "102", "insurance", "Insurance Card", -45, 20),
     doc(now, "104", "gig_profile", "Gig Profile", -50, null),
-    doc(now, "105", "income", "Income Proof", -50, null),
+    doc(now, "105", "income", "Income Proof", -50, null, { note: "Newest upload" }),
+    doc(now, "107", "income", "Income Proof Earlier", -80, null, { note: "Earlier upload" }),
+    doc(now, "108", "rental_application", "Rental Application", -60, null),
+    doc(now, "109", "agreement", "Rental Agreement", -43, null),
   ];
   return {
     dashboard: {

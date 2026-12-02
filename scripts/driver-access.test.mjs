@@ -276,7 +276,7 @@ ok(
 console.log("\nthe portal shows only what is true yet");
 
 ok(
-  /const RENTAL_TABS = new Set<Tab>\(\["vehicle", "deposit", "maintenance", "pictures"\]\)/.test(portal),
+  /const RENTAL_TABS = new Set<Tab>\(\["vehicle", "maintenance", "pictures"\]\)/.test(portal),
   "the rental-only tabs are named explicitly",
 );
 ok(
