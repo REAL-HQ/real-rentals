@@ -123,13 +123,13 @@ describe("earnings tab shows fee, then earnings, then expenses, then net", () =>
       at('label="Revenue"'),
       at("label={feeLabel}"),
       at('label="Earnings"'),
-      at('label="Expenses"'),
+      at('label="Your Expenses"'),
       at('label="Net"'),
       at(">Month</th>"),
       at(">Revenue</th>"),
       at(">{feeLabel}</th>"),
       at(">Earnings</th>"),
-      at(">Expenses</th>"),
+      at(">Your Expenses</th>"),
     ];
     expect(order.every((n) => n >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));

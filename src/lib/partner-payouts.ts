@@ -5,10 +5,13 @@
  * expenses, and the payout amount (net_amount). The usual program rule is
  * 50/50 after expenses:
  *
- *   ownerShare  = grossRent * feePct / 100
- *   ownerExpenses = totalExpenses * feePct / 100
+ *   ownerShare  = grossRent * sharePct / 100
+ *   ownerExpenses = totalExpenses * sharePct / 100
  *   payout      = ownerShare - ownerExpenses
- *              = (grossRent - totalExpenses) * feePct / 100
+ *              = (grossRent - totalExpenses) * sharePct / 100
+ *
+ * sharePct is the owner's share (partners.revenue_split_pct). Fee is our
+ * management percentage: 100 minus the owner's share.
  *
  * The table shows that second view (Gross, Expenses, Net, Fee, Payout) when
  * the stored numbers agree with it. Fee is the management percentage. We never
@@ -48,8 +51,10 @@ export type PayoutRowAmounts = {
   expenses: number;
   /** Gross minus total expenses when the after-expenses model applies; otherwise the stored owner revenue share. */
   net: number;
-  /** Management percentage applied to Net (or inferred from owner share / gross). */
+  /** Our management percentage: 100 minus the owner's share. */
   feePct: number | null;
+  /** The owner's share percent (revenue_split_pct, or inferred from owner share / gross). */
+  ownerSharePct: number | null;
   /** Amount paid to the owner (payout.net). */
   payout: number;
   /** Stored owner share of gross (partnerShare). */
@@ -71,6 +76,7 @@ function almostEqual(a: number, b: number): boolean {
   return Math.round(a * 100) === Math.round(b * 100);
 }
 
+/** The owner's share percent: the stored split, else owner share / gross. Null when unknown. */
 export function feePercent(splitPct: number | null | undefined, gross: number, ownerShare: number): number | null {
   if (Number.isFinite(splitPct) && (splitPct as number) > 0 && (splitPct as number) < 100) return Number(splitPct);
   if (gross > 0 && ownerShare >= 0) {
@@ -82,35 +88,39 @@ export function feePercent(splitPct: number | null | undefined, gross: number, o
 
 export function payoutRowAmounts(
   p: Pick<PayoutRecord, "grossRent" | "partnerShare" | "expenses" | "net">,
+  /** The owner's share percent (financials.splitPct), not our fee. */
   splitPct: number | null | undefined,
 ): PayoutRowAmounts {
   const gross = round2(Number(p.grossRent ?? 0));
   const ownerShare = round2(Number(p.partnerShare ?? 0));
   const ownerExpenses = round2(Number(p.expenses ?? 0));
   const payout = round2(Number(p.net ?? 0));
-  const feePct = feePercent(splitPct ?? null, gross, ownerShare);
+  const sharePct = feePercent(splitPct ?? null, gross, ownerShare);
+  const feePct = sharePct == null ? null : round2(100 - sharePct);
   const recorded: PayoutRowAmounts = {
     gross,
     expenses: ownerExpenses,
     net: ownerShare,
     feePct,
+    ownerSharePct: sharePct,
     payout,
     ownerShare,
     ownerExpenses,
     model: "recorded",
   };
-  if (feePct == null) return recorded;
-  const shareFromGross = round2(gross * (feePct / 100));
+  if (sharePct == null) return recorded;
+  const shareFromGross = round2(gross * (sharePct / 100));
   const payoutFromShare = round2(ownerShare - ownerExpenses);
   if (!almostEqual(ownerShare, shareFromGross) || !almostEqual(payout, payoutFromShare)) return recorded;
-  const totalExpenses = feePct === 0 ? ownerExpenses : round2(ownerExpenses / (feePct / 100));
+  const totalExpenses = round2(ownerExpenses / (sharePct / 100));
   const net = round2(gross - totalExpenses);
-  if (!almostEqual(payout, round2(net * (feePct / 100)))) return recorded;
+  if (!almostEqual(payout, round2(net * (sharePct / 100)))) return recorded;
   return {
     gross,
     expenses: totalExpenses,
     net,
     feePct,
+    ownerSharePct: sharePct,
     payout,
     ownerShare,
     ownerExpenses,

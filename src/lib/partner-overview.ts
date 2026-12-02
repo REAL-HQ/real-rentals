@@ -7,7 +7,8 @@
  * the owner's own vehicles, dates, amounts and our listing status. Never a
  * renter, a carrier or a broker. Costs are the owner's own vehicle costs.
  */
-import { etYearMonth, round2, type PartnerMonth } from "@/lib/partner-portal";
+import { PARTNER_STRIPE_CONNECT_ENABLED, etYearMonth, round2, type PartnerMonth } from "@/lib/partner-portal";
+import { payoutMonthLabel } from "@/lib/partner-payouts";
 import { isServiceExpense } from "@/lib/partner-portal-nav";
 import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.functions";
 import { portalDate, sortFeed, type PortalFeedItem, type PortalSearchItem } from "@/lib/portal-topbar";
@@ -197,7 +198,8 @@ export function partnerAlerts(
       out.push({ id: `exp:${e.id}`, kind: "service", title: "Service Recorded", body: `${e.vehicleLabel} · ${e.label} · ${usd(e.amount)}`, at: e.date, tab: "service" });
     }
   }
-  if (data.partner.status === "active" && !data.partner.payoutsEnabled) {
+  // Only while owners can add bank details themselves. Today the account manager arranges payouts.
+  if (PARTNER_STRIPE_CONNECT_ENABLED && data.partner.status === "active" && !data.partner.payoutsEnabled) {
     out.push({ id: "bank:setup", kind: "document", title: "Bank Details Needed", body: "Add your bank details to get paid", at: null, tab: "bank", action: true });
   }
   return sortFeed(out).slice(0, 25);
@@ -230,7 +232,7 @@ export function partnerSearchItems(
     items.push({ id: `s:${s.id}`, label: s.label, detail: "Submitted Vehicle", group: "Vehicles", tab: "vehicles" });
   }
   for (const p of fin?.payouts ?? []) {
-    items.push({ id: `p:${p.id}`, label: `Payment ${portalDate(p.periodEnd)}`, detail: `${usd(p.net)} · ${p.status === "paid" ? "Paid" : "Pending"}`, group: "Payments", tab: "payouts" });
+    items.push({ id: `p:${p.id}`, label: `Payment ${payoutMonthLabel(p.periodStart)}`, detail: `${usd(p.net)} · ${p.status === "paid" ? "Paid" : "Pending"}`, group: "Payments", tab: "payouts" });
   }
   for (const e of (fin?.expenses ?? []).slice(0, 30)) {
     if (isServiceExpense(e.category)) items.push({ id: `e:${e.id}`, label: `${e.label} ${e.vehicleLabel}`, detail: portalDate(e.date), group: "Service", tab: "service" });

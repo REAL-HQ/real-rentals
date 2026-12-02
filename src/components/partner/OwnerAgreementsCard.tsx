@@ -5,13 +5,17 @@ import { toast } from "sonner";
 import { layoutToText } from "@/lib/agreement-layout";
 import { SigningPanel } from "@/components/esign/SigningPanel";
 import { getMyOwnerAgreements, signMyOwnerAgreement, getOwnerAgreementPdf } from "@/lib/owner-agreement.functions";
+import { useViewOnly } from "@/components/portal/view-as-context";
 
 /**
  * Owner portal: the owner's agreements. An unsigned one can be read and signed
  * here (portal session, ownership checked on the server); a signed one offers
  * its saved PDF. Renders nothing when there are none (or in View As preview).
  */
-export function OwnerAgreementsCard({ preview = false }: { preview?: boolean }) {
+export function OwnerAgreementsCard({ preview: previewProp = false }: { preview?: boolean }) {
+  // Any staff View As (Demo Owner included) is read-only: never load or sign the signed-in login's own agreements here.
+  const viewOnly = useViewOnly();
+  const preview = previewProp || viewOnly;
   const fetchFn = useServerFn(getMyOwnerAgreements);
   const signFn = useServerFn(signMyOwnerAgreement);
   const pdfFn = useServerFn(getOwnerAgreementPdf);

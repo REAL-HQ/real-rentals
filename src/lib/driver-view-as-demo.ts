@@ -330,7 +330,7 @@ export function demoPartnerInbox(now: Date = new Date()): PartnerInbox {
       {
         id: "00000000-0000-4000-8000-0000000e1051",
         subject: "Payout Sent",
-        body: "Your payout for last month was sent. You can see the amounts and the receipt under Payouts in your portal.",
+        body: "Your payout for last month was sent. You can see the amounts and the receipt under Payments in your portal.",
         channel: "email",
         from: "Real Rentals",
         at: at(now, -5),
