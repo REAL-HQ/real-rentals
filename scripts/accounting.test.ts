@@ -34,7 +34,7 @@ describe("navigation", () => {
   test("BUSINESS shows Accounting and Partners, no ACCOUNTING section", () => {
     expect(GROUP_ORDER).not.toContain("ACCOUNTING" as any);
     const business = railEntries("owner").filter((t) => t.group === "BUSINESS").map((t) => t.id);
-    expect(business).toEqual(["accounting", "partners"]);
+    expect(business).toEqual(["accounting", "partners", "documents"]);
     const ids = railEntries("owner").map((t) => t.id);
     for (const gone of ["expenses", "owner_pnl", "fixed_costs"]) expect(ids).not.toContain(gone);
     expect(railEntries("owner").find((t) => t.id === "payments")?.group).toBe("RENTALS");
