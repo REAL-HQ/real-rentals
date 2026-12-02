@@ -53,6 +53,7 @@ import {
 import { PortalTopBar } from "@/components/portal/PortalTopBar";
 import { PartnerOverview } from "@/components/partner/PartnerOverview";
 import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
+import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
 import { partnerAlerts, partnerSearchItems } from "@/lib/partner-overview";
 import { sortFeed } from "@/lib/portal-topbar";
@@ -300,7 +301,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} />)}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
-      {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} />)}
+      {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "inbox" && (
         <PartnerInboxPage userKey={data.partner.id} inbox={previewInbox ?? inboxQ.data} loading={!previewInbox && inboxQ.isLoading} failed={!previewInbox && inboxQ.isError} alerts={sortFeed(partnerBellFeed(alerts, inbox))} onGo={go} />
       )}
@@ -735,7 +736,7 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
   return <div className="rounded-xl bg-soft p-4"><div className="text-[11px] tracking-wider text-muted-foreground">{label}</div><div className={`mt-1 text-lg ${strong ? "font-semibold" : ""}`}>{value}</div></div>;
 }
 
-function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
+function PayoutsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehicles: PartnerPortalVehicle[] }) {
   const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
   const previewData = usePreviewPartnerData();
   const receipt = useViewAsServerFn(getMyPayoutReceiptUrl);
@@ -745,31 +746,11 @@ function PayoutsTab({ preview }: { preview?: PartnerFinancials }) {
   const loaded = preview ?? q.data;
   if (!loaded) return <p className="text-sm text-real-red">Could not load payments.</p>;
   if ("locked" in loaded) return <LockedCard />;
-  const payouts = loaded.payouts;
   async function open(id: string) {
     try { const { url } = await receipt({ data: { payoutId: id, ...previewData } }); window.open(url, "_blank", "noopener"); }
     catch (e: any) { if (isViewOnlyError(e)) return; toast.error(e?.message || "Could not open the receipt"); }
   }
-  if (!payouts.length) return <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No payments yet. Payments are sent monthly after your car's first full month on rent.</div>;
-  return (
-    <div className="rounded-xl bg-soft overflow-x-auto" data-testid="partner-payouts">
-      <table className="w-full text-sm">
-        <thead className="bg-white text-[11px] tracking-wider text-muted-foreground"><tr><th className="text-left p-3">Period</th><th className="text-right p-3">Your Share</th><th className="text-right p-3">Expenses</th><th className="text-right p-3">Payout</th><th className="text-left p-3">Status</th><th className="p-3"></th></tr></thead>
-        <tbody>
-          {payouts.map((p) => (
-            <tr key={p.id} className="border-t border-border">
-              <td className="p-3">{fmtDate(p.periodStart)} to {fmtDate(p.periodEnd)}</td>
-              <td className="p-3 text-right">{money(p.partnerShare)}</td>
-              <td className="p-3 text-right text-muted-foreground">{money(p.expenses)}</td>
-              <td className="p-3 text-right font-medium">{money(p.net)}</td>
-              <td className="p-3">{p.status === "paid" ? `Paid ${fmtDate(p.paidAt)}` : "Pending"}</td>
-              <td className="p-3 text-right">{p.hasReceipt ? <button type="button" className="text-xs text-real-red underline" onClick={() => open(p.id)}>Receipt</button> : null}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <PartnerPayouts financials={loaded} vehicles={vehicles} onOpenReceipt={open} />;
 }
 
 function BankTab({ data }: { data: PartnerPortalData }) {

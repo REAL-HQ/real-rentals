@@ -408,7 +408,7 @@ export function buildDemoPartner(now: Date = new Date()): { partnerPortal: Partn
       { month: month(2), grossRent: 1125, partnerShare: 562.5, expenses: 0, partnerExpenseShare: 0, net: 562.5 },
     ],
     expenses: [
-      { id: "00000000-0000-4000-8000-0000000e1041", vehicleId: carA, date: demoDay(now, -20), category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2022 Toyota Camry" },
+      { id: "00000000-0000-4000-8000-0000000e1041", vehicleId: carA, date: `${month(1)}-12`, category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2022 Toyota Camry SE" },
     ],
     payouts: [
       {
@@ -423,6 +423,19 @@ export function buildDemoPartner(now: Date = new Date()): { partnerPortal: Partn
         paidAt: demoDay(new Date(`${month(0)}-05T17:00:00Z`), 0),
         method: "ach",
         hasReceipt: true,
+        vehicleEarnings: [
+          {
+            vehicleId: carA,
+            label: "2022 Toyota Camry SE",
+            plate: "DEMO01",
+            vin: "1DEMO00000P000001",
+            grossRent: 1500,
+            ownerShare: 750,
+          },
+        ],
+        expenseItems: [
+          { id: "00000000-0000-4000-8000-0000000e1041", vehicleId: carA, date: `${month(1)}-12`, category: "maintenance", label: "Oil Change", amount: 80, vehicleLabel: "2022 Toyota Camry SE" },
+        ],
       },
     ],
   };
