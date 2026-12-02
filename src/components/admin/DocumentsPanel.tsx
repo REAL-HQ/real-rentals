@@ -14,18 +14,9 @@ import {
   type OwnerTerms,
   type OwnerVehicle,
 } from "@/lib/owner-agreement";
-import { DOCUMENT_TEMPLATES } from "@/lib/document-templates";
-import {
-  previewOwnerAgreement,
-  sendOwnerAgreement,
-  listOwnerAgreementsFn,
-  getOwnerAgreementLink,
-  emailOwnerAgreementLink,
-  voidOwnerAgreement,
-  retryOwnerAgreementArchive,
-  getOwnerAgreementPdf,
-  type OwnerAgreementRow,
-} from "@/lib/owner-agreement.functions";
+import { DOCUMENT_TEMPLATES, LINK_LABEL, documentTemplate } from "@/lib/document-templates";
+import { LinkedTemplateComposer, PdfDocumentComposer, SentDocuments } from "@/components/admin/DocumentsComposers";
+import { previewOwnerAgreement, sendOwnerAgreement } from "@/lib/owner-agreement.functions";
 
 type OwnerOption = { id: string; name: string; email: string | null; phone: string | null; business_name?: string | null; address_line1?: string | null; address_line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
 
@@ -66,60 +57,52 @@ export function StatusBadge({ status, archiveStatus }: { status: string; archive
 }
 
 /**
- * Admin Documents: pick a template, fill the blanks, name who it goes to,
- * preview, then Send. Owner Agreement is built here; the rental agreement,
- * swap addendum and uploaded PDFs keep their existing send paths (listed with
- * where to send them) so rental flows are unchanged.
+ * Admin Documents (Dolmar t957u): pick a template, fill its blanks, name who
+ * it goes to (optionally linked to a driver, owner or rental), preview, then
+ * Send. One Sent list covers every type. Rental, swap and Florida addendum
+ * use the same dialogs as the renter's profile and the rental, so those flows
+ * are unchanged.
  */
 export function DocumentsPanel() {
   const [template, setTemplate] = useState<string | null>(null);
   const [owners, setOwners] = useState<OwnerOption[]>([]);
-  const [rows, setRows] = useState<OwnerAgreementRow[]>([]);
-  const listFn = useServerFn(listOwnerAgreementsFn);
+  const [reloadKey, setReloadKey] = useState(0);
   const presetPartner = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("partner") : null;
+  const reload = () => setReloadKey((k) => k + 1);
 
-  async function reload() {
-    try {
-      setRows(await listFn({ data: {} }));
-    } catch {
-      setRows([]);
-    }
-  }
   useEffect(() => {
     supabase.from("partners").select("id,name,email,phone,business_name,address_line1,address_line2,city,state,postal_code").order("name")
       .then(({ data }) => setOwners((data as OwnerOption[] | null) ?? []));
-    void reload();
     if (presetPartner) setTemplate("owner_agreement");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const chosen = documentTemplate(template);
 
   return (
     <div className="space-y-6" data-testid="documents-panel">
       <section>
         <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Templates</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {DOCUMENT_TEMPLATES.map((t) => (
-            <div key={t.id} className={`rounded-xl border bg-white p-4 ${template === t.id ? "border-[#D03020]" : "border-border"}`} data-testid={`doc-template-${t.id}`}>
+            <div key={t.id} className={`flex flex-col rounded-xl border bg-white p-4 ${template === t.id ? "border-[#D03020]" : "border-border"}`} data-testid={`doc-template-${t.id}`}>
               <div className="font-medium">{t.label}</div>
-              <p className="mt-1 text-xs text-muted-foreground">{t.description}</p>
-              {t.sendHere ? (
-                <button type="button" onClick={() => setTemplate(t.id)} className="mt-3 rounded-md bg-[#D03020] px-3 py-1.5 text-xs font-medium text-white">Fill And Send</button>
-              ) : (
-                <p className="mt-3 text-[11px] text-[#55555E]">{t.sendFrom}</p>
-              )}
+              <p className="mt-1 flex-1 text-xs text-muted-foreground">{t.description}</p>
+              <p className="mt-2 text-[11px] text-[#55555E]">{t.requires === "none" ? "Send To Anyone" : `Needs A ${LINK_LABEL[t.requires]}`}</p>
+              <button type="button" onClick={() => setTemplate(t.id)} className="mt-3 self-start rounded-md bg-[#D03020] px-3 py-1.5 text-xs font-medium text-white">{t.action}</button>
             </div>
           ))}
         </div>
       </section>
 
-      {template === "owner_agreement" && (
-        <OwnerAgreementComposer owners={owners} presetPartnerId={presetPartner} onSent={() => { void reload(); }} onClose={() => setTemplate(null)} />
+      {chosen?.id === "owner_agreement" && (
+        <OwnerAgreementComposer owners={owners} presetPartnerId={presetPartner} onSent={reload} onClose={() => setTemplate(null)} />
+      )}
+      {chosen?.id === "uploaded_pdf" && <PdfDocumentComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />}
+      {chosen && (chosen.id === "rental_agreement" || chosen.id === "swap_addendum" || chosen.id === "florida_addendum") && (
+        <LinkedTemplateComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />
       )}
 
-      <section>
-        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Sent Owner Agreements</h2>
-        <SentOwnerAgreements rows={rows} owners={owners} onChanged={reload} />
-      </section>
+      <SentDocuments reloadKey={reloadKey} />
     </div>
   );
 }
@@ -265,70 +248,6 @@ export function OwnerAgreementComposer({ owners, presetPartnerId, onSent, onClos
         </div>
       )}
     </section>
-  );
-}
-
-function fmtDay(ts: string | null): string {
-  if (!ts) return "-";
-  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ts));
-  return ownerDateLabel(ymd);
-}
-
-export function SentOwnerAgreements({ rows, owners, onChanged }: { rows: OwnerAgreementRow[]; owners: OwnerOption[]; onChanged: () => void }) {
-  const linkFn = useServerFn(getOwnerAgreementLink);
-  const emailFn = useServerFn(emailOwnerAgreementLink);
-  const voidFn = useServerFn(voidOwnerAgreement);
-  const retryFn = useServerFn(retryOwnerAgreementArchive);
-  const pdfFn = useServerFn(getOwnerAgreementPdf);
-  const [busy, setBusy] = useState<string | null>(null);
-  const names = new Map(owners.map((o) => [o.id, o.name]));
-
-  async function act(id: string, f: () => Promise<unknown>, ok?: string) {
-    setBusy(id);
-    try {
-      await f();
-      if (ok) toast.success(ok);
-      onChanged();
-    } catch (e: any) {
-      toast.error(e?.message || "Something went wrong");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  if (!rows.length) return <p className="text-sm text-muted-foreground" data-testid="owner-agreements-empty">No Owner Agreements Sent Yet</p>;
-  return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-white">
-      <table className="w-full text-sm" data-testid="owner-agreements-table">
-        <thead className="bg-[#FAFAFB] text-left text-[11px] text-[#55555E]">
-          <tr><th className="p-3">Number</th><th className="p-3">Owner</th><th className="p-3">Fee</th><th className="p-3">Sent</th><th className="p-3">Signed</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const open = r.status === "sent" || r.status === "viewed";
-            return (
-              <tr key={r.id} className="border-t border-border">
-                <td className="p-3 tabular-nums">{r.agreementNumber ?? "-"}</td>
-                <td className="p-3">{r.ownerName ?? (r.partnerId ? names.get(r.partnerId) : null) ?? "-"}<div className="text-[11px] text-muted-foreground">{r.email ?? ""}</div></td>
-                <td className="p-3 tabular-nums">{r.feePct === null ? "-" : `${r.feePct}%`}</td>
-                <td className="p-3">{fmtDay(r.sentAt)}</td>
-                <td className="p-3">{fmtDay(r.signedAt)}</td>
-                <td className="p-3"><StatusBadge status={r.status} archiveStatus={r.archiveStatus} /></td>
-                <td className="p-3">
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {open && <button type="button" disabled={busy === r.id} className="rounded-md border border-border px-2 py-1" onClick={() => act(r.id, async () => { const l = await linkFn({ data: { agreementId: r.id } }); await navigator.clipboard.writeText(l.url); }, "Link copied")}>Copy Link</button>}
-                    {open && <button type="button" disabled={busy === r.id} className="rounded-md border border-border px-2 py-1" onClick={() => act(r.id, () => emailFn({ data: { agreementId: r.id } }), "Link emailed")}>Email Link</button>}
-                    {open && <button type="button" disabled={busy === r.id} className="rounded-md border border-border px-2 py-1" onClick={() => { if (confirm("Void this agreement? The link stops working.")) void act(r.id, () => voidFn({ data: { agreementId: r.id } }), "Agreement voided"); }}>Void</button>}
-                    {r.status === "signed" && r.archiveStatus === "archived" && <button type="button" disabled={busy === r.id} className="rounded-md border border-border px-2 py-1" onClick={() => act(r.id, async () => { const f = await pdfFn({ data: { agreementId: r.id } }); openPdf(f.base64, f.fileName); })}>Download</button>}
-                    {r.status === "signed" && r.archiveStatus !== "archived" && <button type="button" disabled={busy === r.id} className="rounded-md border border-border px-2 py-1" onClick={() => act(r.id, () => retryFn({ data: { agreementId: r.id } }), "PDF saved")}>Retry PDF</button>}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
