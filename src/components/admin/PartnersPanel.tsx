@@ -33,6 +33,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { StaffSubmission } from "@/lib/partner-admin.functions";
 import { PartnerSubmissions, RecordPayoutButton } from "./PartnerSubmissions";
+import { listOwnerAgreementsFn, type OwnerAgreementRow } from "@/lib/owner-agreement.functions";
+import { StatusBadge } from "./DocumentsPanel";
 
 const PARTNER_STATUSES = ["prospect","active","paused","closed"] as const;
 
@@ -146,6 +148,8 @@ export function PartnersPanel({
   const [deleting, setDeleting] = useState(false);
   const [filter, setFilter] = useState<string>(preview?.filter ?? "all");
   const [showAdd, setShowAdd] = useState(preview?.showAdd ?? false);
+  const [ownerAgreements, setOwnerAgreements] = useState<OwnerAgreementRow[]>([]);
+  const listAgreementsFn = useServerFn(listOwnerAgreementsFn);
 
   function reloadLegacyOwners() {
     return supabase
@@ -164,6 +168,7 @@ export function PartnersPanel({
   useEffect(() => {
     if (preview) return;
     refresh();
+    listAgreementsFn({ data: {} }).then(setOwnerAgreements).catch(() => setOwnerAgreements([]));
     void reloadLegacyOwners();
     supabase.from("investor_leads").select("*").order("created_at", { ascending: false })
       .then(({ data }) => setLegacyInvestors(data || []));
@@ -292,6 +297,7 @@ export function PartnersPanel({
               <button onClick={() => remove(p.id)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-real-red hover:text-white hover:border-real-red">Delete</button>
             </div>
             <LinkLoginRow partner={p} onLinked={refresh} />
+            <OwnerAgreementLine partnerId={p.id} rows={ownerAgreements} />
             <div className="grid grid-cols-3 gap-2 mt-3">
               <NumInput label="Capital ($)" value={p.capital_committed as any} onSave={(v) => update(p.id, { capital_committed: v })} />
               <NumInput label="Vehicles" value={p.vehicles_contributed as any} onSave={(v) => update(p.id, { vehicles_contributed: v })} />
@@ -647,6 +653,25 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
           {busy ? "…" : "Resend Invite"}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/** Latest owner agreement status for this owner, and a shortcut to Documents to send one. */
+function OwnerAgreementLine({ partnerId, rows }: { partnerId: string; rows: OwnerAgreementRow[] }) {
+  const latest = rows.find((r) => r.partnerId === partnerId && r.status !== "voided") ?? null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="owner-agreement-line">
+      <span className="text-muted-foreground">Owner Agreement:</span>
+      {latest ? <StatusBadge status={latest.status} archiveStatus={latest.archiveStatus} /> : <span className="text-muted-foreground">Not Sent</span>}
+      {latest?.feePct != null && <span className="text-muted-foreground">Fee {latest.feePct}%</span>}
+      <button
+        type="button"
+        onClick={() => window.location.assign(`/admin?tab=documents&partner=${partnerId}`)}
+        className="rounded-md border border-border bg-white px-3 py-1"
+      >
+        {latest && latest.status !== "signed" ? "Open Documents" : "Send Agreement"}
+      </button>
     </div>
   );
 }

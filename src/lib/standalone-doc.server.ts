@@ -507,3 +507,115 @@ export async function deliverSignedStandalone(
   }
   return outcome;
 }
+
+export type CreateForRecipientArgs = {
+  title: string;
+  pdfBase64: string;
+  fields: StandaloneField[];
+  recipient: { name: string; email: string; phone?: string | null };
+  /** Driver application the record link resolves to (driver, or a rental's driver). Null for anyone else. */
+  applicationId: string | null;
+  /** What staff linked it to, kept on the row for the Sent list. */
+  link: { kind: "none" | "driver" | "owner" | "rental"; id: string | null };
+  /** Who gets the signed PDF. Defaults to team@drivereal.com; the signer always gets a copy. */
+  signedCopyTo?: string | null;
+  cc?: string[];
+  /** Staff ticked Email Link: the signing link is emailed to the recipient only. Never a text. */
+  emailNow: boolean;
+  actor: Actor;
+};
+
+/**
+ * Admin Documents (t957u): an uploaded PDF sent to anyone. Same storage,
+ * stamping, signing page (/sign) and engine as createStandaloneDocument; the
+ * signer is the named recipient instead of the driver on an application.
+ */
+export async function createStandaloneForRecipient(admin: any, args: CreateForRecipientArgs): Promise<CreateStandaloneResult> {
+  if (args.actor.tier !== "owner" && args.actor.tier !== "manager") throw new Error("Forbidden");
+  const title = args.title.trim();
+  if (!title || title.length > 160) throw new Error("Enter a document title.");
+  const name = args.recipient.name.trim();
+  const { normalizeEmail } = await import("@/lib/standalone-doc");
+  const email = normalizeEmail(args.recipient.email);
+  if (!name) throw new Error("Enter the recipient name.");
+  if (!email) throw new Error("Enter a valid recipient email.");
+  const phone = (args.recipient.phone ?? "").trim() || null;
+  const bytes = decodePdfBase64(args.pdfBase64);
+  const inspected = await inspectStandalonePdf(bytes);
+  if (!inspected.ok) throw new Error(inspected.reason);
+  const fieldError = validateFields(args.fields, inspected.sizes, inspected.fallback);
+  if (fieldError) throw new Error(fieldError);
+  const plan = deliverTo({ insurerEmail: (args.signedCopyTo ?? "").trim() || "team@drivereal.com", cc: args.cc, copyRenter: true });
+  const block = await blocked(admin, email, args.applicationId);
+  if (block) throw new Error(block);
+
+  const agreementId = crypto.randomUUID();
+  const path = standaloneSourcePath(agreementId, inspected.sha256);
+  await putImmutable(admin, path, bytes, inspected.sha256);
+
+  const { randomToken, hashToken, getCompanySigner } = await import("@/lib/esign.server");
+  const token = randomToken();
+  const tokenHash = await hashToken(token);
+  const expires = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+  const company = await getCompanySigner(admin);
+  const now = new Date().toISOString();
+  const { error: insErr } = await admin.from("agreements").insert({
+    id: agreementId,
+    source: "standalone",
+    application_id: args.applicationId,
+    title,
+    body: standaloneBody(title, inspected.sha256, inspected.pages, inspected.fallback),
+    merge_data: { driver_name: name, driver_email: email },
+    metadata: {
+      source_pdf: { path, sha256: inspected.sha256, pages: inspected.pages },
+      fields: inspected.fallback ? [] : args.fields,
+      page_sizes: inspected.sizes,
+      deliver_to: plan,
+      signature_page_fallback: inspected.fallback,
+      documents: { template: "uploaded_pdf", recipient: { name, email, phone }, link: args.link },
+    },
+    status: "sent",
+    token_hash: tokenHash,
+    token_expires_at: expires,
+    sent_at: now,
+    signer_email: email,
+    created_by: args.actor.userId,
+    company_signer_name: company.name,
+    company_signer_title: company.title,
+  });
+  if (insErr) throw new Error(insErr.message);
+  const { data: recipient, error: recErr } = await admin.from("esign_recipients").insert({
+    document_id: agreementId,
+    name,
+    email,
+    phone,
+    role: "signer",
+    signing_order: 1,
+    status: "sent",
+    sent_at: now,
+    token_hash: tokenHash,
+    token_expires_at: expires,
+  }).select("id").single();
+  if (recErr || !recipient) {
+    await admin.from("agreements").update({ status: "voided", voided_at: new Date().toISOString(), token_hash: null }).eq("id", agreementId);
+    throw new Error(recErr?.message ?? "Could not add the signer");
+  }
+  const { rememberSigningToken } = await import("@/lib/agreement-resend.server");
+  await rememberSigningToken(admin, recipient.id as string, token);
+  await logAudit(args.actor, {
+    action: "document.created",
+    summary: `Document "${title}" created for ${name} from Documents`,
+    entityType: "esign_document",
+    entityId: agreementId,
+    metadata: { sha256: inspected.sha256, fallback: inspected.fallback, link: args.link, signed_copy_to: plan.insurer_email },
+  });
+  const { publicAppOrigin } = await import("@/lib/public-app-url");
+  const url = `${publicAppOrigin()}/sign/${token}`;
+  let delivery = { email: "not_attempted", sms: "not_attempted", delivered: false };
+  if (args.emailNow) {
+    const { deliverSigningLink } = await import("@/lib/esign.server");
+    // applicationId null: only the named recipient is emailed, never the driver's other contacts.
+    delivery = await deliverSigningLink(admin, { id: agreementId, url, email, phone: null, name, vehicle: null, applicationId: null, actor: args.actor, allowSms: false });
+  }
+  return { id: agreementId, url, fallback: inspected.fallback, fallbackReason: inspected.fallbackReason, delivery };
+}

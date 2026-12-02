@@ -37,6 +37,7 @@ import {
   RefreshCw,
   PhoneOff,
   UserPlus,
+  FileSignature,
   type LucideIcon,
  HandCoins,
 } from "lucide-react";
@@ -129,6 +130,10 @@ export const TABS: readonly TabDef[] = [
   { id: "accounting", label: "Accounting", icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
   { id: "vendors", label: "Vendors", icon: Truck, minTier: "coordinator", description: "Every Vendor We Work With — Repair Shops, Towing, GPS, Insurance" },
   { id: "partners", label: "Owners", icon: Handshake, minTier: "manager", group: "BUSINESS", description: "Lenders And Owners" },
+  // Documents (Dolmar t956u/t957u): one place to fill and send eSign documents.
+  // Owner Agreement is the first template; rental, swap and uploaded PDFs keep
+  // their existing send paths and are listed here with where to send them.
+  { id: "documents", label: "Documents", icon: FileSignature, minTier: "manager", group: "BUSINESS", description: "Fill And Send Agreements For eSign" },
   // Settings is opened from the profile dropdown, not the rail — the tab stays reachable (deep links / LEGACY_TABS).
 ];
 

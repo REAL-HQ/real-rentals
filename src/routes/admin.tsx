@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { VehiclesPanel } from "@/components/admin/VehiclesPanel";
 import { DriversPanel } from "@/components/admin/DriversPanel";
 import { PartnersPanel } from "@/components/admin/PartnersPanel";
+import { DocumentsPanel } from "@/components/admin/DocumentsPanel";
 import { PaymentsPanel } from "@/components/admin/PaymentsPanel";
 import { Logo } from "@/components/site/Logo";
 import { toast } from "sonner";
@@ -1233,6 +1234,7 @@ function Admin() {
             )}
             {tab === "fleet_inbox" && <FleetInboxPanel isManager={tierAllows(tier, "manager")} />}
             {tab === "partners" && <PartnersPanel externalSearch={partnerSearch} />}
+            {tab === "documents" && <DocumentsPanel />}
             {tab === "payments" && <PaymentsPanel initialFilter={urlFilter ?? undefined} autoOpenAdd={urlAdd} tier={tier} initialRecordId={urlRecordId ?? undefined} />}
             {tab === "maintenance" && <MaintenancePanel autoOpenAdd={urlAdd} />}
             {tab === "vendors" && <VendorsPanel initialTypeFilter={urlFilter ?? "all"} />}

@@ -249,6 +249,8 @@ console.log("\nNO MINIMUM-RENTAL LANGUAGE ON ANY APPLICANT SURFACE");
   const offenders = [];
   for (const file of walk("src")) {
     if (/\/components\/admin\//.test(file) || /\/routes\/admin/.test(file)) continue;
+    // Owner Agreement legal text (t956u) says owners get "no fixed or minimum monthly payment"; not renter copy.
+    if (/owner-agreement-v1\.ts$/.test(file)) continue;
     const text = readFileSync(file, "utf8");
     for (const re of PHRASES) {
       const m = text.match(re);

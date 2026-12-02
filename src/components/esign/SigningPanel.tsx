@@ -128,7 +128,7 @@ function MarkPicker({ kind, text, onAdopt }: { kind: "signature" | "initials"; t
   );
 }
 
-export function SigningPanel({ body, defaultName, companySigner, busy, error, onSubmit, document = false, smsConsent = null }: {
+export function SigningPanel({ body, defaultName, companySigner, busy, error, onSubmit, document = false, smsConsent = null, agreementNoun = "rental agreement" }: {
   body: string;
   defaultName: string;
   companySigner?: string;
@@ -139,6 +139,8 @@ export function SigningPanel({ body, defaultName, companySigner, busy, error, on
   onSubmit: (v: { signerName: string; adoption: SigningAdoption }) => void;
   /** Rental agreements only, and only when this signer has no text consent. The parent starts it unchecked. */
   smsConsent?: { checked: boolean; onChange: (v: boolean) => void } | null;
+  /** Consent wording noun. Rental agreements keep the default; owner agreements pass "owner agreement". */
+  agreementNoun?: string;
 }) {
   useSignatureFonts();
   const rows = useMemo(() => ackRows(body), [body]);
@@ -226,8 +228,8 @@ export function SigningPanel({ body, defaultName, companySigner, busy, error, on
           <span>
             {document
               ? "I have reviewed this document. I adopt the signature shown above as my legal electronic signature, equivalent to a handwritten one."
-              : "I have read and agree to this rental agreement. I adopt the signature and initials shown above as my legal electronic signature and initials, equivalent to handwritten ones."}
-            {!document && isStructured(body) ? " I initialed each Renter Acknowledgment individually." : null}
+              : `I have read and agree to this ${agreementNoun}. I adopt the signature and initials shown above as my legal electronic signature and initials, equivalent to handwritten ones.`}
+            {!document && isStructured(body) && (agreementNoun === "rental agreement" || rows.length > 0) ? " I initialed each Renter Acknowledgment individually." : null}
           </span>
         </label>
         {!document && smsConsent ? (
