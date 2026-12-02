@@ -193,7 +193,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
   },
   {
     id: "toll_fee_authorization",
-    label: "Toll And Fee",
+    label: "Toll Authorization",
     title: "Toll And Fee Authorization",
     description: "Renter authorizes charging tolls, citations and the admin fee to the card on file.",
     audience: "renter",
