@@ -742,7 +742,7 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
                     <td className="p-3">{e.label}</td>
                     <td className="p-3 text-right tabular-nums">{money(e.amount)}</td>
                     <td className="p-3 text-right">
-                      <button type="button" className="text-sm text-real-red underline whitespace-nowrap" data-testid="view-receipts" onClick={() => void openReceipts(e.vehicleId, e.id)}>View Receipts</button>
+                      <button type="button" className="text-sm text-real-red underline whitespace-nowrap" data-testid="view-receipts" aria-label={`View receipts for ${e.vehicleLabel}`} onClick={() => void openReceipts(e.vehicleId, e.id)}>View</button>
                     </td>
                   </tr>
                 );
