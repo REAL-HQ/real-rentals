@@ -129,7 +129,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "charges", label: "Charges", kind: "items", help: "One line per charge. Leave empty for none." },
       { key: "securityDeposit", label: "Security Deposit", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.securityDeposit, help: "0 means none was held" },
       { key: "depositHandling", label: "Handling", kind: "select", options: ["None Held", "Refund In Full", "Apply To Charges"], default: "None Held" },
-      { key: "balancePayment", label: "Balance Paid By", kind: "select", options: ["No Balance", "Card On File", "Payment Plan", "Paid At Return"], default: "No Balance" },
+      { key: "balancePayment", label: "Paid By", kind: "select", options: ["No Balance", "Card On File", "Payment Plan", "Paid At Return"], default: "No Balance" },
     ],
   },
   {
@@ -203,7 +203,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "vehicle", label: "Vehicle", kind: "text", prefill: "vehicle" },
       { key: "plate", label: "Plate", kind: "text", prefill: "plate" },
       { key: "startDate", label: "Rental Start", kind: "date", required: true, prefill: "rentalStart" },
-      { key: "cardLast4", label: "Card Last 4", kind: "text", placeholder: "1234" },
+      { key: "cardLast4", label: "Card Ending", kind: "text", placeholder: "1234" },
       { key: "citationFee", label: "Citation Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.citationFee, help: "Admin fee per citation" },
       { key: "tollFee", label: "Toll Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.tollFee, help: "Admin fee per toll. 0 means none" },
     ],
@@ -391,7 +391,7 @@ export function templateProblems(id: string, v: TemplateValues): string[] {
       if (dep === 0 && v.depositHandling !== "None Held") p.push("Handling must be None Held when no Security Deposit was held");
       if (dep > 0 && v.depositHandling === "None Held") p.push("Choose how the Security Deposit is handled");
       const total = parseItems(v.charges).items.reduce((s, i) => s + i.amount, 0);
-      if (total === 0 && v.balancePayment !== "No Balance") p.push("Balance Paid By must be No Balance when there are no charges");
+      if (total === 0 && v.balancePayment !== "No Balance") p.push("Paid By must be No Balance when there are no charges");
       if (total > 0 && v.balancePayment === "No Balance" && !(v.depositHandling === "Apply To Charges" && dep >= total)) p.push("Choose how the balance is paid");
       break;
     }
@@ -420,7 +420,7 @@ export function templateProblems(id: string, v: TemplateValues): string[] {
       break;
     }
     case "toll_fee_authorization":
-      if (v.cardLast4 && !/^\d{4}$/.test(v.cardLast4.trim())) p.push("Card Last 4 must be 4 digits");
+      if (v.cardLast4 && !/^\d{4}$/.test(v.cardLast4.trim())) p.push("Card Ending must be 4 digits");
       break;
     case "vehicle_intake":
       if (!/^[A-HJ-NPR-Z0-9]{17}$/i.test(v.vin.trim())) p.push("VIN must be 17 letters and numbers");

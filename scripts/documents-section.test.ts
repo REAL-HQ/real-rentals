@@ -72,7 +72,7 @@ describe("wiring", () => {
     expect(ui).toContain("<SwapVehiclePanel rentalId={picked.id}");
     expect(ui).toContain("<FloridaAddendumPanel applicationId={picked.applicationId}");
     expect(panel).toContain("<SentDocuments reloadKey={reloadKey} />");
-    expect(DOCUMENT_TEMPLATES.length).toBe(5);
+    expect(DOCUMENT_TEMPLATES.length).toBe(13); // 5 existing + 8 templates written in the site (t959u)
     expect(ui).toContain('activeOnly={template.id === "swap_addendum"}');
     expect(server).toContain('if (opts.activeOnly) query = query.eq("status", "active");');
   });
