@@ -21,12 +21,12 @@ async function admin() {
 
 export const searchDocumentRecords = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ kind: z.enum(["driver", "owner", "rental"]), q: z.string().max(80).default("") }).parse(d))
+  .inputValidator((d: unknown) => z.object({ kind: z.enum(["driver", "owner", "rental"]), q: z.string().max(80).default(""), activeOnly: z.boolean().optional() }).parse(d))
   .handler(async ({ data, context }): Promise<RecordOption[]> => {
     const { requireStaff } = await import("@/lib/roles.server");
     await requireStaff(context.userId);
     const { searchRecords } = await import("@/lib/sent-documents.server");
-    return searchRecords(await admin(), data.kind, data.q);
+    return searchRecords(await admin(), data.kind, data.q, { activeOnly: data.activeOnly });
   });
 
 export const listSentDocuments = createServerFn({ method: "POST" })

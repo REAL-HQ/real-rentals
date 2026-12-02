@@ -49,12 +49,14 @@ export function openPdfBase64(base64: string, fileName?: string) {
 }
 
 /** Link To: pick a driver, owner or rental record (or No Record when allowed). */
-export function RecordPicker({ kinds, kind, onKind, picked, onPick }: {
+export function RecordPicker({ kinds, kind, onKind, picked, onPick, activeOnly = false }: {
   kinds: LinkKind[];
   kind: LinkKind;
   onKind: (k: LinkKind) => void;
   picked: RecordOption | null;
   onPick: (r: RecordOption | null) => void;
+  /** Rentals: active only (Swap Addendum). */
+  activeOnly?: boolean;
 }) {
   const search = useServerFn(searchDocumentRecords);
   const [q, setQ] = useState("");
@@ -65,13 +67,13 @@ export function RecordPicker({ kinds, kind, onKind, picked, onPick }: {
     let live = true;
     setLoading(true);
     const t = setTimeout(() => {
-      search({ data: { kind, q } })
+      search({ data: { kind, q, activeOnly } })
         .then((r) => { if (live) setRows(r); })
         .catch(() => { if (live) setRows([]); })
         .finally(() => { if (live) setLoading(false); });
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [kind, q, picked, search]);
+  }, [kind, q, picked, search, activeOnly]);
 
   return (
     <div className="space-y-2" data-testid="documents-record-picker">
@@ -123,7 +125,7 @@ export function LinkedTemplateComposer({ template, onSent, onClose }: { template
       </div>
       <h3 className="mt-4 text-sm font-semibold">1. Recipient</h3>
       <p className="mt-1 text-xs text-muted-foreground">{kind === "rental" ? "Pick the active rental. The renter on it signs." : "Pick the driver. The renter signs."}</p>
-      <div className="mt-2"><RecordPicker kinds={[kind]} kind={kind} onKind={() => {}} picked={picked} onPick={(r) => { setPicked(r); setOpen(false); }} /></div>
+      <div className="mt-2"><RecordPicker kinds={[kind]} kind={kind} activeOnly={template.id === "swap_addendum"} onKind={() => {}} picked={picked} onPick={(r) => { setPicked(r); setOpen(false); }} /></div>
       {picked && (
         <>
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">

@@ -12,7 +12,7 @@ function like(q: string): string {
 }
 
 /** Staff search for the Recipient step's record link. Up to 20 rows. */
-export async function searchRecords(admin: any, kind: Exclude<LinkKind, "none">, q: string): Promise<RecordOption[]> {
+export async function searchRecords(admin: any, kind: Exclude<LinkKind, "none">, q: string, opts: { activeOnly?: boolean } = {}): Promise<RecordOption[]> {
   const term = q.trim();
   if (kind === "driver") {
     let query = admin.from("applications").select("id,full_name,email,phone,status").is("deleted_at", null).order("created_at", { ascending: false }).limit(20);
@@ -37,6 +37,8 @@ export async function searchRecords(admin: any, kind: Exclude<LinkKind, "none">,
   }
   let query = admin.from("rentals").select("id,application_id,vehicle_id,status,start_date").order("created_at", { ascending: false }).limit(20);
   if (appIds) query = query.in("application_id", appIds);
+  // Swap Addendum: only active rentals can be swapped.
+  if (opts.activeOnly) query = query.eq("status", "active");
   const { data: rentals, error } = await query;
   if (error) throw new Error(error.message);
   const rows = (rentals ?? []) as any[];
