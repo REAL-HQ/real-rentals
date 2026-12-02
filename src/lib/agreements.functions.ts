@@ -1758,6 +1758,8 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
       signerRecipientId = recipient.id as string;
     }
     if (!ag) return null;
+    // Owner agreements sign only at /owner-sign (owner wording and initials).
+    if ((ag as { source?: string }).source === "owner") return null;
     const merge = (ag.merge_data ?? {}) as MergeData;
     const base = {
       id: ag.id as string,
@@ -2046,7 +2048,7 @@ export const signAgreement = createServerFn({ method: "POST" })
       const { data: recipient } = await supabaseAdmin.from("esign_recipients").select("id").eq("document_id", ag.id).eq("token_hash", hash).eq("role", "signer").maybeSingle();
       recipientId = (recipient?.id as string | undefined) ?? null;
     }
-    if (!ag) throw new Error("This signing link is no longer valid");
+    if (!ag || (ag as { source?: string }).source === "owner") throw new Error("This signing link is no longer valid");
     await refuseCarTaken(ag);
     const standalone = (ag as { source?: string }).source === "standalone";
     if (standalone) refuseStandaloneLink(ag as { status?: string | null; token_expires_at?: string | null });

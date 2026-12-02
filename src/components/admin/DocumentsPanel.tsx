@@ -209,9 +209,12 @@ export function OwnerAgreementComposer({ owners, presetPartnerId, onSent, onClos
       <h3 className="mt-4 text-sm font-semibold">1. Recipient</h3>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <label className="block"><span className={label}>Owner Record</span>
-          <Select value={partnerId} onValueChange={setPartnerId}>
+          <Select value={partnerId || "none"} onValueChange={(v) => setPartnerId(v === "none" ? "" : v)}>
             <SelectTrigger className="mt-1 bg-white text-foreground" data-testid="owner-agreement-owner"><SelectValue placeholder="Choose Owner" /></SelectTrigger>
-            <SelectContent>{owners.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}{o.email ? ` (${o.email})` : ""}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              <SelectItem value="none">No Owner Record</SelectItem>
+              {owners.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}{o.email ? ` (${o.email})` : ""}</SelectItem>)}
+            </SelectContent>
           </Select>
         </label>
         <label className="block"><span className={label}>Owner Name</span><input className={`mt-1 ${input}`} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Person Or Company" /></label>

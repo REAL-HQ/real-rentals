@@ -19,13 +19,14 @@ alter table public.agreements
 alter table public.agreements
   add column if not exists partner_id uuid references public.partners(id) on delete restrict;
 
+-- partner_id may be null on an owner agreement: Documents can send one to a
+-- potential owner who has no owner record yet (Dolmar t957u). The payout
+-- split is set on signing only when an owner record is linked.
 alter table public.agreements drop constraint if exists agreements_owner_partner_chk;
-alter table public.agreements
-  add constraint agreements_owner_partner_chk check (source <> 'owner' or partner_id is not null) not valid;
 
 create index if not exists agreements_partner_id_idx
   on public.agreements (partner_id, created_at desc)
   where partner_id is not null;
 
 comment on column public.agreements.partner_id is
-  'Owner (public.partners) an owner agreement (source = owner) is for. Null for rental and standalone documents.';
+  'Owner (public.partners) an owner agreement (source = owner) is for. Null for rental and standalone documents, and for an owner agreement sent to someone with no owner record yet.';

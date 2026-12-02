@@ -385,13 +385,13 @@ function ownerPartnerId(ag: any): string | null {
 
 /** Owner agreements archive to the owner's documents; rentals are unchanged (empty object). */
 function ownerDocumentFields(ag: any): Record<string, unknown> {
+  if (ag?.source !== "owner") return {};
   const partnerId = ownerPartnerId(ag);
-  if (!partnerId) return {};
   return {
-    partner_id: partnerId,
+    ...(partnerId ? { partner_id: partnerId } : {}),
     kind: "owner_agreement",
     label: "Signed Owner Agreement",
-    visibility: ["partner", "admin"],
+    visibility: partnerId ? ["partner", "admin"] : ["admin"],
     file_name: `signed-owner-agreement-${String(ag.id).slice(0, 8)}.pdf`,
   };
 }

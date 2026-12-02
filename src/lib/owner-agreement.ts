@@ -68,7 +68,8 @@ export const OwnerTermsSchema = z.object({
 export type OwnerTerms = z.infer<typeof OwnerTermsSchema>;
 
 export const OwnerAgreementFormSchema = z.object({
-  partnerId: z.string().uuid(),
+  // Optional (t957u): a potential owner with no owner record yet can still be sent the agreement.
+  partnerId: z.union([z.string().uuid(), z.literal("")]).nullable().optional().transform((v) => v || null),
   ownerName: z.string().trim().min(2, "Enter the owner name").max(160),
   ownerTitle: z.string().trim().max(80).optional().default(""),
   address: z.string().trim().min(5, "Enter the owner address").max(240),

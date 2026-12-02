@@ -59,9 +59,14 @@ export async function issueOwnerAgreement(
   admin: any,
   args: { form: OwnerAgreementForm; fingerprint: string; actor: Actor | null; createdBy: string | null; siteUrl: string },
 ): Promise<{ id: string; url: string; agreementNumber: string }> {
-  const { data: partner, error: pErr } = await admin.from("partners").select("id,name").eq("id", args.form.partnerId).maybeSingle();
-  if (pErr) throw new Error(pErr.message);
-  if (!partner) throw new Error("Owner not found");
+  // No owner record is allowed (a potential owner). The split is set on signing only when one is linked.
+  let partner: { id: string } | null = null;
+  if (args.form.partnerId) {
+    const { data, error: pErr } = await admin.from("partners").select("id,name").eq("id", args.form.partnerId).maybeSingle();
+    if (pErr) throw new Error(pErr.message);
+    if (!data) throw new Error("Owner not found");
+    partner = data as { id: string };
+  }
   const prep = await ownerPreview(args.form);
   if (prep.fingerprint !== args.fingerprint) throw new Error(OWNER_STALE_PREVIEW);
 
@@ -77,7 +82,7 @@ export async function issueOwnerAgreement(
   const { error } = await admin.from("agreements").insert({
     id,
     source: OWNER_AGREEMENT_SOURCE,
-    partner_id: partner.id,
+    partner_id: partner?.id ?? null,
     title: OWNER_AGREEMENT_TITLE,
     company_signer_name: OWNER_COMPANY_SIGNER.name,
     company_signer_title: OWNER_COMPANY_SIGNER.title,
@@ -86,7 +91,7 @@ export async function issueOwnerAgreement(
     metadata: {
       template: { key: OWNER_AGREEMENT_VERSION, fingerprint: prep.fingerprint },
       owner_agreement: {
-        partner_id: partner.id,
+        partner_id: partner?.id ?? null,
         agreement_number: agreementNumber,
         effective_date: args.form.effectiveDate,
         owner: { name: args.form.ownerName, title: args.form.ownerTitle || null, address: args.form.address, email: args.form.email, phone: args.form.phone },
@@ -127,7 +132,7 @@ export async function issueOwnerAgreement(
     summary: `Owner agreement ${agreementNumber} created (fee ${args.form.terms.feePct}%)`,
     entityType: "esign_document",
     entityId: id,
-    metadata: { partner_id: partner.id, terms },
+    metadata: { partner_id: partner?.id ?? null, terms },
   });
   return { id, url: `${args.siteUrl}/owner-sign/${token}`, agreementNumber };
 }
@@ -245,7 +250,18 @@ export async function onOwnerAgreementSigned(admin: any, id: string): Promise<vo
   if (!ag || ag.source !== "owner" || ag.status !== "signed") return;
   const partnerId = ag.partner_id ?? (ag.metadata as any)?.owner_agreement?.partner_id;
   const split = signedOwnerSplit(ag.metadata);
-  if (!partnerId || split === null) return;
+  if (split === null) return;
+  const { logAudit: audit } = await import("@/lib/audit.server");
+  if (!partnerId) {
+    await audit(null, {
+      action: "partner.split.not_linked",
+      summary: `Owner agreement signed with no owner record linked; set the ${split}% owner share when the owner is added`,
+      entityType: "esign_document",
+      entityId: id,
+      metadata: { owner_share_pct: split },
+    });
+    return;
+  }
   const { data: before } = await admin.from("partners").select("revenue_split_pct").eq("id", partnerId).maybeSingle();
   const { error } = await admin.from("partners").update({ revenue_split_pct: split }).eq("id", partnerId);
   const { logAudit } = await import("@/lib/audit.server");
