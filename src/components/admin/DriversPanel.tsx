@@ -75,7 +75,7 @@ import {
   reissueApplicantLink,
 } from "@/lib/applications.functions";
 import { ActivateRentalDialog } from "./ActivateRentalDialog";
-import { ACTIVATE_FROM_LIST, driverListStatusMenu } from "@/lib/driver-list-activation";
+import { ACTIVATE_FROM_LIST } from "@/lib/driver-list-activation";
 import { createDriverReadVersions } from "@/lib/latest-driver-reads";
 import { DriverDocumentUploadDialog } from "./DriverDocumentUploadDialog";
 import { useDriverDocumentUpload } from "./use-driver-document-upload";
@@ -200,6 +200,7 @@ import {
 import { AgreementsCard } from "./AgreementsCard";
 import { rowOpenProps, rowHref } from "@/lib/row-click";
 import { ContactStatusCell } from "./ContactStatusCell";
+import { ApplicationStatusCell } from "./ApplicationStatusCell";
 import { RecordPaymentDialog } from "./RentPaymentActions";
 import { RenterPayments } from "./RenterPayments";
 import { LateFeesCard } from "./LateFeesCard";
@@ -1705,9 +1706,18 @@ setDocCounts(requiredDocCounts(rows));
                       />
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <Select
-                        value={a.status || ""}
-                        onValueChange={(status) => {
+                      <ApplicationStatusCell
+                        applicationId={a.id}
+                        row={a}
+                        status={a.status || null}
+                        display={statusDisplay}
+                        held={held.has(a.id)}
+                        holdPosition={holdPositions.get(a.id)}
+                        hasOpenRental={openRentals.has(a.id)}
+                        isActiveRenter={activeRenters.has(a.id)}
+                        tier={panelTier(isOwner, isManager)}
+                        onContactSaved={(st) => applyContactStatus(a.id, st)}
+                        onChoose={(status) => {
                           const tier = panelTier(isOwner, isManager);
                           if (status === ACTIVATE_FROM_LIST) {
                             if (!openRentals.has(a.id) && (isOwner || isManager)) { refreshActivationContext(); setListActivateId(a.id); }
@@ -1734,58 +1744,7 @@ setDocCounts(requiredDocCounts(rows));
                           }
                           void update(a.id, { status });
                         }}
-                      >
-                        <SelectTrigger aria-label="Application Status" className="h-7 w-auto min-w-[6rem] border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden [&>span]:!inline-flex">
-                          {statusDisplay.blacklisted ? (
-                            <span data-blacklisted-pill className="inline-flex items-center gap-1">
-                              <BlacklistedBadge title={statusDisplay.title} />
-                              <ChevronDown className="h-3 w-3 shrink-0" />
-                            </span>
-                          ) : held.has(a.id) ? (
-                            <span
-                              title={`Underlying stage: ${a.status ?? "—"}${holdPositions.get(a.id) ? ` · Waitlist #${holdPositions.get(a.id)}` : ""}`}
-                              className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800"
-                            >
-                              {holdPositions.get(a.id) ? `Waitlist #${holdPositions.get(a.id)}` : "Waitlist"}
-                              <ChevronDown className="h-3 w-3 shrink-0" />
-                            </span>
-                          ) : a.status ? (
-                            activeRenters.has(a.id) ? (
-                              <StatusPill status="active" caret />
-                            ) : a.status === "active" && !openRentals.has(a.id) ? (
-                              <span
-                                title="Marked Active, but no active rental exists. Status unchanged pending review."
-                                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
-                              >
-                                Marked Active, No Rental
-                                <ChevronDown className="h-3 w-3 shrink-0" />
-                              </span>
-                            ) : statusDisplay.needsStaff ? (
-                              <span
-                                data-fleet-needs-staff-pill
-                                title={statusDisplay.title ?? undefined}
-                                className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-medium ${DANGER_BADGE}`}
-                              >
-                                {statusDisplay.label}
-                                <ChevronDown className="h-3 w-3 shrink-0" />
-                              </span>
-                            ) : (
-                              <StatusPill status={a.status} caret />
-                            )
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F6] px-2 py-0.5 text-[11px] font-medium text-[#9A9AA3]">
-                              Select status <ChevronDown className="w-3 h-3" />
-                            </span>
-                          )}
-                        </SelectTrigger>
-                        <SelectContent align="start" className="min-w-[10rem] bg-white">
-                          {driverListStatusMenu(a.status, panelTier(isOwner, isManager), openRentals.has(a.id)).map((s) => (
-                            <SelectItem key={s.value} value={s.value} disabled={s.disabled} className="text-[13px]">
-                              {s.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      />
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {a.phone ? (

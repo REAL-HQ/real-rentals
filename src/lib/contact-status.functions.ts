@@ -186,7 +186,7 @@ export const getContactStatusHistory = createServerFn({ method: "POST" })
       .eq("entity_id", data.applicationId)
       .eq("action", "contact_status.set")
       .order("created_at", { ascending: false })
-      .limit(50);
+      .limit(200);
     type LogRow = { created_at: unknown; actor_email: unknown; metadata: unknown };
     return ((rows ?? []) as unknown as LogRow[]).map((r) => {
       // metadata is jsonb: whatever was written. Read it as unknown and check
