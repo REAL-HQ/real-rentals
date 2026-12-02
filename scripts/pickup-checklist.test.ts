@@ -134,7 +134,13 @@ describe("pickup checklist steps", () => {
     assert.equal(toll?.steps[1].done, false);
 
     const held = pickupChecklist({ ...empty, depositHeld: true });
-    assert.equal(held?.steps[1].done, true);
-    assert.match(held?.steps[1].detail ?? "", /held/);
+    assert.equal(held?.steps[1].done, false);
+    assert.equal(held?.steps[1].label, "First Week Paid");
+    assert.doesNotMatch(held?.steps[1].detail ?? "", /deposit/i);
+    const firstWeek = pickupChecklist({
+      ...empty,
+      payments: [{ type: "deposit", status: "paid", netCollected: 500, amount: 500 }],
+    });
+    assert.equal(firstWeek?.steps[1].done, false);
   });
 });

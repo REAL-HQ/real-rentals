@@ -424,7 +424,7 @@ describe("the portal stays read-only", () => {
     expect(server).toContain('select("id,year,make,model,license_plate,vin,photos")');
     expect(server).toContain("choosePortalVehiclePhoto");
     expect(portal).toContain(
-      'const RENTAL_TABS = new Set<Tab>(["vehicle", "deposit", "maintenance"])',
+      'const RENTAL_TABS = new Set<Tab>(["vehicle", "maintenance"])',
     );
   });
 
