@@ -3,6 +3,8 @@ import { InsuranceReminderBanner } from "./InsuranceReminderBanner";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { isForSaleVehicleStatus } from "@/lib/fleet-summary";
 import { LeadActivity } from "./LeadActivity";
+import { ApplicantContactHistory } from "./ApplicantContactHistory";
+import { legacyApplicantNotesError } from "@/lib/applicant-contact-notes";
 import { AppSelect } from "@/components/ui/app-select";
 import { CLOSED_CONTACT_FILTER_KEY, isClosedContactStatus, isContactClosed } from "@/lib/contact-closed";
 import { OnboardingChecklist } from "./OnboardingChecklist";
@@ -2095,6 +2097,8 @@ function DriverDetail({
   const [recordCallOpen, setRecordCallOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
+  const [contactHistoryOn, setContactHistoryOn] = useState(false);
+  const [legacyNotesDirty, setLegacyNotesDirty] = useState(false);
   const loadStatusHistory = useServerFn(getApplicationStatusHistory);
   const [statusEvents, setStatusEvents] = useState<ApplicationStatusEvent[]>([]);
   useEffect(() => {
@@ -3572,22 +3576,39 @@ function DriverDetail({
                 <LeadActivity applicationId={driver.id} />
               </TabsContent>
 
-              <TabsContent value="notes" className="mt-0">
-                <Card title="Internal Notes" icon={<FileText className="w-4 h-4" />}>
-                  <textarea
-                    // Remount when Notes change outside this box (a blacklist
-                    // or warning note was appended), so it shows the saved text.
-                    key={`notes-${(driver.notes ?? "").length}`}
-                    defaultValue={driver.notes || ""}
-                    rows={6}
-                    placeholder="Add internal notes about this driver…"
-                    onBlur={(e) => onUpdate({ notes: e.target.value })}
-                    className="w-full border border-[#EDEDF0] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D03020]/15"
-                  />
-                  <p className="text-[11px] text-[#9A9AA3] mt-2">
-                    Saved automatically when you click away.
-                  </p>
-                </Card>
+              <TabsContent value="notes" className="mt-0 space-y-4">
+                <ApplicantContactHistory
+                  applicationId={driver.id}
+                  legacyNotes={driver.notes ?? null}
+                  showPreviousNotes={!legacyNotesDirty}
+                  onInstalled={setContactHistoryOn}
+                />
+                {contactHistoryOn && !legacyNotesDirty ? null : (
+                  <Card title="Internal Notes" icon={<FileText className="w-4 h-4" />}>
+                    <textarea
+                      // Remount when Notes change outside this box (a blacklist
+                      // or warning note was appended), so it shows the saved text.
+                      key={`notes-${(driver.notes ?? "").length}`}
+                      defaultValue={driver.notes || ""}
+                      rows={6}
+                      aria-label="Internal Notes"
+                      placeholder="Add internal notes about this driver…"
+                      onChange={() => setLegacyNotesDirty(true)}
+                      onBlur={(e) => {
+                        const why = legacyApplicantNotesError(e.target.value);
+                        if (why) {
+                          toast.error(why);
+                          return;
+                        }
+                        void onUpdate({ notes: e.target.value });
+                      }}
+                      className="w-full border border-[#EDEDF0] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D03020]/15"
+                    />
+                    <p className="text-[11px] text-[#9A9AA3] mt-2">
+                      Saved automatically when you click away.
+                    </p>
+                  </Card>
+                )}
               </TabsContent>
         </div>
       </Tabs>
