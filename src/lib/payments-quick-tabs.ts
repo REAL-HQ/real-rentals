@@ -1,7 +1,7 @@
 // Quick status tabs above the Payments table (All, Due, Paid). Pure. The tabs drive the
 // same status filter the Filters menu uses, so the two always agree: picking a tab sets
 // the filter, and picking a status in Filters lights the tab that contains it.
-import { FAILED_RECENT_FILTER, OVERDUE_STATUSES, OWED_STATUSES } from "@/lib/payments-summary";
+import { FAILED_RECENT_FILTER, OVERDUE_STATUSES, OWED_STATUSES, feesOnlyLeft, rowOwed, rowStillOpen, type SummaryPayment } from "@/lib/payments-summary";
 
 export type PaymentQuickTab = "all" | "due" | "paid";
 
@@ -18,8 +18,24 @@ export const DUE_TAB_FILTER = "due_tab";
  *  Paid, Refunded, Waived and Void are not open, so Void only shows under All. */
 export const DUE_TAB_STATUSES: ReadonlySet<string> = new Set<string>([...OWED_STATUSES, ...OVERDUE_STATUSES]);
 
-export function isDueTabRow(p: { status?: string | null }): boolean {
-  return DUE_TAB_STATUSES.has(String(p.status ?? "").trim().toLowerCase());
+/** Open, and still owed. A covered row (or one that owes $0) is not Due. Late fees left on a covered rent row stay. */
+export function isDueTabRow(p: SummaryPayment | { id?: string | null; status?: string | null }, coveredIds?: ReadonlySet<string>): boolean {
+  if (!DUE_TAB_STATUSES.has(String(p.status ?? "").trim().toLowerCase())) return false;
+  return rowStillOpen(p as SummaryPayment, coveredIds);
+}
+
+/**
+ * Paid tab: stored Paid, plus a row the ledger already covered (it reads Paid)
+ * and an open row that owes $0. Late fees left on a covered rent row stay on Due.
+ */
+export function isPaidTabRow(p: SummaryPayment | { id?: string | null; status?: string | null }, coveredIds?: ReadonlySet<string>): boolean {
+  const status = String(p.status ?? "").trim().toLowerCase();
+  if (status === "paid") return true;
+  const row = p as SummaryPayment;
+  if (feesOnlyLeft(row)) return false;
+  if (coveredIds && row.id && coveredIds.has(row.id)) return true;
+  if (DUE_TAB_STATUSES.has(status) && (row.balance_due != null || row.amount != null) && rowOwed(row) <= 0) return true;
+  return false;
 }
 
 export function statusFilterForTab(tab: PaymentQuickTab): string {

@@ -9,6 +9,7 @@ import {
   DUE_TAB_FILTER,
   PAYMENT_QUICK_TABS,
   isDueTabRow,
+  isPaidTabRow,
   isTabFilter,
   quickTabForFilter,
   statusFilterForTab,
@@ -64,9 +65,35 @@ describe("quick tabs", () => {
     expect(panel).toContain('data-testid="payments-quick-tabs"');
     expect(panel).toContain('role="tablist" aria-label="Payment Status"');
     expect(panel).toMatch(/useState<string>\(initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER \? initialFilter : "all"\)/);
-    expect(panel).toContain('statusFilter === DUE_TAB_FILTER\n        ? ledgerPayments.filter((p) => isDueTabRow(p))');
+    expect(panel).toContain('statusFilter === DUE_TAB_FILTER\n        ? ledgerPayments.filter((p) => isDueTabRow(p, coveredIds))');
+    expect(panel).toContain('statusFilter === "overdue"\n        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds))');
+    expect(panel).toContain("isRecentFailure(p as any, new Date(), coveredIds)");
+    expect(panel).toContain("isPaidTabRow(p, coveredIds)");
     expect(panel).toContain('const outstandingBase = statusFilter === "paid"');
     expect(panel).not.toMatch(/<select[\s>]/);
+  });
+});
+
+describe("Due, Overdue and Paid follow still-owed", () => {
+  const failed = { id: "dec2", status: "failed", type: "rent", amount: 50, balance_due: 50, due_date: "2026-12-02" };
+  const coveredWeekly = { id: "week", status: "failed", type: "rent", amount: 350, balance_due: 350, due_date: "2026-12-02" };
+  const zero = { id: "zero", status: "failed", type: "rent", amount: 50, balance_due: 0, due_date: "2026-12-01" };
+  const covered = new Set(["week"]);
+
+  test("a stored-failed row that is not covered stays on Due; a covered row and a $0 balance leave", () => {
+    expect(isDueTabRow(failed, covered)).toBe(true);
+    expect(isDueTabRow(coveredWeekly, covered)).toBe(false);
+    expect(isDueTabRow(zero, covered)).toBe(false);
+    expect(isDueTabRow({ status: "paid" })).toBe(false);
+  });
+  test("covered and $0-owed rows stay on Paid; the open failure does not", () => {
+    expect(isPaidTabRow(failed, covered)).toBe(false);
+    expect(isPaidTabRow(coveredWeekly, covered)).toBe(true);
+    expect(isPaidTabRow(zero)).toBe(true);
+    expect(isPaidTabRow({ id: "cash", status: "paid", amount: 100, balance_due: 0 })).toBe(true);
+  });
+  test("status-only checks still treat open statuses as Due", () => {
+    for (const s of ["current", "overdue", "late", "past_due", "failed", "unpaid", "pending"]) expect(isDueTabRow({ status: s })).toBe(true);
   });
 });
 

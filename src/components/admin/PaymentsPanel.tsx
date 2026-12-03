@@ -21,7 +21,7 @@ import { AdminTableScroll } from "./AdminTableScroll";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { cycleColumnSort, sortRows, type ColumnSort } from "@/lib/admin-table-sort";
 import { etDateISO, paidOnDate, paidOnSortValue, sortPaymentsByActivity } from "@/lib/payments-list-sort";
-import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
+import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isPaidTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
 import { StatusPill, EmptyState, paymentStatusTone } from "./ui";
 import {
@@ -38,7 +38,8 @@ import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
-import { coveredRentIds, ledgerPaymentFromRow, unbilledOwed } from "@/lib/rental-ledger";
+import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
+import type { DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, displayRowBalance, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
 import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
@@ -165,6 +166,8 @@ export function PaymentsPanel({
   initialRecordId,
   previewPayments,
   previewDrivers,
+  previewRentals,
+  previewDailyPlans,
 }: {
   initialFilter?: string;
   autoOpenAdd?: boolean;
@@ -174,6 +177,10 @@ export function PaymentsPanel({
   previewPayments?: Payment[];
   /** Skip the driver read when previewing the ledger. */
   previewDrivers?: Application[];
+  /** Active rentals for a fixture preview, so Overdue Now uses the same ledger as production. */
+  previewRentals?: { id: string; status?: string | null; next_payment_due?: string | null; weekly_rate?: number | string | null; autopay_active?: boolean | null; stripe_subscription_id?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[];
+  /** Daily rent plans for a fixture preview, keyed by rental id. */
+  previewDailyPlans?: ReadonlyMap<string, DailyRentPlan> | Readonly<Record<string, DailyRentPlan>> | null;
 } = {}) {
   const navigate = useNavigate();
   const preview = previewPayments != null;
@@ -193,13 +200,32 @@ export function PaymentsPanel({
   const [showManual, setShowManual] = useState(false);
   const [paymentsSection, setPaymentsSection] = useState<"ledger" | "stripe" | "collections">(initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger");
   const canSeeCollections = tier === "owner" || tier === "manager";
-  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>([]);
+  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
   // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh
   // key so a change here reloads Bookings and Overview too (ledger-refresh.ts).
   const ledgerVersion = useLedgerVersion();
   const invalidate = useInvalidateLedger();
-  const ledgerSnapshot = useLedgerSnapshot(!preview);
-  const dailyPlans = useMemo(() => new Map(Object.entries(ledgerSnapshot.data?.dailyPlans ?? {})), [ledgerSnapshot.data]);
+  const previewPlanMap = useMemo(() => {
+    if (!previewDailyPlans) return new Map<string, DailyRentPlan>();
+    return previewDailyPlans instanceof Map ? new Map(previewDailyPlans) : new Map(Object.entries(previewDailyPlans));
+  }, [previewDailyPlans]);
+  const previewSnapshot = useMemo(() => {
+    if (!preview) return null;
+    return buildLedgerSnapshot({
+      today: etToday(),
+      rentals: (previewRentals ?? []).map((r) => ledgerRentalFromRow(r as unknown as Record<string, unknown>)),
+      payments: (previewPayments ?? []).map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)),
+      dailyPlans: previewPlanMap,
+    });
+  }, [preview, previewRentals, previewPayments, previewPlanMap]);
+  const queriedLedger = useLedgerSnapshot(!preview);
+  const ledgerSnapshot = preview
+    ? { data: previewSnapshot, loading: false, failed: false, updatedAt: 0 }
+    : queriedLedger;
+  const dailyPlans = useMemo(
+    () => (preview ? previewPlanMap : new Map(Object.entries(ledgerSnapshot.data?.dailyPlans ?? {}))),
+    [preview, previewPlanMap, ledgerSnapshot.data],
+  );
   // null = not loaded or not readable (Collections lines are Managers/Owners only).
   const [collectionItems, setCollectionItems] = useState<{ amount: number; amount_paid: number; status: string; application_id: string }[] | null>(null);
   const [collectionsNonce, setCollectionsNonce] = useState(0);
@@ -364,31 +390,33 @@ export function PaymentsPanel({
     () => livePayments.filter((p) => !isZeroMoneyRow(p) && !isUnpaidReservationFee(p)),
     [livePayments],
   );
+  // Rent rows a later payment already paid for, or a daily plan replaced (same rule as Bookings
+  // and Overview, rental-ledger.ts): not owed. Due, Overdue and Failed read this set too.
+  const coveredIds = useMemo(
+    () => coveredRentIds(livePayments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)), dailyPlans),
+    [livePayments, dailyPlans],
+  );
 
   // Filter first, then sort a copy. Outstanding is computed from the filtered
-  // set so clicking a header never changes the total.
+  // set so clicking a header never changes the total. Covered rows (and $0
+  // balances) leave Due, Overdue and Failed; they stay under All and Paid.
   const byStatus = (
     statusFilter === "all"
       ? ledgerPayments.filter((p) => !isHiddenFromAll(p))
       : statusFilter === DUE_TAB_FILTER
-        ? ledgerPayments.filter((p) => isDueTabRow(p))
+        ? ledgerPayments.filter((p) => isDueTabRow(p, coveredIds))
       : statusFilter === "overdue"
-        ? ledgerPayments.filter((p) => isOverdueRow(p))
+        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds))
         : statusFilter === FAILED_RECENT_FILTER
-          ? ledgerPayments.filter((p) => isRecentFailure(p as any))
+          ? ledgerPayments.filter((p) => isRecentFailure(p as any, new Date(), coveredIds))
+        : statusFilter === "paid"
+          ? ledgerPayments.filter((p) => isPaidTabRow(p, coveredIds))
           : ledgerPayments.filter((p) => p.status === statusFilter)
   );
   // Type filter reads the shared category (payment-category.ts): a Reservation Fee is
   // Reservation even while it is stored as type 'fee'.
   const filtered = typeFilter === "all" ? byStatus : byStatus.filter((p) => paymentCategory(p) === typeFilter);
   const typeCount = (t: PaymentCategory | "all") => (t === "all" ? byStatus.length : byStatus.filter((p) => paymentCategory(p) === t).length);
-
-  // Rent rows a later payment already paid for, or a daily plan replaced (same rule as Bookings
-  // and Overview, rental-ledger.ts): not owed.
-  const coveredIds = useMemo(
-    () => coveredRentIds(livePayments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)), dailyPlans),
-    [livePayments, dailyPlans],
-  );
 
   const sorted = columnSort
     ? sortRows(filtered, (p) => paymentSortValue(p, columnSort.key), PAYMENT_SORT_KIND[columnSort.key], columnSort.dir)
@@ -440,9 +468,10 @@ export function PaymentsPanel({
 
   const statusCount = (status: string) => {
     if (status === "all") return ledgerPayments.filter((payment) => !isHiddenFromAll(payment)).length;
-    if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment)).length;
-    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment)).length;
-    if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any)).length;
+    if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment, coveredIds)).length;
+    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds)).length;
+    if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any, new Date(), coveredIds)).length;
+    if (status === "paid") return ledgerPayments.filter((payment) => isPaidTabRow(payment, coveredIds)).length;
     return ledgerPayments.filter((payment) => payment.status === status).length;
   };
   const statusLabel = (status: string) => status === "all" ? "All" : status === DUE_TAB_FILTER ? "Due" : status === FAILED_RECENT_FILTER ? "Failed (Last 3 Days)" : STATUS_LABEL[status] ?? formatStatusLabel(status);

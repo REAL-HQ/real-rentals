@@ -2,7 +2,7 @@
 // still showed "3 Days"; Regina pays $50/day; Reservation Fees filtered as Fee.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { rentStanding, isRentRowCovered, readDailyPlans, activeDailyPlan, dailyRateLabel, type StandingPayment } from "../src/lib/rent-standing.ts";
+import { rentStanding, isRentRowCovered, coveringPaymentDate, paidTowardDailyDay, readDailyPlans, activeDailyPlan, dailyRateLabel, type StandingPayment } from "../src/lib/rent-standing.ts";
 import { paymentCategory, paymentCategoryLabel, PAYMENT_CATEGORIES, RESERVATION_ROW_TYPE } from "../src/lib/payment-category.ts";
 import { buildActiveRentalRows, type PaymentFact } from "../src/lib/active-rentals.ts";
 import { derivePaymentStatus } from "../src/lib/driver-payment-status.ts";
@@ -113,6 +113,48 @@ describe("daily rent plan", () => {
     expect([...m.keys()]).toEqual(["a"]);
     expect(readDailyPlans(null).size).toBe(0);
     expect(dailyRateLabel(50)).toBe("$50/Day");
+  });
+});
+
+describe("daily plan day coverage (Dec 3 2026)", () => {
+  const plan = { dailyPlan: { dailyRate: 50, startsOn: "2026-11-30" } };
+  const daily = plan.dailyPlan;
+  test("a $100 payment due Nov 30 covers Nov 30 and Dec 1 only, so the failed Dec 2 $50 stays open", () => {
+    const rows = [
+      p({ amount: 100, dueDate: "2026-11-30", paidDate: "2026-12-03", status: "paid", balanceDue: 0 }),
+      p({ amount: 50, dueDate: "2026-12-02", status: "failed", balanceDue: 50 }),
+    ];
+    expect(paidTowardDailyDay("2026-11-30", rows, daily)).toBe(50);
+    expect(paidTowardDailyDay("2026-12-01", rows, daily)).toBe(50);
+    expect(paidTowardDailyDay("2026-12-02", rows, daily)).toBe(0);
+    expect(isRentRowCovered(rows[1], rows, plan)).toBe(false);
+    expect(coveringPaymentDate(rows[1], rows, plan)).toBeNull();
+  });
+  test("explicit allocation covers only the named day, even when the due date is earlier", () => {
+    const paid = p({ amount: 100, dueDate: "2026-11-30", paidDate: "2026-12-03", status: "paid", allocatedDates: ["2026-12-02"] });
+    const dec2 = p({ amount: 50, dueDate: "2026-12-02", status: "failed", balanceDue: 50 });
+    const dec3 = p({ amount: 50, dueDate: "2026-12-03", status: "failed", balanceDue: 50 });
+    expect(isRentRowCovered(dec2, [paid, dec2, dec3], plan)).toBe(true);
+    expect(isRentRowCovered(dec3, [paid, dec2, dec3], plan)).toBe(false);
+    expect(coveringPaymentDate(dec2, [paid, dec2], plan)).toBe("2026-12-03");
+    const noted = p({ amount: 50, dueDate: "2026-11-30", paidDate: "2026-12-03", status: "paid", notes: "allocated_days: 2026-12-01" });
+    const dec1 = p({ amount: 50, dueDate: "2026-12-01", status: "failed", balanceDue: 50 });
+    expect(isRentRowCovered(dec1, [noted, dec1], plan)).toBe(true);
+    expect(isRentRowCovered(dec2, [noted, dec2], plan)).toBe(false);
+  });
+  test("a same-day $150 catch-up still covers the failed $50 on that day", () => {
+    const rows = [
+      p({ amount: 50, dueDate: "2026-12-02", status: "failed", balanceDue: 50 }),
+      p({ amount: 150, dueDate: "2026-12-02", paidDate: "2026-12-02", status: "paid", balanceDue: 0 }),
+    ];
+    expect(isRentRowCovered(rows[0], rows, plan)).toBe(true);
+    expect(coveringPaymentDate(rows[0], rows, plan)).toBe("2026-12-02");
+  });
+  test("a weekly $350 paid one day late still covers that week", () => {
+    const open = p({ amount: 350, dueDate: "2026-12-02", status: "failed", balanceDue: 350 });
+    const paid = p({ amount: 350, dueDate: "2026-12-03", paidDate: "2026-12-03", status: "paid", balanceDue: 0 });
+    expect(isRentRowCovered(open, [open, paid])).toBe(true);
+    expect(coveringPaymentDate(open, [open, paid])).toBe("2026-12-03");
   });
 });
 
