@@ -40,7 +40,7 @@ function expenseReader(calls: number[] = [], source = EXPENSES) {
     };
   };
 }
-const LEDGER: LedgerParams = { from: null, through: null, vehicleId: "", category: "", vendorId: "", status: "", q: "", sort: "date", dir: "desc", page: 1 };
+const LEDGER: LedgerParams = { from: null, through: null, vehicleId: "", category: "", vendorId: "", status: "", source: "", q: "", sort: "date", dir: "desc", page: 1 };
 
 describe("expense export and print", () => {
   test("every filtered row across server pages, Total equals the on-screen Total", async () => {
@@ -51,8 +51,8 @@ describe("expense export and print", () => {
       expect(rows.length).toBe(screen.total + 2);
       const total = rows.at(-1)!;
       expect(total[0]).toBe("Total");
-      expect(Number(total[9])).toBeCloseTo(screen.totalAmount!, 2);
-      expect(rows.slice(1, -1).reduce((s, r) => s + Math.round(Number(r[9]) * 100), 0)).toBe(Math.round(screen.totalAmount! * 100));
+      expect(Number(total[10])).toBeCloseTo(screen.totalAmount!, 2);
+      expect(rows.slice(1, -1).reduce((s, r) => s + Math.round(Number(r[10]) * 100), 0)).toBe(Math.round(screen.totalAmount! * 100));
     }
   });
   test("pages past the first are read (export is not just the visible page)", async () => {
@@ -61,13 +61,13 @@ describe("expense export and print", () => {
     const rows = await ledgerRows(expenseReader(calls, many), LEDGER);
     expect(calls).toEqual([1, 2, 3]);
     expect(rows.length).toBe(many.length + 2);
-    expect(Math.round(Number(rows.at(-1)![9]) * 100)).toBe(many.reduce((s, e) => s + Math.round(e.amount * 100), 0));
+    expect(Math.round(Number(rows.at(-1)![10]) * 100)).toBe(many.reduce((s, e) => s + Math.round(e.amount * 100), 0));
     const small = await ledgerRows(expenseReader(), { ...LEDGER, from: "2026-11-01" });
     expect(small.length).toBe(EXPENSES.filter((e) => e.incurred_on >= "2026-11-01").length + 2);
   });
   test("export keeps the on-screen sort", async () => {
     const rows = await ledgerRows(expenseReader(), { ...LEDGER, sort: "amount", dir: "asc" });
-    const amounts = rows.slice(1, -1).map((r) => Number(r[9]));
+    const amounts = rows.slice(1, -1).map((r) => Number(r[10]));
     for (let i = 1; i < amounts.length; i++) expect(amounts[i]!).toBeGreaterThanOrEqual(amounts[i - 1]!);
     expect(await ledgerCsv(expenseReader(), LEDGER)).toBe(toCsv(await ledgerRows(expenseReader(), LEDGER)));
   });

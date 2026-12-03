@@ -32,7 +32,8 @@ import {
   resetFilters,
   type AccountingFilters,
 } from "@/lib/accounting-filters";
-import { managerKpis, ownerKpis } from "@/lib/accounting-kpis";
+import { managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
+import { LEDGER_EXTRA_CATEGORIES, LEDGER_SOURCE_OPTIONS } from "@/lib/accounting-expense-ledger";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
@@ -116,6 +117,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const q = search.q ?? "";
   const keys = filtersFor(state, source);
   const kpiKeys = kpiFilterKeys(state, source);
+  const ledgerView = state.view === "expenses" && (state.sub ?? "ledger") === "ledger";
+  // Ticket and Fees are ledger categories. Owner P&L has no such expense category.
+  const ledgerOnlyCategory = ledgerView && (filters.category === "ticket" || filters.category === "fees");
   // The ET day drives every period read: cards, Overview, Revenue, Ledger and
   // the week all move to the new day together (Dolmar t909u, Dec 1 2026).
   const day = useEasternDay();
@@ -145,7 +149,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     vehicleId: kpiOn("vehicle") ? filters.vehicleId : "",
     driverId: kpiOn("renter") ? filters.renterId : "",
     source: kpiOn("source") ? filters.source : "",
-    category: kpiOn("category") ? filters.category : "",
+    category: kpiOn("category") && !ledgerOnlyCategory ? filters.category : "",
     day,
   }, source === "owner_pnl");
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
@@ -212,7 +216,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const plRows = useMemo(() => sortVehiclePl(searchCars(vpl.rows.map((r) => ({ ...r, id: r.vehicle_id })), q, vehicleText), plSort.sort, plSort.dir), [vpl.rows, q, vehicleText, plSort.sort, plSort.dir]);
   const ledgerParams: LedgerParams = {
     from: days?.from ?? null, through: days?.through ?? null,
-    vehicleId: filters.vehicleId, category: filters.category, vendorId: filters.vendor, status: filters.status, q,
+    vehicleId: filters.vehicleId, category: filters.category, vendorId: filters.vendor, status: filters.status, source: filters.source, q,
     ...sortState<ExpenseSort>(EXPENSE_SORTS, "date"), page,
   };
   // Totals do not depend on sort or page, so those stay out of the keys.
@@ -232,9 +236,11 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const options: FilterOptions = {
     vehicles: vehicles as never,
     renters,
-    sources: reimbursementsView ? REIMBURSEMENT_METHOD_OPTIONS : INCOME_SOURCE_OPTIONS,
+    sources: reimbursementsView ? REIMBURSEMENT_METHOD_OPTIONS : ledgerView ? LEDGER_SOURCE_OPTIONS : INCOME_SOURCE_OPTIONS,
     sourceLabel: reimbursementsView ? "Method" : "Source",
-    categories: state.view === "overview" && owner.view ? owner.view.options.categories.map((c) => ({ value: c.category, label: c.label })) : EXPENSE_CATEGORY_OPTIONS,
+    categories: state.view === "overview" && owner.view
+      ? owner.view.options.categories.map((c) => ({ value: c.category, label: c.label }))
+      : ledgerView ? [...EXPENSE_CATEGORY_OPTIONS, ...LEDGER_EXTRA_CATEGORIES] : EXPENSE_CATEGORY_OPTIONS,
     vendors: (ledgerPage?.vendors ?? []).map((v) => ({ value: v.id, label: v.name })),
     statuses: state.view === "revenue" ? REVENUE_STATUS_OPTIONS : RECEIPT_STATUS_OPTIONS,
   };
@@ -326,7 +332,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
           : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Vehicle", "Vehicles") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
-  const listOnly = !fixedView && state.view !== "overview" && listOnlyScope(filters, keys, kpiKeys, q);
+  const listOnly = !fixedView && state.view !== "overview" && (listOnlyScope(filters, keys, kpiKeys, q) || ledgerOnlyCategory);
   const listSection: ListTotals["kind"] | null = state.view === "revenue" ? "revenue"
     : state.view === "expenses" && state.sub === "ledger" ? "expenses"
     : reimbursementsView ? "reimbursements" : null;
@@ -337,7 +343,15 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : listSection === "reimbursements"
         ? pickListTotals("reimbursements", reimbursementTotal && { key: reimbursementTotal.key, totals: reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null }, reimbursementKey)
         : null;
-  const cardKpis = scopedKpis(kpis, listTotals, listOnly);
+  const scoped = scopedKpis(kpis, listTotals, listOnly);
+  // Tolls and tickets are not in Owner P&L operating. Add them on this ledger
+  // only, and only from the list read for the filters on screen. Fees are
+  // already in the card. A filtered list total already includes both, so
+  // neither is added a second time. Fixed stays off the list.
+  const ledgerForCards = ledgerTotal && ledgerTotal.key === ledgerKey ? ledgerTotal.page : null;
+  const cardKpis = scoped && ledgerView && scoped.basis === "owner_pnl" && !scoped.listScope
+    ? withLedgerTolls(scoped, ledgerForCards?.tollsCents)
+    : scoped;
   const cardStatus = kpiCardStatus({
     base: kpis,
     baseLoading: kpiLoading,

@@ -2,7 +2,7 @@
 // the server function and tests: search text cleanup, the PostgREST "or"
 // filter, sort keys, and page math. The browser only ever holds one page.
 
-export const EXPENSE_SORTS = ["date", "amount", "category", "vendor", "vehicle"] as const;
+export const EXPENSE_SORTS = ["date", "amount", "category", "source", "vendor", "vehicle"] as const;
 export type ExpenseSort = (typeof EXPENSE_SORTS)[number];
 export const EXPENSE_PAGE_SIZE = 25;
 /** Ids-only scan cap for vehicle/vendor sorts and totals. Past this the list still pages, by date. */

@@ -13,6 +13,15 @@ import {
   vehicleSearchOr,
   vehicleWordsMatch,
 } from "@/lib/accounting-expense-query";
+import { shiftFinanceDate } from "@/lib/owner-pnl";
+import type { OwnerFeeTxn } from "@/lib/owner-pnl-fees";
+import {
+  assembleLedger,
+  ledgerFeeWindow,
+  sortLedger,
+  type LedgerDraft,
+  type LedgerSource,
+} from "@/lib/accounting-expense-ledger";
 
 /**
  * Accounting > Expenses > Ledger, one page at a time (t871u/t873u).
@@ -22,17 +31,40 @@ import {
  * "receipts" bucket and come back as 1 hour signed URLs for this page only.
  */
 
-export type ExpensePageRow = Expense & { vehicle_vin?: string | null; vehicle_plate?: string | null };
+export type ExpensePageRow = Expense & {
+  vehicle_vin?: string | null;
+  vehicle_plate?: string | null;
+  source: LedgerSource;
+  source_label: string;
+  /** Display category. Toll bills say Tolls, not the manual "Tolls (Absorbed)" label. */
+  category_label: string;
+  /** Edit and delete exist only for manual vehicle_expenses rows. */
+  editable: boolean;
+  /** Tolls And Tickets, or Charges while that screen is off. */
+  href: string | null;
+  stripe_id: string | null;
+  status_note: string | null;
+};
 export type ExpensePage = {
   rows: ExpensePageRow[];
   total: number;
   page: number;
   pageSize: number;
   pages: number;
-  /** Sum of every filtered row, not just this page. Null past the scan cap. */
+  /** Sum of every filtered row, not just this page. Null when a scan or the fee read is incomplete. */
   totalAmount: number | null;
+  /** Toll and ticket rows included above, cents. Null when that scan was cut off. */
+  tollsCents: number | null;
+  /** Stripe fee rows included above, cents. Null when the fee read failed. Already inside totalAmount. */
+  feesCents: number | null;
+  /** Manual rows included above, cents. Null when that scan was cut off. */
+  manualCents: number | null;
+  feesKnown: boolean;
   vendors: { id: string; name: string }[];
 };
+
+export type ExpenseFeeRead = (window: { gte: number; lt: number }) => Promise<{ ok: true; txns: OwnerFeeTxn[] } | { ok: false }>;
+export type ExpensePageDeps = { readFeeLines?: ExpenseFeeRead; now?: Date };
 
 const input = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
@@ -42,6 +74,8 @@ const input = z.object({
   vendorId: z.string().uuid().nullish(),
   status: z.enum(["", "receipt", "missing"]).nullish(),
   q: z.string().max(80).nullish(),
+  /** Manual, Toll Charge, Ticket, or Stripe. Any other value matches no row. */
+  source: z.string().max(40).nullish(),
   sort: z.enum(EXPENSE_SORTS).nullish(),
   dir: z.enum(["asc", "desc"]).nullish(),
   page: z.number().int().min(1).max(100_000).nullish(),
@@ -57,7 +91,12 @@ export const listExpensePage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ExpensePage> => {
     await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    return readExpensePage(supabaseAdmin as never, data);
+    // Same period-scoped fee read the Expenses card uses. The window is the
+    // selected period (All Time included), never an extra unscoped Stripe list.
+    const { readLiveOwnerPnlFeeLines } = await import("./owner-pnl-fees-read.server");
+    return readExpensePage(supabaseAdmin as never, data, {
+      readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
+    });
   });
 
 type Db = {
@@ -65,8 +104,33 @@ type Db = {
   storage: { from: (bucket: string) => { createSignedUrl: (path: string, secs: number) => Promise<{ data: { signedUrl: string } | null }> } };
 };
 
-/** Exported for tests with a fake client. */
-export async function readExpensePage(db: Db, data: Input): Promise<ExpensePage> {
+const EXPENSE_COLUMNS = "id,vehicle_id,vendor_id,rental_id,category,description,amount,incurred_on,payment_method,reference,receipt_path,receipt_name,receipt_mime,is_recurring,notes,created_at";
+/** amount only. admin_fee is renter revenue and is not selected. */
+const TOLL_COLUMNS = "id,vehicle_id,charge_type,amount,agency,agency_due_date,created_at,status,reference_number,notes";
+const TOLL_TYPES = ["toll", "ticket", "tickets", "citation", "citations", "red_light", "speeding", "parking", "impound"];
+
+async function scan(
+  db: Db,
+  table: string,
+  select: string,
+  narrow: (query: any) => any,
+  order: string,
+): Promise<{ rows: any[]; capped: boolean }> {
+  const rows: any[] = [];
+  let capped = false;
+  for (let offset = 0; offset < EXPENSE_SCAN_CAP; offset += 1000) {
+    const { data: chunk, error } = await narrow(db.from(table).select(select)).order(order, { ascending: false }).order("id", { ascending: true }).range(offset, offset + 999);
+    if (error) throw new Error("Could not load expenses.");
+    const page = (chunk ?? []) as any[];
+    rows.push(...page);
+    if (page.length < 1000) break;
+    if (offset + 1000 >= EXPENSE_SCAN_CAP) capped = true;
+  }
+  return { rows, capped };
+}
+
+/** Exported for tests with a fake client. No writes. */
+export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps = {}): Promise<ExpensePage> {
   const q = cleanSearch(data.q);
   let vehicleHits: string[] = [];
   let vendorHits: string[] = [];
@@ -82,10 +146,11 @@ export async function readExpensePage(db: Db, data: Input): Promise<ExpensePage>
       .map((v) => v.id);
     vendorHits = ((ven.data ?? []) as any[]).map((v) => v.id);
   }
-  const filtered = (select: string, count?: "exact") => {
-    let query = db.from("vehicle_expenses").select(select, count ? { count } : undefined);
+
+  const ledgerCategory = data.category && data.category !== "all" && data.category !== "ticket" && data.category !== "fees" ? data.category : null;
+  const expenses = await scan(db, "vehicle_expenses", EXPENSE_COLUMNS, (query) => {
     if (data.vehicleId) query = query.eq("vehicle_id", data.vehicleId);
-    if (data.category && data.category !== "all") query = query.eq("category", data.category);
+    if (ledgerCategory) query = query.eq("category", ledgerCategory);
     if (data.vendorId) query = query.eq("vendor_id", data.vendorId);
     if (data.status === "receipt") query = query.not("receipt_path", "is", null);
     if (data.status === "missing") query = query.is("receipt_path", null);
@@ -94,28 +159,74 @@ export async function readExpensePage(db: Db, data: Input): Promise<ExpensePage>
     const or = expenseSearchOr(q, vehicleHits, vendorHits);
     if (or) query = query.or(or);
     return query;
-  };
+  }, "incurred_on");
 
-  // One ids-and-amounts scan gives the count, the total and (for vehicle or vendor sorts) the order.
-  const scan: { id: string; amount: number; vehicle_id: string; vendor_id: string | null; incurred_on: string }[] = [];
-  let capped = false;
-  for (let offset = 0; offset < EXPENSE_SCAN_CAP; offset += 1000) {
-    const { data: chunk, error } = await filtered("id,amount,vehicle_id,vendor_id,incurred_on").order("incurred_on", { ascending: false }).order("id", { ascending: true }).range(offset, offset + 999);
+  const dedupeFrom = data.from ? shiftFinanceDate(data.from, -14) : null;
+  const dedupeThrough = data.through ? shiftFinanceDate(data.through, 14) : null;
+  const dedupe = await scan(db, "vehicle_expenses", "id,vehicle_id,category,amount,incurred_on,reference", (query) => {
+    query = query.in("category", ["tolls", "parking"]);
+    if (data.vehicleId) query = query.eq("vehicle_id", data.vehicleId);
+    if (dedupeFrom) query = query.gte("incurred_on", dedupeFrom);
+    if (dedupeThrough) query = query.lte("incurred_on", dedupeThrough);
+    return query;
+  }, "incurred_on");
+
+  // No date filter here. The ledger date is agency_due_date when it is a
+  // calendar day, otherwise the Eastern date of created_at, and that choice
+  // is applied after the rows are read.
+  const tolls = await scan(db, "toll_charges", TOLL_COLUMNS, (query) => {
+    query = query.in("charge_type", TOLL_TYPES);
+    if (data.vehicleId) query = query.eq("vehicle_id", data.vehicleId);
+    return query;
+  }, "created_at");
+
+  const refs = [...new Set(tolls.rows.flatMap((row) => [row.reference_number, row.id].filter((value) => typeof value === "string" && value.trim())))] as string[];
+  const linked: any[] = [];
+  for (let i = 0; i < refs.length; i += 100) {
+    const part = refs.slice(i, i + 100);
+    const { data: found, error } = await db.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,reference").in("reference", part).limit(1000);
     if (error) throw new Error("Could not load expenses.");
-    scan.push(...((chunk ?? []) as any[]));
-    if (!chunk || chunk.length < 1000) break;
-    if (offset + 1000 >= EXPENSE_SCAN_CAP) capped = true;
+    linked.push(...((found ?? []) as any[]));
   }
-  const total = scan.length;
-  const totalAmount = capped ? null : Math.round(scan.reduce((s, r) => s + Number(r.amount ?? 0) * 100, 0)) / 100;
-  const asc = data.dir === "asc";
-  const sort = data.sort ?? "date";
-  const single = data.index != null;
-  const bounds = single ? { page: 1, pageSize: 1, offset: data.index!, pages: total } : pageBounds(total, data.page, data.pageSize);
 
-  let rows: any[] = [];
+  let feeTxns: OwnerFeeTxn[] | null = null;
+  const feeWindow = ledgerFeeWindow(data.from ?? null, data.through ?? null, deps.now ?? new Date());
+  if (deps.readFeeLines && feeWindow) {
+    try {
+      const read = await deps.readFeeLines(feeWindow);
+      feeTxns = read.ok ? read.txns : null;
+    } catch {
+      feeTxns = null;
+    }
+  }
+
+  const assembled = assembleLedger({
+    expenses: expenses.rows,
+    tolls: tolls.rows,
+    dedupeExpenses: [...dedupe.rows, ...linked],
+    feeTxns,
+    feeWindow,
+    expensesCapped: expenses.capped,
+    tollsCapped: tolls.capped || dedupe.capped,
+    filters: {
+      from: data.from,
+      through: data.through,
+      vehicleId: data.vehicleId,
+      category: data.category && data.category !== "all" ? data.category : null,
+      vendorId: data.vendorId,
+      status: data.status,
+      source: data.source,
+      q,
+      vehicleHits,
+      vendorHits,
+    },
+  });
+
+  const sort = data.sort ?? "date";
+  const dir = data.dir === "asc" ? "asc" : "desc";
+  let ordered = assembled.rows;
   if (sort === "vehicle" || sort === "vendor") {
-    const ids = [...new Set(scan.map((r) => (sort === "vehicle" ? r.vehicle_id : r.vendor_id)).filter(Boolean))] as string[];
+    const ids = [...new Set(ordered.map((row) => (sort === "vehicle" ? row.vehicle_id : row.vendor_id)).filter(Boolean))] as string[];
     const labels = new Map<string, string>();
     for (let i = 0; i < ids.length; i += 500) {
       const part = ids.slice(i, i + 500);
@@ -124,25 +235,37 @@ export async function readExpensePage(db: Db, data: Input): Promise<ExpensePage>
         : await db.from("vendors").select("id,name").in("id", part);
       for (const n of (named ?? []) as any[]) labels.set(n.id, sort === "vehicle" ? [n.year, n.make, n.model, n.license_plate].filter(Boolean).join(" ") : n.name ?? "");
     }
-    const key = (r: (typeof scan)[number]) => labels.get((sort === "vehicle" ? r.vehicle_id : r.vendor_id) ?? "") ?? "~";
-    const ordered = [...scan].sort((a, b) => key(a).localeCompare(key(b)) * (asc ? 1 : -1) || b.incurred_on.localeCompare(a.incurred_on) || a.id.localeCompare(b.id));
-    const pageIds = ordered.slice(bounds.offset, bounds.offset + bounds.pageSize).map((r) => r.id);
-    if (pageIds.length) {
-      const { data: full } = await db.from("vehicle_expenses").select("*").in("id", pageIds);
-      const byId = new Map(((full ?? []) as any[]).map((r) => [r.id, r]));
-      rows = pageIds.map((id) => byId.get(id)).filter(Boolean);
-    }
+    ordered = sortLedger(ordered, sort, dir, sort === "vehicle" ? { vehicle: labels } : { vendor: labels });
   } else {
-    const column = sort === "amount" ? "amount" : sort === "category" ? "category" : "incurred_on";
-    let query = filtered("*").order(column, { ascending: asc });
-    if (column !== "incurred_on") query = query.order("incurred_on", { ascending: false });
-    const { data: page, error } = await query.order("id", { ascending: true }).range(bounds.offset, bounds.offset + bounds.pageSize - 1);
-    if (error) throw new Error("Could not load expenses.");
-    rows = (page ?? []) as any[];
+    ordered = sortLedger(ordered, sort, dir);
   }
 
-  const vehIds = [...new Set(rows.map((r) => r.vehicle_id).filter(Boolean))];
-  const venIds = [...new Set(rows.map((r) => r.vendor_id).filter(Boolean))];
+  const total = ordered.length;
+  const single = data.index != null;
+  const bounds = single ? { page: 1, pageSize: 1, offset: data.index!, pages: total } : pageBounds(total, data.page, data.pageSize);
+  const pageRows = ordered.slice(bounds.offset, bounds.offset + bounds.pageSize);
+  const out = await hydrate(db, pageRows);
+
+  const { data: allVendors } = await db.from("vendors").select("id,name").order("name").limit(1000);
+  const vendorOptions = ((allVendors ?? []) as any[]).map((v) => ({ id: v.id, name: v.name ?? "Vendor" }));
+  return {
+    rows: out,
+    total,
+    page: bounds.page,
+    pageSize: bounds.pageSize,
+    pages: single ? total : bounds.pages,
+    totalAmount: assembled.totalCents === null ? null : assembled.totalCents / 100,
+    tollsCents: assembled.tollsCents,
+    feesCents: assembled.feesCents,
+    manualCents: assembled.manualCents,
+    feesKnown: assembled.feesKnown,
+    vendors: vendorOptions,
+  };
+}
+
+async function hydrate(db: Db, rows: LedgerDraft[]): Promise<ExpensePageRow[]> {
+  const vehIds = [...new Set(rows.map((r) => r.vehicle_id).filter(Boolean))] as string[];
+  const venIds = [...new Set(rows.map((r) => r.vendor_id).filter(Boolean))] as string[];
   const [{ data: vehicles }, { data: vendors }] = await Promise.all([
     vehIds.length ? db.from("vehicles").select("id,year,make,model,license_plate,vin").in("id", vehIds) : Promise.resolve({ data: [] }),
     venIds.length ? db.from("vendors").select("id,name").in("id", venIds) : Promise.resolve({ data: [] }),
@@ -156,26 +279,39 @@ export async function readExpensePage(db: Db, data: Input): Promise<ExpensePage>
       const { data: signed } = await db.storage.from("receipts").createSignedUrl(r.receipt_path, 3600);
       receiptUrl = signed?.signedUrl ?? null;
     }
-    const v = vById.get(r.vehicle_id);
+    const v = r.vehicle_id ? vById.get(r.vehicle_id) : null;
     out.push({
-      ...r,
-      amount: Number(r.amount ?? 0),
-      vehicle_label: v ? [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle" : "Vehicle",
+      id: r.id,
+      vehicle_id: r.vehicle_id ?? "",
+      rental_id: r.rental_id,
+      vendor_id: r.vendor_id,
+      category: r.category,
+      description: r.description,
+      amount: r.amount,
+      incurred_on: r.incurred_on,
+      payment_method: r.payment_method,
+      reference: r.reference,
+      receipt_path: r.receipt_path,
+      receipt_name: r.receipt_name,
+      receipt_mime: r.receipt_mime,
+      is_recurring: r.is_recurring,
+      notes: r.notes,
+      created_at: r.created_at,
+      vehicle_label: v ? [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle" : r.vehicle_id ? "Vehicle" : "Company",
       vehicle_plate: v?.license_plate ?? null,
       vehicle_vin: v?.vin ?? null,
       vendor_name: r.vendor_id ? venById.get(r.vendor_id) ?? null : null,
       receipt_url: receiptUrl,
+      source: r.source,
+      source_label: r.sourceLabel,
+      category_label: r.categoryLabel,
+      editable: r.editable,
+      href: r.href,
+      stripe_id: r.stripeId,
+      status_note: r.statusNote,
     });
   }
-
-  // Vendor filter options: every vendor any expense uses (small table, names only).
-  const usedVendors = [...new Set(scan.map((r) => r.vendor_id).filter(Boolean))] as string[];
-  let vendorOptions: { id: string; name: string }[] = [];
-  if (data.vendorId && !usedVendors.includes(data.vendorId)) usedVendors.push(data.vendorId);
-  const { data: allVendors } = await db.from("vendors").select("id,name").order("name").limit(1000);
-  vendorOptions = ((allVendors ?? []) as any[]).map((v) => ({ id: v.id, name: v.name ?? "Vendor" }));
-
-  return { rows: out, total, page: bounds.page, pageSize: bounds.pageSize, pages: single ? total : bounds.pages, totalAmount, vendors: vendorOptions };
+  return out;
 }
 
 const dupInput = z.object({

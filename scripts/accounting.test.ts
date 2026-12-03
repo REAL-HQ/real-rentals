@@ -146,7 +146,7 @@ describe("filters", () => {
     expect(filtersFor({ view: "overview", sub: null }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "category"]);
     expect(filtersFor({ view: "overview", sub: null }, "vehicle_pl")).toEqual(["period"]);
     expect(filtersFor({ view: "revenue", sub: null }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "status"]);
-    expect(filtersFor({ view: "expenses", sub: "ledger" }, "owner_pnl")).toEqual(["period", "vehicle", "category", "vendor", "status"]);
+    expect(filtersFor({ view: "expenses", sub: "ledger" }, "owner_pnl")).toEqual(["period", "vehicle", "category", "source", "vendor", "status"]);
     expect(filtersFor({ view: "expenses", sub: "fixed" }, "owner_pnl")).toEqual([]);
     expect(filtersFor({ view: "expenses", sub: "reimbursements" }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source"]);
   });
@@ -168,7 +168,9 @@ describe("filters", () => {
     const kpi = kpiFilterKeys({ view: "expenses", sub: "ledger" }, "owner_pnl");
     expect(kpi).not.toContain("vendor");
     expect(kpi).not.toContain("status");
+    expect(kpi).not.toContain("source");
     expect(listOnlyScope({ ...EMPTY_FILTERS, vendor: "v" }, keys, kpi, "")).toBe(true);
+    expect(listOnlyScope({ ...EMPTY_FILTERS, source: "stripe" }, keys, kpi, "")).toBe(true);
     expect(listOnlyScope({ ...EMPTY_FILTERS, category: "fuel" }, keys, kpi, "")).toBe(false);
     expect(listOnlyScope(EMPTY_FILTERS, keys, kpi, "camry")).toBe(true);
     expect(kpiFilterKeys({ view: "expenses", sub: "reimbursements" }, "owner_pnl")).not.toContain("source");

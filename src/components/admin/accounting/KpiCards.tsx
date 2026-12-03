@@ -22,6 +22,7 @@ export function kpiDetails(k: ScopedKpis | null, period: string): Record<"revenu
   else if (k && k.basis === "owner_pnl") {
     expenses = [];
     if (k.operatingCents !== null) expenses.push(`Operating ${money(k.operatingCents)}`);
+    if (k.tollsCents) expenses.push(`Tolls & Tickets ${money(k.tollsCents)}`);
     if (k.fixedCents) expenses.push(k.reserveCents ? `Fixed ${money(k.fixedCents)} (Reserve ${money(k.reserveCents)})` : `Fixed ${money(k.fixedCents)}`);
     if (k.feesCents) expenses.push(`Fees ${money(k.feesCents)}`);
     if (!expenses.length) expenses = [period];
