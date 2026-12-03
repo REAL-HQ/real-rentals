@@ -170,7 +170,7 @@ describe("large fleet (synthetic)", () => {
     expect(ms).toBeLessThan(1500);
   });
   test("ledger asks for 25 rows at a time; export reads 100 at a time and never more", async () => {
-    const p: LedgerParams = { from: null, through: null, vehicleId: "", category: "", vendorId: "", status: "", q: "", sort: "date", dir: "desc", page: 40 };
+    const p: LedgerParams = { from: null, through: null, vehicleId: "", category: "", vendorId: "", status: "", source: "", q: "", sort: "date", dir: "desc", page: 40 };
     expect(ledgerRequest(p).pageSize).toBe(LEDGER_PAGE_SIZE);
     expect(LEDGER_PAGE_SIZE).toBe(25);
     const many = Array.from({ length: 120 }, (_, k) => EXPENSES.map((e) => ({ ...e, id: `${e.id}-${k}` }))).flat();

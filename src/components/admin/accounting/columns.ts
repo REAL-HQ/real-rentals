@@ -22,6 +22,7 @@ export const LEDGER_COLUMNS: ColumnDef[] = [
   { id: "date", label: "Date", locked: true },
   { id: "vehicle", label: "Vehicle", locked: true },
   { id: "category", label: "Category" },
+  { id: "source", label: "Source" },
   { id: "description", label: "Description" },
   { id: "method", label: "Method" },
   { id: "amount", label: "Amount", locked: true },

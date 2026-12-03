@@ -1,6 +1,7 @@
 // The three Accounting cards (Revenue, Expenses, Profit). ONE calculation for
 // the whole page (t870u): the cards read the same Owner P&L result the Overview
-// report renders, for the same period and filters. Nothing here re-adds rows.
+// report renders, for the same period and filters. The Expenses ledger is the
+// one place that adds toll and ticket bills, through withLedgerTolls.
 import type { OwnerPnlView } from "./owner-pnl-range";
 
 export type AccountingKpis = {
@@ -15,10 +16,15 @@ export type AccountingKpis = {
   reserveCents: number;
   /** Stripe processing fees charged in this net. 0 when a filter keeps them out. */
   feesCents: number | null;
-  /** operating + fixed + fees. */
+  /** operating + fixed + fees, plus toll and ticket bills on the Expenses ledger. */
   expensesCents: number | null;
   /** revenue - refunds - expenses. The P&L net, never recomputed differently. */
   profitCents: number | null;
+  /**
+   * Toll and ticket bills added on the admin Earnings Expenses ledger.
+   * Owner P&L and owner statements leave this at 0: they do not read toll_charges.
+   */
+  tollsCents?: number;
 };
 
 /** Owner basis: straight from OwnerPnlView.current (the P&L's own net). */
@@ -38,7 +44,41 @@ export function ownerKpis(view: Pick<OwnerPnlView, "current" | "fixed">): Accoun
     feesCents,
     expensesCents,
     profitCents: c.netCents,
+    tollsCents: 0,
   };
+}
+
+/**
+ * Expenses ledger card only. Adds toll and ticket bills the list is showing.
+ * Fees stay the P&L Fees figure already inside expensesCents, so they are not
+ * added again. Fixed costs stay on the card and off the list. Overview and
+ * owner statements keep ownerKpis and never call this.
+ */
+export function withLedgerTolls<T extends AccountingKpis>(kpis: T, tollsCents: number | null | undefined): T {
+  if (tollsCents == null || !Number.isSafeInteger(tollsCents) || tollsCents === 0) return { ...kpis, tollsCents: kpis.tollsCents ?? 0 };
+  if (kpis.expensesCents == null || kpis.profitCents == null) return { ...kpis, tollsCents: 0 };
+  return {
+    ...kpis,
+    tollsCents,
+    expensesCents: kpis.expensesCents + tollsCents,
+    profitCents: kpis.profitCents - tollsCents,
+  };
+}
+
+/**
+ * The Expenses list is manual rows plus tolls, tickets and Stripe fees.
+ * The card is that list plus Fixed, which stays on the Fixed sub-tab.
+ * Fees on the card and fees on the list are the same cents, counted once.
+ */
+export function ledgerCardMatchesList(
+  card: AccountingKpis,
+  list: { totalCents: number; feesCents: number; tollsCents: number },
+): boolean {
+  if (card.expensesCents == null || card.feesCents == null || card.profitCents == null || card.revenueCents == null || card.refundsCents == null) return false;
+  return card.feesCents === list.feesCents
+    && (card.tollsCents ?? 0) === list.tollsCents
+    && card.expensesCents === list.totalCents + card.fixedCents
+    && card.revenueCents - card.refundsCents - card.expensesCents === card.profitCents;
 }
 
 /** Manager basis: the vehicle P&L totals (dollars), as Expenses showed before. */
@@ -54,6 +94,7 @@ export function managerKpis(totals: { revenue: number; expenses: number; mainten
     feesCents: 0,
     expensesCents: cents(totals.expenses + totals.maintenance),
     profitCents: cents(totals.net),
+    tollsCents: 0,
   };
 }
 

@@ -108,7 +108,7 @@ export function ExpenseDetailsModal({
   const [total, setTotal] = useState(startTotal);
   const [row, setRow] = useState<ExpensePageRow>(startRow);
   const [loading, setLoading] = useState(false);
-  const [editing, setEditing] = useState(startEditing);
+  const [editing, setEditing] = useState(startEditing && startRow.editable !== false);
   const [fields, setFields] = useState<ExpenseDraftFields>(() => fieldsFromRow(startRow));
   const [errors, setErrors] = useState<Partial<Record<keyof ExpenseDraftFields, string>>>({});
   const [saving, setSaving] = useState(false);
@@ -127,6 +127,7 @@ export function ExpenseDetailsModal({
         setRow(next);
         setFields(fieldsFromRow(next));
         setIndex(at);
+        if (next.editable === false) setEditing(false);
       }
     } catch {
       if (id === reqId.current) toast.error("That Expense Could Not Be Loaded");
@@ -204,9 +205,11 @@ export function ExpenseDetailsModal({
               empty={
                 <div className="text-center" data-testid="no-receipt">
                   <p className="text-[14px] font-medium text-[#111114]">No Receipt Attached</p>
-                  <div className="mt-3" data-testid="add-receipt">
-                    <FileUploader variant="inline" camera accept={INTAKE_ACCEPT} maxBytes={INTAKE_MAX_BYTES} label="Add Receipt" busy={uploading} onFiles={(list) => (list[0] ? addReceipt(list[0]) : undefined)} />
-                  </div>
+                  {row.editable !== false ? (
+                    <div className="mt-3" data-testid="add-receipt">
+                      <FileUploader variant="inline" camera accept={INTAKE_ACCEPT} maxBytes={INTAKE_MAX_BYTES} label="Add Receipt" busy={uploading} onFiles={(list) => (list[0] ? addReceipt(list[0]) : undefined)} />
+                    </div>
+                  ) : null}
                 </div>
               }
             />
@@ -224,7 +227,9 @@ export function ExpenseDetailsModal({
                   <dl>
                     <DetailRow label="Vehicle"><LinkedVehicleCell vehicleId={row.vehicle_id} size="sm" fallback={{ label: row.vehicle_label ?? null, plate: row.vehicle_plate, vin: row.vehicle_vin }} /></DetailRow>
                     <DetailRow label="Date">{formatDateUs(row.incurred_on)}</DetailRow>
-                    <DetailRow label="Category">{expenseCategoryLabel(row.category)}</DetailRow>
+                    <DetailRow label="Category">{row.category_label || expenseCategoryLabel(row.category)}</DetailRow>
+                    <DetailRow label="Source">{row.source_label || "Manual"}</DetailRow>
+                    {row.status_note ? <DetailRow label="Status">{row.status_note}</DetailRow> : null}
                     <DetailRow label="Vendor">{vendorName ?? "-"}</DetailRow>
                     <DetailRow label="Method">{EXPENSE_METHOD_OPTIONS.find((m) => m.value === row.payment_method)?.label ?? methodLabel(row.payment_method)}</DetailRow>
                     <DetailRow label="Reference">{row.reference || "-"}</DetailRow>
@@ -240,9 +245,13 @@ export function ExpenseDetailsModal({
                   <button type="button" onClick={() => { setEditing(false); setFields(fieldsFromRow(row)); setErrors({}); }} className={`${btn} border border-[#EDEDF0] text-[#111114]`}>Cancel</button>
                   <button type="button" onClick={() => void saveEdit()} disabled={saving} className={`${btn} bg-[#D03020] text-white disabled:opacity-60`} data-testid="details-save">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save</button>
                 </>
-              ) : (
+              ) : row.editable !== false ? (
                 <button type="button" onClick={() => setEditing(true)} className={`${btn} border border-[#EDEDF0] text-[#111114]`} data-testid="details-edit"><Pencil className="h-4 w-4" /> Edit Expense</button>
-              )}
+              ) : row.href ? (
+                <a href={row.href} className={`${btn} border border-[#EDEDF0] text-[#111114]`} data-testid="details-source-link">Tolls And Tickets</a>
+              ) : row.stripe_id ? (
+                <span data-testid="details-stripe-id" title={row.stripe_id} className="font-mono text-[12px] text-[#55555E]">{row.reference}</span>
+              ) : null}
             </div>
           </div>
         </div>
