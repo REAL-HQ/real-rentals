@@ -50,6 +50,7 @@ import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersFo
 import { KpiCards } from "./KpiCards";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
+import { revenueSpanOf } from "@/lib/week-calendar";
 import { WeekCalendarPanel } from "./WeekCalendar";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
 import { AddExpenseModal } from "./AddExpenseModal";
@@ -61,7 +62,7 @@ import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
-  period?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
+  period?: string; span?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
 };
 
@@ -412,8 +413,14 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           : owner.response?.status === "disabled" ? <p className="text-sm text-[#55555E]">P&L Is Off</p> : null
       )}
       {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} q={q} vehicleText={vehicleText} sort={plSort.sort} dir={plSort.dir} onSort={onSort(VEHICLE_PL_SORTS)} />}
-      {/* This Week (Dolmar t899u): projected and collected by day, who pays. Owner, like Revenue. */}
-      {state.view === "revenue" && <WeekCalendarPanel refreshKey={refreshKey} />}
+      {/* Revenue strip: Month, Week, or Day. Week is the default. The ledger below keeps the page period filter. */}
+      {state.view === "revenue" && (
+        <WeekCalendarPanel
+          refreshKey={refreshKey}
+          span={revenueSpanOf(search.span)}
+          onSpanChange={(next) => go({ span: next === "week" ? undefined : next })}
+        />
+      )}
       {state.view === "revenue" && (
         <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} lines={owner.view?.revenueLines ?? null} loading={owner.loading} problem={owner.problem ?? (owner.response?.status === "unavailable" ? owner.response.reason : null)} vehicleText={vehicleText} />
       )}

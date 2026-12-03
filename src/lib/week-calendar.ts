@@ -1,5 +1,6 @@
-// Accounting > Revenue > This Week (Dolmar t899u, Nov 30 2026): seven day tiles with
-// what is projected and what came in each day, and who pays. Pure: no database.
+// Accounting > Revenue period strip (Dolmar t899u, Nov 30 2026): day cells for a
+// week, a month, or one day, with what is projected and what came in, and who pays.
+// Pure: no database.
 //
 // Projected is expectedInRange itemized by day, the same Expected as
 // Payments > Collected This Week: scheduled rent on each rent date, daily plan
@@ -11,11 +12,12 @@
 // its paid day. Partials credit net collected. Cash-basis pages (the Revenue
 // card, the ledger, the P&L, owner statements, and Overview Billed vs Collected)
 // keep counting by paid date via collectedOn. totals.cashReceived is that cash
-// figure for the same week, so the tile can still show what was actually received.
+// figure for the same range, so the tile can still show what was actually received.
 //
 // Superseded due rows are removed first (superseded-charges.ts). Void, waived
-// and Collections rows are never expected. Weeks run Sunday through Saturday,
-// Eastern Time (money-rules.ts).
+// and Collections rows are never expected. Weeks run Sunday through Saturday.
+// Months are calendar months. Every date is an Eastern Time calendar day
+// (money-rules.ts). The same buildRangeCalendar covers a week, a month, or a day.
 import {
   CHARGE_KINDS,
   chargeKindOf,
@@ -28,7 +30,7 @@ import {
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
-import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, weekStart } from "@/lib/money-rules";
+import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
@@ -370,21 +372,117 @@ function statusFor(
   return item.date < ctx.today ? "overdue" : "due";
 }
 
+/** Month, week, or day. Week is the default and is left out of the URL. */
+export const REVENUE_SPANS = ["month", "week", "day"] as const;
+export type RevenueSpan = (typeof REVENUE_SPANS)[number];
+
+export function revenueSpanOf(value: unknown): RevenueSpan {
+  return value === "month" || value === "day" || value === "week" ? value : "week";
+}
+
+/** The Eastern calendar range a span covers around `anchor` (any day inside it). */
+export function revenueRange(span: RevenueSpan, anchor: string): { from: string; through: string } {
+  if (span === "month") return monthRange(anchor);
+  if (span === "day") return { from: anchor, through: anchor };
+  const from = weekStart(anchor);
+  return { from, through: addDays(from, 6) };
+}
+
 /**
- * The week containing `day` (Sunday..Saturday ET). Inputs are the ledger snapshot's
- * rows (rental-ledger.functions.ts): active rentals, their payments, and every row
- * paid in the week.
+ * Move the anchor by one period. Weeks land on Sunday. Months keep the day of
+ * month and clamp to the last day (Jan 31 then Feb 28, or Feb 29 in a leap year).
  */
-export function buildWeekCalendar(input: {
+export function shiftRevenueAnchor(span: RevenueSpan, anchor: string, direction: -1 | 1): string {
+  if (span === "day") return addDays(anchor, direction);
+  if (span === "week") return addDays(weekStart(anchor), direction * 7);
+  const [y, m, d] = anchor.split("-").map(Number);
+  const target = new Date(Date.UTC(y!, m! - 1 + direction, 1));
+  const year = target.getUTCFullYear();
+  const month = target.getUTCMonth();
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(d!, last))).toISOString().slice(0, 10);
+}
+
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** Section title. Week stays "This Week". Month is "December 2026". Day is "Thursday, December 3, 2026". */
+export function revenuePeriodTitle(span: RevenueSpan, from: string): string {
+  if (span === "week" || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return "This Week";
+  const [y, m, d] = from.split("-").map(Number);
+  const month = MONTHS_LONG[m! - 1] ?? "";
+  if (span === "month") return `${month} ${y}`;
+  const weekday = WEEKDAYS_LONG[new Date(`${from}T12:00:00Z`).getUTCDay()] ?? "";
+  return `${weekday}, ${month} ${d}, ${y}`;
+}
+
+export function revenueNavLabels(span: RevenueSpan): { prev: string; current: string; next: string } {
+  if (span === "month") return { prev: "Prev Month", current: "This Month", next: "Next Month" };
+  if (span === "day") return { prev: "Prev Day", current: "Today", next: "Next Day" };
+  return { prev: "Prev Week", current: "This Week", next: "Next Week" };
+}
+
+/** Secondary cash line. Week keeps its original words. Month and day say This Period. */
+export function cashReceivedLabel(span: RevenueSpan): string {
+  return span === "week" ? "Cash Received This Week" : "Cash Received This Period";
+}
+
+/** A tab left open refetches on focus or visibility, at most this often. */
+export const PERIOD_REFRESH_GAP_MS = 30_000;
+
+/**
+ * Whether a focus or visibility event should read the period again.
+ * Hidden tabs wait. A read inside the gap waits too, so flurry of focus
+ * events cannot stampede the ledger. `now` and `lastAt` are milliseconds.
+ */
+export function shouldRefreshPeriod(args: { now: number; lastAt: number; visible: boolean; gapMs?: number }): boolean {
+  if (!args.visible) return false;
+  return args.now - args.lastAt >= (args.gapMs ?? PERIOD_REFRESH_GAP_MS);
+}
+
+/**
+ * The revenue strip's read clock. `start` is the read for a mount, a period
+ * change, Retry, or refreshKey. `poke` is a later focus or visibility event:
+ * it reads again only when the tab is visible and the gap has passed.
+ * Month, week, and day share this clock.
+ */
+export function createPeriodRefresh(opts: {
+  gapMs?: number;
+  now?: () => number;
+  visible?: () => boolean;
+  onLoad: (background: boolean) => void;
+}): { start: () => void; poke: () => void } {
+  let lastAt = 0;
+  const now = () => opts.now?.() ?? Date.now();
+  const visible = () => opts.visible?.() ?? true;
+  return {
+    start() {
+      lastAt = now();
+      opts.onLoad(false);
+    },
+    poke() {
+      const at = now();
+      if (!shouldRefreshPeriod({ now: at, lastAt, visible: visible(), gapMs: opts.gapMs })) return;
+      lastAt = at;
+      opts.onLoad(true);
+    },
+  };
+}
+
+/**
+ * One date range, itemized by Eastern calendar day. Inputs are the ledger
+ * snapshot's rows (rental-ledger.functions.ts): active rentals, their payments,
+ * and every row paid in the range. `buildWeekCalendar` is the Sunday..Saturday case.
+ */
+export function buildRangeCalendar(input: {
   today: string;
-  day: string;
+  from: string;
+  through: string;
   rentals: readonly LedgerRental[];
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
 }): WeekCalendar {
-  const { today } = input;
-  const from = weekStart(input.day);
-  const through = addDays(from, 6);
+  const { today, from, through } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
   // The snapshot's rule: superseded due rows are gone before anything is read.
   const payments = withoutSupersededCharges(input.payments);
@@ -407,15 +505,14 @@ export function buildWeekCalendar(input: {
   }
   const applied = appliedPayments(scheduled, payments);
   for (const item of scheduled) item.applied = applied.get(item.key) ?? [];
-  // Due-day credits cover the whole week, including a due paid early (its day is still ahead) or late.
+  // Due-day credits cover the whole range, including a due paid early (its day is still ahead) or late.
   const received = creditedItemsInRange(payments, from, through);
   // Cash is the paid date, through today, the same window as Collected This Week.
   const cashThrough = through < today ? through : today;
   const cash = collectedItemsInRange(payments, from, cashThrough);
 
   const days: WeekDay[] = [];
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(from, i);
+  for (let date = from; date <= through; date = addDays(date, 1)) {
     const s = scheduled.filter((x) => x.date === date).sort((a, b) => a.rentalId.localeCompare(b.rentalId) || CHARGE_KINDS.indexOf(a.kind) - CHARGE_KINDS.indexOf(b.kind));
     const c = received.filter((x) => x.date === date);
     days.push({
@@ -453,6 +550,21 @@ export function buildWeekCalendar(input: {
       cashByKind,
     },
   };
+}
+
+/**
+ * The week containing `day` (Sunday..Saturday ET). The same computation as any
+ * other range: `buildRangeCalendar` with that week's bounds.
+ */
+export function buildWeekCalendar(input: {
+  today: string;
+  day: string;
+  rentals: readonly LedgerRental[];
+  payments: readonly LedgerPayment[];
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+}): WeekCalendar {
+  const { from, through } = revenueRange("week", input.day);
+  return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans });
 }
 
 /** "Tue" for a calendar date. */

@@ -186,6 +186,8 @@ type AdminSearch = {
   report?: string;
   /** Accounting reporting period and filters, shared by every Accounting view. */
   period?: string;
+  /** Revenue strip on Accounting > Revenue: month or day. Week is the default and is omitted. */
+  span?: string;
   from?: string;
   through?: string;
   car?: string;
@@ -262,6 +264,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   sub: ["accounting"],
   report: ["accounting"],
   period: ["accounting"],
+  span: ["accounting"],
   from: ["accounting"],
   through: ["accounting"],
   car: ["accounting"],
@@ -274,7 +277,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 };
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -330,6 +333,8 @@ export const Route = createFileRoute("/admin")({
     if (typeof raw.q === "number") out.q = String(raw.q);
     for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
+    // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
+    if (out.span !== "month" && out.span !== "day") delete out.span;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
     if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
