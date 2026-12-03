@@ -63,7 +63,7 @@ export type ReportedOwes = {
 export function reportedOwes(args: {
   today: string;
   payments: readonly StandingPayment[];
-  rental: { id?: string | null; weekly_rate?: unknown; next_payment_due?: string | null; balance_due_cents?: unknown; autopay_active?: unknown; stripe_subscription_id?: unknown; start_date?: string | null } | null;
+  rental: { id?: string | null; status?: string | null; weekly_rate?: unknown; next_payment_due?: string | null; balance_due_cents?: unknown; autopay_active?: unknown; stripe_subscription_id?: unknown; start_date?: string | null; end_date?: string | null } | null;
   dailyPlan?: DailyRentPlan | null;
 }): ReportedOwes {
   const rentalId = String(args.rental?.id ?? "rental");
@@ -71,8 +71,9 @@ export function reportedOwes(args: {
     today: args.today,
     rental: {
       id: rentalId,
-      status: "active",
+      status: args.rental?.status ?? "active",
       startDate: args.rental?.start_date ?? null,
+      endDate: args.rental?.end_date ?? null,
       weeklyRate: args.rental?.weekly_rate == null || args.rental.weekly_rate === "" ? null : Number(args.rental.weekly_rate),
       nextPaymentDue: args.rental?.next_payment_due ?? null,
       autopayActive: args.rental?.autopay_active === true,
