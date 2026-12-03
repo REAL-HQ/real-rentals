@@ -296,10 +296,10 @@ function Index() {
                 <span className="font-semibold text-white">Own a vehicle?</span> Join the Real Rentals Owner Program and earn passive income by placing vehicles into our rideshare fleet.
               </p>
               <div className="mt-7 flex flex-col sm:flex-row gap-3">
-                <Link to="/investors" className="inline-flex items-center justify-center rounded-lg bg-real-red text-white px-8 py-4 text-sm font-semibold hover:opacity-90 transition active:scale-95">
+                <Link to="/owners" className="inline-flex items-center justify-center rounded-lg bg-real-red text-white px-8 py-4 text-sm font-semibold hover:opacity-90 transition active:scale-95">
                   Become An Owner <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
-                <Link to="/investors" className="inline-flex items-center justify-center rounded-lg border border-white/30 text-white px-8 py-4 text-sm font-medium hover:bg-white/10 transition active:scale-95">
+                <Link to="/owners" className="inline-flex items-center justify-center rounded-lg border border-white/30 text-white px-8 py-4 text-sm font-medium hover:bg-white/10 transition active:scale-95">
                   Learn About The Owner Program
                 </Link>
               </div>

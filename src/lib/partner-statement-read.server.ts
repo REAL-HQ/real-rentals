@@ -16,7 +16,7 @@ type RawCharge = {
   metadata?: unknown;
 };
 export type ReadOnlyStripeGateway = {
-  charges: { list: (params: { created: { gte: number; lt: number }; limit: number; starting_after?: string; expand: ["data.invoice"] }, options?: CallOptions) => Promise<Page<RawCharge>> };
+  charges: { list: (params: { created: { gte: number; lt: number }; limit: number; starting_after?: string }, options?: CallOptions) => Promise<Page<RawCharge>> };
 };
 
 const PAGE = 100;
@@ -33,7 +33,7 @@ export async function readPartnerCharges(
   const now = options.now ?? Date.now;
   const deadline = now() + (options.timeoutMs ?? 20_000);
   try {
-    const charges = await pages(gateway.charges.list, { created: window, expand: ["data.invoice"] as ["data.invoice"] }, options.signal, deadline, now);
+    const charges = await pages(gateway.charges.list, { created: window }, options.signal, deadline, now);
     if (!charges) return { ok: false, reason: INCOMPLETE };
     if (charges.capped) return { ok: false, reason: STRIPE_CHARGE_PAGE_CAP, capped: true };
     return { ok: true, charges: charges.rows };
@@ -68,7 +68,7 @@ function subscriptionOf(invoice: unknown): string | null {
 
 async function pages(
   list: ReadOnlyStripeGateway["charges"]["list"],
-  filter: { created: { gte: number; lt: number }; expand: ["data.invoice"] },
+  filter: { created: { gte: number; lt: number } },
   signal: AbortSignal | undefined,
   deadline: number,
   now: () => number,

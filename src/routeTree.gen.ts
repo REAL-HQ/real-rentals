@@ -20,8 +20,8 @@ import { Route as InvestorFaqRouteImport } from './routes/investor-faq'
 import { Route as InvestorsRouteImport } from './routes/investors'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OwnersRouteImport } from './routes/owners'
 import { Route as PartnerRouteImport } from './routes/partner'
-import { Route as PartnersRouteImport } from './routes/partners'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReservationFeeRouteImport } from './routes/reservation-fee'
@@ -149,14 +149,14 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OwnersRoute = OwnersRouteImport.update({
+  id: '/owners',
+  path: '/owners',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PartnerRoute = PartnerRouteImport.update({
   id: '/partner',
   path: '/partner',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PartnersRoute = PartnersRouteImport.update({
-  id: '/partners',
-  path: '/partners',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortalRoute = PortalRouteImport.update({
@@ -569,8 +569,8 @@ export interface FileRoutesByFullPath {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
-  '/partners': typeof PartnersRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/reservation-fee': typeof ReservationFeeRoute
@@ -655,8 +655,8 @@ export interface FileRoutesByTo {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
-  '/partners': typeof PartnersRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/reservation-fee': typeof ReservationFeeRoute
@@ -742,8 +742,8 @@ export interface FileRoutesById {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
-  '/partners': typeof PartnersRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/reservation-fee': typeof ReservationFeeRoute
@@ -830,8 +830,8 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owners'
     | '/partner'
-    | '/partners'
     | '/portal'
     | '/privacy'
     | '/reservation-fee'
@@ -916,8 +916,8 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owners'
     | '/partner'
-    | '/partners'
     | '/portal'
     | '/privacy'
     | '/reservation-fee'
@@ -1002,8 +1002,8 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owners'
     | '/partner'
-    | '/partners'
     | '/portal'
     | '/privacy'
     | '/reservation-fee'
@@ -1089,8 +1089,8 @@ export interface RootRouteChildren {
   InvestorsRoute: typeof InvestorsRoute
   InviteRoute: typeof InviteRoute
   LoginRoute: typeof LoginRoute
+  OwnersRoute: typeof OwnersRoute
   PartnerRoute: typeof PartnerRoute
-  PartnersRoute: typeof PartnersRoute
   PortalRoute: typeof PortalRoute
   PrivacyRoute: typeof PrivacyRoute
   ReservationFeeRoute: typeof ReservationFeeRoute
@@ -1243,18 +1243,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/owners': {
+      id: '/owners'
+      path: '/owners'
+      fullPath: '/owners'
+      preLoaderRoute: typeof OwnersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/partner': {
       id: '/partner'
       path: '/partner'
       fullPath: '/partner'
       preLoaderRoute: typeof PartnerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/partners': {
-      id: '/partners'
-      path: '/partners'
-      fullPath: '/partners'
-      preLoaderRoute: typeof PartnersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portal': {
@@ -1769,8 +1769,8 @@ const rootRouteChildren: RootRouteChildren = {
   InvestorsRoute: InvestorsRoute,
   InviteRoute: InviteRoute,
   LoginRoute: LoginRoute,
+  OwnersRoute: OwnersRoute,
   PartnerRoute: PartnerRoute,
-  PartnersRoute: PartnersRoute,
   PortalRoute: PortalRoute,
   PrivacyRoute: PrivacyRoute,
   ReservationFeeRoute: ReservationFeeRoute,

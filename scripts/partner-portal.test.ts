@@ -393,7 +393,7 @@ describe("source guards", () => {
     expect(src).not.toMatch(/export const (getMyPartner|getRenterDocumentUrl|getMyEarnings)\b|from\("applications"\)|from\("documents"\)/);
   });
   test("no phone numbers or carrier/broker names in new partner files", () => {
-    const files = [...portalFiles, "src/lib/partner-intake.server.ts", "src/lib/partner-intake.functions.ts", "src/lib/partner-admin.functions.ts", "src/lib/partner-admin.server.ts", "src/components/admin/PartnerSubmissions.tsx", "src/components/partner/PartnerVehicleFields.tsx", "src/routes/partners.tsx"];
+    const files = [...portalFiles, "src/lib/partner-intake.server.ts", "src/lib/partner-intake.functions.ts", "src/lib/partner-admin.functions.ts", "src/lib/partner-admin.server.ts", "src/components/admin/PartnerSubmissions.tsx", "src/components/partner/PartnerVehicleFields.tsx", "src/routes/owners.tsx"];
     for (const f of files) {
       const src = read(f);
       expect(src).not.toMatch(/\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/);
@@ -431,8 +431,8 @@ void RENTER_FIELDS;
 
 describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () => {
   const strip = (src: string) => src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/title: "/.test(line)).join("\n");
-  test("no em dashes in /partners or portal copy (page titles excepted)", () => {
-    for (const file of ["src/routes/partners.tsx", "src/routes/partner.tsx"]) {
+  test("no em dashes in /owners or portal copy (page titles excepted)", () => {
+    for (const file of ["src/routes/owners.tsx", "src/routes/partner.tsx"]) {
       expect(strip(readFileSync(file, "utf8")).includes("\u2014")).toBe(false);
     }
   });
