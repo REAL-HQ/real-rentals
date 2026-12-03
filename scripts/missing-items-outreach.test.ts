@@ -12,6 +12,10 @@ import {
   type DecisionInput, type OutreachApp, type OutreachLogRow,
 } from "@/lib/missing-items";
 import { easternHour, isSuppressedEmail, handleFleetMissingItems, reopenAutoClosed, runMissingItemsAutoClose, runMissingItemsOutreach } from "@/lib/missing-items-outreach.server";
+import {
+  BULK_MISSING_ITEMS_DAILY_CAP, FLEET_BACKFILL_MAX_LIMIT,
+  isDailyQuotaProviderReason, isResendDailyQuotaError, remainingBulkEmailSlots, utcDayRange,
+} from "@/lib/bulk-email-cap";
 
 const NOW = new Date("2026-11-16T17:00:00.000Z"); // 12:00 PM ET
 const daysAgo = (d: number, from = NOW) => new Date(from.getTime() - d * 86_400_000).toISOString();
@@ -240,6 +244,7 @@ function fakeDb(seed: Record<string, any[]>) {
       eq: (f: string, v: any) => (filters.push((r) => r[f] === v), q),
       is: (f: string, v: any) => (filters.push((r) => (r[f] ?? null) === v), q),
       gte: (f: string, v: any) => (filters.push((r) => String(r[f]) >= String(v)), q),
+      lt: (f: string, v: any) => (filters.push((r) => String(r[f]) < String(v)), q),
       like: (f: string, v: string) => (filters.push((r) => new RegExp("^" + v.replace(/%/g, ".*") + "$").test(String(r[f] ?? ""))), q),
       order: () => q,
       limit: (n: number) => ((lim = n), q),
@@ -514,6 +519,93 @@ describe("FLEET endpoint", () => {
     expect(((await res.json()) as any).sent).toBe(2);
     expect(audits[0].action).toBe("applicant.missing_items_backfill");
   });
+  test("rejects a backfill limit above 50", async () => {
+    const db = fakeDb(SEED());
+    const h = deps("send");
+    for (const limit of [51, 200]) {
+      const res = await handleFleetMissingItems(req({ action: "backfill", confirm: "send-once", limit }), { env, admin: db.admin, ...h.d });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as any).error).toMatch(/limit must be 1 to 50/);
+    }
+    expect(h.emails.length).toBe(0);
+  });
+});
+
+describe("bulk Missing Items daily cap", () => {
+  const delivery = (o: Partial<{ workflow: string; state: string; created_at: string; provider_reason: string; recipient: string }> = {}) => ({
+    workflow: "application_missing_items_once",
+    state: "delivered",
+    created_at: "2026-11-16T15:40:00.000Z",
+    recipient: "renter@example.com",
+    ...o,
+  });
+  const seedWithDeliveries = (rows: any[]) => {
+    const seed = SEED() as any;
+    seed.email_deliveries = rows;
+    return seed;
+  };
+  test("40 already sent today: outreach and auto-close send nothing, other workflows do not count", async () => {
+    const rows = Array.from({ length: BULK_MISSING_ITEMS_DAILY_CAP }, (_, i) => delivery({
+      workflow: i % 2 ? "application_missing_items" : "application_missing_items_closed",
+      recipient: `r${i}@example.com`,
+    }));
+    rows.push(delivery({ workflow: "payment_receipt", recipient: "pay@example.com" }));
+    const db = fakeDb(seedWithDeliveries(rows));
+    const h = deps("send");
+    const r = await runMissingItemsOutreach(db.admin, { mode: "backfill" }, h.d);
+    expect(r.held).toBe("daily_email_cap");
+    expect(h.emails.length).toBe(0);
+    expect(r.sent).toBe(0);
+  });
+  test("39 already sent today: one more Missing Items email can go out", async () => {
+    const rows = Array.from({ length: BULK_MISSING_ITEMS_DAILY_CAP - 1 }, (_, i) => delivery({ recipient: `r${i}@example.com` }));
+    const db = fakeDb(seedWithDeliveries(rows));
+    const h = deps("send");
+    const r = await runMissingItemsOutreach(db.admin, { mode: "backfill", limit: 50 }, h.d);
+    expect(r.held).toBeUndefined();
+    expect(h.emails.length).toBe(1);
+    expect(r.sent).toBe(1);
+  });
+  test("yesterday's volume and today's payment emails do not consume today's cap", async () => {
+    const rows = [
+      ...Array.from({ length: 40 }, (_, i) => delivery({ created_at: "2026-11-15T23:59:59.000Z", recipient: `y${i}@example.com` })),
+      delivery({ workflow: "esign_signing_request", created_at: "2026-11-16T10:00:00.000Z" }),
+    ];
+    const db = fakeDb(seedWithDeliveries(rows));
+    const h = deps("send");
+    const r = await runMissingItemsOutreach(db.admin, { mode: "backfill" }, h.d);
+    expect(r.held).toBeUndefined();
+    expect(h.emails.length).toBeGreaterThan(0);
+  });
+  test("a daily-quota 429 already logged today stops bulk sends, not later UTC days", async () => {
+    const rows = [delivery({ state: "failed", provider_reason: "daily_quota_exceeded: Resend rejected the send (429): {\"name\":\"daily_quota_exceeded\"}", workflow: "lead_alert" })];
+    const db = fakeDb(seedWithDeliveries(rows));
+    const h = deps("send");
+    const r = await runMissingItemsOutreach(db.admin, { mode: "backfill" }, h.d);
+    expect(r.held).toBe("resend_daily_quota");
+    expect(h.emails.length).toBe(0);
+    const later = deps("send");
+    const r2 = await runMissingItemsOutreach(db.admin, { mode: "backfill" }, { ...later.d, now: () => new Date("2026-11-17T00:05:00.000Z") });
+    // 00:05 UTC is 7:05 PM ET the previous evening? Nov 17 00:05 UTC is Nov 16 7:05 PM ET - still within sms hours if hours are 9-20 ET.
+    // 00:05 UTC Nov 17 = Nov 16 7:05 PM ET, that's still Nov 16 ET but UTC day Nov 17, so quota should be clear.
+    // smsHours 9-20 ET: 19:05 ET is inside the window.
+    expect(r2.held).not.toBe("resend_daily_quota");
+  });
+  test("mid-run quotaExceeded stops the rest of the batch and releases the unsent claim", async () => {
+    const db = fakeDb(SEED());
+    let n = 0;
+    const h = deps("send");
+    h.d.sendEmail = async (a: any) => {
+      n += 1;
+      h.emails.push(a);
+      return n === 1 ? { ok: false, quotaExceeded: true, error: "daily_quota_exceeded: Resend rejected the send (429)" } : { ok: true };
+    };
+    const r = await runMissingItemsOutreach(db.admin, { mode: "backfill" }, h.d);
+    expect(h.emails.length).toBe(1);
+    expect(r.sent).toBe(0);
+    expect(r.held).toBe("resend_daily_quota");
+    expect(db.tables.applicant_outreach_log.length).toBe(0);
+  });
 });
 
 describe("Automations list", () => {
@@ -637,6 +729,22 @@ describe("auto-close after 14 days with no reply", () => {
     const h = deps("off");
     const r = await runMissingItemsAutoClose(db.admin, {}, h.d);
     expect(r.held).toBe("switched_off");
+    expect(db.tables.applications.find((a: any) => a.id === "a1").status).toBe("new");
+  });
+  test("40 Missing Items emails already sent today: auto-close waits for tomorrow", async () => {
+    const seed = closeSeed() as any;
+    seed.email_deliveries = Array.from({ length: 40 }, (_, i) => ({
+      workflow: "application_missing_items_once",
+      state: "delivered",
+      created_at: "2026-11-16T15:40:00.000Z",
+      recipient: `r${i}@example.com`,
+    }));
+    const db = fakeDb(seed);
+    const h = deps("send");
+    const r = await runMissingItemsAutoClose(db.admin, {}, h.d);
+    expect(r.held).toBe("daily_email_cap");
+    expect(r.closed).toBe(0);
+    expect(h.emails.length).toBe(0);
     expect(db.tables.applications.find((a: any) => a.id === "a1").status).toBe("new");
   });
   test("dry run counts without writing", async () => {
