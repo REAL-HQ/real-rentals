@@ -1,5 +1,5 @@
 // Drivers list: the yellow ×N badge counts linked duplicate rows only.
-// Coming back through the apply form is a separate Returned label.
+// Coming back through the apply form is a separate gray chip: return icon and ×N.
 // Run: bun test scripts/driver-submission-marks.test.ts
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -20,20 +20,21 @@ describe("driverSubmissionMarks", () => {
     expect(driverSubmissionMarks({ linkedDuplicateCount: 0 }).duplicate).toBeNull();
   });
 
-  test("coming back through the form is Returned, not a duplicate", () => {
+  test("coming back through the form is a return chip, not a duplicate", () => {
     const marks = driverSubmissionMarks({ linkedDuplicateCount: 0, resubmissionCount: 1 });
     expect(marks.duplicate).toBeNull();
     expect(marks.returned).toEqual({
       count: 2,
-      label: "Returned ×2",
+      ariaLabel: "Returned 2 times",
       tooltip: RETURNED_APPLICATION_TOOLTIP,
     });
   });
 
-  test("Returned ×N counts the original start plus each resume", () => {
-    expect(driverSubmissionMarks({ linkedDuplicateCount: 0, resubmissionCount: 4 }).returned?.label).toBe(
-      "Returned ×5",
+  test("the accessible name counts the original start plus each resume", () => {
+    expect(driverSubmissionMarks({ linkedDuplicateCount: 0, resubmissionCount: 4 }).returned?.ariaLabel).toBe(
+      "Returned 5 times",
     );
+    expect(driverSubmissionMarks({ linkedDuplicateCount: 0, resubmissionCount: 4 }).returned?.count).toBe(5);
   });
 
   test("linked duplicate rows keep the yellow badge and its tooltip", () => {
@@ -49,7 +50,7 @@ describe("driverSubmissionMarks", () => {
     expect(marks.duplicate?.count).toBe(2);
     expect(marks.returned).toEqual({
       count: 3,
-      label: "Returned ×3",
+      ariaLabel: "Returned 3 times",
       tooltip: "Started the application again; same application resumed",
     });
   });
@@ -80,12 +81,16 @@ describe("Drivers list wiring", () => {
     expect(marks).toContain("title={marks.duplicate.tooltip}");
   });
 
-  test("Returned is a neutral flat label with no gradient and no border", () => {
+  test("the return chip matches the yellow badge size and stays flat", () => {
     expect(RETURNED_LABEL_CLASS).toContain("bg-[#F4F4F6]");
     expect(RETURNED_LABEL_CLASS).toContain("text-[#55555E]");
+    expect(RETURNED_LABEL_CLASS).toContain("gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded");
     expect(RETURNED_LABEL_CLASS).not.toContain("amber");
     expect(RETURNED_LABEL_CLASS).not.toMatch(/gradient|border/);
-    expect(marks).toContain("{marks.returned.label}");
+    expect(marks).toContain('<RotateCcw className="w-3 h-3" aria-hidden="true" />');
+    expect(marks).toContain("×{marks.returned.count}");
+    expect(marks).not.toContain("Returned ×");
+    expect(marks).toContain("aria-label={marks.returned.ariaLabel}");
     expect(marks).toContain("title={marks.returned.tooltip}");
   });
 

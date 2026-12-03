@@ -6,7 +6,7 @@
  * starts the public apply form again and the existing application is
  * resumed — one record, not a second submission. The yellow badge is only
  * for application rows actually linked by `primary_application_id`. Coming
- * back through the form is the separate Returned label.
+ * back through the form is the separate gray chip: a return icon and ×N.
  *
  * Counts are display-only. Resume, dedupe and Merge Duplicates are unchanged,
  * and the profile's resubmission history is a different surface.
@@ -22,9 +22,10 @@ export type DuplicateSubmissionMark = {
 };
 
 export type ReturnedApplicationMark = {
-  /** Times the form was started, including the original, shown as Returned ×N. */
+  /** Times the form was started, including the original. Shown as an icon and ×N. */
   count: number;
-  label: string;
+  /** Accessible name. The chip itself does not spell out the word Returned. */
+  ariaLabel: string;
   tooltip: string;
 };
 
@@ -55,7 +56,7 @@ export function driverSubmissionMarks(input: {
       returned > 0
         ? {
             count: returned + 1,
-            label: `Returned ×${returned + 1}`,
+            ariaLabel: `Returned ${returned + 1} times`,
             tooltip: RETURNED_APPLICATION_TOOLTIP,
           }
         : null,
