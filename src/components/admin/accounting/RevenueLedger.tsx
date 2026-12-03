@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { toast } from "sonner";
+import { useEffect } from "react";
 import { AdminTableScroll } from "../AdminTableScroll";
 import { EmptyState } from "../ui";
 import { LinkedVehicleCell } from "../VehicleCell";
-import { getAccountingRevenue, type AccountingRevenueResponse } from "@/lib/accounting.functions";
-import type { RevenueSort } from "@/lib/accounting-revenue";
+import type { AccountingRevenueResponse } from "@/lib/accounting.functions";
+import { pageRevenue, selectRevenue, type RevenueSort } from "@/lib/accounting-revenue";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
-import type { PnlPreset } from "@/lib/owner-pnl-range";
+import type { PnlPreset, PnlRevenueRow } from "@/lib/owner-pnl-range";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { moneyCents } from "./labels";
 import { RenterCell } from "./RenterAvatar";
@@ -55,40 +53,50 @@ const STATUS_TONE: Record<string, string> = {
 
 /**
  * Accounting > Revenue (Owner). One page of the income lines the Owner P&L
- * decided, from getAccountingRevenue. Stripe charges and recorded Cash App,
- * Zelle, Venmo, wire, cash and other payments; a recorded payment that shares
- * a reference with a Stripe charge is never listed twice. Read only.
+ * already decided for the cards. Stripe charges and recorded Cash App, Zelle,
+ * Venmo, wire, cash and other payments; a recorded payment that shares a
+ * reference with a Stripe charge is never listed twice. Status, search and
+ * paging stay in memory. Read only.
  */
-export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onCount }: {
+export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onCount, lines, loading: parentLoading, problem, vehicleText }: {
   params: RevenueParams;
   columns: ColumnVisibility;
   refreshKey: number;
   onSort: (id: string) => void;
   onPage: (page: number) => void;
   onCount: (count: number | null, countedCents: number | null) => void;
+  /** Lines from the card read for this period. Null while that read is in flight or failed. */
+  lines: readonly PnlRevenueRow[] | null;
+  loading: boolean;
+  problem: string | null;
+  vehicleText?: Map<string, string>;
 }) {
-  const read = useServerFn(getAccountingRevenue);
-  const [res, setRes] = useState<AccountingRevenueResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const key = JSON.stringify(params);
   // Never show rows read for other filters or another search under new ones (see ExpenseLedger).
   const filterKey = listFilterKey(params);
-  const [resFilterKey, setResFilterKey] = useState<string | null>(null);
+  const paged = lines
+    ? pageRevenue(lines, {
+      q: params.q,
+      status: (params.status || "all") as "all",
+      sort: params.sort,
+      dir: params.dir,
+      page: params.page,
+      pageSize: 25,
+      vehicleText,
+    })
+    : null;
+  const failed = !parentLoading && !paged && !!problem;
+  const res: AccountingRevenueResponse | null = paged
+    ? { status: "ready", page: paged, revenueCents: paged.totals.countedCents, refundsCents: null }
+    : failed ? { status: "unavailable", reason: problem ?? "Could Not Load Revenue" } : null;
+  // A failed read is not stamped with this filter, so the guard below shows the error
+  // instead of an empty table. A ready page is stamped with the filter it was built for.
+  const resFilterKey = paged ? filterKey : null;
+  const loading = parentLoading && !paged;
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    read({ data: request(params, params.page, 25) })
-      .then((r) => {
-        if (cancelled) return;
-        setRes(r);
-        setResFilterKey(filterKey);
-        onCount(r.status === "ready" ? r.page.total : null, r.status === "ready" ? r.page.totals.countedCents : null);
-      })
-      .catch(() => { if (!cancelled) toast.error("Could Not Load Revenue."); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    onCount(paged ? paged.total : null, paged ? paged.totals.countedCents : null);
+    // The lines and the filter (period included) are the read. Sort and page stay out of listFilterKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [read, key, refreshKey]);
+  }, [filterKey, lines, refreshKey, problem]);
 
   // Rows are shown only under the filters (period included) they were read for: a
   // failed read for a new period never leaves the old period's rows on screen.
@@ -96,13 +104,12 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
     if (loading) return <p className="text-sm text-[#55555E]" data-testid="revenue-ledger-loading">Loading Revenue</p>;
     return res ? <p className="text-sm text-[#D03020]" data-testid="revenue-ledger-error">Could Not Load Revenue</p> : null;
   }
-  if (res.status === "disabled") return <p className="text-sm text-[#55555E]">Revenue Is Off</p>;
-  if (res.status === "unavailable") return <p className="text-sm text-[#D03020]">{res.reason}</p>;
+  if (res.status !== "ready") return null;
   const page = res.page;
   const show = columns.shown;
   const cols = columns.defs.filter((c) => show(c.id));
   return (
-    <div className={`space-y-2 ${loading ? "opacity-60" : ""}`}>
+    <div className={`space-y-2 ${parentLoading ? "opacity-60" : ""}`}>
       {page.total === 0 ? (
         <EmptyState title="No Revenue" hint="Nothing was collected in this period with these filters." />
       ) : (
@@ -157,14 +164,32 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
   );
 }
 
-/** Every filtered row (paged reads, 100 at a time) as CSV, in the on-screen sort. */
-/** Every matching row (100 per server page) plus the Counted Total: what Export CSV and Print use. */
+function revenueCells(r: { date: string; vehicleLabel: string | null; vehicleId: string | null; renterName: string | null; categoryLabel: string; sourceLabel: string; reference: string; amountCents: number; feesCents: number | null; netCents: number | null; statusLabel: string }): (string | number | null)[] {
+  return [r.date, r.vehicleLabel ?? (r.vehicleId ? "Vehicle" : "No Vehicle"), r.renterName ?? "", r.categoryLabel, r.sourceLabel, r.reference, (r.amountCents / 100).toFixed(2), r.feesCents == null ? "" : (r.feesCents / 100).toFixed(2), r.netCents == null ? "" : (r.netCents / 100).toFixed(2), r.statusLabel];
+}
+
+/** Every matching line already on screen, plus the Counted Total. No second server read. */
+export function revenueRowsFromLines(lines: readonly PnlRevenueRow[], params: RevenueParams, vehicleText?: Map<string, string>): (string | number | null)[][] {
+  const selected = selectRevenue(lines, {
+    q: params.q,
+    status: (params.status || "all") as "all",
+    sort: params.sort,
+    dir: params.dir,
+    vehicleText,
+  });
+  const rows: (string | number | null)[][] = [["Date", "Vehicle", "Renter", "Category", "Source", "Reference", "Amount", "Fees", "Net", "Status"]];
+  for (const r of selected.rows) rows.push(revenueCells(r));
+  rows.push(["Counted Total", "", "", "", "", "", (selected.totals.countedCents / 100).toFixed(2), (selected.totals.feesCents / 100).toFixed(2), (selected.totals.netCents / 100).toFixed(2), ""]);
+  return rows;
+}
+
+/** Every matching row (100 per server page) plus the Counted Total: what the paged reader tests use. */
 export async function revenueRows(read: (args: { data: ReturnType<typeof request> }) => Promise<AccountingRevenueResponse>, params: RevenueParams): Promise<(string | number | null)[][] | null> {
   const rows: (string | number | null)[][] = [["Date", "Vehicle", "Renter", "Category", "Source", "Reference", "Amount", "Fees", "Net", "Status"]];
   for (let page = 1; page <= 200; page++) {
     const res = await read({ data: request(params, page, 100) });
     if (res.status !== "ready") return null;
-    for (const r of res.page.rows) rows.push([r.date, r.vehicleLabel ?? (r.vehicleId ? "Vehicle" : "No Vehicle"), r.renterName ?? "", r.categoryLabel, r.sourceLabel, r.reference, (r.amountCents / 100).toFixed(2), r.feesCents == null ? "" : (r.feesCents / 100).toFixed(2), r.netCents == null ? "" : (r.netCents / 100).toFixed(2), r.statusLabel]);
+    for (const r of res.page.rows) rows.push(revenueCells(r));
     if (page * 100 >= res.page.total) {
       rows.push(["Counted Total", "", "", "", "", "", (res.page.totals.countedCents / 100).toFixed(2), (res.page.totals.feesCents / 100).toFixed(2), (res.page.totals.netCents / 100).toFixed(2), ""]);
       break;

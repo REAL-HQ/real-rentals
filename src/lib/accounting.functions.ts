@@ -7,11 +7,9 @@ import { OWNER_INCOME_SOURCES, type OwnerIncomeSource } from "./owner-pnl";
 import { REVENUE_SORTS, pageRevenue, type RevenuePage } from "./accounting-revenue";
 
 /**
- * Accounting > Revenue (t870u). Owner only, same flag and owner check as
- * getOwnerPnlView, and the same read-only Stripe and table reads (the 60s
- * Stripe cache makes the second read cheap). It returns ONE page of the
- * income lines the P&L decided, plus totals for the whole filtered set.
- * No writes, no Stripe imports, no new SQL.
+ * Accounting > Revenue (t870u). Owner only. The Revenue tab no longer calls
+ * this: getOwnerPnlView collects the lines and the ledger pages them in
+ * memory. This remains a paged read of those same lines. No writes.
  */
 
 export type AccountingRevenueResponse =

@@ -37,7 +37,6 @@ import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type Lis
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
 import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
-import { getAccountingRevenue } from "@/lib/accounting.functions";
 import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
@@ -50,7 +49,7 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { useEasternDay } from "@/hooks/use-eastern-day";
-import { RevenueLedger, revenueRows, type RevenueParams } from "./RevenueLedger";
+import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
 import { revenueSpanOf } from "@/lib/week-calendar";
 import { WeekCalendarPanel } from "./WeekCalendar";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
@@ -148,6 +147,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     source: kpiOn("source") ? filters.source : "",
     category: kpiOn("category") ? filters.category : "",
     day,
+    collectLines: true,
   }, source === "owner_pnl");
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
@@ -259,7 +259,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const setQ = useCallback((next: string) => go({ q: next.trim() ? next : undefined, page: undefined }, true), [go]);
 
   // ---- three-dot actions
-  const readRevenue = useServerFn(getAccountingRevenue);
   const readLedger = useServerFn(listExpensePage);
   const refresh = () => {
     setRefreshKey((n) => n + 1);
@@ -274,8 +273,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       return { name: `vehicle-pnl-${stamp}.csv`, title: "Vehicle P&L", rows };
     }
     if (state.view === "revenue") {
-      const rows = await revenueRows(readRevenue as never, revenueParams);
-      return rows ? { name: `revenue-${stamp}.csv`, title: "Revenue", rows } : null;
+      const lines = owner.view?.revenueLines;
+      if (!lines) return null;
+      return { name: `revenue-${stamp}.csv`, title: "Revenue", rows: revenueRowsFromLines(lines, revenueParams, vehicleText) };
     }
     if (state.sub === "ledger") return { name: `expenses-${stamp}.csv`, title: "Expenses", rows: await ledgerRows(readLedger as never, ledgerParams) };
     if (state.sub === "reimbursements") return { name: `reimbursements-${stamp}.csv`, title: "Reimbursements", rows: reimbursementRows(reimbursements ?? []) };
@@ -422,7 +422,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         />
       )}
       {state.view === "revenue" && (
-        <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} />
+        <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} lines={owner.view?.revenueLines ?? null} loading={owner.loading} problem={owner.problem ?? (owner.response?.status === "unavailable" ? owner.response.reason : null)} vehicleText={vehicleText} />
       )}
       {state.view === "expenses" && state.sub === "ledger" && (
         <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={(p) => { setLedgerPage(p); setLedgerTotal({ key: listKeys.current.ledger, page: p }); }} />

@@ -2,14 +2,9 @@ import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from
 import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Nav } from "@/components/site/Nav";
 import { supabase } from "@/integrations/supabase/client";
-import { VehiclesPanel } from "@/components/admin/VehiclesPanel";
-import { DriversPanel } from "@/components/admin/DriversPanel";
-import { PartnersPanel } from "@/components/admin/PartnersPanel";
-import { DocumentsPanel } from "@/components/admin/DocumentsPanel";
-import { PaymentsPanel } from "@/components/admin/PaymentsPanel";
 import { Logo } from "@/components/site/Logo";
 import { toast } from "sonner";
 import adminHero from "@/assets/admin-hero.jpg";
@@ -43,88 +38,44 @@ import {
   resolveSettingsSection,
   type TabDef,
 } from "@/components/admin/nav-config";
-import { MaintenancePanel } from "@/components/admin/MaintenancePanel";
 import { MessagesOverlay } from "@/components/admin/MessagesOverlay";
 import { DncProvider } from "@/components/admin/DncGuard";
-import { DncPanel } from "@/components/admin/DncPanel";
-import { AddDriverRequestsPanel } from "@/components/admin/AddDriverRequests";
-import { SettingsWorkspace } from "@/components/admin/SettingsWorkspace";
 import { listConversations } from "@/lib/messages.functions";
 import { getReservationDepositSettings } from "@/lib/reservations.functions";
 import { getAdminNotifications } from "@/lib/admin-overview.functions";
-import { OverviewPanel } from "@/components/admin/OverviewPanel";
-import { VendorsPanel } from "@/components/admin/VendorsPanel";
-import { InspectionsPanel } from "@/components/admin/InspectionsPanel";
-import { ChargesPanel } from "@/components/admin/ChargesPanel";
-import { DepositsLedgerPanel } from "@/components/admin/DepositsLedgerPanel";
-import { WeeklyCashFlowPanel } from "@/components/admin/WeeklyCashFlowPanel";
-import { IssuesPanel } from "@/components/admin/IssuesPanel";
-import { IncidentBoard } from "@/components/admin/IncidentBoard";
 import { INCIDENT_BOARD_ENABLED } from "@/lib/incident-board";
-import { AccountingPanel } from "@/components/admin/accounting/AccountingPanel";
 import { legacyAccountingSearch } from "@/lib/accounting-nav";
-import { UnifiedFinancePanel } from "@/components/admin/UnifiedFinancePanel";
 import { UNIFIED_FINANCE_ENDPOINT_ENABLED } from "@/lib/unified-finance-flag";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
-import { TollsTickets } from "@/components/admin/TollsTickets";
-import { StripeMatchPanel } from "@/components/admin/StripeMatchPanel";
-import { VehicleProfitPanel } from "@/components/admin/VehicleProfitPanel";
 import { VEHICLE_PROFITABILITY_ENABLED } from "@/lib/vehicle-profitability-flag";
-import { PayoutBreakdownPanel } from "@/components/admin/PayoutBreakdownPanel";
 import { PAYOUT_BREAKDOWN_ENABLED } from "@/lib/payout-breakdown-flag";
-import { BillingHealthPanel } from "@/components/admin/BillingHealthPanel";
 import { BILLING_HEALTH_ENABLED } from "@/lib/billing-health-flag";
-import { FinanceDataQualityPanel } from "@/components/admin/FinanceDataQualityPanel";
-import { ExpenseCategoriesPanel } from "@/components/admin/ExpenseCategoriesPanel";
-import { RenterVendorsPanel } from "@/components/admin/RenterVendorsPanel";
 import { RENTER_PORTAL_ENABLED } from "@/lib/renter-portal";
 import { FINANCE_DATA_QUALITY_ENABLED } from "@/lib/finance-data-quality-flag";
 import { FINANCE_EXPENSE_CATEGORIES_ENABLED } from "@/lib/expense-categories-flag";
-import { RentAgingPanel } from "@/components/admin/RentAgingPanel";
 import { FINANCE_AR_AGING_ENABLED } from "@/lib/rent-aging-flag";
-import { FinanceDepositLedgerPanel } from "@/components/admin/FinanceDepositLedgerPanel";
 import { FINANCE_DEPOSIT_LEDGER_ENABLED } from "@/lib/finance-deposit-ledger-flag";
-import { StripeRiskMonitorPanel } from "@/components/admin/StripeRiskMonitorPanel";
 import { STRIPE_RISK_MONITOR_ENABLED } from "@/lib/stripe-risk-monitor-flag";
 import { STRIPE_MATCH_REPORT_ENABLED } from "@/lib/stripe-match-flag";
 import { COLLECTIONS_WATCH_ENABLED } from "@/lib/collections-watch-flag";
 import { DEPOSITS_LEDGER_ENABLED } from "@/lib/deposits-ledger-flag";
 import { WEEKLY_CASH_FLOW_ENABLED } from "@/lib/weekly-cash-flow-flag";
-import { StripePayoutReconPanel } from "@/components/admin/StripePayoutReconPanel";
 import { STRIPE_PAYOUT_RECON_ENABLED } from "@/lib/stripe-payout-recon-flag";
-import { ApplicantFunnelPanel } from "@/components/admin/ApplicantFunnelPanel";
 import { APPLICANT_FUNNEL_ENABLED } from "@/lib/applicant-funnel";
-import { TodaysOps } from "@/components/admin/TodaysOps";
 import { TODAYS_OPS_ENABLED } from "@/lib/todays-ops-flag";
-import { FleetCalendar } from "@/components/admin/FleetCalendar";
 import { FLEET_CALENDAR_ENABLED } from "@/lib/fleet-calendar-flag";
-import { RevenueForecastPanel } from "@/components/admin/RevenueForecastPanel";
 import { REVENUE_FORECAST_ENABLED } from "@/lib/revenue-forecast-flag";
-import { ReceivablesAgingPanel } from "@/components/admin/ReceivablesAgingPanel";
 import { RECEIVABLES_AGING_ENABLED } from "@/lib/receivables-aging-flag";
-import { DepositLedgerPanel } from "@/components/admin/DepositLedgerPanel";
 import { DEPOSIT_LEDGER_ENABLED } from "@/lib/deposit-ledger-flag";
-import { VehicleTurnaround } from "@/components/admin/VehicleTurnaround";
 import { VEHICLE_TURNAROUND_ENABLED } from "@/lib/vehicle-turnaround-flag";
-import { RentReconciliationPanel } from "@/components/admin/RentReconciliationPanel";
 import { RENT_RECONCILIATION_ENABLED } from "@/lib/rent-reconciliation-flag";
-import { OwnerFinanceSnapshotPanel } from "@/components/admin/OwnerFinanceSnapshotPanel";
 import { OWNER_FINANCE_SNAPSHOT_ENABLED } from "@/lib/owner-finance-snapshot-flag";
-import { RenewalsDue } from "@/components/admin/RenewalsDue";
 import { RENEWALS_DUE_ENABLED } from "@/lib/renewals-due-flag";
-import { CollectionsWatchPanel } from "@/components/admin/CollectionsWatchPanel";
-import { FleetAvailability } from "@/components/admin/FleetAvailability";
 import { FLEET_AVAILABILITY_ENABLED } from "@/lib/fleet-availability";
-import { PartnerStatementPanel } from "@/components/admin/PartnerStatementPanel";
 import { PARTNER_STATEMENT_ENABLED } from "@/lib/partner-statement-flag";
-import { OwnerExpenseEntryPanel } from "@/components/admin/OwnerExpenseEntryPanel";
 import { OWNER_EXPENSE_ENTRY_ENABLED } from "@/lib/owner-expense-entry-flag";
-import { AccountantExportPanel } from "@/components/admin/AccountantExportPanel";
 import { ACCOUNTANT_EXPORT_ENABLED } from "@/lib/accountant-export-flag";
-import { TaxExportPanel } from "@/components/admin/TaxExportPanel";
 import { TAX_EXPORT_ENABLED } from "@/lib/tax-export-flag";
-import { FleetInboxPanel } from "@/components/admin/FleetInboxPanel";
-import { BookingsWorkspace } from "@/components/admin/BookingsWorkspace";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
 import { availableExperiences, experienceHref, isPortalPreview, navTierFor, resolveExperience, storeExperience, type Experience } from "@/lib/experience";
 import { tierAllows, TIER_LABELS, type StaffTier } from "@/lib/roles";
@@ -151,6 +102,76 @@ import { displayPersonName, personInitials } from "@/lib/display-normalize";
 import { AdminGlobalSearch } from "@/components/admin/AdminGlobalSearch";
 import type { SearchKind } from "@/components/admin/admin-search";
 import { legacyDriverRecordId } from "@/lib/admin-record-links";
+
+import { Skeleton } from "@/components/ui/skeleton";
+
+function lazyNamed<T extends ComponentType<any>>(load: () => Promise<T>) {
+  return lazy(() => load().then((component) => ({ default: component })));
+}
+
+function AdminTabFallback() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <Skeleton className="h-8 w-40 bg-[#F0F0F2]" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Skeleton className="h-24 w-full bg-[#F0F0F2]" />
+        <Skeleton className="h-24 w-full bg-[#F0F0F2]" />
+        <Skeleton className="h-24 w-full bg-[#F0F0F2]" />
+      </div>
+      <Skeleton className="h-72 w-full bg-[#F0F0F2]" />
+    </div>
+  );
+}
+
+const VehiclesPanel = lazyNamed(() => import("@/components/admin/VehiclesPanel").then((m) => m.VehiclesPanel));
+const DriversPanel = lazyNamed(() => import("@/components/admin/DriversPanel").then((m) => m.DriversPanel));
+const PartnersPanel = lazyNamed(() => import("@/components/admin/PartnersPanel").then((m) => m.PartnersPanel));
+const DocumentsPanel = lazyNamed(() => import("@/components/admin/DocumentsPanel").then((m) => m.DocumentsPanel));
+const PaymentsPanel = lazyNamed(() => import("@/components/admin/PaymentsPanel").then((m) => m.PaymentsPanel));
+const MaintenancePanel = lazyNamed(() => import("@/components/admin/MaintenancePanel").then((m) => m.MaintenancePanel));
+const DncPanel = lazyNamed(() => import("@/components/admin/DncPanel").then((m) => m.DncPanel));
+const AddDriverRequestsPanel = lazyNamed(() => import("@/components/admin/AddDriverRequests").then((m) => m.AddDriverRequestsPanel));
+const SettingsWorkspace = lazyNamed(() => import("@/components/admin/SettingsWorkspace").then((m) => m.SettingsWorkspace));
+const OverviewPanel = lazyNamed(() => import("@/components/admin/OverviewPanel").then((m) => m.OverviewPanel));
+const VendorsPanel = lazyNamed(() => import("@/components/admin/VendorsPanel").then((m) => m.VendorsPanel));
+const InspectionsPanel = lazyNamed(() => import("@/components/admin/InspectionsPanel").then((m) => m.InspectionsPanel));
+const ChargesPanel = lazyNamed(() => import("@/components/admin/ChargesPanel").then((m) => m.ChargesPanel));
+const DepositsLedgerPanel = lazyNamed(() => import("@/components/admin/DepositsLedgerPanel").then((m) => m.DepositsLedgerPanel));
+const WeeklyCashFlowPanel = lazyNamed(() => import("@/components/admin/WeeklyCashFlowPanel").then((m) => m.WeeklyCashFlowPanel));
+const IssuesPanel = lazyNamed(() => import("@/components/admin/IssuesPanel").then((m) => m.IssuesPanel));
+const IncidentBoard = lazyNamed(() => import("@/components/admin/IncidentBoard").then((m) => m.IncidentBoard));
+const AccountingPanel = lazyNamed(() => import("@/components/admin/accounting/AccountingPanel").then((m) => m.AccountingPanel));
+const UnifiedFinancePanel = lazyNamed(() => import("@/components/admin/UnifiedFinancePanel").then((m) => m.UnifiedFinancePanel));
+const TollsTickets = lazyNamed(() => import("@/components/admin/TollsTickets").then((m) => m.TollsTickets));
+const StripeMatchPanel = lazyNamed(() => import("@/components/admin/StripeMatchPanel").then((m) => m.StripeMatchPanel));
+const VehicleProfitPanel = lazyNamed(() => import("@/components/admin/VehicleProfitPanel").then((m) => m.VehicleProfitPanel));
+const PayoutBreakdownPanel = lazyNamed(() => import("@/components/admin/PayoutBreakdownPanel").then((m) => m.PayoutBreakdownPanel));
+const BillingHealthPanel = lazyNamed(() => import("@/components/admin/BillingHealthPanel").then((m) => m.BillingHealthPanel));
+const FinanceDataQualityPanel = lazyNamed(() => import("@/components/admin/FinanceDataQualityPanel").then((m) => m.FinanceDataQualityPanel));
+const ExpenseCategoriesPanel = lazyNamed(() => import("@/components/admin/ExpenseCategoriesPanel").then((m) => m.ExpenseCategoriesPanel));
+const RenterVendorsPanel = lazyNamed(() => import("@/components/admin/RenterVendorsPanel").then((m) => m.RenterVendorsPanel));
+const RentAgingPanel = lazyNamed(() => import("@/components/admin/RentAgingPanel").then((m) => m.RentAgingPanel));
+const FinanceDepositLedgerPanel = lazyNamed(() => import("@/components/admin/FinanceDepositLedgerPanel").then((m) => m.FinanceDepositLedgerPanel));
+const StripeRiskMonitorPanel = lazyNamed(() => import("@/components/admin/StripeRiskMonitorPanel").then((m) => m.StripeRiskMonitorPanel));
+const StripePayoutReconPanel = lazyNamed(() => import("@/components/admin/StripePayoutReconPanel").then((m) => m.StripePayoutReconPanel));
+const ApplicantFunnelPanel = lazyNamed(() => import("@/components/admin/ApplicantFunnelPanel").then((m) => m.ApplicantFunnelPanel));
+const TodaysOps = lazyNamed(() => import("@/components/admin/TodaysOps").then((m) => m.TodaysOps));
+const FleetCalendar = lazyNamed(() => import("@/components/admin/FleetCalendar").then((m) => m.FleetCalendar));
+const RevenueForecastPanel = lazyNamed(() => import("@/components/admin/RevenueForecastPanel").then((m) => m.RevenueForecastPanel));
+const ReceivablesAgingPanel = lazyNamed(() => import("@/components/admin/ReceivablesAgingPanel").then((m) => m.ReceivablesAgingPanel));
+const DepositLedgerPanel = lazyNamed(() => import("@/components/admin/DepositLedgerPanel").then((m) => m.DepositLedgerPanel));
+const VehicleTurnaround = lazyNamed(() => import("@/components/admin/VehicleTurnaround").then((m) => m.VehicleTurnaround));
+const RentReconciliationPanel = lazyNamed(() => import("@/components/admin/RentReconciliationPanel").then((m) => m.RentReconciliationPanel));
+const OwnerFinanceSnapshotPanel = lazyNamed(() => import("@/components/admin/OwnerFinanceSnapshotPanel").then((m) => m.OwnerFinanceSnapshotPanel));
+const RenewalsDue = lazyNamed(() => import("@/components/admin/RenewalsDue").then((m) => m.RenewalsDue));
+const CollectionsWatchPanel = lazyNamed(() => import("@/components/admin/CollectionsWatchPanel").then((m) => m.CollectionsWatchPanel));
+const FleetAvailability = lazyNamed(() => import("@/components/admin/FleetAvailability").then((m) => m.FleetAvailability));
+const PartnerStatementPanel = lazyNamed(() => import("@/components/admin/PartnerStatementPanel").then((m) => m.PartnerStatementPanel));
+const OwnerExpenseEntryPanel = lazyNamed(() => import("@/components/admin/OwnerExpenseEntryPanel").then((m) => m.OwnerExpenseEntryPanel));
+const AccountantExportPanel = lazyNamed(() => import("@/components/admin/AccountantExportPanel").then((m) => m.AccountantExportPanel));
+const TaxExportPanel = lazyNamed(() => import("@/components/admin/TaxExportPanel").then((m) => m.TaxExportPanel));
+const FleetInboxPanel = lazyNamed(() => import("@/components/admin/FleetInboxPanel").then((m) => m.FleetInboxPanel));
+const BookingsWorkspace = lazyNamed(() => import("@/components/admin/BookingsWorkspace").then((m) => m.BookingsWorkspace));
 
 /** Deep-link parameters the Overview cards and applicant rows send. */
 type AdminSearch = {
@@ -1245,6 +1266,7 @@ function Admin() {
           </div>
 
           <main data-admin-main className="flex-1 min-w-0 px-4 pb-4 md:px-8 md:pb-8 pt-2">
+            <Suspense fallback={<AdminTabFallback />}>
             {tab === "overview" && <OverviewPanel canSeeCollections={tierAllows(tier, "manager")} tier={tier} />}
             {TODAYS_OPS_ENABLED && tab === "todays_ops" && <TodaysOps />}
             {FLEET_CALENDAR_ENABLED && tab === "fleet_calendar" && <FleetCalendar />}
@@ -1318,6 +1340,7 @@ function Admin() {
             {RECEIVABLES_AGING_ENABLED && tab === "receivables_aging" && <ReceivablesAgingPanel />}
             {DEPOSIT_LEDGER_ENABLED && tab === "deposit_ledger" && <DepositLedgerPanel />}
             {tab === "settings" && <SettingsWorkspace tier={tier} section={search.section ?? null} />}
+            </Suspense>
           </main>
         </div>
       </div>
