@@ -257,7 +257,7 @@ const headerOrder = ["Type", "Due", "Paid", "Amount", "Late Fee", "Outstanding",
 check(headerOrder.every((i) => i >= 0) && headerOrder.join() === [...headerOrder].sort((a, b) => a - b).join(), "Payments columns are Type, Due, Paid, Amount, Late Fee, Outstanding, Status");
 check(payments.includes('pr-3 font-medium text-right">Outstanding') && payments.includes('pl-3 font-medium">Status'), "Outstanding and Status headers have padding so they do not run together");
 check(payments.includes("unpaidLateFeeOnPayment") && payments.includes('lateFee > 0 ? usd(lateFee) : "—"'), "Late Fee shows the unpaid fee on the row, or an em dash when none");
-check(payments.includes('p.status === "paid" ? "—" : usd(p.balanceDue ?? p.amount)'), "Outstanding is still balance due (or amount), unchanged");
+check(payments.includes("coveredRentDisplay") && payments.includes("displayRowBalance") && payments.includes('cover.statusLabel === "Paid"'), "Outstanding is $0 when another payment covered the row, otherwise the remaining balance");
 check(details.includes("min-w-0 w-full max-w-6xl"), "the booking drawer cannot grow past the screen");
 
 console.log(`${checks} overview and bookings mobile checks passed`);

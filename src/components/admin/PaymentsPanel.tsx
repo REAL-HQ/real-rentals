@@ -40,7 +40,8 @@ import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
 import { coveredRentIds, ledgerPaymentFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
-import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, feesOnlyLeft, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
+import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, displayRowBalance, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
+import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
 import { CollectionsPanel } from "./CollectionsPanel";
 import { PaymentSummaryCards } from "./PaymentSummaryCards";
 import { STRIPE_UNMATCHED_PAYMENTS_ENABLED } from "@/lib/stripe-unmatched-flag";
@@ -411,7 +412,6 @@ export function PaymentsPanel({
   // Rows in Collections are tracked on the Collections tab, never in Outstanding (payments-summary.ts,
   // shared with the summary cards so the cards and the rows always agree).
   // A covered rent row still owes its late fees when only fees are left on it.
-  const feesOnly = (p: Payment) => feesOnlyLeft(p as any);
   // The Paid tab lists money in, so Outstanding there still reads every open balance
   // for the chosen type instead of dropping to $0.
   const outstandingBase = statusFilter === "paid"
@@ -637,6 +637,11 @@ export function PaymentsPanel({
               const v = p.vehicle_id ? vehicleMap[p.vehicle_id] : null;
               const driverName = d?.full_name || (p.driver_id ? "Unnamed driver" : "—");
               const lateFees = Number(p.late_fees || 0);
+              const plan = p.rental_id ? dailyPlans?.get(p.rental_id) ?? null : null;
+              const peers = livePayments
+                .filter((row) => (row.rental_id ?? null) === (p.rental_id ?? null))
+                .map((row) => standingFromPayment(row));
+              const cover = coveredRentDisplay(standingFromPayment(p), peers, { dailyPlan: plan });
               return (
                 <tr
                   key={p.id}
@@ -662,7 +667,7 @@ export function PaymentsPanel({
                   </td>
                   <td className="px-3">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={p.status} tone={paymentStatusTone(p.status)}>{paymentStatusLabel(p)}</StatusPill>
+                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -670,8 +675,8 @@ export function PaymentsPanel({
                     >
                       <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
                         <span className="inline-flex items-center gap-1">
-                          <StatusPill status={p.status} tone={paymentStatusTone(p.status)}>
-                            {paymentStatusLabel(p)}
+                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
+                            {cover.statusLabel ?? paymentStatusLabel(p)}
                           </StatusPill>
                           <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />
                         </span>
@@ -685,8 +690,8 @@ export function PaymentsPanel({
                       </SelectContent>
                     </Select>
                     )}
-                    {coveredIds.has(p.id) ? (
-                      <span className="mt-0.5 block text-[11px] font-medium text-[#50C060]" data-testid="payment-covered-note">{feesOnly(p) ? "Rent Paid · Late Fees Owed" : "Paid On Another Row"}</span>
+                    {cover.note ? (
+                      <span className="mt-0.5 block text-[11px] font-medium text-[#50C060]" data-testid="payment-covered-note">{cover.note}</span>
                     ) : null}
                   </td>
                   <td className="px-3 text-[13px]">{paymentMethodLabel(p.payment_method, p)}</td>
@@ -713,7 +718,7 @@ export function PaymentsPanel({
                     )}
                   </td>
                   <td className="px-3 text-right tabular-nums text-[13px]">
-                    ${Number(p.balance_due).toLocaleString()}
+                    ${displayRowBalance(p as any, coveredIds).toLocaleString()}
                   </td>
                   <td className="px-3 text-right">
                     <DropdownMenu>

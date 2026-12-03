@@ -86,6 +86,16 @@ export function rowOwed(p: SummaryPayment): number {
 }
 
 /**
+ * Balance the Payments table shows. A row another payment already covered
+ * (or a weekly row a daily plan replaced) reads $0, so the cell and Outstanding agree.
+ * Late fees left on a covered rent row still show.
+ */
+export function displayRowBalance(p: SummaryPayment, coveredIds: ReadonlySet<string>): number {
+  if (p.id && coveredIds.has(p.id) && !feesOnlyLeft(p)) return 0;
+  return rowOwed(p);
+}
+
+/**
  * A $0.00 row, such as the invoice Stripe writes when a subscription is paused.
  * Hidden from the Payments list. It owes nothing, so Outstanding is unchanged.
  */

@@ -140,6 +140,45 @@ export function isRentRowCovered(
   return owed > 0 && paidTowardWeek(due, payments, opts) + 0.005 >= owed;
 }
 
+/**
+ * Paid rent dated in the same cover window as paidTowardWeek. The latest paid
+ * date (else due date) is what the "Covered Mon D, YYYY" note uses.
+ */
+export function coveringPaymentDate(
+  row: StandingPayment,
+  payments: StandingPayment[],
+  opts?: { dailyPlan?: DailyRentPlan | null },
+): string | null {
+  const due = day(row.dueDate);
+  if (!due || !isRentRowCovered(row, payments, opts)) return null;
+  const plan = opts?.dailyPlan ?? null;
+  const planEnd = plan?.endsOn ?? null;
+  let best: string | null = null;
+  for (const p of payments) {
+    if (!isPaidRent(p)) continue;
+    if (n(p.amount) <= 0.004) continue;
+    const d = day(p.dueDate) ?? day(p.paidDate);
+    if (!d) continue;
+    if (plan && planEnd && due > planEnd && d >= plan.startsOn && d <= planEnd) continue;
+    const off = daysBetween(due, d);
+    if (off < -COVER_EARLY_DAYS || off > COVER_LATE_DAYS) continue;
+    const when = day(p.paidDate) ?? d;
+    if (!best || when > best) best = when;
+  }
+  return best;
+}
+
+/**
+ * A 1-3 day invoice at the daily rate (Regina's $50 or a $100/$150 catch-up).
+ * A weekly $350 row is not this, even when $350 is a multiple of $50.
+ */
+export function isDailyPlanCharge(row: StandingPayment, plan: DailyRentPlan): boolean {
+  const amt = n(row.amount);
+  if (amt <= 0 || plan.dailyRate <= 0) return false;
+  const days = amt / plan.dailyRate;
+  return days >= 0.995 && days <= 3.005 && Math.abs(days - Math.round(days)) < 0.01;
+}
+
 /** Validated plan from app_settings.daily_rent_plans[rentalId]. Null when absent or malformed. */
 export function readDailyPlan(value: unknown): DailyRentPlan | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -182,7 +221,11 @@ export function rentStanding(args: {
   const weekly = n(args.weeklyRate);
   const cover = { dailyPlan: args.dailyPlan ?? null };
 
-  const supersededRows = plan ? rent.filter((p) => isOpenRent(p) && (day(p.dueDate) ?? "") >= plan.startsOn) : [];
+  // Weekly invoices in the plan window are replaced by the daily plan. A
+  // daily $50/$100/$150 invoice is not: it still bills that day (Regina Dec 2 2026).
+  const supersededRows = plan
+    ? rent.filter((p) => isOpenRent(p) && (day(p.dueDate) ?? "") >= plan.startsOn && !isDailyPlanCharge(p, plan))
+    : [];
   const superseded = new Set(supersededRows);
   const open = rent.filter((p) => isOpenRent(p) && !superseded.has(p));
   const coveredRows = open.filter((p) => isRentRowCovered(p, rent, cover));
@@ -192,6 +235,8 @@ export function rentStanding(args: {
   let oldestWeekly: string | null = null;
   let weeklyOwed = 0;
   for (const p of owedRows) {
+    // Daily invoices are already in dailyOwed; do not add them as weekly rent.
+    if (plan && isDailyPlanCharge(p, plan)) continue;
     const d = day(p.dueDate)!;
     if (d > today) continue;
     if (oldestWeekly == null || d < oldestWeekly) oldestWeekly = d;

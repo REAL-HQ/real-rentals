@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { getBooking, type BookingDetail } from "@/lib/bookings.functions";
 import { unpaidLateFeeOnPayment } from "@/lib/rental-owes";
+import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
+import { displayRowBalance } from "@/lib/payments-summary";
 import { BookingActions } from "@/components/admin/BookingActions";
 import { CloseoutPreview } from "@/components/admin/CloseoutPreview";
 import { CLOSEOUT_PREVIEW_ENABLED, showsCloseoutPreview } from "@/lib/closeout-preview-flag";
@@ -801,22 +803,40 @@ function Money({ d }: { d: BookingDetail }) {
             <tbody>
               {m.payments.map((p) => {
                 const lateFee = unpaidLateFeeOnPayment({ status: p.status, lateFees: p.lateFees });
+                const peers = m.payments.map((row) => standingFromPayment(row));
+                const cover = coveredRentDisplay(standingFromPayment(p), peers);
+                const statusLabel = cover.statusLabel ?? titleCase(p.status) ?? "—";
+                const outstanding = cover.statusLabel === "Paid" || p.status === "paid"
+                  ? 0
+                  : displayRowBalance({
+                    id: p.id,
+                    status: p.status,
+                    type: p.type,
+                    amount: p.amount,
+                    balance_due: p.balanceDue,
+                    late_fees: p.lateFees,
+                    due_date: p.dueDate,
+                    paid_date: p.paidDate,
+                  }, cover.coveredByPayment && !cover.feesOnly ? new Set([p.id]) : new Set());
                 return (
                 <tr key={p.id} className="border-t border-[#F2F2F4]">
                   <td className="py-1.5 pr-3">{titleCase(p.type) ?? "—"}</td>
                   <td className="py-1.5 pr-3">{p.dueDate ? fmtDate(p.dueDate) : "—"}</td>
-                  <td className="py-1.5 pr-3">{p.paidDate ? fmtDate(p.paidDate) : "—"}</td>
+                  <td className="py-1.5 pr-3">{p.paidDate ? fmtDate(p.paidDate) : cover.coveredOn ? fmtDate(cover.coveredOn) : "—"}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{usd(p.amount)}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">
                     {lateFee > 0 ? usd(lateFee) : "—"}
                   </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">
-                    {p.status === "paid" ? "—" : usd(p.balanceDue ?? p.amount)}
+                    {p.status === "paid" || (cover.statusLabel === "Paid" && !cover.feesOnly) ? "—" : usd(outstanding)}
                   </td>
                   <td className="py-1.5 pl-3">
-                    <StatusPill status={p.status ?? undefined} tone={paymentStatusTone(p.status)}>
-                      {titleCase(p.status) ?? "—"}
+                    <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
+                      {statusLabel}
                     </StatusPill>
+                    {cover.note ? (
+                      <span className="mt-0.5 block text-[11px] font-medium text-[#50C060]" data-testid="payment-covered-note">{cover.note}</span>
+                    ) : null}
                   </td>
                 </tr>
                 );
