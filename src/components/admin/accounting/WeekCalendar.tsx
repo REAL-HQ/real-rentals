@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmtDate } from "@/lib/date-format";
 import { formatPaidOn, paymentCreditNote } from "@/lib/money-rules";
 import { useEasternDay } from "@/hooks/use-eastern-day";
@@ -77,6 +77,10 @@ type Renderers = {
   renderRenter?: (renter: WeekRenter) => ReactNode;
 };
 
+/** Desktop dialog is nearly the viewport, capped at 1400px. Phones use a full-screen sheet. */
+export const WEEK_DAY_MODAL_CLASS =
+  "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-white p-0 shadow-none sm:left-1/2 sm:top-1/2 sm:h-[calc(100dvh-48px)] sm:max-h-[calc(100dvh-48px)] sm:w-[min(1400px,calc(100vw-48px))] sm:max-w-[1400px] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-[12px] sm:border sm:border-[#EDEDF0] sm:shadow-xl";
+
 const PERIODS: readonly { id: RevenueSpan; label: string }[] = [
   { id: "month", label: "Month" },
   { id: "week", label: "Week" },
@@ -111,7 +115,7 @@ function PeriodSwitch({ span, onChange }: { span: RevenueSpan; onChange: (span: 
  * Accounting > Revenue period strip. Week is seven day tiles (Sunday..Saturday ET).
  * Month is that month's calendar. Day is one day's totals plus the scheduled and
  * received lists. A week or month cell opens the day: who pays, the vehicle,
- * charge, amount, status, Autopay or Manual. Numbers from getWeekCalendar.
+ * charge, amount, status, Autopay or Manual, in a wide dialog. Numbers from getWeekCalendar.
  */
 export function WeekCalendarPanel({ refreshKey, span = "week", onSpanChange }: { refreshKey?: unknown; span?: RevenueSpan; onSpanChange?: (span: RevenueSpan) => void }) {
   const load = useServerFn(getWeekCalendar);
@@ -297,11 +301,14 @@ export function WeekCalendarView({
         </>
       )}
 
-      <Sheet open={!!open} onOpenChange={(v) => { if (!v) setOpenDay(null); }}>
-        <SheetContent side="right" className="flex w-full flex-col bg-white p-0 sm:max-w-[640px]" data-testid="week-day-drawer">
-          {open && ready ? <DayDrawer day={open} rentals={ready.rentals} payers={ready.payers ?? {}} renderVehicle={renderVehicle} renderRenter={renderRenter} /> : null}
-        </SheetContent>
-      </Sheet>
+      <Dialog open={!!open} onOpenChange={(v) => { if (!v) setOpenDay(null); }}>
+        <DialogContent
+          data-testid="week-day-modal"
+          className={WEEK_DAY_MODAL_CLASS}
+        >
+          {open && ready ? <DayModal day={open} rentals={ready.rentals} payers={ready.payers ?? {}} renderVehicle={renderVehicle} renderRenter={renderRenter} /> : null}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
@@ -399,27 +406,28 @@ function ReceivedTiming({ item }: { item: WeekCollectedItem }) {
   return <PaymentTiming paidDay={item.paidDay} paidAt={item.paidAt} daysFromDue={item.daysFromDue} />;
 }
 
-function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
+function DayModal({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
+  const title = `${weekdayShort(day.date)}, ${fmtDate(day.date)}`;
+  const summary = `Projected ${usd(day.projected)} · Collected ${usd(day.collected)} · ${day.renters} ${day.renters === 1 ? "Renter" : "Renters"}`;
   return (
     <>
-      <SheetHeader className="border-b border-[#EDEDF0] px-5 py-4 text-left">
-        <SheetTitle className="text-[16px]">{weekdayShort(day.date)}, {fmtDate(day.date)}</SheetTitle>
-        <div className="text-[12px] text-[#55555E]">
-          Projected {usd(day.projected)} · Collected {usd(day.collected)} · {day.renters} {day.renters === 1 ? "Renter" : "Renters"}
-        </div>
-      </SheetHeader>
-      <div className="flex-1 overflow-y-auto px-5 py-4">
-        <DayDetail day={day} rentals={rentals} payers={payers} renderVehicle={renderVehicle} renderRenter={renderRenter} />
+      <DialogHeader className="shrink-0 space-y-1 border-b border-[#EDEDF0] bg-white px-5 py-4 pr-12 text-left sm:text-left">
+        <DialogTitle className="text-left text-[16px] font-semibold leading-snug tracking-normal text-[#111114]">{title}</DialogTitle>
+        <DialogDescription className="text-left text-[12px] font-normal leading-snug text-[#55555E]">{summary}</DialogDescription>
+      </DialogHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+        <DayDetail day={day} rentals={rentals} payers={payers} renderVehicle={renderVehicle} renderRenter={renderRenter} stickyHead />
       </div>
     </>
   );
 }
 
-function DayDetail({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
+function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHead = false }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter>; stickyHead?: boolean } & Required<Renderers>) {
   const who = (rentalId: string | null, driverId?: string | null) =>
     (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
-  const th = "px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]";
+  const th = `whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]${stickyHead ? " sticky top-0 z-10 bg-[#FAFAFB]" : ""}`;
   const td = "px-3 py-2 align-middle text-[13px]";
+  const tableWrap = stickyHead ? "mt-2 hidden rounded-xl border border-[#EDEDF0] sm:block" : "mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block";
   return (
     <>
         <h4 className="text-[13px] font-semibold text-[#111114]">Scheduled</h4>
@@ -448,8 +456,8 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter }: { day:
             })}
             <li className="flex items-center justify-between bg-[#FAFAFB] px-3 py-2 text-[13px] font-semibold"><span>Day Total</span><span className="tabular-nums">{usd(day.projected)}</span></li>
           </ul>
-          <div className="mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block">
-            <table className="w-full min-w-[520px]" data-testid="week-day-rows">
+          <div className={tableWrap}>
+            <table className={stickyHead ? "w-full" : "w-full min-w-[520px]"} data-testid="week-day-rows">
               <thead className="bg-[#FAFAFB]">
                 <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} text-right`}>Amount</th><th className={th}>Status</th><th className={th}>Pays By</th><th className={th}>Paid On</th></tr>
               </thead>
@@ -503,8 +511,8 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter }: { day:
             })}
             <li className="flex items-center justify-between bg-[#FAFAFB] px-3 py-2 text-[13px] font-semibold"><span>Collected</span><span className="tabular-nums">{usd(day.collected)}</span></li>
           </ul>
-          <div className="mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block">
-            <table className="w-full min-w-[420px]" data-testid="week-day-received">
+          <div className={tableWrap}>
+            <table className={stickyHead ? "w-full" : "w-full min-w-[420px]"} data-testid="week-day-received">
               <thead className="bg-[#FAFAFB]">
                 <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={th}>Paid On</th><th className={`${th} text-right`}>Amount</th></tr>
               </thead>

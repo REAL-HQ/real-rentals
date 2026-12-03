@@ -1,11 +1,13 @@
 // Markup for Accounting > Revenue Month | Week | Day. Fixture names only.
 // Run: bun test scripts/revenue-period-view.test.ts
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LedgerPayment, LedgerRental } from "../src/lib/rental-ledger";
 import { buildRangeCalendar, revenueRange, type RevenueSpan } from "../src/lib/week-calendar";
-import { WeekCalendarView } from "../src/components/admin/accounting/WeekCalendar";
+import { WEEK_DAY_MODAL_CLASS, WeekCalendarView } from "../src/components/admin/accounting/WeekCalendar";
+import { cn } from "../src/lib/utils";
 
 const AVERY = "aaaaaaaa-0000-4000-8000-0000000000a1";
 const BLAKE = "bbbbbbbb-0000-4000-8000-0000000000b2";
@@ -34,7 +36,7 @@ const people = {
   [BLAKE]: { name: "Blake Nguyen", applicationId: null, vehicleId: null },
 };
 
-function view(span: RevenueSpan, anchor: string) {
+function view(span: RevenueSpan, anchor: string, initialOpenDay: string | null = null) {
   const { from, through } = revenueRange(span, anchor);
   const calendar = buildRangeCalendar({ today: "2026-12-03", from, through, rentals, payments, dailyPlans: new Map() });
   const text = (node: ReactNode) => createElement("span", null, node);
@@ -48,6 +50,7 @@ function view(span: RevenueSpan, anchor: string) {
     onNext: () => {},
     onThisWeek: () => {},
     onRetry: () => {},
+    initialOpenDay,
     renderVehicle: () => text("2019 Toyota Camry"),
     renderRenter: (renter) => text(renter.name),
   }));
@@ -109,5 +112,62 @@ describe("Month, Week, and Day views", () => {
     expect(html).toContain("Cash Received This Period");
     expect(html.includes("data-testid=\"revenue-month-grid\"")).toBe(false);
     expect(html.match(/data-testid="week-day-2026-12-/g)).toBeNull();
+    expect(html.includes('data-testid="week-day-modal"')).toBe(false);
+  });
+
+  test("a week or month day opens a wide centered dialog with every column", () => {
+    const src = readFileSync(new URL("../src/components/admin/accounting/WeekCalendar.tsx", import.meta.url), "utf8");
+    const dialogSrc = readFileSync(new URL("../src/components/ui/dialog.tsx", import.meta.url), "utf8");
+    expect(src).toContain('from "@/components/ui/dialog"');
+    expect(src.includes("SheetContent")).toBe(false);
+    expect(src.includes("week-day-drawer")).toBe(false);
+    expect(src).toContain('data-testid="week-day-modal"');
+    expect(src).toContain("<DialogTitle");
+    expect(src).toContain("onOpenChange={(v) => { if (!v) setOpenDay(null); }}");
+    expect(src).toContain(">Status<");
+    expect(src).toContain(">Pays By<");
+    expect(src).toContain(">Paid On<");
+    // Week tiles and month cells share the same opener. Day keeps the lists inline.
+    expect(src).toContain("onOpen={() => setOpenDay(d.date)}");
+    expect(src).toContain("onOpen={() => onOpen(d.date)}");
+    expect(src).toContain('span === "day" ? null');
+
+    const base = dialogSrc.match(/"fixed left-\[50%\].*sm:rounded-lg"/)?.[0]?.slice(1, -1) ?? "";
+    expect(base.length).toBeGreaterThan(0);
+    const merged = cn(base, WEEK_DAY_MODAL_CLASS);
+    expect(merged).toContain("left-0");
+    expect(merged).toContain("top-0");
+    expect(merged).toContain("sm:left-1/2");
+    expect(merged).toContain("sm:top-1/2");
+    expect(merged).toContain("h-[100dvh]");
+    expect(merged).toContain("sm:h-[calc(100dvh-48px)]");
+    expect(merged).toContain("sm:w-[min(1400px,calc(100vw-48px))]");
+    expect(merged).toContain("max-w-none");
+    expect(merged).toContain("sm:max-w-[1400px]");
+    expect(merged).toContain("translate-x-0");
+    expect(merged).toContain("sm:translate-x-[-50%]");
+    expect(merged).toContain("translate-y-0");
+    expect(merged).toContain("sm:translate-y-[-50%]");
+    expect(merged).toContain("bg-white");
+    expect(merged).toContain("rounded-none");
+    expect(merged).toContain("sm:rounded-[12px]");
+    expect(merged).toContain("flex");
+    expect(merged).toContain("flex-col");
+    expect(merged).toContain("p-0");
+    expect(merged.includes("max-w-lg")).toBe(false);
+    expect(merged.includes("left-[50%]")).toBe(false);
+    expect(merged.includes("sm:rounded-lg")).toBe(false);
+    expect(merged.includes("gradient")).toBe(false);
+    expect(merged.includes("border-l")).toBe(false);
+    expect(merged.includes("border-r")).toBe(false);
+    expect(/\bgrid\b/.test(merged)).toBe(false);
+    expect(/\bp-6\b/.test(merged)).toBe(false);
+
+    // The dialog portal mounts on the client, so static markup keeps the day buttons that open it.
+    for (const span of ["week", "month"] as const) {
+      const html = view(span, "2026-12-03", "2026-12-03");
+      expect(html).toContain('data-testid="week-day-2026-12-03"');
+      expect(html.includes("week-day-drawer")).toBe(false);
+    }
   });
 });
