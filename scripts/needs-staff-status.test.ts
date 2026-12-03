@@ -41,7 +41,8 @@ describe("one red badge", () => {
   });
   test("Drivers list has no Needs Staff pill beside the name", () => {
     const src = readFileSync("src/components/admin/DriversPanel.tsx", "utf8");
-    const nameCell = src.slice(src.indexOf("<SourceBadge"), src.indexOf("dupeCount > 0 &&"));
+    const nameStart = src.indexOf('data-testid="driver-name-cell"');
+    const nameCell = src.slice(nameStart, src.indexOf("<ContactStatusCell", nameStart));
     expect(nameCell).not.toContain("Needs Staff");
     expect(nameCell).not.toContain("data-fleet-needs-staff-pill");
     expect(src).toContain("driverStatusDisplay(a.status, needsStaff.get(a.id)"); // third arg: blacklist entry (Renter Blacklist)

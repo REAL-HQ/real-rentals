@@ -227,6 +227,7 @@ import { AUTOPAY_START_OFF_MESSAGE, RENTAL_AUTOPAY_START_ENABLED } from "@/lib/r
 import { requestApplicationDocuments } from "@/lib/admin-communications.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { SourceBadge } from "./SourceBadge";
+import { DriverSubmissionMarks } from "./DriverSubmissionMarks";
 import {
   Timeline,
   buildDriverTimeline,
@@ -1653,7 +1654,6 @@ setDocCounts(requiredDocCounts(rows));
             <tbody>
               {grouped.flatMap(({ primary: a, history }) => {
                 const veh = a.vehicle_id ? vehicleMap[a.vehicle_id] : null;
-                const dupeCount = history.length + (a.resubmission_count ?? 0);
                 const isExpanded = expanded.has(a.id);
                 const createdMs = a.created_at ? new Date(a.created_at).getTime() : null;
                 const contactedMs = a.contacted_at ? new Date(a.contacted_at).getTime() : null;
@@ -1686,18 +1686,11 @@ setDocCounts(requiredDocCounts(rows));
                         entry={dncLookup({ applicationId: a.id, phone: a.phone, email: a.email })}
                         className="shrink-0"
                       />
-                      {dupeCount > 0 && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (history.length) toggleExpand(a.id);
-                          }}
-                          className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200"
-                          title="Duplicate submissions from same phone/email"
-                        >
-                          <Copy className="w-3 h-3" />×{dupeCount + 1}
-                        </button>
-                      )}
+                      <DriverSubmissionMarks
+                        linkedDuplicateCount={history.length}
+                        resubmissionCount={a.resubmission_count}
+                        onToggleDuplicates={() => toggleExpand(a.id)}
+                      />
                       </div>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
