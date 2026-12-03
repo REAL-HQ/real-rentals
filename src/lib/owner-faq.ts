@@ -1,5 +1,5 @@
 /**
- * Owner FAQ on /partners#faq.
+ * Owner FAQ on /owners#faq.
  * The first eight question titles stay as they appear on the live page.
  * Public answers stay general: no prices, no kill switch, and no claim
  * that most owners live out of state. Details that belong in a partner

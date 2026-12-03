@@ -1,4 +1,4 @@
-// Owner FAQ on /partners#faq. The first eight question titles stay as live.
+// Owner FAQ on /owners#faq. The first eight question titles stay as live.
 // Public answers stay general: no prices, no kill switch, and no claim
 // that most owners live out of state.
 import { describe, expect, test } from "bun:test";
@@ -142,32 +142,32 @@ describe("owner FAQ", () => {
   test("our 50% is described as a management fee, with no JV wording", () => {
     const owner = OWNER_FAQS.map((f) => `${f.q} ${f.a}`).join("\n");
     const investor = readFileSync("src/routes/investor-faq.tsx", "utf8");
-    const partners = readFileSync("src/routes/partners.tsx", "utf8");
-    for (const text of [owner, investor, partners]) {
+    const owners = readFileSync("src/routes/owners.tsx", "utf8");
+    for (const text of [owner, investor, owners]) {
       expect(/\bJV\b|joint[\s-]+venture/i.test(text)).toBe(false);
       expect(/no management fees?/i.test(text)).toBe(false);
       expect(/revenue share only/i.test(text)).toBe(false);
     }
     expect(owner).toContain("our half is our management fee");
     expect(investor).toContain("our half is our management fee");
-    expect(partners).toContain("Our half is our management fee.");
+    expect(owners).toContain("Our half is our management fee.");
   });
 
   test("the program is called the Owner Program, with no em dash in the title", () => {
-    const partners = readFileSync("src/routes/partners.tsx", "utf8");
+    const owners = readFileSync("src/routes/owners.tsx", "utf8");
     const home = readFileSync("src/routes/index.tsx", "utf8");
-    for (const text of [partners, home]) expect(/Partner Program/i.test(text)).toBe(false);
-    expect(partners).toContain('{ title: "Owner Program | REAL RENTALS" }');
-    expect(partners).toContain(">Owner Program</div>");
-    expect(partners).toContain("Real Rentals Owner Program.");
+    for (const text of [owners, home]) expect(/Partner Program/i.test(text)).toBe(false);
+    expect(owners).toContain('{ title: "Owner Program | REAL RENTALS" }');
+    expect(owners).toContain(">Owner Program</div>");
+    expect(owners).toContain("Real Rentals Owner Program.");
     expect(home).toContain(">Owner Program</div>");
     expect(home).toContain("Learn About The Owner Program");
-    const title = partners.match(/\{ title: "([^"]*)" \}/)?.[1] ?? "";
+    const title = owners.match(/\{ title: "([^"]*)" \}/)?.[1] ?? "";
     expect(/[\u2013\u2014]/.test(title)).toBe(false);
   });
 
-  test("the partners page renders this list", () => {
-    const src = readFileSync("src/routes/partners.tsx", "utf8");
+  test("the owners page renders this list", () => {
+    const src = readFileSync("src/routes/owners.tsx", "utf8");
     expect(src).toContain('import { OWNER_FAQS } from "@/lib/owner-faq"');
     expect(src).toContain("const FAQS = OWNER_FAQS;");
     expect(src).toContain("{FAQS.map((f) =>");

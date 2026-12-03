@@ -13,19 +13,20 @@ import {
 } from "@/components/partner/PartnerVehicleFields";
 import { newIdempotencyKey, uploadPlanned } from "@/components/partner/partner-upload";
 
-export const Route = createFileRoute("/partners")({
+export const Route = createFileRoute("/owners")({
   head: () => ({
     meta: [
       { title: "Owner Program | REAL RENTALS" },
       { name: "description", content: "You own the car, we run everything. Place your idle vehicle in the Real Rentals fleet and earn monthly payouts. Fully managed. You keep the title." },
       { property: "og:title", content: "You Own The Car. We Run Everything." },
       { property: "og:description", content: "Real Rentals Owner Program. We screen drivers, GPS-track every car, and handle maintenance and recovery. You keep the title." },
+      { property: "og:url", content: "https://drivereal.com/owners" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: [{ rel: "canonical", href: "https://drivereal.com/partners" }],
+    links: [{ rel: "canonical", href: "https://drivereal.com/owners" }],
   }),
-  component: Partners,
+  component: Owners,
 });
 
 const BENEFITS = [
@@ -55,7 +56,7 @@ const EMPTY_CONTACT: ContactState = {
   full_name: "", email: "", phone: "", business_name: "", address_line1: "", address_line2: "", city: "", state: "", postal_code: "",
 };
 
-function Partners() {
+function Owners() {
   const formRef = useRef<HTMLDivElement | null>(null);
   const [contact, setContact] = useState<ContactState>(EMPTY_CONTACT);
   const [vehicle, setVehicle] = useState<VehicleFormState>(EMPTY_VEHICLE);

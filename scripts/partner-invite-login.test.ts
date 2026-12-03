@@ -127,11 +127,11 @@ describe("unified login roles", () => {
 
 describe("source: sign-up is closed until approval, and Login uses a role picker", () => {
   test("the thank-you page no longer offers Create Partner Login", () => {
-    const partners = read("src/routes/partners.tsx");
-    expect(partners).not.toContain("Create Partner Login");
-    expect(partners).not.toContain("/partner?signup=1");
-    expect(partners).toContain("Once we approve you as an owner, we'll email");
-    expect(partners).not.toMatch(/[—–]/);
+    const owners = read("src/routes/owners.tsx");
+    expect(owners).not.toContain("Create Partner Login");
+    expect(owners).not.toContain("/partner?signup=1");
+    expect(owners).toContain("Once we approve you as an owner, we'll email");
+    expect(owners).not.toMatch(/[—–]/);
   });
 
   test("the partner portal has no self sign-up and sends visitors to /login", () => {

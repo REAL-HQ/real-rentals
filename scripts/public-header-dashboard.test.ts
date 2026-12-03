@@ -38,7 +38,7 @@ describe("publicDashboardHref role routing", () => {
 
 describe("public vs app-shell paths", () => {
   test("marketing and homepage paths use the public header", () => {
-    for (const path of ["/", "/fleet", "/fleet/abc", "/how-it-works", "/faq", "/partners", "/contact", "/privacy", "/terms", "/sms-consent", "/miami"]) {
+    for (const path of ["/", "/fleet", "/fleet/abc", "/how-it-works", "/faq", "/owners", "/contact", "/privacy", "/terms", "/sms-consent", "/miami"]) {
       expect(isPublicSitePath(path)).toBe(true);
       expect(isAppShellPath(path)).toBe(false);
     }
@@ -51,9 +51,11 @@ describe("public vs app-shell paths", () => {
     }
   });
 
-  test("/partners is the marketing page, not the partner portal", () => {
-    expect(isAppShellPath("/partners")).toBe(false);
-    expect(isPublicSitePath("/partners")).toBe(true);
+  test("/owners is the marketing page, not the owner portal", () => {
+    expect(isAppShellPath("/owners")).toBe(false);
+    expect(isPublicSitePath("/owners")).toBe(true);
+    expect(isAppShellPath("/partner")).toBe(true);
+    expect(isPublicSitePath("/partner")).toBe(false);
   });
 });
 

@@ -26,7 +26,7 @@ export { effectiveFeePct } from "@/lib/partner-fee";
 
 /** Back Office -> Automations switch. Default OFF (catalogued with defaultOn: false). */
 export const PARTNER_RENTAL_NOTICE_KEY = "partner_rental_notice";
-/** Back Office -> Automations switch for the staff alert on a new /partners submission. Default OFF. */
+/** Back Office -> Automations switch for the staff alert on a new /owners submission. Default OFF. */
 export const PARTNER_SUBMISSION_ALERT_KEY = "partner_submission_alert";
 /**
  * Stripe Connect (bank details for payouts) is a compile-time gate. Connect
