@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { RENTERS, TODAY, ALL_PAYMENTS, ALL_RENTALS, PLANS } from "./fixtures/rental-ledger-five";
 import {
+  bookingBalance,
   buildLedgerSnapshot,
   collectedInRange,
   coveredRentIds,
@@ -165,5 +166,31 @@ describe("daily catch-up does not cover a later failed day (Dec 3 2026)", () => 
     expect(unbilledOwed(snap.rentals).total).toBe(50);
     expect(fleetOverdue(snap.rentals, payments, covered, today).total).toBe(650);
     expect(snap.overdue.total).toBe(650);
+  });
+});
+
+describe("closed rental leftover next week", () => {
+  test("James Smith Jr does not owe $375 for Nov 26 after a Nov 25 return", () => {
+    const rental = {
+      id: "r-james",
+      status: "closed",
+      startDate: "2026-11-12",
+      endDate: "2026-11-25",
+      weeklyRate: 375,
+      nextPaymentDue: "2026-11-26",
+      balanceDueCents: 0,
+    };
+    const payments = [
+      { id: "w1", rentalId: "r-james", type: "rent", status: "paid", amount: 350, balanceDue: 0, dueDate: "2026-11-12", paidDate: "2026-11-12" },
+      { id: "w2", rentalId: "r-james", type: "rent", status: "paid", amount: 375, balanceDue: 0, dueDate: "2026-11-19", paidDate: "2026-11-19" },
+    ];
+    const today = "2026-12-03";
+    const closed = rentalLedger({ today, rental, payments });
+    const stillActive = rentalLedger({ today, rental: { ...rental, status: "active" }, payments });
+    expect(stillActive.owedNow).toBe(375);
+    expect(closed.owedNow).toBe(0);
+    expect(closed.charges.filter((c) => c.kind === "rent")).toEqual([]);
+    expect(closed.upcoming).toBeNull();
+    expect(bookingBalance({ today, rental, payments })).toBe(0);
   });
 });
