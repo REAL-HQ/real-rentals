@@ -90,8 +90,8 @@ const v115 = libraryTemplate("insurance_included_v115")!;
 const v115Text = plain(v115.body);
 
 describe("v1.15 contains every addition verbatim", () => {
-  it("stays Owner-approved and selectable; v1.20 is the default", () => {
-    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v120");
+  it("stays Owner-approved and selectable; v1.21 is the default", () => {
+    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v121");
     expect(AMENDMENT_TEMPLATE_KEY).toBe(DEFAULT_LIBRARY_KEY);
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v115).toBeTruthy();
     expect(v115.displayVersion).toBe("1.15");

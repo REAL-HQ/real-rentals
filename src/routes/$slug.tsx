@@ -423,7 +423,7 @@ function CityFAQSection({ cityLabel, content }: { cityLabel: string; content: Co
     { q: ADDITIONAL_DRIVER_FAQ_QUESTION, a: ADDITIONAL_DRIVER_FAQ_ANSWER },
     { q: "Are miles unlimited?", a: "Yes. Drive as many miles as you need — there are no per-mile fees." },
     { q: "What if the car needs maintenance?", a: "Routine maintenance is included. If something comes up, we handle it so you can keep earning." },
-    { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Unpaid items are transferred to the driver on record per your rental agreement, and an admin fee may apply per notice." },
+    { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at cost plus a small processing fee per toll. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
     { q: `Do you operate in ${cityLabel}?`, a: `Yes. We support gig drivers throughout the ${cityLabel} metro area. Call us to confirm pickup near you.` },
   ];
   const items = arrayOfObjects<FaqItem>(content.faq, defaults);
