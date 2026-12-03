@@ -18,6 +18,7 @@ import {
   addDaysISO,
   day as ymd,
   daysBetween,
+  isDailyPlanCharge,
   isOpenRent,
   isRentRowCovered,
   onlyLateFeesLeft,
@@ -649,7 +650,16 @@ export function coveredRentIds(payments: readonly LedgerPayment[], plans?: Reado
     const rent = list.map((x) => x.s);
     for (const x of list) {
       if (isRentRowCovered(x.s, rent, { dailyPlan: plan })) out.add(x.row.id!);
-      else if (plan && isOpenRent(x.s) && (ymd(x.s.dueDate) ?? "") >= plan.startsOn && (!plan.endsOn || (ymd(x.s.dueDate) ?? "") <= plan.endsOn)) out.add(x.row.id!);
+      // Weekly rows a daily plan replaced owe nothing. A daily $50/$100/$150
+      // invoice in the same window is not replaced: it is owed until another
+      // payment actually covers it (Regina Dec 2 2026 $50 failed autopay).
+      else if (
+        plan
+        && isOpenRent(x.s)
+        && !isDailyPlanCharge(x.s, plan)
+        && (ymd(x.s.dueDate) ?? "") >= plan.startsOn
+        && (!plan.endsOn || (ymd(x.s.dueDate) ?? "") <= plan.endsOn)
+      ) out.add(x.row.id!);
     }
   }
   return out;

@@ -31,9 +31,9 @@ describe("payment status badge tone", () => {
     expect(toneFor("current")).toBe("green");
   });
   test("every payment status pill uses the payment tone", () => {
-    expect(panel.match(/<StatusPill status=\{p\.status\} tone=\{paymentStatusTone\(p\.status\)\}>/g)?.length).toBe(2);
+    expect(panel.match(/<StatusPill status=\{cover\.statusLabel \?\? p\.status\} tone=\{paymentStatusTone\(cover\.statusLabel \?\? p\.status\)\}>/g)?.length).toBe(2);
     expect(panel).not.toMatch(/<StatusPill status=\{p\.status\}>/);
-    expect(booking).toContain("tone={paymentStatusTone(p.status)}");
+    expect(booking).toContain("tone={paymentStatusTone(cover.statusLabel ?? p.status)}");
   });
 });
 

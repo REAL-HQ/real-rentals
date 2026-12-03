@@ -10,6 +10,7 @@ import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { fmtDate } from "@/lib/date-format";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isHiddenFromAll } from "@/lib/payments-quick-tabs";
+import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
 
 export const PORTAL_PAYMENT_HISTORY_ENABLED: boolean = true as boolean;
 
@@ -71,6 +72,7 @@ export type HistoryRow = {
   status: string | null;
   amount: number | string | null;
   balance_due: number | string | null;
+  late_fees?: number | string | null;
   net_collected: number | string | null;
   refunded_amount: number | string | null;
   due_date: string | null;
@@ -241,23 +243,42 @@ export function buildPortalPaymentHistory(input: {
     return right.localeCompare(left) || a.id.localeCompare(b.id);
   });
 
+  const standingByRental = new Map<string, ReturnType<typeof standingFromPayment>[]>();
+  for (const row of ordered) {
+    const key = row.rental_id?.trim() ?? "";
+    if (!key) continue;
+    const list = standingByRental.get(key) ?? [];
+    list.push(standingFromPayment(row));
+    standingByRental.set(key, list);
+  }
+
   for (const row of ordered) {
     if (!row.id || seen.has(row.id)) continue;
     seen.add(row.id);
     // Void rows were replaced or closed by another row (PR 648): not listed to the renter, never owed.
     if (isHiddenFromAll(row)) continue;
     const status = statusKey(row.status);
-    const balanceDueCents = cents(row.balance_due);
+    const peers = row.rental_id?.trim() ? standingByRental.get(row.rental_id.trim()) ?? [] : [];
+    const cover = coveredRentDisplay(standingFromPayment(row), peers);
+    const coveredPaid = cover.coveredByPayment && !cover.feesOnly;
+    const statusLabel = coveredPaid
+      ? (cover.note ? `Paid · ${cover.note}` : "Paid")
+      : cover.feesOnly
+        ? cover.note ?? historyStatusLabel(row.status)
+        : historyStatusLabel(row.status);
+    const balanceDueCents = coveredPaid ? 0 : cents(row.balance_due);
     charges.push({
       id: row.id,
       typeLabel: rowTypeLabel(row),
-      statusLabel: historyStatusLabel(row.status),
+      statusLabel,
       amountCents: cents(row.amount),
       balanceDueCents,
       dueDate: row.due_date,
-      paidDate: status === "paid" || status === "refunded" ? row.paid_date : null,
+      paidDate: status === "paid" || status === "refunded" || coveredPaid ? (row.paid_date ?? cover.coveredOn) : null,
     });
-    if (!(CLOSED_CHARGE_STATUSES as readonly string[]).includes(status)) {
+    if (coveredPaid) {
+      // Already settled by another payment: not owed, even if the stored status is still failed.
+    } else if (!(CLOSED_CHARGE_STATUSES as readonly string[]).includes(status)) {
       if (balanceDueCents == null) balanceUnknown = true;
       else balance += balanceDueCents;
     }
