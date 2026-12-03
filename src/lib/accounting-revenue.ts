@@ -5,7 +5,7 @@ import type { OwnerRevenueLine } from "@/lib/owner-pnl";
  * Accounting > Revenue ledger paging (t870u). Pure and client safe.
  * The rows are the income lines Owner P&L itself decided, so the Counted
  * total equals the Revenue card for the same period and filters. Search,
- * sort and paging run on the server; the client only receives one page.
+ * sort and paging run in memory on those lines.
  */
 
 export const REVENUE_SORTS = ["date", "amount", "vehicle", "renter", "category", "source"] as const;
@@ -81,7 +81,8 @@ export function revenueMatches(row: PnlRevenueRow, q: string, vehicleText?: Map<
   return hay.includes(needle);
 }
 
-export function pageRevenue(rows: readonly PnlRevenueRow[], query: RevenueQuery): RevenuePage {
+/** Filter and sort, with no page slice. Export uses every matching row. */
+export function selectRevenue(rows: readonly PnlRevenueRow[], query: RevenueQuery): { rows: PnlRevenueRow[]; totals: RevenueTotals } {
   const status = query.status && query.status !== "all" ? query.status : null;
   const filtered = rows.filter((row) => (!status || row.status === status) && revenueMatches(row, query.q ?? "", query.vehicleText));
   const dir = query.dir === "asc" ? 1 : -1;
@@ -103,15 +104,20 @@ export function pageRevenue(rows: readonly PnlRevenueRow[], query: RevenueQuery)
     const cmp = typeof ka === "number" && typeof kb === "number" ? ka - kb : String(ka).localeCompare(String(kb));
     return cmp * dir || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
   });
+  return { rows: sorted, totals: revenueTotals(filtered) };
+}
+
+export function pageRevenue(rows: readonly PnlRevenueRow[], query: RevenueQuery): RevenuePage {
+  const selected = selectRevenue(rows, query);
   const pageSize = Math.min(100, Math.max(5, query.pageSize ?? REVENUE_PAGE_SIZE));
-  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const pages = Math.max(1, Math.ceil(selected.rows.length / pageSize));
   const page = Math.min(pages, Math.max(1, query.page ?? 1));
   return {
-    rows: sorted.slice((page - 1) * pageSize, page * pageSize),
-    total: sorted.length,
+    rows: selected.rows.slice((page - 1) * pageSize, page * pageSize),
+    total: selected.rows.length,
     page,
     pageSize,
-    totals: revenueTotals(filtered),
+    totals: selected.totals,
   };
 }
 

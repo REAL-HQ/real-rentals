@@ -203,6 +203,17 @@ const OWED = new Set(["pending", "current", "late", "overdue", "past_due", "fail
 const OVERDUE_STATUS = new Set(["late", "overdue", "past_due", "failed", "unpaid", "collections"]);
 const DEPOSIT_RELEASED = new Set(["refunded", "returned", "released", "forfeited"]);
 
+/**
+ * The Stripe list window for a resolved range. The selected period, plus the
+ * prior period when a comparison is shown. All Time has no prior period, so
+ * that preset is the only one that lists every charge since 2019.
+ */
+export function stripeReadWindow(range: { current: OwnerPnlWindow; previous: OwnerPnlWindow | null }): { gte: number; lt: number } {
+  const gte = range.previous && range.previous.gte < range.current.gte ? range.previous.gte : range.current.gte;
+  const lt = range.previous && range.previous.lt > range.current.lt ? range.previous.lt : range.current.lt;
+  return { gte, lt };
+}
+
 export function resolvePnlRange(input: {
   preset: PnlPreset;
   now: Date;
@@ -307,6 +318,13 @@ export function buildOwnerPnlView(input: {
   fixed?: FixedPnlBasis | null;
   /** Fill view.revenueLines for Accounting > Revenue. */
   collectLines?: boolean;
+  /**
+   * Fee balance transactions were listed for this window. Omit it and every
+   * txn in feeTxns is treated as a complete list, which is what the monthly
+   * report and the older tests pass. When it is set, a window that starts
+   * outside it is unknown ({ ok: false }) instead of a partial sum.
+   */
+  feesCover?: { gte: number; lt: number } | null;
 }): OwnerPnlView | null {
   const fixedBasis = input.fixed ?? null;
   const coveredExpenses = fixedBasis ? excludeCoveredExpenses(input.directory.expenses, fixedBasis) : null;
@@ -322,10 +340,11 @@ export function buildOwnerPnlView(input: {
   const charges = chargesFor(input.charges, directory, filter);
   const sources = filter.source ? [filter.source] : null;
   const categories = filter.category ? [filter.category] : null;
+  const feesCovered = (window: OwnerPnlWindow) => !input.feesCover || (window.gte >= input.feesCover.gte && window.gte < input.feesCover.lt);
   const feeFor = (window: OwnerPnlWindow, apply: boolean): OwnerFeeRead => {
     if (!apply) return { ok: true, feesCents: 0 };
     if (filter.source && filter.source !== "stripe") return { ok: true, feesCents: 0 };
-    if (!input.feeTxns) return { ok: false };
+    if (!input.feeTxns || !feesCovered(window)) return { ok: false };
     return stripeFeeCostCents(input.feeTxns, window);
   };
   const covered = (window: OwnerPnlWindow) => !input.chargesCover || (window.gte >= input.chargesCover.gte && window.gte < input.chargesCover.lt);
@@ -359,7 +378,7 @@ export function buildOwnerPnlView(input: {
     month: input.range.allTime.month,
     window: input.range.allTime,
     charges: input.charges,
-    fees: input.feeTxns ? stripeFeeCostCents(input.feeTxns, input.range.allTime) : { ok: false },
+    fees: input.feeTxns && feesCovered(input.range.allTime) ? stripeFeeCostCents(input.feeTxns, input.range.allTime) : { ok: false },
     revenueKnown: input.allTimeRevenueKnown,
   });
   if (!allTimeMonth) return null;
@@ -377,7 +396,7 @@ export function buildOwnerPnlView(input: {
   const previous = previousRaw ? withFixed(previousRaw, fxPrevious) : null;
   const companyFeeRead = (window: OwnerPnlWindow): OwnerFeeRead => filter.source && filter.source !== "stripe"
     ? { ok: true, feesCents: 0 }
-    : (input.feeTxns ? stripeFeeCostCents(input.feeTxns, window) : { ok: false });
+    : (input.feeTxns && feesCovered(window) ? stripeFeeCostCents(input.feeTxns, window) : { ok: false });
   const companyFees = companyFeeRead(input.range.current);
   const priorCompanyFees = input.range.previous ? companyFeeRead(input.range.previous) : null;
 
@@ -537,13 +556,14 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ];
     return rows.map(([label, pick]) => [label, fxCell(fx.current, pick), fxCell(fx.previous, pick), change(pick)]);
   };
+  const allTimeKnown = view.allTime.revenueCents !== null;
   const lines: string[][] = [
     ["Range", view.from, view.through],
     ["Compared With", view.compareFrom ?? "", view.compareThrough ?? ""],
     ["All-Time Revenue", centsText(view.allTime.revenueCents)],
     ["All-Time Expenses", centsText(view.allTime.expenseCents)],
     ["All-Time Fees", centsText(view.allTime.feesCents)],
-    ...(fx ? [["All-Time Fixed Costs", centsText(fx.allTime.totalCents)]] : []),
+    ...(fx ? [["All-Time Fixed Costs", allTimeKnown ? centsText(fx.allTime.totalCents) : ""]] : []),
     ["All-Time Net", centsText(view.allTime.netCents)],
     [],
     ["Line", "This Range", "Prior Range", "Change"],
@@ -563,10 +583,10 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Vehicle", "Revenue", "Expenses", ...(fx ? ["Fixed Costs"] : []), "Fees", "Net", "All-Time Revenue", "All-Time Net", "Days Rented", "Days Idle", "Utilization", "Payback"],
     ...view.cars.map((row) => [
       row.label, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), "", centsText(row.netCents),
-      centsText(row.allTimeRevenueCents), centsText(row.allTimeNetCents),
+      allTimeKnown ? centsText(row.allTimeRevenueCents) : "", allTimeKnown ? centsText(row.allTimeNetCents) : "",
       String(row.daysRented), String(row.daysIdle),
       row.utilizationPct === null ? "" : String(row.utilizationPct),
-      row.paybackPct === null ? "" : String(row.paybackPct),
+      allTimeKnown && row.paybackPct !== null ? String(row.paybackPct) : "",
     ]),
     [],
     ["Renter", "Revenue"],

@@ -9,6 +9,7 @@ import { formatDateUs } from "@/lib/fixed-costs";
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
+import { withOwnerPnlFlight } from "@/lib/owner-pnl-flight";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 
 /**
@@ -79,17 +80,19 @@ export type OwnerPnlParams = {
    * December, even on a page opened Nov 30.
    */
   day?: string;
+  /** Also return every income line, so the Revenue ledger does not read again. */
+  collectLines?: boolean;
 };
 
 /** The one Owner P&L read. Refreshes when an expense is added or edited. */
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
-  const { preset, from, through, vehicleId, driverId, source, category, day = "" } = params;
+  const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false } = params;
   const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   // The response is tagged with every param it was read for (keyed-read.ts): a
   // new period, filter or ET day shows Loading, never the last period's cards.
-  const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, day });
+  const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, lines: collectLines ? "1" : "", day });
   const [stored, setStored] = useState<KeyedRead<OwnerPnlViewResponse> | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
@@ -109,28 +112,38 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
     let cancelled = false;
     setLoading(true);
     setProblem(null);
-    read({
-      data: {
-        preset,
-        from: preset === "custom" ? from : undefined,
-        through: preset === "custom" ? through : undefined,
-        vehicleId: vehicleId || null,
-        driverId: driverId || null,
-        source: (source || null) as OwnerIncomeSource | null,
-        category: category || null,
-      },
-    })
-      .then((result) => { if (!cancelled) { autoRetried.current = false; setStored({ key, value: result }); } })
-      .catch((error: unknown) => {
+    // The retry and a filter change wait. A second full read does not start
+    // while this one is still in flight.
+    void withOwnerPnlFlight(async () => {
+      if (cancelled) return;
+      try {
+        const result = await read({
+          data: {
+            preset,
+            from: preset === "custom" ? from : undefined,
+            through: preset === "custom" ? through : undefined,
+            vehicleId: vehicleId || null,
+            driverId: driverId || null,
+            source: (source || null) as OwnerIncomeSource | null,
+            category: category || null,
+            collectLines,
+          },
+        });
+        if (cancelled) return;
+        autoRetried.current = false;
+        setStored({ key, value: result });
+      } catch (error: unknown) {
         if (cancelled) return;
         if (!autoRetried.current) {
           autoRetried.current = true;
-          window.setTimeout(() => setExpensesTick((n) => n + 1), 1500);
+          window.setTimeout(() => { if (!cancelled) setExpensesTick((n) => n + 1); }, 1500);
           return;
         }
         setProblem(error instanceof Error ? error.message : "Admin P&L unavailable");
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, enabled, key, expensesTick]);

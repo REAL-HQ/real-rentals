@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { monthWindow, type OwnerCharge, type OwnerPnlDirectory } from "../src/lib/owner-pnl";
-import { buildOwnerPnlView, ownerPnlViewCsv, resolvePnlRange } from "../src/lib/owner-pnl-range";
+import { buildOwnerPnlView, ownerPnlViewCsv, resolvePnlRange, stripeReadWindow } from "../src/lib/owner-pnl-range";
+import { revenueReconciles } from "../src/lib/accounting-revenue";
 import type { OwnerFeeTxn } from "../src/lib/owner-pnl-fees";
 
 const NOW = new Date("2026-10-21T15:00:00Z");
@@ -136,5 +137,81 @@ describe("owner p&l ranges", () => {
     expect(csv).toContain("Avery Stone");
     expect(csv).toContain("All-Time Revenue");
     expect(csv).not.toContain("email");
+  });
+
+  test("a period-scoped Stripe list matches the full list on this period and the one before it", () => {
+    const range = resolvePnlRange({ preset: "this_month", now: NOW });
+    if (!range?.previous) throw new Error("range");
+    const window = stripeReadWindow(range);
+    expect(window.gte).toBe(range.previous.gte);
+    expect(window.lt).toBe(range.current.lt);
+    expect(window.gte).toBeGreaterThan(range.allTime.gte);
+    const all = resolvePnlRange({ preset: "all_time", now: NOW });
+    expect(all && stripeReadWindow(all)).toEqual(all && { gte: all.allTime.gte, lt: all.allTime.lt });
+
+    const october = monthWindow("2026-10")!;
+    const september = monthWindow("2026-09")!;
+    const august = september.gte - 86_400;
+    const dir = directory();
+    dir.payments.push(
+      { id: "pay-sep", vehicleId: "v2", driverId: "d2", rentalId: "rent2", type: "rent", status: "paid", paymentMethod: "card", amount: "15.00", paidDate: "2026-09-12", paymentIntentId: "pi_sep", invoiceId: null, subscriptionId: null },
+      { id: "pay-aug", vehicleId: "v1", driverId: "d1", rentalId: "rent1", type: "rent", status: "paid", paymentMethod: "card", amount: "12.00", paidDate: "2026-08-15", paymentIntentId: "pi_aug", invoiceId: "in_aug", subscriptionId: "sub_aug" },
+    );
+    const charges: OwnerCharge[] = [
+      charge("ch1", "pi_v1", 35000, october.gte + 10),
+      charge("ch2", "pi_dep", 20000, october.gte + 10),
+      charge("ch3", "pi_none", 5000, october.gte + 10),
+      charge("ch-sep", "pi_sep", 1500, september.gte + 10),
+      charge("ch-aug", "pi_aug", 1200, august),
+    ];
+    const feeTxn = (id: string, cents: number, created: number, source: string): OwnerFeeTxn => (
+      { id, type: "charge", amount: 1000, fee: cents, net: 1000 - cents, currency: "usd", created, source }
+    );
+    const fees = [
+      feeTxn("fee-oct", 175, october.gte + 20, "ch1"),
+      feeTxn("fee-sep", 40, september.gte + 20, "ch-sep"),
+      feeTxn("fee-aug", 30, august, "ch-aug"),
+    ];
+    const full = buildOwnerPnlView({
+      directory: dir,
+      charges,
+      feeTxns: fees,
+      range: { preset: "this_month", ...range },
+      filter: {},
+      today: "2026-10-21",
+      revenueKnown: true,
+      allTimeRevenueKnown: true,
+      chargesCover: { gte: range.allTime.gte, lt: range.allTime.lt },
+      collectLines: true,
+    });
+    const scopedCharges = charges.filter((row) => row.created >= window.gte && row.created < window.lt);
+    const scopedFees = fees.filter((row) => row.created >= window.gte && row.created < window.lt);
+    expect(scopedCharges.map((row) => row.id)).toEqual(["ch1", "ch2", "ch3", "ch-sep"]);
+    const scoped = buildOwnerPnlView({
+      directory: dir,
+      charges: scopedCharges,
+      feeTxns: scopedFees,
+      range: { preset: "this_month", ...range },
+      filter: {},
+      today: "2026-10-21",
+      revenueKnown: true,
+      allTimeRevenueKnown: false,
+      chargesCover: window,
+      feesCover: window,
+      collectLines: true,
+    });
+    expect(scoped?.current.revenueCents).toBe(full?.current.revenueCents);
+    expect(scoped?.current.feesCents).toBe(full?.current.feesCents);
+    expect(scoped?.current.netCents).toBe(full?.current.netCents);
+    expect(scoped?.previous?.revenueCents).toBe(full?.previous?.revenueCents);
+    expect(scoped?.previous?.feesCents).toBe(full?.previous?.feesCents);
+    expect(scoped?.previous?.netCents).toBe(full?.previous?.netCents);
+    const attr = (view: typeof full) => (view?.revenueLines ?? []).map((row) => ({
+      id: row.id, vehicleId: row.vehicleId, status: row.status, amountCents: row.amountCents,
+    }));
+    expect(attr(scoped)).toEqual(attr(full));
+    expect(scoped && revenueReconciles(scoped)).toBe(true);
+    expect(scoped?.allTime.revenueCents).toBeNull();
+    expect(full?.allTime.revenueCents).toBeGreaterThan(scoped?.current.revenueCents ?? 0);
   });
 });

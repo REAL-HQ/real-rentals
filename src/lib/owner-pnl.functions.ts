@@ -56,6 +56,7 @@ export const getOwnerPnlView = createServerFn({ method: "POST" })
     driverId: z.string().uuid().nullable().optional(),
     source: z.enum(SOURCES).nullable().optional(),
     category: z.string().trim().min(1).max(40).nullable().optional(),
+    collectLines: z.boolean().optional(),
   }).parse(d ?? {}))
   .handler(async ({ data, context }): Promise<OwnerPnlViewResponse> => {
     if (!OWNER_PNL_ENABLED) return DISABLED_VIEW;
@@ -82,5 +83,6 @@ export const getOwnerPnlView = createServerFn({ method: "POST" })
       readCharges: (window) => readLivePartnerChargesTimed(window, 45_000),
       readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
       loadFixed: async () => (await import("./fixed-costs.server")).loadFixedPnlBasis(),
+      collectLines: data.collectLines === true,
     });
   });

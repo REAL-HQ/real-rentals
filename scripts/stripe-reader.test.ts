@@ -150,7 +150,11 @@ describe("shared Stripe reader", () => {
         has_more: false,
       },
     ];
-    const list = async (params: { starting_after?: string }) => (params.starting_after ? pages[1] : pages[0]);
+    const seen: { expand?: unknown }[] = [];
+    const list = async (params: { starting_after?: string; expand?: unknown }) => {
+      seen.push(params);
+      return params.starting_after ? pages[1]! : pages[0]!;
+    };
     const direct = await readPartnerCharges(
       { charges: { list } },
       { gte: 10, lt: 20 },
@@ -171,6 +175,8 @@ describe("shared Stripe reader", () => {
         },
       ],
     });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((params) => !("expand" in params))).toBe(true);
     expect(stripeMock.list).toHaveBeenCalledTimes(2);
     expect(await readLivePartnerCharges({ gte: 10, lt: 20 })).toEqual(proxied);
     expect(stripeMock.list).toHaveBeenCalledTimes(2);

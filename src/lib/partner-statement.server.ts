@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { tierAllows, type StaffTier } from "./roles";
+import { fillChargeIdsFromDirectory } from "./owner-pnl";
 import {
   buildPartnerStatement,
   partnerOptions,
@@ -47,7 +48,14 @@ export async function runPartnerStatement(input: {
   if (!bounds) return { status: "unavailable", reason: "The period could not be dated", partners, statement: null };
   const charges = await input.readCharges({ gte: bounds.gte, lt: bounds.lt });
   if (!charges.ok) return { status: "unavailable", reason: charges.reason, partners, statement: null };
-  const statement = buildPartnerStatement({ ...directory, partnerId: input.partnerId, period: input.period, now, charges: charges.charges });
+  // Invoice expand is off. The subscription id still comes from the payment or
+  // the rental that shares the invoice, payment intent, or payment id.
+  const filled = fillChargeIdsFromDirectory(
+    charges.charges,
+    directory.payments.map((payment) => ({ ...payment, rentalId: null })),
+    directory.rentals,
+  );
+  const statement = buildPartnerStatement({ ...directory, partnerId: input.partnerId, period: input.period, now, charges: filled });
   return statement
     ? { status: "ready", partners, statement }
     : { status: "unavailable", reason: "The period could not be dated", partners, statement: null };
