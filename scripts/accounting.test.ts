@@ -9,7 +9,7 @@ import {
   listOnlyScope, periodDays, readAccountingFilters, accountingFilterSearch, recordCount, resetFilters,
 } from "../src/lib/accounting-filters";
 import {
-  ACCOUNTING_SUBTITLE, LEGACY_ACCOUNTING_TABS, accountingSearch, accountingViewsFor, expenseSubtabsFor,
+  ACCOUNTING_SUBTITLE, ACCOUNTING_TITLE, LEGACY_ACCOUNTING_TABS, accountingSearch, accountingViewsFor, expenseSubtabsFor,
   legacyAccountingSearch, overviewSource, resolveAccountingState,
 } from "../src/lib/accounting-nav";
 import { CREATE_ACTIONS, GROUP_ORDER, TABS, railEntries, resolveAdminTab, resolvesToAccounting, visibleCreateActions } from "../src/components/admin/nav-config";
@@ -31,7 +31,7 @@ function view(preset: PnlPreset, extra: { vehicleId?: string | null; driverId?: 
 }
 
 describe("navigation", () => {
-  test("BUSINESS shows Accounting and Partners, no ACCOUNTING section", () => {
+  test("BUSINESS shows Earnings and Partners, no ACCOUNTING section", () => {
     expect(GROUP_ORDER).not.toContain("ACCOUNTING" as any);
     const business = railEntries("owner").filter((t) => t.group === "BUSINESS").map((t) => t.id);
     expect(business).toEqual(["accounting", "partners", "documents"]);
@@ -42,7 +42,9 @@ describe("navigation", () => {
   test("coordinators do not see Accounting", () => {
     expect(railEntries("coordinator").map((t) => t.id)).not.toContain("accounting");
   });
-  test("subtitle", () => {
+  test("title and subtitle", () => {
+    expect(ACCOUNTING_TITLE).toBe("Earnings");
+    expect(TABS.find((t) => t.id === "accounting")?.label).toBe(ACCOUNTING_TITLE);
     expect(ACCOUNTING_SUBTITLE).toBe("Manage Revenue, Expenses And Profitability");
     expect(TABS.find((t) => t.id === "accounting")?.description).toBe(ACCOUNTING_SUBTITLE);
   });

@@ -9,7 +9,7 @@ import { FIXED_COSTS_ENABLED } from "./fixed-costs-flag";
 import { resolveFixedCostSection, type FixedCostSection } from "./fixed-costs";
 
 export const ACCOUNTING_TAB = "accounting" as const;
-export const ACCOUNTING_TITLE = "Accounting";
+export const ACCOUNTING_TITLE = "Earnings";
 export const ACCOUNTING_SUBTITLE = "Manage Revenue, Expenses And Profitability";
 
 export const ACCOUNTING_VIEWS = [
