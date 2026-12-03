@@ -299,7 +299,7 @@ describe("addendum wording (Dolmar t541u/t542u: upgrade to current terms, same s
     expect(lib.VEHICLE_SWAP_TITLE).toBe("Vehicle Swap Addendum To Rental Agreement");
     expect(lib.SWAP_TERMS_VERSION).toBe("v1.21");
     expect(notice).toContain("Vehicle Swap Addendum");
-    expect(notice).toContain("you accept the current Rental Agreement terms (Version 1.20)");
+    expect(notice).toContain("you accept the current Rental Agreement terms (Version 1.21)");
     expect(notice).toContain("printed in full below");
     expect(notice).toContain("original start date");
     expect(notice).toContain("$375.00");

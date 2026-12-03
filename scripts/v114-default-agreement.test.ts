@@ -82,7 +82,7 @@ describe("v1.14 is the agreement new sends use", () => {
     const p = await prepare(fakeDb(seed(true)) as any, APP.id);
     expect(p.tpl.meta.key).toBe("insurance_included_v121");
     expect(p.tpl.meta.approvalStatus).toBe("approved");
-    expect(p.tpl.meta.label).toMatch(/v1\.20 — Admin Approved 2026-11-28/);
+    expect(p.tpl.meta.label).toMatch(/v1\.21 — Admin Approved 2026-12-03/);
     const v114 = await prepare(fakeDb(seed(true)) as any, APP.id, undefined, "insurance_included");
     expect(v114.tpl.meta.label).toMatch(/v1\.14 — Admin Approved 2026-11-16/);
   });
