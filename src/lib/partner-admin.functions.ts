@@ -35,7 +35,7 @@ export type StaffSubmission = {
   listedVehicleId: string | null;
 };
 
-/** Manager+: every /partners submission with signed photo previews (10 minutes). */
+/** Manager+: every /owners submission with signed photo previews (10 minutes). */
 export const listPartnerSubmissions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ submissions: StaffSubmission[]; schema: "v2" | "legacy" }> => {

@@ -189,7 +189,7 @@ function PartnerGate({ search }: { search: PortalSearch }) {
     if (!session) { setAccess("unknown"); return; }
     let cancelled = false;
     // Links a confirmed login to its partner record (or a prospect record from
-    // the /partners form) and grants the partner role. Idempotent.
+    // the /owners form) and grants the partner role. Idempotent.
     claim()
       .then((r) => { if (!cancelled) { setAccess(r.linked ? "yes" : "no"); setReason(r.linked ? null : (r.reason ?? null)); } })
       .catch(() => { if (!cancelled) { setAccess("no"); setReason("error"); } });
@@ -992,7 +992,7 @@ function NoAccess({ email, reason, onSignOut }: { email: string; reason: string 
         <p className="mt-3 text-sm text-muted-foreground">{message}</p>
         {email && <p className="mt-3 text-muted-foreground text-xs">Signed in as {email}</p>}
         <div className="mt-6 flex justify-center gap-3">
-          <a href="/partners" className="rounded-lg bg-real-red px-6 py-2 text-sm text-white">Submit A Vehicle</a>
+          <a href="/owners" className="rounded-lg bg-real-red px-6 py-2 text-sm text-white">Submit A Vehicle</a>
           <button onClick={onSignOut} className="rounded-lg border border-border px-6 py-2 text-sm">Sign Out</button>
         </div>
       </div>

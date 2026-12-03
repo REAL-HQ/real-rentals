@@ -19,7 +19,7 @@ import { FileUploader } from "@/components/FileUploader";
 import { AppSelect } from "@/components/ui/app-select";
 
 /**
- * Back Office -> Partners -> Vehicle Submissions. Every /partners submission
+ * Back Office -> Partners -> Vehicle Submissions. Every /owners submission
  * (and every car a signed-in partner adds), with photos, registration and ID,
  * and the one-button decision: "List This Car" activates the partner, creates
  * the vehicle at the rate you type, and publishes the photos you tick.
@@ -51,7 +51,7 @@ export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => v
       </div>
       <div className="space-y-3">
         {rows.map((s, i) => <SubmissionCard key={s.id} s={s} legacy={data.schema === "legacy"} startListing={Boolean(preview?.listingOpen && i === 0)} onChanged={() => { if (!preview) void q.refetch(); onChanged?.(); }} />)}
-        {rows.length === 0 && <EmptyState title="Nothing Here" hint="New submissions from drivereal.com/partners appear here." />}
+        {rows.length === 0 && <EmptyState title="Nothing Here" hint="New submissions from drivereal.com/owners appear here." />}
       </div>
     </div>
   );

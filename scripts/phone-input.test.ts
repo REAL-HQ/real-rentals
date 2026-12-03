@@ -112,7 +112,7 @@ describe("wiring: one shared PhoneInput for every phone field", () => {
     "src/components/site/CityHeroLeadForm.tsx": /<PhoneInput mode="us"/,
     "src/components/site/LocationsSection.tsx": /<PhoneInput mode="us"/,
     "src/routes/contact.tsx": /<PhoneInput mode="us"/,
-    "src/routes/partners.tsx": /<PhoneInput mode="us"/,
+    "src/routes/owners.tsx": /<PhoneInput mode="us"/,
     "src/routes/portal.tsx": /<PhoneInput\s+value=\{f\.phone\}/,
     "src/components/portal/ApplicantHome.tsx": /<PhoneInput mode="us"/,
     "src/components/admin/DriverContactsEditor.tsx":

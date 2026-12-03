@@ -108,7 +108,7 @@ console.log("\nPUBLIC AND OWNER-FACING COPY SAYS OWNER, NEVER PARTNER OR JV");
 {
   // Dolmar, Dec 1 2026: replace "Partner" with "Owner" and drop JV wording, for
   // legal reasons. Ported from PR 662. Only rendered words are checked: string
-  // literals and JSX text. Paths (/partners, /partner), identifiers, test ids
+  // literals and JSX text. Paths (/owners, /partner), identifiers, test ids
   // and query keys stay as they are.
   const STAFF_ONLY = /^src\/routes\/api\//;
   const ownerFiles = [
@@ -136,7 +136,7 @@ console.log("\nPUBLIC AND OWNER-FACING COPY SAYS OWNER, NEVER PARTNER OR JV");
   ok(hits.length === 0, `${ownerFiles.length} public and owner-facing files never say partner or JV`);
   for (const h of hits) console.log(`       ${h}`);
   const nav = readFileSync("src/components/site/Nav.tsx", "utf8");
-  ok(nav.includes('{ to: "/partners", label: "Owners" }'), "  nav link reads Owners and still goes to /partners");
+  ok(nav.includes('{ to: "/owners", label: "Owners" }'), "  nav link reads Owners and goes to /owners");
   ok(nav.includes('"Owner Portal"'), "  signed-in owners see Owner Portal");
   ok(readFileSync("src/components/site/Footer.tsx", "utf8").includes("Become An Owner"), "  footer button reads Become An Owner");
   ok(readFileSync("src/routes/partner.tsx", "utf8").includes('{ title: "Owner Portal | REAL RENTALS" }'), "  owner portal title has no em dash");

@@ -520,7 +520,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     title: "Owner Submission Alert",
     audience: "Team",
     channels: ["Email"],
-    trigger: "Someone submits a vehicle on drivereal.com/partners or adds one in the owner portal.",
+    trigger: "Someone submits a vehicle on drivereal.com/owners or adds one in the owner portal.",
     cadence: "Once per submission, to team@drivereal.com.",
     emailWorkflows: ["partner_submission_alert"],
     control: { kind: "setting" },

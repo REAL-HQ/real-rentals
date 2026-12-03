@@ -54,7 +54,7 @@ const finishSchema = z.object({
   uploaded: z.array(z.object({ kind: z.enum(["photo", "registration", "id_document"]), path: z.string().trim().min(1).max(300) })).max(20),
 });
 
-/** Public /partners form, step 1: save the submission and hand back signed upload URLs. */
+/** Public /owners form, step 1: save the submission and hand back signed upload URLs. */
 export const startPartnerIntake = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => startSchema.parse(d))
   .handler(async ({ data }) => {

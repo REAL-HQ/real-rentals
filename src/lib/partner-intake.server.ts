@@ -1,5 +1,5 @@
 /**
- * Partner intake, server side. Shared by the public /partners form and the
+ * Partner intake, server side. Shared by the public /owners form and the
  * signed-in portal's "Add A Vehicle".
  *
  * Why it changed (Nov 17 2026):
@@ -279,7 +279,7 @@ export async function sendPartnerSubmissionAlert(
   const { escapeHtml, vehicleLabel } = await import("@/lib/partner-portal");
   const car = vehicleLabel(s);
   const html = scrubPhones(
-    `<p>New owner vehicle submitted on drivereal.com/partners.</p><p><strong>${escapeHtml(car)}</strong><br/>From: ${escapeHtml(s.full_name ?? "")} (${escapeHtml(s.email ?? "")})<br/>Photos: ${(s.photo_urls ?? []).length}</p><p><a href="https://drivereal.com/admin?tab=partners">Review in Back Office → Owners</a></p>`,
+    `<p>New owner vehicle submitted on drivereal.com/owners.</p><p><strong>${escapeHtml(car)}</strong><br/>From: ${escapeHtml(s.full_name ?? "")} (${escapeHtml(s.email ?? "")})<br/>Photos: ${(s.photo_urls ?? []).length}</p><p><a href="https://drivereal.com/admin?tab=partners">Review in Back Office → Owners</a></p>`,
   );
   const send = deps.sendEmail ?? (await import("@/lib/email.server")).sendEmail;
   const r = await send({ to: TEAM_ALERT_EMAIL, subject: `New owner vehicle: ${car}`, html, track: { workflow: "partner_submission_alert" } });

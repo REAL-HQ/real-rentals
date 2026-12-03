@@ -36,7 +36,7 @@ export async function partnerScope(userId: string, previewId: string | null | un
   return { admin: supabaseAdmin, partner };
 }
 
-/** Link this confirmed login to its partner record (or a prospect record from a /partners submission). */
+/** Link this confirmed login to its partner record (or a prospect record from a /owners submission). */
 export const claimMyPartnerAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
