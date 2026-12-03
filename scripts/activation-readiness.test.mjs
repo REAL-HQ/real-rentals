@@ -616,7 +616,7 @@ try {
   await test("setting: not installed (PGRST202) or refused by the database is reported, nothing assumed", async () => {
     install(world());
     await assert.rejects(setSetting(OWNER, true, async () => ({ data: null, error: { code: "PGRST202", message: "x" } })), /database update/);
-    await assert.rejects(setSetting(OWNER, true, async () => ({ data: null, error: { code: "42501", message: "owner_required" } })), /Only the Owner/);
+    await assert.rejects(setSetting(OWNER, true, async () => ({ data: null, error: { code: "42501", message: "owner_required" } })), /Only the Admin/);
   });
 
   await test("setting: the Owner reads it; a missing row is OFF", async () => {
@@ -648,7 +648,7 @@ try {
   }
   await test("verification: the database refusal (manager_required) is reported", async () => {
     install(world());
-    await assert.rejects(decideIns(MANAGER, true, async () => ({ data: null, error: { code: "42501", message: "manager_required" } })), /Only a Manager or Owner/);
+    await assert.rejects(decideIns(MANAGER, true, async () => ({ data: null, error: { code: "42501", message: "manager_required" } })), /Only a Manager or Admin/);
   });
   await test("verification fallback (function not installed): audit written FIRST with document/policy evidence; then the decision", async () => {
     const db = install(world({ screenings: [{ id: "s1", lead_id: APP, interview_completed_at: "x", insurance_verified: false, insurance_carrier: "Acme Mutual", insurance_policy_number: "POL 12 3456" }], documents: [...baseDocs().map((d) => (d.category === "insurance" ? { ...d, content_sha256: "cd".repeat(32) } : d))] }));

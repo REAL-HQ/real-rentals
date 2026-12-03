@@ -289,7 +289,7 @@ export function InterviewTab({
             </div>
           </Field>
           <Row cols={2}>
-            <Field label="Gig Account Status (Staff Noted)">
+            <Field label="Gig Account Status (Team Noted)">
               <SelectInput
                 value={s.gig_account_status ?? ""}
                 onChange={(v) => up("gig_account_status" as any, (v || null) as any)}
@@ -728,7 +728,7 @@ export function InsuranceVerificationCard({
                     Request Verification
                   </button>
                 ) : null}
-                <p className="text-[11px] text-muted-foreground">Only A Manager Or Owner Can Verify Or Revoke.</p>
+                <p className="text-[11px] text-muted-foreground">Only A Manager Or Admin Can Verify Or Revoke.</p>
               </div>
             )}
           </Field>

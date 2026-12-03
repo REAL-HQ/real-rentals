@@ -62,7 +62,7 @@ function notInstalled(err: { code?: string | null; message?: string | null } | n
 }
 
 export function actorLabel(actor: BlacklistActor): string {
-  const tier = actor.tier === "owner" ? "Owner" : actor.tier === "manager" ? "Manager" : "Coordinator";
+  const tier = actor.tier === "owner" ? "Admin" : actor.tier === "manager" ? "Manager" : "Coordinator";
   return actor.email ? `${actor.email} (${tier})` : tier;
 }
 
@@ -177,7 +177,7 @@ async function appendToNotes(admin: any, app: { id: string; notes: string | null
 }
 
 function requireOwnerTier(actor: BlacklistActor, what: string) {
-  if (!canManageBlacklist(actor.tier)) throw new Error(`Only An Owner Or Admin Can ${what}.`);
+  if (!canManageBlacklist(actor.tier)) throw new Error(`Only An Admin Can ${what}.`);
 }
 
 export async function addToBlacklist(
@@ -187,7 +187,7 @@ export async function addToBlacklist(
   audit: AuditFn,
   today = todayEt(),
 ): Promise<{ entry: BlacklistEntry; notes: string }> {
-  if (!canAddToBlacklist(actor.tier)) throw new Error("Only An Owner, Admin Or Manager Can Blacklist A Renter.");
+  if (!canAddToBlacklist(actor.tier)) throw new Error("Only An Admin Or Manager Can Blacklist A Renter.");
   const app = await readApplication(admin, input.applicationId);
   const strikes = await readStrikes(admin, input.applicationId);
   const blockers = blacklistBlockers({ reason: input.reason, note: input.note, date: input.date }, strikes, today);
@@ -240,7 +240,7 @@ export async function editBlacklistNote(
   audit: AuditFn,
   now = new Date(),
 ): Promise<{ entry: BlacklistEntry; notes: string }> {
-  if (!canEditBlacklistNote(actor.tier)) throw new Error("Only An Owner, Admin Or Manager Can Edit A Blacklist Note.");
+  if (!canEditBlacklistNote(actor.tier)) throw new Error("Only An Admin Or Manager Can Edit A Blacklist Note.");
   const blockers = blacklistNoteBlockers(input.note);
   if (blockers.length) throw new Error(blockers.map((b) => b.why).join(" "));
   const note = input.note.trim();

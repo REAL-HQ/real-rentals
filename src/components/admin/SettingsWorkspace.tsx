@@ -30,16 +30,16 @@ const DESCRIPTIONS: Record<string, string> = {
   activity: "Who did what, and what is about to expire.",
   vehicle_defaults: "Set standard pricing for each vehicle type. These values pre-fill new vehicles and can always be changed before saving. Existing vehicles never change.",
   maintenance: "Company maintenance intervals by miles, time or both. A vehicle can override an interval from its Service tab.",
-  safe_autofill: "Owner-only. Automatically fill blank, non-sensitive vehicle details from trusted documents. Off by default.",
-  media: "Owner-only. Listing photo enhancement, studio backgrounds, and reading details off a photograph, plus who countersigns, agreement wording, versions and approval. Enhancement is free and on-device; reading costs money and has a daily limit. Changing the signer never alters documents already sent. Drafts never change what drivers receive.",
+  safe_autofill: "Admin-only. Automatically fill blank, non-sensitive vehicle details from trusted documents. Off by default.",
+  media: "Admin-only. Listing photo enhancement, studio backgrounds, and reading details off a photograph, plus who countersigns, agreement wording, versions and approval. Enhancement is free and on-device; reading costs money and has a daily limit. Changing the signer never alters documents already sent. Drafts never change what drivers receive.",
   rental_terms: "Minimum term, return notice, the terms text, rental activation rules and the pickup schedule.",
   deposits: "Default security deposit and refund window. The $50 Reservation Fee is not a deposit; its switch is in Automations.",
   applications: "Who qualifies to apply.",
   payments: "Late fees, grace period and default payment method.",
-  partners: "Default revenue share and contract term for vehicle owners.",
+  partners: "Default revenue share and contract term for owners.",
   notifications: "Where applicant alerts go, and whether email delivery is working.",
   automations: "Every automated email and text, its templates, and an on/off switch for each.",
-  team: "Invite staff, set their tier and remove access.",
+  team: "Invite the team, set their tier and remove access.",
 };
 
 /**

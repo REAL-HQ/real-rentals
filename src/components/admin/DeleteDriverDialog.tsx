@@ -72,8 +72,8 @@ export function DeleteDriverDialog({
           <DialogTitle>{isLead ? `Delete ${leadName}?` : mode === "soft" ? "Delete Driver" : "Delete Permanently"}</DialogTitle>
           <DialogDescription>
             {isLead
-              ? "Reversible. The lead is hidden from Lead Priorities and Drivers; Undo right after, or the Owner can restore it from Recently Deleted."
-              : mode === "soft" ? "Reversible. The Owner can restore this driver from Recently Deleted." : "Not reversible. Eligible personal information and identity files are erased."}
+              ? "Reversible. The lead is hidden from Lead Priorities and Drivers; Undo right after, or the Admin can restore it from Recently Deleted."
+              : mode === "soft" ? "Reversible. The Admin can restore this driver from Recently Deleted." : "Not reversible. Eligible personal information and identity files are erased."}
           </DialogDescription>
         </DialogHeader>
         {err && <p className="text-sm text-destructive">{err}</p>}

@@ -93,7 +93,7 @@ export function LatePickupReviewPanel({ rentalId, canManage, onDecided }: { rent
           </button>
         </div>
       ) : (
-        <p className="mt-2 text-[12px] text-[#6B6B75]">A Manager or Owner decides this review.</p>
+        <p className="mt-2 text-[12px] text-[#6B6B75]">A Manager or Admin decides this review.</p>
       )}
       {confirming && (
         <Modal title="Approve Release" onClose={() => setConfirming(false)} testId="late-pickup-approve-modal">

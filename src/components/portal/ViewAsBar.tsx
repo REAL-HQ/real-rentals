@@ -44,7 +44,7 @@ export function ViewAsBar({
       <ViewAsPicker current={current} state={state} onPickDemo={onPickDemo} onPickDriver={onPickDriver} />
       <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/80">View Only</span>
       <span className="hidden flex-1 text-xs text-white/60 lg:block">
-        {state.mode === "demo" ? `Sample data. No real ${portal} is shown.` : "You are still signed in as yourself."}
+        {state.mode === "demo" ? `Sample data. No real ${portal === "partner" ? "owner" : "driver"} is shown.` : "You are still signed in as yourself."}
       </span>
       <button
         type="button"

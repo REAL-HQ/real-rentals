@@ -83,7 +83,7 @@ export function RenterPolicyStatusCard({
             {busy ? "Saving…" : "Mark Renter Policy Declined"}
           </button>
         ) : null}
-        {!canDecide ? <p className="text-[11px] text-muted-foreground">Only A Manager Or Owner Can Mark This Declined.</p> : null}
+        {!canDecide ? <p className="text-[11px] text-muted-foreground">Only A Manager Or Admin Can Mark This Declined.</p> : null}
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ import type { quickCallInput, quickCallNotesInput } from "./quick-call";
 export async function recordQuickCall(input: z.infer<typeof quickCallInput>, context: { supabase: SupabaseClient<Database>; userId: string; claims: { email?: unknown } }) {
   const { data: roles, error: roleError } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
   const tier = tierFromRoles((roles ?? []).map((row) => row.role));
-  if (roleError || !tier) throw new Error("Only Staff Can Record A Completed Call.");
+  if (roleError || !tier) throw new Error("Only The Team Can Record A Completed Call.");
   const occurred = new Date(input.occurredAt).getTime();
   if (!Number.isFinite(occurred) || occurred > Date.now()) throw new Error("The Completed Call Cannot Be In The Future.");
   const { data: app, error: appError } = await context.supabase.from("applications").select("id,deleted_at,status").eq("id", input.applicationId).maybeSingle();
@@ -44,7 +44,7 @@ export async function recordQuickCall(input: z.infer<typeof quickCallInput>, con
 export async function updateQuickCallNotes(input: z.infer<typeof quickCallNotesInput>, context: { supabase: SupabaseClient<Database>; userId: string; claims: { email?: unknown } }) {
   const { data: roles, error: roleError } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
   const tier = tierFromRoles((roles ?? []).map((row) => row.role));
-  if (roleError || !tier) throw new Error("Only Staff Can Edit Call Notes.");
+  if (roleError || !tier) throw new Error("Only The Team Can Edit Call Notes.");
   const { data: app, error: appError } = await context.supabase.from("applications").select("id,deleted_at,status").eq("id", input.applicationId).maybeSingle();
   if (appError || !app || app.deleted_at || app.status === "closed") throw new Error("This Driver Is Not Available For Call Note Editing.");
   const { data: current, error: readError } = await context.supabase.from("driver_screenings").select("*").eq("lead_id", input.applicationId).maybeSingle();

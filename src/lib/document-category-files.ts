@@ -18,7 +18,7 @@ export type CategoryFile = {
 const ROLE_LABEL: Record<string, string> = {
   driver: "Driver",
   team: "Team",
-  staff: "Staff",
+  staff: "Team",
   system: "System",
   email: "Email",
   fleet: "Fleet",

@@ -133,7 +133,7 @@ function PartnerViewAs({ state, tier, initialTab }: { state: ViewAsState; tier: 
     if (!sessionKey) { sessionKey = crypto.randomUUID(); sessionStorage.setItem(k, sessionKey); }
     record({ data: { partnerId, event: "start", sessionKey } })
       .then((r) => live && setName(r.name))
-      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a vehicle owner." : "Could not open this owner."));
+      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Admin and Manager accounts can View As an owner." : "Could not open this owner."));
     const end = () => { sessionStorage.removeItem(k); record({ data: { partnerId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
     window.addEventListener("pagehide", end);
     return () => { live = false; window.removeEventListener("pagehide", end); };

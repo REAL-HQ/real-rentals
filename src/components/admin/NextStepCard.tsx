@@ -116,7 +116,7 @@ export function NextStepCard({
           ) : null}
           {/* Activate Rental is always findable; it is the primary only when nothing blocks it. */}
           {activation === "manager_only" ? (
-            <button type="button" disabled title="Only a Manager or Owner can start a rental" className={secondary}>
+            <button type="button" disabled title="Only a Manager or Admin can start a rental" className={secondary}>
               <Car className="h-3.5 w-3.5" /> Activate Rental
             </button>
           ) : model.target.kind !== "activate" ? (

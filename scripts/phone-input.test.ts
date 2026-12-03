@@ -145,7 +145,7 @@ describe("wiring: one shared PhoneInput for every phone field", () => {
   test("settings phone keys are tel fields", () => {
     const s = read("src/components/admin/SettingsPanel.tsx");
     expect(s).toMatch(/key: "business_phone", label: "Business Phone", type: "tel"/);
-    expect(s).toMatch(/key: "sms_number", label: "Admin SMS Number", type: "tel"/);
+    expect(s).toMatch(/key: "sms_number", label: "Team SMS Number", type: "tel"/);
   });
 
   test("writes that land in applications.phone / waitlist.phone stay E.164", () => {

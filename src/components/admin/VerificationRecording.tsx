@@ -111,7 +111,7 @@ export function VerificationRecording({
     return (
       <div className="rounded-lg border border-[#EDEDF0] bg-[#FAFAFB] px-3 py-2.5 flex items-center gap-2 text-[12px] text-[#9A9AA3]">
         <Lock className="h-3.5 w-3.5 shrink-0" />
-        Verification call recordings are restricted to the account owner.
+        Verification call recordings are restricted to an Admin.
       </div>
     );
   }
@@ -126,7 +126,7 @@ export function VerificationRecording({
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#111114]">
             <Mic className="h-3.5 w-3.5" /> Call Recording
             <span className="rounded bg-[#F4F4F6] px-1.5 py-0.5 text-[10px] font-medium text-[#55555E]">
-              Owner only
+              Admin only
             </span>
           </div>
           <div className="text-[11px] text-[#9A9AA3] mt-0.5">

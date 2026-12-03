@@ -81,7 +81,7 @@ export function AgreementTemplatesPanel() {
   const [building, setBuilding] = useState(false);
 
   const load = useCallback(() => {
-    listFn().then((r) => { setD(r); setSel((s) => s ?? r.versions[0]?.version ?? null); }).catch(() => setErr("Only the Owner can manage agreement templates."));
+    listFn().then((r) => { setD(r); setSel((s) => s ?? r.versions[0]?.version ?? null); }).catch(() => setErr("Only the Admin can manage agreement templates."));
   }, [listFn]);
   useEffect(load, [load]);
 
@@ -145,7 +145,7 @@ export function AgreementTemplatesPanel() {
       <TemplateLibrary company={(d as any).company ?? {}} issues={(d as any).issues ?? []} />
       <div className="rounded-xl border bg-card p-4 text-[13px] space-y-1">
         <p><span className="text-muted-foreground">Used For Sending:</span> <span className="font-medium">{d.inUseLabel}</span></p>
-        <p className="text-muted-foreground">Saving an edit creates a new Draft. Drafts never change what drivers receive. Owner approval is a business sign-off, not a legal review.</p>
+        <p className="text-muted-foreground">Saving an edit creates a new Draft. Drafts never change what drivers receive. Admin approval is a business sign-off, not a legal review.</p>
         {dbNote && <p className="text-warning-foreground bg-warning/15 rounded-md px-2 py-1">Approve, Retire and Effective Date are available after the template database update is approved and applied. Until then, sending keeps using Draft v1 exactly as today.</p>}
       </div>
 
@@ -158,7 +158,7 @@ export function AgreementTemplatesPanel() {
             : <Button size="sm" disabled={busy || !d.versioningActive || !d.versions.some((x) => x.status === "approved")} onClick={() => setEnfMode("on")}>Turn On</Button>)}
         </div>
         <p className="text-muted-foreground">{d.enforcementSwitch
-          ? "Only an Owner-approved template can be sent. Turning this off does not change existing agreements."
+          ? "Only an Admin-approved template can be sent. Turning this off does not change existing agreements."
           : !d.versioningActive ? "Off. Available after the template database update is applied. Sending works exactly as today."
           : !d.versions.some((x) => x.status === "approved") ? "Off. Approve a template version first — turning this on without one would block all sending."
           : "Off. Sending still uses the current template. Turn on to require the approved version."}</p>
@@ -346,7 +346,7 @@ function TemplateLibrary({ company, issues }: { company: Record<string, any>; is
       <div className="flex flex-wrap items-start justify-between gap-2">
        <div>
         <h3 className="text-[15px] font-semibold">Agreement Template Library</h3>
-        <p className="text-[12px] text-muted-foreground">Each agreement keeps its own wording, version history and fingerprint. Imported agreements start as drafts and can be previewed but not sent until the Owner approves them after legal review.</p>
+        <p className="text-[12px] text-muted-foreground">Each agreement keeps its own wording, version history and fingerprint. Imported agreements start as drafts and can be previewed but not sent until the Admin approves them after legal review.</p>
        </div>
        <Button size="sm" onClick={() => setUploading(true)}>Upload Template</Button>
       </div>

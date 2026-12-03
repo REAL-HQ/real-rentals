@@ -87,8 +87,8 @@ t("Coordinator: never gets an Activate action; disabled entry with an explanatio
   assert.equal(m.activation, "manager_only");
   assert.notEqual(m.target.kind, "activate");
   const html = render(m);
-  assert.match(html, /disabled="" title="Only a Manager or Owner can start a rental"/);
-  assert.match(html, /Ready for a Manager or Owner to start the rental\./);
+  assert.match(html, /disabled="" title="Only a Manager or Admin can start a rental"/);
+  assert.match(html, /Ready for a Manager or Admin to start the rental\./);
   const local = nextStep({ ...base, entry: "manager_only", step: "insurance" });
   assert.equal(local.label, "Verify Insurance");
 });

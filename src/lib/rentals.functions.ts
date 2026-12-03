@@ -389,7 +389,7 @@ export async function activateRentalCore(
       if (refusal) return { ok: false, blockers: [{ code: "blacklisted", message: refusal } as any] };
     }
     if (data.suppressWelcome === true && actor.tier !== "owner") {
-      return { ok: false, blockers: [{ code: "override_reason_required", message: "Only an Owner can activate without the welcome email and text." } as any] };
+      return { ok: false, blockers: [{ code: "override_reason_required", message: "Only an Admin can activate without the welcome email and text." } as any] };
     }
     const sendWelcome = data.suppressWelcome !== true;
     const overridden = decision.overridden;
@@ -563,7 +563,7 @@ export async function activateRentalCore(
         });
         if (auditErr) {
           auditError =
-            "The rental started, but its audit entry could not be written. Tell the Owner so it can be recorded.";
+            "The rental started, but its audit entry could not be written. Tell an Admin so it can be recorded.";
           console.error("[activate] REQUIRED AUDIT WRITE FAILED", { rentalId, error: auditErr });
         }
       }

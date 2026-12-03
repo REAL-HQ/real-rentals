@@ -18,7 +18,7 @@ export function PhotoEnhancePanel() {
   const load = () =>
     status()
       .then((d) => { setData(d); setLimit(d.dailyLimit); setErr(null); })
-      .catch((e) => setErr(e?.message === "Forbidden" ? "Only Managers and Owners can view this." : "Could not load."));
+      .catch((e) => setErr(e?.message === "Forbidden" ? "Only Managers and Admins can view this." : "Could not load."));
   useEffect(() => { void load(); }, []);
 
   async function update(enabled: boolean) {
@@ -28,7 +28,7 @@ export function PhotoEnhancePanel() {
       toast.success("Saved");
       await load();
     } catch (e: any) {
-      toast.error(e?.message === "Forbidden" ? "Only an Owner can change these settings." : "Could not save.");
+      toast.error(e?.message === "Forbidden" ? "Only an Admin can change these settings." : "Could not save.");
     } finally { setBusy(false); }
   }
 

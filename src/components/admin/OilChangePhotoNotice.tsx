@@ -69,7 +69,7 @@ export function OilChangePhotoReminders() {
   }
   if (!rows || rows.length === 0) return null;
   return (
-    <SectionCard title="Needs Mileage Photo" icon={<Camera className="h-4 w-4" />} subtitle="Copy The Text. Nothing Is Sent Until Staff Send It Themselves.">
+    <SectionCard title="Needs Mileage Photo" icon={<Camera className="h-4 w-4" />} subtitle="Copy The Text. Nothing Is Sent Until The Team Sends It Themselves.">
       <div className="space-y-3">
         {rows.map((row) => (
           <OilChangePhotoNotice key={row.cycleKey} vehicleLabel={row.vehicleLabel} reasonLabel={row.reasonLabel} draft={row.draft} />

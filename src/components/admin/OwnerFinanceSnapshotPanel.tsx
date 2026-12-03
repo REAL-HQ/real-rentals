@@ -32,7 +32,7 @@ export function OwnerFinanceSnapshotPanel() {
       .catch((error: unknown) => {
         if (cancelled) return;
         const message = error instanceof Error ? error.message : "";
-        setLoad({ kind: "unavailable", reason: message === OWNER_FINANCE_SNAPSHOT_OFF ? OWNER_FINANCE_SNAPSHOT_OFF : "Owner Weekly Finance Snapshot could not be loaded" });
+        setLoad({ kind: "unavailable", reason: message === OWNER_FINANCE_SNAPSHOT_OFF ? OWNER_FINANCE_SNAPSHOT_OFF : "Admin Weekly Finance Snapshot could not be loaded" });
       });
     return () => {
       cancelled = true;
@@ -43,7 +43,7 @@ export function OwnerFinanceSnapshotPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Owner Weekly Finance Snapshot</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Admin Weekly Finance Snapshot</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             One Sunday through Saturday week in Eastern Time. Rent collected follows the collections total for charges paid in that week. Deposits are excluded from that total. Outstanding Balance, Deposits Held, Refunds Due, and 4-Week Forecast use the existing read-only reports. A section that cannot be read says {NOT_AVAILABLE}. Vehicle Utilization stays {NOT_AVAILABLE}. This screen does not change a payment.
           </p>
@@ -63,7 +63,7 @@ export function OwnerFinanceSnapshotPanel() {
           className="mt-1 block rounded-md border bg-background px-2 py-1 text-sm font-normal"
         />
       </label>
-      {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Owner Weekly Finance Snapshot…</p>}
+      {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Admin Weekly Finance Snapshot…</p>}
       {load.kind === "unavailable" && <p className="text-sm text-muted-foreground">{load.reason}</p>}
       {load.kind === "ready" && <Report report={load.report} />}
     </div>

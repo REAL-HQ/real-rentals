@@ -36,7 +36,7 @@ export const changePaymentStatus = createServerFn({ method: "POST" })
     try {
       actor = await requireTier(context.userId, need);
     } catch {
-      return { error: need === "owner" ? "Only the Owner can do this." : "Only a Manager or the Owner can do this." };
+      return { error: need === "owner" ? "Only the Admin can do this." : "Only a Manager or the Admin can do this." };
     }
     const to = targetStatus(action, data.expectedStatus, data.toStatus);
     if (!to) return { error: "Choose a different open status." };

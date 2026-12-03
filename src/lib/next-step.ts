@@ -85,8 +85,8 @@ export function nextStep(input: {
   if (entry === "manager_only") {
     const local = step in LOCAL ? LOCAL[step as keyof typeof LOCAL] : null;
     return local
-      ? { label: local.fix, target: local.target, busy: false, blockers: [local], activation: "manager_only", note: "Only a Manager or Owner can start a rental." }
-      : { label: "View Rental", target: { kind: "rental" }, busy: false, blockers: [], activation: "manager_only", note: "Ready for a Manager or Owner to start the rental." };
+      ? { label: local.fix, target: local.target, busy: false, blockers: [local], activation: "manager_only", note: "Only a Manager or Admin can start a rental." }
+      : { label: "View Rental", target: { kind: "rental" }, busy: false, blockers: [], activation: "manager_only", note: "Ready for a Manager or Admin to start the rental." };
   }
   if (!readiness) {
     // Until the server answers, the profile's own checklist leads (never Activate).

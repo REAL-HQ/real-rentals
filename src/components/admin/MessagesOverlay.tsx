@@ -247,7 +247,7 @@ export function MessagesOverlay({
   const chAvail = person ? (channel === "email" ? person.email_channel : person.sms_channel) : null;
   const noChannel = person && !person.email_channel.available && !person.sms_channel.available;
 
-  const ownerPeople: ChatPerson[] = ownerThread ? [{ id: ownerKey ?? "owner", name: ownerThread.owner.name, role: "Owner" }, { id: "real-rentals-team", name: "Real Rentals Team", role: "Staff" }] : [];
+  const ownerPeople: ChatPerson[] = ownerThread ? [{ id: ownerKey ?? "owner", name: ownerThread.owner.name, role: "Owner" }, { id: "real-rentals-team", name: "Real Rentals Team", role: "Team" }] : [];
   const ownerMsgs: ChatMessage[] = (ownerThread?.messages ?? []).map((m) => ({
     id: m.id, body: m.body, subject: m.subject, at: m.createdAt,
     mine: m.direction !== "inbound",

@@ -162,7 +162,7 @@ export function DriverIssuesPanel({ embedded = false }: { embedded?: boolean } =
               {row.body ? <p className="mt-3 text-sm text-[#111114] whitespace-pre-wrap">{row.body}</p> : null}
 
               <div className="mt-3 rounded-lg bg-[#FAFAFB] border border-[#EDEDF0] px-3 py-2">
-                <div className="text-[10px] font-semibold tracking-[0.12em] text-[#9A9AA3]">Staff Note</div>
+                <div className="text-[10px] font-semibold tracking-[0.12em] text-[#9A9AA3]">Team Note</div>
                 <p className="mt-1 text-[13px] text-[#55555E]">Not stored yet. Status can still be updated.</p>
               </div>
 

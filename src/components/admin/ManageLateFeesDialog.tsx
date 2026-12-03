@@ -34,7 +34,7 @@ const secondary = "inline-flex h-9 items-center justify-center rounded-md border
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fmtDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }) : "");
-const who = (email: string | null) => (email ? email.split("@")[0] : "Staff");
+const who = (email: string | null) => (email ? email.split("@")[0] : "Team");
 
 type Kind = "selected" | "amount" | "all";
 
@@ -62,7 +62,7 @@ export function ManageLateFeesDialog({
     setLoadError(null);
     read({ data: { rentalId } })
       .then((res) => { if (alive) { setData(res); setSelected(new Set()); } })
-      .catch((e) => { if (alive) setLoadError(e instanceof Error && e.message === "Forbidden" ? "Managers And Owners Only." : "Late Fees Could Not Be Loaded."); });
+      .catch((e) => { if (alive) setLoadError(e instanceof Error && e.message === "Forbidden" ? "Managers And Admins Only." : "Late Fees Could Not Be Loaded."); });
     return () => { alive = false; };
   }, [open, rentalId, read, reload]);
 

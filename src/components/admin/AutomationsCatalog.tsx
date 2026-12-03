@@ -104,7 +104,7 @@ export function AutomationsCatalog() {
           )}
         </p>
         {sms && <p>{sms}</p>}
-        {!data.isOwner && <p>Only the Owner can change switches.</p>}
+        {!data.isOwner && <p>Only the Admin can change switches.</p>}
         {data.controlsStatus === "error" && <p className="text-[#B45309]">Switches could not be read. Every automated email listed here is held (not sent) until they can. Refresh to try again.</p>}
         <p>New Applicant Follow-Up has one switch for all its texts and emails. Turn single steps on or off in Workflows below.</p>
       </div>

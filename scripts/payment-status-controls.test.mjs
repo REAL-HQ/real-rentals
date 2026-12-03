@@ -110,7 +110,7 @@ try {
 
   await test("Waive forgives a legitimate debt: Owner only; a Manager is refused and nothing changes", async () => {
     let t = install("overdue");
-    assert.match((await call(MANAGER, { action: "waive", expectedStatus: "overdue" })).error, /Only the Owner/);
+    assert.match((await call(MANAGER, { action: "waive", expectedStatus: "overdue" })).error, /Only the Admin/);
     assert.equal(t.payments[0].status, "overdue");
     assert.equal(t.audit_log.length, 0);
     t = install("overdue");

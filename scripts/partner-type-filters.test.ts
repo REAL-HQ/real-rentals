@@ -1,5 +1,5 @@
 /**
- * Partners chips are All, Lender, and JV Partner.
+ * Partners chips are All, Lender, and Owner.
  * Run: bun test scripts/partner-type-filters.test.ts
  *
  * Lender counts private_lender and capital_partner. vehicle_owner (the type
@@ -52,7 +52,7 @@ describe("partner type filters", () => {
     const chips = chipRow(html);
     assert.match(chips, />All</);
     assert.match(chips, />Lender \(2\)</);
-    assert.match(chips, />JV Partner \(1\)</);
+    assert.match(chips, />Owner \(1\)</);
     assert.doesNotMatch(chips, /Vehicle Owner|Capital Partner|Private Lender|>Other</);
     assert.match(chips, /bg-black text-white/);
     assert.match(chips, /bg-white border border-border/);
@@ -63,10 +63,10 @@ describe("partner type filters", () => {
     assert.match(html, /Ben Cho/);
     assert.match(html, /Casey Nguyen/);
     assert.match(html, /Evan Brooks/);
-    assert.match(html, /· Vehicle Owner/);
-    assert.match(html, /· Capital Partner/);
+    assert.match(html, /· Owner/);
+    assert.match(html, /· Capital Lender/);
     assert.match(html, /· Private Lender/);
-    assert.match(html, /· JV Partner/);
+    assert.match(html, /· Owner/);
     assert.match(html, /· Other/);
 
     const lenders = render(fixtures, "lender");
@@ -78,7 +78,7 @@ describe("partner type filters", () => {
     const jv = render(fixtures, "jv_partner");
     assert.match(jv, /Casey Nguyen/);
     assert.doesNotMatch(jv, /Dana Hale|Ada Okonkwo|Ben Cho|Evan Brooks/);
-    assert.match(chipRow(jv), />JV Partner \(1\)</);
+    assert.match(chipRow(jv), />Owner \(1\)</);
     assert.match(chipRow(jv), />Lender \(2\)</);
   });
 
@@ -94,11 +94,11 @@ describe("partner type filters", () => {
     assert.equal(partnerMatchesFilter("mystery_type", "all"), true);
     assert.equal(partnerMatchesFilter("mystery_type", "lender"), false);
 
-    assert.deepEqual(partnerFormChoices("private_lender").map((c) => c.label), ["Lender", "JV Partner"]);
-    assert.deepEqual(partnerFormChoices("capital_partner").map((c) => c.label), ["Lender", "JV Partner"]);
-    assert.deepEqual(partnerFormChoices("jv_partner").map((c) => c.label), ["Lender", "JV Partner"]);
-    assert.deepEqual(partnerFormChoices("vehicle_owner").map((c) => c.label), ["Vehicle Owner", "Lender", "JV Partner"]);
-    assert.deepEqual(partnerFormChoices("other").map((c) => c.label), ["Other", "Lender", "JV Partner"]);
+    assert.deepEqual(partnerFormChoices("private_lender").map((c) => c.label), ["Lender", "Owner"]);
+    assert.deepEqual(partnerFormChoices("capital_partner").map((c) => c.label), ["Lender", "Owner"]);
+    assert.deepEqual(partnerFormChoices("jv_partner").map((c) => c.label), ["Lender", "Owner"]);
+    assert.deepEqual(partnerFormChoices("vehicle_owner").map((c) => c.label), ["Owner", "Lender", "Owner"]);
+    assert.deepEqual(partnerFormChoices("other").map((c) => c.label), ["Other", "Lender", "Owner"]);
     assert.deepEqual(partnerFormChoices("mystery_type").map((c) => c.value), ["mystery_type", "lender", "jv_partner"]);
 
     assert.equal(partnerTypeToStore("lender", "capital_partner"), null);
@@ -115,8 +115,8 @@ describe("partner type filters", () => {
     assert.match(src, /partner_type: "vehicle_owner", status: "prospect"/);
     assert.match(src, /partner_type: "capital_partner", status: "prospect"/);
     assert.match(src, /partner_type: "private_lender", status: "prospect"/);
-    assert.equal(TABS.find((t) => t.id === "partners")?.label, "Partners");
-    assert.equal(TABS.find((t) => t.id === "partners")?.description, "Lenders And JV Partners");
+    assert.equal(TABS.find((t) => t.id === "partners")?.label, "Owners");
+    assert.equal(TABS.find((t) => t.id === "partners")?.description, "Lenders And Owners");
   });
 });
 

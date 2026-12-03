@@ -186,7 +186,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     title: "Approval Confirmation",
     audience: "Applicants",
     channels: ["Email"],
-    trigger: "A Manager, Owner or FLEET approves an applicant.",
+    trigger: "A Manager, Admin or FLEET approves an applicant.",
     cadence: "Once when the applicant first becomes Approved. Re-approving to manage an agreement does not resend it.",
     emailWorkflows: ["approval_confirmation"],
     control: { kind: "setting" },
@@ -441,7 +441,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     title: "Late Pickup Release",
     audience: "Renters",
     channels: ["SMS", "Email"],
-    trigger: "A renter is 30 minutes past their pickup time, no pickup checklist has been started and the rental is not already paid with autopay: the reservation is flagged Late Pickup Review and staff get one team alert. Nothing is released, no fee is kept and the renter is not texted until a Manager or Owner approves the release in Bookings (or FLEET relays a named approval).",
+    trigger: "A renter is 30 minutes past their pickup time, no pickup checklist has been started and the rental is not already paid with autopay: the reservation is flagged Late Pickup Review and staff get one team alert. Nothing is released, no fee is kept and the renter is not texted until a Manager or Admin approves the release in Bookings (or FLEET relays a named approval).",
     cadence: "Every 5 minutes, once per reservation. The renter text goes only on an approved release when Text Renter is chosen, 8 AM to 9 PM ET, from the main line.",
     emailWorkflows: ["late_pickup_release"],
     cronJob: "renter-reminders-every-5-min",
@@ -721,7 +721,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     control: { kind: "setting" },
     previews: [],
     defaultOn: false,
-    note: "Off until turned on. A light pause, not a Needs Staff flag. Staff can resume the bots or add 48 hours on the driver profile. Staff texts, receipts, team alerts and roadside replies are never held.",
+    note: "Off until turned on. A light pause, not a Needs Staff flag. The team can resume the bots or add 48 hours on the driver profile. Team texts, receipts, team alerts and roadside replies are never held.",
   },
 ];
 
