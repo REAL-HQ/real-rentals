@@ -314,6 +314,11 @@ function appendUnbilledRent(
  * `dailyPlan` is the raw plan from app_settings.daily_rent_plans, active or not:
  * an ended plan still decides which payments count toward the first week after it.
  */
+/** Live weekly/daily schedule applies only while the rental is active. */
+function rentalIsOnSchedule(rental: LedgerRental): boolean {
+  return String(rental.status ?? "active").trim().toLowerCase() === "active";
+}
+
 export function rentalLedger(args: {
   today: string;
   rental: LedgerRental;
@@ -365,7 +370,13 @@ export function rentalLedger(args: {
   // The daily remainder is dated on the unbilled days themselves. A day that already
   // has a row is not billed again, and today's daily amount is due today, not overdue.
   const rentGap = money(standing.rentOwed - rentFromRows);
-  appendUnbilledRent(charges, standing, plan, today, rentGap);
+  // A closed rental must not accrue the next week's rent from a leftover
+  // next_payment_due (James Smith Jr, Dec 3 2026: $375 for Nov 26 after a
+  // Nov 25 return, while Stripe had nothing open). Bookings already uses
+  // rows plus the return balance after close; keep the ledger in step.
+  if (rentalIsOnSchedule(rental)) {
+    appendUnbilledRent(charges, standing, plan, today, rentGap);
+  }
 
   // Late fees left on rent rows (weekly only), the same rule as the late fee ledger.
   if (standing.lateFeesApply) {
@@ -417,9 +428,11 @@ export function rentalLedger(args: {
 
   // The next rent not yet owed.
   const activePlan = activeDailyPlan(plan, today);
-  const nextRentDue = standing.nextDue;
+  const nextRentDue = rentalIsOnSchedule(rental) ? standing.nextDue : null;
   let upcoming: { date: string; amount: number } | null = null;
-  if (activePlan) {
+  if (!rentalIsOnSchedule(rental)) {
+    // No upcoming rent after the rental has ended.
+  } else if (activePlan) {
     const tomorrow = addDaysISO(today, 1);
     if (!activePlan.endsOn || activePlan.endsOn >= tomorrow) upcoming = { date: tomorrow, amount: money(activePlan.dailyRate) };
     else if (nextRentDue && weekly > 0) upcoming = { date: nextRentDue > today ? nextRentDue : tomorrow, amount: weekly };

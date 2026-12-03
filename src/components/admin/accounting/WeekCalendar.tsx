@@ -4,9 +4,26 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { fmtDate } from "@/lib/date-format";
-import { addDays, formatPaidOn, paymentCreditNote, weekStart } from "@/lib/money-rules";
+import { formatPaidOn, paymentCreditNote } from "@/lib/money-rules";
+import { useEasternDay } from "@/hooks/use-eastern-day";
 import { getWeekCalendar, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
-import { WEEK_ITEM_STATUS_LABEL, monthDay, weekdayShort, type WeekAppliedPayment, type WeekCollectedItem, type WeekDay, type WeekItemStatus } from "@/lib/week-calendar";
+import {
+  WEEK_ITEM_STATUS_LABEL,
+  cashReceivedLabel,
+  monthDay,
+  revenueNavLabels,
+  createPeriodRefresh,
+  PERIOD_REFRESH_GAP_MS,
+  revenuePeriodTitle,
+  revenueRange,
+  shiftRevenueAnchor,
+  weekdayShort,
+  type RevenueSpan,
+  type WeekAppliedPayment,
+  type WeekCollectedItem,
+  type WeekDay,
+  type WeekItemStatus,
+} from "@/lib/week-calendar";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { RenterAvatar } from "./RenterAvatar";
 
@@ -60,33 +77,94 @@ type Renderers = {
   renderRenter?: (renter: WeekRenter) => ReactNode;
 };
 
+const PERIODS: readonly { id: RevenueSpan; label: string }[] = [
+  { id: "month", label: "Month" },
+  { id: "week", label: "Week" },
+  { id: "day", label: "Day" },
+];
+
+/** Flat solid Month | Week | Day. No gradient and no side border. */
+function PeriodSwitch({ span, onChange }: { span: RevenueSpan; onChange: (span: RevenueSpan) => void }) {
+  return (
+    <div role="tablist" aria-label="Period" data-testid="revenue-period" className="inline-flex h-8 items-center rounded-lg bg-[#F0F0F2] p-0.5">
+      {PERIODS.map((item) => {
+        const selected = span === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            data-testid={`revenue-period-${item.id}`}
+            onClick={() => onChange(item.id)}
+            className={`h-7 rounded-md px-3 text-[12px] font-medium ${selected ? "bg-[#111114] text-white" : "bg-transparent text-[#3C3C43] hover:bg-white"}`}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
- * Accounting > Revenue > This Week (Dolmar t899u). Seven day tiles (Sunday..Saturday ET,
- * the business week Payments uses) with Projected, Collected and renters per day. A tile
- * opens the day: who pays, the vehicle, charge, amount, status, Autopay or Manual.
- * Numbers from getWeekCalendar (week-calendar.ts), the Payments card rules.
+ * Accounting > Revenue period strip. Week is seven day tiles (Sunday..Saturday ET).
+ * Month is that month's calendar. Day is one day's totals plus the scheduled and
+ * received lists. A week or month cell opens the day: who pays, the vehicle,
+ * charge, amount, status, Autopay or Manual. Numbers from getWeekCalendar.
  */
-export function WeekCalendarPanel({ refreshKey }: { refreshKey?: unknown }) {
+export function WeekCalendarPanel({ refreshKey, span = "week", onSpanChange }: { refreshKey?: unknown; span?: RevenueSpan; onSpanChange?: (span: RevenueSpan) => void }) {
   const load = useServerFn(getWeekCalendar);
+  const today = useEasternDay();
   const [day, setDay] = useState<string | null>(null);
   const [state, setState] = useState<WeekCalendarState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    setState({ status: "loading" });
-    load({ data: day ? { day } : {} })
-      .then((data) => { if (live) setState({ status: "ready", data: data as WeekCalendarResponse }); })
-      .catch(() => { if (live) setState({ status: "error" }); });
-    return () => { live = false; };
-  }, [load, day, attempt, refreshKey]);
-  const from = state.status === "ready" ? state.data.calendar.from : day ? weekStart(day) : null;
-  const step = useCallback((weeks: number) => {
-    if (!from) return;
-    setDay(addDays(from, weeks * 7));
-  }, [from]);
+    let ticket = 0;
+    let applied = 0;
+    const refresh = createPeriodRefresh({
+      gapMs: PERIOD_REFRESH_GAP_MS,
+      visible: () => document.visibilityState !== "hidden",
+      onLoad: (background) => {
+        const mine = ++ticket;
+        // A period change replaces the numbers. A focus refetch keeps them until the new read lands.
+        if (!background) setState({ status: "loading" });
+        load({ data: { ...(day ? { day } : {}), span } })
+          .then((data) => {
+            if (!live || mine < applied) return;
+            applied = mine;
+            setState({ status: "ready", data: data as WeekCalendarResponse });
+          })
+          .catch(() => {
+            if (!live || mine !== ticket) return;
+            if (!background) setState({ status: "error" });
+            else setState((prev) => (prev.status === "ready" ? prev : { status: "error" }));
+          });
+      },
+    });
+    refresh.start();
+    const onFocus = () => refresh.poke();
+    const onVisible = () => { if (document.visibilityState !== "hidden") refresh.poke(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [load, day, span, attempt, refreshKey]);
+  const anchor = day ?? (state.status === "ready" ? state.data.calendar.today : today);
+  const step = useCallback((direction: -1 | 1) => {
+    setDay(shiftRevenueAnchor(span, anchor, direction));
+  }, [anchor, span]);
   return (
     <WeekCalendarView
       state={state}
+      span={span}
+      anchor={day}
+      today={state.status === "ready" ? state.data.calendar.today : today}
+      onSpan={onSpanChange ?? (() => {})}
       onPrev={() => step(-1)}
       onNext={() => step(1)}
       onThisWeek={() => setDay(null)}
@@ -97,6 +175,10 @@ export function WeekCalendarPanel({ refreshKey }: { refreshKey?: unknown }) {
 
 export function WeekCalendarView({
   state,
+  span = "week",
+  anchor = null,
+  today = "",
+  onSpan,
   onPrev,
   onNext,
   onThisWeek,
@@ -106,6 +188,11 @@ export function WeekCalendarView({
   renderRenter = defaultRenter,
 }: {
   state: WeekCalendarState;
+  span?: RevenueSpan;
+  /** Null means the period that contains today. */
+  anchor?: string | null;
+  today?: string;
+  onSpan?: (span: RevenueSpan) => void;
   onPrev: () => void;
   onNext: () => void;
   onThisWeek: () => void;
@@ -114,32 +201,47 @@ export function WeekCalendarView({
 } & Renderers) {
   const [openDay, setOpenDay] = useState<string | null>(initialOpenDay);
   const ready = state.status === "ready" ? state.data : null;
-  const cal = ready?.calendar ?? null;
-  const open = cal?.days.find((d) => d.date === openDay) ?? null;
+  const loaded = ready?.calendar ?? null;
+  const focus = anchor ?? today;
+  const predicted = focus ? revenueRange(span, focus) : null;
+  // A span or day change renders once before the new read returns. Ignore a calendar for a different range.
+  const cal = loaded && predicted && loaded.from === predicted.from && loaded.through === predicted.through ? loaded : null;
+  const open = span === "day" ? null : cal?.days.find((d) => d.date === openDay) ?? null;
+  const from = cal?.from ?? predicted?.from ?? "";
+  const through = cal?.through ?? predicted?.through ?? "";
+  const title = revenuePeriodTitle(span, from);
+  const nav = revenueNavLabels(span);
+  const current = cal ? cal.isCurrentWeek : anchor == null;
   const navBtn = "inline-flex h-8 items-center gap-1 rounded-full border border-[#EDEDF0] bg-white px-3 text-[12px] font-medium text-[#111114] hover:border-[#C8C8CE] disabled:opacity-50";
+  const dayDetail = span === "day" ? cal?.days[0] ?? null : null;
   return (
-    <section className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-4 sm:px-5" data-testid="week-calendar" aria-label="This Week">
+    <section className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-4 sm:px-5" data-testid="week-calendar" data-span={span} aria-label={title}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold text-[#111114]">This Week</h3>
-          <div className="text-[12px] text-[#55555E]" data-testid="week-calendar-range">
-            {cal ? `${fmtDate(cal.from)} to ${fmtDate(cal.through)}` : "Sunday To Saturday"}
-          </div>
+          <h3 className="text-[15px] font-semibold text-[#111114]" data-testid="revenue-period-title">{title}</h3>
+          {span === "day" ? null : (
+            <div className="text-[12px] text-[#55555E]" data-testid="week-calendar-range">
+              {span === "week" && !cal ? "Sunday To Saturday" : from && through ? `${fmtDate(from)} to ${fmtDate(through)}` : ""}
+            </div>
+          )}
         </div>
-        <div className="ml-auto flex items-center gap-1.5" data-testid="week-calendar-nav">
-          <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label="Prev Week" data-testid="week-calendar-prev">
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> Prev Week
-          </button>
-          <button type="button" className={`${navBtn} ${cal?.isCurrentWeek ? "border-[#D03020] text-[#D03020]" : ""}`} onClick={onThisWeek} aria-pressed={!!cal?.isCurrentWeek} data-testid="week-calendar-this">
-            This Week
-          </button>
-          <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label="Next Week" data-testid="week-calendar-next">
-            Next Week <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="flex items-center gap-1.5" data-testid="week-calendar-nav">
+            <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label={nav.prev} data-testid="week-calendar-prev">
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> {nav.prev}
+            </button>
+            <button type="button" className={`${navBtn} ${current ? "border-[#D03020] text-[#D03020]" : ""}`} onClick={onThisWeek} aria-pressed={current} data-testid="week-calendar-this">
+              {nav.current}
+            </button>
+            <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label={nav.next} data-testid="week-calendar-next">
+              {nav.next} <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <PeriodSwitch span={span} onChange={onSpan ?? (() => {})} />
         </div>
       </div>
 
-      {state.status === "error" ? (
+      {state.status === "error" && !cal ? (
         <div className="mt-4 rounded-xl border border-[#EDEDF0] px-4 py-6 text-center" data-testid="week-calendar-error">
           <div className="text-[15px] font-medium text-[#55555E]">Could Not Load</div>
           <button type="button" onClick={onRetry} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#D03020] hover:underline" data-testid="week-calendar-retry">
@@ -163,25 +265,35 @@ export function WeekCalendarView({
                 )}
                 {cal && hint ? <div className="hidden text-[11px] text-[#8A8A93] sm:block">{hint}</div> : null}
                 {label === "Collected" && cal && Math.round(cal.totals.cashReceived * 100) !== Math.round((value ?? 0) * 100) ? (
-                  <div className="w-full text-[11px] leading-snug text-[#8A8A93]" data-testid="week-cash-received">Cash Received This Week {usd(cal.totals.cashReceived)}</div>
+                  <div className="w-full text-[11px] leading-snug text-[#8A8A93]" data-testid="week-cash-received">{cashReceivedLabel(span)} {usd(cal.totals.cashReceived)}</div>
                 ) : null}
               </div>
             ))}
           </div>
-          <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="week-calendar-scroll">
-            <div className="grid min-w-[880px] grid-cols-7 gap-2 lg:min-w-0" data-testid="week-calendar-days">
-              {cal
-                ? cal.days.map((d) => <DayTile key={d.date} day={d} onOpen={() => setOpenDay(d.date)} />)
-                : Array.from({ length: 7 }, (_, i) => (
-                  <div key={i} className="rounded-xl border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
-                    <div className="h-3 w-12 animate-pulse rounded bg-[#F0F0F2]" />
-                    <div className="mt-3 h-5 w-16 animate-pulse rounded bg-[#F0F0F2]" />
-                    <div className="mt-2 h-3 w-14 animate-pulse rounded bg-[#F0F0F2]" />
-                  </div>
-                ))}
+          {span === "day" ? (
+            dayDetail && ready ? (
+              <div className="mt-4" data-testid="revenue-day-detail">
+                <DayDetail day={dayDetail} rentals={ready.rentals} payers={ready.payers ?? {}} renderVehicle={renderVehicle} renderRenter={renderRenter} />
+              </div>
+            ) : <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div>
+          ) : span === "month" ? (
+            <MonthGrid days={cal?.days ?? null} onOpen={setOpenDay} />
+          ) : (
+            <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="week-calendar-scroll">
+              <div className="grid min-w-[880px] grid-cols-7 gap-2 lg:min-w-0" data-testid="week-calendar-days">
+                {cal
+                  ? cal.days.map((d) => <DayTile key={d.date} day={d} onOpen={() => setOpenDay(d.date)} />)
+                  : Array.from({ length: 7 }, (_, i) => (
+                    <div key={i} className="rounded-xl border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
+                      <div className="h-3 w-12 animate-pulse rounded bg-[#F0F0F2]" />
+                      <div className="mt-3 h-5 w-16 animate-pulse rounded bg-[#F0F0F2]" />
+                      <div className="mt-2 h-3 w-14 animate-pulse rounded bg-[#F0F0F2]" />
+                    </div>
+                  ))}
+              </div>
             </div>
-          </div>
-          {!cal ? <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div> : null}
+          )}
+          {span === "week" && !cal ? <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div> : null}
         </>
       )}
 
@@ -191,6 +303,36 @@ export function WeekCalendarView({
         </SheetContent>
       </Sheet>
     </section>
+  );
+}
+
+function MonthGrid({ days, onOpen }: { days: WeekDay[] | null; onOpen: (date: string) => void }) {
+  const first = days?.[0]?.date;
+  const lead = first ? new Date(`${first}T12:00:00Z`).getUTCDay() : 0;
+  return (
+    <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="revenue-month-grid">
+      <div className="grid min-w-[880px] grid-cols-7 gap-2 lg:min-w-0">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name) => (
+          <div key={name} className="px-1 text-[11px] font-semibold text-[#55555E]">{name}</div>
+        ))}
+        {days
+          ? (
+            <>
+              {Array.from({ length: lead }, (_, i) => (
+                <div key={`lead-${i}`} aria-hidden="true" className="min-h-16 rounded-xl bg-[#FAFAFB]" data-testid="revenue-month-pad" />
+              ))}
+              {days.map((d) => <DayTile key={d.date} day={d} onOpen={() => onOpen(d.date)} />)}
+            </>
+          )
+          : Array.from({ length: 35 }, (_, i) => (
+            <div key={i} className="rounded-xl border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
+              <div className="h-3 w-10 animate-pulse rounded bg-[#F0F0F2]" />
+              <div className="mt-3 h-4 w-14 animate-pulse rounded bg-[#F0F0F2]" />
+            </div>
+          ))}
+      </div>
+      {!days ? <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div> : null}
+    </div>
   );
 }
 
@@ -258,10 +400,6 @@ function ReceivedTiming({ item }: { item: WeekCollectedItem }) {
 }
 
 function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
-  const who = (rentalId: string | null, driverId?: string | null) =>
-    (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
-  const th = "px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]";
-  const td = "px-3 py-2 align-middle text-[13px]";
   return (
     <>
       <SheetHeader className="border-b border-[#EDEDF0] px-5 py-4 text-left">
@@ -271,6 +409,19 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
         </div>
       </SheetHeader>
       <div className="flex-1 overflow-y-auto px-5 py-4">
+        <DayDetail day={day} rentals={rentals} payers={payers} renderVehicle={renderVehicle} renderRenter={renderRenter} />
+      </div>
+    </>
+  );
+}
+
+function DayDetail({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
+  const who = (rentalId: string | null, driverId?: string | null) =>
+    (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
+  const th = "px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]";
+  const td = "px-3 py-2 align-middle text-[13px]";
+  return (
+    <>
         <h4 className="text-[13px] font-semibold text-[#111114]">Scheduled</h4>
         {day.scheduled.length === 0 ? (
           <p className="mt-1 text-[12px] text-[#8A8A93]" data-testid="week-day-empty">Nothing Scheduled</p>
@@ -381,7 +532,6 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
           </div>
           </>
         )}
-      </div>
     </>
   );
 }
