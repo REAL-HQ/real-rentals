@@ -8,6 +8,7 @@ import { fmtDate, formatReservationTime } from "@/lib/date-format";
 import { PORTAL_PAY_URL } from "@/lib/portal-pay-link";
 import { driverRecordPath } from "@/lib/admin-record-links";
 import { findDisallowedOutboundUrls, outboundRefusalMessage, publicAppUrl } from "@/lib/public-app-url";
+import { isResendDailyQuotaError } from "@/lib/bulk-email-cap";
 import { isMissingColumnError } from "@/lib/db-errors";
 export { isMissingColumnError };
 
@@ -74,6 +75,11 @@ export type SendResult = {
    */
   blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc";
   retriable?: boolean;
+  /**
+   * Resend returned 429 or daily_quota_exceeded. Bulk Missing Items jobs
+   * stop for the rest of the UTC day. Transactional mail is not blocked.
+   */
+  quotaExceeded?: boolean;
 };
 
 /** A held send leaves an honest trail: a failed delivery row, never "sent". */
@@ -348,11 +354,14 @@ export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo,
     });
     if (!res.ok) {
       const body = await res.text();
-      console.error(`[email] Resend send failed [${res.status}]`, body, { subject });
+      const quotaExceeded = isResendDailyQuotaError(res.status, body);
+      console.error(`[email] Resend send failed [${res.status}]`, body, { subject, quotaExceeded });
+      const detail = `Resend rejected the send (${res.status}): ${body.slice(0, 300)}`;
       return done({
         ok: false,
-        uncertain: res.status >= 500 || res.status === 409,
-        error: `Resend rejected the send (${res.status}): ${body.slice(0, 300)}`,
+        uncertain: !quotaExceeded && (res.status >= 500 || res.status === 409),
+        quotaExceeded: quotaExceeded || undefined,
+        error: quotaExceeded ? `daily_quota_exceeded: ${detail}` : detail,
       });
     }
     const json = (await res.json().catch(() => ({}))) as { id?: string };
