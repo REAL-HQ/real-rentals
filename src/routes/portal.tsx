@@ -2545,7 +2545,7 @@ function DriverViewAs({ tier }: { tier: StaffTier | null }) {
     if (!sessionKey) { sessionKey = crypto.randomUUID(); sessionStorage.setItem(k, sessionKey); }
     record({ data: { driverId, event: "start", sessionKey } })
       .then((r) => live && setDriverName(r.name))
-      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a driver." : "Could not open this driver."));
+      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Admin and Manager accounts can View As a driver." : "Could not open this driver."));
     const end = () => { sessionStorage.removeItem(k); record({ data: { driverId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
     window.addEventListener("pagehide", end);
     return () => { live = false; window.removeEventListener("pagehide", end); };

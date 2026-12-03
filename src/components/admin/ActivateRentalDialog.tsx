@@ -293,7 +293,7 @@ export function ActivateRentalDialog({
                     </Button>
                   ) : (
                     <p className="text-[11px] text-[#8A5A00]/80">
-                      Owners can apply a preset reason. Enter your own reason below.
+                      Admins can apply a preset reason. Enter your own reason below.
                     </p>
                   )}
                   <textarea

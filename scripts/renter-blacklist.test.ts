@@ -188,10 +188,10 @@ describe("permissions and writes", () => {
   test("only an Owner can remove, void, or clear a match; Coordinators cannot add either", async () => {
     for (const actor of [manager, coordinator]) {
       const { admin } = fakeAdmin(seed());
-      if (actor === coordinator) await expect(addToBlacklist(admin, actor, { applicationId: APP, reason: "chargeback", note: "Disputed rent", date: "2026-11-19" }, audit, "2026-11-19")).rejects.toThrow("Only An Owner");
-      await expect(removeFromBlacklist(admin, actor, { applicationId: APP, reason: "Paid in full" }, audit)).rejects.toThrow("Only An Owner");
-      await expect(voidStrike(admin, actor, { strikeId: "s1", reason: "Entered in error" }, audit)).rejects.toThrow("Only An Owner");
-      await expect(clearBlacklistMatch(admin, actor, { applicationId: APP, blacklistIds: ["b"] }, audit)).rejects.toThrow("Only An Owner");
+      if (actor === coordinator) await expect(addToBlacklist(admin, actor, { applicationId: APP, reason: "chargeback", note: "Disputed rent", date: "2026-11-19" }, audit, "2026-11-19")).rejects.toThrow("Only An Admin");
+      await expect(removeFromBlacklist(admin, actor, { applicationId: APP, reason: "Paid in full" }, audit)).rejects.toThrow("Only An Admin");
+      await expect(voidStrike(admin, actor, { strikeId: "s1", reason: "Entered in error" }, audit)).rejects.toThrow("Only An Admin");
+      await expect(clearBlacklistMatch(admin, actor, { applicationId: APP, blacklistIds: ["b"] }, audit)).rejects.toThrow("Only An Admin");
     }
   });
   test("Owner blacklists: entry stores reason/note/date/who, note goes to Notes, audit written, no duplicate", async () => {
@@ -199,7 +199,7 @@ describe("permissions and writes", () => {
     audits.length = 0;
     const r = await addToBlacklist(admin, owner, { applicationId: APP, reason: "vehicle_repossessed", note: HEATHER_NOTE, date: "2026-11-19" }, audit, "2026-11-19");
     expect(r.entry.reasonLabel).toBe("Vehicle Repossessed For Non-Payment Or Refusal To Return");
-    expect(db.renter_blacklist[0]).toMatchObject({ application_id: APP, reason_code: "vehicle_repossessed", blacklisted_on: "2026-11-19", added_by: "u-owner", added_by_label: "owner@example.com (Owner)" });
+    expect(db.renter_blacklist[0]).toMatchObject({ application_id: APP, reason_code: "vehicle_repossessed", blacklisted_on: "2026-11-19", added_by: "u-owner", added_by_label: "owner@example.com (Admin)" });
     expect(db.applications[0].notes).toBe(`Prior note.\n\n${HEATHER_NOTE}`);
     expect(audits[0].action).toBe("renter.blacklisted");
     await expect(addToBlacklist(admin, owner, { applicationId: APP, reason: "chargeback", note: "Again", date: "2026-11-19" }, audit, "2026-11-19")).rejects.toThrow("Already Blacklisted");
@@ -216,10 +216,10 @@ describe("permissions and writes", () => {
     await addToBlacklist(admin, owner, { applicationId: APP, reason: "chargeback", note: "Disputed rent", date: "2026-11-19" }, audit, "2026-11-19");
     await expect(removeFromBlacklist(admin, owner, { applicationId: APP, reason: "no" }, audit)).rejects.toThrow("Say Why");
     const r = await removeFromBlacklist(admin, owner, { applicationId: APP, reason: "Chargeback reversed by bank" }, audit, new Date("2026-11-20T15:00:00Z"));
-    expect(r.entry.removedBy).toBe("owner@example.com (Owner)");
+    expect(r.entry.removedBy).toBe("owner@example.com (Admin)");
     expect(db.renter_blacklist.length).toBe(1);
     expect(db.renter_blacklist[0].removal_reason).toBe("Chargeback reversed by bank");
-    expect(db.applications[0].notes).toContain("Removed From Blacklist Nov 20, 2026 by owner@example.com (Owner): Chargeback reversed by bank");
+    expect(db.applications[0].notes).toContain("Removed From Blacklist Nov 20, 2026 by owner@example.com (Admin): Chargeback reversed by bank");
     await expect(removeFromBlacklist(admin, owner, { applicationId: APP, reason: "Second time" }, audit)).rejects.toThrow("Not Blacklisted");
   });
   test("any staff can log a warning; second strike unlocks the two-strike reason", async () => {
@@ -273,7 +273,7 @@ describe("blocking", () => {
     await clearBlacklistMatch(admin, owner, { applicationId: APP, blacklistIds: ["b1"], note: "Different person, same building" }, audit);
     expect(db.renter_blacklist_clearances[0]).toMatchObject({ application_id: APP, blacklist_id: "b1", cleared_by: "u-owner" });
     const fn = readFileSync(new URL("../src/lib/fleet-review.functions.ts", import.meta.url), "utf8");
-    expect(fn).toMatch(/Only An Owner Or Admin Can Clear A Blacklist Match/);
+    expect(fn).toMatch(/Only An Admin Can Clear A Blacklist Match/);
   });
   test("no renter phone numbers or emails in the code added for this feature", () => {
     for (const f of ["../src/lib/blacklist.ts", "../src/lib/blacklist.server.ts", "../src/components/admin/BlacklistCard.tsx", "../src/components/admin/BlacklistMatchAlert.tsx", "../supabase/migrations/20261120040000_renter_blacklist.sql", "../proposed/blacklist/01-blacklist-heather-bell.sql"]) {
@@ -384,7 +384,7 @@ describe("re-entry alerts", () => {
     const s = seed();
     s.renter_blacklist_matches.push({ id: "m1", blacklist_id: "b1", source_table: "waitlist", source_id: "w1", matched_kinds: ["phone"], matched_name: "Heather Bell", created_at: "2026-11-19T00:00:00Z", cleared_at: null });
     const { admin, db } = fakeAdmin(s);
-    await expect(clearLeadBlacklistMatch(admin, manager, { matchId: "m1", note: "x" }, audit)).rejects.toThrow(/Owner Or Admin/);
+    await expect(clearLeadBlacklistMatch(admin, manager, { matchId: "m1", note: "x" }, audit)).rejects.toThrow(/Only An Admin Can/);
     await clearLeadBlacklistMatch(admin, owner, { matchId: "m1", note: "Her sister, different phone owner" }, audit);
     expect(db.renter_blacklist_matches[0]).toMatchObject({ cleared_by: "u-owner", clear_note: "Her sister, different phone owner" });
     expect(db.renter_blacklist_matches[0].cleared_at).toBeTruthy();
@@ -420,8 +420,8 @@ describe("Owner / Admin permission (Dolmar Nov 20 2026)", () => {
     const adminActor = { userId: "u-admin", email: "admin@example.com", role: "admin", tier: TIER_BY_ROLE.admin as "owner" };
     const { admin } = fakeAdmin(seed());
     const r = await addToBlacklist(admin, adminActor, { applicationId: APP, reason: "vehicle_repossessed", note: "Repossessed, keys missing", date: "2026-11-19" }, audit);
-    expect(JSON.stringify(r.entry)).toContain("(Owner)");
-    await expect(addToBlacklist(fakeAdmin(seed()).admin, coordinator, { applicationId: APP, reason: "vehicle_repossessed", note: "Repossessed, keys missing", date: "2026-11-19" }, audit)).rejects.toThrow("Only An Owner, Admin Or Manager Can Blacklist A Renter.");
+    expect(JSON.stringify(r.entry)).toContain("(Admin)");
+    await expect(addToBlacklist(fakeAdmin(seed()).admin, coordinator, { applicationId: APP, reason: "vehicle_repossessed", note: "Repossessed, keys missing", date: "2026-11-19" }, audit)).rejects.toThrow("Only An Admin Or Manager Can Blacklist A Renter.");
   });
 
   test("a Manager can ADD (reason, note, date, who required; note saved to Notes) but not remove, void or clear", async () => {
@@ -435,7 +435,7 @@ describe("Owner / Admin permission (Dolmar Nov 20 2026)", () => {
     expect(JSON.stringify(r.entry)).toContain("(Manager)");
     expect(r.notes).toContain("Repossessed, keys missing");
     await expect(addToBlacklist(fakeAdmin(seed()).admin, manager, { applicationId: APP, reason: "vehicle_repossessed", note: "", date: "2026-11-19" }, audit)).rejects.toThrow();
-    await expect(removeFromBlacklist(admin, manager, { applicationId: APP, reason: "Mistake" } as any, audit)).rejects.toThrow("Only An Owner Or Admin Can Remove A Renter From The Blacklist.");
+    await expect(removeFromBlacklist(admin, manager, { applicationId: APP, reason: "Mistake" } as any, audit)).rejects.toThrow("Only An Admin Can Remove A Renter From The Blacklist.");
     const fs = readFileSync(new URL("../src/lib/blacklist.functions.ts", import.meta.url), "utf8");
     expect(fs).toMatch(/requireManager\(context\.userId\);\s+const \{ admin, audit, core \} = await deps\(\);\s+return core\.addToBlacklist/);
     const card = readFileSync(new URL("../src/components/admin/BlacklistCard.tsx", import.meta.url), "utf8");
@@ -451,7 +451,7 @@ describe("Owner / Admin permission (Dolmar Nov 20 2026)", () => {
     expect(r.entry.note).toBe("Updated note text");
     expect(r.entry.reason).toBe("vehicle_repossessed");
     expect(r.entry.blacklistedOn).toBe("2026-11-19");
-    expect(r.entry.addedBy).toContain("(Owner)");
+    expect(r.entry.addedBy).toContain("(Admin)");
     expect(r.notes).toContain("Blacklist Note Edited Nov 21, 2026 by mgr@example.com (Manager): Updated note text");
     expect(audits[0].action).toBe("renter.blacklist_note_edited");
     expect(audits[0].metadata.previous_note).toBe("Original note text");
@@ -463,7 +463,7 @@ describe("Owner / Admin permission (Dolmar Nov 20 2026)", () => {
     await editBlacklistNote(admin, owner, { applicationId: APP, note: "Owner edit of the note" }, audit);
     expect(audits.length).toBe(same);
     const coord = { userId: "u-c", email: "c@example.com", role: "coordinator", tier: "coordinator" as const };
-    await expect(editBlacklistNote(admin, coord, { applicationId: APP, note: "Sneaky edit here" }, audit)).rejects.toThrow("Only An Owner, Admin Or Manager");
+    await expect(editBlacklistNote(admin, coord, { applicationId: APP, note: "Sneaky edit here" }, audit)).rejects.toThrow("Only An Admin Or Manager");
     await expect(editBlacklistNote(admin, owner, { applicationId: APP, note: "  " }, audit)).rejects.toThrow("Reason Note Is Required");
     await expect(editBlacklistNote(fakeAdmin(seed()).admin, owner, { applicationId: APP, note: "Not blacklisted here" }, audit)).rejects.toThrow("Not Blacklisted");
     const fs = readFileSync(new URL("../src/lib/blacklist.functions.ts", import.meta.url), "utf8");

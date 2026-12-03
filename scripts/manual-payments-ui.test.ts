@@ -34,7 +34,7 @@ describe("verify", () => {
     expect(validateVerify(coll({ recordedBy: "own" }), charge, [], "owner", "own", true, "n", "Only staff on site", now)).toBeNull();
   });
   it("cash needs Owner; proof required; expired blocked; atomic balance recheck", () => {
-    expect(validateVerify(coll({ method: "cash" }), charge, [], "manager", "mgrB", true, "n", "", now)).toMatch(/Owner verification/);
+    expect(validateVerify(coll({ method: "cash" }), charge, [], "manager", "mgrB", true, "n", "", now)).toMatch(/Admin verification/);
     expect(validateVerify(coll(), charge, [], "manager", "mgrB", false, "n", "", now)).toMatch(/screenshot alone/);
     expect(validateVerify(coll({ expiresAt: addHours(now, -1) }), charge, [], "manager", "mgrB", true, "n", "", now)).toMatch(/expired/);
     expect(validateVerify(coll(), { ...charge, balance: 50 }, [], "manager", "mgrB", true, "n", "", now)).toMatch(/more than/);
@@ -45,7 +45,7 @@ describe("reject / reverse / extend / expiry", () => {
   it("reasons and states", () => {
     expect(validateReason("manager", coll(), "pending", "")).toMatch(/reason/);
     expect(validateReason("manager", coll({ status: "verified" }), "verified", "bounced")).toBeNull();
-    expect(validateExtend("manager", coll(), "x", now)).toMatch(/Only the Owner/);
+    expect(validateExtend("manager", coll(), "x", now)).toMatch(/Only the Admin/);
     expect(validateExtend("owner", coll({ status: "expired" }), "driver traveling", now)).toBeNull();
   });
   it("expiry releases reservation and keeps history", () => {

@@ -91,7 +91,7 @@ export const chargeCardOnRental = createServerFn({ method: 'POST' })
       // yet confirmed by Stripe) blocks a new one. collectRows enforces this again atomically.
       const { data: inFlight } = await supabaseAdmin.from('payments').select('id').eq('rental_id', data.rentalId).eq('status', 'pending').limit(1);
       if ((inFlight ?? []).length)
-        return { error: 'A charge on this rental is still Processing: Stripe has not confirmed it yet. Don\'t charge again. Check it in Stripe; it settles automatically, or the Owner can release it from Payments once Stripe shows nothing was collected.' };
+        return { error: 'A charge on this rental is still Processing: Stripe has not confirmed it yet. Don\'t charge again. Check it in Stripe; it settles automatically, or the Admin can release it from Payments once Stripe shows nothing was collected.' };
 
       // 1. The charge (amount owed) exists before any collection attempt.
       let row: any;

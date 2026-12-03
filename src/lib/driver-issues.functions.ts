@@ -222,8 +222,8 @@ export const saveDriverIssueNote = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), note: z.string().max(4000) }).parse(d))
   .handler(async ({ context }): Promise<{ ok: false; error: string }> => {
     await gate(context.userId);
-    if (!DRIVER_ISSUE_NOTES_ENABLED) return { ok: false, error: "Staff notes are not installed." };
-    return { ok: false, error: "Staff notes are not installed." };
+    if (!DRIVER_ISSUE_NOTES_ENABLED) return { ok: false, error: "Team notes are not installed." };
+    return { ok: false, error: "Team notes are not installed." };
   });
 
 export const incidentSeedForIssue = createServerFn({ method: "POST" })

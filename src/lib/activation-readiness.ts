@@ -513,7 +513,7 @@ export function driverRequirementBlockers(f: DriverReadinessFacts): ActivationBl
   }
   const license = licenseCheck(f);
   if (license === "not_collected") {
-    out.push({ code: "license_not_collected", message: "Driver's license marked Not Collected. A Manager or Owner can activate with a written reason." });
+    out.push({ code: "license_not_collected", message: "Driver's license marked Not Collected. A Manager or Admin can activate with a written reason." });
   } else if (unmet("license_documents")) {
     const missing = missingRequiredCategories(f.documents).filter((c) =>
       (HARD_REQUIRED_CATEGORIES as readonly string[]).includes(c),
@@ -524,12 +524,12 @@ export function driverRequirementBlockers(f: DriverReadinessFacts): ActivationBl
     });
   }
   if (agreementCheck(f) === "not_collected") {
-    out.push({ code: "agreement_not_collected", message: "Rental agreement marked Not Collected. A Manager or Owner can activate with a written reason." });
+    out.push({ code: "agreement_not_collected", message: "Rental agreement marked Not Collected. A Manager or Admin can activate with a written reason." });
   } else if (unmet("signed_agreement")) {
     out.push({
       code: "no_signed_agreement",
       message:
-        "No signed rental agreement for this application. Send the agreement for eSignature, or upload the signed paper agreement to Documents and have an Owner or Manager verify it.",
+        "No signed rental agreement for this application. Send the agreement for eSignature, or upload the signed paper agreement to Documents and have an Admin or Manager verify it.",
     });
   }
   if (unmet("interview")) {
@@ -575,7 +575,7 @@ export function decideActivation(
         blockers: [
           {
             code: "override_reason_required",
-            message: "Only an Owner or Admin can use \"owner approved rental\". Enter your own reason.",
+            message: "Only an Admin can use \"owner approved rental\". Enter your own reason.",
           },
         ],
       };

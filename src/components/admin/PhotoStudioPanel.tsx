@@ -240,7 +240,7 @@ export function PhotoStudioPanel({ vehicleId, canEdit }: { vehicleId: string; ca
       else toast.success("Approved and published.");
       await load();
     } catch (e) {
-      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Owner-only." : "Could not publish.");
+      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Admin-only." : "Could not publish.");
     } finally { setBusy(false); }
   };
 
@@ -248,7 +248,7 @@ export function PhotoStudioPanel({ vehicleId, canEdit }: { vehicleId: string; ca
     <>
     <PhotoStudioFleet onChanged={() => void load()} />
     <SectionCard title="Marketing Photos (AI Studio)">
-      {!st?.enabled && <p className="text-sm text-muted-foreground">Photo Studio is off. The Owner can turn it on in Settings.</p>}
+      {!st?.enabled && <p className="text-sm text-muted-foreground">Photo Studio is off. An Admin can turn it on in Settings.</p>}
       {st?.enabled && !st.configured && <p className="text-sm text-amber-700">The image provider is not configured yet.</p>}
       {st && <p className="text-xs text-muted-foreground">This month: ${(st.usage.monthCents / 100).toFixed(2)} of ${(st.monthlyCapCents / 100).toFixed(2)} · today {st.usage.todayImages}/{st.dailyImageLimit} images · {st.model}</p>}
       <div className="flex flex-wrap items-center gap-2 my-2">

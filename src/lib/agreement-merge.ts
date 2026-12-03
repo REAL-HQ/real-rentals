@@ -39,7 +39,7 @@ export const MERGE_FIELDS = [
   { key: "balance_due", label: "Balance due at pickup" },
   { key: "payment_amount", label: "Amount due each payment" },
   { key: "payment_method", label: "Payment method" },
-  { key: "vehicle_owner", label: "Vehicle owner (registration)" },
+  { key: "vehicle_owner", label: "Owner (registration)" },
   { key: "damage_waiver", label: "Damage Waiver choice" },
 ] as const;
 

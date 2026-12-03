@@ -54,7 +54,7 @@ export const setInsuranceVerification = createServerFn({ method: "POST" })
       }
       if (error.code !== "PGRST202") {
         if (error.code === "42501" || /manager_required/.test(String(error.message)))
-          throw new Error("Only a Manager or Owner can verify or revoke insurance.");
+          throw new Error("Only a Manager or Admin can verify or revoke insurance.");
         throw new Error("Could not save the insurance decision. Nothing was changed.");
       }
       // Fallback until the database package is installed: audit first (refuse if it fails), then apply.

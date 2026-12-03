@@ -1205,7 +1205,7 @@ async function applySection(
       // Values deliberately omitted: Managers can read the audit log.
       await logAudit(actor, {
         action: "vehicle.title_updated",
-        summary: "Updated Owner-only title details",
+        summary: "Updated Admin-only title details",
         entityType: "vehicle",
         entityId: data.id,
         metadata: { fields: TITLE_KEYS.filter((k) => allowed.includes(k) && intended.includes(k) && k in data.values) },
@@ -1250,7 +1250,7 @@ async function applySection(
           ? []
           : intended
               .filter((k) => allowed.includes(k) && TITLE_KEYS.includes(k))
-              .map((k) => ({ ...named(k), reason: "Title details are Owner-only." })),
+              .map((k) => ({ ...named(k), reason: "Title details are Admin-only." })),
         ignored,
       };
     }
@@ -1482,7 +1482,7 @@ async function applySection(
         continue;
       }
       if (TITLE_KEYS.includes(k)) {
-        if (!canTitle) rejected.push({ ...named(k), reason: "Title details are Owner-only." });
+        if (!canTitle) rejected.push({ ...named(k), reason: "Title details are Admin-only." });
         else (titleMoved.has(k) ? saved : unchanged).push(named(k));
         continue;
       }

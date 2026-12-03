@@ -13,7 +13,7 @@ const HINTS: Record<Experience, string> = {
   owner: "Full Business View",
   admin: "Daily Operations",
   driver: "Preview Driver Portal",
-  partner: "Preview Vehicle Owner Portal",
+  partner: "Preview Owner Portal",
 };
 
 /** Compact account-style selector. View only — never changes permissions. */

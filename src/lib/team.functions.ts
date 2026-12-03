@@ -31,7 +31,7 @@ export const ASSIGNABLE_ROLES: Array<{
 }> = [
   {
     value: "admin",
-    label: "Owner",
+    label: "Admin",
     tier: "owner",
     blurb: "Full access, including inviting teammates, settings and money.",
   },
@@ -380,7 +380,7 @@ export const removeTeammate = createServerFn({ method: "POST" })
       if ((count ?? 0) <= 1) {
         return {
           ok: false,
-          error: "This is the only Owner. Make somebody else an Owner first, or you will lock yourself out.",
+          error: "This is the only Admin. Make somebody else an Admin first, or you will lock yourself out.",
         };
       }
     }

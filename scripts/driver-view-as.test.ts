@@ -232,12 +232,12 @@ describe("Partner View As", () => {
     expect(availableExperiences("owner", false)).toEqual(["owner", "admin", "driver", "partner"]);
     expect(availableExperiences("manager", false)).toEqual(["admin", "driver", "partner"]);
     expect(availableExperiences("coordinator", false)).toEqual(["admin"]);
-    expect(EXPERIENCE_LABELS.partner).toBe("Vehicle Owner");
+    expect(EXPERIENCE_LABELS.partner).toBe("Owner");
     expect(experienceHref("partner")).toBe("/partner?preview=1");
     expect(experienceHref("driver")).toBe("/portal?preview=1");
     expect(isPortalPreview("partner")).toBe(true);
     expect(isPortalPreview("admin")).toBe(false);
-    expect(readFileSync("src/components/ExperienceSwitcher.tsx", "utf8")).toContain('partner: "Preview Vehicle Owner Portal"');
+    expect(readFileSync("src/components/ExperienceSwitcher.tsx", "utf8")).toContain('partner: "Preview Owner Portal"');
   });
 
   test("Partner reads: own record without an id; Owner/Manager only with one, audit logged", async () => {

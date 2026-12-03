@@ -11,7 +11,7 @@ import {
 const MODES: { id: ForfeitedFeeCreditMode; label: string; hint: string }[] = [
   { id: "auto", label: "Automatic", hint: "Late pickup saves the credit when it keeps the fee." },
   { id: "case_by_case", label: "Case By Case", hint: "The fee stays kept. Cancelled rows say Fee Kept, Credit Not Decided until staff choose." },
-  { id: "off", label: "Off", hint: "Nothing is saved automatically. Staff can still keep one fee as a credit from the row menu." },
+  { id: "off", label: "Off", hint: "Nothing is saved automatically. The team can still keep one fee as a credit from the row menu." },
 ];
 
 /**
@@ -71,7 +71,7 @@ export function ForfeitedFeeCreditSettings({
     <div className="mt-4 rounded-xl border border-[#EDEDF0] bg-white p-5" data-testid="forfeited-fee-credit-settings">
       <h3 className="text-[15px] font-semibold text-[#111114]">Forfeited Fee Credit</h3>
       <p className="mt-1 text-[12px] text-[#55555E]">
-        Staff only. A kept Reservation Fee can become a credit toward that same renter&apos;s next rental. Renters are not told about credits.
+        Team only. A kept Reservation Fee can become a credit toward that same renter&apos;s next rental. Renters are not told about credits.
       </p>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Credit Mode">
         {MODES.map((mode) => {
@@ -114,7 +114,7 @@ export function ForfeitedFeeCreditSettings({
           Save Credit Policy
         </button>
       ) : (
-        <p className="mt-4 text-[12px] text-[#55555E]">Managers and Owners change this policy.</p>
+        <p className="mt-4 text-[12px] text-[#55555E]">Managers and Admins change this policy.</p>
       )}
     </div>
   );

@@ -1222,7 +1222,7 @@ setDocCounts(requiredDocCounts(rows));
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   function remove(id: string) {
-    if (!isOwner) return void toast.error("Only the Owner can delete drivers. Set the status to Closed instead.");
+    if (!isOwner) return void toast.error("Only the Admin can delete drivers. Set the status to Closed instead.");
     setDeleting(id);
   }
 
@@ -3876,7 +3876,7 @@ export function ReferenceContactCard({
           ),
         )}
       </div>
-      <p className="mt-3 text-[11px] text-muted-foreground">Optional. Checked against the Blacklist: a blacklisted person listed here (by name or phone) is flagged for an Owner / Admin to review.</p>
+      <p className="mt-3 text-[11px] text-muted-foreground">Optional. Checked against the Blacklist: a blacklisted person listed here (by name or phone) is flagged for an Admin to review.</p>
     </Card>
   );
 }

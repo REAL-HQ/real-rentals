@@ -82,9 +82,9 @@ describe("v1.14 is the agreement new sends use", () => {
     const p = await prepare(fakeDb(seed(true)) as any, APP.id);
     expect(p.tpl.meta.key).toBe("insurance_included_v120");
     expect(p.tpl.meta.approvalStatus).toBe("approved");
-    expect(p.tpl.meta.label).toMatch(/v1\.20 — Owner Approved 2026-11-28/);
+    expect(p.tpl.meta.label).toMatch(/v1\.20 — Admin Approved 2026-11-28/);
     const v114 = await prepare(fakeDb(seed(true)) as any, APP.id, undefined, "insurance_included");
-    expect(v114.tpl.meta.label).toMatch(/v1\.14 — Owner Approved 2026-11-16/);
+    expect(v114.tpl.meta.label).toMatch(/v1\.14 — Admin Approved 2026-11-16/);
   });
 
   it("fee on (FLEET and approval auto-send): every field fills, $50 fee printed, balance due $325", async () => {
@@ -229,7 +229,7 @@ describe("v1.14 is the agreement new sends use", () => {
     expect(rental).toMatchObject({ status: "reserved", reservation_deposit_status: "applied", reservation_deposit_amount: 50, deposit_amount: 0 });
   });
 
-  it("staff dialog: v1.14 shows Owner Approved and the fee switch preselects Required", async () => {
+  it("staff dialog: v1.14 shows Admin Approved and the fee switch preselects Required", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("../src/components/admin/PrepareAgreementDialog.tsx", import.meta.url), "utf8");
     expect(src).toContain("OWNER_APPROVED_LIBRARY[t.key]");

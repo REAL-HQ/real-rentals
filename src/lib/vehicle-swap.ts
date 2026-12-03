@@ -94,7 +94,7 @@ export type SwapGate = {
   reason: string | null;
 };
 
-export const SWAP_OFF_MESSAGE = "Vehicle Swap is off. It turns on after the database update is installed and the Owner switches it on.";
+export const SWAP_OFF_MESSAGE = "Vehicle Swap is off. It turns on after the database update is installed and the Admin switches it on.";
 
 /** Only an explicit `{ "enabled": true }` turns it on. Anything else is off. */
 export function readSwapSetting(v: unknown): { enabled: boolean } {
@@ -109,7 +109,7 @@ export function swapGate(installed: boolean, settingValue: unknown): SwapGate {
     ? null
     : !installed
       ? `The vehicle swap database update (${VEHICLE_SWAP_MIGRATION}) is not installed.`
-      : "The Owner has not switched Vehicle Swap on (app_settings vehicle_swap).";
+      : "The Admin has not switched Vehicle Swap on (app_settings vehicle_swap).";
   return { installed, switchedOn, enabled, reason };
 }
 

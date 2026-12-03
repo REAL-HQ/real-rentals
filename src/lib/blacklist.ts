@@ -401,7 +401,7 @@ export function isStaffOrManualMessageKind(kind: unknown): boolean {
 export function blacklistRefusal(kind: "blacklisted" | "match"): string {
   return kind === "blacklisted"
     ? "This Renter Is Blacklisted. They Cannot Be Approved, Reserved Or Rented To."
-    : "This Applicant Matches A Blacklisted Renter. An Owner Or Admin Must Review And Clear The Match First.";
+    : "This Applicant Matches A Blacklisted Renter. An Admin Must Review And Clear The Match First.";
 }
 
 // ------------------------------------------------------- shapes the UI reads

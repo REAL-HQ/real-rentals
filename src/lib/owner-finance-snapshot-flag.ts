@@ -5,4 +5,4 @@
  * There is no environment variable for this flag.
  */
 export const OWNER_FINANCE_SNAPSHOT_ENABLED = false;
-export const OWNER_FINANCE_SNAPSHOT_OFF = "Owner Weekly Finance Snapshot Is Off";
+export const OWNER_FINANCE_SNAPSHOT_OFF = "Admin Weekly Finance Snapshot Is Off";

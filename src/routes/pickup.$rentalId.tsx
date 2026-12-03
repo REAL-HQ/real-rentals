@@ -98,7 +98,7 @@ function PickupPage() {
           {view.autoActivate
             ? view.canActivate
               ? "When every line is checked, submitting starts the rental and billing."
-              : "Submitting saves the checklist. A Manager or Owner starts the rental."
+              : "Submitting saves the checklist. A Manager or Admin starts the rental."
             : "Submitting saves the checklist. Start the rental from the back office as usual."}
         </p>
       </section>

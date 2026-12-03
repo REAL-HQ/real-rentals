@@ -176,7 +176,7 @@ export function UpdatedAgreementDialog({
               </AppSelect>
             </label>
             <label className="block">
-              <span className={label}>Vehicle Owner</span>
+              <span className={label}>Owner</span>
               <input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Keep Current" className={input} data-testid="amend-vehicle-owner" />
             </label>
           </div>

@@ -16,10 +16,10 @@ import { newIdempotencyKey, uploadPlanned } from "@/components/partner/partner-u
 export const Route = createFileRoute("/partners")({
   head: () => ({
     meta: [
-      { title: "Vehicle Owner Program | REAL RENTALS" },
+      { title: "Owner Program | REAL RENTALS" },
       { name: "description", content: "You own the car, we run everything. Place your idle vehicle in the Real Rentals fleet and earn monthly payouts. Fully managed. You keep the title." },
       { property: "og:title", content: "You Own The Car. We Run Everything." },
-      { property: "og:description", content: "Real Rentals Vehicle Owner Program. We screen drivers, GPS-track every car, and handle maintenance and recovery. You keep the title." },
+      { property: "og:description", content: "Real Rentals Owner Program. We screen drivers, GPS-track every car, and handle maintenance and recovery. You keep the title." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -136,7 +136,7 @@ function Partners() {
       {/* Hero */}
       <section className="container-real pt-20 md:pt-28 pb-12 text-center">
         <FadeUp>
-          <div className="text-[11px] tracking-[0.25em] font-semibold text-real-red ">Vehicle Owner Program</div>
+          <div className="text-[11px] tracking-[0.25em] font-semibold text-real-red ">Owner Program</div>
           <h1 className="mt-4 text-4xl md:text-6xl font-semibold max-w-3xl mx-auto leading-[1.05]">
             You Own The Car.
             <br />

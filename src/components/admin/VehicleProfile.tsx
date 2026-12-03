@@ -524,7 +524,7 @@ function Overview({
         {p.canSeeFinance && readStoredExperience() !== "admin" && (p.finance !== null || p.canEdit) ? (
           <SectionCard
             title="Acquisition & Financing"
-            subtitle="Owner Only"
+            subtitle="Admin Only"
             icon={<Lock className="w-4 h-4" strokeWidth={1.75} />}
             right={<EditButton show={p.canEdit} onClick={() => onEdit("finance")} />}
           >
@@ -598,7 +598,7 @@ function Overview({
         </SectionCard>
 
         {p.financials && (
-          <SectionCard title="Lifetime P&L" subtitle="Owner Only" icon={<Lock className="w-4 h-4" strokeWidth={1.75} />}>
+          <SectionCard title="Lifetime P&L" subtitle="Admin Only" icon={<Lock className="w-4 h-4" strokeWidth={1.75} />}>
             <Row label="Revenue" value={money(p.financials.revenue)} />
             <Row label="Expenses" value={money(p.financials.expenses)} />
             <Row label="Maintenance" value={money(p.financials.maintenance)} />

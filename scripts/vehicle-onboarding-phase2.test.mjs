@@ -164,7 +164,7 @@ seedOne();
 r = await post("dmv", { title_number: "T-12345" }, "mgr-1");
 ok(r.ok === true, "the rest of the save goes through");
 ok(fields(r.rejected).join() === "title_number", "the title number comes back as rejected");
-ok(/Owner-only/i.test(r.rejected[0].reason), `  saying why (${r.rejected[0].reason})`);
+ok(/Admin-only/i.test(r.rejected[0].reason), `  saying why (${r.rejected[0].reason})`);
 ok(!titleRow(), "  and nothing was written to the Owner-only table");
 ok((r.saved ?? []).length === 0, "  it is not reported as saved");
 // The refusal must not become a way to read an Owner-only value back.
@@ -323,7 +323,7 @@ prop = await readRegistration("mgr-1");
 res = await applyFields(prop, ["title_number", "registration_number"], ["title_number"], "mgr-1");
 out = res.results[0];
 ok(fields(out.rejected).includes("title_number"), "the title number comes back rejected");
-ok(/Owner only/i.test((out.rejected ?? [])[0]?.reason ?? ""), "  with the reason");
+ok(/Admin only/i.test((out.rejected ?? [])[0]?.reason ?? ""), "  with the reason");
 ok(!S.tables.vehicle_titles.length && S.tables.vehicles[0].title_number == null,
   "  and no title identifier was stored anywhere");
 ok(Object.keys((out.rejected ?? [])[0] ?? {}).sort().join() === "field,label,reason",

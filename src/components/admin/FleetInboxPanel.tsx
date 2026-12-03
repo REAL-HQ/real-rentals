@@ -604,7 +604,7 @@ function ProposalCard({ p, item, dec, setOne, vehicles, vehLabel, batchVehicleHi
 
       {isManager && finance.length > 0 && !done && (
         <div className="mt-3 rounded-lg bg-[#FAFAFB] p-3 text-xs space-y-1">
-          <div className="font-semibold">Finance details found (Owner/Manager only)</div>
+          <div className="font-semibold">Finance details found (Admin/Manager only)</div>
           {finance.map((f) => (
             <label key={f.field} className="flex items-center gap-2">
               <input type="checkbox" checked={dec.confirm.has(f.field)} onChange={() => setOne({ confirm: toggle(dec.confirm, f.field), applyFinance: true })} />

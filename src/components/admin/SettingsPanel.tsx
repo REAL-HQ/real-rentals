@@ -21,7 +21,7 @@ const SECTIONS: {
   fields: { key: string; label: string; type: "text" | "tel" | "number" | "textarea" | "boolean" | "emails"; hint?: string; usedIn?: string }[];
 }[] = [
   { key: "esign_company_signer", title: "Company eSign Signer",
-    hint: "Countersigns every agreement as /s/ Name, Title, REAL RENTALS. Captured when a document is sent — changing it never alters documents already sent or signed. Owners only.",
+    hint: "Countersigns every agreement as /s/ Name, Title, REAL RENTALS. Captured when a document is sent — changing it never alters documents already sent or signed. Admins only.",
     fields: [
     { key: "name", label: "Company Signer Name", type: "text" },
     { key: "title", label: "Title", type: "text" },
@@ -41,14 +41,14 @@ const SECTIONS: {
     { key: "default_method", label: "Default Payment Method", type: "text" },
   ]},
   { key: "notifications", title: "Notifications",
-    hint: "Where staff alerts are sent. New Lead and New Applicant use their own list when it has an email, otherwise All Alerts. Empty lists fall back to team@drivereal.com.",
+    hint: "Where team alerts are sent. New Lead and New Applicant use their own list when it has an email, otherwise All Alerts. Empty lists fall back to team@drivereal.com.",
     fields: [
     { key: "lead_alert_emails", label: "New Lead", type: "emails" },
     { key: "applicant_alert_emails", label: "New Applicant", type: "emails" },
     { key: "admin_email", label: "All Alerts", type: "emails" },
     { key: "alert_on_new", label: "Email Me When Someone Starts Or Returns To An Application", type: "boolean" },
     { key: "alert_on_complete", label: "Email Me When Someone Completes An Application", type: "boolean" },
-    { key: "sms_number", label: "Admin SMS Number", type: "tel" },
+    { key: "sms_number", label: "Team SMS Number", type: "tel" },
   ]},
   { key: "application_settings", title: "Application Settings", fields: [
     { key: "min_age", label: "Minimum Driver Age", type: "number" },
@@ -118,12 +118,12 @@ export function SettingsPanel({ only }: { only?: string } = {}) {
           place, goes through the trusted server path, and is the only way
           roles change. */}
       {!only && <div className="rounded-xl bg-soft p-5">
-        <h3 className="font-semibold mb-1">Staff Access</h3>
+        <h3 className="font-semibold mb-1">Team Access</h3>
         <p className="text-sm text-muted-foreground">
           Invite teammates, set their tier and remove access from the{" "}
           <strong>Team</strong> tab. Roles are never changed from this screen —
-          every grant goes through a server-side check that only an Owner may
-          pass, records an audit entry, and refuses to remove the last Owner.
+          every grant goes through a server-side check that only an Admin may
+          pass, records an audit entry, and refuses to remove the last Admin.
         </p>
       </div>}
     </div>
@@ -245,7 +245,7 @@ function EmailDeliveryStatus() {
         // failed, which made the whole panel silently vanish — the same
         // invisible-failure problem it exists to solve.
         setDiag(null);
-        setError(e?.message === "Forbidden" ? "Only an Owner can view delivery status." : String(e?.message ?? e));
+        setError(e?.message === "Forbidden" ? "Only an Admin can view delivery status." : String(e?.message ?? e));
       })
       .finally(() => setLoading(false));
   }, [load]);

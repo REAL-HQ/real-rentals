@@ -899,7 +899,7 @@ function Admin() {
     session?.user?.user_metadata?.full_name ||
     session?.user?.user_metadata?.name ||
     emailName.split("@")[0] ||
-    "Admin"
+    "Team"
   ).toString();
   const displayName = displayPersonName(rawName);
   const initials = personInitials(rawName);

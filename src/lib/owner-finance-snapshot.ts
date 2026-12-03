@@ -112,7 +112,7 @@ export function buildOwnerFinanceSnapshot(input: {
 
 export function ownerFinanceSnapshotToCsv(report: OwnerFinanceSnapshotReport): string {
   const lines: string[][] = [
-    ["Owner Weekly Finance Snapshot"],
+    ["Admin Weekly Finance Snapshot"],
     ["Week Starting", report.from ?? ""],
     ["Week Ending", report.through ?? ""],
     ["Eastern Time"],

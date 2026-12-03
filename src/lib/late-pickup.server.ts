@@ -171,7 +171,7 @@ export async function runLatePickups(admin: Admin, deps: LatePickupDeps = {}): P
     }
 
     const audit = deps.audit ?? (async (e: any) => (await import("@/lib/audit.server")).logAudit(null, e));
-    await audit({ action: "reservation.late_pickup_review", summary: `Late Pickup Review: ${Math.floor(late)} minutes after the ${timeLabel(d.pickupTime)} ET pickup. Nothing released; waiting on a Manager or Owner.`, entityType: "rental", entityId: r.id, metadata: { automatic: true, minutes_late: Math.floor(late), vehicle_id: r.vehicle_id, application_id: r.application_id } }).catch(() => {});
+    await audit({ action: "reservation.late_pickup_review", summary: `Late Pickup Review: ${Math.floor(late)} minutes after the ${timeLabel(d.pickupTime)} ET pickup. Nothing released; waiting on a Manager or Admin.`, entityType: "rental", entityId: r.id, metadata: { automatic: true, minutes_late: Math.floor(late), vehicle_id: r.vehicle_id, application_id: r.application_id } }).catch(() => {});
 
     const { data: app } = r.application_id ? await admin.from("applications").select("id,full_name").eq("id", r.application_id).maybeSingle() : { data: null };
     const site = String(process.env.SITE_URL || "https://drivereal.com").replace(/\/$/, "");
@@ -186,7 +186,7 @@ export async function runLatePickups(admin: Admin, deps: LatePickupDeps = {}): P
       lines: [
         `${LATE_MINUTES}+ minutes late for the ${timeLabel(d.pickupTime)} ET pickup and no pickup checklist started.`,
         "Nothing was released and the renter was not texted.",
-        "A Manager or Owner decides in Bookings: Approve Release (car back to Available, Reservation Fee kept, renter text) or Keep Reservation.",
+        "A Manager or Admin decides in Bookings: Approve Release (car back to Available, Reservation Fee kept, renter text) or Keep Reservation.",
       ],
       link: `${site}/admin?tab=bookings`, rentalId: r.id, vehicleId: r.vehicle_id ?? null,
     }).catch(() => null);
@@ -380,7 +380,7 @@ export async function handleFleetLatePickupReview(request: Request, deps: LatePi
   const decision = String(body.decision ?? "");
   if (decision !== "release" && decision !== "keep") return fleetJson(400, { ok: false, error: "decision must be release or keep." });
   const approvedBy = cleanText(body.approved_by, 160);
-  if (approvedBy.length < 3) return fleetJson(400, { ok: false, error: "approved_by must name the Manager or Owner who approved this decision." });
+  if (approvedBy.length < 3) return fleetJson(400, { ok: false, error: "approved_by must name the Manager or Admin who approved this decision." });
   const admin = await fleetAdmin(deps);
   const actor = { userId: null, email: "FLEET (automated)", role: "fleet" };
   const audit = deps.audit ?? fleetAudit(deps);

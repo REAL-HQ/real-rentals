@@ -244,7 +244,7 @@ try {
     await payNow();
     assert.deepEqual(rows().map((r) => r.status), ["pending"]);
     const relArgs = (who) => ({ data: { paymentId: id, reason: "timed out, never settled" }, context: { userId: who } });
-    assert.match((await rel.releaseUnconfirmedPayment(relArgs(MANAGER))).error, /Only the Owner/);
+    assert.match((await rel.releaseUnconfirmedPayment(relArgs(MANAGER))).error, /Only the Admin/);
     assert.match((await rel.releaseUnconfirmedPayment(relArgs(OWNER))).error, /Wait until/);
     psql(`UPDATE public.payments SET last_attempt_at = now() - interval '11 minutes' WHERE id = '${id}'`);
     const ok = await rel.releaseUnconfirmedPayment(relArgs(OWNER));

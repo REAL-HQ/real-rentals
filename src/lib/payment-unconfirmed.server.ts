@@ -116,7 +116,7 @@ export async function releaseUnconfirmedCharge(
   if (auditErr) return { error: "Could not record the release in the audit log. Nothing was changed." };
   const { data: changed } = await admin
     .from("payments")
-    .update({ status: "failed", failure_reason: "Not collected: Stripe shows no successful or processing charge (checked before the Owner released it)." })
+    .update({ status: "failed", failure_reason: "Not collected: Stripe shows no successful or processing charge (checked before the Admin released it)." })
     .eq("id", row.id)
     .eq("status", "pending")
     .eq("attempt_count", row.attempt_count)

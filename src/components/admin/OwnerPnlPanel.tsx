@@ -128,7 +128,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
           window.setTimeout(() => setExpensesTick((n) => n + 1), 1500);
           return;
         }
-        setProblem(error instanceof Error ? error.message : "Owner P&L unavailable");
+        setProblem(error instanceof Error ? error.message : "Admin P&L unavailable");
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };

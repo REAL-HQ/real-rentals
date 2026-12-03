@@ -101,7 +101,7 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
       await refresh();
       onChanged?.();
     } catch (e) {
-      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Owner-only." : "Could not publish.");
+      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Admin-only." : "Could not publish.");
     } finally { setBusy(false); }
   }
 
@@ -116,7 +116,7 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
       await refresh();
       onChanged?.();
     } catch (e) {
-      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Owner-only." : "Could not publish.");
+      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Admin-only." : "Could not publish.");
     } finally { setBusy(false); }
   }
 

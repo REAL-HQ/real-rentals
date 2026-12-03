@@ -10,7 +10,7 @@ export const UI_ENUM_LABELS: Readonly<Record<string, string>> = {
   accident: "Accident", damage: "Damage", theft: "Theft", vandalism: "Vandalism", breakdown: "Breakdown", tow: "Tow",
   minor: "Minor", moderate: "Moderate", major: "Major", total_loss: "Total Loss",
   unknown: "Unknown", driver: "Driver", third_party: "Third Party", none: "None", other: "Other",
-  vehicle_owner: "Vehicle Owner", capital_partner: "Capital Lender", private_lender: "Private Lender", jv_partner: "Owner",
+  vehicle_owner: "Owner", capital_partner: "Capital Lender", private_lender: "Private Lender", jv_partner: "Owner",
   rent: "Rent", deposit: "Deposit", late_fee: "Late Fee", toll: "Toll", fee: "Fee", charge: "Charge", refund: "Refund",
   paid: "Paid", unpaid: "Unpaid", not_paid: "Not Paid", partially_paid: "Partially Paid", refunded: "Refunded",
   current: "Current", late: "Late", past_due: "Past Due", collections: "Collections", processing: "Processing",

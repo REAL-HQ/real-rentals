@@ -7,10 +7,10 @@ import type { StaffTier } from "@/lib/roles";
 export type Experience = "owner" | "admin" | "driver" | "partner";
 
 export const EXPERIENCE_LABELS: Record<Experience, string> = {
-  owner: "Owner",
-  admin: "Admin",
+  owner: "Admin",
+  admin: "Team",
   driver: "Driver",
-  partner: "Vehicle Owner",
+  partner: "Owner",
 };
 
 /** Previews open their portal; staff views stay in /admin. */

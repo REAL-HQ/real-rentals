@@ -151,7 +151,7 @@ export function TeamPanel() {
                               onClick={() => onRemove(m)}
                               title={
                                 m.role === "admin" && owners <= 1
-                                  ? "This is the only Owner — promote somebody else first"
+                                  ? "This is the only Admin — promote somebody else first"
                                   : "Remove Access"
                               }
                               className="text-muted-foreground hover:text-[#D03020] disabled:opacity-30"
@@ -215,7 +215,7 @@ export function TeamPanel() {
           {!canManage && (
             <p className="inline-flex items-start gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-px" />
-              Only an Owner can invite or remove teammates.
+              Only an Admin can invite or remove teammates.
             </p>
           )}
         </>
@@ -261,7 +261,7 @@ function InviteForm({
       toast.success(`Invitation sent to ${trimmed}`);
       onSent();
     } catch (e: any) {
-      toast.error(e?.message === "Forbidden" ? "Only an Owner can invite teammates." : "Could not send the invitation.");
+      toast.error(e?.message === "Forbidden" ? "Only an Admin can invite teammates." : "Could not send the invitation.");
     } finally {
       setSaving(false);
     }
@@ -319,7 +319,7 @@ function InviteForm({
         {chosen?.value === "admin" && (
           <p className="flex items-start gap-2 text-xs text-[#B45309] bg-[rgba(245,158,11,0.08)] rounded-lg p-3">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />
-            An Owner can invite and remove anybody, including you.
+            An Admin can invite and remove anybody, including you.
           </p>
         )}
 

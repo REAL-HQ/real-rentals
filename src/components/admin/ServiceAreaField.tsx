@@ -87,7 +87,7 @@ export function MileageField({ value, fee, onChange, onFee, missing }: {
           <label className="block">Excess-Mileage Fee
             <input className={input} placeholder="e.g. $0.25 per mile over the allowance" aria-label="Excess-Mileage Fee" value={fee} onChange={(e) => onFee(e.target.value)} />
           </label>
-          <p className="rounded bg-warning/10 px-2 py-1 text-[11px]">New contract wording: v1.10 and v1.10.2 have no excess-mileage clause. The fee is saved with the draft but is not printed or charged until an approved revised clause is added after Owner/legal review.</p>
+          <p className="rounded bg-warning/10 px-2 py-1 text-[11px]">New contract wording: v1.10 and v1.10.2 have no excess-mileage clause. The fee is saved with the draft but is not printed or charged until an approved revised clause is added after Admin/legal review.</p>
         </>
       )}
       {m.mode === "custom" && <input className={input} aria-label="Custom Mileage Allowance" value={m.text} onChange={(e) => setM({ mode: "custom", text: e.target.value })} />}

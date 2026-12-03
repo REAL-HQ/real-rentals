@@ -32,7 +32,7 @@ export function VehicleLifecycleDialog({
     if (mode !== "delete") return;
     check({ data: { id: vehicle.id } })
       .then((r) => (r.ok ? setBlockers(r.blockers) : setCheckError(r.error)))
-      .catch((e) => setCheckError(e?.message ?? "Only the Owner can delete permanently."));
+      .catch((e) => setCheckError(e?.message ?? "Only the Admin can delete permanently."));
   }, [mode, vehicle.id, check]);
 
   async function run() {

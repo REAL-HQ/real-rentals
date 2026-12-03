@@ -132,7 +132,7 @@ export const registerVehicleDoc = createServerFn({ method: "POST" })
     // storage policies — so the boundary has to be enforced here as well.
     const { isOwnerOnlyDocKind } = await import("@/lib/vehicle-doc-presence");
     if (isOwnerOnlyDocKind(data.kind) && actor.tier !== "owner") {
-      return { ok: false, error: "Only the Owner can add title, purchase, loan or lien paperwork." };
+      return { ok: false, error: "Only the Admin can add title, purchase, loan or lien paperwork." };
     }
     // The file must sit under this vehicle's folder, so a request cannot
     // attach some other object to this record.
@@ -275,7 +275,7 @@ export const deleteVehicleDoc = createServerFn({ method: "POST" })
     {
       const { isOwnerOnlyDocKind } = await import("@/lib/vehicle-doc-presence");
       if ((isOwnerOnlyDocKind(doc.kind) || isOwnerOnlyDocKind((doc as any).category)) && actor.tier !== "owner") {
-        return { ok: false, error: "Only the Owner can delete title, purchase, loan or lien paperwork." };
+        return { ok: false, error: "Only the Admin can delete title, purchase, loan or lien paperwork." };
       }
     }
 

@@ -20,7 +20,7 @@ const menuLinks = [
   { to: "/fleet", label: "Vehicles" },
   { to: "/how-it-works", label: "How It Works" },
   { to: "/faq", label: "FAQ" },
-  { to: "/partners", label: "Vehicle Owners" },
+  { to: "/partners", label: "Owners" },
   { to: "/contact", label: "Contact" },
 ];
 

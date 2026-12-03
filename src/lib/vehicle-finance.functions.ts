@@ -92,7 +92,7 @@ export const getVehicleFinance = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ vehicle_id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<VehicleFinance | null> => {
     const actor = await requireOwner(context.userId);
-    if (!(await import("@/lib/experience.server")).ownerView(actor)) throw new Error("Forbidden: Owner View only.");
+    if (!(await import("@/lib/experience.server")).ownerView(actor)) throw new Error("Forbidden: Admin View only.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: row } = await supabaseAdmin

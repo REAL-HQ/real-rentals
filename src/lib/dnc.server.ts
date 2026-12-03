@@ -46,7 +46,7 @@ export function dncNotInstalled(
 
 export function dncActorLabel(actor: DncActor): string {
   const tier =
-    actor.tier === "owner" ? "Owner" : actor.tier === "manager" ? "Manager" : "Coordinator";
+    actor.tier === "owner" ? "Admin" : actor.tier === "manager" ? "Manager" : "Coordinator";
   return actor.email ? `${actor.email} (${tier})` : tier;
 }
 

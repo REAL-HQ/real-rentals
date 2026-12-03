@@ -299,7 +299,7 @@ it("escapes commas, quotes, and formula prefixes in the tile CSV", () => {
   expect(csv).toContain(`"'=1+1"`);
   expect(csv).toContain('"$1,234.56"');
   expect(csv).toContain(NOT_AVAILABLE);
-  expect(csv.startsWith("Owner Weekly Finance Snapshot\r\n")).toBe(true);
+  expect(csv.startsWith("Admin Weekly Finance Snapshot\r\n")).toBe(true);
 });
 
 it("keeps the snapshot out of the dark nav and behind the throw", () => {

@@ -155,7 +155,7 @@ export function AccountantExportPanel() {
           </AdminTableScroll>
           <div>
             <h3 className="text-base font-semibold">Expenses By Category</h3>
-            <p className="text-sm text-muted-foreground mt-0.5">The same category totals as Monthly Owner P&L. A linked service and its expense count once.</p>
+            <p className="text-sm text-muted-foreground mt-0.5">The same category totals as Monthly Admin P&L. A linked service and its expense count once.</p>
           </div>
           {categories.length === 0 ? (
             <p className="text-sm text-muted-foreground">No category totals for this year.</p>

@@ -37,7 +37,7 @@ export function PhotoReadingPanel() {
       toast.success("Saved");
       await load();
     } catch (e: any) {
-      toast.error(e?.message === "Forbidden" ? "Only an Owner can change these settings." : "Could not save.");
+      toast.error(e?.message === "Forbidden" ? "Only an Admin can change these settings." : "Could not save.");
     } finally { setBusy(false); }
   }
 
@@ -109,7 +109,7 @@ export function PhotoReadingPanel() {
           </button>
         )}
         {!owner && (
-          <p className="text-[12px] text-[#9A9AA3]">Only an Owner can change these settings.</p>
+          <p className="text-[12px] text-[#9A9AA3]">Only an Admin can change these settings.</p>
         )}
       </div>
 
@@ -134,7 +134,7 @@ export function PhotoReadingPanel() {
       <div className="rounded-xl border border-[#EDEDF0] bg-white p-5 space-y-2">
         <h3 className="text-[14px] font-semibold text-[#111114]">Status</h3>
         <p className="text-[13px] text-[#55555E]">
-          {data.refusal ?? "A Manager or Owner can read photos from a vehicle's Photos tab right now."}
+          {data.refusal ?? "A Manager or Admin can read photos from a vehicle's Photos tab right now."}
         </p>
         <p className="text-[12px] text-[#9A9AA3]">
           {data.updatedAt ? `Last changed ${fmtDateTime(data.updatedAt)}.` : "Never changed — using the default, which is Off."}

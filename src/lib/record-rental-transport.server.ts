@@ -21,7 +21,7 @@ export function authenticatedPrincipal(client:CallerClient, expectedActor:string
   const roles=await client.from('user_roles').select('role').eq('user_id',expectedActor);
   if(roles.error || !Array.isArray(roles.data)) throw new Error('Role unavailable');
   const role=roles.data.some((x:any)=>x.role==='admin')?'Owner':roles.data.some((x:any)=>x.role==='team')?'Manager':null;
-  if(!role) throw new Error('Owner or Manager required');
+  if(!role) throw new Error('Admin or Manager required');
   return {actorId:expectedActor,sessionId:expectedSession,role};
  };
 }
