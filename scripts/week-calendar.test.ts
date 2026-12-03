@@ -1,13 +1,14 @@
-// Accounting > Revenue > This Week (src/lib/week-calendar.ts) reconciles with the
-// Payments cards (buildPaymentsSummary / buildLedgerSnapshot) for the current week:
-// Projected = Collected This Week's Expected, Collected = Collected This Week, to the cent.
+// Accounting > Revenue > This Week (src/lib/week-calendar.ts).
+// Projected still matches Payments > Collected This Week's Expected.
+// Collected on the strip applies a payment to its due. Cash received, by paid
+// date, stays on totals.cashReceived and still matches Collected This Week.
 // Run: bun test scripts/week-calendar.test.ts
 import { describe, expect, test } from "bun:test";
 import { RENTERS, ALL_PAYMENTS, ALL_RENTALS, PLANS } from "./fixtures/rental-ledger-five";
 import { buildLedgerSnapshot, coveredRentIds, expectedInRange, collectedInRange, comparableCollected, CHARGE_KINDS, type LedgerPayment, type LedgerRental } from "../src/lib/rental-ledger";
 import { buildPaymentsSummary } from "../src/lib/payments-summary";
 import { buildWeekCalendar, expectedItemsInRange, monthDay, weekdayShort } from "../src/lib/week-calendar";
-import { addDays } from "../src/lib/money-rules";
+import { addDays, formatPaidOn, paymentCreditNote } from "../src/lib/money-rules";
 
 const noonET = (day: string) => new Date(`${day}T17:00:00Z`);
 const cents = (v: number) => Math.round(v * 100);
@@ -45,9 +46,9 @@ describe("This Week reconciles with the Payments cards", () => {
       expect(cal.isCurrentWeek).toBe(true);
       expect(cal.from).toBe(summary.collectedThisWeek.weekStart);
       expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
-      expect(cents(cal.totals.collected)).toBe(cents(summary.collectedThisWeek.collected));
+      expect(cents(cal.totals.cashReceived)).toBe(cents(summary.collectedThisWeek.collected));
       expect(cal.totals.projectedByKind).toEqual(summary.collectedThisWeek.expectedByKind);
-      expect(cal.totals.collectedByKind).toEqual(summary.collectedThisWeek.collectedByKind);
+      expect(cal.totals.cashByKind).toEqual(summary.collectedThisWeek.collectedByKind);
       expect(cents(cal.totals.projected)).toBe(cents(snapshot.thisWeek.expected.total));
       // The tiles add up to the header (no item on two days, none dropped).
       expect(cents(cal.days.reduce((s, d) => s + d.projected, 0))).toBe(cents(cal.totals.projected));
@@ -58,8 +59,10 @@ describe("This Week reconciles with the Payments cards", () => {
         expect(cents(d.received.reduce((s, x) => s + x.amount, 0))).toBe(cents(d.collected));
         expect(d.isToday).toBe(d.date === today);
       }
-      // Remaining is the scheduled money not paid yet.
-      const unpaid = cal.days.flatMap((d) => d.scheduled).filter((x) => x.status !== "paid").reduce((s, x) => s + x.amount, 0);
+      // Remaining is the unpaid portion of each due, so a partial payment reduces it.
+      const portion = (x: { status: string; amount: number; applied: { amount: number }[] }) =>
+        x.status === "paid" ? 0 : Math.max(0, x.amount - x.applied.reduce((s, a) => s + a.amount, 0));
+      const unpaid = cal.days.flatMap((d) => d.scheduled).reduce((s, x) => s + portion(x), 0);
       expect(cents(cal.totals.remaining)).toBe(cents(unpaid));
     });
   }
@@ -80,7 +83,7 @@ describe("This Week reconciles with the Payments cards", () => {
     const today = "2026-11-30";
     const past = buildWeekCalendar({ today, day: "2026-11-22", rentals: ALL_RENTALS, payments: ALL_PAYMENTS, dailyPlans: PLANS });
     expect(past.isCurrentWeek).toBe(false);
-    expect(cents(past.totals.collected)).toBe(cents(comparableCollected(collectedInRange(ALL_PAYMENTS, "2026-11-22", "2026-11-28")).total));
+    expect(cents(past.totals.cashReceived)).toBe(cents(comparableCollected(collectedInRange(ALL_PAYMENTS, "2026-11-22", "2026-11-28")).total));
     expect(past.days.every((d) => d.isPast)).toBe(true);
     const next = buildWeekCalendar({ today, day: "2026-12-06", rentals: ALL_RENTALS, payments: ALL_PAYMENTS, dailyPlans: PLANS });
     expect(next.totals.collected).toBe(0);
@@ -111,6 +114,7 @@ describe("paid charges, void rows and no double counting", () => {
   test("the paid toll settles its Due row; the void fee is gone; totals still match Payments", () => {
     const { summary, cal } = reconcile("2026-11-30", [rental], payments, plans);
     expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
+    expect(cents(cal.totals.cashReceived)).toBe(cents(summary.collectedThisWeek.collected));
     expect(cents(cal.totals.collected)).toBe(cents(summary.collectedThisWeek.collected));
     const all = cal.days.flatMap((d) => d.scheduled);
     const tolls = all.filter((x) => x.kind === "toll");
@@ -124,9 +128,12 @@ describe("paid charges, void rows and no double counting", () => {
     expect(dec2.projected).toBe(450);
     expect(dec2.renters).toBe(1);
     expect(dec2.scheduled.map((x) => [x.label, x.status, x.autopay])).toEqual([["Rent", "due", false], ["Fee", "due", false]]);
-    // Collected: the toll on Monday Nov 30, once.
+    // The toll is due Tuesday and was paid Monday, so Tuesday gets the credit.
     const mon = cal.days.find((d) => d.date === "2026-11-30")!;
-    expect(mon.collected).toBe(135.23);
+    const tue = cal.days.find((d) => d.date === "2026-12-01")!;
+    expect(mon.collected).toBe(0);
+    expect(tue.collected).toBe(135.23);
+    expect(tue.scheduled.find((x) => x.kind === "toll")!.applied[0]!.daysFromDue).toBe(-1);
     expect(cal.totals.collected).toBe(135.23);
     expect(cal.totals.remaining).toBe(450);
   });
@@ -155,4 +162,86 @@ test("labels", () => {
   expect(monthDay("2026-12-01")).toBe("Dec 1");
   expect(weekdayShort("2026-12-01")).toBe("Tue");
   expect(weekdayShort("2026-11-29")).toBe("Sun");
+});
+
+describe("payments apply to the due they pay", () => {
+  const rid = "bbbbbbbb-0000-4000-8000-000000000001";
+  const rental: LedgerRental = {
+    id: rid, status: "active", startDate: "2026-11-01", endDate: null, weeklyRate: 400,
+    nextPaymentDue: "2026-12-02", autopayActive: false, stripeSubscriptionId: null, balanceDueCents: 0,
+  };
+  const base = { rentalId: rid, driverId: "drv-b", notes: null, lateFees: 0, refundedAmount: 0, stripeInvoiceId: null, stripePaymentIntentId: null, balanceDue: 0 };
+  const pay = (p: Partial<LedgerPayment> & { id: string }): LedgerPayment => ({
+    ...base, type: "rent", reason: null, status: "paid", amount: 0, netCollected: 0, dueDate: null, paidDate: null, createdAt: "2026-12-03T05:20:56Z", ...p,
+  });
+
+  test("due 2026-12-02, paid at 2026-12-03T05:20:56Z, credits Wednesday and shows 1 day late", () => {
+    const late = pay({ id: "late-350", amount: 350, netCollected: 350, dueDate: "2026-12-02", paidDate: "2026-12-03", stripePaidAt: "2026-12-03T05:20:56Z" });
+    // Paid this week for a due last week: cash counts it, the strip does not.
+    const prior = pay({ id: "prior-100", amount: 100, netCollected: 100, dueDate: "2026-11-20", paidDate: "2026-12-03" });
+    const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [rental], payments: [late, prior], dailyPlans: new Map() });
+    const wed = cal.days.find((d) => d.date === "2026-12-02")!;
+    const thu = cal.days.find((d) => d.date === "2026-12-03")!;
+    expect(wed.projected).toBe(400);
+    expect(wed.collected).toBe(350);
+    expect(wed.remaining).toBe(50);
+    expect(thu.collected).toBe(0);
+    expect(thu.received.some((r) => r.amount === 350)).toBe(false);
+    const applied = wed.scheduled.find((s) => s.label === "Rent")!.applied;
+    expect(applied).toEqual([{ paymentId: "late-350", amount: 350, paidDay: "2026-12-03", paidAt: "2026-12-03T05:20:56Z", daysFromDue: 1 }]);
+    expect(formatPaidOn(applied[0]!)).toBe("Paid Thu Dec 3, 12:20 AM ET");
+    expect(paymentCreditNote(applied[0]!.daysFromDue)).toBe("1 Day Late");
+    expect(cal.totals.collected).toBe(350);
+    expect(cal.totals.remaining).toBe(50);
+    expect(cal.totals.cashReceived).toBe(450);
+  });
+
+  test("paid early credits the due's day, not the paid day", () => {
+    const early = pay({
+      id: "early", amount: 400, netCollected: 400, dueDate: "2026-12-04", paidDate: "2026-12-01", stripePaidAt: "2026-12-01T15:00:00Z",
+    });
+    const fridayRental = { ...rental, nextPaymentDue: "2026-12-04" };
+    const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [fridayRental], payments: [early], dailyPlans: new Map() });
+    const fri = cal.days.find((d) => d.date === "2026-12-04")!;
+    const tue = cal.days.find((d) => d.date === "2026-12-01")!;
+    expect(fri.collected).toBe(400);
+    expect(fri.remaining).toBe(0);
+    expect(tue.collected).toBe(0);
+    expect(fri.scheduled[0]!.applied[0]).toMatchObject({ paidDay: "2026-12-01", daysFromDue: -3 });
+    expect(paymentCreditNote(-3)).toBe("Paid Early");
+  });
+
+  test("an unlinked receipt stays on its paid day", () => {
+    const loose = pay({ id: "loose-20", type: "other", reason: "Counter", amount: 20, netCollected: 20, dueDate: null, paidDate: "2026-12-03" });
+    const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [rental], payments: [loose], dailyPlans: new Map() });
+    const wed = cal.days.find((d) => d.date === "2026-12-02")!;
+    const thu = cal.days.find((d) => d.date === "2026-12-03")!;
+    expect(wed.collected).toBe(0);
+    expect(wed.scheduled.find((s) => s.label === "Rent")!.applied).toEqual([]);
+    expect(thu.collected).toBe(20);
+    expect(thu.received[0]).toMatchObject({ amount: 20, dueDate: null, paidDay: "2026-12-03", daysFromDue: null });
+    expect(cal.totals.collected).toBe(20);
+    expect(cal.totals.cashReceived).toBe(20);
+  });
+
+  test("partial payments stack on one due, and a second due the same day is separate", () => {
+    const payments = [
+      pay({ id: "p200", amount: 200, netCollected: 200, dueDate: "2026-12-02", paidDate: "2026-12-03", stripePaidAt: "2026-12-03T05:20:56Z" }),
+      pay({ id: "p150", amount: 150, netCollected: 150, dueDate: "2026-12-02", paidDate: "2026-12-01", stripePaidAt: "2026-12-01T15:00:00Z" }),
+      pay({ id: "fee", type: "fee", reason: "Key", amount: 40, netCollected: 40, dueDate: "2026-12-02", paidDate: "2026-12-02" }),
+      pay({ id: "toll", type: "toll", reason: "Toll", status: "pending", amount: 10, netCollected: 0, balanceDue: 10, dueDate: "2026-12-02", paidDate: null }),
+    ];
+    const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [rental], payments, dailyPlans: new Map() });
+    const wed = cal.days.find((d) => d.date === "2026-12-02")!;
+    expect(wed.projected).toBe(450);
+    expect(wed.collected).toBe(390);
+    expect(wed.remaining).toBe(60);
+    const rent = wed.scheduled.find((s) => s.label === "Rent")!;
+    expect(rent.status).not.toBe("paid");
+    expect(rent.applied.map((a) => a.amount).sort((a, b) => a - b)).toEqual([150, 200]);
+    expect(wed.scheduled.find((s) => s.label === "Fee")!.status).toBe("paid");
+    expect(wed.scheduled.find((s) => s.label === "Toll")!.applied).toEqual([]);
+    expect(cal.totals.collected).toBe(390);
+    expect(cal.totals.remaining).toBe(60);
+  });
 });

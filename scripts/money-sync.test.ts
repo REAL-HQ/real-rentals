@@ -115,6 +115,55 @@ describe("owed matches across pages", () => {
   });
 });
 
+describe("a payment applies to its due on the This Week strip", () => {
+  const late = {
+    status: "paid",
+    due_date: "2026-12-02",
+    paid_date: "2026-12-03",
+    stripe_paid_at: "2026-12-03T05:20:56Z",
+    amount: 350,
+    net_collected: 350,
+  };
+
+  test("due Wed Dec 2, paid Thu Dec 3 12:20 AM ET, credits Wednesday and is 1 day late", () => {
+    const credit = rules.creditedOn(late);
+    expect(credit).toEqual({ day: "2026-12-02", net: 350, paidDay: "2026-12-03", paidAt: "2026-12-03T05:20:56Z", daysFromDue: 1 });
+    expect(rules.formatPaidOn(credit!)).toBe("Paid Thu Dec 3, 12:20 AM ET");
+    expect(rules.paymentCreditNote(credit!.daysFromDue)).toBe("1 Day Late");
+    // Cash-basis collectedOn stays on the paid day.
+    expect(rules.collectedOn(late)).toEqual({ day: "2026-12-03", net: 350 });
+  });
+
+  test("paid early credits the due and says Paid Early", () => {
+    const credit = rules.creditedOn({
+      status: "paid", due_date: "2026-12-04", paid_date: "2026-12-01", stripe_paid_at: "2026-12-01T15:00:00Z", amount: 400, net_collected: 400,
+    });
+    expect(credit).toMatchObject({ day: "2026-12-04", net: 400, paidDay: "2026-12-01", daysFromDue: -3 });
+    expect(rules.formatPaidOn(credit!)).toBe("Paid Tue Dec 1, 10:00 AM ET");
+    expect(rules.paymentCreditNote(credit!.daysFromDue)).toBe("Paid Early");
+    expect(rules.collectedOn({ status: "paid", paid_date: "2026-12-01", amount: 400, net_collected: 400 })).toEqual({ day: "2026-12-01", net: 400 });
+  });
+
+  test("an unlinked receipt, with no due date, counts on the paid day", () => {
+    const credit = rules.creditedOn({ status: "paid", due_date: null, paid_date: "2026-12-03", amount: 20, net_collected: 20 });
+    expect(credit).toEqual({ day: "2026-12-03", net: 20, paidDay: "2026-12-03", paidAt: null, daysFromDue: null });
+    expect(rules.paymentCreditNote(null)).toBeNull();
+    expect(rules.formatPaidOn(credit!)).toBe("Paid Thu Dec 3");
+  });
+
+  test("a partial payment credits net collected, and two days late is plural", () => {
+    const credit = rules.creditedOn({ status: "paid", dueDate: "2026-12-02", paidDate: "2026-12-02", amount: 400, netCollected: 200 });
+    expect(credit).toMatchObject({ day: "2026-12-02", net: 200, daysFromDue: 0 });
+    expect(rules.paymentCreditNote(0)).toBeNull();
+    expect(rules.paymentCreditNote(2)).toBe("2 Days Late");
+  });
+
+  test("unpaid and void rows do not credit", () => {
+    expect(rules.creditedOn({ status: "pending", due_date: "2026-12-02", paid_date: null, amount: 400 })).toBeNull();
+    expect(rules.creditedOn({ status: "void", due_date: "2026-12-02", paid_date: "2026-12-02", amount: 400, net_collected: 400 })).toBeNull();
+  });
+});
+
 describe("one status and type list", () => {
   test("Overview, Payments and the ledger share money-rules.ts", () => {
     expect([...NOT_BILLED_STATUSES].sort()).toEqual([...rules.NOT_BILLED_STATUSES].sort());
