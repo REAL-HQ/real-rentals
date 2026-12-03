@@ -127,19 +127,31 @@ export function countsAsOwed(p: SummaryPayment, coveredIds: ReadonlySet<string>)
   return OWED_STATUSES.has(String(p.status ?? "")) && (!coveredIds.has(p.id) || feesOnlyLeft(p));
 }
 
+/**
+ * Still open for the Due tab, the Overdue filter and the Failed Payments banner.
+ * A row another payment already covered (unless only late fees remain) is not
+ * open, and neither is a row that owes $0. The stored status is not enough.
+ */
+export function rowStillOpen(p: SummaryPayment, coveredIds?: ReadonlySet<string>): boolean {
+  if (isUnpaidReservationFee(p)) return false;
+  if (coveredIds && p.id && coveredIds.has(p.id) && !feesOnlyLeft(p)) return false;
+  if ((p.balance_due != null || p.amount != null) && rowOwed(p) <= 0 && !feesOnlyLeft(p)) return false;
+  return true;
+}
+
 /** A covered rent row still owes its late fees when only fees are left on it (Damon, Nov 22 2026). */
 export function feesOnlyLeft(p: SummaryPayment): boolean {
   return onlyLateFeesLeft({ type: p.type, status: p.status, amount: p.amount, dueDate: p.due_date, balanceDue: p.balance_due, lateFees: p.late_fees } as StandingPayment);
 }
 
-export function isOverdueRow(p: SummaryPayment): boolean {
-  if (isUnpaidReservationFee(p)) return false;
-  return OVERDUE_STATUSES.has(String(p.status ?? ""));
+export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>): boolean {
+  if (!OVERDUE_STATUSES.has(String(p.status ?? ""))) return false;
+  return rowStillOpen(p, coveredIds);
 }
 
-/** A charge that failed or a card declined in the last FAILED_RECENT_DAYS days and is still unpaid. An unpaid Reservation Fee is not on the Payments list, so it is not a Failed Payment either. */
-export function isRecentFailure(p: SummaryPayment, now: Date = new Date()): boolean {
-  if (isUnpaidReservationFee(p)) return false;
+/** A charge that failed or a card declined in the last FAILED_RECENT_DAYS days and is still unpaid. An unpaid Reservation Fee is not on the Payments list, so it is not a Failed Payment either. A covered row, or one that owes $0, is not still unpaid. */
+export function isRecentFailure(p: SummaryPayment, now: Date = new Date(), coveredIds?: ReadonlySet<string>): boolean {
+  if (!rowStillOpen(p, coveredIds)) return false;
   const s = String(p.status ?? "");
   if (s !== "failed" && !(s === "unpaid" && p.failure_reason)) return false;
   const at = Date.parse(String(p.last_attempt_at ?? p.updated_at ?? ""));
@@ -205,8 +217,9 @@ export function buildPaymentsSummary(input: {
     ? null
     : { total: collectionsTotal(items), renters: new Set(items.filter((i) => collectionsTotal([i]) > 0).map((i) => i.application_id ?? "")).size };
 
-  // 5. Failed Payments (last 3 days).
-  const failed = payments.filter((p) => isRecentFailure(p, now));
+  // 5. Failed Payments (last 3 days) that are still owed. A covered failure
+  // leaves the banner; the total is the balance still owed, not a settled row.
+  const failed = payments.filter((p) => isRecentFailure(p, now, input.coveredIds));
   const failedRecent = { count: failed.length, total: r2(failed.reduce((s, p) => s + rowOwed(p), 0)) };
 
   return { overdue, dueThisWeek, collectedThisWeek, inCollections, failedRecent };

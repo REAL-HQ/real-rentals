@@ -10,7 +10,9 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { buildPaymentsSummary } from "../src/lib/payments-summary";
+import { buildPaymentsSummary, isOverdueRow, isRecentFailure } from "../src/lib/payments-summary";
+import { isDueTabRow } from "../src/lib/payments-quick-tabs";
+import { coveredRentIds, ledgerPaymentFromRow } from "../src/lib/rental-ledger";
 import { PaymentSummaryCards } from "../src/components/admin/PaymentSummaryCards";
 
 const now = new Date("2026-11-30T09:56:00Z"); // 4:56 AM ET Mon Nov 30
@@ -95,6 +97,40 @@ describe("Outstanding counts a daily renter's unbilled day, once", () => {
 
   test("Overdue view counts only overdue unbilled days; today is not overdue", () => {
     expect(unbilledOwed(snap(payments).rentals, { overdueOnly: true }).total).toBe(0);
+  });
+
+  test("Dec 3: the failed Dec 2 $50 stays on the banner and Overdue Now is $650, not the unbilled day", () => {
+    const now = new Date("2026-12-03T15:00:00Z"); // 10:00 AM ET
+    const rentals = [
+      { id: "r-regina", status: "active", next_payment_due: "2026-11-30", weekly_rate: 350, autopay_active: true, stripe_subscription_id: "sub_daily", start_date: "2026-10-17", end_date: null },
+      { id: "r-other", status: "active", next_payment_due: "2026-11-20", weekly_rate: 350, autopay_active: false, stripe_subscription_id: null, start_date: "2026-10-01", end_date: null },
+      { id: "r-week", status: "active", next_payment_due: "2026-12-09", weekly_rate: 350, autopay_active: true, stripe_subscription_id: "sub_week", start_date: "2026-10-01", end_date: null },
+    ];
+    const payments = [
+      { id: "nov30", rental_id: "r-regina", driver_id: "regina", type: "rent", status: "paid", amount: 100, balance_due: 0, due_date: "2026-11-30", paid_date: "2026-12-03" },
+      { id: "dec2", rental_id: "r-regina", driver_id: "regina", type: "rent", status: "failed", amount: 50, balance_due: 50, due_date: "2026-12-02", paid_date: null, last_attempt_at: "2026-12-02T15:00:00Z" },
+      { id: "a450", rental_id: "r-other", driver_id: "other", type: "rent", status: "overdue", amount: 450, balance_due: 450, due_date: "2026-11-20" },
+      { id: "a150", rental_id: "r-other", driver_id: "other", type: "rent", status: "failed", amount: 150, balance_due: 150, due_date: "2026-11-27", last_attempt_at: "2026-11-27T15:00:00Z" },
+      { id: "w-open", rental_id: "r-week", driver_id: "week", type: "rent", status: "failed", amount: 350, balance_due: 350, due_date: "2026-12-02", last_attempt_at: "2026-12-02T15:00:00Z" },
+      { id: "w-paid", rental_id: "r-week", driver_id: "week", type: "rent", status: "paid", amount: 350, balance_due: 0, due_date: "2026-12-03", paid_date: "2026-12-03" },
+    ];
+    const plans = new Map([["r-regina", { dailyRate: 50, startsOn: "2026-11-30" }]]);
+    const covered = coveredRentIds(payments.map((p) => ledgerPaymentFromRow(p)), plans);
+    expect(covered.has("dec2")).toBe(false);
+    expect(covered.has("w-open")).toBe(true);
+    const summary = buildPaymentsSummary({ payments: payments as any, coveredIds: covered, rentals: rentals as any, dailyPlans: plans, now });
+    expect(summary.overdue.total).toBe(650);
+    expect(summary.failedRecent).toEqual({ count: 1, total: 50 });
+    expect(isRecentFailure(payments[1] as any, now, covered)).toBe(true);
+    expect(isRecentFailure(payments[4] as any, now, covered)).toBe(false);
+    expect(isOverdueRow(payments[1] as any, covered)).toBe(true);
+    expect(isOverdueRow(payments[4] as any, covered)).toBe(false);
+    expect(isDueTabRow(payments[1] as any, covered)).toBe(true);
+    expect(isDueTabRow(payments[4] as any, covered)).toBe(false);
+    const overdueRows = payments.filter((p) => isOverdueRow(p as any, covered));
+    const overdueOutstanding = overdueRows.reduce((s, p) => s + Number(p.balance_due), 0);
+    expect(overdueRows.map((p) => p.id).sort()).toEqual(["a150", "a450", "dec2"]);
+    expect(overdueOutstanding).toBe(650);
   });
 
   test("PaymentsPanel adds it to the Outstanding pill", () => {

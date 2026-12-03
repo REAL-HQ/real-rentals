@@ -60,14 +60,18 @@ export function standingFromPayment(p: {
   balance_due?: number | string | null;
   lateFees?: number | string | null;
   late_fees?: number | string | null;
+  notes?: string | null;
+  allocatedDates?: readonly string[] | null;
 }): StandingPayment {
   return {
     type: p.type ?? "rent",
     status: p.status ?? null,
     amount: p.amount ?? null,
+    notes: p.notes ?? null,
     dueDate: p.dueDate ?? p.due_date ?? null,
     paidDate: p.paidDate ?? p.paid_date ?? null,
     balanceDue: p.balanceDue ?? p.balance_due ?? null,
     lateFees: p.lateFees ?? p.late_fees ?? null,
+    allocatedDates: p.allocatedDates ?? null,
   };
 }

@@ -22,6 +22,7 @@ import {
   isOpenRent,
   isRentRowCovered,
   onlyLateFeesLeft,
+  paidForOpenRent,
   paidTowardWeek,
   rentStanding,
   type DailyRentPlan,
@@ -256,6 +257,57 @@ function chargeLabel(p: LedgerPayment): string {
 }
 
 /**
+ * Rent standing owes this much with no row yet. Weekly: one charge on the reached
+ * week. Daily: past unbilled days are overdue; today's rate is due today. Days
+ * that already have an open rent row are skipped so they are not counted twice.
+ */
+function appendUnbilledRent(
+  charges: LedgerCharge[],
+  standing: RentStanding,
+  plan: DailyRentPlan | null,
+  today: string,
+  rentGap: number,
+) {
+  if (rentGap <= 0.004) return;
+  const rate = standing.daily?.rate ?? plan?.dailyRate ?? 0;
+  if (standing.cadence === "daily" && rate > 0) {
+    const billed = new Set(charges.filter((c) => c.kind === "rent" && c.paymentId && c.dueDate).map((c) => c.dueDate as string));
+    let cursor = standing.nextDue && standing.nextDue <= today ? standing.nextDue : today;
+    let left = rentGap;
+    let overdueAmount = 0;
+    let overdueOn: string | null = null;
+    for (let guard = 0; left > 0.004 && cursor < today && guard < 400; guard++) {
+      if (!billed.has(cursor)) {
+        const take = money(Math.min(left, rate));
+        if (!overdueOn) overdueOn = cursor;
+        overdueAmount = money(overdueAmount + take);
+        left = money(left - take);
+      }
+      cursor = addDaysISO(cursor, 1);
+    }
+    let todayAmount = 0;
+    if (left > 0.004) {
+      if (!billed.has(today) && (cursor === today || cursor > today)) {
+        todayAmount = left;
+      } else if (overdueOn) {
+        overdueAmount = money(overdueAmount + left);
+      } else {
+        todayAmount = left;
+      }
+    }
+    if (overdueAmount > 0.004 && overdueOn) {
+      charges.push({ kind: "rent", label: "Daily Rent", amount: overdueAmount, dueDate: overdueOn, overdue: true, paymentId: null });
+    }
+    if (todayAmount > 0.004) {
+      charges.push({ kind: "rent", label: "Daily Rent", amount: todayAmount, dueDate: today, overdue: false, paymentId: null });
+    }
+    return;
+  }
+  const due = standing.cadence === "daily" ? standing.nextDue : standing.nextDue && standing.nextDue <= today ? standing.nextDue : standing.oldestOwedDue;
+  charges.push({ kind: "rent", label: rentLabel(null, standing.cadence), amount: rentGap, dueDate: due, overdue: !!due && due < today, paymentId: null });
+}
+
+/**
  * The ledger for one rental on `today` (Eastern calendar day, YYYY-MM-DD).
  * `payments` may include other rentals' rows; only this rental's are read
  * (rows with no rentalId are kept, so a caller may pass one rental's rows).
@@ -302,17 +354,18 @@ export function rentalLedger(args: {
     if (!isOpenRent(s) || superseded.has(s) || covered.has(s)) return;
     const due = ymd(p.dueDate);
     if (!due || due > today) return;
-    const owed = money(Math.max(0, n(p.amount) - paidTowardWeek(due, rentRows, cover)));
+    // A daily-plan row subtracts only the money that applies to its day, so a
+    // catch-up payment used on earlier days does not wipe a later failed day.
+    const owed = money(Math.max(0, n(p.amount) - paidForOpenRent(s, rentRows, cover)));
     if (owed <= 0) return;
     rentFromRows += owed;
     charges.push({ kind: "rent", label: "Rent", amount: owed, dueDate: due, overdue: due < today, paymentId: p.id ?? null });
   });
   // What rentStanding owes beyond those rows: a reached week with no row (manual payers) or daily-plan days.
+  // The daily remainder is dated on the unbilled days themselves. A day that already
+  // has a row is not billed again, and today's daily amount is due today, not overdue.
   const rentGap = money(standing.rentOwed - rentFromRows);
-  if (rentGap > 0.004) {
-    const due = standing.cadence === "daily" ? standing.nextDue : standing.nextDue && standing.nextDue <= today ? standing.nextDue : standing.oldestOwedDue;
-    charges.push({ kind: "rent", label: rentLabel(null, standing.cadence), amount: rentGap, dueDate: due, overdue: !!due && due < today, paymentId: null });
-  }
+  appendUnbilledRent(charges, standing, plan, today, rentGap);
 
   // Late fees left on rent rows (weekly only), the same rule as the late fee ledger.
   if (standing.lateFeesApply) {
