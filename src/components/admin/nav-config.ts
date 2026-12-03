@@ -42,7 +42,7 @@ import {
  HandCoins,
 } from "lucide-react";
 import { tierAllows, type StaffTier } from "@/lib/roles";
-import { ACCOUNTING_TAB, isLegacyAccountingTab } from "@/lib/accounting-nav";
+import { ACCOUNTING_TAB, ACCOUNTING_TITLE, isLegacyAccountingTab } from "@/lib/accounting-nav";
 import { UNIFIED_FINANCE_ENDPOINT_ENABLED } from "@/lib/unified-finance-flag";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
 import { VEHICLE_PROFITABILITY_ENABLED } from "@/lib/vehicle-profitability-flag";
@@ -127,7 +127,7 @@ export const TABS: readonly TabDef[] = [
   { id: "issues", label: "Issues", icon: ShieldAlert, minTier: "manager", description: "Accidents, Claims, Breakdowns And Driver Reports" },
   // Accounting (t870u): Overview | Revenue | Expenses (Ledger | Fixed | Reimbursements) in one page.
   // Manager+ like the old Expenses page; Owner-only parts stay Owner-only inside (lib/accounting-nav.ts).
-  { id: "accounting", label: "Accounting", icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
+  { id: "accounting", label: ACCOUNTING_TITLE, icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
   { id: "vendors", label: "Vendors", icon: Truck, minTier: "coordinator", description: "Every Vendor We Work With — Repair Shops, Towing, GPS, Insurance" },
   { id: "partners", label: "Owners", icon: Handshake, minTier: "manager", group: "BUSINESS", description: "Lenders And Owners" },
   // Documents (Dolmar t956u/t957u): one place to fill and send eSign documents.

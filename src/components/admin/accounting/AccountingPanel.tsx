@@ -6,6 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { tierAllows, type StaffTier } from "@/lib/roles";
 import {
+  ACCOUNTING_TITLE,
   EXPENSE_SUBTABS,
   REPORT_VIEWS,
   accountingViewsFor,
@@ -295,7 +296,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     try {
       const out = await listRows();
       if (!out) return toast.error("Could Not Print.");
-      printRows(`Accounting · ${out.title}`, [printSummary, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
+      printRows(`${ACCOUNTING_TITLE} · ${out.title}`, [printSummary, q.trim() ? `Search: ${q.trim()}` : ""].filter(Boolean).join(" · "), out.rows);
     } catch {
       toast.error("Could Not Print.");
     }
@@ -449,7 +450,7 @@ function HeaderTabs({ views, value, onChange }: { views: { id: AccountingView; l
   const [host, setHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { setHost(document.getElementById("accounting-header-actions")); }, []);
   const tabs = (
-    <div role="tablist" aria-label="Accounting" className="inline-flex flex-wrap gap-1.5 print:hidden" data-testid="accounting-tabs">
+    <div role="tablist" aria-label={ACCOUNTING_TITLE} className="inline-flex flex-wrap gap-1.5 print:hidden" data-testid="accounting-tabs">
       {views.map((v) => (
         <button
           key={v.id}
