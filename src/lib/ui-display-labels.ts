@@ -37,6 +37,7 @@ const CHARGE_TYPE_LABELS: Readonly<Record<string, string>> = {
   parking: "Parking",
   impound: "Impound",
   admin_fee: "Admin Fee",
+  toll_processing_fee: "Toll Processing Fee",
   ticket: "Ticket",
   other: "Other",
 };

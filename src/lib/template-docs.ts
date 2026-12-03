@@ -20,11 +20,11 @@ import { OWNER_TERM_DEFAULTS, ownerDateLabel, usd, numberWords } from "@/lib/own
 //   Reservation Fee $50   reservation-fee.ts RESERVATION_FEE_DEFAULT_AMOUNT (agreement-prep.ts DEFAULT_RESERVATION_FEE)
 //   Citation Fee $25      rental agreement v1.16 to v1.20 fee_citation_admin (V120_TERM_DEFAULTS)
 //   Additional Driver $100 per week  additional-driver-copy.ts ADDITIONAL_DRIVER_WEEKLY_CENTS (v1.16 to v1.20 fee_additional_driver)
-//   Toll Fee $0           rental agreement v1.20 Section 4: tolls at the actual amount owed, no added fee
+//   Toll Fee $2.50        rental agreement v1.21 Section 4: tolls at the actual amount owed + processing fee per toll (V121_TERM_DEFAULTS.fee_toll_processing)
 //   Security Deposit $0   rental agreement: "There is no security deposit" (deposit_clause)
 //   Minimum Term 90, Notice Days 30  owner-agreement.ts OWNER_TERM_DEFAULTS
 // Amounts with no source (Change Fee, Grace Days, Keys And Fobs) start blank and are required.
-export const TEMPLATE_DEFAULT_AMOUNTS = { reservationFee: "50", citationFee: "25", additionalDriverWeekly: "100", tollFee: "0", securityDeposit: "0" } as const;
+export const TEMPLATE_DEFAULT_AMOUNTS = { reservationFee: "50", citationFee: "25", additionalDriverWeekly: "100", tollFee: "2.50", securityDeposit: "0" } as const;
 
 export const TEMPLATE_DOC_VERSION = "1.0";
 
@@ -195,7 +195,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
     id: "toll_fee_authorization",
     label: "Toll Authorization",
     title: "Toll And Fee Authorization",
-    description: "Renter authorizes charging tolls, citations and the admin fee to the card on file.",
+    description: "Renter authorizes charging tolls, citations and their fees to the card on file.",
     audience: "renter",
     links: ["rental", "driver", "none"],
     fields: [
@@ -205,7 +205,7 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "startDate", label: "Rental Start", kind: "date", required: true, prefill: "rentalStart" },
       { key: "cardLast4", label: "Card Ending", kind: "text", placeholder: "1234" },
       { key: "citationFee", label: "Citation Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.citationFee, help: "Admin fee per citation" },
-      { key: "tollFee", label: "Toll Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.tollFee, help: "Admin fee per toll. 0 means none" },
+      { key: "tollFee", label: "Toll Fee", kind: "money", required: true, default: TEMPLATE_DEFAULT_AMOUNTS.tollFee, help: "Processing fee per toll. 0 means none" },
     ],
   },
   {
@@ -650,11 +650,11 @@ export function renderTemplateBody(id: TemplateDocId, v: TemplateValues): string
         ...(v.vehicle ? [`| Vehicle | ${s(v.vehicle)}${v.plate ? `, Plate ${s(v.plate)}` : ""}`] : v.plate ? [`| Plate | ${s(v.plate)}`] : []),
         `| Rental Start | ${dateL(v.startDate)}`,
         `| Card On File | ${v.cardLast4 ? `Ending in ${s(v.cardLast4)}` : "The card on file for your rental"}`,
-        `| Tolls | Actual amount owed${toll > 0 ? ` + ${amt(v.tollFee)} admin fee per toll` : ", no added fee"}`,
+        `| Tolls | Actual amount owed${toll > 0 ? ` + ${amt(v.tollFee)} processing fee per toll` : ", no added fee"}`,
         `| Citations | Actual amount owed${cit > 0 ? ` + ${amt(v.citationFee)} admin fee per citation` : ", no added fee"}`,
         "");
       L.push("## What You Authorize",
-        "**1. Tolls.** You are responsible for all tolls charged to the vehicle from the Rental Start until the vehicle is returned. The vehicle may be billed by transponder or by plate. You authorize REAL RENTALS to charge each toll to your card on file when we are billed for it.",
+        `**1. Tolls.** You are responsible for all tolls charged to the vehicle from the Rental Start until the vehicle is returned. The vehicle may be billed by transponder or by plate. You authorize REAL RENTALS to charge each toll to your card on file when we are billed for it${toll > 0 ? `, plus a processing fee of ${amt(v.tollFee)} for each toll` : ""}.`,
         `**2. Citations.** You are responsible for parking tickets, camera citations, and other violations during your rental. We may transfer a citation to you as Florida law allows, or pay it and charge your card on file for the amount owed${cit > 0 ? ` plus an administrative fee of ${amt(v.citationFee)} per citation` : ""}.`,
         "**3. Related Fees.** Late fees or penalties added by a toll or enforcement agency because of a toll or citation from your rental are also yours.",
         "**4. Receipts.** You will get a receipt for each charge. If you think a charge is wrong, tell us within 30 days and we will review it with you.",

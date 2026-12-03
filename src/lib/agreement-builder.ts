@@ -89,6 +89,7 @@ export const V16_TERM_DEFAULTS: Record<string, string> = {
  * v1.6 bodies (and their fingerprints) are unchanged. */
 export const EXTRA_TERM_FIELDS: TermField[] = [
   { key: "fee_citation_admin", label: "Ticket / Citation Administrative Fee", group: "Pricing & Deposit" },
+  { key: "fee_toll_processing", label: "Toll Processing Fee (Per Toll)", group: "Pricing & Deposit" },
   { key: "insurance_notice_hours", label: "Insurance Change Notice (Hours)", group: "Rental Terms" },
   { key: "mileage_allowance", label: "Mileage Allowance", group: "Restrictions" },
   { key: "service_area_config", label: "Service Area Selection (Not Printed)", group: "Restrictions" },

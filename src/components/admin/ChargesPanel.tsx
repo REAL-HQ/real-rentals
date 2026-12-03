@@ -11,6 +11,8 @@ import { ConfirmDialog, ModalShell, ModalHeader, ModalBody, ModalFooter, ModalBu
 import {
   listTollCharges,
   createTollCharge,
+  previewTollFeeTerms,
+  type TollFeePreview,
   importTollStatement,
   rebillCharges,
   reattributeCharge,
@@ -32,6 +34,17 @@ import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
 import { invalidateLedger } from "@/lib/ledger-refresh";
+import { MAX_TOLLS_PER_ENTRY, TOLL_PROCESSING_FEE_CENTS } from "@/lib/toll-processing-fee";
+
+/** Plain-words line under the Toll Processing Fee checkbox. */
+function tollFeeHint(p: TollFeePreview | null): string {
+  if (!p) return "Checking the renter's agreement…";
+  if (!p.attributed) return "Nobody had this car at that time, so there is no agreement to check. The fee is off unless you turn it on.";
+  if (p.applies) return `The renter signed Agreement v${p.version}, which includes the fee. It is on by default.`;
+  if (p.reason === "older_agreement") return `The renter signed Agreement v${p.version}, which bills tolls at cost with no fee. It is off by default.`;
+  if (p.reason === "unknown_version") return "The signed agreement version could not be read. The fee is off unless you turn it on.";
+  return "No signed e-sign agreement is on file for this renter. The fee is off unless you turn it on.";
+}
 
 type VehicleLite = {
   id: string;
@@ -645,11 +658,30 @@ function AddChargeForm({
   const [payBy, setPayBy] = useState("");
   const [payByTouched, setPayByTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  const preview = useServerFn(previewTollFeeTerms);
+  const [tollCount, setTollCount] = useState("1");
+  const [feeChoice, setFeeChoice] = useState<boolean | null>(null);
+  const [feeTerms, setFeeTerms] = useState<TollFeePreview | null>(null);
+  const tollCountNum = Math.max(0, Math.min(MAX_TOLLS_PER_ENTRY, Math.floor(Number(tollCount) || 0)));
+  const feeOn = feeChoice ?? feeTerms?.applies ?? false;
+
+  useEffect(() => {
+    if (chargeType !== "toll" || !vehicleId || !occurredAt) return;
+    const at = new Date(occurredAt);
+    if (Number.isNaN(at.getTime())) return;
+    let live = true;
+    setFeeTerms(null);
+    preview({ data: { vehicleId, occurredAt: at.toISOString() } })
+      .then((p) => { if (live) setFeeTerms(p); })
+      .catch(() => { if (live) setFeeTerms({ applies: false, version: null, reason: "paper_or_missing", attributed: false }); });
+    return () => { live = false; };
+  }, [chargeType, vehicleId, occurredAt, preview]);
 
   async function save() {
     const amt = Number(amount.replace(/[^\d.]/g, ""));
     if (!vehicleId) return toast.error("Pick a vehicle.");
     if (!Number.isFinite(amt) || amt <= 0) return toast.error("Enter an amount.");
+    if (chargeType === "toll" && tollCountNum < 1) return toast.error("Enter how many tolls this covers.");
     setBusy(true);
     try {
       const res = await create({
@@ -664,8 +696,16 @@ function AddChargeForm({
           referenceNumber: reference.trim() || null,
           agencyDueDate: agencyDue || null,
           renterPayBy: payBy || null,
+          ...(chargeType === "toll"
+            ? { tollCount: tollCountNum, addProcessingFee: feeChoice }
+            : {}),
         },
       });
+      if (res.processingFeeError) {
+        toast.error(`Charge saved, but the Toll Processing Fee was not: ${res.processingFeeError}`);
+      } else if (res.processingFee > 0) {
+        toast.success(`Toll Processing Fee added: $${res.processingFee.toFixed(2)}`);
+      }
       if (res.deadlinesSaved === false && (agencyDue || payBy)) {
         toast.warning("Charge saved. Agency due and pay-by dates need the database update before they can be stored.");
       }
@@ -743,6 +783,39 @@ function AddChargeForm({
       <p className="text-xs text-muted-foreground -mt-1">
         The time decides who gets billed — whoever had the car then.
       </p>
+      {chargeType === "toll" ? (
+        <div className="rounded-xl border border-[#EDEDF0] p-3 space-y-2" data-testid="toll-processing-fee">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <MicroLabel>Number Of Tolls</MicroLabel>
+              <input
+                aria-label="Number Of Tolls"
+                value={tollCount}
+                onChange={(e) => setTollCount(e.target.value.replace(/[^\d]/g, ""))}
+                inputMode="numeric"
+                className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] px-3 py-2 text-sm"
+              />
+            </div>
+            <label className="flex items-end gap-2 pb-2 text-sm">
+              <input
+                type="checkbox"
+                aria-label="Add Toll Processing Fee"
+                checked={feeOn}
+                onChange={(e) => setFeeChoice(e.target.checked)}
+              />
+              <span>Add Toll Processing Fee</span>
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {feeOn && tollCountNum > 0
+              ? `Adds its own line: ${tollCountNum} x $${(TOLL_PROCESSING_FEE_CENTS / 100).toFixed(2)} = $${((tollCountNum * TOLL_PROCESSING_FEE_CENTS) / 100).toFixed(2)}. `
+              : "No processing fee line is added. "}
+            {tollFeeHint(feeTerms)}
+            {feeChoice !== null && feeChoice !== (feeTerms?.applies ?? false) ? " You changed the default." : ""}
+          </p>
+          <p className="text-xs text-muted-foreground">Amount above is the total for all of these tolls, at cost. Leave Admin Fee blank for tolls, because the Toll Processing Fee is its own line.</p>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <MicroLabel>Agency</MicroLabel>
@@ -824,6 +897,7 @@ function ImportForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   const [chargeType, setChargeType] = useState("toll");
   const [agency, setAgency] = useState("");
   const [adminFee, setAdminFee] = useState("");
+  const [processingFee, setProcessingFee] = useState(true);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ImportOutcome | null>(null);
 
@@ -837,6 +911,8 @@ function ImportForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
           chargeType,
           agency: agency.trim() || null,
           adminFeePerCharge: Number(adminFee.replace(/[^\d.]/g, "")) || 0,
+          // On follows each renter's signed agreement. Off adds no processing fees to this import.
+          ...(processingFee ? {} : { addProcessingFee: false }),
         },
       });
       setResult(res);
@@ -862,6 +938,12 @@ function ImportForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
               tone={result.failed.length ? "red" : "muted"}
             />
           </div>
+          {result.processingFees > 0 || result.processingFeeFailed > 0 ? (
+            <div className="rounded-xl border border-[#EDEDF0] p-3 text-sm text-[#55555E]">
+              {result.processingFees} Toll Processing Fee line(s) added for renters on the new agreement.
+              {result.processingFeeFailed > 0 ? ` ${result.processingFeeFailed} could not be saved.` : ""}
+            </div>
+          ) : null}
           {result.unattributed > 0 ? (
             <div className="rounded-xl border border-[#F0DCBB] bg-[#FDF8EF] p-3 text-sm text-[#8A5A00]">
               {result.unattributed} charge(s) imported with nobody assigned — no rental covered
@@ -964,6 +1046,23 @@ function ImportForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
               />
             </div>
           </div>
+          {chargeType === "toll" ? (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                aria-label="Add Toll Processing Fee"
+                checked={processingFee}
+                onChange={(e) => setProcessingFee(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Add Toll Processing Fee
+                <span className="block text-xs text-muted-foreground">
+                  One fee line per toll, only for renters who signed the new agreement. Renters on older agreements stay at cost.
+                </span>
+              </span>
+            </label>
+          ) : null}
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
