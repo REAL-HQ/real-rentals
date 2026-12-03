@@ -4421,7 +4421,7 @@ function paymentRows(prep, ctx) {
   if (!(weekly != null && weekly > 0) || !prep.damageWaiver || !prep.payment?.schedule) return out;
   const waiver = prep.damageWaiver !== "accepted" ? 0 : prep.damageWaiverFee != null ? prep.damageWaiverFee : ctx.waiverFee != null && ctx.waiverFee >= 0 ? ctx.waiverFee : null;
   if (waiver == null) {
-    blockers.push({ field: "damage_waiver", label: "Damage Waiver Weekly Fee", why: "The Damage Waiver was accepted, but the template has no weekly Damage Waiver fee. Enter an amount, or the Admin sets it in the Agreement Builder." });
+    blockers.push({ field: "damage_waiver", label: "Damage Waiver Weekly Fee", why: "The Damage Waiver was accepted, but the template has no weekly Damage Waiver fee. Enter an amount, or the Owner sets it in the Agreement Builder." });
     return out;
   }
   const named = prep.drivers.mode === "listed" ? prep.drivers.list.filter((d) => d.name.trim()) : [];

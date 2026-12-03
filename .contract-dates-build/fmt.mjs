@@ -51,30 +51,18 @@ var ET_PARTS = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
   hour12: true
 });
-function etParts(v) {
-  if (typeof v === "string" && DATE_ONLY.test(v.trim())) return null;
-  const d = toDate(v);
-  if (!d) return null;
-  const p = {};
-  for (const part of ET_PARTS.formatToParts(d)) p[part.type] = part.value;
-  return p;
-}
 function fmtActivityStamp(v) {
   if (typeof v === "string" && DATE_ONLY.test(v.trim())) return fmtDate(v);
-  const p = etParts(v);
-  if (!p) return "";
+  const d = toDate(v);
+  if (!d) return "";
+  const p = {};
+  for (const part of ET_PARTS.formatToParts(d)) p[part.type] = part.value;
   return `${p.month} ${p.day}, ${p.year} \xB7 ${p.hour}:${p.minute} ${p.dayPeriod.toUpperCase()} ET`;
-}
-function fmtTimeEt(v) {
-  const p = etParts(v);
-  if (!p?.hour || !p.minute || !p.dayPeriod) return "";
-  return `${p.hour}:${p.minute} ${p.dayPeriod.toUpperCase()} ET`;
 }
 export {
   fmtActivityStamp,
   fmtDate,
   fmtDateNumeric,
   fmtDateTime,
-  fmtTimeEt,
   formatReservationTime
 };
