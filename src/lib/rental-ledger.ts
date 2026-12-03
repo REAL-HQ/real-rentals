@@ -48,6 +48,8 @@ export type LedgerPayment = CategorizableRow & {
   refundedAmount?: number | string | null;
   dueDate: string | null;
   paidDate?: string | null;
+  /** payments.stripe_paid_at. The This Week strip uses it for the paid clock; cash totals still use paidDate. */
+  stripePaidAt?: string | null;
   createdAt?: string | null;
   stripeInvoiceId?: string | null;
   stripePaymentIntentId?: string | null;
@@ -88,6 +90,7 @@ export function ledgerPaymentFromRow(p: Record<string, unknown>): LedgerPayment 
     refundedAmount: (p.refunded_amount as number | string | null) ?? null,
     dueDate: str(p.due_date),
     paidDate: str(p.paid_date),
+    stripePaidAt: str(p.stripe_paid_at),
     createdAt: str(p.created_at),
     stripeInvoiceId: str(p.stripe_invoice_id),
     stripePaymentIntentId: str(p.stripe_payment_intent_id),
@@ -112,7 +115,7 @@ export function ledgerRentalFromRow(r: Record<string, unknown>): LedgerRental {
 
 /** Columns every ledger read selects from payments. */
 export const LEDGER_PAYMENT_COLUMNS =
-  "id,rental_id,driver_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,created_at,stripe_invoice_id,stripe_payment_intent_id";
+  "id,rental_id,driver_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id";
 /** Columns every ledger read selects from rentals. */
 export const LEDGER_RENTAL_COLUMNS =
   "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents";

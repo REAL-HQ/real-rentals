@@ -4,9 +4,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { fmtDate } from "@/lib/date-format";
-import { addDays, weekStart } from "@/lib/money-rules";
+import { addDays, formatPaidOn, paymentCreditNote, weekStart } from "@/lib/money-rules";
 import { getWeekCalendar, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
-import { WEEK_ITEM_STATUS_LABEL, monthDay, weekdayShort, type WeekDay, type WeekItemStatus } from "@/lib/week-calendar";
+import { WEEK_ITEM_STATUS_LABEL, monthDay, weekdayShort, type WeekAppliedPayment, type WeekCollectedItem, type WeekDay, type WeekItemStatus } from "@/lib/week-calendar";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { RenterAvatar } from "./RenterAvatar";
 
@@ -17,6 +17,36 @@ const STATUS_TONE: Record<WeekItemStatus, string> = {
   due: "bg-[#F0F0F2] text-[#55555E]",
   overdue: "bg-[rgba(208,48,32,0.08)] text-[#D03020]",
 };
+
+/** Flat solid chip. No gradient and no side border: the words carry the meaning. */
+const NOTE_CHIP = "mt-0.5 inline-block rounded-md bg-[#F0F0F2] px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#3C3C43]";
+
+function PaymentTiming({ paidDay, paidAt, daysFromDue, compact = false }: { paidDay: string; paidAt: string | null; daysFromDue: number | null; compact?: boolean }) {
+  const note = paymentCreditNote(daysFromDue);
+  return (
+    <div data-testid="week-payment-timing">
+      <div className={`${compact ? "text-[10px]" : "text-[11px]"} leading-snug text-[#55555E]`} data-testid="week-paid-on">{formatPaidOn({ paidDay, paidAt })}</div>
+      {note ? <div className={NOTE_CHIP} data-testid="week-payment-note">{note}</div> : null}
+    </div>
+  );
+}
+
+/** Timings for dues listed on a day card: a clock, or a payment that was not made on the due day. */
+function cardTimings(day: WeekDay): WeekAppliedPayment[] {
+  const seen = new Set<string>();
+  const out: WeekAppliedPayment[] = [];
+  for (const item of day.scheduled) {
+    for (const applied of item.applied) {
+      if (applied.amount <= 0.004) continue;
+      const key = applied.paymentId ?? `${item.key}:${applied.paidDay}:${applied.amount}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!applied.paidAt && (applied.daysFromDue == null || applied.daysFromDue === 0)) continue;
+      out.push(applied);
+    }
+  }
+  return out;
+}
 
 export type WeekCalendarState =
   | { status: "loading" }
@@ -124,7 +154,7 @@ export function WeekCalendarView({
               ["Collected", cal?.totals.collected, "text-[#16A34A]", "Money In"],
               ["Remaining", cal?.totals.remaining, cal && cal.totals.remaining > 0 ? "text-[#D03020]" : "", "Not Paid Yet"],
             ] as const).map(([label, value, tone, hint]) => (
-              <div key={label} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-[#FAFAFB] px-3 py-2 sm:block" data-testid={`week-total-${label.toLowerCase()}`}>
+              <div key={label} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[#FAFAFB] px-3 py-2 sm:block" data-testid={`week-total-${label.toLowerCase()}`}>
                 <div className="text-[11px] font-medium text-[#55555E]">{label}</div>
                 {cal ? (
                   <div className={`truncate text-[18px] font-semibold tabular-nums ${tone}`}>{usd(value ?? 0)}</div>
@@ -132,6 +162,9 @@ export function WeekCalendarView({
                   <div aria-busy="true" className="mt-1 h-6 w-20 animate-pulse rounded-md bg-[#F0F0F2]" />
                 )}
                 {cal && hint ? <div className="hidden text-[11px] text-[#8A8A93] sm:block">{hint}</div> : null}
+                {label === "Collected" && cal && Math.round(cal.totals.cashReceived * 100) !== Math.round((value ?? 0) * 100) ? (
+                  <div className="w-full text-[11px] leading-snug text-[#8A8A93]" data-testid="week-cash-received">Cash Received This Week {usd(cal.totals.cashReceived)}</div>
+                ) : null}
               </div>
             ))}
           </div>
@@ -164,6 +197,8 @@ export function WeekCalendarView({
 function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
   const border = day.isToday ? "border-[#D03020] ring-1 ring-[#D03020]" : "border-[#EDEDF0] hover:border-[#C8C8CE]";
   const label = `${weekdayShort(day.date)} ${fmtDate(day.date)}`;
+  const timings = cardTimings(day);
+  const collectedLine = day.collected > 0 || day.isPast || day.isToday ? `${usd(day.collected)} of ${usd(day.projected)}` : "Upcoming";
   return (
     <button
       type="button"
@@ -180,11 +215,18 @@ function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
       <div className="mt-1.5 truncate text-[16px] font-semibold tabular-nums text-[#111114]" data-testid="week-day-projected">{usd(day.projected)}</div>
       <div className="text-[10px] text-[#8A8A93]">Projected</div>
       <div className={`mt-1 break-words text-[12px] font-medium leading-tight tabular-nums ${day.collected > 0 ? "text-[#16A34A]" : "text-[#55555E]"}`} data-testid="week-day-collected">
-        {day.isPast || day.isToday ? `${usd(day.collected)} of ${usd(day.projected)}` : "Upcoming"}
+        {collectedLine}
       </div>
       <div className="mt-0.5 text-[11px] text-[#55555E]" data-testid="week-day-renters">
         {day.renters} {day.renters === 1 ? "Renter" : "Renters"}
       </div>
+      {timings.length > 0 ? (
+        <div className="mt-1.5 space-y-1" data-testid="week-day-paid-notes">
+          {timings.map((applied) => (
+            <PaymentTiming key={applied.paymentId ?? `${applied.paidDay}:${applied.amount}`} paidDay={applied.paidDay} paidAt={applied.paidAt} daysFromDue={applied.daysFromDue} compact />
+          ))}
+        </div>
+      ) : null}
     </button>
   );
 }
@@ -196,6 +238,23 @@ function defaultRenter(r: WeekRenter): ReactNode {
       {r.name}
     </Link>
   );
+}
+
+function AppliedTimings({ applied }: { applied: WeekAppliedPayment[] }) {
+  const rows = applied.filter((a) => a.amount > 0.004);
+  if (rows.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      {rows.map((a) => (
+        <PaymentTiming key={a.paymentId ?? `${a.paidDay}:${a.amount}`} paidDay={a.paidDay} paidAt={a.paidAt} daysFromDue={a.daysFromDue} />
+      ))}
+    </div>
+  );
+}
+
+function ReceivedTiming({ item }: { item: WeekCollectedItem }) {
+  if (item.amount <= 0.004) return null;
+  return <PaymentTiming paidDay={item.paidDay} paidAt={item.paidAt} daysFromDue={item.daysFromDue} />;
 }
 
 function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
@@ -232,6 +291,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`}>{WEEK_ITEM_STATUS_LABEL[s.status]}</span>
                     <span>{s.autopay ? "Autopay" : "Manual"}</span>
                   </div>
+                  <AppliedTimings applied={s.applied} />
                 </li>
               );
             })}
@@ -240,7 +300,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
           <div className="mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block">
             <table className="w-full min-w-[520px]" data-testid="week-day-rows">
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} text-right`}>Amount</th><th className={th}>Status</th><th className={th}>Pays By</th></tr>
+                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} text-right`}>Amount</th><th className={th}>Status</th><th className={th}>Pays By</th><th className={th}>Paid On</th></tr>
               </thead>
               <tbody>
                 {day.scheduled.map((s) => {
@@ -253,6 +313,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
                       <td className={`${td} text-right font-medium tabular-nums`}>{usd(s.amount)}</td>
                       <td className={td}><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
                       <td className={`${td} text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
+                      <td className={td}><AppliedTimings applied={s.applied} /></td>
                     </tr>
                   );
                 })}
@@ -261,7 +322,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB]">
                   <td className={`${td} font-semibold`} colSpan={3}>Day Total</td>
                   <td className={`${td} text-right font-semibold tabular-nums`} data-testid="week-day-total">{usd(day.projected)}</td>
-                  <td className={td} colSpan={2} />
+                  <td className={td} colSpan={3} />
                 </tr>
               </tfoot>
             </table>
@@ -285,6 +346,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
                   </div>
                   {renderVehicle(r.vehicleId)}
                   <div className="text-[12px] text-[#55555E]">{c.label}</div>
+                  <ReceivedTiming item={c} />
                 </li>
               );
             })}
@@ -293,7 +355,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
           <div className="mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block">
             <table className="w-full min-w-[420px]" data-testid="week-day-received">
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} text-right`}>Amount</th></tr>
+                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={th}>Paid On</th><th className={`${th} text-right`}>Amount</th></tr>
               </thead>
               <tbody>
                 {day.received.map((c) => {
@@ -303,6 +365,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{c.label}</td>
+                      <td className={td}><ReceivedTiming item={c} /></td>
                       <td className={`${td} text-right font-medium tabular-nums text-[#16A34A]`}>{usd(c.amount)}</td>
                     </tr>
                   );
@@ -310,7 +373,7 @@ function DayDrawer({ day, rentals, payers, renderVehicle, renderRenter }: { day:
               </tbody>
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB]">
-                  <td className={`${td} font-semibold`} colSpan={3}>Collected</td>
+                  <td className={`${td} font-semibold`} colSpan={4}>Collected</td>
                   <td className={`${td} text-right font-semibold tabular-nums`} data-testid="week-day-collected-total">{usd(day.collected)}</td>
                 </tr>
               </tfoot>
