@@ -10,8 +10,8 @@ import {
 export const LISTING_ACTION_DENIED = "A Manager or Admin can unlist or relist a vehicle.";
 
 /**
- * Unlist opens the existing archive dialog. Relist is one click and calls
- * restoreVehicle. Both sit on the title row when layout is "title".
+ * Unlist opens the existing archive dialog. Relist calls restoreVehicle.
+ * The title row carries the button. The table row keeps Relist in the menu.
  */
 export function VehicleListingActions({
   unlisted,
@@ -28,14 +28,8 @@ export function VehicleListingActions({
   onRelist: () => void;
   layout: "title" | "row";
 }) {
-  const relistClass =
-    layout === "title"
-      ? "inline-flex items-center rounded-md bg-[#1C8F57] px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-50"
-      : "inline-flex h-7 items-center rounded-md bg-[#1C8F57] px-2.5 text-[12px] font-medium text-white disabled:opacity-50";
-  const unlistClass =
-    layout === "title"
-      ? "inline-flex items-center rounded-md bg-[#E6E6EA] px-3 py-1.5 text-[12px] font-medium text-[#3F3F46]"
-      : "inline-flex h-7 items-center rounded-md bg-[#E6E6EA] px-2.5 text-[12px] font-medium text-[#3F3F46]";
+  const relistClass = "inline-flex items-center rounded-md bg-[#1C8F57] px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-50";
+  const unlistClass = "inline-flex items-center rounded-md bg-[#E6E6EA] px-3 py-1.5 text-[12px] font-medium text-[#3F3F46]";
 
   if (layout === "title") {
     if (!canManage) {
@@ -53,16 +47,7 @@ export function VehicleListingActions({
   }
 
   return (
-    <div className="flex items-center justify-end gap-1.5" data-no-row-click>
-      {unlisted ? (
-        canManage ? (
-          <button type="button" data-testid="relist-vehicle" disabled={busy} onClick={onRelist} className={relistClass}>
-            {busy ? "Relisting…" : "Relist"}
-          </button>
-        ) : (
-          <span data-testid="relist-vehicle-denied" className="max-w-[9rem] text-right text-[11px] leading-tight text-[#55555E]">{LISTING_ACTION_DENIED}</span>
-        )
-      ) : null}
+    <div className="flex items-center justify-end" data-no-row-click>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

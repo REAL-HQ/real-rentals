@@ -188,37 +188,38 @@ function SwapNotice({ v }: { v: VehicleListRow }) {
 }
 
 /**
- * Readiness, in the list.
+ * Readiness, in the list. Same pill as Availability (VehicleStatusBadge):
+ * light fill, 1px border, text in that hue.
  *
- * Three bands, the same ones the vehicle's own profile uses, and the tooltip
- * names what is missing rather than making the operator open the record to
- * find out. Colour alone never carries the meaning — the words are there.
+ * Listed uses the green success pill. Listing Ready uses the light yellow
+ * pending pill. Unlisted uses the gray Archived pill. Rental Ready uses the
+ * amber warning pill. Needs Setup uses the red attention pill.
  */
-const READINESS_TONE: Record<ReadinessBand, string> = {
-  listed: "bg-success-soft text-success",
-  listing_ready: "bg-[#F5C542] text-[#3A2A00]",
-  unlisted: "bg-[#E6E6EA] text-[#3F3F46]",
-  rental_ready: "bg-warning-soft text-warning-foreground",
-  not_ready: "bg-danger-soft text-destructive",
+const READINESS_BADGE: Record<ReadinessBand, "success" | "pending" | "neutral" | "warning" | "attention"> = {
+  listed: "success",
+  listing_ready: "pending",
+  unlisted: "neutral",
+  rental_ready: "warning",
+  not_ready: "attention",
 };
 const READINESS_DOT: Record<ReadinessBand, string> = {
-  listed: "bg-[#1C8F57]",
+  listed: "bg-success",
   listing_ready: "bg-[#E6B325]",
-  unlisted: "bg-[#9A9AA3]",
-  rental_ready: "bg-[#C68A12]",
-  not_ready: "bg-[#D03020]",
+  unlisted: "bg-muted-foreground",
+  rental_ready: "bg-warning-foreground",
+  not_ready: "bg-destructive",
 };
 
 function ReadinessPill({ v }: { v: VehicleListRow }) {
   const gaps = v.readinessGaps ?? [];
   return (
-    <span
+    <VehicleStatusBadge
+      variant={READINESS_BADGE[v.readiness]}
+      status={v.readiness}
+      label={READINESS_LABEL[v.readiness]}
       data-readiness={v.readiness}
       title={gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${READINESS_TONE[v.readiness]}`}
-    >
-      {READINESS_LABEL[v.readiness]}
-    </span>
+    />
   );
 }
 

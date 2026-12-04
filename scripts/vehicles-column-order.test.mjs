@@ -15,4 +15,16 @@ assert.doesNotMatch(src, /<th className="px-3 py-2 font-medium">Photo<\/th>/, "P
 assert.doesNotMatch(src, /<th className="px-3 py-2 font-medium">Plate<\/th>/, "Plate is folded into the Vehicle cell");
 assert.doesNotMatch(src, /<th className="px-3 py-2 font-medium">VIN<\/th>/, "VIN last 6 is folded into the Vehicle cell");
 assert.match(src, /<VehicleListCell/, "the Vehicles table uses the shared identity cell");
+assert.match(src, /listed: "success"/, "Listed uses the green Availability pill");
+assert.match(src, /listing_ready: "pending"/, "Listing Ready uses the light yellow pill");
+assert.match(src, /unlisted: "neutral"/, "Unlisted uses the gray Archived pill");
+assert.match(src, /rental_ready: "warning"/, "Rental Ready uses the amber pill");
+assert.match(src, /not_ready: "attention"/, "Needs Setup uses the red Availability pill");
+assert.match(src, /<VehicleStatusBadge[\s\S]*variant=\{READINESS_BADGE\[v\.readiness\]\}/, "Readiness reuses the Availability badge");
+
+const actions = readFileSync("src/components/admin/VehicleListingActions.tsx", "utf8");
+const rowBranch = actions.slice(actions.indexOf('layout === "title"') >= 0 ? actions.lastIndexOf("return (") : -1);
+assert.match(actions, /data-testid="relist-vehicle-menu"/, "Relist stays in the row menu");
+assert.match(actions.slice(0, actions.lastIndexOf("return (")), /data-testid="relist-vehicle"/, "the detail title row still has Relist");
+assert.doesNotMatch(rowBranch, /<button[^>]*data-testid="relist-vehicle"/, "the table row has no inline Relist button");
 console.log("vehicles-column-order: ok");
