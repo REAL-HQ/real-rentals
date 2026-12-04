@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
+import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
+import { vehicleCardLines } from "@/lib/vehicle-card-stats";
 import {
   availabilityLabel,
   vehicleRowNumber,
@@ -358,6 +360,18 @@ function FleetVehicles({
   const rowNumber = (index: number) => vehicleRowNumber(result?.page ?? page, result?.pageSize ?? VEHICLE_LIST_PAGE_SIZE, index);
   const firstShown = rows.length === 0 ? 0 : rowNumber(0);
   const lastShown = rows.length === 0 ? 0 : rowNumber(rows.length - 1);
+  // Plan step 6 (Dolmar t985u): Earned this year (Owners), Utilization and Next on each card. Read only.
+  const fetchCardStats = useServerFn(getVehicleCardStats);
+  const cardIds = rows.map((v) => v.id);
+  const cardStats = useQuery({
+    queryKey: ["vehicle-card-stats", cardIds.join(",")],
+    queryFn: () => fetchCardStats({ data: { vehicleIds: cardIds } }),
+    enabled: cardIds.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const statById = new Map((cardStats.data?.stats ?? []).map((s) => [s.vehicleId, s]));
+  const statYear = (cardStats.data?.today ?? "").slice(0, 4);
 
   const cardsGrid = (
     <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-lg:min-w-0 ${view === "list" ? "md:hidden" : ""}`}>
@@ -391,6 +405,16 @@ function FleetVehicles({
                 </> : null}
               </dl>
               <div className="mt-2.5 text-[13px] text-muted-foreground"><Rate v={v} /></div>
+              {statById.has(v.id) ? (
+                <dl className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-background px-2.5 py-2 text-center" data-testid="vehicle-card-stats">
+                  {vehicleCardLines(statById.get(v.id), statYear).map((line) => (
+                    <div key={line.label} className="min-w-0">
+                      <dt className="truncate text-[10.5px] text-muted-foreground">{line.label}</dt>
+                      <dd className="truncate text-[13px] font-semibold tabular-nums">{line.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
               <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} /><Availability v={v} /></div>
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
