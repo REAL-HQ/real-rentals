@@ -21,6 +21,18 @@ import {
   getOwnerConversation, markOwnerConversationRead, searchMessageOwners, sendStaffOwnerMessage,
 } from "@/lib/owner-messages.functions";
 import { channelLabelFor, ownerConversationKey, partnerIdFromKey } from "@/lib/owner-messages";
+import { LinkedVehicleCell } from "@/components/admin/VehicleCell";
+import { rentalContextLine } from "@/lib/inbox-rental-context";
+
+/** One line under the thread header: the rental's vehicle (thumbnail, plate, VIN last 6), status, dates and rate. */
+export function RentalContextStrip({ rental }: { rental: RentalInfo }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 border-b border-[#EDEDF0] bg-[#FAFAFB] shrink-0" data-testid="thread-rental-context">
+      {rental.vehicleId ? <LinkedVehicleCell vehicleId={rental.vehicleId} fallback={{ label: rental.vehicle }} size="sm" /> : rental.vehicle ? <span className="text-[13px] font-medium text-[#111114]">{rental.vehicle}</span> : null}
+      <span className="text-[12.5px] text-[#55555E]">{rentalContextLine(rental)}</span>
+    </div>
+  );
+}
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]?.toUpperCase() ?? "").join("") || "?";
@@ -424,6 +436,8 @@ export function MessagesOverlay({
               title="Conversation Info"
               className="w-10 h-10 grid place-items-center rounded-lg border border-[#E4E4E8] text-[#55555E] hover:bg-[#F4F4F6]"><Info className="w-5 h-5" /></button>
           </header>
+          {/* Rental context (plan upgrade 12): every thread shows the rental and vehicle it is about, like a Turo trip thread. */}
+          {thread?.rental ? <RentalContextStrip rental={thread.rental} /> : null}
           {loadingThread && !thread ? (
             <div className="flex-1 px-6 py-4 text-[12px] text-[#9A9AA3]">Loading…</div>
           ) : !thread ? (
