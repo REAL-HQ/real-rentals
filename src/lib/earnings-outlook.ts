@@ -1,0 +1,175 @@
+/**
+ * Upcoming and Overdue for the Earnings hub (plan step 2, Dolmar t985u, Dec 4
+ * 2026). Pure: no database, no Stripe. Both series come from the same rows and
+ * rules the Payments cards read (lib/rental-ledger.ts), so the hub's Overdue
+ * total always equals Payments > Overdue Now, and Upcoming is the rent the
+ * schedule still expects this year.
+ *
+ * - Upcoming: scheduled rent on active rentals from tomorrow through Dec 31
+ *   (scheduledRent, daily plans honored), by the month it is due.
+ * - Overdue: fleetOverdue split by the month each amount was due. An active
+ *   rental counts its ledger's overdue (or its overdue rows when those say
+ *   more), the same max() fleetOverdue takes. Rows on other rentals count by
+ *   their own balance.
+ *
+ * Amounts are whole cents. Each entry carries the vehicle so the hub's Vehicle
+ * filter narrows both series.
+ */
+import {
+  coveredRentIds,
+  fleetOverdue,
+  ledgerRentalFromRow,
+  overdueRows,
+  rentalLedger,
+  rowBalance,
+  scheduledRent,
+  type LedgerPayment,
+} from "@/lib/rental-ledger";
+import { addDaysISO, type DailyRentPlan } from "@/lib/rent-standing";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
+
+export type OutlookEntry = {
+  /** YYYY-MM */
+  month: string;
+  vehicleId: string | null;
+  upcomingCents: number;
+  overdueCents: number;
+};
+
+export type EarningsOutlook = {
+  today: string;
+  /** Upcoming runs from this day through Dec 31 of today's year. */
+  upcomingFrom: string;
+  upcomingThrough: string;
+  entries: OutlookEntry[];
+  upcomingCents: number;
+  /** Equals fleetOverdue(...).total in cents: Payments > Overdue Now. */
+  overdueCents: number;
+};
+
+const cents = (dollars: number) => Math.round(dollars * 100);
+const monthOf = (ymd: string | null | undefined, fallback: string) => (ymd && /^\d{4}-\d{2}/.test(ymd) ? ymd.slice(0, 7) : fallback);
+
+export function buildEarningsOutlook(input: {
+  today: string;
+  rentalRows: readonly Record<string, unknown>[];
+  payments: readonly LedgerPayment[];
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+}): EarningsOutlook {
+  const { today } = input;
+  const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
+  const thisMonth = today.slice(0, 7);
+  const upcomingFrom = addDaysISO(today, 1);
+  const upcomingThrough = `${today.slice(0, 4)}-12-31`;
+  const map = new Map<string, OutlookEntry>();
+  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number) => {
+    if (!amount) return;
+    const key = `${month}|${vehicleId ?? ""}`;
+    const e = map.get(key) ?? map.set(key, { month, vehicleId, upcomingCents: 0, overdueCents: 0 }).get(key)!;
+    e[field] += amount;
+  };
+
+  const active = input.rentalRows.filter((r) => String(r.status ?? "active").trim().toLowerCase() === "active");
+  const vehicleOf = new Map<string, string | null>(input.rentalRows.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
+  const payments = withoutSupersededCharges(input.payments);
+  const byRental = new Map<string, LedgerPayment[]>();
+  for (const p of payments) if (p.rentalId) (byRental.get(p.rentalId) ?? byRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
+
+  // Upcoming: what the schedule still expects this year, by due month.
+  if (upcomingFrom <= upcomingThrough) {
+    for (const row of active) {
+      const rental = ledgerRentalFromRow(row);
+      const plan = plans.get(rental.id) ?? null;
+      const vehicleId = vehicleOf.get(rental.id) ?? null;
+      const sched = scheduledRent(rental, upcomingFrom, upcomingThrough, plan);
+      const weekly = Number(rental.weeklyRate ?? 0) || 0;
+      for (const d of sched.dates) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(weekly));
+      if (plan && sched.dailyDays > 0) {
+        // Daily plan days, one month at a time.
+        let d = [upcomingFrom, plan.startsOn, rental.startDate ?? upcomingFrom].sort().at(-1)!;
+        const last = [upcomingThrough, plan.endsOn ?? upcomingThrough, rental.endDate ?? upcomingThrough].sort()[0]!;
+        for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0));
+      }
+    }
+  }
+
+  // Overdue: the fleetOverdue rule, split by the month each amount was due.
+  const ledgers = active.map((row) => {
+    const rental = ledgerRentalFromRow(row);
+    return rentalLedger({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null });
+  });
+  const covered = coveredRentIds(payments, plans);
+  const activeIds = new Set(ledgers.map((l) => l.rentalId));
+  const rows = overdueRows(payments, covered);
+  for (const p of rows) {
+    if (p.rentalId && activeIds.has(p.rentalId)) continue;
+    add(monthOf(p.dueDate, thisMonth), p.rentalId ? vehicleOf.get(p.rentalId) ?? null : null, "overdueCents", cents(rowBalance(p)));
+  }
+  for (const l of ledgers) {
+    const vehicleId = vehicleOf.get(l.rentalId) ?? null;
+    const mine = rows.filter((p) => p.rentalId === l.rentalId);
+    const rowsCents = mine.reduce((s, p) => s + cents(rowBalance(p)), 0);
+    const ledgerCents = cents(l.overdueNow);
+    if (Math.max(rowsCents, ledgerCents) <= 0) continue;
+    if (rowsCents >= ledgerCents) {
+      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleId, "overdueCents", cents(rowBalance(p)));
+      continue;
+    }
+    // The ledger knows more (rent past due before a row was written): its overdue charges, by due month.
+    let left = ledgerCents;
+    for (const c of l.charges.filter((x) => x.overdue)) {
+      const amt = Math.min(left, cents(c.amount));
+      if (amt <= 0) continue;
+      add(monthOf(c.dueDate, thisMonth), vehicleId, "overdueCents", amt);
+      left -= amt;
+    }
+    if (left > 0) {
+      const oldest = l.overdueDays && l.overdueDays > 0 ? addDaysISO(today, -l.overdueDays) : today;
+      add(oldest.slice(0, 7), vehicleId, "overdueCents", left);
+    }
+  }
+
+  const entries = [...map.values()].sort((a, b) => a.month.localeCompare(b.month) || String(a.vehicleId ?? "").localeCompare(String(b.vehicleId ?? "")));
+  const upcomingCents = entries.reduce((s, e) => s + e.upcomingCents, 0);
+  let overdueCents = entries.reduce((s, e) => s + e.overdueCents, 0);
+  // One number with Payments: settle any rounding gap against fleetOverdue on this month.
+  const target = cents(fleetOverdue(ledgers, input.payments, covered, today).total);
+  if (target !== overdueCents) {
+    const gap = target - overdueCents;
+    const e = entries.find((x) => x.month === thisMonth && x.vehicleId == null) ?? (() => {
+      const created = { month: thisMonth, vehicleId: null, upcomingCents: 0, overdueCents: 0 };
+      entries.push(created);
+      return created;
+    })();
+    e.overdueCents += gap;
+    overdueCents = target;
+  }
+  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents };
+}
+
+/** Upcoming and Overdue for one year's months (and one vehicle, when set), in cents. */
+export function outlookForYear(outlook: EarningsOutlook | null | undefined, year: number, vehicleId?: string | null): {
+  upcomingByMonth: number[];
+  overdueByMonth: number[];
+  upcomingCents: number;
+  overdueCents: number;
+} {
+  const upcomingByMonth = Array.from({ length: 12 }, () => 0);
+  const overdueByMonth = Array.from({ length: 12 }, () => 0);
+  // Overdue is money owed now: it shows on its due month, and anything due in an earlier year shows in January.
+  for (const e of outlook?.entries ?? []) {
+    if (vehicleId && e.vehicleId !== vehicleId) continue;
+    const y = Number(e.month.slice(0, 4));
+    const m = Number(e.month.slice(5, 7)) - 1;
+    if (!(m >= 0 && m < 12)) continue;
+    if (y === year) {
+      upcomingByMonth[m] += e.upcomingCents;
+      overdueByMonth[m] += e.overdueCents;
+    } else if (y < year && outlook && Number(outlook.today.slice(0, 4)) === year) {
+      overdueByMonth[0] += e.overdueCents;
+    }
+  }
+  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
+  return { upcomingByMonth, overdueByMonth, upcomingCents: sum(upcomingByMonth), overdueCents: sum(overdueByMonth) };
+}
+

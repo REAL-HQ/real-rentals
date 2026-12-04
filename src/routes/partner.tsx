@@ -56,6 +56,9 @@ import { PartnerOverview } from "@/components/partner/PartnerOverview";
 import { OwnerAgreementsCard } from "@/components/partner/OwnerAgreementsCard";
 import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
 import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
+import { OwnerEarningsHeader } from "@/components/partner/OwnerEarningsHeader";
+import { OWNER_EARNINGS_MONTHS } from "@/lib/owner-earnings";
+import { etToday } from "@/lib/money-rules";
 import { ExpenseReceiptsModal, type ReceiptExpense } from "@/components/partner/ExpenseReceiptsModal";
 import { VehicleCell } from "@/components/admin/VehicleCell";
 import { vinLast6 } from "@/lib/vehicle-label";
@@ -236,7 +239,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   const finQ = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !previewFinancials && earningsOpen });
   const inboxQ = useQuery({ queryKey: ["partner", "inbox"], queryFn: () => fetchInbox({ data: previewData }), enabled: !previewInbox && Boolean(preview ?? portalQ.data), retry: false });
   // Old ?tab=account links open Settings.
-  const [tab, setTab] = useState<PortalTab>(initialTab === "add" ? "vehicles" : initialTab === "account" ? "settings" : initialTab);
+  const [tab, setTab] = useState<PortalTab>(initialTab === "add" ? "vehicles" : initialTab === "account" ? "settings" : initialTab === "payouts" ? "earnings" : initialTab);
   useEffect(() => {
     if (initialTab !== "account" || typeof window === "undefined") return;
     const url = new URL(window.location.href);
@@ -246,6 +249,8 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   const [addOpen, setAddOpen] = useState(initialTab === "add");
 
   function go(t: PortalTab) {
+    // Plan step 5: Payments is part of Earnings now.
+    if (t === "payouts") t = "earnings";
     if (t === "add") {
       setAddOpen(true);
       return;
@@ -313,7 +318,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       {tab === "overview" && <OwnerAgreementsCard preview={Boolean(preview) || Boolean(previewData?.previewPartnerId)} />}
       {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
-      {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} vehicles={data.vehicles} />)}
+      {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} vehicles={data.vehicles} payoutsLocked={locked("payouts")} />)}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "inbox" && (
@@ -623,11 +628,12 @@ function AddVehicleTab({ onDone }: { onDone: () => void }) {
   );
 }
 
-function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehicles: PartnerPortalVehicle[] }) {
+function EarningsTab({ preview, vehicles, payoutsLocked = false }: { preview?: PartnerFinancials; vehicles: PartnerPortalVehicle[]; payoutsLocked?: boolean }) {
   const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
   const fetchReceipts = useViewAsServerFn(getMyVehicleReceipts);
   const previewData = usePreviewPartnerData();
-  const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
+  // Plan step 5: 24 months so the Year dropdown covers this year and last. The table below keeps the last 6.
+  const q = useQuery({ queryKey: ["partner", "financials", OWNER_EARNINGS_MONTHS], queryFn: () => fetchFin({ data: { months: OWNER_EARNINGS_MONTHS, ...previewData } }), enabled: !preview });
   const [open, setOpen] = useState<{ vehicleId: string; expenseId: string } | null>(null);
   const [signed, setSigned] = useState<Record<string, string>>({});
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -635,7 +641,8 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
   const loaded = preview ?? q.data;
   if (!loaded) return <p className="text-sm text-real-red">Could not load earnings.</p>;
   if ("locked" in loaded) return <LockedCard />;
-  const f = loaded;
+  const full = loaded;
+  const f = { ...full, months: full.months.slice(0, 6) };
   const feePct = f.feePct === undefined ? accountFeePct({ splitPct: f.splitPct }) : f.feePct;
   const feeLabel = earningsFeeLabel(feePct);
   const lines = f.months.map((m) => earningsLine(m, feePct));
@@ -670,6 +677,7 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
   }
   return (
     <div className="space-y-8" data-testid="partner-earnings">
+      <OwnerEarningsHeader fin={full} vehicles={vehicles} today={etToday()} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat icon={Banknote} label="Revenue" value={money(total.revenue)} testId="partner-stat-revenue" />
         <Stat icon={Percent} label={feeLabel} value={money(total.fee)} testId="partner-stat-fee" />
@@ -751,6 +759,11 @@ function EarningsTab({ preview, vehicles }: { preview?: PartnerFinancials; vehic
           </div>
         )}
         <p className="mt-2 text-xs text-muted-foreground" data-testid="partner-expense-note">Full Cost is the whole bill. Your Expenses above is your share of these costs, per your agreement ({fullCostTotal ? `${money(fullCostTotal)} full cost, ${money(total.expenses)} your share` : "none yet"}). Estimates from payments received and recorded costs. Your payout statement is the final record.</p>
+      </section>
+      {/* Plan step 5: Payouts live on Earnings now (the old Payments tab). */}
+      <section data-testid="partner-earnings-payouts">
+        <h2 className="text-sm font-semibold tracking-wider text-muted-foreground mb-3">Payouts</h2>
+        {payoutsLocked ? <LockedCard /> : <PayoutsTab preview={preview ?? full} vehicles={vehicles} />}
       </section>
       {open ? (
         <ExpenseReceiptsModal

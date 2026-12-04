@@ -72,9 +72,10 @@ describe("partner overview cards and links", () => {
     expect(overview).not.toContain('aria-label="Portal links"');
   });
 
-  test("the top cards are Earnings, Revenue, Vehicles and Service, in that order", () => {
+  test("the top cards are Earnings To Date, Revenue, Vehicles and Service, in that order", () => {
     const labels = [...overview.matchAll(/<SummaryCard[\s\S]*?\n\s+label="([^"]+)"/g)].map((m) => m[1]);
-    expect(labels).toEqual(["Earnings", "Revenue", "Vehicles", "Service"]);
+    // Dolmar t984u (Dec 4 2026): the first card says Earnings To Date.
+    expect(labels).toEqual(["Earnings To Date", "Revenue", "Vehicles", "Service"]);
     expect(overview).toContain("partner-card-earnings");
     expect(overview).toContain("partner-card-revenue");
     expect(overview).toContain("Paid To Date");
@@ -99,9 +100,10 @@ describe("partner overview cards and links", () => {
     expect(read("src/components/portal/OverviewCards.tsx")).toContain("h-full rounded-2xl");
   });
 
-  test("the left menu has one Vehicles link, Payments instead of Payouts, and no section headings", () => {
+  test("the left menu has one Vehicles link, Payments merged into Earnings, and no section headings", () => {
     expect(nav).toContain('label: "Vehicles"');
-    expect(nav).toContain('label: "Payments"');
+    // Plan step 5 (Dec 4 2026): Payments lives on the Earnings tab now.
+    expect(nav).not.toContain('label: "Payments"');
     expect(nav).not.toContain('label: "My Vehicles"');
     expect(nav).not.toContain('label: "Add Vehicle"');
     expect(nav).not.toContain('label: "Payouts"');
