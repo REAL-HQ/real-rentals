@@ -139,12 +139,21 @@ describe("Month, Week, and Day views", () => {
     expect(src).toContain("mb-2.5");
     expect(src).toContain("sm:mb-3");
     expect(src).toContain("sm:rounded-[12px]");
-    const closeButton = src.slice(src.indexOf('aria-label="Close"'), src.indexOf('aria-label="Close"') + 500);
+    const closeButton = src.slice(src.indexOf('aria-label="Close"'), src.indexOf('aria-label="Close"') + 900);
     expect(closeButton.includes("rounded-full")).toBe(false);
     expect(closeButton).toContain("border-0");
     expect(closeButton).toContain("bg-transparent");
     expect(closeButton).toContain("text-white");
     expect(closeButton).toContain("h-6 w-6");
+    expect(closeButton).toContain("cursor-pointer");
+    expect(closeButton).toContain("focus-visible:opacity-80");
+    expect(closeButton.includes("ring-white")).toBe(false);
+    expect(closeButton.includes("ring-2")).toBe(false);
+    expect(closeButton.includes("ring-offset")).toBe(false);
+    expect(src).toContain("onOpenAutoFocus");
+    expect(src).toContain("tabIndex={-1}");
+    expect(src).toContain("data-week-day-title");
+    expect(src).toContain("pl-10 pr-3");
 
     const merged = cn(base, WEEK_DAY_MODAL_CLASS);
     expect(merged).toContain("left-0");

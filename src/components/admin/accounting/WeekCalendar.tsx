@@ -309,10 +309,16 @@ export function WeekCalendarView({
         <DialogContent
           data-testid="week-day-modal"
           className={WEEK_DAY_MODAL_CLASS}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            const root = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+            const title = root?.querySelector<HTMLElement>("[data-week-day-title]");
+            (title ?? root)?.focus();
+          }}
         >
           <DialogClose
             aria-label="Close"
-            className="absolute bottom-full right-0 mb-2.5 inline-flex h-6 w-6 items-center justify-center border-0 bg-transparent p-0 text-white shadow-none outline-none ring-0 hover:bg-transparent hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:mb-3"
+            className="absolute bottom-full right-0 mb-2.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-white shadow-none outline-none hover:bg-transparent hover:text-white focus:outline-none focus-visible:outline-none focus-visible:opacity-80 sm:mb-3"
           >
             <X className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
           </DialogClose>
@@ -422,7 +428,7 @@ function DayModal({ day, rentals, payers, renderVehicle, renderRenter }: { day: 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
       <DialogHeader className="shrink-0 space-y-1 border-b border-[#EDEDF0] bg-white px-5 py-4 text-left sm:text-left">
-        <DialogTitle className="text-left text-[16px] font-semibold leading-snug tracking-normal text-[#111114]">{title}</DialogTitle>
+        <DialogTitle tabIndex={-1} data-week-day-title className="text-left text-[16px] font-semibold leading-snug tracking-normal text-[#111114] outline-none">{title}</DialogTitle>
         <DialogDescription className="text-left text-[12px] font-normal leading-snug text-[#55555E]">{summary}</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
@@ -435,8 +441,16 @@ function DayModal({ day, rentals, payers, renderVehicle, renderRenter }: { day: 
 function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHead = false }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter>; stickyHead?: boolean } & Required<Renderers>) {
   const who = (rentalId: string | null, driverId?: string | null) =>
     (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
-  const th = `whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]${stickyHead ? " sticky top-0 z-10 bg-[#FAFAFB]" : ""}`;
+  const sticky = stickyHead ? " sticky top-0 z-10 bg-[#FAFAFB]" : "";
+  const th = `whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
   const td = "px-3 py-2 align-middle text-[13px]";
+  // Status sits 40px in from the amount so the right-aligned figure does not touch the badge.
+  const thStatus = `whitespace-nowrap py-2 pl-10 pr-3 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
+  const tdStatus = "whitespace-nowrap py-2 pl-10 pr-3 align-middle text-[13px]";
+  const thAmount = `whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold text-[#55555E]${sticky}`;
+  const tdAmount = "whitespace-nowrap px-3 py-2 text-right align-middle text-[13px] tabular-nums";
+  const thAmountGap = `whitespace-nowrap py-2 pl-10 pr-3 text-right text-[11px] font-semibold text-[#55555E]${sticky}`;
+  const tdAmountGap = "whitespace-nowrap py-2 pl-10 pr-3 text-right align-middle text-[13px] tabular-nums";
   const tableWrap = stickyHead ? "mt-2 hidden rounded-xl border border-[#EDEDF0] sm:block" : "mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block";
   return (
     <>
@@ -469,7 +483,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
           <div className={tableWrap}>
             <table className={stickyHead ? "w-full" : "w-full min-w-[520px]"} data-testid="week-day-rows">
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} text-right`}>Amount</th><th className={th}>Status</th><th className={th}>Pays By</th><th className={th}>Paid On</th></tr>
+                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${thAmount} w-0`}>Amount</th><th className={`${thStatus} w-0`}>Status</th><th className={`${th} w-0`}>Pays By</th><th className={`${th} w-0`}>Paid On</th></tr>
               </thead>
               <tbody>
                 {day.scheduled.map((s) => {
@@ -479,10 +493,10 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{s.label}</td>
-                      <td className={`${td} text-right font-medium tabular-nums`}>{usd(s.amount)}</td>
-                      <td className={td}><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
-                      <td className={`${td} text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
-                      <td className={td}><AppliedTimings applied={s.applied} /></td>
+                      <td className={`${tdAmount} w-0 font-medium`}>{usd(s.amount)}</td>
+                      <td className={`${tdStatus} w-0`}><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
+                      <td className={`${td} w-0 whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
+                      <td className={`${td} whitespace-nowrap`}><AppliedTimings applied={s.applied} /></td>
                     </tr>
                   );
                 })}
@@ -490,7 +504,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB]">
                   <td className={`${td} font-semibold`} colSpan={3}>Day Total</td>
-                  <td className={`${td} text-right font-semibold tabular-nums`} data-testid="week-day-total">{usd(day.projected)}</td>
+                  <td className={`${tdAmount} w-0 font-semibold`} data-testid="week-day-total">{usd(day.projected)}</td>
                   <td className={td} colSpan={3} />
                 </tr>
               </tfoot>
@@ -524,7 +538,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
           <div className={tableWrap}>
             <table className={stickyHead ? "w-full" : "w-full min-w-[420px]"} data-testid="week-day-received">
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={th}>Paid On</th><th className={`${th} text-right`}>Amount</th></tr>
+                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} w-0`}>Paid On</th><th className={`${thAmountGap} w-0`}>Amount</th></tr>
               </thead>
               <tbody>
                 {day.received.map((c) => {
@@ -534,8 +548,8 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{c.label}</td>
-                      <td className={td}><ReceivedTiming item={c} /></td>
-                      <td className={`${td} text-right font-medium tabular-nums text-[#16A34A]`}>{usd(c.amount)}</td>
+                      <td className={`${td} w-0 whitespace-nowrap`}><ReceivedTiming item={c} /></td>
+                      <td className={`${tdAmountGap} w-0 font-medium text-[#16A34A]`}>{usd(c.amount)}</td>
                     </tr>
                   );
                 })}
@@ -543,7 +557,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB]">
                   <td className={`${td} font-semibold`} colSpan={4}>Collected</td>
-                  <td className={`${td} text-right font-semibold tabular-nums`} data-testid="week-day-collected-total">{usd(day.collected)}</td>
+                  <td className={`${tdAmountGap} w-0 font-semibold`} data-testid="week-day-collected-total">{usd(day.collected)}</td>
                 </tr>
               </tfoot>
             </table>
