@@ -16,6 +16,8 @@ export const ACCOUNTING_VIEWS = [
   { id: "overview", label: "Overview" },
   { id: "revenue", label: "Revenue" },
   { id: "expenses", label: "Expenses" },
+  // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
+  { id: "performance", label: "Performance" },
 ] as const;
 export type AccountingView = (typeof ACCOUNTING_VIEWS)[number]["id"];
 
@@ -42,7 +44,7 @@ export type ReportView = (typeof REPORT_VIEWS)[number]["id"];
  * (Stripe charges and fees), so it is Owner only too. Coordinators see nothing.
  */
 export const ACCOUNTING_MIN_TIER: StaffTier = "manager";
-export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", revenue: "owner", expenses: "manager" };
+export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", revenue: "owner", expenses: "manager", performance: "manager" };
 export const SUBTAB_MIN_TIER: Record<ExpenseSubtab, StaffTier> = { ledger: "manager", fixed: "owner", reimbursements: "manager" };
 
 /**
