@@ -22,6 +22,19 @@ export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; col
 
 export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 
+/**
+ * Plan step 2: money not collected yet. Shown in the chart and legend, never in
+ * the headline. Overdue was Missed in the plan (Dolmar t983u: say Overdue).
+ */
+export type OutlookSeries = "upcoming" | "overdue";
+export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
+  { id: "upcoming", label: "Upcoming", color: "#C9C9CF", help: "Rent scheduled for later this year. Not collected yet and not in the total." },
+  { id: "overdue", label: "Overdue", color: "#EA580C", help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments." },
+];
+
+/** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
+export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
+
 export const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 /** Payment category (lib/payment-category.ts) to chart bucket. */
