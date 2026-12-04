@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmtDate } from "@/lib/date-format";
 import { formatPaidOn, paymentCreditNote } from "@/lib/money-rules";
 import { useEasternDay } from "@/hooks/use-eastern-day";
@@ -77,9 +77,13 @@ type Renderers = {
   renderRenter?: (renter: WeekRenter) => ReactNode;
 };
 
-/** Desktop dialog is nearly the viewport, capped at 1400px. Phones use a full-screen sheet. */
+/**
+ * White sheet inset below a dark backdrop band. Desktop keeps 12px side and
+ * bottom margins and a 48px band; mobile is a full-bleed sheet under a 44px
+ * band. The built-in Dialog close stays inside the sheet, so it is hidden.
+ */
 export const WEEK_DAY_MODAL_CLASS =
-  "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-white p-0 shadow-none sm:left-1/2 sm:top-1/2 sm:h-[calc(100dvh-48px)] sm:max-h-[calc(100dvh-48px)] sm:w-[min(1400px,calc(100vw-48px))] sm:max-w-[1400px] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-[12px] sm:border sm:border-[#EDEDF0] sm:shadow-xl";
+  "left-0 right-0 top-11 bottom-0 flex h-auto w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-visible rounded-none border-0 bg-white p-0 shadow-none sm:bottom-3 sm:left-3 sm:right-3 sm:top-12 sm:rounded-[12px] sm:shadow-xl [&>button.top-4]:hidden";
 
 const PERIODS: readonly { id: RevenueSpan; label: string }[] = [
   { id: "month", label: "Month" },
@@ -306,6 +310,12 @@ export function WeekCalendarView({
           data-testid="week-day-modal"
           className={WEEK_DAY_MODAL_CLASS}
         >
+          <DialogClose
+            aria-label="Close"
+            className="absolute bottom-full right-0 mb-2.5 inline-flex h-6 w-6 items-center justify-center border-0 bg-transparent p-0 text-white shadow-none outline-none ring-0 hover:bg-transparent hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:mb-3"
+          >
+            <X className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+          </DialogClose>
           {open && ready ? <DayModal day={open} rentals={ready.rentals} payers={ready.payers ?? {}} renderVehicle={renderVehicle} renderRenter={renderRenter} /> : null}
         </DialogContent>
       </Dialog>
@@ -410,15 +420,15 @@ function DayModal({ day, rentals, payers, renderVehicle, renderRenter }: { day: 
   const title = `${weekdayShort(day.date)}, ${fmtDate(day.date)}`;
   const summary = `Projected ${usd(day.projected)} · Collected ${usd(day.collected)} · ${day.renters} ${day.renters === 1 ? "Renter" : "Renters"}`;
   return (
-    <>
-      <DialogHeader className="shrink-0 space-y-1 border-b border-[#EDEDF0] bg-white px-5 py-4 pr-12 text-left sm:text-left">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+      <DialogHeader className="shrink-0 space-y-1 border-b border-[#EDEDF0] bg-white px-5 py-4 text-left sm:text-left">
         <DialogTitle className="text-left text-[16px] font-semibold leading-snug tracking-normal text-[#111114]">{title}</DialogTitle>
         <DialogDescription className="text-left text-[12px] font-normal leading-snug text-[#55555E]">{summary}</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
         <DayDetail day={day} rentals={rentals} payers={payers} renderVehicle={renderVehicle} renderRenter={renderRenter} stickyHead />
       </div>
-    </>
+    </div>
   );
 }
 
