@@ -56,6 +56,7 @@ import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
 import { revenueSpanOf } from "@/lib/week-calendar";
 import { WeekCalendarPanel } from "./WeekCalendar";
+import { FleetPerformancePanel } from "./FleetPerformancePanel";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
@@ -408,6 +409,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "payments", filter } } as never)}
         />
       )}
+      {/* Performance (plan step 8) has its own period switch and fleet cards, so the P&L toolbar, cards and summary stay off there. */}
+      {state.view === "performance" && <FleetPerformancePanel refreshKey={refreshKey} />}
+      {state.view !== "performance" && (<>
       <AccountingToolbar
         left={left}
         right={(
@@ -438,6 +442,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       {/* Fixed is projected monthly costs only, not actuals (Dolmar t910u, Dec 1 2026): no Revenue, Expenses, Profit cards there. */}
       {!fixedView && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters, dayNow)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
+      </>)}
 
       {state.view === "overview" && source === "owner_pnl" && (
         owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} />
