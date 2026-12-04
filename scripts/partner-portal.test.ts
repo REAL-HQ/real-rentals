@@ -459,8 +459,8 @@ describe("partner portal left menu", () => {
 
   test("the left menu is a flat list of short Title Case labels, with no section headings", () => {
     // Inbox and Settings live in the top bar (Inbox icon, profile menu), not the left menu.
-    expect(PARTNER_PORTAL_NAV.map((i) => i.id)).toEqual(["overview", "vehicles", "earnings", "service", "payouts"]);
-    expect(PARTNER_PORTAL_NAV.map((i) => i.label)).toEqual(["Overview", "Vehicles", "Earnings", "Service", "Payments"]);
+    expect(PARTNER_PORTAL_NAV.map((i) => i.id)).toEqual(["overview", "vehicles", "earnings", "service"]);
+    expect(PARTNER_PORTAL_NAV.map((i) => i.label)).toEqual(["Overview", "Vehicles", "Earnings", "Service"]);
     expect(PARTNER_PORTAL_NAV.some((i) => i.id === "add")).toBe(false);
     for (const item of PARTNER_PORTAL_NAV) {
       expect(item.label).toBe(item.label.replace(/\b\w/g, (c) => c.toUpperCase()));
@@ -469,7 +469,7 @@ describe("partner portal left menu", () => {
     }
     expect(partnerPortalNavLabel("add")).toBe("Vehicles");
     expect(partnerPortalNavLabel("vehicles")).toBe("Vehicles");
-    expect(partnerPortalNavLabel("payouts")).toBe("Payments");
+    expect(partnerPortalNavLabel("payouts")).toBe("Earnings");
     expect(partnerPortalNavLabel("service")).toBe("Service");
     // Old deep links still land on a section, under Settings.
     expect(partnerPortalNavLabel("bank")).toBe("Settings");
