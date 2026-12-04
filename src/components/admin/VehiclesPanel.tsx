@@ -29,7 +29,9 @@ import { VehiclePhotoViewer } from "./VehiclePhotos";
 import { AddVehicleDialog } from "./AddVehicleDialog";
 import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, Archive, RotateCcw, Wrench } from "lucide-react";
+import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, Wrench } from "lucide-react";
+import { VehicleListingActions } from "./VehicleListingActions";
+import { restoreVehicle } from "@/lib/vehicles.functions";
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { EmptyState } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
@@ -193,12 +195,16 @@ function SwapNotice({ v }: { v: VehicleListRow }) {
  * find out. Colour alone never carries the meaning — the words are there.
  */
 const READINESS_TONE: Record<ReadinessBand, string> = {
-  listing_ready: "bg-success-soft text-success",
+  listed: "bg-success-soft text-success",
+  listing_ready: "bg-[#F5C542] text-[#3A2A00]",
+  unlisted: "bg-[#E6E6EA] text-[#3F3F46]",
   rental_ready: "bg-warning-soft text-warning-foreground",
   not_ready: "bg-danger-soft text-destructive",
 };
 const READINESS_DOT: Record<ReadinessBand, string> = {
-  listing_ready: "bg-[#1C8F57]",
+  listed: "bg-[#1C8F57]",
+  listing_ready: "bg-[#E6B325]",
+  unlisted: "bg-[#9A9AA3]",
   rental_ready: "bg-[#C68A12]",
   not_ready: "bg-[#D03020]",
 };
@@ -228,6 +234,8 @@ type VehiclesPanelProps = {
   openId?: string | null;
   listState?: ListState;
   canSeeMaintenanceDue?: boolean;
+  /** Archive and restore are Manager and Admin. Coordinators see why the button is unavailable. */
+  canManageListing?: boolean;
 };
 
 export function VehiclesPanel(props: VehiclesPanelProps = {}) {
@@ -245,6 +253,7 @@ function FleetVehicles({
   openId = null,
   listState = {},
   canSeeMaintenanceDue = false,
+  canManageListing = false,
   reminders = {},
   remindersFailed = false,
 }: VehiclesPanelProps & {
@@ -343,6 +352,28 @@ function FleetVehicles({
   // No direct browser deletes: Archive / Restore / Delete Permanently all go
   // through audited server actions.
   const [lifecycle, setLifecycle] = useState<{ v: VehicleListRow; mode: LifecycleMode } | null>(null);
+  const relistVehicle = useServerFn(restoreVehicle);
+  const [relistingId, setRelistingId] = useState<string | null>(null);
+  async function relist(v: VehicleListRow) {
+    if (!canManageListing || relistingId) return;
+    setRelistingId(v.id);
+    try {
+      const result = await relistVehicle({ data: { id: v.id } });
+      if (!result.ok) {
+        toast.error(result.error ?? "Could not relist this vehicle.");
+        return;
+      }
+      const missing = result.missing?.length ? ` Still missing: ${result.missing.join(", ")}.` : "";
+      toast.success("Relisted", {
+        description: `Back on the public site, with status Needs Setup until someone makes it Available.${missing}`,
+      });
+      load();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "A Manager or Admin can relist a vehicle.");
+    } finally {
+      setRelistingId(null);
+    }
+  }
 
   function chooseView(next: "list" | "cards" | "due" | "calendar") {
     try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* ignore */ }
@@ -418,21 +449,20 @@ function FleetVehicles({
               ) : null}
               <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} /><Availability v={v} /></div>
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
-              <div className="mt-3 flex gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
+              <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
+                <VehicleListingActions
+                  layout="row"
+                  unlisted={v.status === "archived"}
+                  canManage={canManageListing}
+                  busy={relistingId === v.id}
+                  onUnlist={() => setLifecycle({ v, mode: "archive" })}
+                  onRelist={() => void relist(v)}
+                />
                 {v.status === "archived" ? (
-                  <>
-                    <button onClick={() => setLifecycle({ v, mode: "restore" })} aria-label="Restore Vehicle" title="Restore Vehicle" className="rounded-md border border-border px-3 py-1.5 text-sm">
-                      <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
-                    </button>
-                    <button onClick={() => setLifecycle({ v, mode: "delete" })} aria-label="Delete Permanently" title="Delete Permanently" className="group rounded-md border border-border px-3 py-1.5 text-sm hover:border-real-red">
-                      <Trash2 className="w-3.5 h-3.5 text-muted-foreground group-hover:text-real-red" />
-                    </button>
-                  </>
-                ) : (
-                  <button onClick={() => setLifecycle({ v, mode: "archive" })} aria-label="Archive Vehicle" title="Archive Vehicle" className="rounded-md border border-border px-3 py-1.5 text-sm">
-                    <Archive className="w-3.5 h-3.5 text-muted-foreground" />
+                  <button onClick={() => setLifecycle({ v, mode: "delete" })} aria-label="Delete Permanently" title="Delete Permanently" className="group rounded-md border border-border px-3 py-1.5 text-sm hover:border-real-red">
+                    <Trash2 className="w-3.5 h-3.5 text-muted-foreground group-hover:text-real-red" />
                   </button>
-                )}
+                ) : null}
               </div>
             </div>
           </div>
@@ -498,7 +528,7 @@ function FleetVehicles({
             <SelectContent>
               <SelectItem value="all">Status: All</SelectItem>
               <SelectItem value={ON_RENT_STATUS_FILTER}>Rented</SelectItem>
-              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
+              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={s === "archived" ? "Unlisted" : availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={bodyFilter} onValueChange={(v) => setList({ body: v })}>
@@ -635,6 +665,7 @@ function FleetVehicles({
                 <th className="px-3 py-2 font-medium">Readiness</th>
                 <th className="px-3 py-2 font-medium">Availability</th>
                 <th className="px-3 py-2 font-medium">Weekly Rate</th>
+                <th className="w-28 px-2 py-2 font-medium text-right" aria-label="Actions"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -652,6 +683,16 @@ function FleetVehicles({
                   <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>
+                  <td className="px-2 py-2 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                    <VehicleListingActions
+                      layout="row"
+                      unlisted={v.status === "archived"}
+                      canManage={canManageListing}
+                      busy={relistingId === v.id}
+                      onUnlist={() => setLifecycle({ v, mode: "archive" })}
+                      onRelist={() => void relist(v)}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -699,7 +740,7 @@ function FleetVehicles({
           }}
         />
       )}
-      {viewing && <VehicleProfile vehicleId={viewing} onClose={() => setViewing(null)} onChanged={load} />}
+      {viewing && <VehicleProfile vehicleId={viewing} canManageListing={canManageListing} onClose={() => setViewing(null)} onChanged={load} />}
       {lifecycle && (
         <VehicleLifecycleDialog
           vehicle={{ id: lifecycle.v.id, unit_number: lifecycle.v.unit_number, label: vehicleName(lifecycle.v) }}

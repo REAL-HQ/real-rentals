@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import {
   getVehicleProfile,
+  restoreVehicle,
   updateVehicleSection,
   VEHICLE_STATUSES,
   OWNERSHIP_TYPES,
@@ -56,7 +57,10 @@ import { MaintenanceLogHistory } from "./MaintenanceLog";
 import { MAINTENANCE_LOG_ENABLED } from "@/lib/maintenance-log-flag";
 import { VehicleTimeline } from "./VehicleTimeline";
 import { BookingVehicleHistory } from "./BookingVehicleHistory";
-import { rentalReadyItems, listingReadyItems, profileItems, percent, vehicleReadinessChecks, listingPhotoCheck, overallReadiness, readinessByCategory, vehicleAvailability, type ReadinessCheck, type FixTarget } from "@/lib/vehicle-readiness";
+import { rentalReadyItems, profileItems, percent, vehicleReadinessChecks, listingPhotoCheck, overallReadiness, readinessByCategory, vehicleAvailability, type ReadinessCheck, type FixTarget } from "@/lib/vehicle-readiness";
+import { READINESS_LABEL, readinessBand } from "@/lib/vehicles-list";
+import { VehicleListingActions } from "./VehicleListingActions";
+import { VehicleLifecycleDialog } from "./VehicleLifecycleDialog";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { usStateOptions } from "@/lib/us-states";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
@@ -116,10 +120,13 @@ export function VehicleProfile({
   vehicleId,
   onClose,
   onChanged,
+  canManageListing = false,
 }: {
   vehicleId: string;
   onClose: () => void;
   onChanged?: () => void;
+  /** Archive and restore are Manager and Admin. */
+  canManageListing?: boolean;
 }) {
   const load = useServerFn(getVehicleProfile);
   const [tab, setTab] = useState<Tab>("overview");
@@ -134,6 +141,9 @@ export function VehicleProfile({
   const [editing, setEditing] = useState<VehicleSection | "finance" | null>(null);
   const [sharing, setSharing] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [unlisting, setUnlisting] = useState(false);
+  const [relisting, setRelisting] = useState(false);
+  const relistVehicle = useServerFn(restoreVehicle);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -157,11 +167,11 @@ export function VehicleProfile({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented && !editing && !sharing && !editorOpen) onClose();
+      if (e.key === "Escape" && !e.defaultPrevented && !editing && !sharing && !editorOpen && !unlisting) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, editing, sharing, editorOpen]);
+  }, [onClose, editing, sharing, editorOpen, unlisting]);
 
   async function afterSave() {
     setEditing(null);
@@ -241,7 +251,37 @@ export function VehicleProfile({
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto order-last sm:order-none">
+            <div className="ml-auto flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto order-last sm:order-none" data-testid="vehicle-title-actions">
+              {p ? (
+                <VehicleListingActions
+                  layout="title"
+                  unlisted={String(v.status ?? "") === "archived"}
+                  canManage={canManageListing}
+                  busy={relisting}
+                  onUnlist={() => setUnlisting(true)}
+                  onRelist={() => {
+                    if (!canManageListing || relisting) return;
+                    setRelisting(true);
+                    void relistVehicle({ data: { id: vehicleId } })
+                      .then((result) => {
+                        if (!result.ok) {
+                          toast.error(result.error ?? "Could not relist this vehicle.");
+                          return;
+                        }
+                        const missing = result.missing?.length ? ` Still missing: ${result.missing.join(", ")}.` : "";
+                        toast.success("Relisted", {
+                          description: `Back on the public site, with status Needs Setup until someone makes it Available.${missing}`,
+                        });
+                        void refresh();
+                        onChanged?.();
+                      })
+                      .catch((e: unknown) => {
+                        toast.error(e instanceof Error ? e.message : "A Manager or Admin can relist a vehicle.");
+                      })
+                      .finally(() => setRelisting(false));
+                  }}
+                />
+              ) : null}
               {p?.canEdit && (
                 <button
                   onClick={() => setEditorOpen(true)}
@@ -387,6 +427,14 @@ export function VehicleProfile({
         <FinanceDrawer vehicleId={vehicleId} onClose={() => setEditing(null)} onSaved={afterSave} />
       )}
       {sharing && <ShareVehicleDialog vehicleId={vehicleId} canSend={!!p?.canEdit} onClose={() => setSharing(false)} />}
+      {unlisting && (
+        <VehicleLifecycleDialog
+          vehicle={{ id: vehicleId, unit_number: (v.unit_number as string | null) ?? null, label: p?.unitLabel ?? "Vehicle" }}
+          mode="archive"
+          onClose={() => setUnlisting(false)}
+          onDone={() => { setUnlisting(false); void refresh(); onChanged?.(); }}
+        />
+      )}
       {editorOpen && p && (
         <VehicleEditorDrawer
           profile={{ ...p, id: vehicleId }}
@@ -1479,8 +1527,7 @@ function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReview
   // Enforced minimum = the existing server rule (vehicle_rental_ready_missing).
   const minMissing = rentalReadyItems(v).filter((i) => !i.done);
   const meetsMinimum = minMissing.length === 0;
-  const listing = listingReadyItems(v, p.counts.publishedPhotos ?? 0);
-  const listingReady = listing.every((i) => i.done);
+  const band = readinessBand(v, (p.counts.publishedPhotos ?? 0) > 0);
   const profile = profileItems(v, p.profileContext ?? { docKinds: [], maintenanceCount: 0 });
   const pct = percent(profile);
   const canMakeAvailable = meetsMinimum && v.status === "onboarding" && p.canEdit;
@@ -1597,7 +1644,7 @@ function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReview
       <div className="mt-4 pt-3 border-t border-[#EDEDF0]">
         <Head>Listing Only — Does Not Affect Rental Eligibility</Head>
         <ul><Row c={photo} /></ul>
-        <div className="text-[12px] text-[#77777F]">Listing Ready: <span className={listingReady ? "text-[#1E7B3C] font-semibold" : "text-[#B45309] font-semibold"}>{listingReady ? "Ready" : "Not Ready"}</span></div>
+        <div className="text-[12px] text-[#77777F]">Public Listing: <span className={`font-semibold ${band === "listed" ? "text-[#1E7B3C]" : band === "unlisted" ? "text-[#55555E]" : "text-[#B45309]"}`}>{READINESS_LABEL[band]}</span></div>
       </div>
 
       <div className="mt-4 pt-3 border-t border-[#EDEDF0]">
