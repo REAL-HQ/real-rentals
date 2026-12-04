@@ -49,6 +49,8 @@ import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements
 import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
+import { EarningsHubHeader } from "./EarningsHubHeader";
+import { earningsHistorySearch } from "@/lib/earnings-hub";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
 import { revenueSpanOf } from "@/lib/week-calendar";
@@ -389,6 +391,14 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   return (
     <div className="accounting min-w-0 space-y-4" data-testid="accounting-panel">
       <HeaderTabs views={views} value={state.view} onChange={setView} />
+      {/* Earnings hub header (Dolmar t980u, Dec 4 2026): Owner only, read only, its own Vehicle and Year. Everything below is unchanged. */}
+      {state.view === "overview" && source === "owner_pnl" && tierAllows(tier, "owner") && (
+        <EarningsHubHeader
+          day={day}
+          vehicles={vehicles as never}
+          onHistory={(year, vehicleId) => go(earningsHistorySearch(year, day, vehicleId))}
+        />
+      )}
       <AccountingToolbar
         left={left}
         right={(
