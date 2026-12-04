@@ -1,0 +1,75 @@
+/**
+ * One Number (plan step 4, Dolmar t985u, Dec 4 2026). Pure. The money in for
+ * any date range, on the same rules as the Earnings hub and Payments: the
+ * shared collectedOn rule (paid and refunded rows, net of refunds, on the
+ * Eastern paid day), Reservation Fees in, deposits out, bucketed exactly like
+ * the hub (Rent, Reservations, Expenses, Other).
+ *
+ * The Overview Revenue card always shows this figure. Stripe no longer swaps
+ * in its own net (after fees), which is what made the card disagree with the
+ * hub and Payments. Stripe is now a check on the figure: the recorded money
+ * that went through Stripe should equal what Stripe collected.
+ */
+import { collectedOn } from "@/lib/money-rules";
+import { paymentCategory } from "@/lib/payment-category";
+import { EARNINGS_BUCKETS, earningsBucket, type EarningsBucketCents } from "@/lib/earnings-hub";
+
+export type RangeRow = {
+  status?: unknown; type?: unknown; reason?: unknown; notes?: unknown;
+  paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown;
+  stripe_payment_intent_id?: unknown; stripe_invoice_id?: unknown;
+};
+
+export type RangeEarnings = {
+  totalCents: number;
+  buckets: EarningsBucketCents;
+  /** The part of the total recorded against a Stripe charge or invoice. */
+  stripeLinkedCents: number;
+  count: number;
+};
+
+export function earningsInRange(rows: readonly RangeRow[], from: string, through: string): RangeEarnings {
+  const buckets: EarningsBucketCents = { rent: 0, reservation: 0, reimbursements: 0, other: 0 };
+  let totalCents = 0;
+  let stripeLinkedCents = 0;
+  let count = 0;
+  for (const row of rows) {
+    const got = collectedOn(row);
+    if (!got || got.day < from || got.day > through) continue;
+    const category = paymentCategory(row);
+    if (category === "deposit") continue;
+    const cents = Math.round(got.net * 100);
+    buckets[earningsBucket(category)] += cents;
+    totalCents += cents;
+    if (row.stripe_payment_intent_id || row.stripe_invoice_id) stripeLinkedCents += cents;
+    count += 1;
+  }
+  return { totalCents, buckets, stripeLinkedCents, count };
+}
+
+/** "Rent $6,225 · Reservations $300 · Expenses $135": non-zero buckets in hub order and labels. */
+export function rangeBucketLine(buckets: EarningsBucketCents, format: (cents: number) => string): string {
+  return EARNINGS_BUCKETS.filter((b) => buckets[b.id] !== 0).map((b) => `${b.label} ${format(buckets[b.id])}`).join(" · ");
+}
+
+export type StripeCheck =
+  | { status: "unverified" }
+  | { status: "match"; stripeCents: number }
+  | { status: "differs"; stripeCents: number; diffCents: number };
+
+type StripeTotals = { currency: string; gross: number; refunds: number };
+
+/**
+ * Compare the Stripe-linked part of the figure with what Stripe collected
+ * (gross less refunds, before fees, USD only). Unverified when Stripe is
+ * loading, failed, incomplete or not USD. Never changes the figure itself.
+ */
+export function stripeCheck(stripeLinkedCents: number | null, report: { collectionsComplete: boolean; totals: StripeTotals[] | null } | null | undefined): StripeCheck {
+  if (stripeLinkedCents == null || !report || !report.collectionsComplete || !report.totals) return { status: "unverified" };
+  if (report.totals.some((t) => t.currency.toLowerCase() !== "usd" || !Number.isFinite(t.gross) || !Number.isFinite(t.refunds))) return { status: "unverified" };
+  const stripeCents = report.totals.reduce((s, t) => s + t.gross - t.refunds, 0);
+  const diffCents = stripeLinkedCents - stripeCents;
+  return Math.abs(diffCents) <= 1 ? { status: "match", stripeCents } : { status: "differs", stripeCents, diffCents };
+}
+
+export const STRIPE_CHECK_BADGE: Record<StripeCheck["status"], string> = { match: "Matches Stripe", differs: "Check Stripe", unverified: "Recorded" };
