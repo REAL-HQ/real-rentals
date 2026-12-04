@@ -50,7 +50,8 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader } from "./EarningsHubHeader";
-import { earningsHistorySearch } from "@/lib/earnings-hub";
+import { earningsHistorySearch, historyByRentalRows } from "@/lib/earnings-hub";
+import { selectRevenue } from "@/lib/accounting-revenue";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
 import { revenueSpanOf } from "@/lib/week-calendar";
@@ -283,7 +284,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     if (state.view === "revenue") {
       const lines = owner.view?.revenueLines;
       if (!lines) return null;
-      return { name: `revenue-${stamp}.csv`, title: "Revenue", rows: revenueRowsFromLines(lines, revenueParams, vehicleText) };
+      return { name: `history-by-date-${stamp}.csv`, title: "Transaction History", rows: revenueRowsFromLines(lines, revenueParams, vehicleText) };
     }
     if (state.sub === "ledger") return { name: `expenses-${stamp}.csv`, title: "Expenses", rows: await ledgerRows(readLedger as never, ledgerParams) };
     if (state.sub === "reimbursements") return { name: `reimbursements-${stamp}.csv`, title: "Reimbursements", rows: reimbursementRows(reimbursements ?? []) };
@@ -298,6 +299,13 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     } catch {
       toast.error("Could Not Export.");
     }
+  };
+  // Transaction History CSV By Rental (plan step 3): the same counted lines, one row per rental.
+  const exportByRental = () => {
+    const lines = owner.view?.revenueLines;
+    if (!lines) return toast.error("Could Not Export.");
+    const selected = selectRevenue(lines, { q: revenueParams.q, status: "all", sort: revenueParams.sort, dir: revenueParams.dir, vehicleText }).rows;
+    downloadText(`history-by-rental-${stamp}.csv`, toCsv(historyByRentalRows(selected)));
   };
   const printView = async () => {
     // Overview prints the report on screen; a list prints every filtered row, not just this page.
@@ -417,6 +425,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             ) : null}
             <MoreMenu
               onExport={fixedView ? undefined : () => void exportCsv()}
+              onExportByRental={state.view === "revenue" ? exportByRental : undefined}
               onPrint={() => void printView()}
               onRefresh={refresh}
               columns={columns}
