@@ -166,3 +166,59 @@ describe("wiring (source)", () => {
     expect(m).not.toMatch(/FOR (UPDATE|DELETE)/);
   });
 });
+
+describe("FL DMV report on the Screening tab counts as a check (Nov 30 2026)", () => {
+  const rep = (over: any = {}) => ({
+    id: "b1", application_id: A1, report_type: "dmv_license_check", provider: "fl_dmv", status: "reported",
+    license_status: "active", license_state: "FL", checked_at: new Date(NOW - 3600e3).toISOString(),
+    created_at: new Date(NOW - 3000e3).toISOString(), recorded_by_label: "FLEET (automated)", note: "FLHSMV: VALID", ...over,
+  });
+  const seedR = (checks: any[], reports: any[], licenseState = "FL") => fakeDb({
+    applications: [{ id: A1, full_name: "Ana Test", license_state: licenseState }],
+    fleet_review_decisions: [], license_dmv_checks: checks, background_reports: reports,
+  });
+  test("fresh Active report with no staff log: allowed", async () => {
+    expect((await core.checkDmvLicense(seedR([], [rep()]), A1, NOW)).message).toBeNull();
+  });
+  test("report over 24 hours old: stale", async () => {
+    const old = rep({ checked_at: new Date(NOW - 25 * 3600e3).toISOString(), created_at: new Date(NOW - 25 * 3600e3).toISOString() });
+    expect((await core.checkDmvLicense(seedR([], [old]), A1, NOW)).gate).toMatchObject({ ok: false, code: "stale" });
+  });
+  test("a checked_at later than filing cannot keep a report fresh", async () => {
+    const r = rep({ checked_at: new Date(NOW - 60e3).toISOString(), created_at: new Date(NOW - 30 * 3600e3).toISOString() });
+    expect((await core.checkDmvLicense(seedR([], [r]), A1, NOW)).gate).toMatchObject({ ok: false, code: "stale" });
+  });
+  for (const s of ["suspended", "revoked", "expired", "inactive", "invalid", "restricted", "provisional", "unavailable"]) {
+    test(`${s} report is not valid`, async () => {
+      expect((await core.checkDmvLicense(seedR([], [rep({ license_status: s })]), A1, NOW)).gate).toMatchObject({ ok: false, code: "not_valid" });
+    });
+  }
+  test("ordered, result-less, other report types and other drivers do not count", async () => {
+    for (const r of [rep({ status: "ordered" }), rep({ license_status: null }), rep({ report_type: "background_screening" }), rep({ application_id: "other" }), rep({ checked_at: null })]) {
+      expect((await core.checkDmvLicense(seedR([], [r]), A1, NOW)).gate).toMatchObject({ ok: false, code: "no_check" });
+    }
+  });
+  test("state must match the license", async () => {
+    expect((await core.checkDmvLicense(seedR([], [rep()], "GA"), A1, NOW)).gate).toMatchObject({ ok: false, code: "state_mismatch" });
+  });
+  test("latest wins across both sources", async () => {
+    const newerBad = rep({ license_status: "suspended", checked_at: new Date(NOW - 600e3).toISOString(), created_at: new Date(NOW - 600e3).toISOString() });
+    expect((await core.checkDmvLicense(seedR([row()], [newerBad]), A1, NOW)).gate).toMatchObject({ ok: false, code: "not_valid" });
+    const newerLog = row({ checked_at: new Date(NOW - 60e3).toISOString() });
+    expect((await core.checkDmvLicense(seedR([newerLog], [newerBad]), A1, NOW)).message).toBeNull();
+  });
+  test("profile list shows the report, labeled from the Screening tab", async () => {
+    const r = await core.listDmvChecks(seedR([], [rep()]), A1);
+    expect(r.checks[0]).toMatchObject({ id: "report:b1", status: "valid", licenseState: "FL", checkedByLabel: "FLEET (automated) (Screening Tab)" });
+  });
+  test("still not enforced before the license_dmv_checks migration", async () => {
+    const db = fakeDb({ applications: [{ id: A1, license_state: "FL" }], background_reports: [rep({ license_status: "suspended" })] });
+    expect(await core.checkDmvLicense(db, A1, NOW)).toMatchObject({ installed: false, message: null });
+  });
+  test("a background_reports read error fails closed", async () => {
+    const db: any = seedR([], [rep()]);
+    const orig = db.from;
+    db.from = (t: string) => (t === "background_reports" ? { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: async () => ({ data: null, error: { code: "XX000", message: "boom" } }) }) }) }) }) }) } : orig(t));
+    expect(await core.dmvRefusal(db, A1, NOW)).toBe("Could Not Check The State DMV Record. Try Again.");
+  });
+});
