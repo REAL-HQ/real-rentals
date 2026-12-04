@@ -38,7 +38,6 @@ import {
 } from "@/lib/fleet-summary";
 import { buildWeeklyBilledCollected, OVERVIEW_REVENUE_TYPES } from "@/lib/overview-weekly-revenue";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
-import { collectedInRange, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
@@ -80,8 +79,9 @@ import { getStripeCollections } from "@/lib/stripe-collections.functions";
 import { getProjectedRevenueSummary } from "@/lib/projected-revenue.functions";
 import type { ProjectedRevenueSummary } from "@/lib/projected-revenue";
 import { centsToDollars } from "@/lib/projected-revenue";
-import { consolidatedRevenue } from "@/lib/stripe-collections";
 import { readWithRetry, recordedRevenueTotal, revenueCardDisplay } from "@/lib/revenue-card";
+import { earningsInRange, rangeBucketLine, stripeCheck, STRIPE_CHECK_BADGE, type RangeEarnings } from "@/lib/earnings-range";
+import { formatEarnings } from "@/lib/earnings-hub";
 import { useNavigate } from "@tanstack/react-router";
 import { DocumentsExpiringChip } from "./DocumentsExpiring";
 import { stripeCollectionsQuery } from "@/lib/stripe-collections-query";
@@ -208,6 +208,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const [rangeKey, setRangeKey] = useState<RangeKey>("last_7");
   const [customRange, setCustomRange] = useState<Partial<DayRange>>({});
   const [revenue, setRevenue] = useState<number | null>(null);
+  // One Number (plan step 4): the hub buckets and the Stripe-linked part of the shown figure.
+  const [revenueSplit, setRevenueSplit] = useState<RangeEarnings | null>(null);
   const [priorRevenue, setPriorRevenue] = useState<number | null>(null);
   const [revenueLoading, setRevenueLoading] = useState(true);
   const [revenueFailed, setRevenueFailed] = useState(false);
@@ -358,8 +360,6 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
         // it.
         setAppsFailed(true);
       }
-      const sumAmt = (rows?: any[] | null) =>
-        (rows ?? []).reduce((a, r) => a + Number(r.net_collected ?? 0), 0);
       // Outstanding = balance still due (falls back to the billed amount). The
       // collections query has no net_collected, so summing it was always $0.
       const sumOutstanding = (rows?: any[] | null) =>
@@ -427,17 +427,20 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       // Consolidation inputs stay strict (paymentRevenue fails closed) so a
       // doubtful read can never be presented as Stripe-verified.
       const strict = paymentRevenue(cur);
-      // Same money-in rule as Payments > Collected This Week (rental-ledger.ts collectedInRange).
-      const shownTotal = recordedRevenueTotal(cur) === null ? null : collectedInRange(((cur.data ?? []) as Record<string, unknown>[]).map(ledgerPaymentFromRow), range.from, range.to).total;
+      // One Number (plan step 4): the Earnings hub's range math (earnings-range.ts), the same
+      // collectedOn rule as Payments > Collected and the hub. recordedRevenueTotal only flags a failed read.
+      const split = recordedRevenueTotal(cur) === null ? null : earningsInRange((cur.data ?? []) as never, range.from, range.to);
+      const shownTotal = split ? split.totalCents / 100 : null;
       setRevenue(shownTotal);
+      setRevenueSplit(split);
       setRevenueFailed(shownTotal === null);
       setInternalNonStripe(strict?.nonStripe ?? null);
       setOverlapOwed(paymentOverlap(cur));
-      setPriorRevenue(recordedRevenueTotal(prev) === null ? null : collectedInRange(((prev.data ?? []) as Record<string, unknown>[]).map(ledgerPaymentFromRow), compare.from, compare.to).total);
+      setPriorRevenue(recordedRevenueTotal(prev) === null ? null : earningsInRange((prev.data ?? []) as never, compare.from, compare.to).totalCents / 100);
       setRevenueLoading(false);
     })().catch(()=>{
       if(!live)return;
-      setRevenue(null);setRevenueFailed(true);setInternalNonStripe(null);setOverlapOwed(null);setPriorRevenue(null);setRevenueLoading(false);
+      setRevenue(null);setRevenueSplit(null);setRevenueFailed(true);setInternalNonStripe(null);setOverlapOwed(null);setPriorRevenue(null);setRevenueLoading(false);
     });
     return () => {
       live = false;
@@ -530,6 +533,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <RevenueCard
           amount={revenue}
+          split={revenueSplit}
           delta={revenueDelta}
           loading={revenueLoading}
           failed={revenueFailed}
@@ -1071,6 +1075,7 @@ function ActionCard({
  */
 function RevenueCard({
   amount,
+  split = null,
   delta,
   loading,
   failed = false,
@@ -1089,6 +1094,7 @@ function RevenueCard({
   onExpand,
 }: {
   amount: number | null;
+  split?: RangeEarnings | null;
   delta: number | null;
   loading: boolean;
   failed?: boolean;
@@ -1112,27 +1118,29 @@ function RevenueCard({
   // Shares the Collections section's cache entry — no duplicate provider request.
   const loadCollections = useServerFn(getStripeCollections);
   const sq = useQuery(stripeCollectionsQuery(loadCollections, "live", range.from, range.to, Boolean(consolidated)));
-  // Stripe is an optional refinement. Its loading, error or incomplete
-  // report never hides the recorded total.
-  const c = consolidated && !sq.isError && sq.data
-    ? consolidatedRevenue({ internalNonStripe: consolidated.internalNonStripe, overlap: overlapOwed, report: sq.data })
-    : null;
-  const shown = revenueCardDisplay({ consolidated: c, recorded: loading ? null : amount, recordedFailed: !loading && failed });
-  const fromStripe = shown.source === "stripe";
+  // One Number (plan step 4): the card always shows the shared figure, the same as the
+  // Earnings hub and Payments. Stripe's net (after fees) no longer replaces it; Stripe
+  // checks it instead: the recorded money that went through Stripe should equal what
+  // Stripe collected before fees.
+  const shown = revenueCardDisplay({ consolidated: null, recorded: loading ? null : amount, recordedFailed: !loading && failed });
+  const check = consolidated && !sq.isError && sq.data ? stripeCheck(split?.stripeLinkedCents ?? null, sq.data) : { status: "unverified" as const };
+  const bucketLine = split && split.totalCents ? rangeBucketLine(split.buckets, (c) => formatEarnings(c)) : "";
   const shownLoading = shown.amount === null && !failed;
   const shownAmount = shown.amount;
-  const coverage = shown.badge;
+  const coverage = shown.source === "recorded" ? STRIPE_CHECK_BADGE[check.status] : shown.badge;
   const stripeNote = !consolidated
     ? ""
     : sq.isFetching && !sq.data
       ? " Stripe is still being verified."
-      : sq.isError || (sq.data && !fromStripe)
+      : sq.isError
         ? " Stripe could not be verified just now."
         : "";
-  const coverageHint = fromStripe
-    ? "Verified Stripe net (after refunds and fees) plus recorded non-Stripe payments. A manual receipt Stripe later collected is not added on top of that Stripe net. Zelle, Cash App, Venmo, cash and bank transfers are not verified yet."
-    : shown.source === "recorded"
-      ? "Total of payments recorded in the system for this period." + stripeNote + " Verified Stripe collections remain available in Collections."
+  const coverageHint = shown.source === "recorded"
+    ? check.status === "match"
+      ? "Money received in this period, the same figure as Earnings and Payments. The Stripe part matches what Stripe collected before fees."
+      : check.status === "differs"
+        ? `Money received in this period, the same figure as Earnings and Payments. The Stripe part differs from Stripe by ${formatEarnings(Math.abs(check.diffCents), true)} (Stripe collected ${formatEarnings(check.stripeCents, true)} before fees). Review in Collections.`
+        : "Money received in this period, the same figure as Earnings and Payments." + stripeNote
       : failed
         ? "The payments for this period could not be read. Click Retry to try again."
         : "Loading recorded payments for this period.";
@@ -1189,6 +1197,7 @@ function RevenueCard({
           </button>
         )}
       </div>
+      {bucketLine ? <div className="mt-1 text-[11px] text-[#55555E] truncate" data-testid="revenue-buckets">{bucketLine}</div> : null}
       {overlapOwed != null && overlapOwed > 0 && (
         <div className="mt-1 text-[11px] text-[#8A5A00]">
           Possible Double Collection / Refund Owed · {usd(overlapOwed)}
@@ -1196,7 +1205,7 @@ function RevenueCard({
       )}
       <div className="mt-1 text-[11px] text-[#55555E] truncate">
         {describeRange(range)}
-        {fromStripe ? null : delta != null ? (
+        {delta != null ? (
           <>
             <span className="mx-1 text-[#C7C7CC]">·</span>
             <span className={`font-medium ${delta >= 0 ? "text-[#0F8A4B]" : "text-[#CC0000]"}`}>
