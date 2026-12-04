@@ -6,4 +6,4 @@
  */
 export const FINANCE_DEPOSIT_LEDGER_ENABLED = false;
 
-export const DEPOSIT_LEDGER_OFF = "Deposit Ledger Is Off";
+export const DEPOSIT_LEDGER_OFF = "Fee Ledger Is Off";

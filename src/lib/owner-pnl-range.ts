@@ -595,7 +595,7 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Open", centsText(view.receivables.openCents)],
     ["Overdue", centsText(view.receivables.overdueCents)],
     ["Unpaid", centsText(view.receivables.unpaidCents)],
-    ["Deposits Held", centsText(view.receivables.depositsHeldCents)],
+    ["Reservation Fees Held", centsText(view.receivables.depositsHeldCents)],
     [],
     ["Unattributed Date", "Amount", "Source", "Reference"],
     ...view.unattributed.map((row) => [row.date, centsText(row.amountCents), row.source, row.reference]),

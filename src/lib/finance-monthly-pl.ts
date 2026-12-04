@@ -1,6 +1,18 @@
 import { escapeCsvCell } from "./driver-statement";
 import { categoryLabel } from "./maintenance-rules";
-import { addCalendarDays, etYmd } from "./weekly-cash-flow";
+import { etYmdOf } from "@/lib/money-rules";
+
+/** Eastern calendar date of an instant (kept here when the old Cashflow report was retired). */
+function etYmd(date: Date): string | null {
+  return etYmdOf(date);
+}
+
+function addCalendarDays(ymd: string, days: number): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd) || !Number.isSafeInteger(days)) return null;
+  const [year, month, day] = ymd.split("-").map(Number);
+  const next = new Date(Date.UTC(year!, month! - 1, day! + days)).toISOString().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(next) ? next : null;
+}
 
 /**
  * Payment-ledger month math, kept so scripts/owner-pnl-agreement.test.ts can

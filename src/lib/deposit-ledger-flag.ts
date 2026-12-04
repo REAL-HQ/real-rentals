@@ -5,7 +5,7 @@
  */
 export const DEPOSIT_LEDGER_ENABLED = false;
 
-export const DEPOSIT_LEDGER_OFF = "Deposit Ledger Is Off";
+export const DEPOSIT_LEDGER_OFF = "Fee Ledger Is Off";
 
 /**
  * Days Since Close and the closed-only Due Back filter stay off until an
@@ -14,4 +14,4 @@ export const DEPOSIT_LEDGER_OFF = "Deposit Ledger Is Off";
  */
 export const DEPOSIT_RETURNS_DUE_ENABLED = false;
 
-export const DEPOSIT_RETURNS_DUE_OFF = "Deposit Returns Due Is Off";
+export const DEPOSIT_RETURNS_DUE_OFF = "Fee Returns Due Is Off";

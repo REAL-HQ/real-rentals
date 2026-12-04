@@ -164,7 +164,7 @@ it("shows the rental refund amount when the payment refund disagrees", () => {
   expect(built.ok).toBe(true);
   if (!built.ok) return;
   expect(built.report.rows[0].refunded).toBe(2500);
-  expect(built.report.rows[0].gaps.join(" ")).toContain("does not match the deposit payment refunds");
+  expect(built.report.rows[0].gaps.join(" ")).toContain("does not match the reservation fee payment refunds");
 });
 
 it("leaves a negative derived balance blank and still returns the row", () => {

@@ -6,10 +6,10 @@ import { etToday } from "./deposit-ledger";
 
 function ledgerInput(data: unknown): { closedOnly: boolean } {
   if (data == null) return { closedOnly: false };
-  if (typeof data !== "object" || Array.isArray(data)) throw new Error("Deposit Ledger input could not be read");
+  if (typeof data !== "object" || Array.isArray(data)) throw new Error("Fee Ledger input could not be read");
   const closedOnly = (data as { closedOnly?: unknown }).closedOnly;
   if (closedOnly == null) return { closedOnly: false };
-  if (typeof closedOnly !== "boolean") throw new Error("Deposit Ledger input could not be read");
+  if (typeof closedOnly !== "boolean") throw new Error("Fee Ledger input could not be read");
   return { closedOnly };
 }
 

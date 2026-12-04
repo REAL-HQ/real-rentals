@@ -52,9 +52,9 @@ export async function runDepositLedger(input: {
   if (!input.userId || !tierAllows(input.tier, "manager")) throw new Error("Forbidden");
   const loaded = await input.load();
   if (!loaded.ok) {
-    if (!loaded.capped) return { status: "unavailable", reason: "Deposit records were incomplete" };
+    if (!loaded.capped) return { status: "unavailable", reason: "Reservation fee records were incomplete" };
     const report = cappedDepositLedger(input.today);
-    if (!report) return { status: "unavailable", reason: "The deposit date could not be read" };
+    if (!report) return { status: "unavailable", reason: "The reservation fee date could not be read" };
     return { status: "ready", report };
   }
   const returnsOn = input.returnsEnabled === true;
@@ -65,7 +65,7 @@ export async function runDepositLedger(input: {
     closedOnly: input.closedOnly === true,
     resolveRefundConflict: returnsOn,
   });
-  if (!report) return { status: "unavailable", reason: "The deposit date could not be read" };
+  if (!report) return { status: "unavailable", reason: "The reservation fee date could not be read" };
   if (!input.stripe) return { status: "ready", report };
   const listed = new Set(report.rows.flatMap((row) => row.paymentIds));
   const stripePayments = returnsOn

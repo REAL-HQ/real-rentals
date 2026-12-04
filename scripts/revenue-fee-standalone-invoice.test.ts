@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildWeeklyBilledCollected, isOverviewRevenueType, OVERVIEW_REVENUE_TYPES } from "../src/lib/overview-weekly-revenue.ts";
-import { REVENUE_TYPES } from "../src/lib/revenue-report.ts";
+import { REVENUE_TYPES } from "../src/lib/money-rules.ts";
 import { verifyCollectedCharges } from "../src/lib/stripe-collections.ts";
 
 describe("overview revenue types", () => {

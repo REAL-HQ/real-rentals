@@ -29,7 +29,7 @@ export function FinanceDepositLedgerPanel() {
       else setLoad({ kind: "ready", report: result.report });
     }).catch((error: unknown) => {
       if (cancelled) return;
-      const reason = error instanceof Error && error.message ? error.message : "Deposit Ledger could not be loaded";
+      const reason = error instanceof Error && error.message ? error.message : "Fee Ledger could not be loaded";
       setLoad({ kind: "unavailable", reason });
     });
     return () => { cancelled = true; };
@@ -39,8 +39,8 @@ export function FinanceDepositLedgerPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Deposit Ledger</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Deposit collected, held, applied to charges, refunded, and the balance still held. This screen does not refund a deposit.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Fee Ledger</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Reservation fee collected, held, applied to charges, refunded, and the balance still held. This screen does not refund a reservation fee.</p>
         </div>
         {load.kind === "ready" && (
           <button type="button" onClick={() => downloadCsv(load.report)} className="rounded-md border px-3 py-1.5 text-[12px] font-medium">
@@ -48,7 +48,7 @@ export function FinanceDepositLedgerPanel() {
           </button>
         )}
       </div>
-      {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Deposit Ledger…</p>}
+      {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Fee Ledger…</p>}
       {load.kind === "unavailable" && <p className="text-sm text-muted-foreground">{load.reason}</p>}
       {load.kind === "ready" && <Report report={load.report} />}
     </div>
@@ -71,7 +71,7 @@ function Report({ report }: { report: DepositLedgerReport }) {
       </div>
       <p className="text-sm text-muted-foreground">Totals add only the amounts this report could read. A blank cell is not zero.</p>
       {report.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No Deposit Records.</p>
+        <p className="text-sm text-muted-foreground">No Reservation Fee Records.</p>
       ) : (
         <AdminTableScroll>
           <table className="w-full text-sm">
@@ -137,7 +137,7 @@ function downloadCsv(report: DepositLedgerReport) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "finance-deposit-ledger.csv";
+  link.download = "finance-reservation-fee-ledger.csv";
   link.click();
   URL.revokeObjectURL(url);
 }

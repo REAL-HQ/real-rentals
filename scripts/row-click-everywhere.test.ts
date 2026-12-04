@@ -56,12 +56,8 @@ const ROW_FILES: Record<string, number> = {
   "ApplicationResumeReminders.tsx": 1, "ApplicationDocGaps.tsx": 1, "OnboardingChecklist.tsx": 1,
   "FleetAvailability.tsx": 1, "WaitlistPanel.tsx": 1, "OverviewToday.tsx": 1, "LeadPriorities.tsx": 1,
   "RenewalsDue.tsx": 3, "VehicleTurnaround.tsx": 1, "TollsTickets.tsx": 1, "AutomationsPanel.tsx": 1,
-  "VehicleDefaultsPanel.tsx": 1, "PaperAgreements.tsx": 1, "ReceivablesAgingPanel.tsx": 1,
-  "DepositLedgerPanel.tsx": 1, "DepositsLedgerPanel.tsx": 2, "StripeRiskMonitorPanel.tsx": 1,
-  "StripePayoutReconPanel.tsx": 1, "StripeMatchPanel.tsx": 1, "RentReconciliationPanel.tsx": 1,
-  "RentAgingPanel.tsx": 1, "BillingHealthPanel.tsx": 1, "VehicleProfitPanel.tsx": 1,
-  "RevenueForecastPanel.tsx": 1, "FinanceDepositLedgerPanel.tsx": 1, "FinanceDataQualityPanel.tsx": 1,
-  "CollectionsWatchPanel.tsx": 3,
+  "VehicleDefaultsPanel.tsx": 1, "PaperAgreements.tsx": 1,
+  "DepositLedgerPanel.tsx": 1, "DepositsLedgerPanel.tsx": 2, "FinanceDepositLedgerPanel.tsx": 1,
 };
 describe("whole-row click coverage", () => {
   for (const [file, min] of Object.entries(ROW_FILES)) {

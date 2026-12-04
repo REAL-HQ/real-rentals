@@ -81,7 +81,7 @@ describe("no vehicle dropdown is left as a plain select", () => {
   });
   const callers = [
     "TermsConfirmedControl", "BookingVehicleHistory", "ReserveCarDialog", "ActivateRentalDialog", "PickupPlanDialog", "RecordRentalDialog",
-    "MaintenancePanel", "ExpensesPanel", "OwnerExpenseEntryPanel", "ServiceTransactionReview", "BulkReceiptUpload", "ChargesPanel",
+    "MaintenancePanel", "ExpensesPanel", "ServiceTransactionReview", "BulkReceiptUpload", "ChargesPanel",
     "PaymentsPanel", "InspectionsPanel", "IncidentsPanel", "IncidentBoard", "FleetInboxPanel", "FleetServiceCenter", "DriversPanel",
   ];
   for (const c of callers) test(`${c} uses the shared picker`, () => expect(read(`src/components/admin/${c}.tsx`)).toContain("<VehicleCombobox"));

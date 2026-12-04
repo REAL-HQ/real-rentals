@@ -10,7 +10,6 @@ import { buildLedgerSnapshot, collectedInRange, coveredRentIds, ledgerPaymentFro
 import { buildWeeklyBilledCollected, NOT_BILLED_STATUSES, OVERVIEW_REVENUE_TYPES } from "../src/lib/overview-weekly-revenue";
 import { sumDriverRevenue } from "../src/lib/driver-revenue";
 import { weekRange, buildProjectedRevenueSummary } from "../src/lib/projected-revenue";
-import { cashFlowWeeks } from "../src/lib/weekly-cash-flow";
 import { forecastWeeks } from "../src/lib/revenue-forecast";
 import { resolveRange } from "../src/lib/date-range";
 
@@ -57,7 +56,6 @@ describe("one business week everywhere: Sunday through Saturday, Eastern Time", 
     expect(thisWeek.iso).toBe("2026-11-29");
     expect(weekRange(TODAY)).toEqual({ from: "2026-11-29", through: "2026-12-05" });
     expect(resolveRange("this_week", NOW).from).toBe("2026-11-29");
-    expect(cashFlowWeeks(NOW)!.at(-1)!.from).toBe("2026-11-29");
     expect(forecastWeeks(TODAY)![0]!.from).toBe("2026-11-29");
     expect(buildLedgerSnapshot({ today: TODAY, rentals: rentals.map(ledgerRentalFromRow), payments: lp }).thisWeek.from).toBe("2026-11-29");
   });
@@ -176,7 +174,7 @@ describe("one status and type list", () => {
     expect(sql).toContain("COALESCE(p.vehicle_id, r.vehicle_id)");
   });
   test("no money screen carries its own Monday week", () => {
-    for (const f of ["lib/rental-ledger.ts", "lib/payments-summary.ts", "lib/projected-revenue.ts", "lib/weekly-cash-flow.ts", "lib/revenue-forecast.ts", "lib/overview-weekly-revenue.ts", "components/admin/PaymentSummaryCards.tsx"]) {
+    for (const f of ["lib/rental-ledger.ts", "lib/payments-summary.ts", "lib/projected-revenue.ts", "lib/revenue-forecast.ts", "lib/overview-weekly-revenue.ts", "components/admin/PaymentSummaryCards.tsx"]) {
       const src = readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
       expect({ f, monday: /\(\s*(dow|weekday)\s*\+\s*6\s*\)\s*%\s*7|weekday === 0 \? -6|since Monday/.test(src) }).toEqual({ f, monday: false });
     }
