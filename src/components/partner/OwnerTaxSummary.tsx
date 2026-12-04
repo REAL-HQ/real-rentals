@@ -43,11 +43,11 @@ export function OwnerTaxSummary({ previewData }: { previewData: { previewPartner
       <div className="flex flex-wrap items-center gap-3">
         <FileText className="h-5 w-5 text-muted-foreground" />
         <h3 className="text-[16px] font-semibold">Tax Summary</h3>
-        <div className="ml-auto flex items-center gap-2">
-          <AppSelect aria-label="Year" value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-28">
+        <div className="grid w-full grid-cols-2 gap-3 sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2">
+          <AppSelect aria-label="Year" value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-full sm:w-28">
             {years.map((y) => <option key={y} value={String(y)}>{y}</option>)}
           </AppSelect>
-          <button type="button" onClick={download} disabled={!s?.hasData} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-[13px] font-medium disabled:opacity-50" data-testid="owner-tax-download">
+          <button type="button" onClick={download} disabled={!s?.hasData} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-3 text-[13px] font-medium disabled:opacity-50" data-testid="owner-tax-download">
             <Download className="h-4 w-4" /> Download CSV
           </button>
         </div>
