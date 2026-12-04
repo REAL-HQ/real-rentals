@@ -207,3 +207,35 @@ export const refreshMyPayoutSetup = createServerFn({ method: "POST" })
     await admin.from("partners").update({ payouts_enabled: payoutsEnabled, payout_setup_updated_at: new Date().toISOString() }).eq("id", partner.id);
     return { payoutsEnabled, detailsSubmitted: !!acct.details_submitted };
   });
+
+/**
+ * Owner portal Performance (plan step 8, owner side, Dolmar t991u). The same
+ * buildFleetPerformance math as Accounting > Performance, limited to this
+ * owner's vehicles. Read only; no renter details. Locked like Earnings.
+ */
+export const getMyPartnerPerformance = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ period: z.enum(["last_30", "last_90", "year"]).default("last_90"), previewPartnerId }).parse(d ?? {}))
+  .handler(async ({ data, context }) => {
+    const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "performance");
+    if (String(partner.status).toLowerCase() !== "active") return { locked: true as const };
+    const { buildFleetPerformance, performanceWindow } = await import("@/lib/fleet-performance");
+    const { vinLast6 } = await import("@/lib/vehicle-label");
+    const { etToday } = await import("@/lib/money-rules");
+    const today = etToday();
+    const win = performanceWindow(today, data.period);
+    const veh = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,status").eq("partner_id", partner.id).neq("status", "sold").limit(500);
+    if (veh.error) throw new Error(veh.error.message);
+    const rows = (veh.data ?? []) as any[];
+    const ids = rows.map((v) => String(v.id));
+    const vehicles = rows.map((v) => ({ id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null, plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: null as string | null }));
+    if (!ids.length) return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: [], rentals: [], payments: [] }) };
+    const rentals = await admin.from("rentals").select("id,vehicle_id,status,start_date,end_date").in("vehicle_id", ids).neq("status", "cancelled").limit(5000);
+    if (rentals.error) throw new Error(rentals.error.message);
+    const rentalIds = ((rentals.data ?? []) as { id: string }[]).map((r) => r.id);
+    const scope = rentalIds.length ? `vehicle_id.in.(${ids.join(",")}),rental_id.in.(${rentalIds.join(",")})` : `vehicle_id.in.(${ids.join(",")})`;
+    const payments = await admin.from("payments").select("vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,refunded_amount")
+      .or(scope).or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000);
+    if (payments.error) throw new Error(payments.error.message);
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [] }) };
+  });

@@ -57,6 +57,7 @@ import { OwnerAgreementsCard } from "@/components/partner/OwnerAgreementsCard";
 import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
 import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
 import { OwnerTaxSummary } from "@/components/partner/OwnerTaxSummary";
+import { FleetPerformancePanel } from "@/components/admin/accounting/FleetPerformancePanel";
 import { OwnerEarningsHeader } from "@/components/partner/OwnerEarningsHeader";
 import { OWNER_EARNINGS_MONTHS } from "@/lib/owner-earnings";
 import { etToday } from "@/lib/money-rules";
@@ -322,6 +323,18 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} vehicles={data.vehicles} payoutsLocked={locked("payouts")} />)}
       {/* Tax Summary (plan upgrade 11): real data only, so the demo fixture never shows it. */}
       {tab === "earnings" && !locked("earnings") && !previewFinancials && <div className="mt-8"><OwnerTaxSummary previewData={previewData} /></div>}
+      {tab === "earnings" && !locked("earnings") && !previewFinancials && (
+        <div className="mt-8" data-testid="owner-performance">
+          <h2 className="mb-3 text-lg font-semibold">Performance</h2>
+          <FleetPerformancePanel
+            owner={previewData}
+            renderPhoto={(id, name) => {
+              const src = resolvePhotoUrl(data.vehicles.find((v) => v.id === id)?.photoPath ?? null);
+              return src ? <img src={src} alt={name} loading="lazy" className="h-full w-full object-cover" /> : null;
+            }}
+          />
+        </div>
+      )}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "inbox" && (
