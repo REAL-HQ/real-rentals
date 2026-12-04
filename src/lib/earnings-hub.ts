@@ -20,6 +20,59 @@ export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; col
   { id: "other", label: "Other", color: "#B4B4BC", help: "Late fees and other charges paid by renters." },
 ];
 
+/**
+ * Transaction History CSV By Rental (plan step 3). One row per renter and
+ * vehicle (the rental), counted lines only, split into the same buckets as the
+ * hub chart so the two always agree. Amounts in dollars with cents.
+ */
+export function historyByRentalRows(lines: readonly {
+  date: string;
+  amountCents: number;
+  category: string;
+  status: string;
+  vehicleId: string | null;
+  vehicleLabel?: string | null;
+  driverId?: string | null;
+  renterName?: string | null;
+  refundedCents?: number | null;
+}[]): (string | number)[][] {
+  type Row = { renter: string; vehicle: string; first: string; last: string; count: number; b: Record<EarningsBucket, number>; refunds: number };
+  const map = new Map<string, Row>();
+  for (const l of lines) {
+    if (l.status !== "counted" || !Number.isSafeInteger(l.amountCents)) continue;
+    const key = `${l.driverId ?? l.renterName ?? ""}|${l.vehicleId ?? ""}`;
+    const r = map.get(key) ?? map.set(key, {
+      renter: l.renterName || "No Renter",
+      vehicle: l.vehicleLabel || "No Vehicle",
+      first: l.date,
+      last: l.date,
+      count: 0,
+      b: { rent: 0, reservation: 0, reimbursements: 0, other: 0 },
+      refunds: 0,
+    }).get(key)!;
+    r.count += 1;
+    if (l.date < r.first) r.first = l.date;
+    if (l.date > r.last) r.last = l.date;
+    r.b[earningsBucket(l.category)] += l.amountCents;
+    r.refunds += Math.max(0, l.refundedCents ?? 0);
+  }
+  const d = (c: number) => (c / 100).toFixed(2);
+  const head = ["Renter", "Vehicle", "First Payment", "Last Payment", "Payments", ...EARNINGS_BUCKETS.map((b) => b.label), "Refunds", "Total"];
+  const rows = [...map.values()].sort((a, b) => b.last.localeCompare(a.last) || a.renter.localeCompare(b.renter));
+  const out: (string | number)[][] = [head];
+  const sum = { b: { rent: 0, reservation: 0, reimbursements: 0, other: 0 } as Record<EarningsBucket, number>, refunds: 0, count: 0 };
+  for (const r of rows) {
+    const gross = EARNINGS_BUCKETS.reduce((s, b) => s + r.b[b.id], 0);
+    out.push([r.renter, r.vehicle, formatEarningsDate(r.first), formatEarningsDate(r.last), r.count, ...EARNINGS_BUCKETS.map((b) => d(r.b[b.id])), d(r.refunds), d(gross - r.refunds)]);
+    for (const b of EARNINGS_BUCKETS) sum.b[b.id] += r.b[b.id];
+    sum.refunds += r.refunds;
+    sum.count += r.count;
+  }
+  const grossAll = EARNINGS_BUCKETS.reduce((s, b) => s + sum.b[b.id], 0);
+  out.push(["Total", "", "", "", sum.count, ...EARNINGS_BUCKETS.map((b) => d(sum.b[b.id])), d(sum.refunds), d(grossAll - sum.refunds)]);
+  return out;
+}
+
 export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 
 /**
