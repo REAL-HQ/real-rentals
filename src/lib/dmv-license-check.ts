@@ -37,6 +37,50 @@ export type DmvCheck = {
   screenshotPath: string | null;
 };
 
+/**
+ * A FL DMV (FLHSMV) entry on the Screening tab (background_reports, report_type
+ * dmv_license_check, status reported) counts as a State DMV check too (Nov 30
+ * 2026: approvals were refused while a fresh Active FLHSMV result sat on the
+ * Screening tab). The provider's license status maps onto the check result:
+ * only Active is Valid. Its time is the earlier of checked_at and the moment it
+ * was filed, so a report cannot be dated into the future to stay fresh.
+ */
+export const DMV_REPORT_ID_PREFIX = "report:";
+const REPORT_STATUS_MAP: Record<string, DmvCheckStatus> = {
+  active: "valid",
+  suspended: "suspended",
+  revoked: "revoked",
+  expired: "expired",
+};
+export function dmvCheckFromReport(r: any): DmvCheck | null {
+  if (!r || r.report_type !== "dmv_license_check" || r.status !== "reported") return null;
+  const lic = String(r.license_status ?? "").trim().toLowerCase();
+  if (!lic) return null;
+  const state = normalizeLicenseState(r.license_state);
+  if (!state) return null;
+  const checked = Date.parse(String(r.checked_at ?? ""));
+  if (!Number.isFinite(checked)) return null;
+  const filed = Date.parse(String(r.created_at ?? ""));
+  const at = Number.isFinite(filed) ? Math.min(checked, filed) : checked;
+  return {
+    id: `${DMV_REPORT_ID_PREFIX}${r.id}`,
+    status: REPORT_STATUS_MAP[lic] ?? "other",
+    licenseState: state,
+    checkedAt: new Date(at).toISOString(),
+    checkedByLabel: `${String(r.recorded_by_label ?? "").trim() || "Screening Tab"} (Screening Tab)`,
+    note: r.note ?? null,
+    screenshotPath: null,
+  };
+}
+
+/** Newest first across both sources; ties keep the staff log first. */
+export function mergeDmvChecks(logged: DmvCheck[], fromReports: DmvCheck[]): DmvCheck[] {
+  return [...logged, ...fromReports]
+    .map((c, i) => ({ c, i, t: Date.parse(c.checkedAt) }))
+    .sort((a, b) => (Number.isFinite(b.t) ? b.t : -Infinity) - (Number.isFinite(a.t) ? a.t : -Infinity) || a.i - b.i)
+    .map((x) => x.c);
+}
+
 export function dmvStatusLabel(s: string): string {
   return DMV_CHECK_STATUSES.find((x) => x.key === s)?.label ?? "Other (Not Valid)";
 }
@@ -67,7 +111,7 @@ export function evaluateDmvGate(latest: DmvCheck | null, licenseState: string | 
       message:
         appState && appState !== DMV_HOME_STATE
           ? `Out-Of-State License (${appState}): Unverified. Log A State DMV Check First.`
-          : "State DMV License Check Needed. Log The Result On The Driver's Overview First.",
+          : "State DMV License Check Needed. Log The Result On The Driver's Overview, Or File A FL DMV Report On The Screening Tab.",
     };
   }
   if (latest.status !== "valid") {
