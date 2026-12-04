@@ -1,0 +1,37 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { buildFleetPerformance, performanceWindow, type FleetPerformance } from "@/lib/fleet-performance";
+import { vinLast6 } from "@/lib/vehicle-label";
+
+export type PerformanceVehicle = { id: string; year: number | null; make: string | null; model: string | null; plate: string | null; vinLast6: string | null; thumbnailPath: string | null };
+
+// Fleet Performance (plan step 8). Manager tier, like Accounting itself.
+// Read-only: vehicles, rental dates and rent payment rows. No renter details.
+export const getFleetPerformance = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ period: z.enum(["last_30", "last_90", "year"]).default("last_90") }).parse(d ?? {}))
+  .handler(async ({ data, context }): Promise<FleetPerformance & { today: string; vehicles: PerformanceVehicle[] }> => {
+    const { requireManager } = await import("@/lib/roles.server");
+    await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadVehicleThumbnailPaths } = await import("@/lib/vehicle-thumbs.server");
+    const { etToday } = await import("@/lib/money-rules");
+    const today = etToday();
+    const win = performanceWindow(today, data.period);
+    const [veh, rentals, payments] = await Promise.all([
+      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status").neq("status", "sold").limit(1000),
+      supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date").neq("status", "cancelled").limit(5000),
+      supabaseAdmin.from("payments").select("vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,refunded_amount")
+        .or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000),
+    ]);
+    for (const r of [veh, rentals, payments]) if (r.error) throw new Error(r.error.message);
+    const rows = (veh.data ?? []) as any[];
+    const ids = rows.map((v) => String(v.id));
+    const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
+    const vehicles: PerformanceVehicle[] = rows.map((v) => ({
+      id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null,
+      plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: thumbs.get(String(v.id)) ?? null,
+    }));
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [] }) };
+  });

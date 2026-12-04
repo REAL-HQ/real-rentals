@@ -24,11 +24,12 @@ import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
 import { VehicleCell } from "./VehicleCell";
 import { listVehicleMedia, type VehicleMedia } from "@/lib/vehicle-media.functions";
 import { VehicleProfile } from "./VehicleProfile";
+import { VehiclesCalendar } from "./VehiclesCalendar";
 import { VehiclePhotoViewer } from "./VehiclePhotos";
 import { AddVehicleDialog } from "./AddVehicleDialog";
 import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Car, Copy, List, LayoutGrid, ChevronLeft, ChevronRight, Archive, RotateCcw, Wrench } from "lucide-react";
+import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, Archive, RotateCcw, Wrench } from "lucide-react";
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { EmptyState } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
@@ -343,7 +344,7 @@ function FleetVehicles({
   // through audited server actions.
   const [lifecycle, setLifecycle] = useState<{ v: VehicleListRow; mode: LifecycleMode } | null>(null);
 
-  function chooseView(next: "list" | "cards" | "due") {
+  function chooseView(next: "list" | "cards" | "due" | "calendar") {
     try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* ignore */ }
     setStoredView(next);
     void navigate({ to: "/admin", search: listSearch({ view: next }) as any, replace: true });
@@ -533,6 +534,7 @@ function FleetVehicles({
           <div className={`hidden md:inline-flex ${VEHICLE_TOOLBAR.segmented}`} role="group" aria-label="View">
             <button onClick={() => chooseView("list")} aria-pressed={view === "list"} className={`${VEHICLE_TOOLBAR.segment} ${view === "list" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><List className="h-3.5 w-3.5" /> List</button>
             <button onClick={() => chooseView("cards")} aria-pressed={view === "cards"} className={`${VEHICLE_TOOLBAR.segment} ${view === "cards" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><LayoutGrid className="h-3.5 w-3.5" /> Cards</button>
+            <button onClick={() => chooseView("calendar")} aria-pressed={view === "calendar"} className={`${VEHICLE_TOOLBAR.segment} ${view === "calendar" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><CalendarDays className="h-3.5 w-3.5" /> Calendar</button>
           </div>
           {dueAllowed && (
             <button onClick={() => chooseView("due")} aria-pressed={view === "due"} className={`${VEHICLE_TOOLBAR.button} text-xs ${view === "due" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><Wrench className="h-3.5 w-3.5" /> Maintenance Due</button>
@@ -613,6 +615,11 @@ function FleetVehicles({
         )}
       />
 
+      {/* Plan step 9 (Dolmar t985u): Fleet Calendar for the vehicles on this page. */}
+      {view === "calendar" && rows.length > 0 && (
+        <VehiclesCalendar vehicles={rows as never} onOpen={(id) => setViewing(id)} />
+      )}
+
       {view === "due" && dueAllowed && (
         <MaintenanceDue query={effectiveQ} status={statusFilter} body={bodyFilter} partner={partnerFilter} />
       )}
@@ -651,7 +658,7 @@ function FleetVehicles({
           </table>
         </div>
       )}
-      {view !== "due" && rows.length > 0 && cardsGrid}
+      {view !== "due" && view !== "calendar" && rows.length > 0 && cardsGrid}
 
       {view !== "due" && result && total > 0 && (
         <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground max-lg:flex-wrap max-lg:gap-y-2">
