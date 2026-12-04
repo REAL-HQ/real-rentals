@@ -48,7 +48,7 @@ export function FleetPerformancePanel({ refreshKey = 0 }: { refreshKey?: number 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="performance-fleet">
             {fleetCards.map((c) => (
               <div key={c.label} className="rounded-xl border border-border bg-white px-4 py-3">
-                <div className="text-[12px] text-muted-foreground">Fleet {c.label}</div>
+                <div className="text-[12px] text-muted-foreground">{c.label}</div>
                 <div className="mt-1 text-[22px] font-semibold tabular-nums">{c.value}</div>
               </div>
             ))}
