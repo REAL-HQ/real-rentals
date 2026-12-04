@@ -56,6 +56,7 @@ import { PartnerOverview } from "@/components/partner/PartnerOverview";
 import { OwnerAgreementsCard } from "@/components/partner/OwnerAgreementsCard";
 import { PartnerInboxPage } from "@/components/partner/PartnerInbox";
 import { PartnerPayouts } from "@/components/partner/PartnerPayouts";
+import { OwnerTaxSummary } from "@/components/partner/OwnerTaxSummary";
 import { OwnerEarningsHeader } from "@/components/partner/OwnerEarningsHeader";
 import { OWNER_EARNINGS_MONTHS } from "@/lib/owner-earnings";
 import { etToday } from "@/lib/money-rules";
@@ -319,6 +320,8 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
       {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
       {tab === "earnings" && (locked("earnings") ? <LockedCard /> : <EarningsTab preview={previewFinancials} vehicles={data.vehicles} payoutsLocked={locked("payouts")} />)}
+      {/* Tax Summary (plan upgrade 11): real data only, so the demo fixture never shows it. */}
+      {tab === "earnings" && !locked("earnings") && !previewFinancials && <div className="mt-8"><OwnerTaxSummary previewData={previewData} /></div>}
       {tab === "service" && (locked("service") ? <LockedCard /> : <ServiceTab data={data} preview={previewFinancials} />)}
       {tab === "payouts" && (locked("payouts") ? <LockedCard /> : <PayoutsTab preview={previewFinancials} vehicles={data.vehicles} />)}
       {tab === "inbox" && (
