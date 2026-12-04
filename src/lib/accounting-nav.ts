@@ -14,7 +14,8 @@ export const ACCOUNTING_SUBTITLE = "Manage Revenue, Expenses And Profitability";
 
 export const ACCOUNTING_VIEWS = [
   { id: "overview", label: "Overview" },
-  { id: "revenue", label: "Revenue" },
+  // Plan step 3 (Dolmar t985u, Dec 4 2026): Revenue is now Transaction History. The id stays "revenue" so old links work.
+  { id: "revenue", label: "History" },
   { id: "expenses", label: "Expenses" },
 ] as const;
 export type AccountingView = (typeof ACCOUNTING_VIEWS)[number]["id"];

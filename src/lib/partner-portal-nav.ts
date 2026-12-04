@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Car, DollarSign, Inbox, LayoutDashboard, Receipt, UserRound, Wrench } from "lucide-react";
+import { Car, DollarSign, Inbox, LayoutDashboard, UserRound, Wrench } from "lucide-react";
 
 /**
  * Deep-link values for /partner?tab=. Every earlier value stays valid. Overview
@@ -30,7 +30,6 @@ export const PARTNER_PORTAL_NAV: PartnerPortalNavItem[] = [
   { id: "vehicles", label: "Vehicles", icon: Car },
   { id: "earnings", label: "Earnings", icon: DollarSign },
   { id: "service", label: "Service", icon: Wrench },
-  { id: "payouts", label: "Payments", icon: Receipt },
 ];
 
 /**
@@ -64,6 +63,8 @@ export function accountSectionFor(tab: PartnerPortalTab): PartnerAccountSection 
 export function partnerNavItemFor(tab: PartnerPortalTab): PartnerPortalTab {
   if (isAccountTab(tab)) return "settings";
   if (tab === "add") return "vehicles";
+  // Plan step 5 (Dec 4 2026): Payments merged into Earnings; old ?tab=payouts links land there.
+  if (tab === "payouts") return "earnings";
   return tab;
 }
 
