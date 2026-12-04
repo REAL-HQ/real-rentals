@@ -153,7 +153,10 @@ describe("Month, Week, and Day views", () => {
     expect(src).toContain("onOpenAutoFocus");
     expect(src).toContain("tabIndex={-1}");
     expect(src).toContain("data-week-day-title");
-    expect(src).toContain("pl-10 pr-3");
+    expect(src).toContain("pl-10 pr-4");
+    expect(src).toContain("table-fixed");
+    expect(src).toContain('["18%", "20%", "10%", "10%", "12%", "12%", "18%"]');
+    expect(src).toContain('["18%", "20%", "10%", "34%", "18%"]');
 
     const merged = cn(base, WEEK_DAY_MODAL_CLASS);
     expect(merged).toContain("left-0");

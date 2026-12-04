@@ -438,19 +438,29 @@ function DayModal({ day, rentals, payers, renderVehicle, renderRenter }: { day: 
   );
 }
 
+/** Scheduled shares Renter, Vehicle, and Charge with Received. Received's Paid On fills the middle, and its Amount matches Scheduled's last column. */
+const SCHEDULED_COLS = ["18%", "20%", "10%", "10%", "12%", "12%", "18%"];
+const RECEIVED_COLS = ["18%", "20%", "10%", "34%", "18%"];
+
+function ColumnGroup({ widths }: { widths: readonly string[] }) {
+  return (
+    <colgroup>
+      {widths.map((width, index) => <col key={index} style={{ width }} />)}
+    </colgroup>
+  );
+}
+
 function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHead = false }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter>; stickyHead?: boolean } & Required<Renderers>) {
   const who = (rentalId: string | null, driverId?: string | null) =>
     (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
   const sticky = stickyHead ? " sticky top-0 z-10 bg-[#FAFAFB]" : "";
-  const th = `whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
-  const td = "px-3 py-2 align-middle text-[13px]";
-  // Status sits 40px in from the amount so the right-aligned figure does not touch the badge.
-  const thStatus = `whitespace-nowrap py-2 pl-10 pr-3 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
-  const tdStatus = "whitespace-nowrap py-2 pl-10 pr-3 align-middle text-[13px]";
-  const thAmount = `whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold text-[#55555E]${sticky}`;
-  const tdAmount = "whitespace-nowrap px-3 py-2 text-right align-middle text-[13px] tabular-nums";
-  const thAmountGap = `whitespace-nowrap py-2 pl-10 pr-3 text-right text-[11px] font-semibold text-[#55555E]${sticky}`;
-  const tdAmountGap = "whitespace-nowrap py-2 pl-10 pr-3 text-right align-middle text-[13px] tabular-nums";
+  // 16px each side is a 32px gutter. Status keeps 40px on the left, after Amount.
+  const th = `whitespace-nowrap px-4 py-2 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
+  const td = "px-4 py-2 align-middle text-[13px]";
+  const thStatus = `whitespace-nowrap py-2 pl-10 pr-4 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
+  const tdStatus = "whitespace-nowrap py-2 pl-10 pr-4 align-middle text-[13px]";
+  const thAmount = `whitespace-nowrap px-4 py-2 text-right text-[11px] font-semibold text-[#55555E]${sticky}`;
+  const tdAmount = "whitespace-nowrap px-4 py-2 text-right align-middle text-[13px] tabular-nums";
   const tableWrap = stickyHead ? "mt-2 hidden rounded-xl border border-[#EDEDF0] sm:block" : "mt-2 hidden overflow-x-auto rounded-xl border border-[#EDEDF0] sm:block";
   return (
     <>
@@ -481,9 +491,10 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
             <li className="flex items-center justify-between bg-[#FAFAFB] px-3 py-2 text-[13px] font-semibold"><span>Day Total</span><span className="tabular-nums">{usd(day.projected)}</span></li>
           </ul>
           <div className={tableWrap}>
-            <table className={stickyHead ? "w-full" : "w-full min-w-[520px]"} data-testid="week-day-rows">
+            <table className="w-full table-fixed" data-testid="week-day-rows">
+              <ColumnGroup widths={SCHEDULED_COLS} />
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${thAmount} w-0`}>Amount</th><th className={`${thStatus} w-0`}>Status</th><th className={`${th} w-0`}>Pays By</th><th className={`${th} w-0`}>Paid On</th></tr>
+                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={thAmount}>Amount</th><th className={thStatus}>Status</th><th className={th}>Pays By</th><th className={th}>Paid On</th></tr>
               </thead>
               <tbody>
                 {day.scheduled.map((s) => {
@@ -493,9 +504,9 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{s.label}</td>
-                      <td className={`${tdAmount} w-0 font-medium`}>{usd(s.amount)}</td>
-                      <td className={`${tdStatus} w-0`}><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
-                      <td className={`${td} w-0 whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
+                      <td className={`${tdAmount} font-medium`}>{usd(s.amount)}</td>
+                      <td className={tdStatus}><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
+                      <td className={`${td} whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
                       <td className={`${td} whitespace-nowrap`}><AppliedTimings applied={s.applied} /></td>
                     </tr>
                   );
@@ -504,7 +515,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB]">
                   <td className={`${td} font-semibold`} colSpan={3}>Day Total</td>
-                  <td className={`${tdAmount} w-0 font-semibold`} data-testid="week-day-total">{usd(day.projected)}</td>
+                  <td className={`${tdAmount} font-semibold`} data-testid="week-day-total">{usd(day.projected)}</td>
                   <td className={td} colSpan={3} />
                 </tr>
               </tfoot>
@@ -536,9 +547,10 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
             <li className="flex items-center justify-between bg-[#FAFAFB] px-3 py-2 text-[13px] font-semibold"><span>Collected</span><span className="tabular-nums">{usd(day.collected)}</span></li>
           </ul>
           <div className={tableWrap}>
-            <table className={stickyHead ? "w-full" : "w-full min-w-[420px]"} data-testid="week-day-received">
+            <table className="w-full table-fixed" data-testid="week-day-received">
+              <ColumnGroup widths={RECEIVED_COLS} />
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={`${th} w-0`}>Paid On</th><th className={`${thAmountGap} w-0`}>Amount</th></tr>
+                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={th}>Paid On</th><th className={thAmount}>Amount</th></tr>
               </thead>
               <tbody>
                 {day.received.map((c) => {
@@ -548,8 +560,8 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{c.label}</td>
-                      <td className={`${td} w-0 whitespace-nowrap`}><ReceivedTiming item={c} /></td>
-                      <td className={`${tdAmountGap} w-0 font-medium text-[#16A34A]`}>{usd(c.amount)}</td>
+                      <td className={`${td} whitespace-nowrap`}><ReceivedTiming item={c} /></td>
+                      <td className={`${tdAmount} font-medium text-[#16A34A]`}>{usd(c.amount)}</td>
                     </tr>
                   );
                 })}
@@ -557,7 +569,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB]">
                   <td className={`${td} font-semibold`} colSpan={4}>Collected</td>
-                  <td className={`${tdAmountGap} w-0 font-semibold`} data-testid="week-day-collected-total">{usd(day.collected)}</td>
+                  <td className={`${tdAmount} font-semibold`} data-testid="week-day-collected-total">{usd(day.collected)}</td>
                 </tr>
               </tfoot>
             </table>
