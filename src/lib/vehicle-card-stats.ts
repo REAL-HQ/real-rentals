@@ -1,0 +1,72 @@
+/**
+ * Vehicle card stats (plan step 6, Dolmar t985u, Dec 4 2026). Pure. For each
+ * vehicle: money earned this year (recorded payments, the same collectedOn
+ * rule the owner portal and cash totals use), utilization over the last 30
+ * days, and what is next (on rent with the next payment date, or available).
+ * Earned is money, so the server sends it to Owners only.
+ */
+import { collectedOn } from "@/lib/money-rules";
+import { addDaysISO } from "@/lib/rent-standing";
+import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+
+export type VehicleCardStat = {
+  vehicleId: string;
+  /** Null when the viewer may not see money. */
+  earnedYearCents: number | null;
+  /** 0 to 100, days on rent in the last 30 days. */
+  utilizationPct: number;
+  next: { kind: "on_rent"; nextPaymentDue: string | null } | { kind: "available" };
+};
+
+type Pay = { vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
+type Rent = { id?: unknown; vehicle_id?: unknown; status?: unknown; start_date?: unknown; end_date?: unknown; next_payment_due?: unknown };
+
+const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+
+export function buildVehicleCardStats(input: { today: string; vehicleIds: readonly string[]; payments: readonly Pay[]; rentals: readonly Rent[]; showMoney: boolean }): VehicleCardStat[] {
+  const { today } = input;
+  const year = today.slice(0, 4);
+  const windowFrom = addDaysISO(today, -29);
+  const rentalVehicle = new Map(input.rentals.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
+  const earned = new Map<string, number>();
+  for (const p of input.payments) {
+    const got = collectedOn(p as never);
+    if (!got || !got.day.startsWith(`${year}-`)) continue;
+    const vid = p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null;
+    if (!vid) continue;
+    earned.set(vid, (earned.get(vid) ?? 0) + Math.round(got.net * 100));
+  }
+  return input.vehicleIds.map((vehicleId) => {
+    const mine = input.rentals.filter((r) => String(r.vehicle_id ?? "") === vehicleId && String(r.status ?? "") !== "cancelled");
+    const days = new Set<string>();
+    for (const r of mine) {
+      const start = ymd(r.start_date);
+      if (!start) continue;
+      const active = String(r.status ?? "") === "active";
+      const end = active ? today : ymd(r.end_date) ?? start;
+      let d = start > windowFrom ? start : windowFrom;
+      const last = end < today ? end : today;
+      for (let i = 0; i < 31 && d <= last; i++, d = addDaysISO(d, 1)) days.add(d);
+    }
+    const onRent = mine.find((r) => String(r.status ?? "") === "active");
+    return {
+      vehicleId,
+      earnedYearCents: input.showMoney ? earned.get(vehicleId) ?? 0 : null,
+      utilizationPct: Math.round((days.size / 30) * 100),
+      next: onRent ? { kind: "on_rent", nextPaymentDue: ymd(onRent.next_payment_due) } : { kind: "available" },
+    };
+  });
+}
+
+/** The three short lines a card shows: Earned 2026 $1,234 · Used 30 Days 87% · Next Payment Dec 10, 2026. */
+export function vehicleCardLines(stat: VehicleCardStat | null | undefined, year: string): { label: string; value: string }[] {
+  if (!stat) return [];
+  const out: { label: string; value: string }[] = [];
+  if (stat.earnedYearCents != null) out.push({ label: `Earned ${year}`, value: formatEarnings(stat.earnedYearCents) });
+  out.push({ label: "Utilization", value: `${stat.utilizationPct}%` });
+  out.push(stat.next.kind === "on_rent"
+    ? { label: "Next Payment", value: stat.next.nextPaymentDue ? formatEarningsDate(stat.next.nextPaymentDue) : "Not Set" }
+    : { label: "Next Rental", value: "Available" });
+  return out;
+}
+
