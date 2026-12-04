@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/roles.server";
 import {
   buildVehicleSearchOr,
+  emptyReadinessCounts,
   isReadinessFilter,
   readinessBand,
   readinessGaps,
@@ -36,7 +37,7 @@ const LIST_COLUMNS =
  * a migration, so the cap stays and `readinessPartial` says when it bit rather
  * than quietly reporting a number that is only mostly true.
  */
-const READINESS_COLUMNS = "id,year,make,model,vin,weekly_rate";
+const READINESS_COLUMNS = "id,year,make,model,vin,weekly_rate,status,archived_at";
 const READINESS_SWEEP_MAX = 2000;
 
 /**
@@ -87,7 +88,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         body: z.string().max(40).optional().default("all"),
         partner: z.string().max(40).optional().default("all"),
         sort: z.string().max(20).optional().default("unit"),
-        /** all | listing_ready | rental_ready | not_ready */
+        /** all | listed | listing_ready | unlisted | rental_ready | not_ready */
         ready: z.string().max(20).optional().default("all"),
         page: z.number().int().min(1).max(100000).optional().default(1),
         pageSize: z.number().int().min(1).max(100).optional().default(VEHICLE_LIST_PAGE_SIZE),
@@ -102,8 +103,12 @@ export const listVehicles = createServerFn({ method: "POST" })
     const fleet = await fleetOptions(supabaseAdmin);
     const onRentIds = [...fleet.onRentIds];
 
-    /** The same scope for every query below: filters, minus readiness itself. */
-    const scoped = <T>(q: T): T => {
+    /**
+     * The same scope for every query below: filters, minus readiness itself.
+     * Archived cars leave the normal fleet view. The Unlisted chip still
+     * counts them, and selecting that chip asks for them with "include".
+     */
+    const scoped = <T>(q: T, archived: "hide" | "only" | "include" = "hide"): T => {
       // The client's builder type is not exported; these four methods are all
       // this chains, so the shape is declared rather than widened to `any`.
       type Filters = {
@@ -114,13 +119,13 @@ export const listVehicles = createServerFn({ method: "POST" })
         in: (c: string, v: unknown[]) => Filters;
       };
       let x = q as unknown as Filters;
-      // Archived vehicles leave the normal fleet view; the Archived filter shows them.
       // "Rented" on the stat cards is live occupancy (on_rent), not vehicle.status.
       if (data.status === ON_RENT_STATUS_FILTER) {
         x = onRentIds.length ? x.in("id", onRentIds) : x.in("id", ["__none__"]);
         x = x.neq("status", "archived");
       } else if (data.status !== "all") x = x.eq("status", data.status);
-      else x = x.neq("status", "archived");
+      else if (archived === "only") x = x.eq("status", "archived");
+      else if (archived === "hide") x = x.neq("status", "archived");
       if (data.body !== "all") x = x.eq("body_type", data.body);
       if (data.partner === "__none__") x = x.is("partner_id", null);
       else if (data.partner !== "all") x = x.eq("partner_id", data.partner);
@@ -132,10 +137,17 @@ export const listVehicles = createServerFn({ method: "POST" })
     // Readiness over the whole filtered scope, so the chips count the fleet
     // and not the page, and so the filter can page correctly: the matching ids
     // go into the page query BEFORE range().
-    const [sweep, publishedMedia] = await Promise.all([
+    const [sweep, archivedSweep, publishedMedia] = await Promise.all([
       scoped(supabaseAdmin.from("vehicles").select(READINESS_COLUMNS)).limit(
         READINESS_SWEEP_MAX + 1,
       ),
+      // Status All hides archived rows from the list. The Unlisted count still
+      // has to see them, or the chip would always read 0 on the normal view.
+      data.status === "all"
+        ? scoped(supabaseAdmin.from("vehicles").select(READINESS_COLUMNS), "only").limit(
+            READINESS_SWEEP_MAX + 1,
+          )
+        : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
       // Published listing photos are a small set; one read beats an id list in
       // a URL. `published` is the explicit publish flag — never inferred.
       supabaseAdmin.from("vehicle_media").select("vehicle_id").eq("published", true).limit(20000),
@@ -144,17 +156,25 @@ export const listVehicles = createServerFn({ method: "POST" })
       (publishedMedia.data ?? []).map((m: { vehicle_id: string }) => m.vehicle_id),
     );
     const sweepRows = (sweep.data ?? []) as Array<Record<string, unknown>>;
-    const readinessPartial = sweepRows.length > READINESS_SWEEP_MAX;
+    const archivedRows = ((archivedSweep as { data?: Array<Record<string, unknown>> }).data ?? []) as Array<Record<string, unknown>>;
+    const readinessPartial = sweepRows.length > READINESS_SWEEP_MAX || archivedRows.length > READINESS_SWEEP_MAX;
     const bandOf = new Map<string, ReadinessBand>();
-    const readinessCounts: ReadinessCounts = { listing_ready: 0, rental_ready: 0, not_ready: 0 };
-    for (const r of sweepRows.slice(0, READINESS_SWEEP_MAX)) {
-      const id = String(r.id);
-      const band = readinessBand(r, publishedFor.has(id));
-      bandOf.set(id, band);
-      readinessCounts[band] += 1;
-    }
+    const readinessCounts: ReadinessCounts = emptyReadinessCounts();
+    const grade = (rows: Array<Record<string, unknown>>) => {
+      for (const r of rows.slice(0, READINESS_SWEEP_MAX)) {
+        const id = String(r.id);
+        const band = readinessBand(r, publishedFor.has(id));
+        bandOf.set(id, band);
+        readinessCounts[band] += 1;
+      }
+    };
+    grade(sweepRows);
+    if (data.status === "all") grade(archivedRows);
 
-    let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }));
+    // Selecting Unlisted from the normal view has to bring archived rows back.
+    // Hiding them and then filtering to their ids would return nothing.
+    const pageArchived = ready === "unlisted" && data.status === "all" ? "include" : "hide";
+    let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }), pageArchived);
     if (ready !== "all") {
       const matching = [...bandOf].filter(([, b]) => b === ready).map(([id]) => id);
       // An empty `in` list is not a filter PostgREST will take, and the answer

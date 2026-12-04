@@ -212,7 +212,7 @@ const MUTATIONS = [
   ["a car that cannot be rented is not graded ready", LISTRULES,
     '  if (!isRentalReady(v)) return "not_ready";', '  if (false) return "not_ready";', PHASE2],
   ["an unpublished photo does not make a car listing ready", LISTRULES,
-    '  return hasPublishedPhoto ? "listing_ready" : "rental_ready";', '  return "listing_ready";', PHASE2],
+    '  if (!hasPublishedPhoto) return "rental_ready";', '  if (false) return "rental_ready";', PHASE2],
   ["only an explicitly published photo counts", LIST,
     '      supabaseAdmin.from("vehicle_media").select("vehicle_id").eq("published", true).limit(20000),',
     '      supabaseAdmin.from("vehicle_media").select("vehicle_id").limit(20000),', PHASE2],

@@ -66,7 +66,8 @@ export function VehicleLifecycleDialog({
     !busy &&
     (mode === "archive" ? reason.trim().length >= 3 : mode === "restore" ? true : blockers !== null && blockers.length === 0 && confirmMatches(vehicle.unit_number, typed));
 
-  const title = mode === "archive" ? "Archive Vehicle" : mode === "restore" ? "Restore Vehicle" : "Delete Permanently";
+  const title = mode === "archive" ? "Unlist Vehicle" : mode === "restore" ? "Relist Vehicle" : "Delete Permanently";
+  const confirmLabel = mode === "archive" ? "Unlist" : mode === "restore" ? "Relist" : "Delete Permanently";
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -78,14 +79,14 @@ export function VehicleLifecycleDialog({
 
         {mode === "archive" && (
           <div className="space-y-2 text-sm">
-            <p className="text-muted-foreground">Removes the vehicle from the active fleet. All photos, documents, expenses, service, mileage, incidents and finance history are kept.</p>
+            <p className="text-muted-foreground">Takes the vehicle off the public site and keeps every photo, document, expense, service record, and rental. Relist puts it back with one click.</p>
             <label className="block text-xs font-medium">Reason (Required)</label>
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} className="w-full rounded-md border border-border px-3 py-2 text-sm" />
           </div>
         )}
 
         {mode === "restore" && (
-          <p className="text-sm text-muted-foreground">The vehicle returns as Onboarding. It is never made Available automatically — check its readiness first.</p>
+          <p className="text-sm text-muted-foreground">The vehicle goes back on the public site as Needs Setup. It is never made Available automatically.</p>
         )}
 
         {mode === "delete" && (
@@ -124,7 +125,7 @@ export function VehicleLifecycleDialog({
             disabled={!canRun}
             className={`rounded-md px-4 py-2 text-sm text-primary-foreground disabled:opacity-40 ${mode === "restore" ? "bg-primary" : "bg-destructive"}`}
           >
-            {busy ? "Working…" : title}
+            {busy ? "Working…" : confirmLabel}
           </button>
         </DialogFooter>
       </DialogContent>

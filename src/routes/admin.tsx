@@ -208,7 +208,7 @@ type AdminSearch = {
   page?: string;
   /** Vehicles (list | cards | due), Bookings, Accounting, or Documents (sent | templates). */
   view?: string;
-  /** Fleet-wide readiness filter: listing_ready | rental_ready | not_ready. */
+  /** Fleet-wide readiness filter: listed | listing_ready | unlisted | rental_ready | not_ready. */
   ready?: string;
   /** Active → All Rentals: active | completed | cancelled. */
   phase?: string;
@@ -1280,7 +1280,7 @@ function Admin() {
             )}
             {tab === "dnc" && <DncPanel canRemove={tierAllows(tier, "manager")} />}
             {tab === "add_drivers" && tierAllows(tier, "manager") && <AddDriverRequestsPanel />}
-            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
+            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} canManageListing={tierAllows(tier, "manager")} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
             {tab === "bookings" && (
               <BookingsWorkspace
                 openId={urlRecordId}
