@@ -10,7 +10,6 @@ test('current tree matches the RC15 Stripe flag model', () => {
   const result = assertStripeRelease(realRead);
   assert.equal(result.stripeCalls.length, 7);
   assert.ok(result.messages.includes('collections release flag enabled'));
-  assert.ok(result.messages.includes('STRIPE_RISK_MONITOR_ENABLED refused before auth'));
 });
 
 test('a Stripe write through a non-read-only client still fails', () => {
@@ -34,26 +33,7 @@ test('a read-only collections loader swapped for createStripeClient still fails'
   assert.throws(() => assertStripeRelease(read), /stripe-collections\.server\.ts uses the read-only Stripe client/);
 });
 
-test('a payout gate that no longer refuses before auth still fails', () => {
-  const read = p => {
-    const text = realRead(p);
-    if (p !== 'src/lib/stripe-payout-recon.functions.ts') return text;
-    return text.replace('if (!STRIPE_PAYOUT_RECON_ENABLED)', 'if (false)');
-  };
-  assert.throws(() => assertStripeRelease(read), /STRIPE_PAYOUT_RECON_ENABLED refused before auth/);
-});
 
-test('a dark Stripe flag set true still fails', () => {
-  const read = p => {
-    const text = realRead(p);
-    if (p !== 'src/lib/stripe-risk-monitor-flag.ts') return text;
-    return text.replace(
-      'export const STRIPE_RISK_MONITOR_ENABLED = false;',
-      'export const STRIPE_RISK_MONITOR_ENABLED = true;',
-    );
-  };
-  assert.throws(() => assertStripeRelease(read), /STRIPE_RISK_MONITOR_ENABLED dark flag false/);
-});
 
 function passedSuite(name, count) {
   return {

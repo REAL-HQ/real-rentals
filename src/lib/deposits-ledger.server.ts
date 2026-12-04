@@ -43,7 +43,7 @@ export async function runDepositsLedger(input: {
   const bounds = periodWindow(input.period, now);
   if (!bounds) return { status: "unavailable", reason: "The period could not be dated", report: null };
   const directory = await input.load();
-  if (!directory) return { status: "unavailable", reason: "Deposit records were incomplete", report: null };
+  if (!directory) return { status: "unavailable", reason: "Reservation fee records were incomplete", report: null };
   const stripe = await input.readStripe(bounds);
   if (!stripe.ok) return { status: "unavailable", reason: stripe.reason, report: null };
   const report = buildDepositsLedger({ now, period: input.period, ...directory, charges: stripe.charges, refunds: stripe.refunds });

@@ -34,15 +34,15 @@ export function DepositsLedgerPanel() {
       if (result.status === "disabled") setLoad({ kind: "disabled" });
       else if (result.status === "unavailable") setLoad({ kind: "unavailable", reason: result.reason });
       else setLoad({ kind: "ready", report: result.report });
-    }).catch(() => { if (!cancelled) setLoad({ kind: "unavailable", reason: "Deposits could not be loaded" }); });
+    }).catch(() => { if (!cancelled) setLoad({ kind: "unavailable", reason: "Reservation Fees could not be loaded" }); });
     return () => { cancelled = true; };
   }, [read, period]);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Deposits</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Stripe refunds for the selected Eastern Time period, deposits currently held in the app, and the period net. This screen does not settle a deposit or issue a refund.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Reservation Fees</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Stripe refunds for the selected Eastern Time period, reservation fees currently held in the app, and the period net. This screen does not settle a reservation fee or issue a refund.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {PERIODS.map((id) => (
@@ -51,8 +51,8 @@ export function DepositsLedgerPanel() {
           </button>
         ))}
       </div>
-      {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Deposits…</p>}
-      {load.kind === "disabled" && <p className="text-sm text-muted-foreground">Deposits Are Off.</p>}
+      {load.kind === "loading" && <p className="text-sm text-muted-foreground">Loading Reservation Fees…</p>}
+      {load.kind === "disabled" && <p className="text-sm text-muted-foreground">Reservation Fees Are Off.</p>}
       {load.kind === "unavailable" && <p className="text-sm text-muted-foreground">{load.reason}</p>}
       {load.kind === "ready" && (
         <div className="space-y-8">
@@ -80,7 +80,7 @@ export function DepositsLedgerPanel() {
               ))}
             </Table>
           </Section>
-          <Section title="Deposits Held" empty="No deposit records" count={load.report.deposits.length}>
+          <Section title="Reservation Fees Held" empty="No reservation fee records" count={load.report.deposits.length}>
             <p className="text-sm text-muted-foreground">Current app records. This list is not limited to the selected period.</p>
             <Table heads={["Amount", "Driver", "Phone", "Vehicle", "Collected", "Status"]}>
               {load.report.deposits.map((row) => (

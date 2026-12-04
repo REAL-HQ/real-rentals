@@ -21,7 +21,7 @@ describe("list-only guard", () => {
     const server = read("lib/deposits-ledger.server.ts") + read("lib/deposits-ledger.functions.ts") + panel;
     expect(server).not.toContain("settleDeposit");
     expect(server).not.toContain("DepositDialog");
-    expect(panel).toContain("No deposit records");
+    expect(panel).toContain("No reservation fee records");
   });
 
   it("checks enablement before any role or table read", () => {
@@ -160,7 +160,7 @@ describe("flag off", () => {
     expect(visibleWorkspaceTabs("payments", "manager", { reservationDepositEnabled: true }).map((tab) => tab.id)).toContain("deposits_ledger");
     expect(visibleWorkspaceTabs("payments", "owner", { reservationDepositEnabled: true }).map((tab) => tab.id)).toContain("deposits_ledger");
     expect(visibleWorkspaceTabs("payments", "coordinator", { reservationDepositEnabled: true })).toEqual([]);
-    expect(railEntries("owner").map((entry) => entry.label)).not.toContain("Deposits");
+    expect(railEntries("owner").map((entry) => entry.label)).not.toContain("Reservation Fees");
   });
 });
 

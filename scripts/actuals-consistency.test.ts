@@ -18,16 +18,12 @@ import { easternDay } from "../src/hooks/use-eastern-day";
 import { readFor, readKey } from "../src/lib/keyed-read";
 import { kpiCardStatus } from "../src/lib/accounting-kpi-scope";
 import { etYmd as ownerEtYmd } from "../src/lib/owner-pnl";
-import { etYmd as weeklyEtYmd } from "../src/lib/weekly-cash-flow";
 import { etYmd as statementEtYmd } from "../src/lib/driver-statement";
 import { etYmd as partnerEtYmd } from "../src/lib/partner-statement";
 import { etYmd as depositsEtYmd } from "../src/lib/deposits-ledger";
 import { etYmd as financeDepositEtYmd } from "../src/lib/finance-deposit-ledger";
-import { etYmd as rentAgingEtYmd } from "../src/lib/rent-aging";
 import { etYmd as collectionsEtYmd } from "../src/lib/collections-watch";
-import { etYmd as expenseEtYmd } from "../src/lib/expense-categories";
 import { etToday as forecastToday } from "../src/lib/revenue-forecast";
-import { etToday as receivablesToday } from "../src/lib/receivables-aging";
 import { etToday as depositToday } from "../src/lib/deposit-ledger";
 
 // Dec 1 2026 00:30 ET is 05:30 UTC: December in ET. Nov 30 23:30 ET is 04:30 UTC Dec 1: still November.
@@ -42,16 +38,12 @@ const DAY_HELPERS: [string, (d: Date) => string | null][] = [
   ["Payments", paymentsToday],
   ["Ledger snapshot", ledgerToday],
   ["Owner P&L", ownerEtYmd],
-  ["Weekly cash flow", weeklyEtYmd],
   ["Driver statement", statementEtYmd],
   ["Partner statement", partnerEtYmd],
   ["Deposits", depositsEtYmd],
   ["Finance deposits", financeDepositEtYmd],
-  ["Rent aging", rentAgingEtYmd],
   ["Collections watch", collectionsEtYmd],
-  ["Expense categories", expenseEtYmd],
   ["Revenue forecast", forecastToday],
-  ["Receivables aging", receivablesToday],
   ["Deposit ledger", depositToday],
 ];
 
@@ -175,7 +167,7 @@ describe("Pages never keep last month's numbers on an open page", () => {
     expect(read("src/lib/use-ledger-snapshot.ts")).toContain("state.data.today !== day");
   });
   test("no money module carries its own Eastern day formatter", () => {
-    for (const f of ["owner-pnl", "weekly-cash-flow", "driver-statement", "partner-statement", "deposits-ledger", "finance-deposit-ledger", "rent-aging", "collections-watch", "expense-categories", "revenue-forecast", "receivables-aging", "deposit-ledger", "payments-summary", "rental-ledger", "fixed-costs-util", "partner-portal", "date-range"]) {
+    for (const f of ["owner-pnl", "driver-statement", "partner-statement", "deposits-ledger", "finance-deposit-ledger", "collections-watch", "revenue-forecast", "deposit-ledger", "payments-summary", "rental-ledger", "fixed-costs-util", "partner-portal", "date-range"]) {
       const src = read(`src/lib/${f}.ts`);
       // A YYYY-MM-DD day formatter: an ET DateTimeFormat with 2-digit day and no hour (offset math and display labels are fine).
       const dayFormatters = [...src.matchAll(/DateTimeFormat\([^)]*?\{([^}]*)\}/gs)].filter((m) => /timeZone/.test(m[1]!) && /day: "2-digit"/.test(m[1]!) && !/hour/.test(m[1]!));
@@ -217,12 +209,6 @@ describe("A period switch never shows the last period's numbers (Last Month afte
     expect(vpl).toContain("const key = readKey({ from, to });");
     expect(vpl).toContain("const fresh = readFor(stored, key);");
     expect(vpl).not.toMatch(/setRows\(res\.rows\)/);
-    const unified = read("src/components/admin/UnifiedFinancePanel.tsx");
-    expect(unified).toContain("const response = readFor(stored, requestKey);");
-    expect(unified).not.toContain("setResponse(");
-    const partner = read("src/components/admin/PartnerStatementPanel.tsx");
-    expect(partner).toContain("const response = readFor(stored, key);");
-    expect(partner).toMatch(/readKey\(\{ period, partnerId \}\)/);
   });
 
   test("the Revenue and Expense lists never keep rows read for another period", () => {

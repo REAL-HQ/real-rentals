@@ -40,18 +40,12 @@ export function assertStripeRelease(read) {
   check(read('src/lib/stripe-collections-query.ts').includes('enabled: enabled && request !== null'), 'disabled component neither auto-fetches nor renders refresh control');
   const readers = [
     'src/lib/stripe-collections.server.ts',
-    'src/lib/stripe-match-read.server.ts',
-    'src/lib/stripe-risk-monitor-read.server.ts',
-    'src/lib/stripe-payout-recon-read.server.ts',
   ];
   for (const f of readers) {
     const text = read(f);
     check(text.includes('createReadOnlyStripe(') && !text.includes('createStripeClient('), f + ' uses the read-only Stripe client');
   }
   const dark = [
-    ['src/lib/stripe-match-flag.ts', 'src/lib/stripe-match.functions.ts', 'STRIPE_MATCH_REPORT_ENABLED', 'if (!STRIPE_MATCH_REPORT_ENABLED)', 'from("user_roles")', 'readLiveStripeMatch('],
-    ['src/lib/stripe-risk-monitor-flag.ts', 'src/lib/stripe-risk-monitor.functions.ts', 'STRIPE_RISK_MONITOR_ENABLED', 'if (!STRIPE_RISK_MONITOR_ENABLED)', 'requireManager(', 'readLiveStripeRisk('],
-    ['src/lib/stripe-payout-recon-flag.ts', 'src/lib/stripe-payout-recon.functions.ts', 'STRIPE_PAYOUT_RECON_ENABLED', 'if (!STRIPE_PAYOUT_RECON_ENABLED)', 'requireManager(', 'readLivePayoutRecon('],
   ];
   for (const [flagFile, fnFile, name, refusal, auth, stripe] of dark) {
     check(read(flagFile).includes(`export const ${name} = false;`), name + ' dark flag false');

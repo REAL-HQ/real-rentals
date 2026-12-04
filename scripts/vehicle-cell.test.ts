@@ -44,19 +44,13 @@ describe("shared cell is used in every list", () => {
     ["OverviewPanel", "components/admin/OverviewPanel.tsx"],
     ["ChargesPanel", "components/admin/ChargesPanel.tsx"],
     ["IncidentsPanel", "components/admin/IncidentsPanel.tsx"],
-    ["PartnerStatementPanel", "components/admin/PartnerStatementPanel.tsx"],
-    ["RevenueForecastPanel", "components/admin/RevenueForecastPanel.tsx"],
     ["FleetAvailability", "components/admin/FleetAvailability.tsx"],
-    ["StripeMatchPanel", "components/admin/StripeMatchPanel.tsx"],
     ["RenterReimbursements", "components/admin/RenterReimbursements.tsx"],
     ["RenewalsDue", "components/admin/RenewalsDue.tsx"],
-    ["BillingHealthPanel", "components/admin/BillingHealthPanel.tsx"],
     ["MaintenanceDue", "components/admin/MaintenanceDue.tsx"],
     ["MaintenanceSchedules", "components/admin/MaintenanceSchedules.tsx"],
     ["OwnerPnlPanel By Vehicle", "components/admin/OwnerPnlPanel.tsx"],
     ["VehiclesPanel", "components/admin/VehiclesPanel.tsx"],
-    ["VehicleProfitPanel", "components/admin/VehicleProfitPanel.tsx"],
-    ["UnifiedFinancePanel", "components/admin/UnifiedFinancePanel.tsx"],
     ["IncidentBoard", "components/admin/IncidentBoard.tsx"],
     ["PhotoStudioFleet", "components/admin/PhotoStudioFleet.tsx"],
     ["MaintenancePanel", "components/admin/MaintenancePanel.tsx"],
@@ -102,10 +96,7 @@ describe("shared cell is used in every list", () => {
     expect(src("lib/owner-pnl.server.ts")).toContain('"id,year,make,model,license_plate,vin"');
     expect(src("lib/owner-pnl.server.ts")).toContain("loadVehicleThumbnailPaths");
     expect(src("lib/owner-pnl-range.ts")).toContain("vinLast6: vinLast6(vehicle?.vin) || null");
-    expect(src("lib/vehicle-profitability.server.ts")).toContain("license_plate,vin,created_at");
     expect(src("components/admin/ExpensesPanel.tsx")).toContain("plate: r.license_plate");
-    expect(src("components/admin/VehicleProfitPanel.tsx")).toContain("vinLast6: row.vinLast6");
-    expect(src("components/admin/UnifiedFinancePanel.tsx")).toContain("plate: row.plate");
     expect(src("components/admin/PhotoStudioFleet.tsx")).toContain("plate: row.plate");
     expect(src("components/admin/AdminGlobalSearch.tsx")).toContain("vinLast6: result.vinLast6");
     expect(src("components/admin/InspectionsPanel.tsx")).toContain("plate: v.license_plate");

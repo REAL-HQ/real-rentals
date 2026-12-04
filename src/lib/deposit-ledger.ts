@@ -6,29 +6,29 @@ import { etToday as sharedEtToday } from "@/lib/money-rules";
 import { DEPOSIT_RETURNS_DUE_ENABLED } from "./deposit-ledger-flag";
 
 export const DEPOSIT_PAGE_CAP =
-  "Deposit records passed the page cap. Totals are withheld so a partial read cannot understate deposits held or refunds due.";
+  "Reservation fee records passed the page cap. Totals are withheld so a partial read cannot understate reservation fees held or refunds due.";
 
 export const STRIPE_CHECK_UNAVAILABLE = "Stripe check unavailable";
 
 const DEPOSIT_OMITTED_SHARED = [
-  "Collected uses payments.net_collected for a paid or refunded deposit. That column is already the amount after the payment refund, so the payment refund is not subtracted again. A blank net collected uses the payment amount minus the payment refund.",
-  "A blank rental deposit refund amount counts as no refund recorded, unless the deposit status is refunded or partly refunded. Then the row is Unknown.",
-  "Applications deposit amount and deposit status are not used.",
-  "The vehicle listed deposit is not the renter's expected deposit. Expected comes from the rental.",
-  "Only a payment whose type is deposit counts as collected.",
+  "Collected uses payments.net_collected for a paid or refunded reservation fee. That column is already the amount after the payment refund, so the payment refund is not subtracted again. A blank net collected uses the payment amount minus the payment refund.",
+  "A blank rental reservation fee refund amount counts as no refund recorded, unless the reservation fee status is refunded or partly refunded. Then the row is Unknown.",
+  "Applications reservation fee amount and reservation fee status are not used.",
+  "The vehicle listed reservation fee is not the renter's expected reservation fee. Expected comes from the rental.",
+  "Only a payment whose type is reservation fee counts as collected.",
 ] as const;
 
 const DEPOSIT_OMITTED_LEDGER = [
-  "Stripe is compared only for a deposit payment with stripe_payment_intent_id, through list and retrieve of charges, payment intents, and refunds. An invoice id or a subscription id is not used to call Stripe.",
+  "Stripe is compared only for a reservation fee payment with stripe_payment_intent_id, through list and retrieve of charges, payment intents, and refunds. An invoice id or a subscription id is not used to call Stripe.",
   DEPOSIT_OMITTED_SHARED[0],
-  "The rental deposit refund amount is subtracted from what remains. When the payment and the rental both record a refund, the row says so. Neither record is changed.",
+  "The rental reservation fee refund amount is subtracted from what remains. When the payment and the rental both record a refund, the row says so. Neither record is changed.",
   ...DEPOSIT_OMITTED_SHARED.slice(1),
 ] as const;
 
 const DEPOSIT_OMITTED_RETURNS = [
-  "Stripe is compared only for a deposit payment with stripe_payment_intent_id that is on a listed row, through list and retrieve of charges, payment intents, and refunds. An invoice id or a subscription id is not used to call Stripe.",
+  "Stripe is compared only for a reservation fee payment with stripe_payment_intent_id that is on a listed row, through list and retrieve of charges, payment intents, and refunds. An invoice id or a subscription id is not used to call Stripe.",
   DEPOSIT_OMITTED_SHARED[0],
-  "The rental deposit refund amount is subtracted from what remains. When the payment refund and the rental refund are the same amount, the row says both were recorded. When those two amounts differ, the row is Unknown and neither amount is chosen. Neither record is changed.",
+  "The rental reservation fee refund amount is subtracted from what remains. When the payment refund and the rental refund are the same amount, the row says both were recorded. When those two amounts differ, the row is Unknown and neither amount is chosen. Neither record is changed.",
   ...DEPOSIT_OMITTED_SHARED.slice(1),
 ] as const;
 
@@ -310,7 +310,7 @@ export function applyDepositStripe(report: DepositLedgerReport, payments: Ledger
       if (!row.paymentIds.includes(payment.id) || payment.type !== "deposit") continue;
       if (!payment.stripePaymentIntentId) {
         if (payment.stripeInvoiceId || payment.stripeSubscriptionId) {
-          evidence.push("This deposit payment has a Stripe invoice or subscription id and no payment intent id, so it was not matched.");
+          evidence.push("This reservation fee payment has a Stripe invoice or subscription id and no payment intent id, so it was not matched.");
         }
         continue;
       }
@@ -346,10 +346,10 @@ export function depositLedgerToCsv(
   includeDaysSinceClose = DEPOSIT_RETURNS_DUE_ENABLED,
 ): string {
   const lines: string[][] = [
-    ["Deposit Ledger"],
+    ["Fee Ledger"],
     ["Eastern Time", report.today],
     ["Refunds Due Through", report.dueThrough],
-    ["Deposits Held", moneyCell(report.heldCents)],
+    ["Reservation Fees Held", moneyCell(report.heldCents)],
     ["Refunds Due In The Next 7 Days", moneyCell(report.dueBackCents)],
   ];
   for (const warning of report.warnings) lines.push([warning]);
@@ -414,9 +414,9 @@ function rowForRental(
   const collected = sumCollected(payments);
   const deduction = sumDeductions(deductions);
   const evidence = [...collected.evidence];
-  if (applicationIds.size > 1) evidence.push("Deposit payments name more than one renter.");
+  if (applicationIds.size > 1) evidence.push("Reservation fee payments name more than one renter.");
   if (rental.settledAt && OPEN_STATUS.has(rental.depositStatus)) {
-    evidence.push("A settled time is recorded and the deposit status is still open.");
+    evidence.push("A settled time is recorded and the reservation fee status is still open.");
   }
   const classified = classify({
     rental,
@@ -465,7 +465,7 @@ function classify(input: {
 }): { state: DepositState; remainingCents: number | null; evidence: string[] } {
   const evidence = [...input.evidence];
   if (input.unreadable) {
-    evidence.push("An amount on this deposit could not be read.");
+    evidence.push("An amount on this reservation fee could not be read.");
     return { state: "unknown", remainingCents: null, evidence };
   }
   const rental = input.rental;
@@ -474,10 +474,10 @@ function classify(input: {
       evidence.push("The payment refund and the rental refund differ. Neither amount was chosen.");
       return { state: "unknown", remainingCents: null, evidence };
     }
-    evidence.push("The payment row and the rental both record a deposit refund. Collected is already net of the payment refund, and the rental refund amount is also subtracted. This is evidence only.");
+    evidence.push("The payment row and the rental both record a reservation fee refund. Collected is already net of the payment refund, and the rental refund amount is also subtracted. This is evidence only.");
   }
   if ((rental.depositStatus === "refunded" || rental.depositStatus === "partially_refunded") && rental.refundCents == null) {
-    evidence.push("Deposit status is refunded and the refund amount is blank.");
+    evidence.push("Reservation fee status is refunded and the refund amount is blank.");
     return { state: "unknown", remainingCents: null, evidence };
   }
   const refundCents = rental.refundCents ?? 0;
@@ -493,20 +493,20 @@ function classify(input: {
     return { state: "unknown", remainingCents: null, evidence };
   }
   if (rental.depositHeld === true && input.collectedCents === 0) {
-    evidence.push("Deposit Held is true and no paid deposit payment is on file.");
+    evidence.push("Reservation Fee Held is true and no paid reservation fee payment is on file.");
     return { state: "unknown", remainingCents: remaining, evidence };
   }
   if (rental.depositHeld === false && input.collectedCents > 0) {
-    evidence.push("Deposit Held is false and a paid deposit payment is on file.");
+    evidence.push("Reservation Fee Held is false and a paid reservation fee payment is on file.");
     return { state: "unknown", remainingCents: remaining, evidence };
   }
   if (rental.depositHeld == null) {
-    evidence.push("Deposit Held is blank.");
+    evidence.push("Reservation Fee Held is blank.");
     return { state: "unknown", remainingCents: remaining, evidence };
   }
   if (input.collectedCents === 0) {
     evidence.push(rental.expectedCents != null && rental.expectedCents > 0
-      ? "Expected deposit is set and nothing is collected."
+      ? "Expected reservation fee is set and nothing is collected."
       : "Nothing is collected.");
     return { state: "unknown", remainingCents: remaining, evidence };
   }
@@ -515,15 +515,15 @@ function classify(input: {
     return { state: "unknown", remainingCents: 0, evidence };
   }
   if (rental.expectedCents != null && rental.expectedCents !== input.collectedCents) {
-    evidence.push("Expected deposit and collected deposit differ.");
+    evidence.push("Expected reservation fee and collected reservation fee differ.");
   }
-  if (rental.depositStatus === "pending_disposition") evidence.push("Deposit status is pending disposition.");
-  if (!OPEN_STATUS.has(rental.depositStatus)) evidence.push("Deposit status is not a known disposition.");
+  if (rental.depositStatus === "pending_disposition") evidence.push("Reservation fee status is pending disposition.");
+  if (!OPEN_STATUS.has(rental.depositStatus)) evidence.push("Reservation fee status is not a known disposition.");
 
   const end = dateOnly(rental.endDate);
   if (rental.endDate && !end) evidence.push("End date could not be read.");
   if (ENDED.has(rental.status)) {
-    evidence.push("The rental is already ended, so the remaining deposit counts as due back.");
+    evidence.push("The rental is already ended, so the remaining reservation fee counts as due back.");
     return { state: "due_back", remainingCents: remaining, evidence };
   }
   if (end && end <= input.dueThrough) {
@@ -540,7 +540,7 @@ function settled(state: DepositState, remaining: number, evidence: string[]): { 
     evidence.push("Deductions and recorded refunds are greater than the amount collected.");
     return { state, remainingCents: null, evidence };
   }
-  if (remaining > 0) evidence.push("Money remains after the recorded disposition. It is not included in deposits held or refunds due.");
+  if (remaining > 0) evidence.push("Money remains after the recorded disposition. It is not included in reservation fees held or refunds due.");
   return { state, remainingCents: remaining, evidence };
 }
 
@@ -550,13 +550,13 @@ function sumCollected(payments: LedgerPayment[]): { cents: number; refundedCents
   let unpaid = false;
   let markedRefunded = false;
   for (const payment of payments) {
-    if (payment.unreadable) return { cents: 0, refundedCents: 0, unreadable: true, evidence: ["An amount on this deposit could not be read."] };
+    if (payment.unreadable) return { cents: 0, refundedCents: 0, unreadable: true, evidence: ["An amount on this reservation fee could not be read."] };
     if (EXCLUDED.has(payment.status)) continue;
     const back = payment.refundedCents ?? 0;
     if (payment.status === "refunded" || payment.status === "paid") {
       if (payment.status === "refunded") markedRefunded = true;
       const gross = payment.netCollectedCents ?? (payment.amountCents == null ? null : payment.amountCents - back);
-      if (gross == null || gross < 0) return { cents: 0, refundedCents: 0, unreadable: true, evidence: ["An amount on this deposit could not be read."] };
+      if (gross == null || gross < 0) return { cents: 0, refundedCents: 0, unreadable: true, evidence: ["An amount on this reservation fee could not be read."] };
       cents += gross;
       refundedCents += back;
       continue;
@@ -564,8 +564,8 @@ function sumCollected(payments: LedgerPayment[]): { cents: number; refundedCents
     unpaid = true;
   }
   const evidence: string[] = [];
-  if (unpaid) evidence.push("An unpaid deposit charge is on file and is not counted as collected.");
-  if (markedRefunded) evidence.push("A deposit payment is marked refunded. Its net collected amount is what counts.");
+  if (unpaid) evidence.push("An unpaid reservation fee charge is on file and is not counted as collected.");
+  if (markedRefunded) evidence.push("A reservation fee payment is marked refunded. Its net collected amount is what counts.");
   return { cents, refundedCents, unreadable: false, evidence };
 }
 
@@ -605,7 +605,7 @@ function orphanPaymentRows(payments: LedgerPayment[], people: Map<string, string
       daysSinceClose: null,
       state: "unknown",
       evidence: [
-        namedRental ? "This deposit payment names a rental that is not on file." : "This deposit payment has no rental.",
+        namedRental ? "This reservation fee payment names a rental that is not on file." : "This reservation fee payment has no rental.",
         ...collected.evidence,
       ],
       paymentIds: group.map((payment) => payment.id),
@@ -630,7 +630,7 @@ function orphanDeductionRows(deductions: LedgerDeduction[]): DepositRow[] {
     remainingCents: null,
     daysSinceClose: null,
     state: "unknown" as const,
-    evidence: ["A deposit deduction has no rental."],
+    evidence: ["A reservation fee deduction has no rental."],
     paymentIds: [],
     stripeCapturedCents: null,
     stripeRefundedCents: null,
