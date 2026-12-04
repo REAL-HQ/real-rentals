@@ -15,7 +15,7 @@ export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other"
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
   // Colors: site success green, yellow-600 (readable on white), and the site's red (Dolmar t981u).
   { id: "rent", label: "Rent", color: "#16A34A", help: "Rent collected in this period, including daily plan days." },
-  { id: "reservation", label: "Reservations", color: "#CA8A04", help: "Reservations collected. Each one is credited to the first week of rent." },
+  { id: "reservation", label: "Reservations", color: "#FACC15", help: "Reservations collected. Each one is credited to the first week of rent." },
   { id: "reimbursements", label: "Expenses", color: "#D03020", help: "Tolls, damage, fuel and other charges passed to renters." },
   { id: "other", label: "Other", color: "#B4B4BC", help: "Late fees and other charges paid by renters." },
 ];
