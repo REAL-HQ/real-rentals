@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getFleetPerformance } from "@/lib/fleet-performance.functions";
+import { getMyPartnerPerformance } from "@/lib/partner-portal.functions";
 import { PERFORMANCE_PERIODS, sortPerformance, type PerformancePeriod, type PerformanceSort } from "@/lib/fleet-performance";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
 import { VehicleStaffPhoto } from "../VehicleStaffPhoto";
@@ -21,12 +22,27 @@ const dollars = (v: number | null) => (v == null ? "None" : formatEarnings(Math.
  * Business > Performance, for our fleet: one row per vehicle with utilization,
  * days rented, daily rate and on time pay rate. Rent only. Read only.
  */
-export function FleetPerformancePanel({ refreshKey = 0 }: { refreshKey?: number }) {
+export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
+  refreshKey?: number;
+  /** Owner portal: the same table limited to this owner's vehicles. */
+  owner?: { previewPartnerId?: string };
+  /** Owner portal photos come from the portal's own vehicle list. */
+  renderPhoto?: (vehicleId: string, name: string) => ReactNode;
+}) {
   const load = useServerFn(getFleetPerformance);
+  const loadOwner = useServerFn(getMyPartnerPerformance);
   const [period, setPeriod] = useState<PerformancePeriod>("last_90");
   const [sort, setSort] = useState<PerformanceSort>("utilizationPct");
-  const q = useQuery({ queryKey: ["fleet-performance", period, refreshKey], queryFn: () => load({ data: { period } }), staleTime: 60_000 });
-  const d = q.data;
+  const q = useQuery({
+    queryKey: owner ? ["partner", "performance", period, owner.previewPartnerId ?? ""] : ["fleet-performance", period, refreshKey],
+    queryFn: async () => {
+      if (!owner) return load({ data: { period } });
+      const r = await loadOwner({ data: { period, ...owner } });
+      return "locked" in r ? null : r;
+    },
+    staleTime: 60_000,
+  });
+  const d = q.data ?? undefined;
   const byId = new Map((d?.vehicles ?? []).map((v) => [v.id, v]));
   const rows = d ? sortPerformance(d.rows, sort) : [];
   const fleetCards = d ? [
@@ -74,7 +90,7 @@ export function FleetPerformancePanel({ refreshKey = 0 }: { refreshKey?: number 
                       <tr key={r.vehicleId} className="border-b border-[#F1F1F4] last:border-0" data-testid="performance-row">
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
-                            <span className="h-8 w-11 shrink-0 overflow-hidden rounded bg-[#F1F1F4]"><VehicleStaffPhoto path={v?.thumbnailPath ?? null} name={name} className="h-full w-full object-cover" /></span>
+                            <span className="h-8 w-11 shrink-0 overflow-hidden rounded bg-[#F1F1F4]">{renderPhoto ? renderPhoto(r.vehicleId, name) : <VehicleStaffPhoto path={v?.thumbnailPath ?? null} name={name} className="h-full w-full object-cover" />}</span>
                             <span className="min-w-0">
                               <span className="block truncate font-semibold">{v?.plate || "No Plate"}</span>
                               <span className="block truncate text-[11.5px] text-muted-foreground">{v?.vinLast6 ? `VIN ${v.vinLast6}` : name}</span>
