@@ -405,6 +405,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           day={day}
           vehicles={vehicles as never}
           onHistory={(year, vehicleId) => go(earningsHistorySearch(year, day, vehicleId))}
+          onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "payments", filter } } as never)}
         />
       )}
       <AccountingToolbar

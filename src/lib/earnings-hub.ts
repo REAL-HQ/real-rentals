@@ -15,7 +15,7 @@ export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other"
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
   // Colors: site success green, yellow-600 (readable on white), and the site's red (Dolmar t981u).
   { id: "rent", label: "Rent", color: "#16A34A", help: "Rent collected in this period, including daily plan days." },
-  { id: "reservation", label: "Reservations", color: "#CA8A04", help: "Reservations collected. Each one is credited to the first week of rent." },
+  { id: "reservation", label: "Reservations", color: "#FACC15", help: "Reservations collected. Each one is credited to the first week of rent." },
   { id: "reimbursements", label: "Expenses", color: "#D03020", help: "Tolls, damage, fuel and other charges passed to renters." },
   { id: "other", label: "Other", color: "#B4B4BC", help: "Late fees and other charges paid by renters." },
 ];
@@ -74,6 +74,19 @@ export function historyByRentalRows(lines: readonly {
 }
 
 export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
+
+/**
+ * Plan step 2: money not collected yet. Shown in the chart and legend, never in
+ * the headline. Overdue was Missed in the plan (Dolmar t983u: say Overdue).
+ */
+export type OutlookSeries = "upcoming" | "overdue";
+export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
+  { id: "upcoming", label: "Upcoming", color: "#C9C9CF", help: "Rent scheduled for later this year. Not collected yet and not in the total." },
+  { id: "overdue", label: "Overdue", color: "#EA580C", help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments." },
+];
+
+/** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
+export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
 
 export const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
