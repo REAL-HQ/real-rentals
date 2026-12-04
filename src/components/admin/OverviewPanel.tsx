@@ -1073,7 +1073,7 @@ function ActionCard({
  * than a destination. The figure is money received in the range, excluding
  * deposits, against the equally long stretch immediately before it.
  */
-function RevenueCard({
+export function RevenueCard({
   amount,
   split = null,
   delta,
