@@ -67,6 +67,8 @@ export type SmsSenderOption = { id: string; label: string };
 export type RentalInfo = {
   id: string;
   status: string;
+  /** Rental vehicle id for the thread header (thumbnail, plate, VIN last 6). */
+  vehicleId?: string | null;
   vehicle: string | null;
   unitNumber: string | null;
   start: string | null;
@@ -255,6 +257,7 @@ export const getConversation = createServerFn({ method: "POST" })
       rental = {
         id: rentalRow.id,
         status: rentalRow.status,
+        vehicleId: rentalRow.vehicle_id ?? null,
         vehicle: rv ? [rv.year, rv.make, rv.model].filter(Boolean).join(" ") || null : null,
         unitNumber: rv?.unit_number ?? null,
         start: rentalRow.start_date,
