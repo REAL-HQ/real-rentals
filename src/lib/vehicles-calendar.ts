@@ -8,9 +8,9 @@ import { addDaysISO } from "@/lib/rent-standing";
 import { MONTH_LABELS } from "@/lib/earnings-hub";
 
 export type CalendarKind = "booked" | "reserved" | "service" | "open";
-export const CALENDAR_KINDS: readonly { id: Exclude<CalendarKind, "open">; label: string; color: string }[] = [
+export const CALENDAR_KINDS: readonly { id: Exclude<CalendarKind, "open">; label: string; color: string; text?: string }[] = [
   { id: "booked", label: "Booked", color: "#16A34A" },
-  { id: "reserved", label: "Reserved", color: "#CA8A04" },
+  { id: "reserved", label: "Reserved", color: "#FACC15", text: "#111114" },
   { id: "service", label: "Service", color: "#D03020" },
 ];
 export const RESERVED_STATUSES: ReadonlySet<string> = new Set(["reserved", "on_hold", "pending_reservation"]);

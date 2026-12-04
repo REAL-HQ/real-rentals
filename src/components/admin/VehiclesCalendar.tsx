@@ -71,7 +71,7 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
                     const k = CALENDAR_KINDS.find((x) => x.id === s.kind)!;
                     return (
                       <div key={`${s.kind}-${s.start}`} title={`${k.label} ${formatEarningsDate(cal!.days[s.start]!)} to ${formatEarningsDate(cal!.days[s.start + s.span - 1]!)}`}
-                        className="absolute inset-y-0.5 rounded-md text-[10.5px] font-semibold leading-5 text-white" style={{ left: `${(s.start / cols) * 100}%`, width: `${(s.span / cols) * 100}%`, background: k.color }}>
+                        className="absolute inset-y-0.5 rounded-md text-[10.5px] font-semibold leading-5" style={{ left: `${(s.start / cols) * 100}%`, width: `${(s.span / cols) * 100}%`, background: k.color, color: k.text ?? "#FFFFFF" }}>
                         <span className="block truncate px-1.5">{s.span >= 3 ? k.label : ""}</span>
                       </div>
                     );
