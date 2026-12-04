@@ -189,6 +189,8 @@ export type PartnerFinancials = {
    * share one fee. Omitted on older fixtures; the tab then derives it from splitPct.
    */
   feePct?: number | null;
+  /** The same months for each vehicle (owner Earnings Vehicle filter, plan step 5). */
+  vehicleMonths?: Record<string, PartnerMonth[]>;
 };
 
 async function readAccountFeeColumn(admin: Admin, partnerId: string): Promise<unknown> {
@@ -280,6 +282,10 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
     payouts,
     splitPct: split,
     feePct: singleFeePct(feeValues),
+    vehicleMonths: Object.fromEntries(ids.map((id: string) => [
+      id,
+      partnerMonthsByVehicle((payments ?? []).filter((p: any) => String(p.vehicle_id ?? "") === id), expenses.filter((e) => e.vehicleId === id), feeFor, months, now),
+    ])),
   };
 }
 
