@@ -48,10 +48,10 @@ export function PartnerOverview({ data, financials, onGo, now }: { data: Partner
           testId="partner-card-earnings"
           icon={DollarSign}
           tint="green"
-          label="Earnings"
+          label="Earnings To Date"
           value={locked ? "Locked" : fin ? partnerUsd(paidToDate) : dash}
           sub={locked ? LOCK_NOTE : fin ? "Paid To Date" : ""}
-          onView={locked ? undefined : () => onGo("payouts")}
+          onView={locked ? undefined : () => onGo("earnings")}
         />
         <SummaryCard
           testId="partner-card-revenue"
@@ -87,7 +87,7 @@ export function PartnerOverview({ data, financials, onGo, now }: { data: Partner
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-        <OverviewSection title="Payments" action={locked ? null : { label: "View All", onClick: () => onGo("payouts") }} testId="partner-overview-payouts">
+        <OverviewSection title="Payments" action={locked ? null : { label: "View All", onClick: () => onGo("earnings") }} testId="partner-overview-payouts">
           {locked ? (
             <EmptyNote><Lock className="mx-auto mb-2 h-4 w-4 text-[#D03020]" />{LOCK_NOTE}</EmptyNote>
           ) : (
