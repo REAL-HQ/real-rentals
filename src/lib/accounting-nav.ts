@@ -9,13 +9,16 @@ import { FIXED_COSTS_ENABLED } from "./fixed-costs-flag";
 import { resolveFixedCostSection, type FixedCostSection } from "./fixed-costs";
 
 export const ACCOUNTING_TAB = "accounting" as const;
-export const ACCOUNTING_TITLE = "Accounting";
+export const ACCOUNTING_TITLE = "Earnings";
 export const ACCOUNTING_SUBTITLE = "Manage Revenue, Expenses And Profitability";
 
 export const ACCOUNTING_VIEWS = [
   { id: "overview", label: "Overview" },
-  { id: "revenue", label: "Revenue" },
+  // Plan step 3 (Dolmar t985u, Dec 4 2026): Revenue is now Transaction History. The id stays "revenue" so old links work.
+  { id: "revenue", label: "History" },
   { id: "expenses", label: "Expenses" },
+  // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
+  { id: "performance", label: "Performance" },
 ] as const;
 export type AccountingView = (typeof ACCOUNTING_VIEWS)[number]["id"];
 
@@ -29,7 +32,7 @@ export type ExpenseSubtab = (typeof EXPENSE_SUBTABS)[number]["id"];
 /** Overview report switch, the same four views the Owner P&L had. */
 export const REPORT_VIEWS = [
   { id: "summary", label: "Summary" },
-  { id: "by_car", label: "By Car" },
+  { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
 ] as const;
@@ -42,7 +45,7 @@ export type ReportView = (typeof REPORT_VIEWS)[number]["id"];
  * (Stripe charges and fees), so it is Owner only too. Coordinators see nothing.
  */
 export const ACCOUNTING_MIN_TIER: StaffTier = "manager";
-export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", revenue: "owner", expenses: "manager" };
+export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", revenue: "owner", expenses: "manager", performance: "manager" };
 export const SUBTAB_MIN_TIER: Record<ExpenseSubtab, StaffTier> = { ledger: "manager", fixed: "owner", reimbursements: "manager" };
 
 /**

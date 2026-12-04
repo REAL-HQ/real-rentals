@@ -988,6 +988,20 @@ export const getBooking = createServerFn({ method: "POST" })
       } catch {
         // No plan read: the weekly date stays.
       }
+      // Autopay and its next charge from the shared ledger (autopay-status.ts): the same
+      // rule as the Bookings row, renter profile, Payments and Overview. Next Charge is
+      // when Stripe charges the card, never the Due date.
+      booking.nextCharge = null;
+      try {
+        const { rentalAutopayStatus } = await import("@/lib/autopay-status.server");
+        const status = await rentalAutopayStatus(sb, String(rental.id));
+        if (status) {
+          booking.autopayActive = status.autopay;
+          booking.nextCharge = status.nextCharge;
+        }
+      } catch {
+        // No ledger read: Autopay stays from the rental row, with no charge date.
+      }
       booking.balanceDue = (money?.payments ?? [])
         .filter((p) => p.status !== "paid")
         .reduce((n, p) => n + (p.balanceDue ?? p.amount ?? 0), 0);

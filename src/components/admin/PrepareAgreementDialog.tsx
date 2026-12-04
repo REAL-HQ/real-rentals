@@ -348,12 +348,12 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
               <span className="font-medium">{t.name}</span> <span className="text-muted-foreground">v{t.displayVersion}</span><br />
               <span className="text-muted-foreground">{t.insuranceIncluded ? "Insurance Included" : t.insuranceRequired ? "Insurance Required" : "No Insurance Required"} · {acknowledgmentsOf(t.body).length} Initials</span><br />
               {OWNER_APPROVED_LIBRARY[t.key]
-                ? <span className="rounded bg-success-soft px-1.5 py-0.5 text-[10.5px] text-success">Owner Approved {OWNER_APPROVED_LIBRARY[t.key].at}</span>
+                ? <span className="rounded bg-success-soft px-1.5 py-0.5 text-[10.5px] text-success">Admin Approved {OWNER_APPROVED_LIBRARY[t.key].at}</span>
                 : <span className="text-warning-foreground rounded bg-warning/15 px-1.5 py-0.5 text-[10.5px]">{DRAFT_STATUS_LABEL} — Preview Only</span>}
             </span>
           </label>
         ))}
-        <p className="text-[11px] text-muted-foreground">Only Owner-approved templates can be sent. Retired templates (v1.10 and v1.10.2) are not listed. Choosing a template does not establish insurance coverage or rental eligibility.</p>
+        <p className="text-[11px] text-muted-foreground">Only Admin-approved templates can be sent. Retired templates (v1.10 and v1.10.2) are not listed. Choosing a template does not establish insurance coverage or rental eligibility.</p>
       </Section>
 
       <Section title="Rental Details">
@@ -515,7 +515,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
                 {PAYMENT_METHODS.map((o) => <option key={o} value={o}>{o}</option>)}
               </AppSelect>
             </label>
-            <label className="col-span-2">Vehicle Owner (As Shown On The Registration)
+            <label className="col-span-2">Owner (As Shown On The Registration)
               <input className={input} value={prep.vehicleOwner ?? ""} onChange={(e) => setPrep((p) => ({ ...p, vehicleOwner: e.target.value }))} />
             </label>
           </div>
@@ -542,15 +542,15 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
         <Radio checked={prep.deposit.mode === "waived"} onChange={() => setPrep((p) => ({ ...p, deposit: { mode: "waived", amount: null, reason: p.deposit.reason } }))} label="Deposit Waived" />
         {prep.deposit.mode === "required" && <label className="block">Amount ($)<input type="number" min={0} step="0.01" className={input} value={prep.deposit.amount ?? ""} onChange={(e) => setPrep((p) => ({ ...p, deposit: { ...p.deposit, amount: e.target.value === "" ? null : Number(e.target.value) } }))} /></label>}
         {prep.deposit.mode === "waived" && <label className="block">Reason (Internal, Not Printed)<input className={input} value={prep.deposit.reason} onChange={(e) => setPrep((p) => ({ ...p, deposit: { ...p.deposit, reason: e.target.value } }))} /></label>}
-        <p className="text-[11px] text-muted-foreground">No Deposit and Deposit Waived keep the approved no-deposit wording. Deposit Required needs an Owner-approved template with deposit wording.</p>
+        <p className="text-[11px] text-muted-foreground">No Deposit and Deposit Waived keep the approved no-deposit wording. Deposit Required needs an Admin-approved template with deposit wording.</p>
       </Section>
 
       <Section title="Fees & Restrictions" open={false}>
         <dl className="grid grid-cols-[minmax(0,50%)_minmax(0,1fr)] gap-x-3 gap-y-1">
           {row("Late Payment", terms.fee_late_payment)}{row("Late Return", terms.fee_late_return)}{row("Smoking / Odor", terms.fee_smoking)}
-          {terms.fee_citation_admin ? row("Citation Admin Fee", terms.fee_citation_admin) : row("Toll Processing Fee", terms.processing_fee)}{row("Service Area", terms.service_area)}{row("Termination Notice", terms.notice_hours ? `${terms.notice_hours} hours` : "")}
+          {terms.fee_citation_admin ? row("Citation Admin Fee", terms.fee_citation_admin) : row("Toll Processing Fee", terms.processing_fee)}{terms.fee_toll_processing ? row("Toll Processing Fee", terms.fee_toll_processing) : null}{row("Service Area", terms.service_area)}{row("Termination Notice", terms.notice_hours ? `${terms.notice_hours} hours` : "")}
         </dl>
-        <p className="text-[11px] text-muted-foreground">Set by the Owner in the Agreement Builder.</p>
+        <p className="text-[11px] text-muted-foreground">Set by the Admin in the Agreement Builder.</p>
       </Section>
     </div>
   );

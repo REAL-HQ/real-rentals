@@ -6,6 +6,7 @@ import {
   buildOwnerPnl,
   currentEtMonth,
   etYmd,
+  fillChargeIdsFromDirectory,
   monthWindow,
   previousMonth,
   type OwnerCharge,
@@ -13,7 +14,7 @@ import {
   type OwnerPnlReport,
 } from "./owner-pnl";
 import type { FixedPnlBasis } from "./owner-pnl-fixed";
-import { buildOwnerPnlView, resolvePnlRange, type OwnerPnlView, type PnlFilter, type PnlPreset } from "./owner-pnl-range";
+import { buildOwnerPnlView, resolvePnlRange, stripeReadWindow, type OwnerPnlView, type PnlFilter, type PnlPreset } from "./owner-pnl-range";
 import type { OwnerFeeTxn } from "./owner-pnl-fees";
 
 /**
@@ -68,8 +69,8 @@ export async function runOwnerPnl(input: {
   const report = buildOwnerPnl({
     ...directory,
     month: input.month,
-    currentCharges: currentCharges.charges,
-    previousCharges: previousCharges.charges,
+    currentCharges: fillChargeIdsFromDirectory(currentCharges.charges, directory.payments, directory.rentals),
+    previousCharges: fillChargeIdsFromDirectory(previousCharges.charges, directory.payments, directory.rentals),
     currentFees,
     previousFees,
   });
@@ -80,50 +81,61 @@ export async function loadOwnerPnlDirectory(
   supabase: SupabaseClient<Database>,
   signal?: AbortSignal,
 ): Promise<OwnerPnlDirectory | null> {
-  const expenses = await readStable(async (cursor) => {
-    let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
-  const maintenance = await readStable(async (cursor) => {
-    let query = supabase.from("maintenance_records").select("id,vehicle_id,category,company_share,total_cost,performed_on,completed_at,created_at").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
-  const rentals = await readStable(async (cursor) => {
-    let query = supabase.from("rentals").select("id,vehicle_id,stripe_customer_id,stripe_subscription_id,driver_id,application_id,start_date,end_date,status,deposit_held,deposit_amount,deposit_refund_amount,deposit_status").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
-  const payments = await readStable(async (cursor) => {
-    let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,due_date,refunded_amount,refunded_at,paid_date,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
-  const vehicles = await readStable(async (cursor) => {
-    let query = supabase.from("vehicles").select("id,year,make,model,license_plate").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
-  const applications = await readStable(async (cursor) => {
-    let query = supabase.from("applications").select("id,user_id,full_name").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
-  const refunds = await readStable(async (cursor) => {
-    let query = supabase.from("payment_refunds").select("id,amount,status,created_at,payment_ids").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
-    if (cursor) query = query.gt("id", cursor);
-    if (signal) query = query.abortSignal(signal);
-    return query;
-  }, signal);
+  // One ordered page walk per table, all eight at once. A second full walk
+  // cannot be a snapshot: each PostgREST page is its own request, so the two
+  // walks can already tear, and a mismatch only fails the whole P&L for a
+  // write that a refresh reads again. The single walk still rejects a short
+  // page, a page over the cap, and an id that is missing or out of order.
+  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance] = await Promise.all([
+    readPages(async (cursor) => {
+      let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    readPages(async (cursor) => {
+      let query = supabase.from("maintenance_records").select("id,vehicle_id,category,company_share,total_cost,performed_on,completed_at,created_at").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    readPages(async (cursor) => {
+      let query = supabase.from("rentals").select("id,vehicle_id,stripe_customer_id,stripe_subscription_id,driver_id,application_id,start_date,end_date,status,deposit_held,deposit_amount,deposit_refund_amount,deposit_status").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    readPages(async (cursor) => {
+      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,due_date,refunded_amount,refunded_at,paid_date,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    readPages(async (cursor) => {
+      let query = supabase.from("vehicles").select("id,year,make,model,license_plate,vin").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    readPages(async (cursor) => {
+      let query = supabase.from("applications").select("id,user_id,full_name").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    readPages(async (cursor) => {
+      let query = supabase.from("payment_refunds").select("id,amount,status,created_at,payment_ids").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
+    (() => {
+      let query = supabase.from("vehicle_finance").select("vehicle_id,purchase_price").limit(OWNER_DIRECTORY_PAGE);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    })(),
+  ]);
   if (!expenses || !maintenance || !rentals || !payments || !refunds || !vehicles || !applications) return null;
-  const finance = await supabase.from("vehicle_finance").select("vehicle_id,purchase_price").limit(OWNER_DIRECTORY_PAGE);
   const purchases = finance.error || !finance.data
     ? []
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
@@ -151,7 +163,7 @@ export async function loadOwnerPnlDirectory(
       reason: row.reason, notes: row.notes,
     })),
     vehicles: vehicles.map((row) => ({
-      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate,
+      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin,
     })),
     refunds: refunds.map((row) => ({
       id: row.id, amount: row.amount, status: row.status, createdAt: row.created_at, paymentIds: row.payment_ids ?? [],
@@ -216,43 +228,70 @@ export async function runOwnerPnlView(input: {
   const today = etYmd(now);
   const range = resolvePnlRange({ preset: input.preset, now, from: input.from, through: input.through });
   if (!range || !today) return { status: "unavailable", reason: "The range could not be dated", view: null };
-  const directory = await input.load();
+  // Selected period, plus the prior period when a comparison is shown.
+  // All Time is the only preset whose window is every charge since 2019.
+  const stripeWindow = stripeReadWindow(range);
+  const coversAllTime = stripeWindow.gte <= range.allTime.gte && stripeWindow.lt >= range.allTime.lt;
+  const started = Date.now();
+  const [directory, listed, fees, fixedResult] = await Promise.all([
+    timed("directory", () => input.load()),
+    timed("charges", () => input.readCharges(stripeWindow)),
+    timed("fees", () => input.readFeeLines(stripeWindow)),
+    timed("fixed", async (): Promise<{ ok: true; fixed: FixedPnlBasis | null } | { ok: false }> => {
+      if (!input.loadFixed) return { ok: true, fixed: null };
+      try {
+        return { ok: true, fixed: await input.loadFixed() };
+      } catch {
+        return { ok: false };
+      }
+    }),
+  ]);
   if (!directory) return { status: "unavailable", reason: "P&L records were incomplete", view: null };
-  const listed = await input.readCharges({ gte: range.allTime.gte, lt: range.allTime.lt });
-  let charges: OwnerCharge[] | null = listed.ok ? listed.charges : null;
-  let allTimeRevenueKnown = listed.ok;
-  let chargesCover = listed.ok ? { gte: range.allTime.gte, lt: range.allTime.lt } : null;
-  if (!charges) {
-    const coverFrom = range.previous && range.previous.gte < range.current.gte ? range.previous.gte : range.current.gte;
-    const retry = await input.readCharges({ gte: coverFrom, lt: range.current.lt });
-    if (!retry.ok) return { status: "unavailable", reason: retry.reason, view: null };
-    charges = retry.charges;
-    allTimeRevenueKnown = false;
-    chargesCover = { gte: coverFrom, lt: range.current.lt };
-  }
-  const fees = await input.readFeeLines({ gte: range.allTime.gte, lt: range.allTime.lt });
-  let fixed: FixedPnlBasis | null = null;
-  if (input.loadFixed) {
-    try {
-      fixed = await input.loadFixed();
-    } catch {
-      return { status: "unavailable", reason: "Fixed Costs could not be read", view: null };
-    }
-  }
+  if (!listed.ok) return { status: "unavailable", reason: listed.reason, view: null };
+  if (!fixedResult.ok) return { status: "unavailable", reason: "Fixed Costs could not be read", view: null };
+  const charges = fillChargeIdsFromDirectory(listed.charges, directory.payments, directory.rentals);
+  const buildStarted = Date.now();
   const view = buildOwnerPnlView({
-    fixed,
+    fixed: fixedResult.fixed,
     directory,
     charges,
     feeTxns: fees.ok ? fees.txns : null,
     range: { preset: input.preset, ...range },
     filter: input.filter,
     today,
-    revenueKnown: chargesCover ? range.current.gte >= chargesCover.gte && range.current.gte < chargesCover.lt : false,
-    allTimeRevenueKnown,
-    chargesCover,
+    revenueKnown: true,
+    allTimeRevenueKnown: listed.ok && coversAllTime,
+    chargesCover: stripeWindow,
+    feesCover: fees.ok ? stripeWindow : null,
     collectLines: input.collectLines,
   });
-  return view ? { status: "ready", view } : { status: "unavailable", reason: "The range could not be dated", view: null };
+  console.info(`[owner-pnl] build ${Date.now() - buildStarted}ms`);
+  if (!view) return { status: "unavailable", reason: "The range could not be dated", view: null };
+  const thumbStarted = Date.now();
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadVehicleThumbnailPaths } = await import("@/lib/vehicle-thumbs.server");
+    const { isVehicleUuid } = await import("@/lib/vehicle-cell");
+    const ids = view.cars.map((car) => car.id).filter(isVehicleUuid);
+    if (ids.length) {
+      const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
+      for (const car of view.cars) car.thumbnailPath = thumbs.get(car.id) ?? null;
+    }
+  } catch {
+    // Plate and VIN stay on the row even if photos cannot be read.
+  }
+  console.info(`[owner-pnl] thumbs ${Date.now() - thumbStarted}ms`);
+  console.info(`[owner-pnl] total ${Date.now() - started}ms preset=${input.preset} charges=${charges.length} fees=${fees.ok ? fees.txns.length : 0} allTime=${coversAllTime ? 1 : 0}`);
+  return { status: "ready", view };
+}
+
+async function timed<T>(phase: string, run: () => Promise<T>): Promise<T> {
+  const started = Date.now();
+  try {
+    return await run();
+  } finally {
+    console.info(`[owner-pnl] ${phase} ${Date.now() - started}ms`);
+  }
 }
 
 async function settleFees(
@@ -268,28 +307,22 @@ async function settleFees(
   }
 }
 
-async function readStable<T extends { id: string }>(
+async function readPages<T extends { id: string }>(
   load: (cursor: string | null) => PromiseLike<Result<T>>,
   signal?: AbortSignal,
 ): Promise<T[] | null> {
-  async function scan(): Promise<T[] | null> {
-    const rows: T[] = [];
-    let cursor: string | null = null;
-    for (let page = 0; page < OWNER_DIRECTORY_MAX_PAGES; page++) {
-      signal?.throwIfAborted();
-      const response = await load(cursor);
-      if (response.error || !Array.isArray(response.data) || response.data.length > OWNER_DIRECTORY_PAGE) return null;
-      for (const row of response.data) {
-        if (typeof row.id !== "string" || !row.id || (cursor !== null && row.id <= cursor)) return null;
-        cursor = row.id;
-        rows.push(row);
-      }
-      if (response.data.length < OWNER_DIRECTORY_PAGE) return rows;
+  const rows: T[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < OWNER_DIRECTORY_MAX_PAGES; page++) {
+    signal?.throwIfAborted();
+    const response = await load(cursor);
+    if (response.error || !Array.isArray(response.data) || response.data.length > OWNER_DIRECTORY_PAGE) return null;
+    for (const row of response.data) {
+      if (typeof row.id !== "string" || !row.id || (cursor !== null && row.id <= cursor)) return null;
+      cursor = row.id;
+      rows.push(row);
     }
-    return null;
+    if (response.data.length < OWNER_DIRECTORY_PAGE) return rows;
   }
-  const first = await scan();
-  const second = await scan();
-  if (!first || !second || JSON.stringify(first) !== JSON.stringify(second)) return null;
-  return first;
+  return null;
 }

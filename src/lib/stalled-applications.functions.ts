@@ -1,3 +1,4 @@
+import { isContactClosed } from "@/lib/contact-closed";
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireManager } from "@/lib/roles.server";
@@ -224,6 +225,8 @@ export const listStalledApplications = createServerFn({ method: "GET" })
     const today = new Date();
     const rows: StalledApplicationRow[] = [];
     for (const row of apps) {
+      // Declined and Unqualified leads are closed: not on the stalled list.
+      if (withContact && isContactClosed(row as { contact_status?: unknown })) continue;
       const id = String(row.id);
       const categories = related.docsByDriver.get(id) ?? [];
       const stalled = classifyStalled(

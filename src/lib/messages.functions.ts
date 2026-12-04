@@ -21,6 +21,12 @@ export type ConversationSummary = {
   lastChannel: Channel;
   lastAt: string;
   unread: number;
+  /** "owner" rows are in-app Owner threads (Manager and up); the key is owner:<partner id>. */
+  kind?: "person" | "owner";
+  partnerId?: string;
+  /** messages.kind of the newest row, for example in_app. */
+  lastKind?: string | null;
+  lastDirection?: string;
 };
 
 export type ThreadMessage = {
@@ -61,6 +67,8 @@ export type SmsSenderOption = { id: string; label: string };
 export type RentalInfo = {
   id: string;
   status: string;
+  /** Rental vehicle id for the thread header (thumbnail, plate, VIN last 6). */
+  vehicleId?: string | null;
   vehicle: string | null;
   unitNumber: string | null;
   start: string | null;
@@ -144,11 +152,11 @@ function effectiveState(m: any, deliveries: Record<string, string>): string | nu
 export const listConversations = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ conversations: ConversationSummary[]; unread: number }> => {
-    await requireStaff(context.userId);
+    const actor = await requireStaff(context.userId);
     const sb = await admin();
     const { data: rows, error } = await sb
       .from("messages")
-      .select("application_id, body, channel, direction, read, created_at")
+      .select("application_id, body, channel, kind, direction, read, created_at")
       .not("application_id", "is", null)
       .order("created_at", { ascending: false })
       .limit(2000);
@@ -166,7 +174,7 @@ export const listConversations = createServerFn({ method: "POST" })
       for (const a of apps ?? []) names[a.id] = { name: a.full_name || a.email || "Unnamed", status: a.status };
     }
     let unread = 0;
-    const conversations = ids.map((id) => {
+    const conversations: ConversationSummary[] = ids.map((id) => {
       const items = by.get(id)!;
       const latest = items[0];
       const u = items.filter((m) => m.direction === "inbound" && !m.read).length;
@@ -179,8 +187,33 @@ export const listConversations = createServerFn({ method: "POST" })
         lastChannel: latest.channel,
         lastAt: latest.created_at,
         unread: u,
+        kind: "person" as const,
+        lastKind: latest.kind ?? null,
+        lastDirection: latest.direction,
       };
     });
+    // In-app Owner threads join the same list for Manager and up.
+    const { tierAllows } = await import("@/lib/roles");
+    if (tierAllows(actor.tier, "manager")) {
+      const { listOwnerConversationsFor } = await import("@/lib/owner-messages.server");
+      for (const o of await listOwnerConversationsFor(sb)) {
+        unread += o.unread;
+        conversations.push({
+          applicationId: o.key,
+          name: o.name,
+          status: o.status,
+          lastBody: o.lastBody,
+          lastChannel: o.lastChannel as Channel,
+          lastAt: o.lastAt,
+          unread: o.unread,
+          kind: "owner",
+          partnerId: o.partnerId,
+          lastKind: o.lastKind,
+          lastDirection: o.lastDirection,
+        });
+      }
+      conversations.sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
+    }
     return { conversations, unread };
   });
 
@@ -224,6 +257,7 @@ export const getConversation = createServerFn({ method: "POST" })
       rental = {
         id: rentalRow.id,
         status: rentalRow.status,
+        vehicleId: rentalRow.vehicle_id ?? null,
         vehicle: rv ? [rv.year, rv.make, rv.model].filter(Boolean).join(" ") || null : null,
         unitNumber: rv?.unit_number ?? null,
         start: rentalRow.start_date,

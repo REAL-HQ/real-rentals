@@ -62,6 +62,31 @@ describe("reported owes", () => {
     expect(reported.overdue_owed).toBe(450);
     expect(reported.overdue_days).toBe(4);
   });
+
+  test("a closed rental does not owe the leftover next week after return (James Smith Jr, Dec 3 2026)", () => {
+    const payments = [
+      { type: "rent", status: "paid", amount: 350, balanceDue: 0, dueDate: "2026-11-12", paidDate: "2026-11-12" },
+      { type: "rent", status: "paid", amount: 375, balanceDue: 0, dueDate: "2026-11-19", paidDate: "2026-11-19" },
+    ];
+    const rental = {
+      id: "9108ea8c-528f-4a81-9237-af505a1b208a",
+      status: "closed",
+      start_date: "2026-11-12",
+      end_date: "2026-11-25",
+      weekly_rate: 375,
+      next_payment_due: "2026-11-26",
+      balance_due_cents: 0,
+    };
+    const asActive = reportedOwes({ today: "2026-12-03", payments, rental: { ...rental, status: "active" } });
+    const asClosed = reportedOwes({ today: "2026-12-03", payments, rental });
+    expect(asActive.total_owed).toBe(375);
+    expect(asActive.rent_owed).toBe(375);
+    expect(asClosed.total_owed).toBe(0);
+    expect(asClosed.rent_owed).toBe(0);
+    expect(asClosed.overdue_owed).toBe(0);
+    expect(asClosed.upcoming).toBeNull();
+  });
+
 });
 
 describe("unpaid late fee on a payment row", () => {

@@ -70,3 +70,38 @@ describe("Edit on ledger rows", () => {
     expect(panel).not.toMatch(/<select[\s>]/);
   });
 });
+
+describe("ledger table column", () => {
+  const columns = readFileSync(new URL("../src/components/admin/accounting/columns.ts", import.meta.url), "utf8");
+  const details = readFileSync(new URL("../src/components/admin/accounting/ExpenseDetailsModal.tsx", import.meta.url), "utf8");
+  const ledgerCols = columns.slice(columns.indexOf("export const LEDGER_COLUMNS"), columns.indexOf("export const REIMBURSEMENT_COLUMNS"));
+  const reimbursementCols = columns.slice(columns.indexOf("export const REIMBURSEMENT_COLUMNS"));
+
+  test("Vendor is not a ledger table column; the total still follows the visible columns", () => {
+    expect(ledgerCols).not.toContain('id: "vendor"');
+    expect(ledgerCols).not.toContain('label: "Vendor"');
+    expect(ledgerUi).not.toContain('show("vendor")');
+    expect(ledgerUi).toContain('colSpan={Math.max(1, cols.findIndex((c) => c.id === "amount"))}');
+    expect(ledgerUi).toContain('data-testid="ledger-total"');
+  });
+
+  test("vendor stays on the details drawer, the export and the vendor filter", () => {
+    const filters = readFileSync(new URL("../src/components/admin/accounting/AccountingFiltersForm.tsx", import.meta.url), "utf8");
+    const fields = readFileSync(new URL("../src/components/admin/accounting/ExpenseFields.tsx", import.meta.url), "utf8");
+    expect(details).toContain('<DetailRow label="Vendor">{vendorName ?? "-"}</DetailRow>');
+    expect(ledgerUi).toContain('"Date", "Vehicle", "Plate", "VIN", "Category", "Source", "Vendor", "Description", "Method", "Reference", "Amount", "Receipt"');
+    expect(filters).toContain('<FilterField label="Vendor">');
+    expect(fields).toContain('<Field label="Vendor">');
+    expect(accounting).toContain("listExpenseVendors");
+  });
+
+  test("Fixed and Reimbursements column lists are unchanged and have no Vendor column", () => {
+    const fixed = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
+    const reimbursements = readFileSync(new URL("../src/components/admin/RenterReimbursements.tsx", import.meta.url), "utf8");
+    expect(reimbursementCols).not.toContain("vendor");
+    expect(reimbursementCols).toContain('label: "Renter"');
+    expect(reimbursementCols).toContain('label: "Reason"');
+    expect(fixed).not.toContain("Vendor");
+    expect(reimbursements).not.toContain("Vendor");
+  });
+});

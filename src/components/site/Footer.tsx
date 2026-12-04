@@ -14,18 +14,18 @@ const trustBar = [
 ];
 
 const ownerLinks: { to: string; label: string; hash?: string }[] = [
-  { to: "/partners", label: "How It Works" },
-  { to: "/partners", hash: "faq", label: "Owner FAQ" },
+  { to: "/owners", label: "How It Works" },
+  { to: "/owners", hash: "faq", label: "Owner FAQ" },
 ];
 
 export function Footer() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const matches = useRouterState({ select: (s) => s.matches });
-  const isPartners = pathname === "/partners";
+  const isOwners = pathname === "/owners";
   const isCity = matches.some((m) => m.routeId === "/$slug");
   return (
-    <footer className={isPartners || isCity ? "" : "mt-24"}>
-      {!isPartners && (
+    <footer className={isOwners || isCity ? "" : "mt-24"}>
+      {!isOwners && (
       <div className="border-y border-border bg-soft">
         <div className="container-real py-4 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs md:text-sm text-foreground/80">
           {trustBar.map(({ label, Icon }) => (
@@ -37,7 +37,7 @@ export function Footer() {
         </div>
       </div>
       )}
-      {!(isPartners || isCity) && (
+      {!(isOwners || isCity) && (
       <div className="bg-real-red text-white">
         <div className="container-real py-14 md:py-20 flex flex-col items-center gap-8 text-center">
           <div>
@@ -52,10 +52,10 @@ export function Footer() {
               Get My Quote →
             </Link>
             <Link
-              to="/partners"
+              to="/owners"
               className="inline-flex items-center justify-center rounded-lg border border-white/40 text-white px-6 py-3 text-sm font-medium hover:bg-white/10 transition active:scale-95"
             >
-              Become A Partner
+              Become An Owner
             </Link>
           </div>
         </div>

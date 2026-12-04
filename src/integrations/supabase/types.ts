@@ -13159,6 +13159,7 @@ export type Database = {
         Row: {
           application_id: string | null
           autopay_active: boolean
+          autopay_next_charge_on: string | null
           balance_due_cents: number
           card_brand: string | null
           card_exp_month: number | null
@@ -13205,6 +13206,7 @@ export type Database = {
         Insert: {
           application_id?: string | null
           autopay_active?: boolean
+          autopay_next_charge_on?: string | null
           balance_due_cents?: number
           card_brand?: string | null
           card_exp_month?: number | null
@@ -13251,6 +13253,7 @@ export type Database = {
         Update: {
           application_id?: string | null
           autopay_active?: boolean
+          autopay_next_charge_on?: string | null
           balance_due_cents?: number
           card_brand?: string | null
           card_exp_month?: number | null

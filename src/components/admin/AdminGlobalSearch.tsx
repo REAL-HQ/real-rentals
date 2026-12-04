@@ -8,11 +8,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { listDriverRows } from "@/lib/drivers-list.functions";
 import { listVehicles } from "@/lib/vehicles-list.functions";
 import { searchDestination, searchResults, type SearchKind, type SearchResult } from "./admin-search";
+import { LinkedVehicleCell } from "./VehicleCell";
 
 const GROUPS = [
   { kind: "drivers", label: "Drivers", icon: Users },
   { kind: "vehicles", label: "Vehicles", icon: Car },
-  { kind: "partners", label: "Partners", icon: Handshake },
+  { kind: "partners", label: "Owners", icon: Handshake },
 ] as const;
 
 export function AdminGlobalSearch({ userId, allowed, onSelect }: {
@@ -83,9 +84,9 @@ export function AdminGlobalSearch({ userId, allowed, onSelect }: {
         }
       }}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
-      <input ref={input} type="search" aria-label="Search drivers, vehicles and partners"
+      <input ref={input} type="search" aria-label="Search drivers, vehicles and owners"
         aria-expanded={show} aria-controls={show ? "admin-search-results" : undefined}
-        placeholder="Search Drivers, Vehicles, Partners…" value={query}
+        placeholder="Search Drivers, Vehicles, Owners…" value={query}
         onFocus={() => setOpen(true)}
         onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
         className="w-full rounded-full border border-border bg-popover py-2 pl-10 pr-9 text-[13px] text-popover-foreground outline-none placeholder:text-muted-foreground focus:border-brand/40 focus:ring-2 focus:ring-brand/20 [&::-webkit-search-cancel-button]:appearance-none" />
@@ -105,8 +106,14 @@ export function AdminGlobalSearch({ userId, allowed, onSelect }: {
                   : group.matches.map((result) => <Link key={result.id} to="/admin" search={searchDestination(result)}
                     data-search-result onClick={() => { onSelect(result); setQuery(""); setOpen(false); }}
                     className="block border-b border-border px-3 py-2.5 outline-none last:border-0 hover:bg-muted focus-visible:bg-muted">
-                    <div className="text-[13px] font-medium">{result.label}</div>
-                    {!!result.detail && <div className="break-words text-xs text-muted-foreground">{result.detail}</div>}
+                    {result.kind === "vehicles" ? (
+                      <LinkedVehicleCell vehicleId={result.id} size="sm" fallback={{ label: result.label, plate: result.plate, vinLast6: result.vinLast6 }} />
+                    ) : (
+                      <>
+                        <div className="text-[13px] font-medium">{result.label}</div>
+                        {!!result.detail && <div className="break-words text-xs text-muted-foreground">{result.detail}</div>}
+                      </>
+                    )}
                   </Link>)}
               </section>;
             })}

@@ -1,9 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ledgerRentalFromRow, ledgerToday } from "@/lib/rental-ledger";
-import { addDays, weekStart } from "@/lib/money-rules";
-import { buildWeekCalendar, type WeekCalendar } from "@/lib/week-calendar";
+import { LEDGER_PAYMENT_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday, type LedgerPayment } from "@/lib/rental-ledger";
+import { addDays } from "@/lib/money-rules";
+import { buildRangeCalendar, revenueRange, revenueSpanOf, type RevenueSpan, type WeekCalendar } from "@/lib/week-calendar";
 
 export type WeekRenter = { name: string; applicationId: string | null; vehicleId: string | null };
 export type WeekCalendarResponse = {
@@ -19,25 +19,48 @@ export type WeekCalendarResponse = {
 };
 
 /**
- * Accounting > Revenue > This Week (Owner, like the rest of Revenue). Reads the same
+ * Accounting > Revenue period strip (Owner, like the rest of Revenue). Reads the same
  * rows as the fleet ledger snapshot (ledger-rows.server.ts) with money in for the
- * chosen week, then itemizes it by day (week-calendar.ts). Read-only.
+ * chosen month, week, or day, then itemizes it by day (week-calendar.ts). Read-only.
+ * Week stays the default when `span` is omitted.
  */
 export const getWeekCalendar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(d ?? {}))
+  .inputValidator((d: unknown) => z.object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    span: z.enum(["month", "week", "day"]).optional(),
+  }).parse(d ?? {}))
   .handler(async ({ data, context }): Promise<WeekCalendarResponse> => {
     const { requireOwner } = await import("@/lib/roles.server");
     await requireOwner(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();
-    const from = weekStart(data.day ?? today);
-    const through = addDays(from, 6);
-    // A future week has no money in yet; reading through today keeps the query valid.
+    const span: RevenueSpan = revenueSpanOf(data.span);
+    const { from, through } = revenueRange(span, data.day ?? today);
+    // A future range has no money in yet; reading through today keeps the query valid.
     const paidThrough = through < today ? through : today;
     const { rentalRows, payments, plans } = await loadLedgerRows(supabaseAdmin, { paidFrom: from, paidThrough: paidThrough < from ? from : paidThrough });
-    const calendar = buildWeekCalendar({ today, day: from, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans });
+    // Active rentals already include every payments row. This adds a due in the
+    // range that was paid outside it (early or late) on a rental that is not active,
+    // so the strip can still apply that payment to its due. Read only.
+    const dueRows = await supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).gte("due_date", from).lt("due_date", addDays(through, 1)).limit(5000);
+    if (dueRows.error) throw new Error(dueRows.error.message);
+    if ((dueRows.data ?? []).length >= 5000) throw new Error("Too many payment rows to total. Narrow the range.");
+    const byId = new Map<string, LedgerPayment>();
+    for (const p of payments) if (p.id) byId.set(p.id, p);
+    for (const row of (dueRows.data ?? []) as Record<string, unknown>[]) {
+      const p = ledgerPaymentFromRow(row);
+      if (p.id && !byId.has(p.id)) byId.set(p.id, p);
+    }
+    const calendar = buildRangeCalendar({
+      today,
+      from,
+      through,
+      rentals: rentalRows.map(ledgerRentalFromRow),
+      payments: [...byId.values(), ...payments.filter((p) => !p.id)],
+      dailyPlans: plans,
+    });
 
     // Who: renter name (applications.full_name) and vehicle for each rental on the week.
     const rentalIds = new Set<string>();

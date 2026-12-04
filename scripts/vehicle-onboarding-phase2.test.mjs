@@ -164,7 +164,7 @@ seedOne();
 r = await post("dmv", { title_number: "T-12345" }, "mgr-1");
 ok(r.ok === true, "the rest of the save goes through");
 ok(fields(r.rejected).join() === "title_number", "the title number comes back as rejected");
-ok(/Owner-only/i.test(r.rejected[0].reason), `  saying why (${r.rejected[0].reason})`);
+ok(/Admin-only/i.test(r.rejected[0].reason), `  saying why (${r.rejected[0].reason})`);
 ok(!titleRow(), "  and nothing was written to the Owner-only table");
 ok((r.saved ?? []).length === 0, "  it is not reported as saved");
 // The refusal must not become a way to read an Owner-only value back.
@@ -323,7 +323,7 @@ prop = await readRegistration("mgr-1");
 res = await applyFields(prop, ["title_number", "registration_number"], ["title_number"], "mgr-1");
 out = res.results[0];
 ok(fields(out.rejected).includes("title_number"), "the title number comes back rejected");
-ok(/Owner only/i.test((out.rejected ?? [])[0]?.reason ?? ""), "  with the reason");
+ok(/Admin only/i.test((out.rejected ?? [])[0]?.reason ?? ""), "  with the reason");
 ok(!S.tables.vehicle_titles.length && S.tables.vehicles[0].title_number == null,
   "  and no title identifier was stored anywhere");
 ok(Object.keys((out.rejected ?? [])[0] ?? {}).sort().join() === "field,label,reason",
@@ -626,7 +626,12 @@ ok(/label="Status"[\s\S]{0,280}error=\{err\("status"\)\}/.test(drawerSource), "t
 // =========================================================================
 console.log("\nthe bands are the same two rules as everywhere else");
 const READY = { year: 2013, make: "Ford", model: "Fusion", vin: VIN, weekly_rate: 350 };
-ok(L.readinessBand(READY, true) === "listing_ready", "ready + a published photo is Listing Ready");
+ok(L.readinessBand(READY, true) === "listing_ready", "ready + a published photo, with no public status, is Listing Ready");
+ok(L.readinessBand({ ...READY, status: "available", archived_at: null }, true) === "listed", "the same car on the public catalog is Listed");
+ok(L.readinessBand({ ...READY, status: "for_sale" }, true) === "listing_ready", "For Sale meets the listing rules and stays off the public site");
+ok(L.readinessBand({ ...READY, status: "archived", archived_at: "2026-01-01T00:00:00Z" }, true) === "unlisted", "an archived car is Unlisted even with a published photo");
+ok(L.readinessBand({ ...READY, status: "sold", archived_at: "2026-01-01T00:00:00Z" }, true) === "listing_ready", "Sold is hidden by archived_at and is not the Unlisted archive");
+ok(L.readinessBand({ ...READY, status: "onboarding" }, true) === "listed", "Needs Setup status is still on the public catalog");
 ok(L.readinessBand(READY, false) === "rental_ready", "ready without one is Rental Ready");
 ok(L.readinessBand({ ...READY, weekly_rate: 0 }, true) === "not_ready", "$0 is not a rate, photo or no photo");
 ok(L.readinessBand({ ...READY, weekly_rate: null }, false) === "not_ready", "no rate is Needs Setup");
@@ -636,7 +641,8 @@ ok(L.readinessGaps({ ...READY, weekly_rate: null }, false).join() === "Weekly Ra
   "the gaps name what is missing");
 ok(L.readinessGaps(READY, false).join() === "Published Listing Photo",
   "a car short only of a photo says so");
-ok(L.readinessGaps(READY, true).length === 0, "and a Listing Ready car has no gaps");
+ok(L.readinessGaps(READY, true).join() === "Public Listing", "a photo without a public status names that gap");
+ok(L.readinessGaps({ ...READY, status: "available" }, true).length === 0, "a Listed car has no gaps");
 ok(L.isReadinessFilter("not_ready") && !L.isReadinessFilter("nearly"), "only the real bands are filters");
 
 function seedFleet() {
@@ -668,19 +674,22 @@ const listing = (over = {}) =>
 console.log("\nthe chips count the fleet");
 seedFleet();
 let res3 = await listing();
-ok(res3.readinessCounts.listing_ready === 1, `1 Listing Ready (got ${res3.readinessCounts.listing_ready})`);
+ok(res3.readinessCounts.listed === 1, `1 Listed (got ${res3.readinessCounts.listed})`);
+ok(res3.readinessCounts.listing_ready === 0, `0 Listing Ready while every published car is on the site (got ${res3.readinessCounts.listing_ready})`);
+ok(res3.readinessCounts.unlisted === 1, `1 Unlisted, the archived car (got ${res3.readinessCounts.unlisted})`);
 ok(res3.readinessCounts.rental_ready === 1, `1 Rental Ready (got ${res3.readinessCounts.rental_ready})`);
 ok(res3.readinessCounts.not_ready === 1, `1 Needs Setup (got ${res3.readinessCounts.not_ready})`);
 ok(res3.rows.length === 3, "the archived car is out of the normal view");
+ok(res3.rows.every((v) => v.readiness !== "unlisted"), "and is not graded into the visible rows");
 ok(res3.fleetTotal === 4, "the explicit whole-fleet total includes the archived car");
-ok(!Object.values(res3.readinessCounts).some((n) => n > 3), "  and out of the counts");
+ok(!Object.values(res3.readinessCounts).some((n) => n > 3), "  no band counts the same car twice");
 
 console.log("\nan unapproved photo does not make a car listing ready");
 ok(res3.rows.find((v) => v.id === V2).readiness === "rental_ready",
   "SYN-2 has an unpublished photo and stays Rental Ready");
 ok(res3.rows.find((v) => v.id === V2).readinessGaps.join() === "Published Listing Photo",
   "  and the list says exactly what it needs");
-ok(res3.rows.find((v) => v.id === V1).readiness === "listing_ready", "control: the published one IS Listing Ready");
+ok(res3.rows.find((v) => v.id === V1).readiness === "listed", "control: the published one on the public catalog IS Listed");
 
 console.log("\nthe counts do not change as you page");
 seedFleet();
@@ -699,7 +708,7 @@ ok(p1.rows[0].id !== p2.rows[0].id, "and the two pages are different cars");
 
 console.log("\nfiltering by a band returns that band, and pages correctly");
 seedFleet();
-for (const band of ["listing_ready", "rental_ready", "not_ready"]) {
+for (const band of ["listed", "rental_ready", "not_ready"]) {
   const f = await listing({ ready: band });
   ok(f.rows.length === 1 && f.rows[0].readiness === band, `${band}: one matching car`);
   ok(f.fleetTotal === 4, "  readiness filters do not hide the fleet total");
@@ -707,14 +716,23 @@ for (const band of ["listing_ready", "rental_ready", "not_ready"]) {
   ok(JSON.stringify(f.readinessCounts) === JSON.stringify(res3.readinessCounts),
     `  while the chips still count the whole fleet`);
 }
+const unlisted = await listing({ ready: "unlisted" });
+ok(unlisted.rows.length === 1 && unlisted.rows[0].id === V4 && unlisted.rows[0].readiness === "unlisted",
+  "Unlisted is the archived car, and the chip can find it");
+ok(unlisted.total === 1 && unlisted.readinessCounts.unlisted === 1, "the pager and the chip agree");
+seedFleet();
+S.tables.vehicles[0].status = "for_sale";
+const hidden = await listing();
+ok(hidden.rows.find((v) => v.id === V1).readiness === "listing_ready", "For Sale with a published photo is Listing Ready");
+ok(hidden.readinessCounts.listing_ready === 1 && hidden.readinessCounts.listed === 0, "and it is not counted as Listed");
 
 console.log("\na band with nothing in it says so instead of showing everything");
 seedFleet();
 S.tables.vehicles = S.tables.vehicles.filter((v) => v.id !== V1);
-let empty = await listing({ ready: "listing_ready" });
+let empty = await listing({ ready: "listed" });
 ok(empty.rows.length === 0 && empty.total === 0, "no rows, and no claim of any");
 ok(empty.fleetTotal === 3, "empty readiness results still return the full fleet total");
-ok(empty.readinessCounts.listing_ready === 0, "  the count agrees");
+ok(empty.readinessCounts.listed === 0, "  the count agrees");
 ok(Array.isArray(empty.statuses) && empty.statuses.length > 0, "  and the other filters still work");
 
 console.log("\nthe readiness filter composes with the others");

@@ -155,7 +155,7 @@ function TxCard({ t, d, isManager, reload, openFile }: { t: any; d: any; isManag
                   {isManager && e.documentId && <button onClick={() => openFile(e.documentId)} className="text-xs inline-flex items-center gap-1 text-[#55555E] hover:text-[#111114]"><Eye className="w-3.5 h-3.5" /> View</button>}
                 </div>
               ))}
-              {!isManager && <p className="text-xs text-[#9A9AA3] mt-1">Originals contain pricing and are available to Managers and Owners only.</p>}
+              {!isManager && <p className="text-xs text-[#9A9AA3] mt-1">Originals contain pricing and are available to Managers and Admins only.</p>}
             </div>
           </div>
           <div className="space-y-3">
@@ -181,7 +181,7 @@ function TxCard({ t, d, isManager, reload, openFile }: { t: any; d: any; isManag
             </div>
             {fin && (
               <div className="rounded-lg border border-[#EDEDF0] p-3">
-                <div className="text-[11px] tracking-wider text-[#9A9AA3] mb-1">Financial Summary (Manager / Owner)</div>
+                <div className="text-[11px] tracking-wider text-[#9A9AA3] mb-1">Financial Summary (Manager / Admin)</div>
                 {["labor", "parts", "misc", "shopSupplies", "tax", "warrantyCredit", "vendorCredit", "other"].filter((k) => fin.summary?.[k] != null).map((k) => <Field key={k} k={k === "shopSupplies" ? "Shop Supplies" : k === "warrantyCredit" ? "Warranty Credit" : k === "vendorCredit" ? "Vendor Credit" : k[0].toUpperCase() + k.slice(1)} v={usd(fin.summary[k])} />)}
                 <Field k="Invoice Total" v={`${usd(fin.summary?.total)}${fin.summarySource ? ` · from ${fin.summarySource}` : ""}`} />
                 <Field k="Reconciliation" v={REC[fin.reconciliation?.status] ?? "—"} tone={fin.reconciliation?.status === "reconciled" ? undefined : "warn"} />

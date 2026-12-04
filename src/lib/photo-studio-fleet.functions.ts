@@ -39,7 +39,7 @@ async function budget(sb: any) {
 
 async function loadCars(sb: any): Promise<FleetCarInput[]> {
   const { data: vehicles } = await sb.from("vehicles")
-    .select("id,unit_number,year,make,model,status,archived_at")
+    .select("id,unit_number,year,make,model,license_plate,vin,status,archived_at")
     .order("unit_number", { ascending: true });
   const ids = ((vehicles ?? []) as any[]).map((v) => v.id as string);
   if (!ids.length) return [];
@@ -77,6 +77,8 @@ async function loadCars(sb: any): Promise<FleetCarInput[]> {
       year: v.year ?? null,
       make: v.make ?? null,
       model: v.model ?? null,
+      plate: v.license_plate ?? null,
+      vin: v.vin ?? null,
       status: v.status ?? null,
       archivedAt: v.archived_at ?? null,
       originals: rows.filter((r: any) => r.kind === "original").map((r: any) => ({

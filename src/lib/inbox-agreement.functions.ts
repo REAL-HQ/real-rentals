@@ -80,7 +80,7 @@ export const fileInboxAgreement = createServerFn({ method: "POST" })
     }
     const { refreshBatchStatus } = await import("@/lib/fleet-inbox-core.server");
     for (const b of new Set<string>((itemRows ?? []).map((r: any) => String(r.batch_id)))) await refreshBatchStatus(b);
-    return { ok: true as const, documentId: data.documentId, nextStep: "Review and Verify it on the renter's Documents tab (Owner or Manager)." };
+    return { ok: true as const, documentId: data.documentId, nextStep: "Review and Verify it on the renter's Documents tab (Admin or Manager)." };
   });
 
 /** Renters an agreement may be filed to: approved or active, not deleted. */

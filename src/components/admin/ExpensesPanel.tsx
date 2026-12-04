@@ -200,7 +200,7 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
       <EmptyState
         icon={<TrendingUp className="w-6 h-6" strokeWidth={1.75} />}
         title="No Vehicles Yet"
-        hint="Add your cars, and this will show what each one earns against what it costs."
+        hint="Add your vehicles, and this will show what each one earns against what it costs."
       />
     );
   }
@@ -223,10 +223,10 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
           <tbody>
             {rows.map((r) => (
               <tr key={r.vehicle_id} {...rowNav(navigate, r.vehicle_id ? { tab: "vehicles", id: r.vehicle_id } : null, "border-t border-border")}>
-                <td className="px-4 py-3 max-lg:whitespace-nowrap">
-                  <span className="font-medium">{r.label}</span>
+                <td className="min-w-0 max-w-[16rem] px-4 py-3">
+                  <LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.label, year: r.year, make: r.make, model: r.model, plate: r.license_plate }} />
                   {r.status && (
-                    <span className="block text-xs text-muted-foreground ">{formatStatusLabel(r.status)}</span>
+                    <span className="block text-xs text-muted-foreground">{formatStatusLabel(r.status)}</span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{money2(r.revenue)}</td>
@@ -260,7 +260,7 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
 
       <p className="text-xs text-muted-foreground" data-testid="vehicle-basis-note">
         Vehicle Basis. Excludes Owner-Only Items: Stripe Fees, Refunds And Fixed Costs.
-        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each car. Held funds are excluded, since they are held rather than earned.
+        Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each vehicle. Held funds are excluded, since they are held rather than earned.
         Maintenance counts the company's share only, and service already recorded as a linked expense is counted once, under Expenses.
       </p>
     </div>
@@ -521,7 +521,7 @@ export function Ledger({
                   <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                     {fmtDate(r.incurred_on + "T00:00:00")}
                   </td>
-                  <td className="px-4 py-3"><LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.vehicle_label }} /></td>
+                  <td className="px-4 py-3"><LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /></td>
                   <td className="px-4 py-3 max-lg:whitespace-nowrap">
                     {EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category}
                   </td>
@@ -731,7 +731,7 @@ export function ExpenseForm({
           <Field label="Vehicle" full>
             {editing ? (
               <div className="rounded-lg border border-border bg-[#FAFAFB] px-3 py-2" data-testid="expense-edit-vehicle">
-                <LinkedVehicleCell vehicleId={vehicleId} size="sm" fallback={{ label: expense?.vehicle_label ?? null }} />
+                <LinkedVehicleCell vehicleId={vehicleId} size="sm" fallback={{ label: expense?.vehicle_label ?? null, plate: expense?.vehicle_plate, vin: expense?.vehicle_vin }} />
               </div>
             ) : (
               <VehicleCombobox

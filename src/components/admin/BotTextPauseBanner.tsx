@@ -42,7 +42,7 @@ export function BotTextPauseBanner({ applicationId }: { applicationId: string })
   return (
     <div role="status" data-bot-text-pause className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#E4E4E8] bg-[#FAFAFB] px-4 py-3 text-sm text-[#33333A]">
       <span className="rounded-full bg-[#55555E] px-2 py-0.5 text-[11px] font-semibold text-white">Bots Paused</span>
-      <span className="min-w-0 flex-1">Staff Are Texting This Person. Automatic Texts And Emails Hold Until {fmt(until)}.</span>
+      <span className="min-w-0 flex-1">The Team Is Texting This Person. Automatic Texts And Emails Hold Until {fmt(until)}.</span>
       <button type="button" disabled={busy} onClick={() => void act("extend")} className={btn}>+48 Hours</button>
       <button type="button" disabled={busy} onClick={() => void act("clear")} className={btn}>Resume Bots</button>
     </div>

@@ -671,9 +671,9 @@ function templateSendRefusal(meta: TemplateMeta): string | null {
   const retired = meta.key ? libraryTemplate(meta.key)?.retired : undefined;
   if (retired) return `${meta.label} is retired, so it cannot be sent. ${retired.reason}`;
   if (meta.key && meta.approvalStatus !== "approved")
-    return `${meta.label} is not approved, so it cannot be sent. The Owner approves it in the Agreement Template Library after legal review.`;
+    return `${meta.label} is not approved, so it cannot be sent. The Admin approves it in the Agreement Template Library after legal review.`;
   if (meta.versioningActive && meta.approvalStatus !== "approved")
-    return `The agreement template (${meta.label}) has not been approved by the Owner, so it cannot be sent.`;
+    return `The agreement template (${meta.label}) has not been approved by the Admin, so it cannot be sent.`;
   return null;
 }
 
@@ -691,7 +691,7 @@ function libraryAsActive(lib: LibraryTemplate): { body: string; meta: TemplateMe
     body: lib.body,
     meta: {
       id: null, key: lib.key, name: lib.name, version: 1, approvalStatus: ok ? "approved" : "draft",
-      label: ok ? `${lib.name} v${lib.displayVersion} — Owner Approved ${ok.at}` : `${lib.name} v${lib.displayVersion} — ${DRAFT_STATUS_LABEL}`,
+      label: ok ? `${lib.name} v${lib.displayVersion} — Admin Approved ${ok.at}` : `${lib.name} v${lib.displayVersion} — ${DRAFT_STATUS_LABEL}`,
       effectiveDate: ok ? ok.at : null, approvedAt: ok ? ok.at : null, versioningActive: false, schemaReady: false,
     },
   };
@@ -788,8 +788,8 @@ export function templateFieldBlockers(tplBody: string, data: MergeData, blockers
     payment_method: { label: "Payment method", why: "This agreement prints how the renter will pay rent. Choose it under Payment & Damage Waiver." },
     payment_amount: { label: "Payment Schedule (Weekly or Every 4 Weeks)", why: "The amount due each payment is calculated from the weekly rate, each approved Additional Driver, the Damage Waiver choice and the payment schedule. Choose all three." },
     balance_due: { label: "Balance Due At Pickup", why: "Calculated as the first payment less the Reservation Fee. The first payment includes each approved Additional Driver and the Damage Waiver when it is accepted." },
-    vehicle_owner: { label: "Vehicle owner as shown on the registration", why: "This agreement names the registered owner of the vehicle. Enter the name exactly as printed on the registration." },
-    additional_drivers: { label: "Approved additional drivers (or None)", why: "Staff must state the approved additional drivers. This entry arrives with Driver Agreement Preparation; nothing is assumed until then." },
+    vehicle_owner: { label: "Owner as shown on the registration", why: "This agreement names the registered owner of the vehicle. Enter the name exactly as printed on the registration." },
+    additional_drivers: { label: "Approved additional drivers (or None)", why: "The team must state the approved additional drivers. This entry arrives with Driver Agreement Preparation; nothing is assumed until then." },
   };
   for (const [k, b] of Object.entries(need)) {
     if (used.has(k) && !String(data[k] ?? "").trim() && !blockers.some((x) => x.field === k)) blockers.push({ field: k, ...b });
@@ -797,7 +797,7 @@ export function templateFieldBlockers(tplBody: string, data: MergeData, blockers
   // A deposit on file must not sit under wording that says there is none.
   const dep = Number(String(data.deposit_amount ?? "").replace(/[^0-9.]/g, ""));
   if (dep > 0 && /no security deposit/i.test(String(terms.deposit_clause ?? "") + String(terms.deposit_ack ?? "")))
-    blockers.push({ field: "deposit_amount", label: "Deposit wording matching the deposit on file", why: `This driver has a ${data.deposit_amount} deposit, but the template's deposit clause says there is no security deposit. The Owner must approve deposit wording first.`, fix: pay });
+    blockers.push({ field: "deposit_amount", label: "Deposit wording matching the deposit on file", why: `This driver has a ${data.deposit_amount} deposit, but the template's deposit clause says there is no security deposit. The Admin must approve deposit wording first.`, fix: pay });
 }
 
 /**
@@ -961,7 +961,7 @@ async function prepareAgreement(admin: any, applicationId: string, prep?: Agreem
   if (lib?.insuranceRequired) insuranceBlockers(built.data, built.blockers);
   if (lib) {
     for (const k of missingTerms(readTerms(tplBody) ?? {}, stripTerms(tplBody)))
-      built.blockers.push({ field: `term_${k}`, label: `Template value: ${ALL_TERM_FIELDS.find((f) => f.key === k)?.label ?? k}`, why: "This template leaves the value blank. The Owner sets it in the Agreement Template Library before the template can be approved." });
+      built.blockers.push({ field: `term_${k}`, label: `Template value: ${ALL_TERM_FIELDS.find((f) => f.key === k)?.label ?? k}`, why: "This template leaves the value blank. The Admin sets it in the Agreement Template Library before the template can be approved." });
   }
   // Agreement numbers are assigned when the agreement is sent (issueAgreement);
   // the preview prints "Assigned When Sent".
@@ -1715,6 +1715,8 @@ export type SigningView = {
   expired?: boolean;
   source?: string;
   source_pdf?: SourcePdfClient | null;
+  /** Sent from Admin Documents to a named recipient: the signed copy goes to them and REAL RENTALS, not an insurer. */
+  from_documents?: boolean;
 } | null;
 
 export const getAgreementByToken = createServerFn({ method: "POST" })
@@ -1758,6 +1760,8 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
       signerRecipientId = recipient.id as string;
     }
     if (!ag) return null;
+    // Owner agreements sign only at /owner-sign (owner wording and initials).
+    if ((ag as { source?: string }).source === "owner") return null;
     const merge = (ag.merge_data ?? {}) as MergeData;
     const base = {
       id: ag.id as string,
@@ -1829,6 +1833,7 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
       status: ag.status === "sent" ? "viewed" : (ag.status as string),
       source: (ag as { source?: string }).source,
       source_pdf,
+      from_documents: standaloneDoc && Boolean((ag as { metadata?: any }).metadata?.documents),
     };
   });
 
@@ -2046,7 +2051,7 @@ export const signAgreement = createServerFn({ method: "POST" })
       const { data: recipient } = await supabaseAdmin.from("esign_recipients").select("id").eq("document_id", ag.id).eq("token_hash", hash).eq("role", "signer").maybeSingle();
       recipientId = (recipient?.id as string | undefined) ?? null;
     }
-    if (!ag) throw new Error("This signing link is no longer valid");
+    if (!ag || (ag as { source?: string }).source === "owner") throw new Error("This signing link is no longer valid");
     await refuseCarTaken(ag);
     const standalone = (ag as { source?: string }).source === "standalone";
     if (standalone) refuseStandaloneLink(ag as { status?: string | null; token_expires_at?: string | null });

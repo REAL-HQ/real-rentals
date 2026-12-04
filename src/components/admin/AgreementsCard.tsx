@@ -296,7 +296,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
 
             {t && !t.versioningActive ? (
               <div className="px-4 py-2 text-[11.5px] text-[#8A6A00] bg-[#FFF8E5] border-b border-[#F6E7B8]">
-                This wording is Draft v1 and has not been approved by the Owner or reviewed by a lawyer. Template approval isn't switched on yet.
+                This wording is Draft v1 and has not been approved by the Admin or reviewed by a lawyer. Template approval isn't switched on yet.
               </div>
             ) : null}
 

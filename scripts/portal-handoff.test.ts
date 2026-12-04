@@ -31,9 +31,9 @@ describe("portal handoff", () => {
   });
 
   it("builds a login URL with email prefilled and never invents a token", () => {
-    assert.equal(portalLoginUrl("Pat@Example.COM"), "https://drivereal.com/login?email=pat%40example.com");
-    assert.equal(portalLoginUrl(""), "https://drivereal.com/login");
-    assert.equal(portalLoginUrl("not-an-email"), "https://drivereal.com/login");
+    assert.equal(portalLoginUrl("Pat@Example.COM"), "https://drivereal.com/login?role=driver&email=pat%40example.com");
+    assert.equal(portalLoginUrl(""), "https://drivereal.com/login?role=driver");
+    assert.equal(portalLoginUrl("not-an-email"), "https://drivereal.com/login?role=driver");
   });
 
   it("hands off on pickup only, never on a linked login or driver role", async () => {

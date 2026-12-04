@@ -1,20 +1,23 @@
-// Accounting > Revenue > This Week (Dolmar t899u, Nov 30 2026): seven day tiles with
-// what is projected and what came in each day, and who pays. Pure: no database.
+// Accounting > Revenue period strip (Dolmar t899u, Nov 30 2026): day cells for a
+// week, a month, or one day, with what is projected and what came in, and who pays.
+// Pure: no database.
 //
-// Every number comes from the shared ledger (rental-ledger.ts), the same rules the
-// Payments cards read, so the week never disagrees with them:
-// - Projected for a week is expectedInRange summed over active rentals, the
-//   Expected on Payments > Collected This Week. Here it is itemized by day:
-//   scheduled rent on each rent date (autopay subscriptions and manual payers
-//   alike), daily plan days, rent rows billed off the schedule, and one-off
-//   fees, tolls and other charges on their due date.
-// - Collected is collectedInRange (paid and refunded rows, net, every type but
-//   deposits; Reservation Fees count as rent), on the day it was paid.
-// - Superseded due rows (a separate paid row settled them) are removed first
-//   (superseded-charges.ts), and void, waived and Collections rows are never
-//   expected, so nothing is counted twice.
-// Weeks run Sunday through Saturday, Eastern Time (money-rules.ts), the same week
-// as Collected This Week.
+// Projected is expectedInRange itemized by day, the same Expected as
+// Payments > Collected This Week: scheduled rent on each rent date, daily plan
+// days, rent rows billed off the schedule, and one-off charges on their due date.
+//
+// Collected on this strip applies a payment to the due it pays (creditedOn in
+// money-rules.ts). A payments row with a due_date counts on that due's day,
+// whether it was paid early, on time or late. A row with no due_date counts on
+// its paid day. Partials credit net collected. Cash-basis pages (the Revenue
+// card, the ledger, the P&L, owner statements, and Overview Billed vs Collected)
+// keep counting by paid date via collectedOn. totals.cashReceived is that cash
+// figure for the same range, so the tile can still show what was actually received.
+//
+// Superseded due rows are removed first (superseded-charges.ts). Void, waived
+// and Collections rows are never expected. Weeks run Sunday through Saturday.
+// Months are calendar months. Every date is an Eastern Time calendar day
+// (money-rules.ts). The same buildRangeCalendar covers a week, a month, or a day.
 import {
   CHARGE_KINDS,
   chargeKindOf,
@@ -27,7 +30,7 @@ import {
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
-import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, weekStart } from "@/lib/money-rules";
+import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
@@ -65,6 +68,21 @@ export type WeekScheduledItem = {
   autopay: boolean;
   /** The payments row behind it, when one was billed. */
   paymentId: string | null;
+  /** Payments applied to this due, including when they were actually paid. */
+  applied: WeekAppliedPayment[];
+};
+
+/** One collected payment applied to a scheduled due. */
+export type WeekAppliedPayment = {
+  paymentId: string | null;
+  /** Applied amount (net collected). A partial is less than the due. */
+  amount: number;
+  /** Eastern calendar day the money arrived. */
+  paidDay: string;
+  /** stripe_paid_at, or a timestamp paid_date. Null when only a date was stored. */
+  paidAt: string | null;
+  /** Days after the due. Positive is late, negative is early, 0 is the due's day, null is unlinked. */
+  daysFromDue: number | null;
 };
 
 /** Money received on a day. */
@@ -78,6 +96,13 @@ export type WeekCollectedItem = {
   kind: ChargeKind;
   label: string;
   amount: number;
+  /** Due this payment applies to. Null for an unlinked receipt, which falls back to its paid day. */
+  dueDate: string | null;
+  /** Eastern calendar day the money arrived. */
+  paidDay: string;
+  paidAt: string | null;
+  /** Days after the due. Null when this receipt is not tied to a due. */
+  daysFromDue: number | null;
 };
 
 export type WeekDay = {
@@ -100,7 +125,18 @@ export type WeekCalendar = {
   through: string;
   isCurrentWeek: boolean;
   days: WeekDay[];
-  totals: { projected: number; collected: number; remaining: number; renters: number; projectedByKind: Record<ChargeKind, number>; collectedByKind: Record<ChargeKind, number> };
+  totals: {
+    projected: number;
+    collected: number;
+    remaining: number;
+    renters: number;
+    projectedByKind: Record<ChargeKind, number>;
+    /** Due-day credits (and unlinked receipts) that make up `collected`. */
+    collectedByKind: Record<ChargeKind, number>;
+    /** Cash actually received in the week by paid date, through today. May differ from `collected`. */
+    cashReceived: number;
+    cashByKind: Record<ChargeKind, number>;
+  };
 };
 
 const n = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
@@ -126,17 +162,19 @@ function oneOffLabel(p: LedgerPayment): string {
  * The same items expectedInRange totals for one rental in [from, through], each on
  * its own day. Sum by kind equals expectedInRange(...).byKind (tested).
  */
+type ScheduledDraft = Omit<WeekScheduledItem, "status" | "autopay" | "applied">;
+
 export function expectedItemsInRange(args: {
   rental: LedgerRental;
   payments: readonly LedgerPayment[];
   from: string;
   through: string;
   dailyPlan?: DailyRentPlan | null;
-}): Omit<WeekScheduledItem, "status" | "autopay">[] {
+}): ScheduledDraft[] {
   const { rental, from, through } = args;
   const payments = withoutSupersededCharges(args.payments);
   const plan = args.dailyPlan ?? null;
-  const out: Omit<WeekScheduledItem, "status" | "autopay">[] = [];
+  const out: ScheduledDraft[] = [];
   const sched = scheduledRent(rental, from, through, plan);
   const weekly = n(rental.weeklyRate);
   const mine = payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
@@ -181,34 +219,132 @@ export function expectedItemsInRange(args: {
   return out;
 }
 
-/** Money received with paid_date on each day of [from, through] (collectedInRange, itemized). */
+function collectedShape(p: LedgerPayment, day: string, amount: number, timing: { dueDate: string | null; paidDay: string; paidAt: string | null; daysFromDue: number | null }, index: number): WeekCollectedItem | null {
+  const raw = chargeKindOf(p);
+  if (raw === "deposit") return null;
+  const kind: ChargeKind = raw === "reservation" ? "rent" : raw;
+  return {
+    key: `paid:${p.id ?? `${day}:${index}`}`,
+    paymentId: p.id ?? null,
+    rentalId: p.rentalId ?? null,
+    driverId: p.driverId ?? null,
+    date: day,
+    kind,
+    label: raw === "reservation" ? "Reservation Fee" : raw === "rent" ? "Rent" : oneOffLabel(p),
+    amount,
+    dueDate: timing.dueDate,
+    paidDay: timing.paidDay,
+    paidAt: timing.paidAt,
+    daysFromDue: timing.daysFromDue,
+  };
+}
+
+/**
+ * Cash received with paid_date on each day of [from, through] (collectedInRange, itemized).
+ * This is the cash-basis list. The This Week strip uses creditedItemsInRange.
+ */
 export function collectedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
   for (const p of payments) {
     // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
-    const kind = chargeKindOf(p);
-    if (kind === "deposit") continue;
-    const d = got.day;
-    const amount = money(got.net);
-    out.push({
-      key: `paid:${p.id ?? `${d}:${out.length}`}`,
-      paymentId: p.id ?? null,
-      rentalId: p.rentalId ?? null,
-      driverId: p.driverId ?? null,
-      date: d,
-      kind: kind === "reservation" ? "rent" : kind,
-      label: kind === "reservation" ? "Reservation Fee" : kind === "rent" ? "Rent" : oneOffLabel(p),
-      amount,
-    });
+    const item = collectedShape(p, got.day, money(got.net), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
+    if (item) out.push(item);
   }
   return out;
 }
 
+/**
+ * Payments applied to each day of [from, through]. A row with a due date counts
+ * on that due's day (early, on time or late). A row with no due date counts on
+ * its paid day. Partials contribute net collected.
+ */
+export function creditedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
+  const out: WeekCollectedItem[] = [];
+  for (const p of payments) {
+    const got = creditedOn({
+      status: p.status,
+      dueDate: p.dueDate,
+      paidDate: p.paidDate,
+      stripePaidAt: p.stripePaidAt,
+      netCollected: p.netCollected,
+      amount: p.amount,
+      refundedAmount: p.refundedAmount,
+    });
+    if (!got || got.day < from || got.day > through) continue;
+    const item = collectedShape(p, got.day, money(got.net), { dueDate: ymd(p.dueDate), paidDay: got.paidDay, paidAt: got.paidAt, daysFromDue: got.daysFromDue }, out.length);
+    if (item) out.push(item);
+  }
+  return out;
+}
+
+function creditOf(p: LedgerPayment) {
+  return creditedOn({
+    status: p.status,
+    dueDate: p.dueDate,
+    paidDate: p.paidDate,
+    stripePaidAt: p.stripePaidAt,
+    netCollected: p.netCollected,
+    amount: p.amount,
+    refundedAmount: p.refundedAmount,
+  });
+}
+
+/**
+ * Match collected payments to the scheduled dues they pay. A payment is used
+ * once: first by its payments id, then by the same rental, due day and kind.
+ * Partials stack on one due until that due is covered.
+ */
+function appliedPayments(items: readonly ScheduledDraft[], payments: readonly LedgerPayment[]): Map<string, WeekAppliedPayment[]> {
+  const credits: { id: string; p: LedgerPayment; day: string; net: number; paidDay: string; paidAt: string | null; daysFromDue: number | null }[] = [];
+  payments.forEach((p, i) => {
+    const got = creditOf(p);
+    if (!got) return;
+    const kind = chargeKindOf(p);
+    if (kind === "deposit") return;
+    credits.push({ id: p.id || `row:${i}`, p, day: got.day, net: got.net, paidDay: got.paidDay, paidAt: got.paidAt, daysFromDue: got.daysFromDue });
+  });
+  const used = new Set<string>();
+  const out = new Map<string, WeekAppliedPayment[]>();
+  const take = (itemKey: string, hit: (typeof credits)[number]) => {
+    if (used.has(hit.id)) return false;
+    used.add(hit.id);
+    const list = out.get(itemKey) ?? [];
+    list.push({ paymentId: hit.p.id ?? null, amount: money(hit.net), paidDay: hit.paidDay, paidAt: hit.paidAt, daysFromDue: hit.daysFromDue });
+    out.set(itemKey, list);
+    return true;
+  };
+  for (const item of items) {
+    if (!item.paymentId) continue;
+    const hit = credits.find((c) => c.p.id === item.paymentId);
+    if (hit) take(item.key, hit);
+  }
+  for (const item of items) {
+    let covered = (out.get(item.key) ?? []).reduce((sum, a) => sum + a.amount, 0);
+    if (covered + 0.004 >= item.amount) continue;
+    for (const hit of credits) {
+      if (used.has(hit.id) || covered + 0.004 >= item.amount) continue;
+      const due = ymd(hit.p.dueDate);
+      if (!due || due !== item.date) continue;
+      if (hit.p.rentalId && hit.p.rentalId !== item.rentalId) continue;
+      const kind = chargeKindOf(hit.p);
+      if (kind === "reservation" || kind === "deposit" || kind !== item.kind) continue;
+      if (take(item.key, hit)) covered += hit.net;
+    }
+  }
+  return out;
+}
+
+function unpaidPortion(item: WeekScheduledItem): number {
+  if (item.status === "paid") return 0;
+  const applied = item.applied.reduce((sum, a) => sum + a.amount, 0);
+  return Math.max(0, item.amount - applied);
+}
+
 /** Paid, Due or Overdue for a scheduled item, read from its row, the rent paid toward its week, and the ledger. */
 function statusFor(
-  item: Omit<WeekScheduledItem, "status" | "autopay">,
+  item: ScheduledDraft,
   ctx: { today: string; rows: Map<string, LedgerPayment>; covered: ReadonlySet<string>; paidRent: readonly LedgerPayment[]; nextRentDue: string | null; plan: DailyRentPlan | null },
 ): WeekItemStatus {
   const row = item.paymentId ? ctx.rows.get(item.paymentId) ?? null : null;
@@ -236,21 +372,117 @@ function statusFor(
   return item.date < ctx.today ? "overdue" : "due";
 }
 
+/** Month, week, or day. Week is the default and is left out of the URL. */
+export const REVENUE_SPANS = ["month", "week", "day"] as const;
+export type RevenueSpan = (typeof REVENUE_SPANS)[number];
+
+export function revenueSpanOf(value: unknown): RevenueSpan {
+  return value === "month" || value === "day" || value === "week" ? value : "week";
+}
+
+/** The Eastern calendar range a span covers around `anchor` (any day inside it). */
+export function revenueRange(span: RevenueSpan, anchor: string): { from: string; through: string } {
+  if (span === "month") return monthRange(anchor);
+  if (span === "day") return { from: anchor, through: anchor };
+  const from = weekStart(anchor);
+  return { from, through: addDays(from, 6) };
+}
+
 /**
- * The week containing `day` (Sunday..Saturday ET). Inputs are the ledger snapshot's
- * rows (rental-ledger.functions.ts): active rentals, their payments, and every row
- * paid in the week.
+ * Move the anchor by one period. Weeks land on Sunday. Months keep the day of
+ * month and clamp to the last day (Jan 31 then Feb 28, or Feb 29 in a leap year).
  */
-export function buildWeekCalendar(input: {
+export function shiftRevenueAnchor(span: RevenueSpan, anchor: string, direction: -1 | 1): string {
+  if (span === "day") return addDays(anchor, direction);
+  if (span === "week") return addDays(weekStart(anchor), direction * 7);
+  const [y, m, d] = anchor.split("-").map(Number);
+  const target = new Date(Date.UTC(y!, m! - 1 + direction, 1));
+  const year = target.getUTCFullYear();
+  const month = target.getUTCMonth();
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(d!, last))).toISOString().slice(0, 10);
+}
+
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** Section title. Week stays "This Week". Month is "December 2026". Day is "Thursday, December 3, 2026". */
+export function revenuePeriodTitle(span: RevenueSpan, from: string): string {
+  if (span === "week" || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return "This Week";
+  const [y, m, d] = from.split("-").map(Number);
+  const month = MONTHS_LONG[m! - 1] ?? "";
+  if (span === "month") return `${month} ${y}`;
+  const weekday = WEEKDAYS_LONG[new Date(`${from}T12:00:00Z`).getUTCDay()] ?? "";
+  return `${weekday}, ${month} ${d}, ${y}`;
+}
+
+export function revenueNavLabels(span: RevenueSpan): { prev: string; current: string; next: string } {
+  if (span === "month") return { prev: "Prev Month", current: "This Month", next: "Next Month" };
+  if (span === "day") return { prev: "Prev Day", current: "Today", next: "Next Day" };
+  return { prev: "Prev Week", current: "This Week", next: "Next Week" };
+}
+
+/** Secondary cash line. Week keeps its original words. Month and day say This Period. */
+export function cashReceivedLabel(span: RevenueSpan): string {
+  return span === "week" ? "Cash Received This Week" : "Cash Received This Period";
+}
+
+/** A tab left open refetches on focus or visibility, at most this often. */
+export const PERIOD_REFRESH_GAP_MS = 30_000;
+
+/**
+ * Whether a focus or visibility event should read the period again.
+ * Hidden tabs wait. A read inside the gap waits too, so flurry of focus
+ * events cannot stampede the ledger. `now` and `lastAt` are milliseconds.
+ */
+export function shouldRefreshPeriod(args: { now: number; lastAt: number; visible: boolean; gapMs?: number }): boolean {
+  if (!args.visible) return false;
+  return args.now - args.lastAt >= (args.gapMs ?? PERIOD_REFRESH_GAP_MS);
+}
+
+/**
+ * The revenue strip's read clock. `start` is the read for a mount, a period
+ * change, Retry, or refreshKey. `poke` is a later focus or visibility event:
+ * it reads again only when the tab is visible and the gap has passed.
+ * Month, week, and day share this clock.
+ */
+export function createPeriodRefresh(opts: {
+  gapMs?: number;
+  now?: () => number;
+  visible?: () => boolean;
+  onLoad: (background: boolean) => void;
+}): { start: () => void; poke: () => void } {
+  let lastAt = 0;
+  const now = () => opts.now?.() ?? Date.now();
+  const visible = () => opts.visible?.() ?? true;
+  return {
+    start() {
+      lastAt = now();
+      opts.onLoad(false);
+    },
+    poke() {
+      const at = now();
+      if (!shouldRefreshPeriod({ now: at, lastAt, visible: visible(), gapMs: opts.gapMs })) return;
+      lastAt = at;
+      opts.onLoad(true);
+    },
+  };
+}
+
+/**
+ * One date range, itemized by Eastern calendar day. Inputs are the ledger
+ * snapshot's rows (rental-ledger.functions.ts): active rentals, their payments,
+ * and every row paid in the range. `buildWeekCalendar` is the Sunday..Saturday case.
+ */
+export function buildRangeCalendar(input: {
   today: string;
-  day: string;
+  from: string;
+  through: string;
   rentals: readonly LedgerRental[];
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
 }): WeekCalendar {
-  const { today } = input;
-  const from = weekStart(input.day);
-  const through = addDays(from, 6);
+  const { today, from, through } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
   // The snapshot's rule: superseded due rows are gone before anything is read.
   const payments = withoutSupersededCharges(input.payments);
@@ -268,15 +500,19 @@ export function buildWeekCalendar(input: {
     const paidRent = rows.filter((p) => chargeKindOf(p) === "rent" && statusOf(p) === "paid" && n(p.amount) > 0.004);
     for (const item of expectedItemsInRange({ rental: r, payments: rows, from, through, dailyPlan: plan })) {
       const status = statusFor(item, { today, rows: rowsById, covered, paidRent, nextRentDue: ledger.nextRentDue, plan });
-      scheduled.push({ ...item, status, autopay: item.kind === "rent" && ledger.autopay });
+      scheduled.push({ ...item, status, autopay: item.kind === "rent" && ledger.autopay, applied: [] });
     }
   }
-  // Money in runs through today at most, like Collected This Week (Sunday..today).
-  const received = collectedItemsInRange(payments, from, through < today ? through : today);
+  const applied = appliedPayments(scheduled, payments);
+  for (const item of scheduled) item.applied = applied.get(item.key) ?? [];
+  // Due-day credits cover the whole range, including a due paid early (its day is still ahead) or late.
+  const received = creditedItemsInRange(payments, from, through);
+  // Cash is the paid date, through today, the same window as Collected This Week.
+  const cashThrough = through < today ? through : today;
+  const cash = collectedItemsInRange(payments, from, cashThrough);
 
   const days: WeekDay[] = [];
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(from, i);
+  for (let date = from; date <= through; date = addDays(date, 1)) {
     const s = scheduled.filter((x) => x.date === date).sort((a, b) => a.rentalId.localeCompare(b.rentalId) || CHARGE_KINDS.indexOf(a.kind) - CHARGE_KINDS.indexOf(b.kind));
     const c = received.filter((x) => x.date === date);
     days.push({
@@ -285,7 +521,7 @@ export function buildWeekCalendar(input: {
       isPast: date < today,
       projected: money(s.reduce((t, x) => t + x.amount, 0)),
       collected: money(c.reduce((t, x) => t + x.amount, 0)),
-      remaining: money(s.filter((x) => x.status !== "paid").reduce((t, x) => t + x.amount, 0)),
+      remaining: money(s.reduce((t, x) => t + unpaidPortion(x), 0)),
       renters: new Set(s.map((x) => x.rentalId)).size,
       scheduled: s,
       received: c,
@@ -295,6 +531,8 @@ export function buildWeekCalendar(input: {
   for (const x of scheduled) projectedByKind[x.kind] = money(projectedByKind[x.kind] + x.amount);
   const collectedByKind = zero();
   for (const x of received) collectedByKind[x.kind] = money(collectedByKind[x.kind] + x.amount);
+  const cashByKind = zero();
+  for (const x of cash) cashByKind[x.kind] = money(cashByKind[x.kind] + x.amount);
   return {
     today,
     from,
@@ -308,8 +546,25 @@ export function buildWeekCalendar(input: {
       renters: new Set(scheduled.map((x) => x.rentalId)).size,
       projectedByKind,
       collectedByKind,
+      cashReceived: money(CHARGE_KINDS.reduce((t, k) => t + cashByKind[k], 0)),
+      cashByKind,
     },
   };
+}
+
+/**
+ * The week containing `day` (Sunday..Saturday ET). The same computation as any
+ * other range: `buildRangeCalendar` with that week's bounds.
+ */
+export function buildWeekCalendar(input: {
+  today: string;
+  day: string;
+  rentals: readonly LedgerRental[];
+  payments: readonly LedgerPayment[];
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+}): WeekCalendar {
+  const { from, through } = revenueRange("week", input.day);
+  return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans });
 }
 
 /** "Tue" for a calendar date. */

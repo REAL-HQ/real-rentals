@@ -35,7 +35,7 @@ export function ApplyTemplateDialog({ vehicleId, open, onOpenChange, onApplied }
       onApplied();
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message === "Forbidden" ? "Only an Owner or Manager can apply templates." : e?.message ?? "Could not apply.");
+      toast.error(e?.message === "Forbidden" ? "Only an Admin or Manager can apply templates." : e?.message ?? "Could not apply.");
     } finally { setBusy(false); }
   }
 

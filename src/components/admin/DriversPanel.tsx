@@ -3,7 +3,10 @@ import { InsuranceReminderBanner } from "./InsuranceReminderBanner";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { isForSaleVehicleStatus } from "@/lib/fleet-summary";
 import { LeadActivity } from "./LeadActivity";
+import { ApplicantContactHistory } from "./ApplicantContactHistory";
+import { legacyApplicantNotesError } from "@/lib/applicant-contact-notes";
 import { AppSelect } from "@/components/ui/app-select";
+import { CLOSED_CONTACT_FILTER_KEY, isClosedContactStatus, isContactClosed } from "@/lib/contact-closed";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { getOnboardingChecklist } from "@/lib/onboarding-checklist.functions";
 import {
@@ -74,7 +77,7 @@ import {
   reissueApplicantLink,
 } from "@/lib/applications.functions";
 import { ActivateRentalDialog } from "./ActivateRentalDialog";
-import { ACTIVATE_FROM_LIST, driverListStatusMenu } from "@/lib/driver-list-activation";
+import { ACTIVATE_FROM_LIST } from "@/lib/driver-list-activation";
 import { createDriverReadVersions } from "@/lib/latest-driver-reads";
 import { DriverDocumentUploadDialog } from "./DriverDocumentUploadDialog";
 import { useDriverDocumentUpload } from "./use-driver-document-upload";
@@ -199,6 +202,7 @@ import {
 import { AgreementsCard } from "./AgreementsCard";
 import { rowOpenProps, rowHref } from "@/lib/row-click";
 import { ContactStatusCell } from "./ContactStatusCell";
+import { ApplicationStatusCell } from "./ApplicationStatusCell";
 import { RecordPaymentDialog } from "./RentPaymentActions";
 import { RenterPayments } from "./RenterPayments";
 import { LateFeesCard } from "./LateFeesCard";
@@ -217,10 +221,13 @@ import {
   stopRentalAutopay,
   type ChargeReason,
 } from "@/lib/rental-payments.functions";
+import { getRentalAutopayStatus } from "@/lib/autopay-status.functions";
+import { autopayRowLabel } from "@/lib/autopay-status";
 import { AUTOPAY_START_OFF_MESSAGE, RENTAL_AUTOPAY_START_ENABLED } from "@/lib/rental-autopay-flag";
 import { requestApplicationDocuments } from "@/lib/admin-communications.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { SourceBadge } from "./SourceBadge";
+import { DriverSubmissionMarks } from "./DriverSubmissionMarks";
 import {
   Timeline,
   buildDriverTimeline,
@@ -1040,10 +1047,17 @@ setDocCounts(requiredDocCounts(rows));
 
   // Group by primary_application_id (falls back to id). Primary row = the one
   // whose id === groupKey; others render as collapsed history.
+  // Declined and Unqualified leads are Closed: out of every list by default,
+  // found in the Closed tab, or by picking that Contact status on purpose.
+  // Someone who is renting right now is never hidden by their Contact Status.
+  const isClosedLead = (a: Application) => isContactClosed(a as any) && !activeRenters.has(a.id);
   const grouped = useMemo(() => {
     const q = externalSearch.trim().toLowerCase();
+    const showClosed = isClosedContactStatus(contactFilter);
     const filteredRows = (
-      filter === "all"
+      filter === CLOSED_CONTACT_FILTER_KEY
+        ? drivers
+        : filter === "all"
         ? drivers
         : filter === "waitlist"
           ? drivers.filter((a) => held.has(a.id))
@@ -1059,6 +1073,7 @@ setDocCounts(requiredDocCounts(rows));
             ? drivers.filter((a) => cancelledBookingIds.has(a.id))
             : drivers.filter((a) => a.status === filter && !held.has(a.id))
     )
+      .filter((a) => (filter === CLOSED_CONTACT_FILTER_KEY ? isClosedLead(a) : showClosed || !isClosedLead(a)))
       // readContactStatus already answers New for a row that has no value, so
       // filtering by New finds the leads nobody has worked yet.
       .filter((a) => contactFilter === "all" || readContactStatus(a).state.status === contactFilter)
@@ -1093,6 +1108,7 @@ setDocCounts(requiredDocCounts(rows));
     const q = externalSearch.trim().toLowerCase();
     return (funnel?.rows ?? []).filter((r) => {
       if (contactFilter !== "all" && readContactStatus(r.contact).state.status !== contactFilter) return false;
+      if (!isClosedContactStatus(contactFilter) && isContactClosed(r.contact as any)) return false;
       if (!q) return true;
       return r.fullName.toLowerCase().includes(q);
     });
@@ -1207,7 +1223,7 @@ setDocCounts(requiredDocCounts(rows));
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   function remove(id: string) {
-    if (!isOwner) return void toast.error("Only the Owner can delete drivers. Set the status to Closed instead.");
+    if (!isOwner) return void toast.error("Only the Admin can delete drivers. Set the status to Closed instead.");
     setDeleting(id);
   }
 
@@ -1332,19 +1348,22 @@ setDocCounts(requiredDocCounts(rows));
 
   const FILTER_LABEL: Record<string, string> = {
     all: "All", new: "New", reviewing: "Reviewing", approved: "Approved", waitlist: "Waitlist",
-    active: "Active", suspended: "Suspended", declined: "Declined", closed: "Closed",
+    active: "Active", suspended: "Suspended", declined: "Declined", closed: "Closed Apps",
+    [CLOSED_CONTACT_FILTER_KEY]: "Closed",
     needs_staff: "Needs Staff", blacklisted: "Blacklisted",
   };
-  const PRIMARY_FILTER_ORDER = ["all", "new", "reviewing", "approved", "waitlist", "active"];
+  const PRIMARY_FILTER_ORDER = ["all", "new", "reviewing", "approved", "waitlist", "active", CLOSED_CONTACT_FILTER_KEY];
+  const openDrivers = drivers.filter((a) => !isClosedLead(a));
   const MENU_FILTER_ORDER = ["needs_staff", "blacklisted", "suspended", "declined", "closed"];
-  const bookingCount = (ids: Set<string>) => (bookingReadFailed && ids.size === 0 ? "…" : drivers.filter((a) => ids.has(a.id)).length);
+  const bookingCount = (ids: Set<string>) => (bookingReadFailed && ids.size === 0 ? "…" : openDrivers.filter((a) => ids.has(a.id)).length);
   const filterCount = (s: string) => {
     if (s === "active" && activeReadFailed && activeRenters.size === 0) return "…";
     if (s === "completed-booking") return bookingCount(completedBookingIds);
     if (s === "cancelled-booking") return bookingCount(cancelledBookingIds);
-    if (s === "needs_staff") return needsStaffFlags == null ? "…" : drivers.filter((a) => needsStaff.has(a.id)).length;
-    if (s === "blacklisted") return blacklistEntries == null ? "…" : drivers.filter((a) => blacklisted.has(a.id)).length;
-    const count = applicationFilterCount(s, drivers, held, activeRenters, waitlistCount);
+    if (s === "needs_staff") return needsStaffFlags == null ? "…" : openDrivers.filter((a) => needsStaff.has(a.id)).length;
+    if (s === "blacklisted") return blacklistEntries == null ? "…" : openDrivers.filter((a) => blacklisted.has(a.id)).length;
+    if (s === CLOSED_CONTACT_FILTER_KEY) return drivers.filter((a) => isClosedLead(a)).length;
+    const count = applicationFilterCount(s, openDrivers, held, activeRenters, waitlistCount);
     return count == null ? "…" : count;
   };
   const expiryCounts = { expired: 0, expiring: 0, ok: 0, unknown: 0 };
@@ -1536,7 +1555,7 @@ setDocCounts(requiredDocCounts(rows));
                   onChange={(e) => setContactFilter(e.target.value)}
                   className="w-full rounded-md border border-border bg-white px-2 py-1.5 text-xs text-foreground"
                 >
-                  <option value="all">All ({drivers.length})</option>
+                  <option value="all">All ({openDrivers.length})</option>
                   {CONTACT_STATUSES.map((cs) => (
                     <option key={cs.key} value={cs.key}>
                       {cs.label} ({drivers.filter((a) => readContactStatus(a).state.status === cs.key).length})
@@ -1635,7 +1654,6 @@ setDocCounts(requiredDocCounts(rows));
             <tbody>
               {grouped.flatMap(({ primary: a, history }) => {
                 const veh = a.vehicle_id ? vehicleMap[a.vehicle_id] : null;
-                const dupeCount = history.length + (a.resubmission_count ?? 0);
                 const isExpanded = expanded.has(a.id);
                 const createdMs = a.created_at ? new Date(a.created_at).getTime() : null;
                 const contactedMs = a.contacted_at ? new Date(a.contacted_at).getTime() : null;
@@ -1668,18 +1686,11 @@ setDocCounts(requiredDocCounts(rows));
                         entry={dncLookup({ applicationId: a.id, phone: a.phone, email: a.email })}
                         className="shrink-0"
                       />
-                      {dupeCount > 0 && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (history.length) toggleExpand(a.id);
-                          }}
-                          className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200"
-                          title="Duplicate submissions from same phone/email"
-                        >
-                          <Copy className="w-3 h-3" />×{dupeCount + 1}
-                        </button>
-                      )}
+                      <DriverSubmissionMarks
+                        linkedDuplicateCount={history.length}
+                        resubmissionCount={a.resubmission_count}
+                        onToggleDuplicates={() => toggleExpand(a.id)}
+                      />
                       </div>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
@@ -1690,9 +1701,18 @@ setDocCounts(requiredDocCounts(rows));
                       />
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <Select
-                        value={a.status || ""}
-                        onValueChange={(status) => {
+                      <ApplicationStatusCell
+                        applicationId={a.id}
+                        row={a}
+                        status={a.status || null}
+                        display={statusDisplay}
+                        held={held.has(a.id)}
+                        holdPosition={holdPositions.get(a.id)}
+                        hasOpenRental={openRentals.has(a.id)}
+                        isActiveRenter={activeRenters.has(a.id)}
+                        tier={panelTier(isOwner, isManager)}
+                        onContactSaved={(st) => applyContactStatus(a.id, st)}
+                        onChoose={(status) => {
                           const tier = panelTier(isOwner, isManager);
                           if (status === ACTIVATE_FROM_LIST) {
                             if (!openRentals.has(a.id) && (isOwner || isManager)) { refreshActivationContext(); setListActivateId(a.id); }
@@ -1719,58 +1739,7 @@ setDocCounts(requiredDocCounts(rows));
                           }
                           void update(a.id, { status });
                         }}
-                      >
-                        <SelectTrigger aria-label="Application Status" className="h-7 w-auto min-w-[6rem] border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden [&>span]:!inline-flex">
-                          {statusDisplay.blacklisted ? (
-                            <span data-blacklisted-pill className="inline-flex items-center gap-1">
-                              <BlacklistedBadge title={statusDisplay.title} />
-                              <ChevronDown className="h-3 w-3 shrink-0" />
-                            </span>
-                          ) : held.has(a.id) ? (
-                            <span
-                              title={`Underlying stage: ${a.status ?? "—"}${holdPositions.get(a.id) ? ` · Waitlist #${holdPositions.get(a.id)}` : ""}`}
-                              className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800"
-                            >
-                              {holdPositions.get(a.id) ? `Waitlist #${holdPositions.get(a.id)}` : "Waitlist"}
-                              <ChevronDown className="h-3 w-3 shrink-0" />
-                            </span>
-                          ) : a.status ? (
-                            activeRenters.has(a.id) ? (
-                              <StatusPill status="active" caret />
-                            ) : a.status === "active" && !openRentals.has(a.id) ? (
-                              <span
-                                title="Marked Active, but no active rental exists. Status unchanged pending review."
-                                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
-                              >
-                                Marked Active, No Rental
-                                <ChevronDown className="h-3 w-3 shrink-0" />
-                              </span>
-                            ) : statusDisplay.needsStaff ? (
-                              <span
-                                data-fleet-needs-staff-pill
-                                title={statusDisplay.title ?? undefined}
-                                className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-medium ${DANGER_BADGE}`}
-                              >
-                                {statusDisplay.label}
-                                <ChevronDown className="h-3 w-3 shrink-0" />
-                              </span>
-                            ) : (
-                              <StatusPill status={a.status} caret />
-                            )
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F6] px-2 py-0.5 text-[11px] font-medium text-[#9A9AA3]">
-                              Select status <ChevronDown className="w-3 h-3" />
-                            </span>
-                          )}
-                        </SelectTrigger>
-                        <SelectContent align="start" className="min-w-[10rem] bg-white">
-                          {driverListStatusMenu(a.status, panelTier(isOwner, isManager), openRentals.has(a.id)).map((s) => (
-                            <SelectItem key={s.value} value={s.value} disabled={s.disabled} className="text-[13px]">
-                              {s.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      />
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {a.phone ? (
@@ -2121,6 +2090,8 @@ function DriverDetail({
   const [recordCallOpen, setRecordCallOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeBusy, setCloseBusy] = useState(false);
+  const [contactHistoryOn, setContactHistoryOn] = useState(false);
+  const [legacyNotesDirty, setLegacyNotesDirty] = useState(false);
   const loadStatusHistory = useServerFn(getApplicationStatusHistory);
   const [statusEvents, setStatusEvents] = useState<ApplicationStatusEvent[]>([]);
   useEffect(() => {
@@ -3598,22 +3569,39 @@ function DriverDetail({
                 <LeadActivity applicationId={driver.id} />
               </TabsContent>
 
-              <TabsContent value="notes" className="mt-0">
-                <Card title="Internal Notes" icon={<FileText className="w-4 h-4" />}>
-                  <textarea
-                    // Remount when Notes change outside this box (a blacklist
-                    // or warning note was appended), so it shows the saved text.
-                    key={`notes-${(driver.notes ?? "").length}`}
-                    defaultValue={driver.notes || ""}
-                    rows={6}
-                    placeholder="Add internal notes about this driver…"
-                    onBlur={(e) => onUpdate({ notes: e.target.value })}
-                    className="w-full border border-[#EDEDF0] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D03020]/15"
-                  />
-                  <p className="text-[11px] text-[#9A9AA3] mt-2">
-                    Saved automatically when you click away.
-                  </p>
-                </Card>
+              <TabsContent value="notes" className="mt-0 space-y-4">
+                <ApplicantContactHistory
+                  applicationId={driver.id}
+                  legacyNotes={driver.notes ?? null}
+                  showPreviousNotes={!legacyNotesDirty}
+                  onInstalled={setContactHistoryOn}
+                />
+                {contactHistoryOn && !legacyNotesDirty ? null : (
+                  <Card title="Internal Notes" icon={<FileText className="w-4 h-4" />}>
+                    <textarea
+                      // Remount when Notes change outside this box (a blacklist
+                      // or warning note was appended), so it shows the saved text.
+                      key={`notes-${(driver.notes ?? "").length}`}
+                      defaultValue={driver.notes || ""}
+                      rows={6}
+                      aria-label="Internal Notes"
+                      placeholder="Add internal notes about this driver…"
+                      onChange={() => setLegacyNotesDirty(true)}
+                      onBlur={(e) => {
+                        const why = legacyApplicantNotesError(e.target.value);
+                        if (why) {
+                          toast.error(why);
+                          return;
+                        }
+                        void onUpdate({ notes: e.target.value });
+                      }}
+                      className="w-full border border-[#EDEDF0] rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#D03020]/15"
+                    />
+                    <p className="text-[11px] text-[#9A9AA3] mt-2">
+                      Saved automatically when you click away.
+                    </p>
+                  </Card>
+                )}
               </TabsContent>
         </div>
       </Tabs>
@@ -3881,7 +3869,7 @@ export function ReferenceContactCard({
           ),
         )}
       </div>
-      <p className="mt-3 text-[11px] text-muted-foreground">Optional. Checked against the Blacklist: a blacklisted person listed here (by name or phone) is flagged for an Owner / Admin to review.</p>
+      <p className="mt-3 text-[11px] text-muted-foreground">Optional. Checked against the Blacklist: a blacklisted person listed here (by name or phone) is flagged for an Admin to review.</p>
     </Card>
   );
 }
@@ -4645,6 +4633,9 @@ function AutopayActions({ driver }: { driver: any }) {
     weekly_rate: number | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Autopay On and Next Charge from the shared ledger (autopay-status.ts), the same as Bookings and Payments.
+  const fetchAutopay = useServerFn(getRentalAutopayStatus);
+  const [autopayStatus, setAutopayStatus] = useState<{ autopay: boolean; nextCharge: string | null } | null>(null);
 
   async function refresh() {
     const { data } = await supabase
@@ -4655,6 +4646,12 @@ function AutopayActions({ driver }: { driver: any }) {
       .limit(1)
       .maybeSingle();
     setRental((data as any) ?? null);
+    setAutopayStatus(null);
+    if ((data as any)?.id) {
+      fetchAutopay({ data: { rentalId: (data as any).id } })
+        .then((res) => setAutopayStatus(res ?? null))
+        .catch(() => setAutopayStatus(null));
+    }
   }
   useEffect(() => {
     refresh();
@@ -4700,9 +4697,15 @@ function AutopayActions({ driver }: { driver: any }) {
       }`}
     >
       <Wallet className="w-3.5 h-3.5" />
-      {busy ? "Working…" : active ? "Autopay On" : "Start Autopay"}
+      {busy ? "Working…" : active ? profileAutopayLabel(autopayStatus) : "Start Autopay"}
     </button>
   );
+}
+
+/** The profile's Autopay button: "Autopay On · Dec 2" (same as the Bookings row), "Stop Autopay" for a subscription Stripe is not charging. */
+function profileAutopayLabel(status: { autopay: boolean; nextCharge: string | null } | null): string {
+  if (!status) return "Autopay On";
+  return autopayRowLabel(status.autopay, status.nextCharge) ?? "Stop Autopay";
 }
 
 function CardOnFileCard({

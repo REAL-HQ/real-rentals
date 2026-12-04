@@ -69,8 +69,8 @@ check(admin.includes('<VehiclesPanel externalSearch={globalSearch} onClearExtern
 
 // Ordinal is a separate first column; the table's old Unit cell is now a
 // private staff thumbnail/slideshow, while cards retain their unit identifier.
-check(/aria-label="Row Number">#<\/th>\s*<th[^>]*>Photo/.test(vehicles), "narrow # column precedes Photo");
-check(vehicles.includes("<VehicleListThumbnail vehicle={v} />"), "table unit cells are replaced by the vehicle thumbnail");
+check(/aria-label="Row Number">#<\/th>\s*<th[^>]*>Vehicle/.test(vehicles), "narrow # column precedes the shared Vehicle cell");
+check(vehicles.includes("<VehicleListCell"), "table identity cells use the shared vehicle cell with the list gallery");
 check(vehicles.includes('{v.unit_number ?? ""}'), "unit identifiers stay unchanged in cards");
 check(vehicles.includes("async function openPhotos") && vehicles.includes("event.stopPropagation();") && vehicles.includes("<VehiclePhotoViewer"), "thumbnail clicks stop row navigation and open the shared slideshow");
 check((vehicles.match(/rows\.map\(\(v, index\)/g) ?? []).length === 2 && (vehicles.match(/rowNumber\(index\)/g) ?? []).length === 2, "table and cards use the same visible ordinal");

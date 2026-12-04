@@ -14,9 +14,9 @@ ok(ids(visibleSettingsSections("owner")).includes("team") && ids(visibleSettings
 ok(ids(visibleSettingsSections("owner")).includes("media") && !ids(visibleSettingsSections("owner")).includes("vehicle_photos") && !ids(visibleSettingsSections("owner")).includes("agreements") && !ids(visibleSettingsSections("owner")).includes("photo_enhancement") && !ids(visibleSettingsSections("owner")).includes("photo_reading") && !ids(visibleSettingsSections("owner")).includes("esign") && !ids(visibleSettingsSections("owner")).includes("agreement_templates"), "Owner Settings: one Media section");
 ok(resolveSettingsSection("photo_enhancement") === "media" && resolveSettingsSection("photo_reading") === "media" && resolveSettingsSection("vehicle_photos") === "media", "Legacy photo settings redirect to Media");
 ok(resolveSettingsSection("esign") === "media" && resolveSettingsSection("agreement_templates") === "media" && resolveSettingsSection("agreements") === "media", "Legacy agreement settings redirect to Media");
-ok(SETTINGS_SECTIONS.every((sec) => !sec.label.includes(" ") && !sec.group.includes(" ")), "Settings list entries and groups are one word");
+ok(SETTINGS_SECTIONS.every((sec) => (sec.id === "deposits" ? sec.label === "Reservation Fees" : !sec.label.includes(" ")) && !sec.group.includes(" ")), "Settings list entries and groups are one word (Reservation Fees is the approved 2-word label)");
 ok(SETTINGS_SECTIONS.some((sec) => sec.id === "safe_autofill" && sec.label === "Autofill"), "Safe Autofill list item is Autofill");
-ok(SETTINGS_SECTIONS.some((sec) => sec.id === "partners" && sec.label === "Partners"), "Partner Terms list item is Partners");
+ok(SETTINGS_SECTIONS.some((sec) => sec.id === "partners" && sec.label === "Owners"), "Owner Terms list item is Owners");
 ok(Object.keys(SETTINGS_SECTION_ALIASES).every((k) => SETTINGS_SECTIONS.some((s) => s.id === SETTINGS_SECTION_ALIASES[k])), "Alias targets exist");
 
 ok(visibleSettingsSections("coordinator").length === 0, "Coordinator: no Settings sections");
@@ -38,14 +38,14 @@ ok(ids(visibleCreateActions("manager")).length === 6 && ids(visibleCreateActions
 ok(visibleTabs("coordinator").some((t) => t.id === "fleet_inbox" && t.group === "FLEET"), "Inbox under FLEET for Coordinator+");
 ok(navOwner("vendors") === "partners" && navOwner("charges") === "payments" && navOwner("inspections") === "maintenance", "Child tabs highlight their workspace");
 const rail = (t: any) => railEntries(t).map((e) => e.label).join(",");
-ok(rail("owner") === "Overview,Drivers,Bookings,Payments,Vehicles,Inbox,Service,Accounting,Partners", "Owner rail matches target: " + rail("owner"));
-ok(rail("coordinator") === "Overview,Drivers,Bookings,Vehicles,Inbox,Service,Partners", "Coordinator rail: " + rail("coordinator"));
+ok(rail("owner") === "Overview,Drivers,Bookings,Payments,Vehicles,Inbox,Service,Earnings,Owners,Documents", "Owner rail matches target: " + rail("owner"));
+ok(rail("coordinator") === "Overview,Drivers,Bookings,Vehicles,Inbox,Service,Owners", "Coordinator rail: " + rail("coordinator"));
 ok(coord.includes("bookings"), "Coordinator: Bookings (reservations + active + past)");
 ok(LEGACY_TABS.active_rentals.tab === "bookings", "Old Active Rentals bookmark → Bookings");
 ok(JSON.stringify(visibleWorkspaceTabs("maintenance", "manager").map((k) => k.id)) === '["maintenance","inspections","issues"]', "Manager Service: Maintenance | Inspections | Issues");
 ok(navOwner("issues") === "maintenance", "Issues highlights Service");
 ok(JSON.stringify(visibleWorkspaceTabs("maintenance", "coordinator").map((k) => k.id)) === '["inspections"]', "Coordinator Service: Inspections only");
-ok(JSON.stringify(visibleWorkspaceTabs("partners", "coordinator").map((k) => k.id)) === '["vendors"]', "Coordinator Partners: Vendors only");
+ok(JSON.stringify(visibleWorkspaceTabs("partners", "coordinator").map((k) => k.id)) === '["vendors"]', "Coordinator Owners: Vendors only");
 ok(railEntries("coordinator").find((e) => e.id === "maintenance")!.href === "inspections", "Coordinator Service link opens Inspections");
 ok(visibleWorkspaceTabs("payments", "coordinator").length === 0, "Coordinator: no Payments/Charges");
 ok(LEGACY_TABS.websites.section === "website" && LEGACY_TABS.activity.section === "activity", "Websites/Activity bookmarks → Settings");

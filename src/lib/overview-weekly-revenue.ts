@@ -4,7 +4,7 @@ import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON
  * Overview "Billed vs Collected" series.
  *
  * Same money rules as the Revenue card's payments ledger and the Revenue
- * report (REVENUE_TYPES in revenue-report.ts): rent, late_fee, other, toll,
+ * report (REVENUE_TYPES in money-rules.ts): rent, late_fee, other, toll,
  * damage and fee. Deposits stay out. A fee (a one-day rental paid by Payment
  * Link, a Reservation Fee credited to week 1) is money the renter paid us, so
  * it is revenue; before Nov 17 2026 it was silently dropped here. Collected is multi-method — Stripe, Zelle, Cash

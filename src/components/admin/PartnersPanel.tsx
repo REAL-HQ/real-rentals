@@ -10,6 +10,9 @@ import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useServerFn } from "@tanstack/react-start";
 import { linkPartnerLogin } from "@/lib/partner.functions";
+import { setPartnerStatus, resendPartnerInvite } from "@/lib/partner-invite.functions";
+import { setOwnerManagementFee } from "@/lib/partner-admin.functions";
+import { accountFeePct, ownerSharePctFromFee, parseFeePct } from "@/lib/partner-fee";
 import { EmptyState } from "./ui";
 import { fmtDateTime } from "@/lib/date-format";
 import { OwnerVehiclePhotoGrid, OwnerVehiclePhotoThumb } from "./owner-vehicle-photos";
@@ -32,6 +35,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { StaffSubmission } from "@/lib/partner-admin.functions";
 import { PartnerSubmissions, RecordPayoutButton } from "./PartnerSubmissions";
+import { listOwnerAgreementsFn, type OwnerAgreementRow } from "@/lib/owner-agreement.functions";
+import { StatusBadge } from "./DocumentsPanel";
 
 const PARTNER_STATUSES = ["prospect","active","paused","closed"] as const;
 
@@ -39,11 +44,11 @@ const PARTNER_STATUSES = ["prospect","active","paused","closed"] as const;
  * Lender groups the two capital-providing stored types.
  *
  * private_lender is labeled "Private Lender" — a lender by name.
- * capital_partner is labeled "Capital Partner". It is its own check-constraint
- * value, not an alias of private_lender. The only writer is Convert To Partner
+ * capital_partner is labeled "Capital Lender". It is its own check-constraint
+ * value, not an alias of private_lender. The only writer is Convert To Owner
  * on an investor lead, which stores a capital range. It is included because it
  * is the other money-in type beside private_lender (not a vehicle owner, not a
- * JV partner, and not other).
+ * jv_partner (labeled Owner), and not other).
  *
  * The database still allows vehicle_owner, capital_partner, private_lender,
  * jv_partner, and other. Nothing here adds a value or rewrites a row.
@@ -53,14 +58,14 @@ export const LENDER_PARTNER_TYPES = ["private_lender", "capital_partner"] as con
 export const PARTNER_FILTERS = [
   { id: "all", label: "All" },
   { id: "lender", label: "Lender" },
-  { id: "jv_partner", label: "JV Partner" },
+  { id: "jv_partner", label: "Owner" },
 ] as const;
 
 export function isLenderPartnerType(partnerType: string | null | undefined): boolean {
   return partnerType === "private_lender" || partnerType === "capital_partner";
 }
 
-/** All matches every stored type, including ones outside Lender and JV Partner. */
+/** All matches every stored type, including ones outside Lender and Owner. */
 export function partnerMatchesFilter(partnerType: string | null | undefined, filter: string): boolean {
   if (filter === "all") return true;
   if (filter === "lender") return isLenderPartnerType(partnerType);
@@ -75,7 +80,7 @@ export function partnerFilterCount(partners: { partner_type: string }[], filter:
 /** Form choices. `stored` is the check-constraint value a new choice writes. */
 export const PARTNER_FORM_TYPES = [
   { value: "lender", label: "Lender", stored: "private_lender" },
-  { value: "jv_partner", label: "JV Partner", stored: "jv_partner" },
+  { value: "jv_partner", label: "Owner", stored: "jv_partner" },
 ] as const;
 
 /** Lender types share one option so the control can say "Lender" without a new stored value. */
@@ -86,7 +91,7 @@ export function partnerFormValue(stored: string | null | undefined): string {
 }
 
 /**
- * Add and edit offer Lender and JV Partner.
+ * Add and edit offer Lender and Owner (stored as jv_partner).
  * A stored type outside those two stays as an extra selected option so the
  * control is not blank and opening it does not rewrite the row.
  */
@@ -124,7 +129,7 @@ export function PartnersPanel({
     owners?: FleetOwner[];
     investors?: InvestorLead[];
     partners?: Partner[];
-    submissions?: { submissions: StaffSubmission[]; schema: "v2" | "legacy" };
+    submissions?: { submissions: StaffSubmission[]; schema: "v2" | "legacy"; listingOpen?: boolean };
     photoUrls?: Record<string, string>;
     expandedOwnerId?: string | null;
     /** Opens one legacy row's menu. The detail test uses this. */
@@ -145,6 +150,8 @@ export function PartnersPanel({
   const [deleting, setDeleting] = useState(false);
   const [filter, setFilter] = useState<string>(preview?.filter ?? "all");
   const [showAdd, setShowAdd] = useState(preview?.showAdd ?? false);
+  const [ownerAgreements, setOwnerAgreements] = useState<OwnerAgreementRow[]>([]);
+  const listAgreementsFn = useServerFn(listOwnerAgreementsFn);
 
   function reloadLegacyOwners() {
     return supabase
@@ -163,6 +170,7 @@ export function PartnersPanel({
   useEffect(() => {
     if (preview) return;
     refresh();
+    listAgreementsFn({ data: {} }).then(setOwnerAgreements).catch(() => setOwnerAgreements([]));
     void reloadLegacyOwners();
     supabase.from("investor_leads").select("*").order("created_at", { ascending: false })
       .then(({ data }) => setLegacyInvestors(data || []));
@@ -173,23 +181,73 @@ export function PartnersPanel({
       .then(({ data }) => setPartners(data || []));
   }
 
+  const setStatusFn = useServerFn(setPartnerStatus);
+  const setFeeFn = useServerFn(setOwnerManagementFee);
+  async function saveFee(id: string, raw: number) {
+    const fee = parseFeePct(raw);
+    if (fee == null) {
+      toast.error("Fee must be between 1% and 99%.");
+      return;
+    }
+    const ownerShare = ownerSharePctFromFee(fee);
+    if (preview) {
+      setPartners((rows) => rows.map((row) => row.id === id ? { ...row, revenue_split_pct: ownerShare } : row));
+      return;
+    }
+    try {
+      const wrote = await setFeeFn({ data: { partnerId: id, feePct: fee } });
+      setPartners((rows) => rows.map((row) => row.id === id ? { ...row, revenue_split_pct: wrote.ownerSharePct, ...(wrote.feeStored ? { management_fee_pct: fee } : {}) } : row));
+      if (!wrote.feeStored) toast.message("Owner share saved. The fee column is waiting on the database update.");
+    } catch (e: any) {
+      toast.error(e?.message || "Could not save the fee");
+    }
+  }
   async function update(id: string, patch: Partial<Partner>) {
+    if (patch.status) {
+      try {
+        const r = await setStatusFn({ data: { partnerId: id, status: patch.status as "prospect" | "active" | "paused" | "closed" } });
+        setPartners(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
+        if (r.invite?.status === "sent") toast.success("Invite sent. They can set up their login from the email.");
+        else if (r.invite && !r.invite.ok && r.invite.status !== "duplicate") toast.error(r.invite.error || "Approved, but the invite email could not be sent. Use Resend Invite.");
+      } catch (e: any) {
+        toast.error(e?.message || "Could not update status");
+      }
+      return;
+    }
     const { error } = await supabase.from("partners").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
     setPartners(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
   }
   async function remove(id: string) {
-    if (!confirm("Delete partner?")) return;
+    if (!confirm("Delete owner?")) return;
     const { error } = await supabase.from("partners").delete().eq("id", id);
     if (error) return toast.error(error.message);
     setPartners(p => p.filter(x => x.id !== id));
   }
-  async function add(p: Partial<Partner>) {
-    const { data, error } = await supabase.from("partners").insert(p as any).select().single();
+  async function add(p: Partial<Partner> & { feePct?: number }) {
+    const feePct = p.feePct;
+    const row: Partial<Partner> = { ...p };
+    delete (row as { feePct?: number }).feePct;
+    if (preview) {
+      setPartners((cur) => [{ id: `preview-${cur.length + 1}`, created_at: new Date().toISOString(), ...row } as Partner, ...cur]);
+      setShowAdd(false);
+      return;
+    }
+    const { data, error } = await supabase.from("partners").insert(row as any).select().single();
     if (error) return toast.error(error.message);
-    setPartners(cur => [data as Partner, ...cur]);
+    let saved = data as Partner;
+    if (feePct != null && saved.id) {
+      try {
+        const wrote = await setFeeFn({ data: { partnerId: saved.id, feePct } });
+        saved = { ...saved, revenue_split_pct: wrote.ownerSharePct, ...(wrote.feeStored ? { management_fee_pct: feePct } : {}) } as Partner;
+        if (!wrote.feeStored) toast.message("Owner added. The fee percent is waiting on the database update; the owner share is saved.");
+      } catch (e: any) {
+        toast.error(e?.message || "Owner added, but the fee could not be saved");
+      }
+    }
+    setPartners(cur => [saved, ...cur]);
     setShowAdd(false);
-    toast.success("Partner added");
+    toast.success("Owner added");
   }
   async function convertOwner(o: FleetOwner) {
     await add({ name: o.full_name, email: o.email, phone: o.phone, partner_type: "vehicle_owner", status: "prospect", vehicles_contributed: 1, notes: `Converted from fleet owner submission. Vehicle: ${o.year} ${o.make} ${o.model}` });
@@ -243,7 +301,7 @@ export function PartnersPanel({
             </button>
           ))}
         </div>
-        <button onClick={() => setShowAdd(true)} className="ml-auto rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150">+ Add Partner</button>
+        <button onClick={() => setShowAdd(true)} className="ml-auto rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150">+ Add Owner</button>
       </div>
 
       <div className="space-y-2">
@@ -270,26 +328,34 @@ export function PartnersPanel({
               <button
                 type="button"
                 data-testid="partner-view-as"
-                title="See this partner's portal from their side. View Only."
+                title="See this owner's portal from their side. View Only."
                 onClick={() => { storeExperience("partner"); window.location.assign(partnerViewAsHref({ partnerId: p.id })); }}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs hover:bg-[#F4F4F6]"
               >
-                <Eye className="h-3.5 w-3.5" /> View As Partner
+                <Eye className="h-3.5 w-3.5" /> View As Owner
               </button>
               <button onClick={() => remove(p.id)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-real-red hover:text-white hover:border-real-red">Delete</button>
             </div>
             <LinkLoginRow partner={p} onLinked={refresh} />
-            <div className="grid grid-cols-3 gap-2 mt-3">
+            <OwnerAgreementLine partnerId={p.id} rows={ownerAgreements} />
+            <div className="grid grid-cols-2 gap-2 mt-3 sm:grid-cols-4">
               <NumInput label="Capital ($)" value={p.capital_committed as any} onSave={(v) => update(p.id, { capital_committed: v })} />
               <NumInput label="Vehicles" value={p.vehicles_contributed as any} onSave={(v) => update(p.id, { vehicles_contributed: v })} />
               <NumInput label="Monthly ($)" value={p.monthly_payment as any} onSave={(v) => update(p.id, { monthly_payment: v })} />
+              <NumInput
+                label="Fee (%)"
+                testId="owner-fee-field"
+                value={accountFeePct({ revenue_split_pct: p.revenue_split_pct, management_fee_pct: (p as { management_fee_pct?: number | null }).management_fee_pct })}
+                onSave={(v) => void saveFee(p.id, v)}
+              />
             </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">Fee applies to this owner's whole account. A car can override it.</p>
             <textarea defaultValue={p.notes || ""} onBlur={(e) => update(p.id, { notes: e.target.value })}
               placeholder="Notes" rows={2}
               className="mt-2 w-full bg-white border border-border rounded-md px-3 py-2 text-sm" />
           </div>
         ))}
-        {filtered.length === 0 && <EmptyState title="No Partners" hint="Add a fleet partner to start assigning vehicles and tracking payouts." />}
+        {filtered.length === 0 && <EmptyState title="No Owners" hint="Add a fleet owner to start assigning vehicles and tracking payouts." />}
       </div>
 
       {(!preview || preview.submissions) && (
@@ -323,7 +389,7 @@ export function PartnersPanel({
                 <div className="font-medium">{l.name} <span className="text-xs text-muted-foreground">· Investor</span></div>
                 <div className="text-xs text-muted-foreground">{l.email} · {l.capital_range || "—"}</div>
               </div>
-              <button onClick={() => convertInvestor(l)} className="rounded-md bg-black text-white px-3 py-1.5 text-xs">Convert To Partner</button>
+              <button onClick={() => convertInvestor(l)} className="rounded-md bg-black text-white px-3 py-1.5 text-xs">Convert To Owner</button>
             </div>
           ))}
           {legacyOwners.length === 0 && legacyInvestors.length === 0 && (
@@ -431,7 +497,7 @@ function LegacyOwnerRow({
           </div>
         </button>
         <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={onConvert} className="rounded-md bg-black px-3 py-1.5 text-xs text-white">Convert To Partner</button>
+          <button type="button" onClick={onConvert} className="rounded-md bg-black px-3 py-1.5 text-xs text-white">Convert To Owner</button>
           <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
             <DropdownMenuTrigger asChild>
               <button
@@ -500,22 +566,32 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function NumInput({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number) => void }) {
+function NumInput({ label, value, onSave, testId }: { label: string; value: number | null; onSave: (v: number) => void; testId?: string }) {
   return (
     <div className="bg-white border border-border rounded-md px-2 py-1">
       <div className="text-[10px] tracking-wider text-muted-foreground">{label}</div>
-      <input type="number" defaultValue={value ?? 0} onBlur={(e) => onSave(Number(e.target.value) || 0)}
+      <input data-testid={testId} type="number" defaultValue={value ?? 0} onBlur={(e) => onSave(Number(e.target.value) || 0)}
         className="w-full text-sm outline-none" />
     </div>
   );
 }
 
-function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => void; onSave: (p: Partial<Partner>) => void; typeMenuOpen?: boolean }) {
+function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => void; onSave: (p: Partial<Partner> & { feePct?: number }) => void; typeMenuOpen?: boolean }) {
   const [form, setForm] = useState<Partial<Partner>>({ name: "", email: "", phone: "", partner_type: "private_lender", status: "prospect" });
+  const [fee, setFee] = useState("50");
+  function save() {
+    if (!form.name) return;
+    const parsed = parseFeePct(fee);
+    if (parsed == null) {
+      toast.error("Fee must be between 1% and 99%.");
+      return;
+    }
+    onSave({ ...form, revenue_split_pct: ownerSharePctFromFee(parsed), feePct: parsed });
+  }
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()} data-testid="add-partner-dialog">
-        <h2 className="text-lg font-semibold mb-4">Add Partner</h2>
+        <h2 className="text-lg font-semibold mb-4">Add Owner</h2>
         <div className="space-y-3 text-sm">
           <input placeholder="Name" value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full bg-soft rounded-md px-3 py-2" />
           <input placeholder="Email" value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-soft rounded-md px-3 py-2" />
@@ -527,10 +603,15 @@ function AddPartner({ onClose, onSave, typeMenuOpen = false }: { onClose: () => 
             triggerClassName="bg-white text-foreground"
             testId="add-partner-type"
           />
+          <label className="block">
+            <span className="text-[11px] text-muted-foreground">Fee (%)</span>
+            <input value={fee} onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" data-testid="owner-fee-input" className="mt-1 w-full rounded-md bg-soft px-3 py-2" />
+          </label>
+          <p className="text-xs text-muted-foreground">Applies to this owner's whole account. A car can override it.</p>
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onClose} className="rounded-md border border-border px-4 py-2 text-sm">Cancel</button>
-          <button onClick={() => form.name && onSave(form)} className="rounded-md bg-real-red text-white px-4 py-2 text-sm">Add</button>
+          <button onClick={save} className="rounded-md bg-real-red text-white px-4 py-2 text-sm">Add</button>
         </div>
       </div>
     </div>
@@ -572,6 +653,7 @@ function PartnerTypeSelect({
 
 function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: string | null }; onLinked: () => void }) {
   const linkFn = useServerFn(linkPartnerLogin);
+  const resendFn = useServerFn(resendPartnerInvite);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const linked = !!(partner as any).user_id;
@@ -581,7 +663,7 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
     setBusy(true);
     try {
       await linkFn({ data: { partnerId: partner.id, email } });
-      toast.success(`Linked ${email} as partner login`);
+      toast.success(`Linked ${email} as owner login`);
       setEmail("");
       onLinked();
     } catch (e: any) {
@@ -593,7 +675,7 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-muted-foreground">Partner login:</span>
+      <span className="text-muted-foreground">Owner login:</span>
       {linked ? (
         <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] text-[#127A3E] px-2 py-0.5 text-[11px] font-medium">Linked ✓</span>
       ) : (
@@ -609,9 +691,49 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
             className="rounded-md bg-black text-white px-3 py-1 disabled:opacity-50">
             {busy ? "…" : "Link Login"}
           </button>
-          <span className="text-muted-foreground">(account must have signed up at /partner first)</span>
+          <span className="text-muted-foreground">(or approve them to email a setup link)</span>
         </>
       )}
+      {partner.status === "active" && partner.email ? (
+        <button
+          type="button"
+          data-testid="partner-resend-invite"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await resendFn({ data: { partnerId: partner.id } });
+              toast.success("Invite sent");
+            } catch (e: any) {
+              toast.error(e?.message || "Could not resend the invite");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="rounded-md border border-border bg-white px-3 py-1 disabled:opacity-50"
+        >
+          {busy ? "…" : "Resend Invite"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Latest owner agreement status for this owner, and a shortcut to Documents to send one. */
+function OwnerAgreementLine({ partnerId, rows }: { partnerId: string; rows: OwnerAgreementRow[] }) {
+  const latest = rows.find((r) => r.partnerId === partnerId && r.status !== "voided") ?? null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="owner-agreement-line">
+      <span className="text-muted-foreground">Owner Agreement:</span>
+      {latest ? <StatusBadge status={latest.status} archiveStatus={latest.archiveStatus} /> : <span className="text-muted-foreground">Not Sent</span>}
+      {latest?.feePct != null && <span className="text-muted-foreground">Fee {latest.feePct}%</span>}
+      <button
+        type="button"
+        onClick={() => window.location.assign(`/admin?tab=documents&partner=${partnerId}`)}
+        className="rounded-md border border-border bg-white px-3 py-1"
+      >
+        {latest && latest.status !== "signed" ? "Open Documents" : "Send Agreement"}
+      </button>
     </div>
   );
 }

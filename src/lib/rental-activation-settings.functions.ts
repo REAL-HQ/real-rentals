@@ -44,7 +44,7 @@ export const setAllowActivationWithoutInsuranceVerification = createServerFn({ m
       if (error) {
         if (error.code === "PGRST202") throw new Error(SETTING_NOT_INSTALLED);
         if (error.code === "42501" || /owner_required/.test(String(error.message)))
-          throw new Error("Only the Owner can change this setting.");
+          throw new Error("Only the Admin can change this setting.");
         throw new Error("Could not save the setting. Nothing was changed.");
       }
       const r = (res ?? {}) as { from?: boolean; to?: boolean; changed_at?: string };

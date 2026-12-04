@@ -15,12 +15,12 @@ export const DEPOSIT_LEDGER_INCOMPLETE = "Finance records were incomplete";
 
 export const STANDING_GAPS = [
   "No column stores the balance still held. It is collected minus applied minus refunded, and only when all three amounts are known.",
-  "No column stores cash collected on the rental. Collected is the amount on a paid or refunded deposit payment. The rental deposit amount is the amount required, not cash collected.",
-  "Applied to charges is the sum of deposit deduction rows. No deduction row is not zero.",
+  "No column stores cash collected on the rental. Collected is the amount on a paid or refunded reservation fee payment. The rental reservation fee amount is the amount required, not cash collected.",
+  "Applied to charges is the sum of reservation fee deduction rows. No deduction row is not zero.",
   "The collected date is payments.paid_date, a calendar date, so it is not shifted into Eastern Time. deposit_settled_at is a timestamp and is shown as an Eastern Time day.",
-  "There is no method column on the rental. Method is the deposit payment method.",
+  "There is no method column on the rental. Method is the reservation fee payment method.",
   "When no refund amount, refund row, or refunded status is stored, refunded is shown as zero and the row says so.",
-  "Applicant deposit amount, deposit paid, and deposit status are a different record and are not read here.",
+  "Applicant reservation fee amount, reservation fee paid, and reservation fee status are a different record and are not read here.",
 ] as const;
 
 const KNOWN_STATUS = new Set(["none", "held", "pending_disposition", "partially_refunded", "refunded", "forfeited"]);
@@ -205,7 +205,7 @@ function rentalRow(
   const collected = collectedFrom(payments, gaps);
   if (collected === "bad") return null;
   if (collected.amount === null && rental.depositAmount !== null) {
-    gaps.push("Collected amount is not recorded. The rental deposit amount is the amount required, not cash collected.");
+    gaps.push("Collected amount is not recorded. The rental reservation fee amount is the amount required, not cash collected.");
   }
   const applied = appliedFrom(deductions, rental.depositStatus, gaps);
   if (applied === "bad") return null;
@@ -234,7 +234,7 @@ function rentalRow(
 }
 
 function looseRow(payment: LedgerPayment, names: Map<string, LedgerName>): DepositLedgerRow | null {
-  const gaps = ["This deposit payment is not linked to a rental."];
+  const gaps = ["This reservation fee payment is not linked to a rental."];
   const collected = collectedFrom([payment], gaps);
   if (collected === "bad") return null;
   gaps.push("Applied to charges is not recorded. No deduction row is not the same as zero.");
@@ -272,7 +272,7 @@ function hasSignal(rental: LedgerRental, payments: LedgerPayment[], deductions: 
 function collectedFrom(payments: LedgerPayment[], gaps: string[]): { amount: number | null; date: string | null; method: string | null } | "bad" {
   const collected = payments.filter((payment) => COLLECTED_STATUS.has(normalize(payment.status)));
   if (!collected.length) {
-    if (payments.length) gaps.push("A deposit payment exists and is not paid or refunded, so collected cash is not recorded.");
+    if (payments.length) gaps.push("A reservation fee payment exists and is not paid or refunded, so collected cash is not recorded.");
     return { amount: null, date: null, method: null };
   }
   const amounts: number[] = [];
@@ -301,7 +301,7 @@ function collectedFrom(payments: LedgerPayment[], gaps: string[]): { amount: num
   }
   const amount = sum(amounts);
   if (amount === null) return "bad";
-  if (missingDate) gaps.push("A collected deposit has no paid date.");
+  if (missingDate) gaps.push("A collected reservation fee has no paid date.");
   if (shifted) gaps.push("A collected date included a time, so it is shown as an Eastern Time day.");
   if (missingMethod) gaps.push("Payment method is not recorded.");
   return {
@@ -357,16 +357,16 @@ function refundedFrom(rental: LedgerRental, payments: LedgerPayment[], refunds: 
     ledgerSum += amount;
     if (!Number.isSafeInteger(ledgerSum)) return "bad";
   }
-  if (ambiguous) gaps.push("A refund names this deposit along with other payments, so that refund was not used as the refunded amount.");
+  if (ambiguous) gaps.push("A refund names this reservation fee along with other payments, so that refund was not used as the refunded amount.");
   const rentalAmount = rental.depositRefundAmount === null ? null : cents(rental.depositRefundAmount);
   if (rental.depositRefundAmount !== null && rentalAmount === null) return "bad";
   if (rentalAmount !== null) {
-    if (paymentKnown && paymentSum !== rentalAmount) gaps.push("The rental refund amount does not match the deposit payment refunds. The rental amount is shown.");
+    if (paymentKnown && paymentSum !== rentalAmount) gaps.push("The rental refund amount does not match the reservation fee payment refunds. The rental amount is shown.");
     if (ledgerKnown && ledgerSum !== rentalAmount) gaps.push("The rental refund amount does not match payment refund rows. The rental amount is shown.");
     return rentalAmount;
   }
   if (paymentKnown) {
-    if (ledgerKnown && ledgerSum !== paymentSum) gaps.push("Deposit payment refunds do not match payment refund rows. The payment refund amount is shown.");
+    if (ledgerKnown && ledgerSum !== paymentSum) gaps.push("Reservation fee payment refunds do not match payment refund rows. The payment refund amount is shown.");
     return paymentSum;
   }
   if (ledgerKnown) return ledgerSum;
@@ -393,7 +393,7 @@ function heldLabel(rental: LedgerRental, gaps: string[]): string | null {
   const status = normalize(rental.depositStatus);
   if (rental.depositHeld === null) gaps.push("Held is not recorded.");
   if (status && !KNOWN_STATUS.has(status)) {
-    gaps.push("Deposit status is outside none, held, pending disposition, partially refunded, refunded, and forfeited.");
+    gaps.push("Reservation fee status is outside none, held, pending disposition, partially refunded, refunded, and forfeited.");
   }
   const held = rental.depositHeld === null ? null : rental.depositHeld ? "Yes" : "No";
   const label = status && status !== "none" ? titleLabel(status) : null;

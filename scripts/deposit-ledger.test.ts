@@ -136,7 +136,7 @@ it("keeps a database mismatch as evidence and does not change the input", () => 
   expect(source).toEqual(before);
   expect(report!.rows).toHaveLength(1);
   expect(report!.rows[0].state).toBe("unknown");
-  expect(report!.rows[0].evidence.join(" ")).toContain("Deposit Held is true and no paid deposit payment is on file.");
+  expect(report!.rows[0].evidence.join(" ")).toContain("Reservation Fee Held is true and no paid reservation fee payment is on file.");
   expect(report!.heldCents).toBe(0);
   expect(report!.dueBackCents).toBe(0);
 
@@ -145,7 +145,7 @@ it("keeps a database mismatch as evidence and does not change the input", () => 
   const disagreedReport = ledger([disagreed], [payment({ rentalId: "held-false" })]);
   expect(disagreed).toEqual(disagreedBefore);
   expect(disagreedReport!.rows[0].state).toBe("unknown");
-  expect(disagreedReport!.rows[0].evidence.join(" ")).toContain("Deposit Held is false and a paid deposit payment is on file.");
+  expect(disagreedReport!.rows[0].evidence.join(" ")).toContain("Reservation Fee Held is false and a paid reservation fee payment is on file.");
   expect(disagreedReport!.dueBackCents).toBe(0);
 });
 
@@ -178,7 +178,7 @@ it("keeps the RC12 refund state and CSV notes while Deposit Returns Due is off",
   const row = report!.rows[0];
   expect(row.state).toBe("due_back");
   expect(row.remainingCents).toBe(35000);
-  expect(row.evidence.join(" ")).toContain("both record a deposit refund");
+  expect(row.evidence.join(" ")).toContain("both record a reservation fee refund");
   expect(row.evidence.join(" ")).not.toContain("Neither amount was chosen");
   const csv = depositLedgerToCsv(report!);
   expect(csv).toContain("through list and retrieve of charges, payment intents, and refunds");
@@ -314,7 +314,7 @@ it("uses net collected once and notes when the rental also records a refund", ()
   expect(row.collectedCents).toBe(6000);
   expect(row.remainingCents).toBe(2000);
   expect(row.state).toBe("held");
-  expect(row.evidence.join(" ")).toContain("both record a deposit refund");
+  expect(row.evidence.join(" ")).toContain("both record a reservation fee refund");
   expect(report!.heldCents).toBe(2000);
 });
 
@@ -326,7 +326,7 @@ it("flags an expected amount that differs and still counts the collected remaind
   );
   expect(report!.rows[0].state).toBe("held");
   expect(report!.rows[0].remainingCents).toBe(40000);
-  expect(report!.rows[0].evidence.join(" ")).toContain("Expected deposit and collected deposit differ.");
+  expect(report!.rows[0].evidence.join(" ")).toContain("Expected reservation fee and collected reservation fee differ.");
   expect(report!.heldCents).toBe(40000);
 });
 
@@ -386,7 +386,7 @@ it("escapes commas, quotes, and formula text in the csv", () => {
   report!.rows[0].renter = '=Ada, "Bee"';
   const csv = depositLedgerToCsv(report!);
   expect(csv).toContain(`"'=Ada, ""Bee"""`);
-  expect(csv).toContain("Deposits Held,500.00");
+  expect(csv).toContain("Reservation Fees Held,500.00");
   expect(csv).toContain("Stripe check unavailable");
   expect(csv).toContain("stripe_payment_intent_id");
 });

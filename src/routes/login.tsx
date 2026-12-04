@@ -7,30 +7,34 @@ import { Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 import { requestPortalSignIn, verifyPortalSignIn } from "@/lib/portal-signin.functions";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
 import { rememberPayIntent } from "@/lib/portal-pay-link";
+import { verifyLoginRole } from "@/lib/login-roles.functions";
+import { LOGIN_ROLES, LOGIN_ROLE_MISSING, parseLoginRole, type LoginRoleId } from "@/lib/login-roles";
 
 /**
- * Driver Portal sign-in — one door for Leads, Waitlist, Applicants and Drivers.
+ * Unified sign-in for Driver, Partner and Team. The main-site Login button
+ * lands here. Accounts come from approval, invite or Reserved, never from
+ * this page.
  *
- * Passwordless (6-digit code or one-time link, portal-signin.server.ts) is the
- * preferred method; password sign-in stays for established drivers. Both end
- * in the same Supabase session — there is one login system.
+ * Password is the shared method. Drivers can still use an email code or a
+ * one-time link (existing handoff emails). After a successful sign-in the
+ * selected role is checked on the server before anyone is sent into that area.
  */
 export const Route = createFileRoute("/login")({
-  validateSearch: (s: Record<string, unknown>): { signin?: string; pay?: "balance"; email?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { signin?: string; pay?: "balance"; email?: string; role?: LoginRoleId } => ({
     signin: typeof s.signin === "string" ? s.signin : undefined,
-    // Only the one allowlisted word; anything else is dropped.
     pay: s.pay === "balance" ? "balance" : undefined,
     email:
       typeof s.email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email.trim())
         ? s.email.trim().toLowerCase()
         : undefined,
+    role: parseLoginRole(s.role),
   }),
   head: () => ({
     meta: [
-      { title: "Sign In — REAL RENTALS Driver Portal" },
-      { name: "description", content: "Sign in to your REAL RENTALS application, waitlist or driver portal with an email code." },
-      { property: "og:title", content: "Sign In — REAL RENTALS Driver Portal" },
-      { property: "og:description", content: "Passwordless sign-in for REAL RENTALS applicants and drivers." },
+      { title: "Sign In — REAL RENTALS" },
+      { name: "description", content: "Sign in to your REAL RENTALS driver portal, owner portal or team back office." },
+      { property: "og:title", content: "Sign In — REAL RENTALS" },
+      { property: "og:description", content: "Sign in to your REAL RENTALS account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -39,36 +43,52 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-type Mode = "code" | "enter" | "password" | "forgot" | "forgotSent";
+type Mode = "password" | "code" | "enter" | "forgot" | "forgotSent";
 
 function LoginPage() {
   const navigate = useNavigate();
-  const { signin, pay, email: emailPrefill } = Route.useSearch();
-  // Remember "pay" for the emailed one-time link, which opens in a new tab.
+  const { signin, pay, email: emailPrefill, role: rolePrefill } = Route.useSearch();
   useEffect(() => { if (pay === "balance") rememberPayIntent(window.localStorage); }, [pay]);
-  const toPortal = (replace = false) =>
-    navigate({ to: "/portal", replace, ...(pay === "balance" ? { search: { pay: "balance" } as any } : {}) });
   const request = useServerFn(requestPortalSignIn);
   const verify = useServerFn(verifyPortalSignIn);
   const requestReset = useServerFn(requestPasswordReset);
+  const checkRole = useServerFn(verifyLoginRole);
+  const [role, setRole] = useState<LoginRoleId | "">(rolePrefill ?? "");
+  useEffect(() => { if (rolePrefill) setRole(rolePrefill); }, [rolePrefill]);
   const [email, setEmail] = useState(emailPrefill ?? "");
-  useEffect(() => {
-    if (emailPrefill) setEmail(emailPrefill);
-  }, [emailPrefill]);
+  useEffect(() => { if (emailPrefill) setEmail(emailPrefill); }, [emailPrefill]);
   const [code, setCode] = useState("");
   const [pw, setPw] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [mode, setMode] = useState<Mode>("code");
+  const [mode, setMode] = useState<Mode>("password");
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [wait, setWait] = useState(0);
   const linkTried = useRef(false);
 
+  async function goIfAllowed(selected: LoginRoleId, replace = false) {
+    const r = await checkRole({ data: { role: selected } });
+    if (!r.ok) {
+      setErr(r.error ?? LOGIN_ROLE_MISSING[selected]);
+      return false;
+    }
+    if (r.destination === "/portal") {
+      await navigate({ to: "/portal", replace, ...(pay === "balance" ? { search: { pay: "balance" } as any } : {}) });
+    } else if (r.destination === "/partner") {
+      await navigate({ to: "/partner", replace });
+    } else {
+      await navigate({ to: "/admin", replace });
+    }
+    return true;
+  }
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session && !signin) toPortal();
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session && !signin && rolePrefill) {
+        await goIfAllowed(rolePrefill, true);
+      }
     });
-  }, [navigate, signin]);
+  }, [navigate, signin, rolePrefill]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -79,14 +99,15 @@ function LoginPage() {
   async function finish(tokenHash: string) {
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
     if (error) throw new Error("Sign-in is unavailable right now. Please try again.");
-    toPortal(true);
+    const allowed = await goIfAllowed(role || "driver", true);
+    if (!allowed) await supabase.auth.signOut();
   }
 
-  // One-time link from the email.
   useEffect(() => {
     if (!signin || linkTried.current) return;
     linkTried.current = true;
     setLoading(true);
+    if (!role) setRole("driver");
     verify({ data: { token: signin } })
       .then(async (r) => {
         if (!r.ok) throw new Error(r.error);
@@ -94,14 +115,23 @@ function LoginPage() {
       })
       .catch((e) => {
         setErr(e instanceof Error ? e.message : "That link is invalid or has expired.");
-        setMode("code");
-        navigate({ to: "/login", search: { signin: undefined, pay }, replace: true });
+        setMode("password");
+        navigate({ to: "/login", search: { signin: undefined, pay, role: role || "driver" }, replace: true });
       })
       .finally(() => setLoading(false));
   }, [signin]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  function needRole(): LoginRoleId | null {
+    if (!role) {
+      setErr("Choose whether you're signing in as a Driver, Owner or Team member.");
+      return null;
+    }
+    return role;
+  }
+
   async function sendCode(e?: React.FormEvent) {
     e?.preventDefault();
+    if (!needRole()) return;
     setErr(null);
     setLoading(true);
     try {
@@ -118,12 +148,17 @@ function LoginPage() {
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault();
+    const selected = needRole();
+    if (!selected) return;
     setErr(null);
     setLoading(true);
     try {
       const r = await verify({ data: { email: email.trim(), code } });
       if (!r.ok) throw new Error(r.error);
-      await finish(r.tokenHash);
+      const { error } = await supabase.auth.verifyOtp({ token_hash: r.tokenHash, type: "magiclink" });
+      if (error) throw new Error("Sign-in is unavailable right now. Please try again.");
+      const allowed = await goIfAllowed(selected, true);
+      if (!allowed) await supabase.auth.signOut();
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : "That code didn't work.");
     } finally {
@@ -141,16 +176,51 @@ function LoginPage() {
       setMode("forgotSent");
       return;
     }
+    const selected = needRole();
+    if (!selected) {
+      setLoading(false);
+      return;
+    }
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
+    if (error) {
+      setLoading(false);
+      return setErr(error.message);
+    }
+    const allowed = await goIfAllowed(selected);
+    if (!allowed) await supabase.auth.signOut();
     setLoading(false);
-    if (error) return setErr(error.message);
-    toPortal();
   }
 
   const input = "w-full min-h-11 bg-soft rounded-lg px-5 text-base";
   const primary =
     "w-full min-h-11 rounded-lg bg-real-red text-primary-foreground text-sm font-medium hover:opacity-90 transition disabled:opacity-50 inline-flex items-center justify-center gap-2";
   const quiet = "inline-flex min-h-11 items-center justify-center px-2 text-sm text-muted-foreground hover:text-foreground hover:underline";
+
+  function RolePicker() {
+    return (
+      <div className="mt-6 text-left">
+        <div className="text-[11px] font-medium tracking-wide text-muted-foreground">Sign In As</div>
+        <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-soft p-1" role="radiogroup" aria-label="Sign In As">
+          {LOGIN_ROLES.map((r) => {
+            const on = role === r.id;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                data-testid={`login-role-${r.id}`}
+                onClick={() => { setRole(r.id); setErr(null); }}
+                className={`min-h-9 rounded-md px-2 text-sm ${on ? "bg-white font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   if (signin && loading) {
     return (
@@ -209,7 +279,7 @@ function LoginPage() {
           <button type="button" disabled={wait > 0 || loading} onClick={() => sendCode()} className="text-sm text-real-red font-medium hover:underline disabled:text-muted-foreground disabled:no-underline">
             {wait > 0 ? `Send A New Code In ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}` : "Send A New Code"}
           </button>
-          <button type="button" onClick={() => { setMode("code"); setErr(null); }} className={quiet}>
+          <button type="button" onClick={() => { setMode("password"); setErr(null); }} className={quiet}>
             Use A Different Email
           </button>
         </div>
@@ -217,19 +287,19 @@ function LoginPage() {
     );
   }
 
-  const isPassword = mode === "password" || mode === "forgot";
+  const isForgot = mode === "forgot";
   return (
     <Shell>
-      <h1 className="text-3xl font-semibold">{mode === "forgot" ? "Reset Your Password" : "Sign In"}</h1>
+      <h1 className="text-3xl font-semibold">{isForgot ? "Reset Your Password" : "Sign In"}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        {mode === "code"
-          ? "Your application, waitlist spot or rental. We'll email you a sign-in code — no password needed."
-          : mode === "forgot"
-            ? "We'll email you a link to set a new one."
-            : "Password sign-in for existing drivers."}
+        {isForgot
+          ? "We'll email you a link to set a new one."
+          : "Choose the area you're signing in to, then enter your email and password."}
       </p>
 
-      <form onSubmit={isPassword ? submitPassword : sendCode} className="mt-8 space-y-3 text-left">
+      {!isForgot && <RolePicker />}
+
+      <form onSubmit={mode === "code" ? sendCode : submitPassword} className="mt-8 space-y-3 text-left">
         <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required autoComplete="email" placeholder="Email" aria-label="Email" className={input} />
         {mode === "password" && (
           <div className="relative">
@@ -251,34 +321,26 @@ function LoginPage() {
         {err && <div className="text-sm text-real-red">{err}</div>}
         <button disabled={loading} className={primary}>
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          {mode === "code" ? "Email Me A Code" : mode === "forgot" ? "Send Reset Link" : "Sign In"}
+          {mode === "code" ? "Email Me A Code" : isForgot ? "Send Reset Link" : "Sign In"}
         </button>
       </form>
 
       <div className="mt-4 flex flex-col items-center gap-2">
+        {!isForgot && role === "driver" && mode === "password" ? (
+          <button type="button" onClick={() => { setMode("code"); setErr(null); }} className="inline-flex min-h-11 items-center text-sm text-real-red hover:underline font-medium">
+            Email Me A Code Instead
+          </button>
+        ) : null}
         {mode === "code" ? (
           <button type="button" onClick={() => { setMode("password"); setErr(null); }} className={quiet}>
             Use My Password Instead
           </button>
         ) : (
-          <>
-            <button type="button" onClick={() => { setMode("code"); setErr(null); }} className="inline-flex min-h-11 items-center text-sm text-real-red hover:underline font-medium">
-              Email Me A Code Instead
-            </button>
-            <button type="button" onClick={() => { setMode(mode === "forgot" ? "password" : "forgot"); setErr(null); }} className={quiet}>
-              {mode === "forgot" ? "Back To Password Sign In" : "Forgot Your Password?"}
-            </button>
-          </>
+          <button type="button" onClick={() => { setMode(isForgot ? "password" : "forgot"); setErr(null); }} className={quiet}>
+            {isForgot ? "Back To Password Sign In" : "Forgot Your Password?"}
+          </button>
         )}
       </div>
-
-      <p className="mt-6 text-xs text-muted-foreground">
-        Haven't applied yet?{" "}
-        <Link to="/apply" className="inline-flex min-h-11 items-center text-real-red hover:underline font-medium">
-          Start An Application
-        </Link>
-        .
-      </p>
     </Shell>
   );
 }

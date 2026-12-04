@@ -12,8 +12,9 @@ let passed = 0;
 try {
   writeFileSync(
     join(out, "start.js"),
-    `export const createServerFn=()=>{const a={middleware:()=>a,inputValidator:v=>(a.v=v,a),handler:f=>args=>f({...args,data:a.v(args.data)})};return a;};`,
+    `export const createServerFn=()=>{const a={middleware:()=>a,inputValidator:v=>(a.v=v,a),handler:f=>args=>f({...args,data:a.v(args.data)})};return a;};export const createServerOnlyFn=(fn)=>fn;`,
   );
+  writeFileSync(join(out, "start-server.js"), "export const getRequest=()=>null;");
   writeFileSync(join(out, "auth.js"), "export const requireSupabaseAuth={};");
   writeFileSync(
     join(out, "audit.js"),
@@ -43,6 +44,7 @@ try {
   );
   const aliases = {
     "@": resolve("src"),
+    "@tanstack/react-start/server": join(out, "start-server.js"),
     "@tanstack/react-start": join(out, "start.js"),
     "@/integrations/supabase/auth-middleware": join(out, "auth.js"),
     "@/integrations/supabase/client.server": join(out, "db.js"),
@@ -244,6 +246,35 @@ try {
     assert.equal(fixture.attempts, 0);
   });
   const ui = readFileSync("src/components/admin/DriversPanel.tsx", "utf8");
+  await test("manager can save applicant notes longer than 2000 characters", async () => {
+    reset("team");
+    const notes = "Called. " + "x".repeat(2400);
+    assert.ok(notes.length > 2000);
+    const r = await invoke({ notes });
+    assert.equal(r.notes, notes);
+    assert.equal(fixture.writes, 1);
+  });
+  await test("applicant notes of exactly 50000 characters save", async () => {
+    reset("admin");
+    const notes = "n".repeat(50000);
+    const r = await invoke({ notes });
+    assert.equal(r.notes, notes);
+  });
+  await test("applicant notes over the 50000 safety cap are refused before a write", async () => {
+    reset("team");
+    await assert.rejects(invoke({ notes: "n".repeat(50001) }));
+    assert.equal(fixture.attempts, 0);
+  });
+  await test("a city over 2000 characters is still refused", async () => {
+    reset("team");
+    await assert.rejects(invoke({ city: "c".repeat(2001) }));
+    assert.equal(fixture.attempts, 0);
+  });
+  await test("coordinator still cannot write applicant notes", async () => {
+    reset("coordinator");
+    await assert.rejects(invoke({ notes: "n".repeat(2400) }), /Forbidden/);
+    assert.equal(fixture.attempts, 0);
+  });
   await test("browser writer removed; saved callbacks do not write twice", async () => {
     assert.ok(!/from\("applications"\)\.update/.test(ui));
     assert.ok(ui.includes('onSaved({ status: "approved" })'));

@@ -48,7 +48,7 @@ try {
    }
    if (width >= 1280 && (variant !== "maintenance" || width >= 1440)) {
      assert.equal(new Set(controls.map(r=>Math.round(r.y))).size,1, `${label}: compact single desktop row at 100%`);
-     // The table keeps min-w-[64rem], so at 1280 it may scroll sideways inside its card.
+     // The table keeps min-w-[48rem], so at 1280 it may scroll sideways inside its card.
      // There is no Open column any more: the whole row opens the vehicle.
     assert(layout.table.scrollWidth <= layout.table.clientWidth+1 || layout.table.overflow === "auto", `${label}: all columns fit, or the table scrolls inside its card`);
    }

@@ -9,7 +9,7 @@ import {
   PARTNER_PAYMENT_COLUMNS,
   PARTNER_RENTAL_COLUMNS,
   PARTNER_VEHICLE_COLUMNS,
-  partnerMonths,
+  partnerMonthsByVehicle,
   partnerSections,
   submissionStatusView,
   toPartnerExpense,
@@ -20,6 +20,8 @@ import {
   type SubmissionStatusView,
 } from "@/lib/partner-portal";
 import { columnMissing } from "@/lib/partner-intake.server";
+import { accountFeePct, effectiveFeePct, isExpenseReceiptPathFor, singleFeePct } from "@/lib/partner-fee";
+import { attachPayoutDetails } from "@/lib/partner-payouts";
 
 type Admin = any;
 
@@ -174,30 +176,66 @@ export type PartnerPayoutView = {
   paidAt: string | null;
   method: string | null;
   hasReceipt: boolean;
+  vehicleEarnings?: import("@/lib/partner-payouts").PayoutVehicleEarning[];
+  expenseItems?: import("@/lib/partner-payouts").PayoutExpenseItem[];
 };
 
 export type PartnerFinancials = {
   months: PartnerMonth[];
   expenses: Array<PartnerExpenseView & { vehicleLabel: string }>;
   payouts: PartnerPayoutView[];
+  /** Owner share stored on the partner (partners.revenue_split_pct). Payout rows still use this. */
   splitPct: number | null;
+  /**
+   * Our fee percent for the earnings labels. Null when the owner's cars do not
+   * share one fee. Omitted on older fixtures; the tab then derives it from splitPct.
+   */
+  feePct?: number | null;
+  /** The same months for each vehicle (owner Earnings Vehicle filter, plan step 5). */
+  vehicleMonths?: Record<string, PartnerMonth[]>;
 };
 
+async function readAccountFeeColumn(admin: Admin, partnerId: string): Promise<unknown> {
+  const r = await admin.from("partners").select("management_fee_pct").eq("id", partnerId).maybeSingle();
+  if (r.error && columnMissing(r.error)) return undefined;
+  if (r.error) return undefined;
+  return (r.data as { management_fee_pct?: unknown } | null)?.management_fee_pct;
+}
+
 export async function buildFinancials(admin: Admin, partner: PartnerRow, months = 6, now = new Date()): Promise<PartnerFinancials> {
-  const { data: vehicles } = await admin.from("vehicles").select("id,year,make,model").eq("partner_id", partner.id);
-  const ids = (vehicles ?? []).map((v: any) => v.id);
+  let vehicleQuery = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,management_fee_pct").eq("partner_id", partner.id);
+  if (vehicleQuery.error && columnMissing(vehicleQuery.error)) {
+    vehicleQuery = await admin.from("vehicles").select("id,year,make,model,license_plate,vin").eq("partner_id", partner.id);
+  }
+  const vehicles = vehicleQuery.data ?? [];
+  const ids = vehicles.map((v: any) => v.id);
   const since = new Date(now);
   since.setMonth(since.getMonth() - months);
   const sinceIso = since.toISOString().slice(0, 10);
-  const [{ data: payments }, { data: expRows }] = ids.length
+  const [{ data: payments }, { data: expRows }, feeColumn] = ids.length
     ? await Promise.all([
         admin.from("payments").select(PARTNER_PAYMENT_COLUMNS).in("vehicle_id", ids).eq("type", "rent").in("status", ["paid", "refunded"]).gte("paid_date", sinceIso),
         admin.from("vehicle_expenses").select(PARTNER_EXPENSE_COLUMNS).in("vehicle_id", ids).gte("incurred_on", sinceIso).order("incurred_on", { ascending: false }),
+        readAccountFeeColumn(admin, partner.id),
       ])
-    : [{ data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, await readAccountFeeColumn(admin, partner.id)];
   const expenses = (expRows ?? []).map(toPartnerExpense).filter(Boolean) as PartnerExpenseView[];
-  const labels = new Map<string, string>((vehicles ?? []).map((v: any) => [v.id, [v.year, v.make, v.model].filter(Boolean).join(" ")]));
+  const receiptFlags = new Map<string, boolean>();
+  if (ids.length) {
+    const flags = await admin.from("vehicle_expenses").select("id,vehicle_id,receipt_path").in("vehicle_id", ids).gte("incurred_on", sinceIso);
+    if (!flags.error) {
+      for (const row of flags.data ?? []) {
+        const path = (row as { receipt_path?: string | null }).receipt_path;
+        const vehicleId = String((row as { vehicle_id?: string }).vehicle_id ?? "");
+        receiptFlags.set(String((row as { id?: string }).id ?? ""), isExpenseReceiptPathFor(vehicleId, path));
+      }
+    }
+  }
+  const labels = new Map<string, string>(vehicles.map((v: any) => [v.id, [v.year, v.make, v.model].filter(Boolean).join(" ")]));
   const split = partner.revenue_split_pct === null || partner.revenue_split_pct === undefined ? null : Number(partner.revenue_split_pct);
+  const accountFee = accountFeePct({ management_fee_pct: feeColumn, revenue_split_pct: partner.revenue_split_pct });
+  const feeById = new Map<string, number>(vehicles.map((v: any) => [v.id, effectiveFeePct(accountFee, v.management_fee_pct)]));
+  const feeFor = (vehicleId: string) => feeById.get(vehicleId) ?? accountFee;
 
   let pr = await admin
     .from("payouts")
@@ -208,7 +246,7 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
   if (pr.error && columnMissing(pr.error)) {
     pr = await admin.from("payouts").select("id,period_start,period_end,gross_rent,partner_share,maintenance_share,net_amount,status,paid_at").eq("partner_id", partner.id).order("period_end", { ascending: false }).limit(36);
   }
-  const payouts: PartnerPayoutView[] = (pr.data ?? []).map((p: any) => ({
+  const basePayouts: PartnerPayoutView[] = (pr.data ?? []).map((p: any) => ({
     id: p.id,
     periodStart: p.period_start,
     periodEnd: p.period_end,
@@ -221,24 +259,47 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
     method: p.method ?? null,
     hasReceipt: !!p.receipt_path,
   }));
+  const labeledExpenses = expenses.map((e) => ({
+    ...e,
+    vehicleLabel: labels.get(e.vehicleId) ?? "Vehicle",
+    hasReceipt: receiptFlags.get(e.id) === true,
+  }));
+  const payoutVehicles = (vehicles ?? []).map((v: any) => ({
+    id: v.id,
+    label: [v.year, v.make, v.model].filter(Boolean).join(" ") || "Vehicle",
+    plate: v.license_plate ?? null,
+    vin: v.vin ?? null,
+  }));
+  const payouts = attachPayoutDetails(basePayouts, {
+    payments: payments ?? [],
+    expenses: labeledExpenses,
+    vehicles: payoutVehicles,
+    splitPct: split,
+  });
 
+  const feeValues = vehicles.length ? vehicles.map((v: any) => feeFor(v.id)) : [accountFee];
   return {
-    months: partnerMonths(payments ?? [], expenses, split ?? 50, months, now),
-    expenses: expenses.map((e) => ({ ...e, vehicleLabel: labels.get(e.vehicleId) ?? "Vehicle" })),
+    months: partnerMonthsByVehicle(payments ?? [], expenses, feeFor, months, now),
+    expenses: labeledExpenses,
     payouts,
     splitPct: split,
+    feePct: singleFeePct(feeValues),
+    vehicleMonths: Object.fromEntries(ids.map((id: string) => [
+      id,
+      partnerMonthsByVehicle((payments ?? []).filter((p: any) => String(p.vehicle_id ?? "") === id), expenses.filter((e) => e.vehicleId === id), feeFor, months, now),
+    ])),
   };
 }
 
 /**
- * Link a signed-in, email-confirmed account to its partner record. Prospects
- * who only submitted the form get a "prospect" partner row so they can sign in,
- * follow their submission, and add more cars. Payments and bank details stay
- * locked until staff list a car (status active).
+ * Link a signed-in, email-confirmed account to its approved partner record.
+ * A login is created by the approval invite, not by self sign-up. Prospects
+ * wait until staff set the partner to active.
  */
 export async function claimPartnerAccess(admin: Admin, userId: string): Promise<{ linked: boolean; reason?: string }> {
   const existing = await loadPartnerByUser(admin, userId);
   if (existing) {
+    if (existing.status !== "active") return { linked: false, reason: "not_approved" };
     await admin.from("user_roles").upsert({ user_id: userId, role: "partner" }, { onConflict: "user_id,role" });
     return { linked: true };
   }
@@ -247,25 +308,14 @@ export async function claimPartnerAccess(admin: Admin, userId: string): Promise<
   if (!email) return { linked: false, reason: "no_email" };
   if (!u?.user?.email_confirmed_at) return { linked: false, reason: "email_unconfirmed" };
 
-  const { data: byEmail } = await admin.from("partners").select("id,user_id").ilike("email", likeExact(email)).limit(2);
+  const { data: byEmail } = await admin.from("partners").select("id,user_id,status").ilike("email", likeExact(email)).limit(2);
   const rows = (byEmail ?? []).filter((p: any) => String(p.id));
-  let partnerId: string | null = null;
-  if (rows.length === 1) {
-    if (rows[0].user_id && rows[0].user_id !== userId) return { linked: false, reason: "linked_to_another_account" };
-    partnerId = rows[0].id;
-  } else if (rows.length > 1) {
-    return { linked: false, reason: "ambiguous" };
-  } else {
-    const { data: sub } = await admin.from("fleet_owner_submissions").select("*").ilike("email", likeExact(email)).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (!sub) return { linked: false, reason: "no_partner_record" };
-    const insert: Record<string, unknown> = { name: sub.full_name, email, phone: sub.phone, partner_type: "vehicle_owner", status: "prospect" };
-    for (const k of ["business_name", "address_line1", "address_line2", "city", "state", "postal_code", "sms_consent_at"]) if (k in sub) insert[k] = sub[k];
-    const ins = await admin.from("partners").insert(insert).select("id").single();
-    if (ins.error) return { linked: false, reason: "create_failed" };
-    partnerId = ins.data.id;
-    const link = await admin.from("fleet_owner_submissions").update({ partner_id: partnerId }).ilike("email", likeExact(email)).is("partner_id", null);
-    if (link.error && !columnMissing(link.error)) console.error("[partner-claim] submission link failed", link.error.message);
-  }
+  if (rows.length > 1) return { linked: false, reason: "ambiguous" };
+  if (rows.length === 0) return { linked: false, reason: "no_partner_record" };
+  if (rows[0].user_id && rows[0].user_id !== userId) return { linked: false, reason: "linked_to_another_account" };
+  if (String(rows[0].status ?? "") !== "active") return { linked: false, reason: "not_approved" };
+
+  const partnerId = rows[0].id;
   const up = await admin.from("partners").update({ user_id: userId }).eq("id", partnerId).is("user_id", null);
   if (up.error) return { linked: false, reason: "link_failed" };
   const role = await admin.from("user_roles").upsert({ user_id: userId, role: "partner" }, { onConflict: "user_id,role" });

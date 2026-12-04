@@ -233,12 +233,12 @@ describe("Partner View As", () => {
     expect(availableExperiences("owner", false)).toEqual(["owner", "admin", "driver", "partner"]);
     expect(availableExperiences("manager", false)).toEqual(["admin", "driver", "partner"]);
     expect(availableExperiences("coordinator", false)).toEqual(["admin"]);
-    expect(EXPERIENCE_LABELS.partner).toBe("Partner");
+    expect(EXPERIENCE_LABELS.partner).toBe("Owner");
     expect(experienceHref("partner")).toBe("/partner?preview=1");
     expect(experienceHref("driver")).toBe("/portal?preview=1");
     expect(isPortalPreview("partner")).toBe(true);
     expect(isPortalPreview("admin")).toBe(false);
-    expect(readFileSync("src/components/ExperienceSwitcher.tsx", "utf8")).toContain('partner: "Preview Partner Portal"');
+    expect(readFileSync("src/components/ExperienceSwitcher.tsx", "utf8")).toContain('partner: "Preview Owner Portal"');
   });
 
   test("Partner reads: own record without an id; Owner/Manager only with one, audit logged", async () => {
@@ -250,7 +250,7 @@ describe("Partner View As", () => {
     expect(db.audits[0].actor.userId).toBe(OWNER);
     await partnerScope(MANAGER, PARTNER, "financials");
     for (const who of [COORD, DRIVER, STRANGER]) await expect(partnerScope(who, PARTNER, "portal")).rejects.toThrow("Forbidden");
-    await expect(partnerScope(OWNER, STRANGER, "portal")).rejects.toThrow("Partner not found");
+    await expect(partnerScope(OWNER, STRANGER, "portal")).rejects.toThrow("Owner not found");
     // No id: only the caller's own partner record (staff have none).
     await expect(partnerScope(OWNER, null, "portal")).rejects.toThrow("Forbidden");
   });
@@ -270,7 +270,7 @@ describe("Partner View As", () => {
   test("Partner portal: writes are guarded, reads carry the View As id, staff never claim a partner", () => {
     const page = readFileSync("src/routes/partner.tsx", "utf8");
     const raw = [...page.matchAll(/useServerFn\((\w+)\)/g)].map((m) => m[1]).sort();
-    expect(raw).toEqual(["claimMyPartnerAccess", "recordPartnerPreview", "requestEmailSignup"]);
+    expect(raw).toEqual(["claimMyPartnerAccess", "recordPartnerPreview"]);
     for (const w of ["updateMyPartnerProfile", "startMyPayoutSetup", "refreshMyPayoutSetup", "startPartnerVehicle", "finishPartnerIntake"]) {
       expect(page).toContain(`useViewAsServerFn(${w})`);
     }
@@ -292,7 +292,7 @@ describe("Partner View As", () => {
 
   test("Partner profile in admin has View As Partner", () => {
     const panel = readFileSync("src/components/admin/PartnersPanel.tsx", "utf8");
-    expect(panel).toContain("View As Partner");
+    expect(panel).toContain("View As Owner");
     expect(panel).toContain("partnerViewAsHref({ partnerId: p.id })");
   });
 });
@@ -327,7 +327,7 @@ describe("Demo Driver data", () => {
     expect(demo.renterPortal.stage).toBe("active");
     expect(demo.issues.length + demo.referrals.length).toBeGreaterThan(0);
     // Demo Partner: vehicles, a submission, earnings, expenses and a paid payout with a receipt.
-    expect(demo.partnerPortal.partner.name).toBe("Demo Partner");
+    expect(demo.partnerPortal.partner.name).toBe("Demo Owner");
     expect(demo.partnerPortal.sections.earnings && demo.partnerPortal.sections.payouts).toBe(true);
     expect(demo.partnerPortal.vehicles.map((v) => v.plate)).toEqual(["DEMO01", "DEMO02"]);
     expect(demo.partnerPortal.submissions.length).toBe(1);
@@ -385,10 +385,14 @@ describe("Demo Driver data", () => {
 });
 
 describe("Portal copy and View Only order", () => {
-  test("Dashboard tile reads Security Deposit, never Deposit Held, and is separate from the Reservation Fee", () => {
+  test("The driver portal says nothing about a security deposit: no tile, no tab, no page", () => {
     const portal = readFileSync("src/routes/portal.tsx", "utf8");
+    expect(portal).not.toContain('label="Security Deposit"');
     expect(portal).not.toContain('label="Deposit Held"');
-    expect(portal).toContain('label="Security Deposit"');
+    expect(portal).not.toContain('id: "deposit"');
+    expect(portal).not.toContain("DepositView");
+    expect(portal).not.toMatch(/Refundable Deposit/);
+    expect(readFileSync("src/components/portal/DriverOverview.tsx", "utf8")).not.toMatch(/deposit/i);
   });
 
   test("Portal date ranges use Mon D, YYYY and 'to', never ISO, arrows or en dashes", () => {

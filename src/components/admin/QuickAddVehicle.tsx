@@ -80,7 +80,7 @@ export function QuickAddForm({ onCreated, onMore, onClose }: { onCreated: (id: s
       // name for it that reads the way the toast above does.
       onCreated(res.id, label);
     } catch (e: any) {
-      toast.error(e?.message === "Forbidden" ? "Only a Manager or Owner can add vehicles." : "Could not add the vehicle.");
+      toast.error(e?.message === "Forbidden" ? "Only a Manager or Admin can add vehicles." : "Could not add the vehicle.");
     } finally {
       setSaving(null);
     }

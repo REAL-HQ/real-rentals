@@ -219,7 +219,7 @@ function PaperPanel({ applicationId }: { applicationId: string }) {
             onChange={(e) => setNote(e.target.value)}
             aria-invalid={notesTooLong}
             aria-describedby={`paper-notes-count-${applicationId}${notesTooLong ? ` paper-notes-error-${applicationId}` : ""}`}
-            placeholder="Internal Notes — Owner/Manager only"
+            placeholder="Internal Notes — Admin/Manager only"
           />
         </label>
         <p id={`paper-notes-count-${applicationId}`}>

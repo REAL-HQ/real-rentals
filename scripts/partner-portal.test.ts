@@ -343,12 +343,20 @@ describe("claiming partner access", () => {
     const admin = fakeAdmin({ partners: [], fleet_owner_submissions: [{ id: SUB, email: "o@example.com", full_name: "O", phone: "1", created_at: "2026-11-16" }], user_roles: [] }, { users: { u1: { email: "o@example.com", email_confirmed_at: null } } });
     expect(await claimPartnerAccess(admin, "u1")).toEqual({ linked: false, reason: "email_unconfirmed" });
   });
-  test("a confirmed submitter gets a prospect partner record and the partner role", async () => {
+  test("a confirmed submitter is not linked until the partner is approved", async () => {
     const tables: Tables = { partners: [], fleet_owner_submissions: [{ id: SUB, email: "contact@example.com", full_name: "Sub Mitter", phone: "8135550100", created_at: "2026-11-16", partner_id: null }], user_roles: [] };
     const admin = fakeAdmin(tables, { users: { u1: { email: "Contact@Example.com", email_confirmed_at: "2026-11-17" } } });
-    expect(await claimPartnerAccess(admin, "u1")).toEqual({ linked: true });
-    expect(tables.partners[0]).toMatchObject({ status: "prospect", email: "contact@example.com", user_id: "u1" });
-    expect(tables.fleet_owner_submissions[0].partner_id).toBe(tables.partners[0].id);
+    expect(await claimPartnerAccess(admin, "u1")).toEqual({ linked: false, reason: "no_partner_record" });
+    expect(tables.partners).toEqual([]);
+    expect(tables.user_roles).toEqual([]);
+  });
+  test("an approved partner can be linked, a prospect cannot", async () => {
+    const prospect = fakeAdmin({ partners: [{ id: PARTNER, email: "o@example.com", status: "prospect", user_id: null }], user_roles: [] }, { users: { u1: { email: "o@example.com", email_confirmed_at: "x" } } });
+    expect(await claimPartnerAccess(prospect, "u1")).toEqual({ linked: false, reason: "not_approved" });
+    const tables: Tables = { partners: [{ id: PARTNER, email: "o@example.com", status: "active", user_id: null }], user_roles: [] };
+    const active = fakeAdmin(tables, { users: { u1: { email: "o@example.com", email_confirmed_at: "x" } } });
+    expect(await claimPartnerAccess(active, "u1")).toEqual({ linked: true });
+    expect(tables.partners[0].user_id).toBe("u1");
     expect(tables.user_roles).toContainEqual({ user_id: "u1", role: "partner" });
   });
   test("a partner row already linked to someone else is not taken over", async () => {
@@ -363,7 +371,7 @@ describe("claiming partner access", () => {
 describe("approval errors are readable", () => {
   test("mapping", () => {
     expect(approvalErrorMessage({ message: "weekly_rate_required" })).toMatch(/weekly rate/);
-    expect(approvalErrorMessage({ message: "vin_belongs_to_another_partner" })).toMatch(/another partner/);
+    expect(approvalErrorMessage({ message: "vin_belongs_to_another_partner" })).toMatch(/another owner/);
     expect(approvalErrorMessage({ message: "Could not find the function public.approve_partner_submission" })).toMatch(/not installed/);
   });
 });
@@ -385,7 +393,7 @@ describe("source guards", () => {
     expect(src).not.toMatch(/export const (getMyPartner|getRenterDocumentUrl|getMyEarnings)\b|from\("applications"\)|from\("documents"\)/);
   });
   test("no phone numbers or carrier/broker names in new partner files", () => {
-    const files = [...portalFiles, "src/lib/partner-intake.server.ts", "src/lib/partner-intake.functions.ts", "src/lib/partner-admin.functions.ts", "src/lib/partner-admin.server.ts", "src/components/admin/PartnerSubmissions.tsx", "src/components/partner/PartnerVehicleFields.tsx", "src/routes/partners.tsx"];
+    const files = [...portalFiles, "src/lib/partner-intake.server.ts", "src/lib/partner-intake.functions.ts", "src/lib/partner-admin.functions.ts", "src/lib/partner-admin.server.ts", "src/components/admin/PartnerSubmissions.tsx", "src/components/partner/PartnerVehicleFields.tsx", "src/routes/owners.tsx"];
     for (const f of files) {
       const src = read(f);
       expect(src).not.toMatch(/\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/);
@@ -423,8 +431,8 @@ void RENTER_FIELDS;
 
 describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () => {
   const strip = (src: string) => src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/title: "/.test(line)).join("\n");
-  test("no em dashes in /partners or portal copy (page titles excepted)", () => {
-    for (const file of ["src/routes/partners.tsx", "src/routes/partner.tsx"]) {
+  test("no em dashes in /owners or portal copy (page titles excepted)", () => {
+    for (const file of ["src/routes/owners.tsx", "src/routes/partner.tsx"]) {
       expect(strip(readFileSync(file, "utf8")).includes("\u2014")).toBe(false);
     }
   });
@@ -436,25 +444,42 @@ describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () =
 
 describe("partner portal left menu", () => {
   test("deep-link tabs keep existing values and add service", () => {
-    expect([...PARTNER_PORTAL_TABS]).toEqual(["vehicles", "add", "earnings", "service", "payouts", "bank", "profile"]);
+    expect([...PARTNER_PORTAL_TABS]).toEqual([
+      "overview", "vehicles", "add", "earnings", "service", "payouts", "inbox", "account", "settings", "bank", "profile", "alerts",
+    ]);
+    expect(isPartnerPortalTab("overview")).toBe(true);
+    expect(isPartnerPortalTab("inbox")).toBe(true);
+    expect(isPartnerPortalTab("bank")).toBe(true);
+    expect(isPartnerPortalTab("alerts")).toBe(true);
     expect(isPartnerPortalTab("vehicles")).toBe(true);
     expect(isPartnerPortalTab("service")).toBe(true);
     expect(isPartnerPortalTab("earnings")).toBe(true);
     expect(isPartnerPortalTab("unknown")).toBe(false);
   });
 
-  test("menu groups use short Title Case labels", () => {
-    const items = PARTNER_PORTAL_NAV.flatMap((g) => g.items);
-    expect(PARTNER_PORTAL_NAV.map((g) => g.group)).toEqual(["VEHICLES", "EARNINGS", "SERVICE", "PAYOUTS", "BANK", "PROFILE"]);
-    expect(items.map((i) => i.id)).toEqual([...PARTNER_PORTAL_TABS]);
-    expect(items.map((i) => i.label)).toEqual(["My Vehicles", "Add Vehicle", "Earnings", "Service", "Payouts", "Bank", "Profile"]);
-    for (const item of items) {
+  test("the left menu is a flat list of short Title Case labels, with no section headings", () => {
+    // Inbox and Settings live in the top bar (Inbox icon, profile menu), not the left menu.
+    expect(PARTNER_PORTAL_NAV.map((i) => i.id)).toEqual(["overview", "vehicles", "earnings", "service"]);
+    expect(PARTNER_PORTAL_NAV.map((i) => i.label)).toEqual(["Overview", "Vehicles", "Earnings", "Service"]);
+    expect(PARTNER_PORTAL_NAV.some((i) => i.id === "add")).toBe(false);
+    for (const item of PARTNER_PORTAL_NAV) {
       expect(item.label).toBe(item.label.replace(/\b\w/g, (c) => c.toUpperCase()));
       expect(item.label.split(/\s+/).length).toBeLessThanOrEqual(2);
       expect(item.label.includes("\u2014")).toBe(false);
     }
-    expect(partnerPortalNavLabel("add")).toBe("Add Vehicle");
+    expect(partnerPortalNavLabel("add")).toBe("Vehicles");
+    expect(partnerPortalNavLabel("vehicles")).toBe("Vehicles");
+    expect(partnerPortalNavLabel("payouts")).toBe("Earnings");
     expect(partnerPortalNavLabel("service")).toBe("Service");
+    // Old deep links still land on a section, under Settings.
+    expect(partnerPortalNavLabel("bank")).toBe("Settings");
+    expect(partnerPortalNavLabel("profile")).toBe("Settings");
+    expect(partnerPortalNavLabel("alerts")).toBe("Settings");
+    expect(partnerPortalNavLabel("account")).toBe("Settings");
+    const page = readFileSync("src/routes/partner.tsx", "utf8");
+    expect(page).not.toContain("group.group");
+    expect(page).not.toMatch(/>OVERVIEW</);
+    expect(page).not.toMatch(/>PAYOUTS</);
   });
 
   test("service and earnings stay locked until the partner is active", () => {
@@ -479,7 +504,7 @@ describe("partner portal left menu", () => {
   test("the portal uses the left menu and a mobile drawer, not the old pill row", () => {
     const page = readFileSync("src/routes/partner.tsx", "utf8");
     expect(page).toContain("data-testid=\"partner-portal-nav\"");
-    expect(page).toContain('aria-label="Partner portal sections"');
+    expect(page).toContain('aria-label="Owner portal sections"');
     expect(page).toContain('aria-label="Open Navigation"');
     expect(page).toContain("<Sheet");
     expect(page).toContain('tab === "service"');

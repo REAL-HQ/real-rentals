@@ -408,10 +408,10 @@ describe("save validation", () => {
 });
 
 describe("Accounting: Fixed stays Owner only (t870u)", () => {
-  test("no ACCOUNTING section; BUSINESS shows Accounting and Partners", () => {
+  test("no ACCOUNTING section; BUSINESS shows Earnings and Owners", () => {
     expect(GROUP_ORDER.indexOf("ACCOUNTING" as never)).toBe(-1);
     const owner = railEntries("owner");
-    expect(owner.filter((t) => t.group === "BUSINESS").map((t) => t.label)).toEqual(["Accounting", "Partners"]);
+    expect(owner.filter((t) => t.group === "BUSINESS").map((t) => t.label)).toEqual(["Earnings", "Owners", "Documents"]);
     expect(owner.some((t) => t.id === "owner_pnl" || t.id === "fixed_costs")).toBe(false);
     expect(FIXED_COSTS_TAB.minTier).toBe("owner");
   });

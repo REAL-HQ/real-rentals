@@ -4,11 +4,17 @@ import { railEntries, visibleTabs } from "../src/components/admin/nav-config";
 import { OWNER_PNL_ENABLED } from "../src/lib/owner-pnl-flag";
 import {
   buildOwnerPnl,
+  decideCharge,
+  fillChargeIdsFromDirectory,
   monthWindow,
   ownerPnlCsv,
+  type OwnerCharge,
   type OwnerPnlDirectory,
 } from "../src/lib/owner-pnl";
-import { runOwnerPnl } from "../src/lib/owner-pnl.server";
+import { renterOfCharge } from "../src/lib/renter-lookup";
+import { loadOwnerPnlDirectory, runOwnerPnl, runOwnerPnlView } from "../src/lib/owner-pnl.server";
+import { resolvePnlRange, stripeReadWindow } from "../src/lib/owner-pnl-range";
+import { withOwnerPnlFlight } from "../src/lib/owner-pnl-flight";
 
 const NOW = new Date("2026-10-21T15:00:00Z");
 
@@ -207,8 +213,8 @@ describe("monthly owner p&l", () => {
 
 describe("P&L views and filters (Dolmar, Nov 28 2026)", () => {
   const src = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-  it("Summary, By Car, By Category and By Month switch one report at a time", () => {
-    for (const label of ["Summary", "By Car", "By Category", "By Month"]) expect(src).toContain(`label: "${label}"`);
+  it("Summary, By Vehicle, By Category and By Month switch one report at a time", () => {
+    for (const label of ["Summary", "By Vehicle", "By Category", "By Month"]) expect(src).toContain(`label: "${label}"`);
     for (const id of ["summary", "by_car", "by_category", "by_month"]) expect(src).toContain(`pnlView === "${id}"`);
   });
   it("date, car, renter and category filters stay, with white dropdowns and CSV export", () => {
@@ -226,5 +232,164 @@ describe("P&L views and filters (Dolmar, Nov 28 2026)", () => {
   });
   it("no em dashes in P&L copy", () => {
     expect(src.includes("\u2014")).toBe(false);
+  });
+});
+
+describe("period-scoped Stripe reads", () => {
+  const filter = { vehicleId: null, driverId: null, source: null, category: null };
+
+  it("lists charges and fees for this month plus the prior month, once, and starts the four reads together", async () => {
+    const range = resolvePnlRange({ preset: "this_month", now: NOW });
+    if (!range) throw new Error("range");
+    const expected = stripeReadWindow(range);
+    expect(expected.gte).toBeGreaterThan(range.allTime.gte);
+    const windows: { gte: number; lt: number }[] = [];
+    let entered = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const arm = async () => {
+      entered += 1;
+      if (entered === 4) release();
+      await gate;
+    };
+    const result = await Promise.race([
+      runOwnerPnlView({
+        enabled: true, userId: "owner-1", tier: "owner", preset: "this_month", now: NOW, filter,
+        load: async () => { await arm(); return directory(); },
+        readCharges: async (window) => { windows.push(window); await arm(); return { ok: true, charges: [] }; },
+        readFeeLines: async (window) => { windows.push(window); await arm(); return { ok: true, txns: [] }; },
+        loadFixed: async () => { await arm(); return null; },
+      }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("reads ran one after another")), 300)),
+    ]);
+    expect(result.status).toBe("ready");
+    expect(windows).toEqual([expected, expected]);
+    expect(entered).toBe(4);
+  });
+
+  it("lists all-time charges only for the All Time preset, and does not retry a failed list", async () => {
+    const range = resolvePnlRange({ preset: "all_time", now: NOW });
+    if (!range) throw new Error("range");
+    const windows: { gte: number; lt: number }[] = [];
+    const ready = await runOwnerPnlView({
+      enabled: true, userId: "owner-1", tier: "owner", preset: "all_time", now: NOW, filter,
+      load: async () => directory(),
+      readCharges: async (window) => { windows.push(window); return { ok: true, charges: [] }; },
+      readFeeLines: async (window) => { windows.push(window); return { ok: true, txns: [] }; },
+    });
+    expect(ready.status).toBe("ready");
+    expect(windows).toEqual([
+      { gte: range.allTime.gte, lt: range.allTime.lt },
+      { gte: range.allTime.gte, lt: range.allTime.lt },
+    ]);
+    let calls = 0;
+    const failed = await runOwnerPnlView({
+      enabled: true, userId: "owner-1", tier: "owner", preset: "this_month", now: NOW, filter,
+      load: async () => directory(),
+      readCharges: async () => { calls += 1; return { ok: false, reason: "Stripe evidence was incomplete or timed out" }; },
+      readFeeLines: async () => { calls += 1; return { ok: true, txns: [] }; },
+    });
+    expect(failed).toMatchObject({ status: "unavailable" });
+    expect(calls).toBe(2);
+  });
+});
+
+describe("invoice subscription ids from the directory", () => {
+  const rentals = [
+    { id: "rent1", vehicleId: "v1", customerId: "cus", subscriptionId: "sub_1", driverId: "d1" },
+    { id: "rent2", vehicleId: "v2", customerId: "cus", subscriptionId: "sub_2", driverId: "d2" },
+  ];
+  const base: OwnerCharge = {
+    id: "ch", paymentIntentId: null, invoiceId: "in_1", subscriptionId: "sub_1", paymentIds: [],
+    customerId: "cus", amountCents: 1000, currency: "usd", succeeded: true, created: 1_700_000_000,
+    renterHint: { renterId: "d1" },
+  };
+  const plain: OwnerCharge = { ...base, subscriptionId: null, renterHint: undefined };
+  const directoryFor = (payments: OwnerPnlDirectory["payments"]) => ({ payments, rentals, people: [{ driverId: "d1", name: "Avery" }], applications: [] });
+
+  it("copies the one subscription id the payment or its rental already has", () => {
+    const payments = [
+      { id: "pay", vehicleId: null, rentalId: null, type: "rent", paymentIntentId: null, invoiceId: "in_1", subscriptionId: "sub_1", driverId: null },
+    ];
+    const filled = fillChargeIdsFromDirectory([plain], payments, rentals)[0]!;
+    expect(filled.subscriptionId).toBe("sub_1");
+    expect(decideCharge(plain, payments, rentals)).toEqual({ kind: "unattributed", conflict: true });
+    expect(decideCharge(filled, payments, rentals)).toEqual({ kind: "vehicle", vehicleId: "v1" });
+    expect(decideCharge(filled, payments, rentals)).toEqual(decideCharge(base, payments, rentals));
+    const dir = directoryFor(payments);
+    expect(renterOfCharge(plain, dir)).toBeNull();
+    expect(renterOfCharge(filled, dir)).toBe("d1");
+    expect(renterOfCharge(filled, dir)).toBe(renterOfCharge(base, dir));
+    const viaRental = [
+      { id: "pay", vehicleId: null, rentalId: "rent1", type: "rent", paymentIntentId: null, invoiceId: "in_1", subscriptionId: null, driverId: null },
+    ];
+    expect(fillChargeIdsFromDirectory([plain], viaRental, rentals)[0]?.subscriptionId).toBe("sub_1");
+    expect(decideCharge(fillChargeIdsFromDirectory([plain], viaRental, rentals)[0]!, viaRental, rentals)).toEqual(decideCharge(base, viaRental, rentals));
+  });
+
+  it("does not guess when two subscriptions share the invoice", () => {
+    const payments = [
+      { id: "a", vehicleId: "v1", rentalId: "rent1", type: "rent", paymentIntentId: null, invoiceId: "in_1", subscriptionId: "sub_1", driverId: "d1" },
+      { id: "b", vehicleId: "v2", rentalId: "rent2", type: "rent", paymentIntentId: null, invoiceId: "in_1", subscriptionId: "sub_2", driverId: "d2" },
+    ];
+    const filled = fillChargeIdsFromDirectory([plain], payments, rentals)[0]!;
+    expect(filled.subscriptionId).toBeNull();
+  });
+});
+
+describe("owner directory reads", () => {
+  it("starts every table read before any of them resolves, and walks each table once", async () => {
+    const calls: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const query = (table: string) => {
+      calls.push(table);
+      if (calls.length === 8) release();
+      const builder = {
+        select: () => builder,
+        order: () => builder,
+        limit: () => builder,
+        gt: () => builder,
+        abortSignal: () => builder,
+        then: (resolve: (value: { data: []; error: null }) => void, reject?: (error: unknown) => void) => gate.then(() => resolve({ data: [], error: null }), reject),
+      };
+      return builder;
+    };
+    const client = { from: (table: string) => query(table) };
+    const directory = await Promise.race([
+      loadOwnerPnlDirectory(client as never),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("tables were read one after another")), 300)),
+    ]);
+    expect(directory).not.toBeNull();
+    expect(calls.slice().sort()).toEqual([
+      "applications", "maintenance_records", "payment_refunds", "payments", "rentals", "vehicle_expenses", "vehicle_finance", "vehicles",
+    ]);
+    expect(calls.filter((table) => table === "payments")).toEqual(["payments"]);
+  });
+});
+
+describe("owner p&l flight", () => {
+  it("does not start a second read while the first is in flight, and a failure does not wedge the lock", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started = 0;
+    const first = withOwnerPnlFlight(async () => {
+      started += 1;
+      await gate;
+      return "a";
+    });
+    let secondStarted = false;
+    const second = withOwnerPnlFlight(async () => {
+      secondStarted = true;
+      return "b";
+    });
+    await Promise.resolve();
+    expect(started).toBe(1);
+    expect(secondStarted).toBe(false);
+    release();
+    await expect(first).resolves.toBe("a");
+    await expect(second).resolves.toBe("b");
+    await expect(withOwnerPnlFlight(async () => { throw new Error("nope"); })).rejects.toThrow("nope");
+    await expect(withOwnerPnlFlight(async () => "ok")).resolves.toBe("ok");
   });
 });

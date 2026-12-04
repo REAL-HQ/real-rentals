@@ -31,6 +31,25 @@ export const CONTACT_STATUSES = [
 
 export type ContactStatusKey = (typeof CONTACT_STATUSES)[number]["key"];
 
+/**
+ * FLEET (the automation) sets Contact Status through /api/public/fleet/contact-status.
+ * contact_status_by is a plain uuid with no foreign key, so FLEET is stored as
+ * this fixed id (never a real user). The lists and the popover read it back
+ * as "FLEET" instead of a blank author.
+ */
+export const FLEET_CONTACT_ACTOR_ID = "00000000-0000-4000-8000-00000000f1ee";
+export const FLEET_CONTACT_LABEL = "FLEET";
+
+/** True when FLEET (not a staff member) made the last Contact Status change. */
+export function contactChangedByFleet(by: unknown): boolean {
+  return typeof by === "string" && by.toLowerCase() === FLEET_CONTACT_ACTOR_ID;
+}
+
+/** "FLEET" when FLEET set it, else null (staff names are not stored on the row). */
+export function contactAuthorLabel(by: unknown): string | null {
+  return contactChangedByFleet(by) ? FLEET_CONTACT_LABEL : null;
+}
+
 export const CONTACT_STATUS_KEYS = CONTACT_STATUSES.map((s) => s.key) as ContactStatusKey[];
 
 /**
@@ -333,4 +352,29 @@ export function readContactStatus(row: unknown): { supported: boolean; state: Co
       changedBy: typeof r.contact_status_by === "string" ? r.contact_status_by : null,
     },
   };
+}
+
+
+/** A short name for a history row: "FLEET", "Rosa", or the stored email. */
+export function contactHistoryAuthor(actor: string | null | undefined, byFleet = false): string {
+  if (byFleet) return FLEET_CONTACT_LABEL;
+  const raw = String(actor ?? "").trim();
+  if (!raw) return "Staff";
+  if (/^fleet(\s*\(automated\))?$/i.test(raw)) return FLEET_CONTACT_LABEL;
+  const local = raw.includes("@") ? raw.slice(0, raw.indexOf("@")) : raw;
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  if (parts.length >= 1 && parts.every((part) => /^[A-Za-z]+$/.test(part))) {
+    return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ");
+  }
+  return raw;
+}
+
+/** "Latest Note · Dec 1, 2026 · 2:47 PM ET · Rosa" when those parts exist. */
+export function latestNoteHeading(parts: { at?: string | null; author?: string | null }, stamp: (at: string) => string): string {
+  const out = ["Latest Note"];
+  const at = parts.at ? stamp(parts.at) : "";
+  if (at) out.push(at);
+  const author = String(parts.author ?? "").trim();
+  if (author) out.push(author);
+  return out.join(" · ");
 }

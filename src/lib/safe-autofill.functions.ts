@@ -7,7 +7,7 @@ const admin = async () => (await import("@/integrations/supabase/client.server")
 async function requireOwnerActor(userId: string) {
   const actor = await requireStaff(userId);
   const { ownerView } = await import("@/lib/experience.server");
-  if (!ownerView(actor)) throw new Error("Only the Owner can manage Safe Autofill.");
+  if (!ownerView(actor)) throw new Error("Only the Admin can manage Safe Autofill.");
   return actor;
 }
 

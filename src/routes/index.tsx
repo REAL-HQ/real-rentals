@@ -290,17 +290,17 @@ function Index() {
         <div className="container-real py-16 md:py-24 grid grid-cols-1 lg:grid-cols-5 gap-10 items-center">
           <div className="lg:col-span-3">
             <FadeUp>
-              <div className="text-[11px] tracking-[0.25em] font-semibold text-real-red ">Vehicle Owner Program</div>
+              <div className="text-[11px] tracking-[0.25em] font-semibold text-real-red ">Owner Program</div>
               <h2 className="mt-3 text-3xl md:text-5xl leading-tight">Turn Your Vehicle Into<br />Monthly Cash Flow.</h2>
               <p className="mt-5 text-white/80 leading-relaxed max-w-xl">
-                <span className="font-semibold text-white">Own a vehicle?</span> Join the Real Rentals Vehicle Owner Program and earn passive income by placing vehicles into our rideshare fleet.
+                <span className="font-semibold text-white">Own a vehicle?</span> Join the Real Rentals Owner Program and earn passive income by placing vehicles into our rideshare fleet.
               </p>
               <div className="mt-7 flex flex-col sm:flex-row gap-3">
-                <Link to="/investors" className="inline-flex items-center justify-center rounded-lg bg-real-red text-white px-8 py-4 text-sm font-semibold hover:opacity-90 transition active:scale-95">
-                  Become A Partner <ArrowRight className="w-4 h-4 ml-2" />
+                <Link to="/owners" className="inline-flex items-center justify-center rounded-lg bg-real-red text-white px-8 py-4 text-sm font-semibold hover:opacity-90 transition active:scale-95">
+                  Become An Owner <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
-                <Link to="/investors" className="inline-flex items-center justify-center rounded-lg border border-white/30 text-white px-8 py-4 text-sm font-medium hover:bg-white/10 transition active:scale-95">
-                  Learn About The Vehicle Owner Program
+                <Link to="/owners" className="inline-flex items-center justify-center rounded-lg border border-white/30 text-white px-8 py-4 text-sm font-medium hover:bg-white/10 transition active:scale-95">
+                  Learn About The Owner Program
                 </Link>
               </div>
             </FadeUp>

@@ -363,7 +363,7 @@ function SwapForm({ rentalId, opt, onClose, onSent }: { rentalId: string; opt: O
         </AppSelect>
       </label>
       <label className={label}>
-        Vehicle Owner
+        Owner
         <input className={field} value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Registered Owner (Optional)" />
       </label>
       {previous?.isPaper && (

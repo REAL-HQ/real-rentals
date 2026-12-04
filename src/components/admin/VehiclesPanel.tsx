@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
+import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
+import { vehicleCardLines } from "@/lib/vehicle-card-stats";
 import {
   availabilityLabel,
   vehicleRowNumber,
@@ -19,13 +21,17 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
+import { VehicleCell } from "./VehicleCell";
 import { listVehicleMedia, type VehicleMedia } from "@/lib/vehicle-media.functions";
 import { VehicleProfile } from "./VehicleProfile";
+import { VehiclesCalendar } from "./VehiclesCalendar";
 import { VehiclePhotoViewer } from "./VehiclePhotos";
 import { AddVehicleDialog } from "./AddVehicleDialog";
 import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Car, Copy, List, LayoutGrid, ChevronLeft, ChevronRight, Archive, RotateCcw, Wrench } from "lucide-react";
+import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, Wrench } from "lucide-react";
+import { VehicleListingActions } from "./VehicleListingActions";
+import { restoreVehicle } from "@/lib/vehicles.functions";
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { EmptyState } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
@@ -68,13 +74,45 @@ function vehicleName(v: VehicleListRow) {
   return [v.year, displayVehicleWord(v.make ?? ""), displayVehicleWord(v.model ?? "")].filter(Boolean).join(" ");
 }
 
-/** The table's lead thumbnail and its on-demand, staff-only original gallery. */
-function VehicleListThumbnail({ vehicle }: { vehicle: VehicleListRow }) {
+/** Icon-only copy control used next to the shared plate / VIN line. */
+function CopyVinButton({ vin }: { vin: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Copy full VIN ${vin}`}
+      title={`Copy ${vin}`}
+      onClick={(event) => { event.stopPropagation(); void navigator.clipboard.writeText(vin); toast.success(`VIN copied: ${vin}`); }}
+      className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-white hover:text-foreground"
+    >
+      <Copy className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function CopyVin({ vin }: { vin: string | null }) {
+  if (!vin) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate font-mono" title={vin}>…{vin.slice(-6)}</span>
+      <CopyVinButton vin={vin} />
+    </span>
+  );
+}
+
+/** Shared vehicle cell plus the Vehicles-list photo gallery and copy-VIN control. */
+function VehicleListCell({
+  vehicle,
+  titleExtra,
+  after,
+}: {
+  vehicle: VehicleListRow;
+  titleExtra?: React.ReactNode;
+  after?: React.ReactNode;
+}) {
   const loadMedia = useServerFn(listVehicleMedia);
   const staffPath = vehicle.thumbnailPath ?? null;
   const [opening, setOpening] = useState(false);
   const [viewer, setViewer] = useState<{ items: VehicleMedia[]; index: number } | null>(null);
-  const name = vehicleName(vehicle);
 
   async function openPhotos(event: React.MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
@@ -97,26 +135,18 @@ function VehicleListThumbnail({ vehicle }: { vehicle: VehicleListRow }) {
     }
   }
 
-  if (!staffPath) {
-    return (
-      <span className="grid h-9 w-12 place-items-center rounded-md border border-border bg-soft text-muted-foreground" title="No Vehicle Photo">
-        <Car className="h-4 w-4" aria-label="No Vehicle Photo" />
-      </span>
-    );
-  }
-
   return (
     <>
-      <button
-        type="button"
-        disabled={opening}
-        onClick={openPhotos}
-        aria-label={`View Photos: ${name}`}
-        title={opening ? "Loading Photos…" : `View ${name} Photos`}
-        className="block h-9 w-12 overflow-hidden rounded-md border border-border bg-soft text-muted-foreground transition-colors hover:border-real-red disabled:cursor-wait"
-      >
-        <VehicleStaffPhoto path={staffPath} name={name} className="h-full w-full object-cover" />
-      </button>
+      <VehicleCell
+        vehicleId={vehicle.id}
+        vehicle={{ year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin }}
+        thumbnailPath={staffPath}
+        onThumbClick={staffPath ? openPhotos : undefined}
+        thumbBusy={opening}
+        titleExtra={titleExtra}
+        after={after}
+        trailing={vehicle.vin ? <CopyVinButton vin={vehicle.vin} /> : null}
+      />
       {viewer && (
         <VehiclePhotoViewer
           items={viewer.items}
@@ -126,24 +156,6 @@ function VehicleListThumbnail({ vehicle }: { vehicle: VehicleListRow }) {
         />
       )}
     </>
-  );
-}
-
-function CopyVin({ vin }: { vin: string | null }) {
-  if (!vin) return <span className="text-muted-foreground">—</span>;
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate font-mono" title={vin}>…{vin.slice(-6)}</span>
-      <button
-        type="button"
-        aria-label={`Copy full VIN ${vin}`}
-        title={`Copy ${vin}`}
-        onClick={(event) => { event.stopPropagation(); void navigator.clipboard.writeText(vin); toast.success(`VIN copied: ${vin}`); }}
-        className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-white hover:text-foreground"
-      >
-        <Copy className="h-3.5 w-3.5" />
-      </button>
-    </span>
   );
 }
 
@@ -176,33 +188,38 @@ function SwapNotice({ v }: { v: VehicleListRow }) {
 }
 
 /**
- * Readiness, in the list.
+ * Readiness, in the list. Same pill as Availability (VehicleStatusBadge):
+ * light fill, 1px border, text in that hue.
  *
- * Three bands, the same ones the vehicle's own profile uses, and the tooltip
- * names what is missing rather than making the operator open the record to
- * find out. Colour alone never carries the meaning — the words are there.
+ * Listed uses the green success pill. Listing Ready uses the light yellow
+ * pending pill. Unlisted uses the gray Archived pill. Rental Ready uses the
+ * amber warning pill. Needs Setup uses the red attention pill.
  */
-const READINESS_TONE: Record<ReadinessBand, string> = {
-  listing_ready: "bg-success-soft text-success",
-  rental_ready: "bg-warning-soft text-warning-foreground",
-  not_ready: "bg-danger-soft text-destructive",
+const READINESS_BADGE: Record<ReadinessBand, "success" | "pending" | "neutral" | "warning" | "attention"> = {
+  listed: "success",
+  listing_ready: "pending",
+  unlisted: "neutral",
+  rental_ready: "warning",
+  not_ready: "attention",
 };
 const READINESS_DOT: Record<ReadinessBand, string> = {
-  listing_ready: "bg-[#1C8F57]",
-  rental_ready: "bg-[#C68A12]",
-  not_ready: "bg-[#D03020]",
+  listed: "bg-success",
+  listing_ready: "bg-[#E6B325]",
+  unlisted: "bg-muted-foreground",
+  rental_ready: "bg-warning-foreground",
+  not_ready: "bg-destructive",
 };
 
 function ReadinessPill({ v }: { v: VehicleListRow }) {
   const gaps = v.readinessGaps ?? [];
   return (
-    <span
+    <VehicleStatusBadge
+      variant={READINESS_BADGE[v.readiness]}
+      status={v.readiness}
+      label={READINESS_LABEL[v.readiness]}
       data-readiness={v.readiness}
       title={gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${READINESS_TONE[v.readiness]}`}
-    >
-      {READINESS_LABEL[v.readiness]}
-    </span>
+    />
   );
 }
 
@@ -218,6 +235,8 @@ type VehiclesPanelProps = {
   openId?: string | null;
   listState?: ListState;
   canSeeMaintenanceDue?: boolean;
+  /** Archive and restore are Manager and Admin. Coordinators see why the button is unavailable. */
+  canManageListing?: boolean;
 };
 
 export function VehiclesPanel(props: VehiclesPanelProps = {}) {
@@ -235,6 +254,7 @@ function FleetVehicles({
   openId = null,
   listState = {},
   canSeeMaintenanceDue = false,
+  canManageListing = false,
   reminders = {},
   remindersFailed = false,
 }: VehiclesPanelProps & {
@@ -333,8 +353,30 @@ function FleetVehicles({
   // No direct browser deletes: Archive / Restore / Delete Permanently all go
   // through audited server actions.
   const [lifecycle, setLifecycle] = useState<{ v: VehicleListRow; mode: LifecycleMode } | null>(null);
+  const relistVehicle = useServerFn(restoreVehicle);
+  const [relistingId, setRelistingId] = useState<string | null>(null);
+  async function relist(v: VehicleListRow) {
+    if (!canManageListing || relistingId) return;
+    setRelistingId(v.id);
+    try {
+      const result = await relistVehicle({ data: { id: v.id } });
+      if (!result.ok) {
+        toast.error(result.error ?? "Could not relist this vehicle.");
+        return;
+      }
+      const missing = result.missing?.length ? ` Still missing: ${result.missing.join(", ")}.` : "";
+      toast.success("Relisted", {
+        description: `Back on the public site, with status Needs Setup until someone makes it Available.${missing}`,
+      });
+      load();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "A Manager or Admin can relist a vehicle.");
+    } finally {
+      setRelistingId(null);
+    }
+  }
 
-  function chooseView(next: "list" | "cards" | "due") {
+  function chooseView(next: "list" | "cards" | "due" | "calendar") {
     try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* ignore */ }
     setStoredView(next);
     void navigate({ to: "/admin", search: listSearch({ view: next }) as any, replace: true });
@@ -351,6 +393,18 @@ function FleetVehicles({
   const rowNumber = (index: number) => vehicleRowNumber(result?.page ?? page, result?.pageSize ?? VEHICLE_LIST_PAGE_SIZE, index);
   const firstShown = rows.length === 0 ? 0 : rowNumber(0);
   const lastShown = rows.length === 0 ? 0 : rowNumber(rows.length - 1);
+  // Plan step 6 (Dolmar t985u): Earned this year (Owners), Utilization and Next on each card. Read only.
+  const fetchCardStats = useServerFn(getVehicleCardStats);
+  const cardIds = rows.map((v) => v.id);
+  const cardStats = useQuery({
+    queryKey: ["vehicle-card-stats", cardIds.join(",")],
+    queryFn: () => fetchCardStats({ data: { vehicleIds: cardIds } }),
+    enabled: cardIds.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const statById = new Map((cardStats.data?.stats ?? []).map((s) => [s.vehicleId, s]));
+  const statYear = (cardStats.data?.today ?? "").slice(0, 4);
 
   const cardsGrid = (
     <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-lg:min-w-0 ${view === "list" ? "md:hidden" : ""}`}>
@@ -362,33 +416,54 @@ function FleetVehicles({
             </div>}
             <div className="p-4">
               <div className="h-4 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground"><span className="mr-2 tabular-nums">#{rowNumber(index)}</span>{v.unit_number ?? ""}</div>
-              <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
+              {view === "list" ? (
+                <div className="mt-1.5">
+                  <VehicleListCell
+                    vehicle={v}
+                    titleExtra={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+                    after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
+                  />
+                </div>
+              ) : (
+                <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
+              )}
               <dl className="mt-2.5 grid grid-cols-[44px_1fr] items-center gap-y-0.5 text-[13px] leading-6">
                 <dt className="text-muted-foreground">Color</dt>
                 <dd className="truncate">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</dd>
-                <dt className="text-muted-foreground">Plate</dt>
-                <dd className="truncate font-mono">{v.license_plate || <span className="text-muted-foreground">—</span>}</dd>
-                <dt className="text-muted-foreground">VIN</dt>
-                <dd className="min-w-0"><CopyVin vin={v.vin} /></dd>
+                {view !== "list" ? <>
+                  <dt className="text-muted-foreground">Plate</dt>
+                  <dd className="truncate font-mono">{v.license_plate || <span className="text-muted-foreground">—</span>}</dd>
+                  <dt className="text-muted-foreground">VIN</dt>
+                  <dd className="min-w-0"><CopyVin vin={v.vin} /></dd>
+                </> : null}
               </dl>
               <div className="mt-2.5 text-[13px] text-muted-foreground"><Rate v={v} /></div>
+              {statById.has(v.id) ? (
+                <dl className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-background px-2.5 py-2 text-center" data-testid="vehicle-card-stats">
+                  {vehicleCardLines(statById.get(v.id), statYear).map((line) => (
+                    <div key={line.label} className="min-w-0">
+                      <dt className="truncate text-[10.5px] text-muted-foreground">{line.label}</dt>
+                      <dd className="truncate text-[13px] font-semibold tabular-nums">{line.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
               <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} /><Availability v={v} /></div>
-              {v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
-              <div className="mt-3 flex gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
+              {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
+              <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
+                <VehicleListingActions
+                  layout="row"
+                  unlisted={v.status === "archived"}
+                  canManage={canManageListing}
+                  busy={relistingId === v.id}
+                  onUnlist={() => setLifecycle({ v, mode: "archive" })}
+                  onRelist={() => void relist(v)}
+                />
                 {v.status === "archived" ? (
-                  <>
-                    <button onClick={() => setLifecycle({ v, mode: "restore" })} aria-label="Restore Vehicle" title="Restore Vehicle" className="rounded-md border border-border px-3 py-1.5 text-sm">
-                      <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
-                    </button>
-                    <button onClick={() => setLifecycle({ v, mode: "delete" })} aria-label="Delete Permanently" title="Delete Permanently" className="group rounded-md border border-border px-3 py-1.5 text-sm hover:border-real-red">
-                      <Trash2 className="w-3.5 h-3.5 text-muted-foreground group-hover:text-real-red" />
-                    </button>
-                  </>
-                ) : (
-                  <button onClick={() => setLifecycle({ v, mode: "archive" })} aria-label="Archive Vehicle" title="Archive Vehicle" className="rounded-md border border-border px-3 py-1.5 text-sm">
-                    <Archive className="w-3.5 h-3.5 text-muted-foreground" />
+                  <button onClick={() => setLifecycle({ v, mode: "delete" })} aria-label="Delete Permanently" title="Delete Permanently" className="group rounded-md border border-border px-3 py-1.5 text-sm hover:border-real-red">
+                    <Trash2 className="w-3.5 h-3.5 text-muted-foreground group-hover:text-real-red" />
                   </button>
-                )}
+                ) : null}
               </div>
             </div>
           </div>
@@ -454,7 +529,7 @@ function FleetVehicles({
             <SelectContent>
               <SelectItem value="all">Status: All</SelectItem>
               <SelectItem value={ON_RENT_STATUS_FILTER}>Rented</SelectItem>
-              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
+              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={s === "archived" ? "Unlisted" : availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={bodyFilter} onValueChange={(v) => setList({ body: v })}>
@@ -465,9 +540,9 @@ function FleetVehicles({
             </SelectContent>
           </Select>
           <Select value={partnerFilter} onValueChange={(v) => setList({ partner: v })}>
-            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Partner"><SelectValue placeholder="Partner" /></SelectTrigger>
+            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Owner"><SelectValue placeholder="Owner" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Partner: All</SelectItem>
+              <SelectItem value="all">Owner: All</SelectItem>
               <SelectItem value="__none__">Unassigned</SelectItem>
               {partners.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
             </SelectContent>
@@ -490,6 +565,7 @@ function FleetVehicles({
           <div className={`hidden md:inline-flex ${VEHICLE_TOOLBAR.segmented}`} role="group" aria-label="View">
             <button onClick={() => chooseView("list")} aria-pressed={view === "list"} className={`${VEHICLE_TOOLBAR.segment} ${view === "list" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><List className="h-3.5 w-3.5" /> List</button>
             <button onClick={() => chooseView("cards")} aria-pressed={view === "cards"} className={`${VEHICLE_TOOLBAR.segment} ${view === "cards" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><LayoutGrid className="h-3.5 w-3.5" /> Cards</button>
+            <button onClick={() => chooseView("calendar")} aria-pressed={view === "calendar"} className={`${VEHICLE_TOOLBAR.segment} ${view === "calendar" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><CalendarDays className="h-3.5 w-3.5" /> Calendar</button>
           </div>
           {dueAllowed && (
             <button onClick={() => chooseView("due")} aria-pressed={view === "due"} className={`${VEHICLE_TOOLBAR.button} text-xs ${view === "due" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><Wrench className="h-3.5 w-3.5" /> Maintenance Due</button>
@@ -570,45 +646,61 @@ function FleetVehicles({
         )}
       />
 
+      {/* Plan step 9 (Dolmar t985u): Fleet Calendar for the vehicles on this page. */}
+      {view === "calendar" && rows.length > 0 && (
+        <VehiclesCalendar vehicles={rows as never} onOpen={(id) => setViewing(id)} />
+      )}
+
       {view === "due" && dueAllowed && (
         <MaintenanceDue query={effectiveQ} status={statusFilter} body={bodyFilter} partner={partnerFilter} />
       )}
 
       {view !== "due" && view === "list" && rows.length > 0 && (
         <div data-vehicles-table-scroller className="hidden md:block mt-3 min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-white" role="region" aria-label="Vehicles Table" tabIndex={0}>
-          <table className="w-full min-w-[64rem] text-[13px] [&_th]:px-2.5 [&_th]:py-1.5 [&_td]:px-2.5 [&_td]:py-1">
+          <table className="w-full min-w-[48rem] text-[13px] [&_th]:px-2.5 [&_th]:py-1.5 [&_td]:px-2.5 [&_td]:py-1">
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
-                <th className="px-3 py-2 font-medium">Photo</th>
                 <th className="px-3 py-2 font-medium">Vehicle</th>
                 <th className="px-3 py-2 font-medium">Color</th>
-                <th className="px-3 py-2 font-medium">Plate</th>
-                <th className="px-3 py-2 font-medium">VIN</th>
                 <th className="px-3 py-2 font-medium">Readiness</th>
                 <th className="px-3 py-2 font-medium">Availability</th>
                 <th className="px-3 py-2 font-medium">Weekly Rate</th>
+                <th className="w-28 px-2 py-2 font-medium text-right" aria-label="Actions"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((v, index) => (
                 <tr key={v.id} className="group border-t border-border cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
                   <td className="w-10 px-3 py-2 tabular-nums text-muted-foreground">{rowNumber(index)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap"><VehicleListThumbnail vehicle={v} /></td>
-                  <td className="px-3 py-2 max-w-[220px] truncate">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}{v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}</td>
+                  <td className="px-3 py-2 min-w-0 max-w-[20rem]">
+                    <VehicleListCell
+                      vehicle={v}
+                      titleExtra={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+                      after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
+                    />
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
-                  <td className="px-3 py-2 font-mono whitespace-nowrap">{v.license_plate || <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2"><CopyVin vin={v.vin} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>
+                  <td className="px-2 py-2 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                    <VehicleListingActions
+                      layout="row"
+                      unlisted={v.status === "archived"}
+                      canManage={canManageListing}
+                      busy={relistingId === v.id}
+                      onUnlist={() => setLifecycle({ v, mode: "archive" })}
+                      onRelist={() => void relist(v)}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {view !== "due" && rows.length > 0 && cardsGrid}
+      {view !== "due" && view !== "calendar" && rows.length > 0 && cardsGrid}
 
       {view !== "due" && result && total > 0 && (
         <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground max-lg:flex-wrap max-lg:gap-y-2">
@@ -649,7 +741,7 @@ function FleetVehicles({
           }}
         />
       )}
-      {viewing && <VehicleProfile vehicleId={viewing} onClose={() => setViewing(null)} onChanged={load} />}
+      {viewing && <VehicleProfile vehicleId={viewing} canManageListing={canManageListing} onClose={() => setViewing(null)} onChanged={load} />}
       {lifecycle && (
         <VehicleLifecycleDialog
           vehicle={{ id: lifecycle.v.id, unit_number: lifecycle.v.unit_number, label: vehicleName(lifecycle.v) }}

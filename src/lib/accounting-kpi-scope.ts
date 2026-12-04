@@ -45,9 +45,10 @@ export function scopedKpis(base: AccountingKpis | null, list: ListTotals | null,
     const next = { ...base, revenueCents: list.cents, refundsCents: 0 };
     return { ...next, profitCents: profit(next), listScope: "revenue", listCount: list.count };
   }
-  // Expenses and Reimbursements lists hold only their own rows: Fixed Costs and
-  // Stripe fees are not rows in either list, so they drop out of a filtered total.
-  const next = { ...base, operatingCents: list.cents, fixedCents: 0, reserveCents: 0, feesCents: 0, expensesCents: list.cents };
+  // A filtered Expenses total already includes whatever toll, ticket and Stripe
+  // fee rows the list is showing. Fixed stays off that list. Zero the separate
+  // Fees and Tolls lines so those cents are not added a second time.
+  const next = { ...base, operatingCents: list.cents, fixedCents: 0, reserveCents: 0, feesCents: 0, tollsCents: 0, expensesCents: list.cents };
   return { ...next, profitCents: profit(next), listScope: list.kind, listCount: list.count };
 }
 

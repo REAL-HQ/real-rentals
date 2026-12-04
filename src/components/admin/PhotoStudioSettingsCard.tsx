@@ -18,7 +18,7 @@ export function PhotoStudioSettingsCard() {
   useEffect(() => { void status().then((s) => { setSt(s); setEnabled(s.enabled); setDaily(s.dailyImageLimit); setCap(s.monthlyCapCents / 100); }); }, [status]);
   if (!st) return null;
   return (
-    <SectionCard title="AI Photo Studio" subtitle="Generates template marketing shots for each car with Google Gemini. Every shot needs a person's approval; only the Owner can put a car's shots on the website.">
+    <SectionCard title="AI Photo Studio" subtitle="Generates template marketing shots for each car with Google Gemini. Every shot needs a person's approval; only the Admin can put a car's shots on the website.">
       <p className="text-xs text-muted-foreground mb-2">This month ${(st.usage.monthCents / 100).toFixed(2)} spent · about $0.30–0.40 per car · model {st.model}{st.configured ? "" : " · provider key not configured"}</p>
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-sm"><Switch checked={enabled} disabled={!st.canConfigure} onCheckedChange={setEnabled} /> On</label>

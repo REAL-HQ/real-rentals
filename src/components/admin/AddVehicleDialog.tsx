@@ -374,7 +374,7 @@ function ManualForm({
         `${res.unit_number ? res.unit_number + " · " : ""}${f.year} ${f.make} ${f.model}`,
       );
     } catch (e: any) {
-      toast.error(e?.message === "Forbidden" ? "Only a Manager or Owner can add vehicles." : "Could not add the vehicle.");
+      toast.error(e?.message === "Forbidden" ? "Only a Manager or Admin can add vehicles." : "Could not add the vehicle.");
     } finally {
       setSaving(false);
     }

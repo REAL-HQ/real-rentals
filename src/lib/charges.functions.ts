@@ -10,6 +10,16 @@ import {
   resolveChargeDeadlines,
   TOLL_CHARGE_DEADLINE_COLUMNS,
 } from "@/lib/toll-charge-deadlines";
+import {
+  decideTollFee,
+  MAX_TOLLS_PER_ENTRY,
+  tollFeeNote,
+  tollFeeReference,
+  tollFeeTermsFor,
+  TOLL_PROCESSING_FEE_CHARGE_TYPE,
+  type TollFeeTerms,
+} from "@/lib/toll-processing-fee";
+import { agreementFactFromRow, type AgreementFact } from "@/lib/florida-addendum-need";
 
 const previewInput = (d: unknown): { previewDriverId?: string } => {
   const id = (d as any)?.previewDriverId;
@@ -45,6 +55,7 @@ export const CHARGE_TYPES = [
   { value: "parking", label: "Parking" },
   { value: "impound", label: "Impound" },
   { value: "admin_fee", label: "Admin Fee" },
+  { value: TOLL_PROCESSING_FEE_CHARGE_TYPE, label: "Toll Processing Fee" },
   { value: "other", label: "Other" },
 ] as const;
 
@@ -99,6 +110,53 @@ async function attribute(
     rentalId: (rental?.id as string) ?? null,
     applicationId: (rental?.application_id as string) ?? null,
   };
+}
+
+
+/** A renter's agreements, as the facts the toll fee rule reads. Null when the read fails (fails safe to no fee). */
+async function loadAgreementFacts(admin: any, applicationId: string | null): Promise<AgreementFact[] | null> {
+  if (!applicationId) return null;
+  const { data, error } = await admin
+    .from("agreements")
+    .select("status,signed_at,voided_at,created_at,source,title,metadata,body")
+    .eq("application_id", applicationId);
+  if (error) return null;
+  return ((data ?? []) as Parameters<typeof agreementFactFromRow>[0][]).map(agreementFactFromRow);
+}
+
+/**
+ * Which toll terms the renter signed, as of the day the toll happened. A toll
+ * with no renter, no signed e-sign agreement, a paper agreement, or an older
+ * agreement (v1.20 and before) is at cost with no processing fee by default.
+ */
+async function tollFeeTermsAt(admin: any, applicationId: string | null, occurredAt: string): Promise<TollFeeTerms> {
+  return tollFeeTermsFor(await loadAgreementFacts(admin, applicationId), occurredAt);
+}
+
+/** Insert the separate Toll Processing Fee line item for one toll entry. */
+async function insertTollFeeRow(
+  admin: any,
+  base: { tollId: string; vehicleId: string; rentalId: string | null; applicationId: string | null; occurredAt: string; userId: string; status: string },
+  tollCount: number,
+  amount: number,
+  note: string,
+  deadlines: Record<string, unknown> | null,
+) {
+  return insertTollChargeRow(admin, {
+    vehicle_id: base.vehicleId,
+    rental_id: base.rentalId,
+    application_id: base.applicationId,
+    charge_type: TOLL_PROCESSING_FEE_CHARGE_TYPE,
+    occurred_at: base.occurredAt,
+    amount,
+    admin_fee: 0,
+    reference_number: tollFeeReference(base.tollId),
+    notes: note,
+    status: base.status,
+    source: "manual",
+    created_by: base.userId,
+    ...(deadlines ?? {}),
+  });
 }
 
 function chargeWriteError(error: { message?: string }): string {
@@ -214,6 +272,10 @@ export const createTollCharge = createServerFn({ method: "POST" })
         notes: z.string().max(1000).nullable().optional(),
         agencyDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         renterPayBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        // How many tolls the Amount covers. A batch of N tolls adds N processing fees.
+        tollCount: z.number().int().min(1).max(MAX_TOLLS_PER_ENTRY).default(1),
+        // Staff override of the Toll Processing Fee. Omit to follow the renter's agreement.
+        addProcessingFee: z.boolean().nullable().optional(),
       })
       .parse(d),
   )
@@ -249,11 +311,77 @@ export const createTollCharge = createServerFn({ method: "POST" })
       ...(deadlines ?? {}),
     });
     if (inserted.error || !inserted.data?.id) throw new Error(chargeWriteError(inserted.error ?? {}));
+    const tollId = inserted.data.id as string;
+
+    // Toll Processing Fee: its own line item, N tolls x the fee. Default follows
+    // the agreement the renter signed; staff can override either way.
+    const terms = await tollFeeTermsAt(supabaseAdmin, applicationId, data.occurredAt);
+    const fee = decideTollFee({
+      chargeType: data.chargeType,
+      tollCount: data.tollCount,
+      terms,
+      staffChoice: data.addProcessingFee,
+    });
+    let feeAmount = 0;
+    let feeError: string | null = null;
+    if (fee.add) {
+      const feeRow = await insertTollFeeRow(
+        supabaseAdmin,
+        { tollId, vehicleId: data.vehicleId, rentalId, applicationId, occurredAt: data.occurredAt, userId: context.userId, status: rentalId ? "assigned" : "new" },
+        data.tollCount,
+        fee.amount,
+        tollFeeNote(data.tollCount, fee.overridden, terms),
+        deadlines,
+      );
+      if (feeRow.error) {
+        feeError = chargeWriteError(feeRow.error);
+      } else {
+        feeAmount = fee.amount;
+      }
+    }
+    if (fee.overridden || feeError) {
+      const { logAudit } = await import("@/lib/audit.server");
+      await logAudit(actor, {
+        action: "charge.toll_fee_override",
+        summary: feeError
+          ? `Toll Processing Fee could not be saved for charge ${tollId}`
+          : `Toll Processing Fee added to an older agreement (${terms.version ? `v${terms.version}` : "no e-sign agreement"})`,
+        entityType: "toll_charge",
+        entityId: tollId,
+        metadata: { toll_count: data.tollCount, amount: fee.amount, agreement_version: terms.version, reason: terms.reason, error: feeError },
+      });
+    }
     return {
-      id: inserted.data.id as string,
+      id: tollId,
       attributed: !!rentalId,
       deadlinesSaved: !deadlines || !inserted.droppedDeadlines,
+      processingFee: feeAmount,
+      processingFeeError: feeError,
     };
+  });
+
+export type TollFeePreview = {
+  /** True when the renter's signed agreement prints the toll processing fee. */
+  applies: boolean;
+  /** Display version of the agreement the renter signed, such as "1.20". Null when none. */
+  version: string | null;
+  reason: TollFeeTerms["reason"];
+  /** False when no rental covered that time, so no renter is known yet. */
+  attributed: boolean;
+};
+
+/** What the Add Charge form defaults the Toll Processing Fee to, for this car and time. Read only. */
+export const previewTollFeeTerms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ vehicleId: z.string().uuid(), occurredAt: z.string().min(10) }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<TollFeePreview> => {
+    await assertStaff(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { rentalId, applicationId } = await attribute(supabaseAdmin, data.vehicleId, data.occurredAt);
+    const terms = await tollFeeTermsAt(supabaseAdmin, applicationId, data.occurredAt);
+    return { applies: terms.applies, version: terms.version, reason: terms.reason, attributed: !!rentalId };
   });
 
 export type ImportOutcome = {
@@ -265,6 +393,9 @@ export type ImportOutcome = {
   unmappedHeaders: string[];
   /** Rows saved without a due date because those columns are not installed yet. */
   deadlinesDeferred: number;
+  /** Toll Processing Fee line items added, and how many tolls were left at cost. */
+  processingFees: number;
+  processingFeeFailed: number;
 };
 
 /**
@@ -283,6 +414,8 @@ export const importTollStatement = createServerFn({ method: "POST" })
         chargeType: z.string().max(40).default("toll"),
         agency: z.string().max(120).nullable().optional(),
         adminFeePerCharge: z.number().min(0).max(1000).optional(),
+        // Toll Processing Fee per imported toll. Omit to follow each renter's agreement; false turns it off for this import.
+        addProcessingFee: z.boolean().nullable().optional(),
       })
       .parse(d),
   )
@@ -299,7 +432,11 @@ export const importTollStatement = createServerFn({ method: "POST" })
       unknownPlates: [],
       unmappedHeaders: parsed.unmappedHeaders,
       deadlinesDeferred: 0,
+      processingFees: 0,
+      processingFeeFailed: 0,
     };
+    // Each renter's agreements, read once per import.
+    const factsByApp = new Map<string, AgreementFact[] | null>();
 
     // Plate -> vehicle, normalised the same way on both sides.
     const { data: vehicles } = await supabaseAdmin
@@ -365,6 +502,30 @@ export const importTollStatement = createServerFn({ method: "POST" })
         continue;
       }
 
+      // Toll Processing Fee: one line item per imported toll, only when that
+      // renter signed the new terms (or staff turned it on for this import).
+      if (data.chargeType === "toll" && inserted.data?.id) {
+        let facts: AgreementFact[] | null = null;
+        if (applicationId) {
+          if (!factsByApp.has(applicationId)) factsByApp.set(applicationId, await loadAgreementFacts(supabaseAdmin, applicationId));
+          facts = factsByApp.get(applicationId) ?? null;
+        }
+        const terms = tollFeeTermsFor(facts, occurredAt);
+        const fee = decideTollFee({ chargeType: data.chargeType, tollCount: 1, terms, staffChoice: data.addProcessingFee });
+        if (fee.add) {
+          const feeRow = await insertTollFeeRow(
+            supabaseAdmin,
+            { tollId: inserted.data.id as string, vehicleId, rentalId, applicationId, occurredAt, userId: context.userId, status: rentalId ? "assigned" : "new" },
+            1,
+            fee.amount,
+            tollFeeNote(1, fee.overridden, terms),
+            deadlines,
+          );
+          if (feeRow.error) outcome.processingFeeFailed++;
+          else outcome.processingFees++;
+        }
+      }
+
       outcome.imported++;
       if (inserted.droppedDeadlines) outcome.deadlinesDeferred++;
       if (!rentalId) outcome.unattributed++;
@@ -426,6 +587,18 @@ export const reattributeCharge = createServerFn({ method: "POST" })
       })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+    // The Toll Processing Fee line item follows its toll to the same renter.
+    // Not rebilled yet, or it would be stuck on the old renter.
+    await supabaseAdmin
+      .from("toll_charges")
+      .update({
+        rental_id: rentalId,
+        application_id: applicationId,
+        status: rentalId ? "assigned" : "new",
+      })
+      .eq("reference_number", tollFeeReference(data.id))
+      .eq("charge_type", TOLL_PROCESSING_FEE_CHARGE_TYPE)
+      .in("status", ["new", "assigned"]);
     return { ok: true, attributed: !!rentalId };
   });
 
@@ -678,6 +851,15 @@ export const updateChargeStatus = createServerFn({ method: "POST" })
       .update(patch as any)
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+    // A disputed or written-off toll takes its Toll Processing Fee with it, unless that fee was already billed.
+    if (data.status === "disputed" || data.status === "written_off") {
+      await supabaseAdmin
+        .from("toll_charges")
+        .update({ status: data.status })
+        .eq("reference_number", tollFeeReference(data.id))
+        .eq("charge_type", TOLL_PROCESSING_FEE_CHARGE_TYPE)
+        .in("status", ["new", "assigned"]);
+    }
     return { ok: true };
   });
 
@@ -697,6 +879,13 @@ export const deleteCharge = createServerFn({ method: "POST" })
     }
     const { error } = await supabaseAdmin.from("toll_charges").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
+    // Its Toll Processing Fee line item goes too, unless that fee was already billed.
+    await supabaseAdmin
+      .from("toll_charges")
+      .delete()
+      .eq("reference_number", tollFeeReference(data.id))
+      .eq("charge_type", TOLL_PROCESSING_FEE_CHARGE_TYPE)
+      .in("status", ["new", "assigned", "disputed", "written_off"]);
     return { ok: true };
   });
 

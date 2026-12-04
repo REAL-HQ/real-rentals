@@ -1,4 +1,5 @@
 // Browser-safe shapes and helpers for the Vehicles list (List 1).
+import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
 import { isRentalReady, rentalReadyItems } from "@/lib/vehicle-readiness";
 
 export const VEHICLE_LIST_PAGE_SIZE = 50;
@@ -45,48 +46,87 @@ export type VehicleListRow = {
 };
 
 /**
- * Readiness across the whole fleet, in the same three words the vehicle's own
- * profile uses.
+ * Readiness across the whole fleet.
  *
- * Deliberately NOT a fourth definition of readiness: the bands are computed
- * from rentalReadyItems() and one published listing photo — the same rules
- * public.vehicle_rental_ready_missing and public.vehicle_listing_ready_missing
- * enforce server-side. A car being ready never changes its status, and this
- * never gates anything; it is how an operator finds the cars that need work
- * without opening nine records one at a time.
+ * The rental and listing rules are unchanged: rentalReadyItems() and one
+ * published vehicle_media row, the same rules public.vehicle_rental_ready_missing
+ * and public.vehicle_listing_ready_missing enforce. Listed vs Listing Ready is
+ * whether that car is also in the public catalog (vehicles_public: archived_at
+ * empty and status outside retired, archived, sold, and for sale). Unlisted is
+ * the existing archive (vehicles.status = archived), not a new column. A band
+ * never changes status and never gates a rental.
  */
-export const READINESS_BANDS = ["listing_ready", "rental_ready", "not_ready"] as const;
+export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "rental_ready", "not_ready"] as const;
 export type ReadinessBand = (typeof READINESS_BANDS)[number];
 export const READINESS_FILTERS = ["all", ...READINESS_BANDS] as const;
 
 export const READINESS_LABEL: Record<ReadinessBand, string> = {
+  listed: "Listed",
   listing_ready: "Listing Ready",
+  unlisted: "Unlisted",
   rental_ready: "Rental Ready",
   not_ready: "Needs Setup",
 };
 
 /** One line explaining what each band means, for the filter and the tooltip. */
 export const READINESS_HINT: Record<ReadinessBand, string> = {
-  listing_ready: "Rental Ready, with a published listing photo.",
+  listed: "On the public site. Rental Ready, with a published listing photo.",
+  listing_ready: "Meets listing requirements, and is not on the public site.",
+  unlisted: "Archived on purpose, so it is hidden from the public site. Relist puts it back.",
   rental_ready:
     "Can be rented — year, make, model, a valid VIN and a weekly rate. No published photo yet.",
   not_ready: "Missing something a rental needs.",
 };
 
+export function emptyReadinessCounts(): ReadinessCounts {
+  return { listed: 0, listing_ready: 0, unlisted: 0, rental_ready: 0, not_ready: 0 };
+}
+
+/** Stored status, folded the same way the public catalog compares it. */
+export function vehicleStatusKey(status: unknown): string {
+  return String(status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+/**
+ * Deliberate archive. archiveVehicle writes status archived, archived_at, and
+ * a reason together. Sold and Retired also stamp archived_at, and they are
+ * not this band: Relist only accepts status archived.
+ */
+export function isUnlistedVehicle(v: Record<string, unknown>): boolean {
+  return vehicleStatusKey(v.status) === "archived";
+}
+
+/**
+ * Membership of public.vehicles_public. A null status is excluded there,
+ * because NOT IN does not match null.
+ */
+export function isPubliclyListedVehicle(v: Record<string, unknown>): boolean {
+  if (isUnlistedVehicle(v)) return false;
+  const archivedAt = v.archived_at;
+  if (archivedAt != null && String(archivedAt).trim() !== "") return false;
+  const status = vehicleStatusKey(v.status);
+  if (!status) return false;
+  return !isPublicHiddenVehicleStatus(status);
+}
+
 export function readinessBand(
   v: Record<string, unknown>,
   hasPublishedPhoto: boolean,
 ): ReadinessBand {
+  if (isUnlistedVehicle(v)) return "unlisted";
   if (!isRentalReady(v)) return "not_ready";
-  return hasPublishedPhoto ? "listing_ready" : "rental_ready";
+  if (!hasPublishedPhoto) return "rental_ready";
+  return isPubliclyListedVehicle(v) ? "listed" : "listing_ready";
 }
 
 /** The missing pieces, in the order the profile checklist lists them. */
 export function readinessGaps(v: Record<string, unknown>, hasPublishedPhoto: boolean): string[] {
+  if (isUnlistedVehicle(v)) return [];
   const gaps = rentalReadyItems(v)
     .filter((i) => !i.done)
     .map((i) => i.label);
   if (!gaps.length && !hasPublishedPhoto) gaps.push("Published Listing Photo");
+  else if (!gaps.length && hasPublishedPhoto && !isPubliclyListedVehicle(v)) gaps.push("Public Listing");
   return gaps;
 }
 

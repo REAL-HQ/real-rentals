@@ -64,7 +64,11 @@ export type CompletedDocInput = {
   /** Adopted signature/initials; absent for agreements signed before this existed. */
   adoption?: Adoption | null;
   adoptionSha256?: string | null;
+  /** Who signs: "Renter" (default, rental agreements) or "Owner" (owner agreements). */
+  signerRole?: SignerRole;
 };
+
+export type SignerRole = "Renter" | "Owner";
 
 const W = 612, H = 792, M = 60;
 
@@ -143,6 +147,7 @@ export async function renderCompletedPdf(d: CompletedDocInput): Promise<Uint8Arr
     await layoutStructured(pdf, {
       title: d.title, body: d.body, footerText: `Document ${d.id}`,
       companySignerName: d.companySignerName, companySignerTitle: d.companySignerTitle,
+      ...(d.signerRole && d.signerRole !== "Renter" ? { signerRole: d.signerRole } : {}),
       signed: { signerName: d.signerName, signedAt: d.signedAt, sentAt: d.sentAt, initials: initialsOf(d.signerName), adoption: d.adoption ?? null },
     });
   } else {
@@ -184,11 +189,11 @@ export async function renderCompletedPdf(d: CompletedDocInput): Promise<Uint8Arr
     ["Signer email", d.signerEmail ?? "-"],
     ["IP address", d.ip ?? "-"],
     ["Browser", d.userAgent ?? "-"],
-    ["Authentication", d.authMethod === "portal" ? "Signed-in renter portal session" : "Single-use emailed signing link"],
+    ["Authentication", d.authMethod === "portal" ? `Signed-in ${(d.signerRole ?? "Renter").toLowerCase()} portal session` : "Single-use emailed signing link"],
     ["Signature method", d.adoption ? `${describeMark(d.adoption.signature)}; legal name typed; explicit consent checkbox` : "Typed legal name with explicit consent checkbox"],
     ...(d.adoption ? ([
       ["Initials", describeMark(d.adoption.initials)],
-      ["Acknowledgments", `${d.adoption.acks.filter(Boolean).length} of ${d.adoption.acks.length} initialed individually by the renter`],
+      ["Acknowledgments", `${d.adoption.acks.filter(Boolean).length} of ${d.adoption.acks.length} initialed individually by the ${(d.signerRole ?? "Renter").toLowerCase()}`],
       ["Signature evidence SHA-256", d.adoptionSha256 ?? "-"],
     ] as [string, string][]) : []),
     ["Company signer", `${d.companySignerName}${d.companySignerTitle ? `, ${d.companySignerTitle}` : ""}`],
@@ -217,6 +222,7 @@ export type PreviewDocInput = {
   companySignerName: string;
   companySignerTitle: string | null;
   generatedAt: string;
+  signerRole?: SignerRole;
 };
 
 /**
@@ -269,6 +275,7 @@ export async function renderPreviewPdf(d: PreviewDocInput): Promise<Uint8Array> 
       title: d.title, body: d.body,
       footerText: `PREVIEW - NOT SENT - ${d.templateLabel} - Fingerprint ${d.fingerprint.slice(0, 16)}`,
       companySignerName: d.companySignerName, companySignerTitle: d.companySignerTitle, signed: null,
+      ...(d.signerRole && d.signerRole !== "Renter" ? { signerRole: d.signerRole } : {}),
     });
     for (const p of laid) {
       p.drawText("PREVIEW - NOT SENT", { x: 120, y: 360, size: 46, font: bold, color: wm, opacity: 0.12, rotate: degrees(35) });
@@ -400,6 +407,24 @@ type LayoutOpts = {
   companySignerName: string;
   companySignerTitle: string | null;
   signed: SignedValues | null;
+  /** Signature block role word; absent = "Renter" (rental output unchanged). */
+  signerRole?: SignerRole;
+  /**
+   * Admin Documents templates (signed as standalone documents): draw a blank
+   * signer block and record where the signature, printed name and date go,
+   * so the standalone stamper fills exactly those boxes. Absent = unchanged.
+   */
+  docSig?: DocSigBlock;
+};
+
+export type DocSigBox = { type: "signature" | "name" | "date"; page: number; x: number; y: number; w: number; h: number };
+export type DocSigBlock = {
+  /** Signer role word, e.g. "Renter", "Owner", "Additional Driver". */
+  roleLabel: string;
+  /** Printed under the company line, e.g. "Version 1.0". */
+  versionLabel: string;
+  /** Filled by layoutStructured: the boxes the signer's marks are stamped into. */
+  boxes: DocSigBox[];
 };
 
 const SM = 48; // designed-layout margin
@@ -512,13 +537,53 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
     y -= 4;
   };
 
+  // Documents template block: blank signer lines with recorded boxes, then the
+  // company countersignature applied at send. Only runs when o.docSig is set.
+  const drawDocSig = (d: DocSigBlock) => {
+    const colA = Math.round(CW * 0.6), gap = 18, colB = CW - colA - gap;
+    const xB = SM + colA + gap;
+    ensure(4 * 42 + 40);
+    const pageNo = pages.indexOf(page) + 1;
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const lineAt = (x: number, w: number, label: string) => {
+      page.drawLine({ start: { x, y }, end: { x: x + w, y }, thickness: 0.7, color: ink });
+      page.drawText(clean(label), { x: x + 2, y: y - 9, size: 7, font, color: muted });
+    };
+    y -= 32;
+    lineAt(SM, colA, `${d.roleLabel} Signature`);
+    d.boxes.push({ type: "signature", page: pageNo, x: r2(SM + 2), y: r2(y + 1), w: r2(Math.min(colA - 4, 260)), h: 28 });
+    lineAt(xB, colB, "Date");
+    d.boxes.push({ type: "date", page: pageNo, x: r2(xB + 2), y: r2(y + 2), w: r2(colB - 4), h: 14 });
+    y -= 14;
+    y -= 26;
+    lineAt(SM, colA, `${d.roleLabel} Printed Name`);
+    d.boxes.push({ type: "name", page: pageNo, x: r2(SM + 2), y: r2(y + 2), w: r2(colA - 4), h: 14 });
+    page.drawText(clean(d.versionLabel), { x: xB + 2, y: y + 4, size: 9, font, color: ink });
+    lineAt(xB, colB, "Document Version");
+    y -= 14;
+    y -= 26;
+    page.drawText(clean(`/s/ ${o.companySignerName}`).slice(0, 90), { x: SM + 2, y: y + 4, size: 11, font: bold, color: ink });
+    lineAt(SM, colA, "REAL RENTALS Representative Signature");
+    page.drawText(clean(o.companySignerTitle ?? ""), { x: xB + 2, y: y + 4, size: 9, font, color: ink });
+    lineAt(xB, colB, "Title");
+    y -= 14;
+    y -= 6;
+    text(
+      `The ${d.roleLabel.toLowerCase()} signs electronically. The signature, printed name and date are placed in the lines above when they sign, and the Certificate of Completion records the signer's name, email, date, IP address, browser and signature method. The REAL RENTALS countersignature is applied when this document is sent.`,
+      SM, CW, 7.5, ital, muted,
+    );
+    y -= 6;
+  };
+
   const drawSig = (agreementNumber: string) => {
+    if (o.docSig) { drawDocSig(o.docSig); return; }
     const s = o.signed;
+    const role = o.signerRole ?? "Renter";
     const fmtT = (ts: string | null) => (ts ? new Date(ts).toUTCString().replace("GMT", "UTC") : "");
     const colA = Math.round(CW * 0.6), gap = 18, colB = CW - colA - gap;
     const rows: [[string, string, boolean], [string, string, boolean]][] = [
-      [[s ? `/s/ ${s.signerName}` : "", "Renter Signature", true], [s ? fmtT(s.signedAt) : "", "Date & Time", false]],
-      [[s ? s.signerName : "", "Renter Printed Name", false], [agreementNumber, "Agreement Number", false]],
+      [[s ? `/s/ ${s.signerName}` : "", `${role} Signature`, true], [s ? fmtT(s.signedAt) : "", "Date & Time", false]],
+      [[s ? s.signerName : "", `${role} Printed Name`, false], [agreementNumber, "Agreement Number", false]],
       [[s ? `/s/ ${o.companySignerName}` : "", "REAL RENTALS Representative Signature", true], [s ? fmtT(s.sentAt) : "", "Date & Time", false]],
       [[o.companySignerName, "Representative Printed Name", false], [o.companySignerTitle ?? "", "Title", false]],
     ];
@@ -528,7 +593,7 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
       pair.forEach(([v0, label, isSig], i) => {
         let val = v0;
         const x = i ? SM + colA + gap : SM, w = i ? colB : colA;
-        if (isSig && label === "Renter Signature" && adoption) {
+        if (isSig && label === `${role} Signature` && adoption) {
           const pg = page, yy = y;
           pending.push(() => drawMark(pg, adoption.signature, x + 2, yy + 1, Math.min(w - 4, 260), 24));
           val = "";
@@ -541,7 +606,11 @@ export async function layoutStructured(pdf: PDFDocument, o: LayoutOpts): Promise
     }
     y -= 4;
     text(
-      s
+      role !== "Renter"
+        ? s
+          ? `${role} adopted this signature${s.adoption ? ` (${describeMark(s.adoption.signature)})` : ""}, typed their legal name and gave explicit consent. Company countersignature pre-applied when the agreement was sent.`
+          : `PREVIEW - ${role.toLowerCase()} signature and date are applied when the ${role.toLowerCase()} signs electronically. Company countersignature is applied when the agreement is sent.`
+        : s
         ? s.adoption
           ? `Renter adopted this signature (${describeMark(s.adoption.signature)}) and initials, initialed each acknowledgment individually, typed their legal name and gave explicit consent. Company countersignature pre-applied when the agreement was sent.`
           : "Renter signed electronically by typed legal name with explicit consent; initials above are the renter's electronic initials. Company countersignature pre-applied when the agreement was sent."

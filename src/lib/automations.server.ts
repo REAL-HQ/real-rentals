@@ -13,6 +13,7 @@
 // Both live in the database rather than in this file, so they hold regardless
 // of which code path does the sending.
 
+import { isContactClosed } from "@/lib/contact-closed";
 import { sendSms, renderTemplate, toE164 } from "@/lib/sms.server";
 
 /** Placeholder that becomes the applicant's own 14-day resume link. */
@@ -239,6 +240,16 @@ type EnrollArgs = {
 export async function enrollInWorkflows(args: EnrollArgs): Promise<{ enrolled: number }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+  // Declined and Unqualified leads are closed: never enrolled in a campaign.
+  if (args.applicationId) {
+    const { data: lead } = await supabaseAdmin
+      .from("applications")
+      .select("contact_status")
+      .eq("id", args.applicationId)
+      .maybeSingle();
+    if (lead && isContactClosed(lead as { contact_status?: unknown })) return { enrolled: 0 };
+  }
+
   const { data: workflows } = await supabaseAdmin
     .from("automation_workflows")
     .select("id,quiet_hours_start,quiet_hours_end")
@@ -352,7 +363,7 @@ export async function runDueAutomations(limit = 100): Promise<SweepResult> {
       const { data: app } = enrollment.application_id
         ? await supabaseAdmin
             .from("applications")
-            .select("id,full_name,email,phone,city,status,current_step,sms_consent,sms_opt_out_at,gig_status,income_proof_url,trip_screenshots")
+            .select("id,full_name,email,phone,city,status,current_step,sms_consent,sms_opt_out_at,gig_status,income_proof_url,trip_screenshots,contact_status")
             .eq("id", enrollment.application_id)
             .maybeSingle()
         : { data: null };
@@ -361,6 +372,12 @@ export async function runDueAutomations(limit = 100): Promise<SweepResult> {
       const stopStatuses = (workflow.stop_on_statuses ?? []) as string[];
       if (app?.status && stopStatuses.includes(app.status)) {
         await cancel(supabaseAdmin, enrollment.id, `status became ${app.status}`);
+        result.cancelled++;
+        continue;
+      }
+      // Declined and Unqualified leads are closed: the sequence ends here, text and email alike.
+      if (app && isContactClosed(app)) {
+        await cancel(supabaseAdmin, enrollment.id, "contact closed");
         result.cancelled++;
         continue;
       }

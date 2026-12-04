@@ -151,3 +151,134 @@ export function collectedOn(row: {
   });
   return { day, net };
 }
+
+/** Whole calendar days from `from` to `to` (negative when `to` is earlier). */
+function calendarDaysBetween(from: string, to: string): number {
+  const [ay, am, ad] = from.split("-").map(Number);
+  const [by, bm, bd] = to.split("-").map(Number);
+  return Math.round((Date.UTC(by!, bm! - 1, bd!) - Date.UTC(ay!, am! - 1, ad!)) / 86400000);
+}
+
+const PAID_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const PAID_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+function cleanMoneyText(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function isDateOnly(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/**
+ * The instant money arrived, preferring stripe_paid_at, then a timestamp
+ * paid_date. A date-only paid_date has a day and no clock.
+ */
+function paidInstant(row: {
+  paid_date?: unknown; paidDate?: unknown;
+  stripe_paid_at?: unknown; stripePaidAt?: unknown;
+}): { paidAt: string | null; paidDay: string | null } {
+  const stamp = cleanMoneyText(row.stripe_paid_at ?? row.stripePaidAt);
+  if (stamp) {
+    const day = etDay(stamp);
+    if (day) return { paidAt: isDateOnly(stamp) ? null : stamp, paidDay: day };
+  }
+  const paid = cleanMoneyText(row.paid_date ?? row.paidDate);
+  if (!paid) return { paidAt: null, paidDay: null };
+  if (isDateOnly(paid)) return { paidAt: null, paidDay: paid };
+  const day = etDay(paid);
+  return day ? { paidAt: paid, paidDay: day } : { paidAt: null, paidDay: null };
+}
+
+/**
+ * A collected payment applied to its charge, for a projected-versus-collected
+ * day strip (Accounting > Revenue > This Week).
+ *
+ * A row with a due date counts on that due's day, whether it was paid early,
+ * on time, or late. A row with no due date counts on the day it was paid.
+ * `net` is the applied amount (net collected), so a partial payment credits
+ * only what was collected.
+ *
+ * Cash-basis pages keep using collectedOn, which is always the paid day.
+ */
+export type PaymentCredit = {
+  /** Day this payment counts on the strip: the due date, or the paid day when there is no due. */
+  day: string;
+  /** Applied amount. Partials credit net collected, not the full charge. */
+  net: number;
+  /** Eastern calendar day the money actually arrived. */
+  paidDay: string;
+  /** Timestamp when one was stored. Null for a date-only paid day. */
+  paidAt: string | null;
+  /**
+   * Whole Eastern calendar days from the due to the paid day.
+   * Positive is late, negative is early, 0 is the due's own day.
+   * Null when the payment is not tied to a due.
+   */
+  daysFromDue: number | null;
+};
+
+export function creditedOn(row: {
+  status?: unknown;
+  due_date?: unknown; dueDate?: unknown;
+  paid_date?: unknown; paidDate?: unknown;
+  stripe_paid_at?: unknown; stripePaidAt?: unknown;
+  net_collected?: unknown; netCollected?: unknown;
+  amount?: unknown;
+  refunded_amount?: unknown; refundedAmount?: unknown;
+}): PaymentCredit | null {
+  if (!isCollectedStatus(row.status)) return null;
+  const { paidAt, paidDay } = paidInstant(row);
+  if (!paidDay) return null;
+  const net = collectedNet({
+    status: row.status,
+    net_collected: row.net_collected ?? row.netCollected,
+    amount: row.amount,
+    refunded_amount: row.refunded_amount ?? row.refundedAmount,
+  });
+  const due = etDay(cleanMoneyText(row.due_date ?? row.dueDate) || null);
+  if (!due) return { day: paidDay, net, paidDay, paidAt, daysFromDue: null };
+  return { day: due, net, paidDay, paidAt, daysFromDue: calendarDaysBetween(due, paidDay) };
+}
+
+/** "Thu Dec 3" for a calendar date. */
+function paidWeekdayDate(ymd: string): string {
+  const weekday = PAID_WEEKDAYS[new Date(`${ymd}T12:00:00Z`).getUTCDay()]!;
+  const [, m, d] = ymd.split("-").map(Number);
+  return `${weekday} ${PAID_MONTHS[m! - 1]} ${d}`;
+}
+
+/** Clock in America/New_York, "12:20 AM ET". Empty when the instant is unreadable. */
+function formatEtClock(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: BUSINESS_TZ,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const hour = get("hour");
+  const minute = get("minute");
+  const period = get("dayPeriod").replace(/\./g, "").toUpperCase();
+  if (!hour || !minute || (period !== "AM" && period !== "PM")) return "";
+  return `${hour}:${minute} ${period} ET`;
+}
+
+/** "Paid Thu Dec 3, 12:20 AM ET", or "Paid Thu Dec 3" when only a date was stored. */
+export function formatPaidOn(credit: Pick<PaymentCredit, "paidDay" | "paidAt">): string {
+  const date = paidWeekdayDate(credit.paidDay);
+  const clock = credit.paidAt ? formatEtClock(credit.paidAt) : "";
+  return clock ? `Paid ${date}, ${clock}` : `Paid ${date}`;
+}
+
+/**
+ * Late and early notes for a payment applied to a due.
+ * "1 Day Late", "2 Days Late", "Paid Early". Null on the due's own day and for unlinked receipts.
+ */
+export function paymentCreditNote(daysFromDue: number | null): string | null {
+  if (daysFromDue == null || daysFromDue === 0) return null;
+  if (daysFromDue < 0) return "Paid Early";
+  return daysFromDue === 1 ? "1 Day Late" : `${daysFromDue} Days Late`;
+}

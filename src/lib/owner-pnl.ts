@@ -70,6 +70,7 @@ export type OwnerVehicleRef = {
   make: string | null;
   model: string | null;
   licensePlate: string | null;
+  vin?: string | null;
 };
 export type OwnerIncomeSource = "stripe" | "cash_app" | "zelle" | "venmo" | "wire" | "cash" | "other";
 export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: string }[] = [
@@ -400,6 +401,55 @@ export function paymentVehicleId(payment: OwnerPaymentLink, rentals: OwnerRental
     if (rental?.vehicleId) return rental.vehicleId;
   }
   return payment.vehicleId ?? null;
+}
+
+/**
+ * Stripe lists charges with `invoice` as an id string unless the call expands
+ * the invoice. The subscription id on that invoice is already stored on the
+ * payment or the rental this charge belongs to. Copy that one id onto the
+ * charge so decideCharge and the renter lookup see the same link they saw
+ * when the invoice object was expanded. A charge that already has a
+ * subscription id is left as it was. Conflicting ids are not guessed.
+ */
+export function fillChargeIdsFromDirectory<T extends Pick<OwnerCharge, "paymentIntentId" | "invoiceId" | "subscriptionId" | "paymentIds">>(
+  charges: readonly T[],
+  payments: readonly Pick<OwnerPaymentLink, "id" | "paymentIntentId" | "invoiceId" | "subscriptionId" | "rentalId">[],
+  rentals: readonly Pick<OwnerRentalLink, "id" | "subscriptionId">[],
+): T[] {
+  const paymentById = new Map(payments.map((payment) => [payment.id, payment]));
+  const rentalById = new Map(rentals.map((rental) => [rental.id, rental]));
+  const byInvoice = new Map<string, typeof payments[number][]>();
+  const byIntent = new Map<string, typeof payments[number][]>();
+  for (const payment of payments) {
+    if (payment.invoiceId) {
+      const rows = byInvoice.get(payment.invoiceId) ?? [];
+      rows.push(payment);
+      byInvoice.set(payment.invoiceId, rows);
+    }
+    if (payment.paymentIntentId) {
+      const rows = byIntent.get(payment.paymentIntentId) ?? [];
+      rows.push(payment);
+      byIntent.set(payment.paymentIntentId, rows);
+    }
+  }
+  return charges.map((charge) => {
+    if (charge.subscriptionId) return charge;
+    const linked = new Map<string, typeof payments[number]>();
+    for (const id of charge.paymentIds ?? []) {
+      const payment = paymentById.get(id);
+      if (payment) linked.set(payment.id, payment);
+    }
+    if (charge.invoiceId) for (const payment of byInvoice.get(charge.invoiceId) ?? []) linked.set(payment.id, payment);
+    if (charge.paymentIntentId) for (const payment of byIntent.get(charge.paymentIntentId) ?? []) linked.set(payment.id, payment);
+    const subscriptions = new Set<string>();
+    for (const payment of linked.values()) {
+      if (payment.subscriptionId) subscriptions.add(payment.subscriptionId);
+      const rental = payment.rentalId ? rentalById.get(payment.rentalId) : undefined;
+      if (rental?.subscriptionId) subscriptions.add(rental.subscriptionId);
+    }
+    if (subscriptions.size !== 1) return charge;
+    return { ...charge, subscriptionId: [...subscriptions][0]! };
+  });
 }
 
 export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], rentals: OwnerRentalLink[]): ChargeDecision {

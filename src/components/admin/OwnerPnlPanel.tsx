@@ -9,6 +9,7 @@ import { formatDateUs } from "@/lib/fixed-costs";
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
+import { withOwnerPnlFlight } from "@/lib/owner-pnl-flight";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 
 /**
@@ -22,7 +23,7 @@ import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 /** View switch (Dolmar, Nov 28 2026): one report at a time, same filters. */
 export const PNL_VIEWS = [
   { id: "summary", label: "Summary" },
-  { id: "by_car", label: "By Car" },
+  { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
 ] as const;
@@ -79,17 +80,19 @@ export type OwnerPnlParams = {
    * December, even on a page opened Nov 30.
    */
   day?: string;
+  /** Also return every income line, so the Revenue ledger does not read again. */
+  collectLines?: boolean;
 };
 
 /** The one Owner P&L read. Refreshes when an expense is added or edited. */
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
-  const { preset, from, through, vehicleId, driverId, source, category, day = "" } = params;
+  const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false } = params;
   const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   // The response is tagged with every param it was read for (keyed-read.ts): a
   // new period, filter or ET day shows Loading, never the last period's cards.
-  const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, day });
+  const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, lines: collectLines ? "1" : "", day });
   const [stored, setStored] = useState<KeyedRead<OwnerPnlViewResponse> | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
@@ -109,28 +112,38 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
     let cancelled = false;
     setLoading(true);
     setProblem(null);
-    read({
-      data: {
-        preset,
-        from: preset === "custom" ? from : undefined,
-        through: preset === "custom" ? through : undefined,
-        vehicleId: vehicleId || null,
-        driverId: driverId || null,
-        source: (source || null) as OwnerIncomeSource | null,
-        category: category || null,
-      },
-    })
-      .then((result) => { if (!cancelled) { autoRetried.current = false; setStored({ key, value: result }); } })
-      .catch((error: unknown) => {
+    // The retry and a filter change wait. A second full read does not start
+    // while this one is still in flight.
+    void withOwnerPnlFlight(async () => {
+      if (cancelled) return;
+      try {
+        const result = await read({
+          data: {
+            preset,
+            from: preset === "custom" ? from : undefined,
+            through: preset === "custom" ? through : undefined,
+            vehicleId: vehicleId || null,
+            driverId: driverId || null,
+            source: (source || null) as OwnerIncomeSource | null,
+            category: category || null,
+            collectLines,
+          },
+        });
+        if (cancelled) return;
+        autoRetried.current = false;
+        setStored({ key, value: result });
+      } catch (error: unknown) {
         if (cancelled) return;
         if (!autoRetried.current) {
           autoRetried.current = true;
-          window.setTimeout(() => setExpensesTick((n) => n + 1), 1500);
+          window.setTimeout(() => { if (!cancelled) setExpensesTick((n) => n + 1); }, 1500);
           return;
         }
-        setProblem(error instanceof Error ? error.message : "Owner P&L unavailable");
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
+        setProblem(error instanceof Error ? error.message : "Admin P&L unavailable");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, enabled, key, expensesTick]);
@@ -143,7 +156,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
 }
 
 /**
- * The Overview report. Compact Summary, By Car, By Category or By Month: one
+ * The Overview report. Compact Summary, By Vehicle, By Category or By Month: one
  * at a time, so the statement, the car table and the month table are never
  * all on screen together. All-time totals show only under All Time.
  */
@@ -155,7 +168,7 @@ export function OwnerPnlReport({
 }: {
   view: OwnerPnlView;
   pnlView: PnlViewId;
-  /** Accounting toolbar search: narrows the By Car, By Category and renter tables, never the totals. */
+  /** Accounting toolbar search: narrows the By Vehicle, By Category and renter tables, never the totals. */
   q?: string;
   vehicleText?: Map<string, string>;
 }) {
@@ -185,7 +198,7 @@ export function OwnerPnlReport({
   return (
     <div className="owner-pnl space-y-5" data-testid="owner-pnl-report">
       <style>{PRINT_CSS}</style>
-      {/* Summary | By Car | By Category | By Month, Export CSV and Print live in the Accounting toolbar (t874u). */}
+      {/* Summary | By Vehicle | By Category | By Month, Export CSV and Print live in the Accounting toolbar (t874u). */}
       {/* The range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30") is on the Accounting summary line, one compact line under the cards (t918u). */}
       {!view.current.revenueComplete && <p className="text-sm text-[#D03020]">Revenue Is Incomplete. Amounts that depend on it are left blank.</p>}
       {!view.current.expensesComplete && <p className="text-sm text-[#D03020]">Expenses Are Incomplete. Amounts that depend on them are left blank.</p>}
@@ -284,13 +297,13 @@ export function OwnerPnlReport({
 
       {pnlView === "by_car" && (
         <>
-          <Section title="Vehicle Profitability" hint={allTime ? "All-time totals per car. Stripe fees are not split by car. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by car."}>
-            {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Car Totals In This Range"}</Empty> : (
+          <Section title="Vehicle Profitability" hint={allTime ? "All-time totals per vehicle. Stripe fees are not split by vehicle. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by vehicle."}>
+            {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
-                      <SortHead label="Car" active={sort === "label"} onClick={() => toggleSort("label")} />
+                      <SortHead label="Vehicle" active={sort === "label"} onClick={() => toggleSort("label")} />
                       <SortHead label="Revenue" align="right" active={sort === "revenueCents"} onClick={() => toggleSort("revenueCents")} />
                       <SortHead label="Expenses" align="right" active={sort === "expenseCents"} onClick={() => toggleSort("expenseCents")} />
                       {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} onClick={() => toggleSort("fixedCents")} /> : null}
@@ -305,11 +318,12 @@ export function OwnerPnlReport({
                   <tbody>
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
-                        <td className="px-3 py-3 font-medium whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <LinkedVehicleCell vehicleId={row.id} size="sm" thumbOnly fallback={{ label: row.label }} />
-                            <span>{row.label}</span>
-                          </div>
+                        <td className="min-w-0 max-w-[16rem] px-3 py-3">
+                          <LinkedVehicleCell
+                            vehicleId={row.id}
+                            fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
+                            thumbnailPath={row.thumbnailPath ?? null}
+                          />
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.expenseCents)}</td>

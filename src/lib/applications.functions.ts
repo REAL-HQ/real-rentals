@@ -16,6 +16,7 @@ import { IDENTITY_VERIFICATION_ENABLED } from "@/lib/identity-verification";
 import { applicationResumeAtomicEnabled, deliverApplicationRecovery } from "@/lib/application-recovery.server";
 import { maskEmailOnFile } from "@/lib/email-on-file-mask";
 import { z } from "zod";
+import { isClosedContactStatus } from "@/lib/contact-closed";
 import { SAVE_BUSY_CODE, SAVE_BUSY_MESSAGE } from "@/lib/wizard-save";
 import type { ApprovalEmailStatus } from "@/lib/approval-email";
 
@@ -581,6 +582,15 @@ export const savePartialApplication = createServerFn({ method: "POST" })
       if (action !== "resume") {
         reapplyOf = { id: primaryId, status: String((primaryRow as any)?.status ?? ""), review: action === "fresh_review" };
       }
+      // A Closed lead (Declined or Unqualified) who submits Step 1 again with
+      // the same email is reopened to New: their application activity is the
+      // sign, an inbound text or call alone is not. Never throws.
+      {
+        const { reopenClosedContact } = await import("@/lib/contact-reopen.server");
+        const source = reapplyOf ? "step1_new_application" : "step1_resubmit";
+        await reopenClosedContact(supabaseAdmin, primaryId, { source });
+        if (existing.id !== primaryId) await reopenClosedContact(supabaseAdmin, existing.id, { source });
+      }
     }
     if (existing && !reapplyOf) {
       const primaryId = existing.primary_application_id ?? existing.id;
@@ -972,6 +982,14 @@ export const updateApplicationStep = createServerFn({ method: "POST" })
     // written, and the applicant gets the same answer as the early refusal.
     // Terminal: the wizard never retries this message.
     if (!row) throw new Error(APPLICATION_LOCKED_MESSAGE);
+
+    // The applicant came back through their own link and submitted: a Closed
+    // lead (Declined or Unqualified) reopens to New. Before the follow-up
+    // enrollment below, which skips Closed leads. Never throws.
+    if (isSubmission && patch.status === "new") {
+      const { reopenClosedContact } = await import("@/lib/contact-reopen.server");
+      await reopenClosedContact(supabaseAdmin, id, { source: "application_submitted" });
+    }
 
     // Insurance Authorization evidence. Written only for an affirmative,
     // unchecked-by-default tick, after the application itself is saved, with
@@ -1482,7 +1500,7 @@ export const mergeDuplicateApplications = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: all, error } = await supabaseAdmin
       .from("applications")
-      .select("id, phone, email, created_at, primary_application_id, resubmission_count")
+      .select("id, phone, email, created_at, primary_application_id, resubmission_count, contact_status")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
 
@@ -1520,6 +1538,15 @@ export const mergeDuplicateApplications = createServerFn({ method: "POST" })
           linked.add(r.id);
           mergedCount += 1;
         }
+      }
+      // A newer submission folded into a Closed primary is the same person
+      // applying again: reopen the primary to New.
+      if (
+        isClosedContactStatus((primary as any).contact_status) &&
+        rows.some((r) => r.id !== primary.id && String(r.created_at ?? "") > String(primary.created_at ?? ""))
+      ) {
+        const { reopenClosedContact } = await import("@/lib/contact-reopen.server");
+        await reopenClosedContact(supabaseAdmin, primary.id, { source: "duplicate_merge" });
       }
       // Bump the primary's resubmission_count to reflect discovered dupes.
       const bump = rows.length - 1;

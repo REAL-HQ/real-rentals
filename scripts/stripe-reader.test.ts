@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STRIPE_READER_MAX_PAGES, STRIPE_TEMPORARILY_UNAVAILABLE, paginateStripeList } from "../src/lib/stripe-reader";
-import { readWeeklyCashFlow } from "../src/lib/weekly-cash-flow-read.server";
 
 const stripeMock = vi.hoisted(() => {
   const list = vi.fn();
@@ -40,17 +39,11 @@ const APPROVED_WRITES = new Set([
 ]);
 
 const READERS = [
-  "src/lib/stripe-match-read.server.ts",
-  "src/lib/collections-watch-read.server.ts",
   "src/lib/deposits-ledger-read.server.ts",
   "src/lib/driver-statement-read.server.ts",
-  "src/lib/weekly-cash-flow-read.server.ts",
   "src/lib/stripe-collections.server.ts",
   "src/lib/partner-statement-read.server.ts",
   "src/lib/deposit-ledger-stripe.server.ts",
-  "src/lib/rent-reconciliation-stripe.server.ts",
-  "src/lib/stripe-risk-monitor-read.server.ts",
-  "src/lib/stripe-payout-recon-read.server.ts",
   "src/lib/owner-pnl-fees-read.server.ts",
 ];
 
@@ -89,23 +82,6 @@ describe("shared Stripe reader", () => {
     warn.mockRestore();
   });
 
-  it("turns a 429 or a timeout into Stripe temporarily unavailable and lets other errors through", async () => {
-    const limited = await readWeeklyCashFlow({
-      charges: { list: async () => { throw { statusCode: 429, type: "StripeRateLimitError", message: "Too many requests" }; } },
-      refunds: { list: async () => ({ data: [], has_more: false }) },
-    }, { gte: 1, lt: 2 });
-    expect(limited).toEqual({ ok: false, reason: STRIPE_TEMPORARILY_UNAVAILABLE });
-    const timed = await readWeeklyCashFlow({
-      charges: { list: async () => ({ data: [], has_more: false }) },
-      refunds: { list: async () => { throw { type: "StripeConnectionError", code: "ETIMEDOUT", message: "timeout of 20000ms exceeded" }; } },
-    }, { gte: 1, lt: 2 });
-    expect(timed).toEqual({ ok: false, reason: STRIPE_TEMPORARILY_UNAVAILABLE });
-    const other = await readWeeklyCashFlow({
-      charges: { list: async () => { throw new Error("Stripe unavailable"); } },
-      refunds: { list: async () => ({ data: [], has_more: false }) },
-    }, { gte: 1, lt: 2 });
-    expect(other).toEqual({ ok: false, reason: "Stripe evidence was incomplete or timed out" });
-  });
 
   it("reuses a list response for 60 seconds only when a reader opts in", async () => {
     stripeMock.list.mockResolvedValue({ data: [{ id: "ch_1" }], has_more: false });
@@ -150,7 +126,11 @@ describe("shared Stripe reader", () => {
         has_more: false,
       },
     ];
-    const list = async (params: { starting_after?: string }) => (params.starting_after ? pages[1] : pages[0]);
+    const seen: { expand?: unknown }[] = [];
+    const list = async (params: { starting_after?: string; expand?: unknown }) => {
+      seen.push(params);
+      return params.starting_after ? pages[1]! : pages[0]!;
+    };
     const direct = await readPartnerCharges(
       { charges: { list } },
       { gte: 10, lt: 20 },
@@ -171,6 +151,8 @@ describe("shared Stripe reader", () => {
         },
       ],
     });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((params) => !("expand" in params))).toBe(true);
     expect(stripeMock.list).toHaveBeenCalledTimes(2);
     expect(await readLivePartnerCharges({ gte: 10, lt: 20 })).toEqual(proxied);
     expect(stripeMock.list).toHaveBeenCalledTimes(2);
@@ -234,29 +216,19 @@ describe("shared Stripe reader", () => {
   });
 
   it("keeps flag defaults off and returns before Stripe while a flag is off", () => {
-    expect(readFileSync("src/lib/collections-watch-flag.ts", "utf8")).toContain("export const COLLECTIONS_WATCH_ENABLED = false");
     expect(readFileSync("src/lib/deposits-ledger-flag.ts", "utf8")).toContain("export const DEPOSITS_LEDGER_ENABLED = false");
     expect(readFileSync("src/lib/driver-statement-flag.ts", "utf8")).toContain("export const DRIVER_STATEMENT_ENABLED = false");
-    expect(readFileSync("src/lib/weekly-cash-flow-flag.ts", "utf8")).toContain("export const WEEKLY_CASH_FLOW_ENABLED = false");
-    expect(readFileSync("src/lib/stripe-match-flag.ts", "utf8")).toContain("export const STRIPE_MATCH_REPORT_ENABLED = false");
     for (const file of [
-      "src/lib/collections-watch-flag.ts",
       "src/lib/deposits-ledger-flag.ts",
       "src/lib/driver-statement-flag.ts",
-      "src/lib/weekly-cash-flow-flag.ts",
-      "src/lib/stripe-match-flag.ts",
     ]) {
       expect(readFileSync(file, "utf8"), file).not.toMatch(/process\.env|import\.meta\.env/);
     }
-    expect(readFileSync("src/lib/vehicle-profitability-flag.ts", "utf8")).toContain("export const VEHICLE_PROFITABILITY_ENABLED = false");
     expect(readFileSync("src/lib/unified-finance-flag.ts", "utf8")).toContain("export const UNIFIED_FINANCE_ENDPOINT_ENABLED = false");
     expect(readFileSync("src/lib/stripe-collections.ts", "utf8")).toContain("export const STRIPE_COLLECTIONS_ENABLED = true");
     const handlers: Array<[string, string, string]> = [
-      ["src/lib/collections-watch.functions.ts", "if (!COLLECTIONS_WATCH_ENABLED)", "readLiveCollectionsWatch("],
       ["src/lib/deposits-ledger.functions.ts", "if (!DEPOSITS_LEDGER_ENABLED)", "readLiveDepositsLedger("],
       ["src/lib/driver-statement.functions.ts", "if (!DRIVER_STATEMENT_ENABLED)", "readLiveDriverStatement("],
-      ["src/lib/weekly-cash-flow.functions.ts", "if (!WEEKLY_CASH_FLOW_ENABLED)", "readLiveWeeklyCashFlow("],
-      ["src/lib/stripe-match.functions.ts", "if (!STRIPE_MATCH_REPORT_ENABLED)", "readLiveStripeMatch("],
     ];
     for (const [file, flag, stripe] of handlers) {
       const body = readFileSync(file, "utf8");

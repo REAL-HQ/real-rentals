@@ -21,7 +21,7 @@ export const releaseUnconfirmedPayment = createServerFn({ method: "POST" })
     try {
       actor = await requireOwner(context.userId);
     } catch {
-      return { error: "Only the Owner can release an unconfirmed charge." };
+      return { error: "Only the Admin can release an unconfirmed charge." };
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { createStripeClient } = await import("@/lib/stripe.server");

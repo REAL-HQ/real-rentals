@@ -434,8 +434,8 @@ for (const role of ["admin", "team", "coordinator"]) {
   ok(width>=640 ? layout.direction==='row' && layout.right.x>=layout.left.right-1 :
     layout.direction==='column' && layout.right.y>=layout.left.bottom-1,
     `${role}/${width}: details are beside statuses on desktop and stacked on mobile`);
-  ok((await panel.locator('button').allTextContents()).filter(x=>!x.includes('View More')).length===9,
-    `${role}/${width}: all nine Contact statuses remain available`);
+  ok((await panel.locator('[data-contact-status-options] button').allTextContents()).length===10,
+    `${role}/${width}: all ten Contact statuses remain available`);
   ok((await details.innerText()).includes('Oct 14, 2026') && !(await details.innerText()).includes('Not Set'),
     `${role}/${width}: stored follow-up date displayed`);
   const note = details.locator('[data-contact-status-note]');

@@ -122,7 +122,7 @@ export function overnightRoadsideCopy(a: { summary: string; name?: string | null
     subject,
     heading: subject,
     status: null,
-    lines: [summary, "No tow partner overnight yet: call them back and arrange help."],
+    lines: [summary, "No tow provider overnight yet: call them back and arrange help."],
     sms: alertSms(subject, a.link),
   };
 }

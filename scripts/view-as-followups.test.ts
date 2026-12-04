@@ -18,13 +18,13 @@ describe("View As picker", () => {
 
   test("empty state says no accounts yet with no search, no match with a search", () => {
     expect(viewAsPickerEmpty("partner", "")).toEqual({
-      title: "No Partner Accounts Yet",
+      title: "No Owner Accounts Yet",
       detailLines: [
-        "Partners show here once an owner is approved.",
-        "Use Demo Partner to preview.",
+        "Owners show here once an owner is approved.",
+        "Use Demo Owner to preview.",
       ],
     });
-    expect(viewAsPickerEmpty("partner", "a").title).toBe("No Partners Match");
+    expect(viewAsPickerEmpty("partner", "a").title).toBe("No Owners Match");
     expect(viewAsPickerEmpty("driver", "")).toEqual({
       title: "No Driver Accounts Yet",
       detailLines: ["Use Demo Driver to preview."],
@@ -43,11 +43,11 @@ describe("View As picker", () => {
     expect(src).not.toContain("No {noun} Found");
   });
 
-  test("partner empty hint is two centered rows, one sentence each, no mid-sentence wrap", () => {
+  test("owner empty hint is two centered rows, one sentence each, no mid-sentence wrap", () => {
     const empty = viewAsPickerEmpty("partner", "");
     expect(empty.detailLines).toEqual([
-      "Partners show here once an owner is approved.",
-      "Use Demo Partner to preview.",
+      "Owners show here once an owner is approved.",
+      "Use Demo Owner to preview.",
     ]);
     expect(empty.detailLines).toHaveLength(2);
     const src = read("src/components/portal/ViewAsBar.tsx");
@@ -91,7 +91,10 @@ describe("renter car photo", () => {
 
   test("dashboard and Vehicle tab use RentalCarPhoto; no big empty box", () => {
     const portal = read("src/routes/portal.tsx");
-    expect(portal.match(/<RentalCarPhoto/g)?.length).toBe(2);
+    // The Vehicle tab keeps RentalCarPhoto; the Overview card uses a small thumbnail with the same fallback chain.
+    expect(portal.match(/<RentalCarPhoto/g)?.length).toBe(1);
+    const overview = read("src/components/portal/DriverOverview.tsx");
+    expect(overview).toContain("photoFallback");
     expect(portal).not.toMatch(/\{v\.photo \? \(\s*<img[^]*?\) : null\}/);
     const comp = read("src/components/portal/RentalCarPhoto.tsx");
     expect(comp).toContain("onError");

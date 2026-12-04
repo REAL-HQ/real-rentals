@@ -1,5 +1,5 @@
 export type SearchKind = "drivers" | "vehicles" | "partners";
-export type SearchResult = { id: string; kind: SearchKind; label: string; detail: string };
+export type SearchResult = { id: string; kind: SearchKind; label: string; detail: string; plate?: string | null; vinLast6?: string | null };
 type SearchRow = Record<string, unknown>;
 
 export function searchResults(kind: SearchKind, rows: readonly SearchRow[], query: string): SearchResult[] {
@@ -16,10 +16,13 @@ export function searchResults(kind: SearchKind, rows: readonly SearchRow[], quer
     if (!terms.every((term) => haystack.includes(term))) return [];
     const label = kind === "drivers" ? text("full_name") || text("email") || "Unnamed Driver"
       : kind === "vehicles" ? [text("year"), text("make"), text("model")].filter(Boolean).join(" ") || "Vehicle"
-      : text("name") || "Unnamed Partner";
-    const detail = (kind === "vehicles" ? [text("color"), text("license_plate"), text("vin")]
+      : text("name") || "Unnamed Owner";
+    const plate = text("license_plate").toUpperCase();
+    const vin = text("vin");
+    const last6 = vin.replace(/\s+/g, "").slice(-6);
+    const detail = (kind === "vehicles" ? [plate || null, last6 ? `VIN …${last6}` : null]
       : [text("email"), text("phone")]).filter(Boolean).join(" · ");
-    return [{ id: row.id, kind, label, detail }];
+    return [{ id: row.id, kind, label, detail, ...(kind === "vehicles" ? { plate: plate || null, vinLast6: last6 || null } : {}) }];
   }).sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 }
 

@@ -3,14 +3,19 @@
 import { describe, expect, test } from "bun:test";
 import { RENTERS, TODAY, ALL_PAYMENTS, ALL_RENTALS, PLANS } from "./fixtures/rental-ledger-five";
 import {
+  bookingBalance,
   buildLedgerSnapshot,
   collectedInRange,
   coveredRentIds,
   dueInWindow,
   expectedInRange,
+  fleetOverdue,
+  ledgerPaymentFromRow,
+  ledgerRentalFromRow,
   owedBreakdownLabel,
   rentalLedger,
   scheduledRent,
+  unbilledOwed,
 } from "../src/lib/rental-ledger";
 
 const ledgerOf = (key: string, today = TODAY) => {
@@ -116,5 +121,76 @@ describe("fleet snapshot", () => {
   test("every rental's due items add up to the card", () => {
     const sum = RENTERS.map((r) => dueInWindow(ledgerOf(r.key), "2026-11-29", "2026-12-05").reduce((s, i) => s + i.amount, 0)).reduce((a, b) => a + b, 0);
     expect(Math.round(sum * 100) / 100).toBe(snap.dueThisWeek.total);
+  });
+});
+
+describe("daily catch-up does not cover a later failed day (Dec 3 2026)", () => {
+  const today = "2026-12-03";
+  const plan = { dailyRate: 50, startsOn: "2026-11-30" };
+  const regina = ledgerRentalFromRow({
+    id: "r-regina", status: "active", next_payment_due: "2026-11-30", weekly_rate: 350,
+    autopay_active: true, stripe_subscription_id: "sub_daily", start_date: "2026-10-17",
+  });
+  const other = ledgerRentalFromRow({
+    id: "r-other", status: "active", next_payment_due: "2026-11-20", weekly_rate: 350,
+    autopay_active: false, start_date: "2026-10-01",
+  });
+  const weekly = ledgerRentalFromRow({
+    id: "r-week", status: "active", next_payment_due: "2026-12-09", weekly_rate: 350,
+    autopay_active: true, stripe_subscription_id: "sub_week", start_date: "2026-10-01",
+  });
+  const pay = (row: Record<string, unknown>) => ledgerPaymentFromRow(row);
+  const payments = [
+    pay({ id: "nov30", rental_id: "r-regina", type: "rent", status: "paid", amount: 100, balance_due: 0, due_date: "2026-11-30", paid_date: "2026-12-03" }),
+    pay({ id: "dec2", rental_id: "r-regina", type: "rent", status: "failed", amount: 50, balance_due: 50, due_date: "2026-12-02", paid_date: null, last_attempt_at: "2026-12-02T15:00:00Z" }),
+    pay({ id: "a450", rental_id: "r-other", type: "rent", status: "overdue", amount: 450, balance_due: 450, due_date: "2026-11-20" }),
+    pay({ id: "a150", rental_id: "r-other", type: "rent", status: "failed", amount: 150, balance_due: 150, due_date: "2026-11-27" }),
+    pay({ id: "w-open", rental_id: "r-week", type: "rent", status: "failed", amount: 350, balance_due: 350, due_date: "2026-12-02" }),
+    pay({ id: "w-paid", rental_id: "r-week", type: "rent", status: "paid", amount: 350, balance_due: 0, due_date: "2026-12-03", paid_date: "2026-12-03" }),
+  ];
+  const plans = new Map([["r-regina", plan]]);
+
+  test("Dec 2 stays a $50 overdue charge, and today's $50 is unbilled and not overdue", () => {
+    const ledger = rentalLedger({ today, rental: regina, payments, dailyPlan: plan });
+    const dec2 = ledger.charges.find((c) => c.paymentId === "dec2");
+    expect(dec2).toMatchObject({ amount: 50, dueDate: "2026-12-02", overdue: true });
+    expect(ledger.overdueNow).toBe(50);
+    expect(ledger.owedNow).toBe(100);
+    const todayCharge = ledger.charges.find((c) => c.paymentId == null && c.dueDate === today);
+    expect(todayCharge).toMatchObject({ amount: 50, overdue: false });
+    const covered = coveredRentIds(payments, plans);
+    expect(covered.has("dec2")).toBe(false);
+    expect(covered.has("w-open")).toBe(true);
+    const snap = buildLedgerSnapshot({ today, rentals: [regina, other, weekly], payments, dailyPlans: plans });
+    expect(unbilledOwed(snap.rentals, { overdueOnly: true }).total).toBe(0);
+    expect(unbilledOwed(snap.rentals).total).toBe(50);
+    expect(fleetOverdue(snap.rentals, payments, covered, today).total).toBe(650);
+    expect(snap.overdue.total).toBe(650);
+  });
+});
+
+describe("closed rental leftover next week", () => {
+  test("James Smith Jr does not owe $375 for Nov 26 after a Nov 25 return", () => {
+    const rental = {
+      id: "r-james",
+      status: "closed",
+      startDate: "2026-11-12",
+      endDate: "2026-11-25",
+      weeklyRate: 375,
+      nextPaymentDue: "2026-11-26",
+      balanceDueCents: 0,
+    };
+    const payments = [
+      { id: "w1", rentalId: "r-james", type: "rent", status: "paid", amount: 350, balanceDue: 0, dueDate: "2026-11-12", paidDate: "2026-11-12" },
+      { id: "w2", rentalId: "r-james", type: "rent", status: "paid", amount: 375, balanceDue: 0, dueDate: "2026-11-19", paidDate: "2026-11-19" },
+    ];
+    const today = "2026-12-03";
+    const closed = rentalLedger({ today, rental, payments });
+    const stillActive = rentalLedger({ today, rental: { ...rental, status: "active" }, payments });
+    expect(stillActive.owedNow).toBe(375);
+    expect(closed.owedNow).toBe(0);
+    expect(closed.charges.filter((c) => c.kind === "rent")).toEqual([]);
+    expect(closed.upcoming).toBeNull();
+    expect(bookingBalance({ today, rental, payments })).toBe(0);
   });
 });

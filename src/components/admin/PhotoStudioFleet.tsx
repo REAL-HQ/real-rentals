@@ -5,6 +5,7 @@ import {
   approveAndPublishStudio, approveAndPublishStudioReady, getStudioFleetProgress, runStudioNextCar,
 } from "@/lib/photo-studio-fleet.functions";
 import { FAILED_CHECK_ATTENTION, describeStudioRun, studioRunToast, type StudioLabelCounts, type StudioRunHold } from "@/lib/photo-studio-fleet";
+import { LinkedVehicleCell } from "./VehicleCell";
 
 type Row = Awaited<ReturnType<typeof getStudioFleetProgress>>["rows"][number];
 
@@ -100,7 +101,7 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
       await refresh();
       onChanged?.();
     } catch (e) {
-      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Owner-only." : "Could not publish.");
+      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Admin-only." : "Could not publish.");
     } finally { setBusy(false); }
   }
 
@@ -115,7 +116,7 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
       await refresh();
       onChanged?.();
     } catch (e) {
-      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Owner-only." : "Could not publish.");
+      toast.error(e instanceof Error && e.message === "Forbidden" ? "Publishing is Admin-only." : "Could not publish.");
     } finally { setBusy(false); }
   }
 
@@ -127,12 +128,12 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
         {canPublish && <button type="button" className={btn} disabled={busy} onClick={() => void publishReady()}>Approve & Publish All Ready</button>}
       </div>
       <p className="px-3 pt-2 text-[11px] text-[#55555E]">For Sale, Archived, Retired, and Sold are not listed. A set is Ready only when every shot passed the identity check.</p>
-      {rows.length === 0 ? <p className="px-3 py-3 text-[12px] text-[#55555E]">No Cars In The Working Fleet</p> : (
+      {rows.length === 0 ? <p className="px-3 py-3 text-[12px] text-[#55555E]">No Vehicles In The Working Fleet</p> : (
         <div className="overflow-x-auto px-3 py-2">
           <table className="w-full text-left text-[12px] text-[#111114]">
             <thead>
               <tr className="text-[10px] font-semibold text-[#9A9AA3]">
-                <th className="py-1 pr-3 font-semibold">Car</th>
+                <th className="py-1 pr-3 font-semibold">Vehicle</th>
                 <th className="py-1 pr-3 font-semibold">Labeled</th>
                 <th className="py-1 pr-3 font-semibold">Unknown</th>
                 <th className="py-1 pr-3 font-semibold">Generated</th>
@@ -145,7 +146,7 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.vehicleId} className="border-t border-[#EDEDF0]">
-                  <td className="py-1.5 pr-3">{row.label}</td>
+                  <td className="min-w-0 max-w-[16rem] py-1.5 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} size="sm" fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vin: row.vin }} /></td>
                   <td className="py-1.5 pr-3">{row.labeled}</td>
                   <td className="py-1.5 pr-3">{row.unknown}</td>
                   <td className="py-1.5 pr-3">{row.generated}</td>

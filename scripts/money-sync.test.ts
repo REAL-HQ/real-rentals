@@ -10,7 +10,6 @@ import { buildLedgerSnapshot, collectedInRange, coveredRentIds, ledgerPaymentFro
 import { buildWeeklyBilledCollected, NOT_BILLED_STATUSES, OVERVIEW_REVENUE_TYPES } from "../src/lib/overview-weekly-revenue";
 import { sumDriverRevenue } from "../src/lib/driver-revenue";
 import { weekRange, buildProjectedRevenueSummary } from "../src/lib/projected-revenue";
-import { cashFlowWeeks } from "../src/lib/weekly-cash-flow";
 import { forecastWeeks } from "../src/lib/revenue-forecast";
 import { resolveRange } from "../src/lib/date-range";
 
@@ -57,7 +56,6 @@ describe("one business week everywhere: Sunday through Saturday, Eastern Time", 
     expect(thisWeek.iso).toBe("2026-11-29");
     expect(weekRange(TODAY)).toEqual({ from: "2026-11-29", through: "2026-12-05" });
     expect(resolveRange("this_week", NOW).from).toBe("2026-11-29");
-    expect(cashFlowWeeks(NOW)!.at(-1)!.from).toBe("2026-11-29");
     expect(forecastWeeks(TODAY)![0]!.from).toBe("2026-11-29");
     expect(buildLedgerSnapshot({ today: TODAY, rentals: rentals.map(ledgerRentalFromRow), payments: lp }).thisWeek.from).toBe("2026-11-29");
   });
@@ -115,6 +113,55 @@ describe("owed matches across pages", () => {
   });
 });
 
+describe("a payment applies to its due on the This Week strip", () => {
+  const late = {
+    status: "paid",
+    due_date: "2026-12-02",
+    paid_date: "2026-12-03",
+    stripe_paid_at: "2026-12-03T05:20:56Z",
+    amount: 350,
+    net_collected: 350,
+  };
+
+  test("due Wed Dec 2, paid Thu Dec 3 12:20 AM ET, credits Wednesday and is 1 day late", () => {
+    const credit = rules.creditedOn(late);
+    expect(credit).toEqual({ day: "2026-12-02", net: 350, paidDay: "2026-12-03", paidAt: "2026-12-03T05:20:56Z", daysFromDue: 1 });
+    expect(rules.formatPaidOn(credit!)).toBe("Paid Thu Dec 3, 12:20 AM ET");
+    expect(rules.paymentCreditNote(credit!.daysFromDue)).toBe("1 Day Late");
+    // Cash-basis collectedOn stays on the paid day.
+    expect(rules.collectedOn(late)).toEqual({ day: "2026-12-03", net: 350 });
+  });
+
+  test("paid early credits the due and says Paid Early", () => {
+    const credit = rules.creditedOn({
+      status: "paid", due_date: "2026-12-04", paid_date: "2026-12-01", stripe_paid_at: "2026-12-01T15:00:00Z", amount: 400, net_collected: 400,
+    });
+    expect(credit).toMatchObject({ day: "2026-12-04", net: 400, paidDay: "2026-12-01", daysFromDue: -3 });
+    expect(rules.formatPaidOn(credit!)).toBe("Paid Tue Dec 1, 10:00 AM ET");
+    expect(rules.paymentCreditNote(credit!.daysFromDue)).toBe("Paid Early");
+    expect(rules.collectedOn({ status: "paid", paid_date: "2026-12-01", amount: 400, net_collected: 400 })).toEqual({ day: "2026-12-01", net: 400 });
+  });
+
+  test("an unlinked receipt, with no due date, counts on the paid day", () => {
+    const credit = rules.creditedOn({ status: "paid", due_date: null, paid_date: "2026-12-03", amount: 20, net_collected: 20 });
+    expect(credit).toEqual({ day: "2026-12-03", net: 20, paidDay: "2026-12-03", paidAt: null, daysFromDue: null });
+    expect(rules.paymentCreditNote(null)).toBeNull();
+    expect(rules.formatPaidOn(credit!)).toBe("Paid Thu Dec 3");
+  });
+
+  test("a partial payment credits net collected, and two days late is plural", () => {
+    const credit = rules.creditedOn({ status: "paid", dueDate: "2026-12-02", paidDate: "2026-12-02", amount: 400, netCollected: 200 });
+    expect(credit).toMatchObject({ day: "2026-12-02", net: 200, daysFromDue: 0 });
+    expect(rules.paymentCreditNote(0)).toBeNull();
+    expect(rules.paymentCreditNote(2)).toBe("2 Days Late");
+  });
+
+  test("unpaid and void rows do not credit", () => {
+    expect(rules.creditedOn({ status: "pending", due_date: "2026-12-02", paid_date: null, amount: 400 })).toBeNull();
+    expect(rules.creditedOn({ status: "void", due_date: "2026-12-02", paid_date: "2026-12-02", amount: 400, net_collected: 400 })).toBeNull();
+  });
+});
+
 describe("one status and type list", () => {
   test("Overview, Payments and the ledger share money-rules.ts", () => {
     expect([...NOT_BILLED_STATUSES].sort()).toEqual([...rules.NOT_BILLED_STATUSES].sort());
@@ -127,7 +174,7 @@ describe("one status and type list", () => {
     expect(sql).toContain("COALESCE(p.vehicle_id, r.vehicle_id)");
   });
   test("no money screen carries its own Monday week", () => {
-    for (const f of ["lib/rental-ledger.ts", "lib/payments-summary.ts", "lib/projected-revenue.ts", "lib/weekly-cash-flow.ts", "lib/revenue-forecast.ts", "lib/overview-weekly-revenue.ts", "components/admin/PaymentSummaryCards.tsx"]) {
+    for (const f of ["lib/rental-ledger.ts", "lib/payments-summary.ts", "lib/projected-revenue.ts", "lib/revenue-forecast.ts", "lib/overview-weekly-revenue.ts", "components/admin/PaymentSummaryCards.tsx"]) {
       const src = readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
       expect({ f, monday: /\(\s*(dow|weekday)\s*\+\s*6\s*\)\s*%\s*7|weekday === 0 \? -6|since Monday/.test(src) }).toEqual({ f, monday: false });
     }

@@ -63,13 +63,13 @@ export function validateRecord(i: Input, charge: Charge, all: Collection[], role
 }
 
 export function validateVerify(c: Collection, charge: Charge, all: Collection[], role: Role, actor: string, fundsConfirmed: boolean, note: string, selfReason: string, now: Date): string | null {
-  if (!canDecide(role)) return "Only a Manager or Owner can verify payments";
+  if (!canDecide(role)) return "Only a Manager or Admin can verify payments";
   if (c.status !== "pending") return `Payment record is ${STATUS_LABEL[c.status]}`;
   if (new Date(c.expiresAt) <= now) return "This pending payment has expired";
   if (!fundsConfirmed || !note.trim()) return "Confirm the money arrived and say how you checked (a screenshot alone is not proof)";
-  if (c.method === "cash" && role !== "owner") return "Cash payments need Owner verification";
+  if (c.method === "cash" && role !== "owner") return "Cash payments need Admin verification";
   if (c.recordedBy === actor) {
-    if (role !== "owner") return "Another Manager or the Owner must verify a payment you recorded";
+    if (role !== "owner") return "Another Manager or the Admin must verify a payment you recorded";
     if (!selfReason.trim() || (!c.hasReceipt && !c.reference && c.method !== "cash")) return "Verifying your own entry needs a written exception reason and supporting evidence";
   } else if (selfReason.trim()) return "Exception reason is only for verifying your own entry";
   if (CLOSED.has(charge.status)) return `This charge is already ${charge.status}`;
@@ -79,14 +79,14 @@ export function validateVerify(c: Collection, charge: Charge, all: Collection[],
 }
 
 export function validateReason(role: Role, c: Collection, want: CollStatus, reason: string): string | null {
-  if (!canDecide(role)) return "Only a Manager or Owner can do this";
+  if (!canDecide(role)) return "Only a Manager or Admin can do this";
   if (!reason.trim()) return "A reason is required";
   if (c.status !== want) return `Payment record is ${STATUS_LABEL[c.status]}`;
   return null;
 }
 
 export function validateExtend(role: Role, c: Collection, reason: string, now: Date): string | null {
-  if (role !== "owner") return "Only the Owner can extend a deadline";
+  if (role !== "owner") return "Only the Admin can extend a deadline";
   if (!reason.trim()) return "A reason is required";
   if (c.status !== "pending" && c.status !== "expired") return "Only pending or expired payments can be extended";
   void now;
@@ -95,7 +95,7 @@ export function validateExtend(role: Role, c: Collection, reason: string, now: D
 
 /** Reconcile an expired entry: Manager/Owner, reason required, re-reserves only if still available. */
 export function validateReconcile(role: Role, c: Collection, charge: Charge, all: Collection[], reason: string, now: Date): string | null {
-  if (!canDecide(role)) return "Only a Manager or Owner can reconcile";
+  if (!canDecide(role)) return "Only a Manager or Admin can reconcile";
   if (!reason.trim()) return "A reason is required";
   if (c.status !== "expired") return "Only expired payments can be reconciled";
   if (c.amount > charge.balance - reserved(charge.id, all, now, c.id) + 0.0001) return `Amount is more than the remaining balance ($${charge.balance})`;

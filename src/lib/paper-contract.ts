@@ -63,7 +63,7 @@ export function boundResult(raw: unknown, id: string): Result {
   return r;
 }
 export function assertOwnerManager(role: string) {
-  if (!["admin", "team"].includes(role)) throw Error("Owner/Manager required");
+  if (!["admin", "team"].includes(role)) throw Error("Admin or Manager required");
 }
 export async function uploadVerified(
   actor: { id: string; role: string },

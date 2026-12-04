@@ -31,8 +31,8 @@ export const DRIVER_HELP_TOPICS: HelpTopic[] = [
   {
     title: "How To Pay",
     stated: [
-      "Debit, credit, or Cash App. Rent is paid in advance every week via auto-pay.",
-      "The Payments page shows Autopay and Pay Now.",
+      "Debit, credit, or Cash App. Rent is paid in advance every week.",
+      "The Payments page shows Pay Now.",
     ],
     todo: null,
   },

@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getFleetPerformance } from "@/lib/fleet-performance.functions";
+import { PERFORMANCE_PERIODS, sortPerformance, type PerformancePeriod, type PerformanceSort } from "@/lib/fleet-performance";
+import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+import { VehicleStaffPhoto } from "../VehicleStaffPhoto";
+import { SegmentPills } from "./AccountingToolbar";
+
+const COLS: { id: PerformanceSort; label: string; help: string }[] = [
+  { id: "utilizationPct", label: "Utilization", help: "Days rented out of the days in the period." },
+  { id: "daysRented", label: "Days Rented", help: "Days a rental had this vehicle in the period." },
+  { id: "avgDailyRate", label: "Daily Rate", help: "Rent collected in the period divided by days rented." },
+  { id: "onTimePct", label: "On Time", help: "Rent due in the period that was paid by its due date." },
+];
+const pct = (v: number | null) => (v == null ? "None" : `${v}%`);
+const dollars = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), true));
+
+/**
+ * Accounting > Performance (plan step 8, Dolmar t985u, Dec 4 2026). Turo's
+ * Business > Performance, for our fleet: one row per vehicle with utilization,
+ * days rented, daily rate and on time pay rate. Rent only. Read only.
+ */
+export function FleetPerformancePanel({ refreshKey = 0 }: { refreshKey?: number }) {
+  const load = useServerFn(getFleetPerformance);
+  const [period, setPeriod] = useState<PerformancePeriod>("last_90");
+  const [sort, setSort] = useState<PerformanceSort>("utilizationPct");
+  const q = useQuery({ queryKey: ["fleet-performance", period, refreshKey], queryFn: () => load({ data: { period } }), staleTime: 60_000 });
+  const d = q.data;
+  const byId = new Map((d?.vehicles ?? []).map((v) => [v.id, v]));
+  const rows = d ? sortPerformance(d.rows, sort) : [];
+  const fleetCards = d ? [
+    { label: "Utilization", value: pct(d.fleet.utilizationPct) },
+    { label: "Days Rented", value: String(d.fleet.daysRented) },
+    { label: "Daily Rate", value: dollars(d.fleet.avgDailyRate) },
+    { label: "On Time", value: pct(d.fleet.onTimePct) },
+  ] : [];
+  return (
+    <section className="space-y-3" data-testid="fleet-performance">
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentPills label="Period" testId="performance-period" items={PERFORMANCE_PERIODS} value={period} onChange={setPeriod} />
+        {d ? <span className="text-[12.5px] text-muted-foreground">{formatEarningsDate(d.from)} to {formatEarningsDate(d.through)} · Rent Only</span> : null}
+      </div>
+      {q.isError ? <p className="text-sm text-[#D03020]">Could Not Load Performance.</p> : null}
+      {!d && q.isLoading ? <p className="text-sm text-[#55555E]">Loading</p> : null}
+      {d ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="performance-fleet">
+            {fleetCards.map((c) => (
+              <div key={c.label} className="rounded-xl border border-border bg-white px-4 py-3">
+                <div className="text-[12px] text-muted-foreground">{c.label}</div>
+                <div className="mt-1 text-[22px] font-semibold tabular-nums">{c.value}</div>
+              </div>
+            ))}
+          </div>
+          {rows.length === 0 ? <p className="rounded-xl border border-border bg-white p-6 text-center text-sm text-[#55555E]">No Vehicles Yet</p> : (
+            <div className="overflow-x-auto rounded-xl border border-border bg-white">
+              <table className="w-full min-w-[680px] text-[13px]">
+                <thead>
+                  <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
+                    <th className="px-3 py-2 font-medium">Vehicle</th>
+                    {COLS.map((c) => (
+                      <th key={c.id} className="px-3 py-2 text-right font-medium">
+                        <button type="button" title={c.help} onClick={() => setSort(c.id)} className={sort === c.id ? "font-semibold text-[#111114]" : ""} aria-pressed={sort === c.id}>{c.label}</button>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const v = byId.get(r.vehicleId);
+                    const name = [v?.year, v?.make, v?.model].filter(Boolean).join(" ");
+                    return (
+                      <tr key={r.vehicleId} className="border-b border-[#F1F1F4] last:border-0" data-testid="performance-row">
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <span className="h-8 w-11 shrink-0 overflow-hidden rounded bg-[#F1F1F4]"><VehicleStaffPhoto path={v?.thumbnailPath ?? null} name={name} className="h-full w-full object-cover" /></span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">{v?.plate || "No Plate"}</span>
+                              <span className="block truncate text-[11.5px] text-muted-foreground">{v?.vinLast6 ? `VIN ${v.vinLast6}` : name}</span>
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          <div className="ml-auto flex w-28 items-center justify-end gap-2">
+                            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[#F1F1F4]"><span className="block h-full rounded-full bg-[#16A34A]" style={{ width: `${Math.min(100, r.utilizationPct)}%` }} /></span>
+                            {r.utilizationPct}%
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{r.daysRented}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{dollars(r.avgDailyRate)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{r.onTimePct == null ? "None" : `${r.onTimePct}% (${r.paidOnTime} of ${r.rentDue})`}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}

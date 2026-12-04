@@ -846,14 +846,40 @@ async function handleSubscriptionCreated(sub: any) {
     customerId: stripeId(sub.customer),
     subscriptionId: typeof sub.id === 'string' ? sub.id : null,
   });
+  // Next Charge (autopay-status.ts): the trial end or period end, on the rental it just linked.
+  const { syncAutopayNextCharge } = await import('@/lib/autopay-status.server');
+  await syncAutopayNextCharge(getSupabase(), sub);
 }
 
 async function handleSubscriptionUpdated(sub: any) {
   const admin: any = getSupabase();
+  const { autopayActiveFromSubscription, nextChargeOnFromSubscription } = await import('@/lib/autopay-status');
   await admin.from('rentals').update({
-    autopay_active: sub.status === 'active' || sub.status === 'trialing',
+    // On for active, trialing, and past_due (Stripe is still retrying). Off when
+    // canceled, expired, paused, or no longer collecting. See autopayActiveFromSubscription.
+    autopay_active: autopayActiveFromSubscription(sub),
+    // Next Charge follows Stripe: trial end, then each period end; null once it stops charging.
+    autopay_next_charge_on: nextChargeOnFromSubscription(sub),
     ...(sub.status === 'canceled' ? { stripe_subscription_id: null } : {}),
   }).eq('stripe_subscription_id', sub.id);
+}
+
+/**
+ * invoice.paid on a subscription: re-read the subscription so Next Charge moves to
+ * the new period end even if customer.subscription.updated arrives late or not at all.
+ * Never fails the event.
+ */
+async function refreshNextChargeAfterInvoice(invoice: any, env: StripeEnv) {
+  try {
+    const subscriptionId = subscriptionIdOfInvoice(invoice);
+    if (!subscriptionId) return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const sub = await stripe.subscriptions.retrieve(subscriptionId);
+    const { syncAutopayNextCharge } = await import('@/lib/autopay-status.server');
+    await syncAutopayNextCharge(getSupabase(), sub);
+  } catch (err) {
+    console.error('[webhook] next charge refresh failed', err);
+  }
 }
 
 /**
@@ -997,6 +1023,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
         break;
       }
       await upsertPaymentFromInvoice(event.data.object, 'paid');
+      await refreshNextChargeAfterInvoice(event.data.object, env);
       await welcomeAfterPaid({ invoiceId: stripeId(event.data.object?.id) });
       // Add Driver weekly line: a request approved before this renewal starts billing after it. Never throws.
       {

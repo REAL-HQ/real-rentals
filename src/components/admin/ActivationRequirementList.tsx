@@ -13,7 +13,7 @@ import type { EvidencePresentationMap } from "@/lib/checklist-evidence";
 
 const ENFORCEMENT_LABEL: Record<RequirementEnforcement, string> = {
   hard: "Required",
-  acknowledge: "Owner Exception: Acknowledge Warning",
+  acknowledge: "Admin Exception: Acknowledge Warning",
   soft: "Override With Written Reason",
   advisory: "Advisory",
 };

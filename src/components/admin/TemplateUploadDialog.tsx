@@ -114,7 +114,7 @@ export function TemplateUploadDialog({ onClose }: { onClose: () => void }) {
           <div key={d.id} className="grid grid-cols-1 gap-1 rounded-md border bg-card p-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
             <div className="min-w-0">
               <p className="truncate font-medium" title={d.label}>{d.label}</p>
-              <p className="text-[11px] text-muted-foreground">{d.category} · {d.where.kind === "row" ? "Table Row" : "In Text"} · {d.source === "Owner" ? "Owner Set" : `${d.confidence} Confidence`}</p>
+              <p className="text-[11px] text-muted-foreground">{d.category} · {d.where.kind === "row" ? "Table Row" : "In Text"} · {d.source === "Owner" ? "Admin Set" : `${d.confidence} Confidence`}</p>
             </div>
             <TargetSelect value={d.target} label={d.label} onChange={(t) => setTarget(d.id, t)} />
           </div>

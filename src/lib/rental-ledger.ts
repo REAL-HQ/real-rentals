@@ -18,9 +18,11 @@ import {
   addDaysISO,
   day as ymd,
   daysBetween,
+  isDailyPlanCharge,
   isOpenRent,
   isRentRowCovered,
   onlyLateFeesLeft,
+  paidForOpenRent,
   paidTowardWeek,
   rentStanding,
   type DailyRentPlan,
@@ -29,6 +31,7 @@ import {
 } from "@/lib/rent-standing";
 import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -46,6 +49,8 @@ export type LedgerPayment = CategorizableRow & {
   refundedAmount?: number | string | null;
   dueDate: string | null;
   paidDate?: string | null;
+  /** payments.stripe_paid_at. The This Week strip uses it for the paid clock; cash totals still use paidDate. */
+  stripePaidAt?: string | null;
   createdAt?: string | null;
   stripeInvoiceId?: string | null;
   stripePaymentIntentId?: string | null;
@@ -61,6 +66,8 @@ export type LedgerRental = {
   nextPaymentDue: string | null;
   autopayActive?: boolean | null;
   stripeSubscriptionId?: string | null;
+  /** rentals.autopay_next_charge_on: Stripe's next charge date, kept by the payments webhook. */
+  autopayNextChargeOn?: string | null;
   /** Final balance left after a return (rentals.balance_due_cents). */
   balanceDueCents?: number | string | null;
 };
@@ -84,6 +91,7 @@ export function ledgerPaymentFromRow(p: Record<string, unknown>): LedgerPayment 
     refundedAmount: (p.refunded_amount as number | string | null) ?? null,
     dueDate: str(p.due_date),
     paidDate: str(p.paid_date),
+    stripePaidAt: str(p.stripe_paid_at),
     createdAt: str(p.created_at),
     stripeInvoiceId: str(p.stripe_invoice_id),
     stripePaymentIntentId: str(p.stripe_payment_intent_id),
@@ -101,16 +109,17 @@ export function ledgerRentalFromRow(r: Record<string, unknown>): LedgerRental {
     nextPaymentDue: str(r.next_payment_due),
     autopayActive: (r.autopay_active as boolean | null) ?? null,
     stripeSubscriptionId: str(r.stripe_subscription_id),
+    autopayNextChargeOn: str(r.autopay_next_charge_on),
     balanceDueCents: (r.balance_due_cents as number | string | null) ?? null,
   };
 }
 
 /** Columns every ledger read selects from payments. */
 export const LEDGER_PAYMENT_COLUMNS =
-  "id,rental_id,driver_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,created_at,stripe_invoice_id,stripe_payment_intent_id";
+  "id,rental_id,driver_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id";
 /** Columns every ledger read selects from rentals. */
 export const LEDGER_RENTAL_COLUMNS =
-  "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,balance_due_cents";
+  "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents";
 
 // ---------------------------------------------------------------------------
 // Charge kinds
@@ -220,7 +229,10 @@ export type RentalLedger = {
   holds: number;
   /** Open rows in Collections. Not in owedNow. */
   inCollections: number;
+  /** Autopay On (autopay-status.ts isAutopayOn). */
   autopay: boolean;
+  /** The next date autopay charges the card (autopay-status.ts autopayNextCharge). Separate from Due. Null when autopay is off. */
+  nextCharge: string | null;
   dailyRate: number | null;
   /** Last day of the daily plan in force (null = open-ended or no plan). */
   dailyEndsOn?: string | null;
@@ -245,12 +257,68 @@ function chargeLabel(p: LedgerPayment): string {
 }
 
 /**
+ * Rent standing owes this much with no row yet. Weekly: one charge on the reached
+ * week. Daily: past unbilled days are overdue; today's rate is due today. Days
+ * that already have an open rent row are skipped so they are not counted twice.
+ */
+function appendUnbilledRent(
+  charges: LedgerCharge[],
+  standing: RentStanding,
+  plan: DailyRentPlan | null,
+  today: string,
+  rentGap: number,
+) {
+  if (rentGap <= 0.004) return;
+  const rate = standing.daily?.rate ?? plan?.dailyRate ?? 0;
+  if (standing.cadence === "daily" && rate > 0) {
+    const billed = new Set(charges.filter((c) => c.kind === "rent" && c.paymentId && c.dueDate).map((c) => c.dueDate as string));
+    let cursor = standing.nextDue && standing.nextDue <= today ? standing.nextDue : today;
+    let left = rentGap;
+    let overdueAmount = 0;
+    let overdueOn: string | null = null;
+    for (let guard = 0; left > 0.004 && cursor < today && guard < 400; guard++) {
+      if (!billed.has(cursor)) {
+        const take = money(Math.min(left, rate));
+        if (!overdueOn) overdueOn = cursor;
+        overdueAmount = money(overdueAmount + take);
+        left = money(left - take);
+      }
+      cursor = addDaysISO(cursor, 1);
+    }
+    let todayAmount = 0;
+    if (left > 0.004) {
+      if (!billed.has(today) && (cursor === today || cursor > today)) {
+        todayAmount = left;
+      } else if (overdueOn) {
+        overdueAmount = money(overdueAmount + left);
+      } else {
+        todayAmount = left;
+      }
+    }
+    if (overdueAmount > 0.004 && overdueOn) {
+      charges.push({ kind: "rent", label: "Daily Rent", amount: overdueAmount, dueDate: overdueOn, overdue: true, paymentId: null });
+    }
+    if (todayAmount > 0.004) {
+      charges.push({ kind: "rent", label: "Daily Rent", amount: todayAmount, dueDate: today, overdue: false, paymentId: null });
+    }
+    return;
+  }
+  const due = standing.cadence === "daily" ? standing.nextDue : standing.nextDue && standing.nextDue <= today ? standing.nextDue : standing.oldestOwedDue;
+  charges.push({ kind: "rent", label: rentLabel(null, standing.cadence), amount: rentGap, dueDate: due, overdue: !!due && due < today, paymentId: null });
+}
+
+/**
  * The ledger for one rental on `today` (Eastern calendar day, YYYY-MM-DD).
  * `payments` may include other rentals' rows; only this rental's are read
  * (rows with no rentalId are kept, so a caller may pass one rental's rows).
  * `dailyPlan` is the raw plan from app_settings.daily_rent_plans, active or not:
  * an ended plan still decides which payments count toward the first week after it.
  */
+/** Live weekly/daily schedule applies only while the rental is active. */
+function rentalIsOnSchedule(rental: LedgerRental): boolean {
+  return String(rental.status ?? "active").trim().toLowerCase() === "active";
+}
+
 export function rentalLedger(args: {
   today: string;
   rental: LedgerRental;
@@ -291,16 +359,23 @@ export function rentalLedger(args: {
     if (!isOpenRent(s) || superseded.has(s) || covered.has(s)) return;
     const due = ymd(p.dueDate);
     if (!due || due > today) return;
-    const owed = money(Math.max(0, n(p.amount) - paidTowardWeek(due, rentRows, cover)));
+    // A daily-plan row subtracts only the money that applies to its day, so a
+    // catch-up payment used on earlier days does not wipe a later failed day.
+    const owed = money(Math.max(0, n(p.amount) - paidForOpenRent(s, rentRows, cover)));
     if (owed <= 0) return;
     rentFromRows += owed;
     charges.push({ kind: "rent", label: "Rent", amount: owed, dueDate: due, overdue: due < today, paymentId: p.id ?? null });
   });
   // What rentStanding owes beyond those rows: a reached week with no row (manual payers) or daily-plan days.
+  // The daily remainder is dated on the unbilled days themselves. A day that already
+  // has a row is not billed again, and today's daily amount is due today, not overdue.
   const rentGap = money(standing.rentOwed - rentFromRows);
-  if (rentGap > 0.004) {
-    const due = standing.cadence === "daily" ? standing.nextDue : standing.nextDue && standing.nextDue <= today ? standing.nextDue : standing.oldestOwedDue;
-    charges.push({ kind: "rent", label: rentLabel(null, standing.cadence), amount: rentGap, dueDate: due, overdue: !!due && due < today, paymentId: null });
+  // A closed rental must not accrue the next week's rent from a leftover
+  // next_payment_due (James Smith Jr, Dec 3 2026: $375 for Nov 26 after a
+  // Nov 25 return, while Stripe had nothing open). Bookings already uses
+  // rows plus the return balance after close; keep the ledger in step.
+  if (rentalIsOnSchedule(rental)) {
+    appendUnbilledRent(charges, standing, plan, today, rentGap);
   }
 
   // Late fees left on rent rows (weekly only), the same rule as the late fee ledger.
@@ -353,9 +428,11 @@ export function rentalLedger(args: {
 
   // The next rent not yet owed.
   const activePlan = activeDailyPlan(plan, today);
-  const nextRentDue = standing.nextDue;
+  const nextRentDue = rentalIsOnSchedule(rental) ? standing.nextDue : null;
   let upcoming: { date: string; amount: number } | null = null;
-  if (activePlan) {
+  if (!rentalIsOnSchedule(rental)) {
+    // No upcoming rent after the rental has ended.
+  } else if (activePlan) {
     const tomorrow = addDaysISO(today, 1);
     if (!activePlan.endsOn || activePlan.endsOn >= tomorrow) upcoming = { date: tomorrow, amount: money(activePlan.dailyRate) };
     else if (nextRentDue && weekly > 0) upcoming = { date: nextRentDue > today ? nextRentDue : tomorrow, amount: weekly };
@@ -377,6 +454,8 @@ export function rentalLedger(args: {
     const fromUpcoming = upcoming && upcoming.date <= date ? upcoming.amount : 0;
     nextDue = { date, amount: money(fromCharges + fromUpcoming) };
   }
+
+  const autopay = isAutopayOn(rental);
 
   // Rent period status for the Due column.
   let rentStatus: RentDueStatus = "none";
@@ -412,7 +491,16 @@ export function rentalLedger(args: {
     rentViaStripe,
     holds: money(holds),
     inCollections: money(inCollections),
-    autopay: Boolean(rental.autopayActive && rental.stripeSubscriptionId),
+    autopay,
+    nextCharge: autopayNextCharge({
+      autopay,
+      today,
+      cadence: standing.cadence,
+      storedNextChargeOn: rental.autopayNextChargeOn ?? null,
+      nextRentDue,
+      upcomingDate: upcoming?.date ?? null,
+      dailyEndsOn: activePlan?.endsOn ?? null,
+    }),
     dailyRate: standing.daily?.rate ?? null,
     dailyEndsOn: activePlan?.endsOn ?? null,
     lateFeesApply: standing.lateFeesApply,
@@ -631,7 +719,16 @@ export function coveredRentIds(payments: readonly LedgerPayment[], plans?: Reado
     const rent = list.map((x) => x.s);
     for (const x of list) {
       if (isRentRowCovered(x.s, rent, { dailyPlan: plan })) out.add(x.row.id!);
-      else if (plan && isOpenRent(x.s) && (ymd(x.s.dueDate) ?? "") >= plan.startsOn && (!plan.endsOn || (ymd(x.s.dueDate) ?? "") <= plan.endsOn)) out.add(x.row.id!);
+      // Weekly rows a daily plan replaced owe nothing. A daily $50/$100/$150
+      // invoice in the same window is not replaced: it is owed until another
+      // payment actually covers it (Regina Dec 2 2026 $50 failed autopay).
+      else if (
+        plan
+        && isOpenRent(x.s)
+        && !isDailyPlanCharge(x.s, plan)
+        && (ymd(x.s.dueDate) ?? "") >= plan.startsOn
+        && (!plan.endsOn || (ymd(x.s.dueDate) ?? "") <= plan.endsOn)
+      ) out.add(x.row.id!);
     }
   }
   return out;
@@ -725,7 +822,7 @@ export function weekStartOf(dayYmd: string): string {
 
 export type LedgerRentalSummary = Pick<
   RentalLedger,
-  "rentalId" | "cadence" | "charges" | "owedNow" | "overdueNow" | "owedByKind" | "overdueByKind" | "overdueDays" | "nextRentDue" | "upcoming" | "nextDue" | "rentStatus" | "rentViaStripe" | "holds" | "inCollections" | "autopay" | "dailyRate"
+  "rentalId" | "cadence" | "charges" | "owedNow" | "overdueNow" | "owedByKind" | "overdueByKind" | "overdueDays" | "nextRentDue" | "upcoming" | "nextDue" | "rentStatus" | "rentViaStripe" | "holds" | "inCollections" | "autopay" | "nextCharge" | "dailyRate"
 >;
 
 export type LedgerSnapshot = {

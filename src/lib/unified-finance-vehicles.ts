@@ -144,14 +144,20 @@ export function vehicleProfitability(
   }
   if (reasons.size) return { complete: false, rows: [], reasons: [...reasons] };
 
+  const byId = new Map(input.vehicles.map((vehicle) => [vehicle.id, vehicle]));
   const labels = new Map(input.vehicles.map((vehicle) => [vehicle.id, vehicleProfitLabel(vehicle)]));
   const ids = new Set<string>([...labels.keys(), ...sums.keys()]);
   const rows: VehicleProfitLine[] = [...ids].map((vehicleId) => {
     const sum = sums.get(vehicleId) ?? { revenueCents: 0, expenseCents: 0, maintenanceCents: 0 };
     const netCents = sum.revenueCents - sum.expenseCents - sum.maintenanceCents;
+    const vehicle = byId.get(vehicleId);
     return {
       vehicleId,
       label: labels.get(vehicleId) ?? "Unnamed Vehicle",
+      year: vehicle?.year ?? null,
+      make: vehicle?.make ?? null,
+      model: vehicle?.model ?? null,
+      plate: vehicle?.licensePlate ?? null,
       revenueCents: sum.revenueCents,
       expenseCents: sum.expenseCents,
       maintenanceCents: sum.maintenanceCents,

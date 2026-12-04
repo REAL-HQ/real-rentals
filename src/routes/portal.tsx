@@ -43,7 +43,7 @@ import { ReservationFeeNextStep } from "@/components/esign/ReservationFeeNextSte
 import type { ReservationFeeSigningStep } from "@/lib/reservation-fee";
 import { portalAgreementState, portalAgreementStatusLabel } from "@/lib/portal-agreement-state";
 import { saveAgreementPdf } from "@/lib/agreement-download";
-import { DocumentVault } from "@/components/admin/DocumentVault";
+import { DriverDocuments } from "@/components/portal/DriverDocuments";
 import { DocumentUpdateCard } from "@/components/portal/DocumentUpdateCard";
 import { PORTAL_DOCUMENT_UPDATE_ENABLED } from "@/lib/portal-document-update";
 import { getPortalDocumentUpdates } from "@/lib/portal-document-update.functions";
@@ -68,7 +68,7 @@ import { getMyCharges } from "@/lib/charges.functions";
 import { recordDriverPreview } from "@/lib/driver-preview.functions";
 import { ViewAsProvider, useViewAs, useViewAsServerFn, useViewOnly, viewOnlyToast } from "@/components/portal/view-as";
 import { ViewAsBar } from "@/components/portal/ViewAsBar";
-import { canViewAsDriver, isViewOnlyError, parseViewAs, viewAsHref } from "@/lib/driver-view-as";
+import { DEMO_DRIVER_LABEL, canViewAsDriver, isViewOnlyError, parseViewAs, viewAsHref } from "@/lib/driver-view-as";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { NEXT_STEPS_CARD_ENABLED } from "@/lib/next-steps";
 import { getMyNextSteps } from "@/lib/next-steps.functions";
@@ -82,7 +82,6 @@ import {
   FileText,
   Image as ImageIcon,
   CreditCard,
-  Wallet,
   Wrench,
   AlertTriangle,
   Users,
@@ -93,7 +92,6 @@ import {
   MapPin,
   ArrowRight,
   CheckCircle2,
-  XCircle,
   RefreshCw,
   Store,
 } from "lucide-react";
@@ -122,6 +120,10 @@ import { getMyCar } from "@/lib/my-car-card.functions";
 import { tierFromRoles, type StaffTier } from "@/lib/roles";
 import { availableExperiences, experienceHref, isPortalPreview, storeExperience, type Experience } from "@/lib/experience";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
+import { PortalTopBar } from "@/components/portal/PortalTopBar";
+import { DriverOverviewPage } from "@/components/portal/DriverOverview";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { driverAlerts, driverOverview, driverSearchItems, type DriverDocRow } from "@/lib/driver-overview";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { fmtDate } from "@/lib/date-format";
 import { buildRoadsideIssue, ROADSIDE_TYPES } from "@/lib/driver-issues";
@@ -135,12 +137,11 @@ export const Route = createFileRoute("/portal")({
 });
 
 const TABS = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "dashboard", label: "Overview", icon: LayoutDashboard },
   { id: "vehicle", label: "Vehicle", icon: Car },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "pictures", label: "Pictures", icon: ImageIcon },
   { id: "payments", label: "Payments", icon: CreditCard },
-  { id: "deposit", label: "Deposit", icon: Wallet },
   { id: "maintenance", label: "Maintenance", icon: Wrench },
   { id: "issue", label: "Report Issue", icon: AlertTriangle },
   { id: "vendors", label: "Vendors", icon: Store },
@@ -189,9 +190,8 @@ function DriverAgreementGate() {
  * Tabs that only make sense once a vehicle is actually assigned.
  *
  * An approved applicant has an account from the moment we approve them, which
- * is well before they have a car. Showing them a Deposit tab reading $0 and a
- * Maintenance tab listing nothing is worse than not showing it: it reads like
- * something is broken.
+ * is well before they have a car. Showing them a Maintenance tab listing
+ * nothing is worse than not showing it: it reads like something is broken.
  *
  * What is left — Dashboard, Documents, Payments, Pictures, Report Issue,
  * Referrals, Settings — all render truthfully with no active rental.
@@ -199,9 +199,9 @@ function DriverAgreementGate() {
  * still the driver's to look at. Payments shows outstanding tolls and
  * citations from any earlier rental and nothing at all otherwise, Report
  * Issue files against a null rental by design, and Referrals needs no
- * vehicle. The three below are the ones that cannot mean anything yet.
+ * vehicle. The two below are the ones that cannot mean anything yet.
  */
-const RENTAL_TABS = new Set<Tab>(["vehicle", "deposit", "maintenance"]);
+const RENTAL_TABS = new Set<Tab>(["vehicle", "maintenance"]);
 
 
 /** Staff View As a real driver: that driver's account id, or null (also null for the Demo Driver). */
@@ -342,7 +342,7 @@ function Portal() {
           </p>
           <Link
             to="/login"
-            search={(typeof window !== "undefined" && wantsPay(window.location.search) ? { pay: "balance" } : {}) as any}
+            search={(typeof window !== "undefined" && wantsPay(window.location.search) ? { role: "driver", pay: "balance" } : { role: "driver" }) as any}
             onClick={() => { if (typeof window !== "undefined" && wantsPay(window.location.search)) rememberPayIntent(window.localStorage); }}
             className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-real-red text-white px-6 py-2.5 text-sm font-medium"
           >
@@ -364,64 +364,129 @@ function Portal() {
     return <ApplicantHome />;
   }
 
-  const current = TABS.find((t) => t.id === tab)!;
-
   return (
-    <div className="min-h-screen flex flex-col bg-white">
-      <div className="flex flex-1 min-h-0">
-        <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
-          <div className="px-4 py-3 flex items-center justify-center">
-            <Logo offset={false} />
-          </div>
-          <nav className="flex-1 px-3 py-4 space-y-1">
-            {visibleTabs.map((t) => {
-              const Icon = t.icon;
-              const active = tab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${
-                    active
-                      ? "bg-real-red text-white"
-                      : "text-white/70 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
-            {DRIVER_HELP_ENABLED ? <DriverHelpLink /> : null}
-          </nav>
-        </aside>
-        <div className="flex-1 min-w-0 flex flex-col">
-          <Nav />
-          <div className="md:hidden bg-[#0b0b0d] text-white">
-            <div className="flex overflow-x-auto px-2 py-2 gap-1">
-              {visibleTabs.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`min-h-11 px-3 rounded-lg text-sm whitespace-nowrap ${
-                    tab === t.id ? "bg-real-red" : "bg-white/5 text-white/70"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-              {DRIVER_HELP_ENABLED ? <DriverHelpLink compact /> : null}
-            </div>
-          </div>
-          <main className="flex-1 min-w-0 bg-white">
-            <header className="bg-white border-b border-border px-4 py-4 md:px-8 md:py-6">
-              <h1 className="text-2xl font-semibold">{current.label}</h1>
-            </header>
-            <div className="p-4 md:p-8">
-              <PortalBody tab={tab} onNavigate={setTab} />
-            </div>
-          </main>
-        </div>
+    <DriverShell
+      tabs={visibleTabs}
+      tab={tab}
+      onTab={(t) => setTab(t as Tab)}
+      identity={{ name: session.user.user_metadata?.full_name || session.user.email || "Driver", email: session.user.email ?? "" }}
+      userKey={session.user.id}
+    >
+      <PortalBody tab={tab} onNavigate={setTab} />
+    </DriverShell>
+  );
+}
+
+/**
+ * Overview, top bar and bell data for the driver: the same reads the tabs use
+ * (shared query keys), so this costs no extra requests once a tab has loaded.
+ */
+function useDriverOverviewData() {
+  const fetchDashboard = usePortalRead(getDriverDashboard);
+  const fetchBilling = usePortalRead(getRentalBilling);
+  const fetchDocs = usePortalRead(getDriverDocuments);
+  const dash = useQuery({ queryKey: ["driver-dashboard"], queryFn: () => fetchDashboard() });
+  const hasRental = Boolean(dash.data?.rental);
+  const billing = useQuery({ queryKey: ["driver-billing"], queryFn: () => fetchBilling(), enabled: hasRental, retry: false });
+  const docs = useQuery({ queryKey: ["driver-documents"], queryFn: () => fetchDocs(), retry: false });
+  const docRows = docs.data as DriverDocRow[] | undefined;
+  const loading = dash.isLoading || (hasRental && billing.isLoading) || docs.isLoading;
+  const overview = dash.data ? driverOverview(dash.data, billing.data, docRows) : null;
+  return { dash: dash.data ?? null, overview, docRows, loading, alerts: driverAlerts(dash.data, overview) };
+}
+
+/**
+ * The driver portal frame: left menu (a drawer on phones), a top bar like the
+ * back office, and the page. Shared by the driver's own portal and staff View As.
+ */
+function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, children }: {
+  tabs: ReadonlyArray<(typeof TABS)[number]>;
+  tab: Tab;
+  onTab: (t: string) => void;
+  identity: { name: string; email: string };
+  userKey: string;
+  /** Staff View As: its bar and role switcher draw in place of the driver's own sign-out. */
+  chrome?: { bar: ReactNode; switcher: ReactNode; exit: () => void } | null;
+  testId?: string;
+  children: ReactNode;
+}) {
+  const [mobileNav, setMobileNav] = useState(false);
+  const { dash, overview, docRows, alerts } = useDriverOverviewData();
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
+  const owes = overview ? overview.balance.status === "Due Now" || overview.balance.status === "Past Due" : false;
+  const canPay = Boolean(overview && owes && overview.balance.amount >= 0.5);
+  const navButtons = (onPick?: () => void) => (
+    <>
+      {/* Settings lives in the profile menu at the top right. */}
+      {tabs.filter((t) => t.id !== "settings").map((t) => {
+        const Icon = t.icon;
+        const active = tab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => { onTab(t.id); onPick?.(); }}
+            aria-current={active ? "page" : undefined}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"}`}
+          >
+            <Icon className="w-4 h-4" />
+            <span>{t.label}</span>
+          </button>
+        );
+      })}
+      {DRIVER_HELP_ENABLED ? <DriverHelpLink /> : null}
+    </>
+  );
+  return (
+    <div className="min-h-screen flex bg-white" data-testid={testId}>
+      <aside className="hidden md:flex w-60 shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
+        <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+        {chrome?.switcher}
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Driver portal sections" data-testid="driver-portal-nav">{navButtons()}</nav>
+      </aside>
+      <Sheet open={mobileNav} onOpenChange={setMobileNav}>
+        <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col [&>button]:text-white [&>button]:bg-transparent! [&>button]:ring-offset-0 [&>button]:focus:ring-white/40">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+          {chrome?.switcher}
+          <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto" aria-label="Driver portal sections">{navButtons(() => setMobileNav(false))}</nav>
+        </SheetContent>
+      </Sheet>
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
+        {chrome?.bar}
+        <PortalTopBar
+          portal="driver"
+          userKey={userKey}
+          onMenu={() => setMobileNav(true)}
+          searchLabel="Search your payments and documents"
+          searchPlaceholder="Search Payments, Documents..."
+          searchItems={driverSearchItems(tabs, dash, docRows)}
+          onSearchSelect={(item) => onTab(item.tab)}
+          primary={canPay ? { label: "Pay Now", icon: CreditCard, actions: [{ id: "pay", label: "Pay Now", icon: CreditCard, onSelect: () => onTab("payments") }] } : null}
+          notifications={{ items: alerts, onSelect: (n) => onTab(n.tab ?? "dashboard") }}
+          sticky={!chrome}
+          profile={{
+            name: identity.name,
+            email: identity.email,
+            badge: "Driver",
+            items: [
+              { id: "settings", label: "Settings", icon: SettingsIcon, onSelect: () => onTab("settings") },
+            ],
+            onSignOut: () => {
+              if (chrome) chrome.exit();
+              else void supabase.auth.signOut().then(() => toast.success("Signed out"));
+            },
+            signOutLabel: chrome ? "Exit View As" : "Logout",
+          }}
+        />
+        {chrome ? <div className="md:hidden bg-[#0b0b0d]">{chrome.switcher}</div> : null}
+        <main className="flex-1 min-w-0 bg-white">
+          <header className="bg-white border-b border-border px-4 py-4 md:px-8 md:py-6">
+            <h1 className="text-2xl font-semibold">{current.label}</h1>
+            {tab === "dashboard" && <p className="mt-1 text-sm text-muted-foreground">Payments, Vehicle And Documents At A Glance</p>}
+          </header>
+          <div className="p-4 md:p-8">{children}</div>
+        </main>
       </div>
     </div>
   );
@@ -479,8 +544,6 @@ function PortalBody({ tab, onNavigate }: { tab: Tab; onNavigate: (t: Tab) => voi
       )
     ) : tab === "payments" ? (
       <PaymentsView data={data} />
-    ) : tab === "deposit" ? (
-      <DepositView data={data} />
     ) : tab === "maintenance" ? (
       <MaintenanceView data={data} />
     ) : (
@@ -583,6 +646,7 @@ function PortalDocumentUpdate() {
 }
 
 function DocumentsView() {
+  const queryClient = useContext(QueryClientContext) ?? null;
   const docsPreviewId = usePreviewDriver();
   const viewOnly = useViewOnly();
   const fetchDocs = usePortalRead(getDriverDocuments);
@@ -600,17 +664,19 @@ function DocumentsView() {
       <div className="rounded-2xl border border-border bg-white p-5">
         <h3 className="font-semibold">Your Documents</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Every upload stays on file. The newest file in each category is marked Latest, with its upload date and time.
+          Tap a document to see its files, dates and status. Every upload stays on file, and the newest is marked Latest.
         </p>
         <div className="mt-4">
-          <DocumentVault
-            mode="driver"
+          <DriverDocuments
+            documents={portalDocuments}
+            loading={isLoading}
             readOnly={viewOnly}
-            initialDocuments={portalDocuments}
-            externalLoading={isLoading}
+            onChanged={() => { void queryClient?.invalidateQueries({ queryKey: ["driver-documents"] }); }}
           />
         </div>
       </div>
+
+      <SignedAgreementsHistory />
 
       <AddDriverCard previewDriverId={docsPreviewId} />
 
@@ -642,6 +708,49 @@ function DocumentsView() {
           </ul>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Agreements the driver has already signed: title, date and the PDF. Read only. */
+function SignedAgreementsHistory() {
+  const fetchAgreements = usePortalRead(getMyAgreements);
+  const getPdf = useViewAsServerFn(getAgreementPdf);
+  const { data } = useQuery({ queryKey: ["driver-agreements"], queryFn: () => fetchAgreements() });
+  const signed = (data ?? [])
+    .map((a) => ({ ...a, state: portalAgreementState(a) }))
+    .filter((a) => a.state === "signed")
+    .sort((a, b) => Date.parse(b.signed_at ?? "") - Date.parse(a.signed_at ?? ""));
+  if (signed.length === 0) return null;
+  return (
+    <div className="rounded-2xl border border-border bg-white p-5" data-testid="signed-agreements">
+      <h3 className="font-semibold">Signed Agreements</h3>
+      <ul className="mt-3 divide-y divide-border">
+        {signed.map((a) => (
+          <li key={a.id} className="flex items-center justify-between gap-4 py-3">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{a.title}</div>
+              <div className="text-xs text-muted-foreground">{a.signed_at ? `Signed ${fmtDate(a.signed_at)}` : "Signed"}</div>
+            </div>
+            {a.document_id ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    saveAgreementPdf(await getPdf({ data: { agreementId: a.id } }));
+                  } catch (e: any) {
+                    if (isViewOnlyError(e)) return;
+                    toast.error(e?.message || "Could not download the PDF");
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-real-red"
+              >
+                <Download className="w-3.5 h-3.5" /> PDF
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -1907,14 +2016,40 @@ function DashboardView({
   data: DriverDashboard;
   onNavigate: (t: Tab) => void;
 }) {
-  const { rental, vehicle, payments, maintenance, notifications } = data;
+  const { rental, vehicle, payments, maintenance } = data;
   const applicationStatus = data.applicationStatus;
   const activeMaint = maintenance.filter((m) => m.status !== "completed");
-  const lastPayment = payments.find((p) => p.status === "paid");
   const businessPhone = useBusinessPhone();
+
+  const overviewData = useDriverOverviewData();
 
   return (
     <div className="space-y-6">
+      {activeMaint.length > 0 && (
+        <div
+          role="status"
+          data-testid="driver-maintenance-announcement"
+          className="flex w-full items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <Wrench className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-semibold">Upcoming Maintenance</div>
+            <div className="mt-1">
+              {activeMaint
+                .slice(0, 2)
+                .map((m) => `${m.item}${m.due_date ? ` (due ${fmtDate(m.due_date)})` : ""}`)
+                .join(" • ")}
+            </div>
+          </div>
+        </div>
+      )}
+      <DriverOverviewPage
+        overview={overviewData.overview}
+        loading={overviewData.loading}
+        payments={payments}
+        weeksRented={rental ? { weeks: rental.weeks_rented, since: rental.start_date } : null}
+        onNavigate={(t) => onNavigate(t as Tab)}
+      />
       {MY_CAR_CARD_ENABLED ? <MyCarGate onNavigate={onNavigate} /> : null}
       <div className="rounded-2xl border border-[#D03020] bg-[#D03020]/5 p-5" data-testid="roadside-dashboard">
         <h3 className="font-semibold text-[#D03020]">Need Roadside Help</h3>
@@ -1946,24 +2081,6 @@ function DashboardView({
       ) : null}
       {DRIVER_AGREEMENT_VIEW_ENABLED ? <DriverAgreementGate /> : null}
       {PICKUP_CHECKLIST_ENABLED === true ? <PickupChecklistSlot onNavigate={onNavigate} /> : null}
-      {activeMaint.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 text-sm flex items-start gap-3">
-          <Wrench className="w-4 h-4 mt-0.5 shrink-0" />
-          <div>
-            <div className="font-semibold">Upcoming Maintenance</div>
-            <div className="mt-1">
-              {activeMaint
-                .slice(0, 2)
-                .map(
-                  (m) =>
-                    `${m.item}${m.due_date ? ` (due ${fmtDate(m.due_date)})` : ""}`,
-                )
-                .join(" • ")}
-            </div>
-          </div>
-        </div>
-      )}
-
       {!rental ? (
         <>
           <PreRentalPanel onNavigate={onNavigate} status={data.applicationStatus} />
@@ -1974,152 +2091,7 @@ function DashboardView({
             <ApplicationTimelineSection />
           ) : null}
         </>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 rounded-2xl border border-border overflow-hidden bg-white">
-            <RentalCarPhoto
-              vehicle={vehicle}
-              label={vehicle ? `${vehicle.year ?? ""} ${vehicle.make ?? ""} ${vehicle.model ?? ""}`.trim() || "Your Car" : "Your Car"}
-            />
-            <div className="p-5 flex items-center justify-between gap-4 flex-wrap">
-              <div>
-                <div className="text-xs tracking-wider text-muted-foreground">
-                  Your Rental
-                </div>
-                <div className="mt-1 text-xl font-semibold">
-                  {vehicle
-                    ? `${vehicle.year ?? ""} ${vehicle.make ?? ""} ${vehicle.model ?? ""}`.trim()
-                    : "Vehicle"}
-                </div>
-                {vehicle?.trim && (
-                  <div className="text-sm text-muted-foreground">
-                    {vehicle.trim}
-                    {vehicle.color ? ` • ${vehicle.color}` : ""}
-                  </div>
-                )}
-              </div>
-              <span className="inline-flex items-center rounded-full bg-real-red/10 text-real-red px-3 py-1 text-xs font-medium">
-                {rental.status === "active" ? "Active" : rental.status}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border p-5 bg-white flex flex-col">
-            <div className="text-xs tracking-wider text-muted-foreground">
-              Next Payment Due
-            </div>
-            <div className="mt-2 text-3xl font-semibold">{fmt(nextDueAmount(rental))}</div>
-            <div className="mt-1 text-sm text-muted-foreground">
-              {nextDueDate(rental)
-                ? `Due ${fmtDate(nextDueDate(rental)!)}`
-                : "Scheduled by your rental agreement"}
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate("payments")}
-              className="mt-4 inline-flex items-center justify-center rounded-lg bg-real-red text-white px-5 py-3 text-sm font-semibold hover:bg-red-700 transition active:scale-95"
-            >
-              Pay Now <ArrowRight className="w-4 h-4 ml-2" />
-            </button>
-            <div className="mt-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs p-3">
-              Pay On Time To Avoid A $50 Late Fee.
-            </div>
-          </div>
-        </div>
-      )}
-
-      {rental && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <MetricTile
-            label="Next Payment Due"
-            value={fmt(nextDueAmount(rental))}
-            sub={
-              nextDueDate(rental) ? fmtDate(nextDueDate(rental)!) : "—"
-            }
-          />
-          <MetricTile
-            label="Security Deposit"
-            value={rental.deposit_amount == null ? "Not Set" : fmt(rental.deposit_amount)}
-            sub={rental.deposit_held == null ? "Not Set" : rental.deposit_held ? "On File" : "None Collected"}
-            tooltip="Your refundable security deposit is held for the duration of your rental and refunded 14 to 30 days after your rental ends, less any unpaid balance. It is separate from the Reservation Fee."
-          />
-          <MetricTile
-            label="Weeks Rented"
-            value={`${rental.weeks_rented}`}
-            sub={
-              rental.start_date ? `Since ${fmtDate(rental.start_date)}` : "—"
-            }
-          />
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-border bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold">Recent Invoices & Receipts</h3>
-            {lastPayment && (
-              <span className="text-xs text-muted-foreground">
-                Last paid{" "}
-                {lastPayment.paid_date ? fmtDate(lastPayment.paid_date) : ""}
-              </span>
-            )}
-          </div>
-          {payments.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-border">
-              {payments.slice(0, 6).map((p) => (
-                <li key={p.id} className="py-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-sm">
-                      {p.paid_date ? fmtDate(p.paid_date) : "Pending"}
-                    </div>
-                    <div className="text-xs text-muted-foreground ">
-                      {p.type} · {formatStatusLabel(p.status)}
-                    </div>
-                  </div>
-                  <div className="text-sm font-medium">{fmt(p.amount)}</div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("payments")}
-                    className="inline-flex items-center gap-1 text-xs text-real-red hover:underline"
-                  >
-                    Details
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-border bg-white p-5">
-          <h3 className="font-semibold">Prepay & Save</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Pay 4 weeks up front and lock in a discount. Ask driver support for current prepay
-            offers in your market.
-          </p>
-          <a
-            href={businessPhone.tel}
-            className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg border border-real-red text-real-red px-5 py-2.5 text-sm font-semibold hover:bg-real-red hover:text-white transition"
-          >
-            <Phone className="w-4 h-4" /> Ask About Prepay
-          </a>
-        </div>
-      </div>
-
-      {notifications.length > 0 && (
-        <div className="rounded-2xl border border-border bg-white p-5">
-          <h3 className="font-semibold">Notifications</h3>
-          <ul className="mt-3 divide-y divide-border">
-            {notifications.slice(0, 5).map((n) => (
-              <li key={n.id} className="py-3">
-                <div className="text-sm font-medium">{n.title}</div>
-                {n.body && <div className="text-xs text-muted-foreground mt-0.5">{n.body}</div>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      ) : null}
 
       <MyRentalsCard />
     </div>
@@ -2345,6 +2317,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
       toast.success("Payment submitted");
       // The dashboard's Next Payment Due and the banner read the shared ledger too.
       void queryClient?.invalidateQueries({ queryKey: ["driver-dashboard"] });
+      void queryClient?.invalidateQueries({ queryKey: ["driver-billing"] });
       void queryClient?.invalidateQueries({ queryKey: ["renter-payment-banner"] });
       invalidateLedger(queryClient);
       const b = await loadBilling();
@@ -2364,18 +2337,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
 
       {billing && billing.rentalId && (
         <div className="rounded-2xl border border-border bg-white p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold">Autopay</h3>
-            {billing.autopayActive ? (
-              <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                <CheckCircle2 className="w-3 h-3" /> Active
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">
-                <XCircle className="w-3 h-3" /> Off
-              </span>
-            )}
-          </div>
+          <h3 className="font-semibold mb-4">Payment</h3>
           <div className="grid sm:grid-cols-3 gap-4 text-sm">
             <div>
               <div className="text-[10px] tracking-wider text-muted-foreground">
@@ -2385,11 +2347,11 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
             </div>
             <div>
               <div className="text-[10px] tracking-wider text-muted-foreground">
-                Next Charge
+                Next Payment
               </div>
               <div className="mt-1 font-medium">
-                {billing.nextChargeDate
-                  ? fmtDate(billing.nextChargeDate)
+                {(data.rental?.next_due?.date ?? data.rental?.next_payment_due)
+                  ? fmtDate(data.rental.next_due?.date ?? data.rental.next_payment_due!)
                   : "—"}
               </div>
             </div>
@@ -2484,23 +2446,6 @@ function UpdateCardButton() {
     >
       <RefreshCw className="w-4 h-4" /> Update Card
     </button>
-  );
-}
-
-function DepositView({ data }: { data: DriverDashboard }) {
-  const r = data.rental;
-  return (
-    <div className="w-full rounded-2xl border border-border bg-white p-6">
-      <h3 className="font-semibold">Refundable Deposit</h3>
-      <div className="mt-4 text-3xl font-semibold">{r?.deposit_amount == null ? "Not Set" : fmt(r.deposit_amount)}</div>
-      <div className="mt-1 text-sm text-muted-foreground">
-        {r?.deposit_held == null ? "Not Set" : r.deposit_held ? "Currently held on your rental." : "Not yet collected."}
-      </div>
-      <div className="mt-5 rounded-lg bg-soft p-4 text-sm text-muted-foreground">
-        Your deposit is refunded 14 to 30 days after your rental ends, less any unpaid balance,
-        tolls, or vehicle-condition charges spelled out in your rental agreement.
-      </div>
-    </div>
   );
 }
 
@@ -2600,7 +2545,7 @@ function DriverViewAs({ tier }: { tier: StaffTier | null }) {
     if (!sessionKey) { sessionKey = crypto.randomUUID(); sessionStorage.setItem(k, sessionKey); }
     record({ data: { driverId, event: "start", sessionKey } })
       .then((r) => live && setDriverName(r.name))
-      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Owner and Manager accounts can View As a driver." : "Could not open this driver."));
+      .catch((e) => live && setViewError(e instanceof Error && e.message === "Forbidden" ? "Only Admin and Manager accounts can View As a driver." : "Could not open this driver."));
     const end = () => { sessionStorage.removeItem(k); record({ data: { driverId, event: "end", sessionKey: sessionKey! } }).catch(() => {}); };
     window.addEventListener("pagehide", end);
     return () => { live = false; window.removeEventListener("pagehide", end); };
@@ -2667,55 +2612,21 @@ function ViewAsShell({
   useEffect(() => {
     if (dash && !visibleTabs.some((t) => t.id === tab)) setTab("dashboard");
   }, [dash, visibleTabs, tab]);
-  const current = TABS.find((t) => t.id === tab)!;
-
-  const nav = (compact: boolean) => visibleTabs.map((t) => {
-    const Icon = t.icon;
-    const active = tab === t.id;
-    return compact ? (
-      <button key={t.id} type="button" onClick={() => setTab(t.id)}
-        className={`min-h-11 px-3 rounded-lg text-sm whitespace-nowrap ${active ? "bg-real-red" : "bg-white/5 text-white/70"}`}>
-        {t.label}
-      </button>
-    ) : (
-      <button key={t.id} type="button" onClick={() => setTab(t.id)}
-        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"}`}>
-        <Icon className="w-4 h-4" /> <span>{t.label}</span>
-      </button>
-    );
-  });
   return (
-    <div className="min-h-screen flex bg-white" data-testid="driver-view-as">
-      <aside className="hidden md:flex w-60 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen">
-        <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
-        <ExperienceSwitcher value="driver" options={options} onChange={onChoose} />
-        <nav className="flex-1 px-3 space-y-1">
-          {nav(false)}
-          {DRIVER_HELP_ENABLED ? <DriverHelpLink /> : null}
-        </nav>
-      </aside>
-      <div className="flex-1 min-w-0 flex flex-col">
-        <ViewAsBar state={state} driverName={driverName} onPickDemo={onPickDemo} onPickDriver={onPickDriver} onExit={onExit} />
-        <div className="md:hidden bg-[#0b0b0d] text-white">
-          <ExperienceSwitcher value="driver" options={options} onChange={onChoose} />
-          <div className="flex overflow-x-auto px-2 py-2 gap-1">
-            {nav(true)}
-            {DRIVER_HELP_ENABLED ? <DriverHelpLink compact /> : null}
-          </div>
-        </div>
-        <main className="flex-1 min-w-0 bg-white">
-          <header className="bg-white border-b border-border px-4 py-4 md:px-8 md:py-6">
-            <h1 className="text-2xl font-semibold">{current.label}</h1>
-          </header>
-          <div className="p-4 md:p-8">
-            {viewError ? (
-              <div className="text-sm text-real-red">{viewError}</div>
-            ) : (
-              <PortalBody tab={tab} onNavigate={setTab} />
-            )}
-          </div>
-        </main>
-      </div>
-    </div>
+    <DriverShell
+      tabs={visibleTabs}
+      tab={tab}
+      onTab={(t) => setTab(t as Tab)}
+      identity={{ name: driverName ?? (state.mode === "demo" ? DEMO_DRIVER_LABEL : "Driver"), email: "View Only" }}
+      userKey={state.mode === "driver" ? state.driverId : "demo"}
+      testId="driver-view-as"
+      chrome={{
+        bar: <ViewAsBar state={state} driverName={driverName} onPickDemo={onPickDemo} onPickDriver={onPickDriver} onExit={onExit} />,
+        switcher: <ExperienceSwitcher value="driver" options={options} onChange={onChoose} />,
+        exit: onExit,
+      }}
+    >
+      {viewError ? <div className="text-sm text-real-red">{viewError}</div> : <PortalBody tab={tab} onNavigate={setTab} />}
+    </DriverShell>
   );
 }

@@ -21,6 +21,7 @@ export type LedgerParams = {
   category: string;
   vendorId: string;
   status: string;
+  source: string;
   q: string;
   sort: ExpenseSort;
   dir: "asc" | "desc";
@@ -28,6 +29,14 @@ export type LedgerParams = {
 };
 
 export const LEDGER_PAGE_SIZE = 25;
+
+/** Flat solid pills. No gradient and no side border, so a label is never clipped or restyled. */
+const SOURCE_PILL: Record<string, string> = {
+  manual: "bg-[#F4F4F6] text-[#3F3F46]",
+  toll: "bg-[#E7F0FF] text-[#1E3A5F]",
+  ticket: "bg-[#FFF1D6] text-[#6B4E16]",
+  stripe: "bg-[#EEE7FF] text-[#3F2D6B]",
+};
 
 /** The filters and search a list read covers, without sort and page. */
 export function listFilterKey(p: { sort?: unknown; dir?: unknown; page?: unknown } & Record<string, unknown>): string {
@@ -43,6 +52,7 @@ export function ledgerRequest(p: LedgerParams, extra: { page?: number; pageSize?
     category: p.category || null,
     vendorId: p.vendorId || null,
     status: (p.status === "receipt" || p.status === "missing" ? p.status : "") as "" | "receipt" | "missing",
+    source: p.source || null,
     q: p.q || null,
     sort: p.sort,
     dir: p.dir,
@@ -123,7 +133,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
               <thead className="bg-[#FAFAFB]">
                 <tr>
                   {cols.map((c) => {
-                    const sortable = ["date", "amount", "vehicle", "category", "vendor"].includes(c.id);
+                    const sortable = ["date", "amount", "vehicle", "category", "source"].includes(c.id);
                     const right = c.id === "amount" || c.id === "actions";
                     if (c.id === "actions") return <th key={c.id} className={`${TH} text-right`}><span className="sr-only">Actions</span></th>;
                     return sortable
@@ -133,22 +143,38 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                 </tr>
               </thead>
               <tbody>
-                {res.rows.map((r, i) => (
+                {res.rows.map((r, i) => {
+                  const open = () => {
+                    if (r.editable !== false) onOpen(offset + i, r);
+                    else if (r.href) window.location.assign(r.href);
+                  };
+                  const interactive = r.editable !== false || !!r.href;
+                  return (
                   <tr
                     key={r.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Open Expense ${r.description}`}
-                    onClick={() => onOpen(offset + i, r)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(offset + i, r); } }}
-                    className="cursor-pointer border-t border-[#EDEDF0] hover:bg-[#FAFAFB] focus:bg-[#FAFAFB] focus:outline-none"
+                    role={r.editable !== false ? "button" : r.href ? "link" : undefined}
+                    tabIndex={interactive ? 0 : undefined}
+                    aria-label={r.editable !== false ? `Open Expense ${r.description}` : r.href ? `Open ${r.source_label}` : r.description}
+                    onClick={interactive ? open : undefined}
+                    onKeyDown={interactive ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } : undefined}
+                    className={`border-t border-[#EDEDF0] ${interactive ? "cursor-pointer hover:bg-[#FAFAFB] focus:bg-[#FAFAFB] focus:outline-none" : ""}`}
                     data-testid="expense-row"
+                    data-source={r.source}
                   >
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(r.incurred_on)}</td>}
-                    {show("vehicle") && <td className={TD}><LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label }} /></td>}
-                    {show("category") && <td className={`${TD} whitespace-nowrap`}>{expenseCategoryLabel(r.category)}</td>}
-                    {show("vendor") && <td className={`${TD} max-w-[10rem] truncate`}>{r.vendor_name ?? <span className="text-[#8A8A93]">-</span>}</td>}
-                    {show("description") && <td className={`${TD} max-w-[16rem] truncate`} title={r.description}>{r.description}</td>}
+                    {show("vehicle") && <td className={TD}>{r.vehicle_id ? <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /> : <span className="text-[#55555E]">Company</span>}</td>}
+                    {show("category") && <td className={`${TD} whitespace-nowrap`}>{r.category_label || expenseCategoryLabel(r.category)}</td>}
+                    {show("source") && (
+                      <td className={TD}>
+                        <span data-testid="expense-source" className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium ${SOURCE_PILL[r.source] ?? SOURCE_PILL.manual}`}>{r.source_label}</span>
+                      </td>
+                    )}
+                    {show("description") && (
+                      <td className={`${TD} max-w-[16rem]`} title={r.status_note ? `${r.description}. ${r.status_note}` : r.description}>
+                        <div className="truncate">{r.description}</div>
+                        {r.status_note ? <div className="truncate text-[12px] text-[#8A8A93]">{r.status_note}</div> : null}
+                      </td>
+                    )}
                     {show("method") && <td className={`${TD} whitespace-nowrap`}>{methodLabel(r.payment_method)}</td>}
                     {show("amount") && <td className={`${TD} text-right font-medium tabular-nums`}>{money(r.amount)}</td>}
                     {show("receipt") && (
@@ -163,12 +189,21 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     )}
                     {show("actions") && (
                       <td className={`${TD} whitespace-nowrap text-right`}>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(r, offset + i); }} aria-label="Edit Expense" title="Edit" data-testid="expense-edit" className="mr-3 text-[#55555E] hover:text-[#111114]"><Pencil className="h-4 w-4" /></button>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); void onDelete(r); }} aria-label="Delete Expense" title="Delete" className="text-[#55555E] hover:text-[#D03020]"><Trash2 className="h-4 w-4" /></button>
+                        {r.editable !== false ? (
+                          <>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(r, offset + i); }} aria-label="Edit Expense" title="Edit" data-testid="expense-edit" className="mr-3 text-[#55555E] hover:text-[#111114]"><Pencil className="h-4 w-4" /></button>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); void onDelete(r); }} aria-label="Delete Expense" title="Delete" className="text-[#55555E] hover:text-[#D03020]"><Trash2 className="h-4 w-4" /></button>
+                          </>
+                        ) : r.href ? (
+                          <a href={r.href} onClick={(e) => e.stopPropagation()} data-testid="expense-source-link" className="text-[12px] font-medium text-[#1E3A5F] hover:underline">Tolls And Tickets</a>
+                        ) : r.stripe_id ? (
+                          <span data-testid="expense-stripe-id" title={r.stripe_id} className="font-mono text-[12px] text-[#55555E]">{r.reference}</span>
+                        ) : null}
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
               {res.totalAmount != null && (
                 <tfoot>
@@ -190,17 +225,17 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
 
 /** Every filtered row (100 per server page) plus a Total row: what Export CSV and Print use. */
 export async function ledgerRows(read: (args: { data: ReturnType<typeof ledgerRequest> }) => Promise<ExpensePage>, params: LedgerParams): Promise<(string | number | null)[][]> {
-  const rows: (string | number | null)[][] = [["Date", "Vehicle", "Plate", "VIN", "Category", "Vendor", "Description", "Method", "Reference", "Amount", "Receipt"]];
+  const rows: (string | number | null)[][] = [["Date", "Vehicle", "Plate", "VIN", "Category", "Source", "Vendor", "Description", "Method", "Reference", "Amount", "Receipt"]];
   let total = 0;
   for (let page = 1; page <= 400; page++) {
     const res = await read({ data: ledgerRequest(params, { page, pageSize: 100 }) });
     for (const r of res.rows) {
       total += Math.round(r.amount * 100);
-      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", expenseCategoryLabel(r.category), r.vendor_name ?? "", r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
+      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", r.category_label || expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
     }
     if (page >= res.pages) break;
   }
-  rows.push(["Total", "", "", "", "", "", "", "", "", (total / 100).toFixed(2), ""]);
+  rows.push(["Total", "", "", "", "", "", "", "", "", "", (total / 100).toFixed(2), ""]);
   return rows;
 }
 

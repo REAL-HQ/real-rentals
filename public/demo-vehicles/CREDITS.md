@@ -10,7 +10,7 @@ Reuse must follow the license on each photo. All four are [CC BY-SA 4.0](https:/
 - Author: [Elise240SX](https://commons.wikimedia.org/wiki/User:Elise240SX)
 - Source: [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:2022_Toyota_Camry_SE_Standard_Package_in_Celestial_Silver_Metallic,_Front_Left.jpg) (extracted from [the original](https://commons.wikimedia.org/wiki/File:2022_Toyota_Camry_SE_Standard_Package_in_Celestial_Silver_Metallic,_Front_Left,_08-06-2022.jpg))
 - License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-- Used for: Demo Partner 2022 Toyota Camry SE (silver), Demo Driver rental, and the local fixture Camry submission
+- Used for: Demo Owner 2022 Toyota Camry SE (silver), Demo Driver rental, and the local fixture Camry submission
 
 ## 2020-honda-accord-white.webp
 
@@ -18,7 +18,7 @@ Reuse must follow the license on each photo. All four are [CC BY-SA 4.0](https:/
 - Author: [Elise240SX](https://commons.wikimedia.org/wiki/User:Elise240SX)
 - Source: [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:2020_Honda_Accord_Touring_in_Platinum_White_Pearl,_Front_Left,_09-03-2022.jpg)
 - License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-- Used for: Demo Partner 2020 Honda Accord EX (white). The photo is a Touring; the body and color match the 10th-generation EX.
+- Used for: Demo Owner 2020 Honda Accord EX (white). The photo is a Touring; the body and color match the 10th-generation EX.
 
 ## 2021-hyundai-sonata.webp
 
@@ -26,7 +26,7 @@ Reuse must follow the license on each photo. All four are [CC BY-SA 4.0](https:/
 - Author: [SsmIntrigue](https://commons.wikimedia.org/wiki/User:SsmIntrigue)
 - Source: [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:2021_Hyundai_Sonata_1.6T_Luxury,_Front_Right,_05-24-2021.jpg)
 - License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-- Used for: Demo Partner submitted 2021 Hyundai Sonata SEL. The photo is a 1.6T Luxury in gray; the year and body match the SEL.
+- Used for: Demo Owner submitted 2021 Hyundai Sonata SEL. The photo is a 1.6T Luxury in gray; the year and body match the SEL.
 
 ## 2013-ford-fusion-se-white.webp
 

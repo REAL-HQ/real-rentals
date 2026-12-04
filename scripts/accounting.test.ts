@@ -9,7 +9,7 @@ import {
   listOnlyScope, periodDays, readAccountingFilters, accountingFilterSearch, recordCount, resetFilters,
 } from "../src/lib/accounting-filters";
 import {
-  ACCOUNTING_SUBTITLE, LEGACY_ACCOUNTING_TABS, accountingSearch, accountingViewsFor, expenseSubtabsFor,
+  ACCOUNTING_SUBTITLE, ACCOUNTING_TITLE, LEGACY_ACCOUNTING_TABS, accountingSearch, accountingViewsFor, expenseSubtabsFor,
   legacyAccountingSearch, overviewSource, resolveAccountingState,
 } from "../src/lib/accounting-nav";
 import { CREATE_ACTIONS, GROUP_ORDER, TABS, railEntries, resolveAdminTab, resolvesToAccounting, visibleCreateActions } from "../src/components/admin/nav-config";
@@ -31,10 +31,10 @@ function view(preset: PnlPreset, extra: { vehicleId?: string | null; driverId?: 
 }
 
 describe("navigation", () => {
-  test("BUSINESS shows Accounting and Partners, no ACCOUNTING section", () => {
+  test("BUSINESS shows Earnings and Partners, no ACCOUNTING section", () => {
     expect(GROUP_ORDER).not.toContain("ACCOUNTING" as any);
     const business = railEntries("owner").filter((t) => t.group === "BUSINESS").map((t) => t.id);
-    expect(business).toEqual(["accounting", "partners"]);
+    expect(business).toEqual(["accounting", "partners", "documents"]);
     const ids = railEntries("owner").map((t) => t.id);
     for (const gone of ["expenses", "owner_pnl", "fixed_costs"]) expect(ids).not.toContain(gone);
     expect(railEntries("owner").find((t) => t.id === "payments")?.group).toBe("RENTALS");
@@ -42,7 +42,9 @@ describe("navigation", () => {
   test("coordinators do not see Accounting", () => {
     expect(railEntries("coordinator").map((t) => t.id)).not.toContain("accounting");
   });
-  test("subtitle", () => {
+  test("title and subtitle", () => {
+    expect(ACCOUNTING_TITLE).toBe("Earnings");
+    expect(TABS.find((t) => t.id === "accounting")?.label).toBe(ACCOUNTING_TITLE);
     expect(ACCOUNTING_SUBTITLE).toBe("Manage Revenue, Expenses And Profitability");
     expect(TABS.find((t) => t.id === "accounting")?.description).toBe(ACCOUNTING_SUBTITLE);
   });
@@ -81,8 +83,8 @@ describe("navigation", () => {
 
 describe("tabs and permissions", () => {
   test("owner sees all views and subtabs; manager no Revenue or Fixed", () => {
-    expect(accountingViewsFor("owner").map((v) => v.id)).toEqual(["overview", "revenue", "expenses"]);
-    expect(accountingViewsFor("manager").map((v) => v.id)).toEqual(["overview", "expenses"]);
+    expect(accountingViewsFor("owner").map((v) => v.id)).toEqual(["overview", "revenue", "expenses", "performance"]);
+    expect(accountingViewsFor("manager").map((v) => v.id)).toEqual(["overview", "expenses", "performance"]);
     expect(accountingViewsFor("coordinator")).toEqual([]);
     expect(expenseSubtabsFor("owner").map((s) => s.id)).toEqual(["ledger", "fixed", "reimbursements"]);
     expect(expenseSubtabsFor("manager").map((s) => s.id)).toEqual(["ledger", "reimbursements"]);
@@ -144,7 +146,7 @@ describe("filters", () => {
     expect(filtersFor({ view: "overview", sub: null }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "category"]);
     expect(filtersFor({ view: "overview", sub: null }, "vehicle_pl")).toEqual(["period"]);
     expect(filtersFor({ view: "revenue", sub: null }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "status"]);
-    expect(filtersFor({ view: "expenses", sub: "ledger" }, "owner_pnl")).toEqual(["period", "vehicle", "category", "vendor", "status"]);
+    expect(filtersFor({ view: "expenses", sub: "ledger" }, "owner_pnl")).toEqual(["period", "vehicle", "category", "source", "vendor", "status"]);
     expect(filtersFor({ view: "expenses", sub: "fixed" }, "owner_pnl")).toEqual([]);
     expect(filtersFor({ view: "expenses", sub: "reimbursements" }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source"]);
   });
@@ -166,7 +168,9 @@ describe("filters", () => {
     const kpi = kpiFilterKeys({ view: "expenses", sub: "ledger" }, "owner_pnl");
     expect(kpi).not.toContain("vendor");
     expect(kpi).not.toContain("status");
+    expect(kpi).not.toContain("source");
     expect(listOnlyScope({ ...EMPTY_FILTERS, vendor: "v" }, keys, kpi, "")).toBe(true);
+    expect(listOnlyScope({ ...EMPTY_FILTERS, source: "stripe" }, keys, kpi, "")).toBe(true);
     expect(listOnlyScope({ ...EMPTY_FILTERS, category: "fuel" }, keys, kpi, "")).toBe(false);
     expect(listOnlyScope(EMPTY_FILTERS, keys, kpi, "camry")).toBe(true);
     expect(kpiFilterKeys({ view: "expenses", sub: "reimbursements" }, "owner_pnl")).not.toContain("source");

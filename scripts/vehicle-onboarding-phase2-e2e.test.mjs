@@ -291,7 +291,7 @@ async function feedback(label, viewport) {
   state.refuse = {
     ok: true, saved: [{ field: "color", label: "color" }],
     unchanged: [], ignored: [],
-    rejected: [{ field: "title_number", label: "title number", reason: "Title details are Owner-only." }],
+    rejected: [{ field: "title_number", label: "title number", reason: "Title details are Admin-only." }],
   };
   await page.waitForTimeout(600);
   await edit().click();
@@ -300,7 +300,7 @@ async function feedback(label, viewport) {
   await page.getByRole("button", { name: /^Save Changes$/ }).first().click();
   await page.waitForTimeout(1600);
   const body = await page.locator("body").innerText();
-  ok(/Owner-only/.test(body), "a refused field is reported with its reason");
+  ok(/Admin-only/.test(body), "a refused field is reported with its reason");
   ok(/Not saved/.test(body), "  in those words");
   ok(await page.getByText("Edit Details", { exact: true }).count() > 0,
     "  and the drawer stays open rather than claiming a save");

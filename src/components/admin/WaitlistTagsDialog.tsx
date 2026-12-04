@@ -59,7 +59,7 @@ export function WaitlistTagsDialog({
     <ModalShell onClose={saving ? () => {} : onClose} size="sm" label={`Edit Tags For ${entry.full_name}`}>
       <ModalHeader
         title="Edit Waitlist Tags"
-        subtitle={`${entry.full_name} · Visible to staff only`}
+        subtitle={`${entry.full_name} · Visible to the team only`}
         onClose={saving ? undefined : onClose}
       />
       <ModalBody className="space-y-5">

@@ -136,6 +136,12 @@ export type ResendArgs = {
   requireVoidedNull?: boolean;
   /** Staff resets a viewed agreement to sent. FLEET leaves status alone. */
   setStatusSent?: boolean;
+  /**
+   * Admin Documents Resend (t957u): never reuse the current link. Every target
+   * gets a new token, so the old link stops working. Off by default, so every
+   * existing caller behaves exactly as before.
+   */
+  forceNewLink?: boolean;
 };
 
 function hasSigned(s: Signer): boolean {
@@ -291,7 +297,7 @@ export async function resendAgreementSigners(admin: any, args: ResendArgs): Prom
   const exp = new Date(now.getTime() + TOKEN_TTL_MS).toISOString();
   const plans: { signer: Signer; action: "reuse" | "reissue"; token: string; tokenHash: string }[] = [];
   for (const signer of targets) {
-    if (tokenReusable(signer, now) && signer.linkToken) {
+    if (!args.forceNewLink && tokenReusable(signer, now) && signer.linkToken) {
       const hashed = await hashToken(signer.linkToken);
       if (hashed === signer.tokenHash) {
         plans.push({ signer, action: "reuse", token: signer.linkToken, tokenHash: signer.tokenHash });

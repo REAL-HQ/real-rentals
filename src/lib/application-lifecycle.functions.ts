@@ -12,8 +12,13 @@ import {
 } from "@/lib/application-status";
 import { appendNote } from "@/lib/blacklist";
 import { declineProfileLine } from "@/lib/fleet-profile-note";
+import { APPLICANT_CONTACT_NOTE_MAX } from "@/lib/applicant-contact-notes";
 
 const text = z.string().max(2000).nullable();
+// Applicant contact notes (applications.notes). The 2,000 cap made staff delete
+// older lines to save a new one. 50,000 is a server safety cap. Other short
+// fields that use `text` stay at 2,000. There is no database length check on this column.
+const applicantNotes = z.string().max(APPLICANT_CONTACT_NOTE_MAX).nullable();
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -35,7 +40,7 @@ const patchSchema = z
     state: text.optional(),
     address: text.optional(),
     zip: text.optional(),
-    notes: text.optional(),
+    notes: applicantNotes.optional(),
     background_check_status: z.enum(["pending", "passed", "failed"]).optional(),
     mvr_status: z.enum(["pending", "passed", "failed"]).optional(),
     incident_count: z.number().int().nonnegative().optional(),

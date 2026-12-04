@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ColumnVisibility } from "./columns";
 
-/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Car ...): black when selected (t874u). */
+/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Vehicle ...): black when selected (t874u). */
 export function SegmentPills<T extends string>({ items, value, onChange, label, testId }: { items: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testId?: string }) {
   return (
     <div role="tablist" aria-label={label} className="inline-flex max-w-full flex-wrap gap-1.5" data-testid={testId}>
@@ -100,7 +100,7 @@ export function FilterField({ label, children }: { label: string; children: Reac
 }
 
 /** Vertical three-dot menu: Export CSV, Print, Refresh, Columns. Only the actions passed in show. */
-export function MoreMenu({ onExport, onPrint, onRefresh, columns }: { onExport?: () => void; onPrint?: () => void; onRefresh?: () => void; columns?: ColumnVisibility | null }) {
+export function MoreMenu({ onExport, onExportByRental, onPrint, onRefresh, columns }: { onExport?: () => void; onExportByRental?: () => void; onPrint?: () => void; onRefresh?: () => void; columns?: ColumnVisibility | null }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -109,7 +109,8 @@ export function MoreMenu({ onExport, onPrint, onRefresh, columns }: { onExport?:
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 bg-white text-[#111114]">
-        {onExport ? <DropdownMenuItem onSelect={onExport} className="gap-2 text-[13px]" data-testid="accounting-export"><Download className="h-4 w-4" /> Export CSV</DropdownMenuItem> : null}
+        {onExport ? <DropdownMenuItem onSelect={onExport} className="gap-2 text-[13px]" data-testid="accounting-export"><Download className="h-4 w-4" /> {onExportByRental ? "Export By Date" : "Export CSV"}</DropdownMenuItem> : null}
+        {onExportByRental ? <DropdownMenuItem onSelect={onExportByRental} className="gap-2 text-[13px]" data-testid="accounting-export-rental"><Download className="h-4 w-4" /> Export By Rental</DropdownMenuItem> : null}
         {onPrint ? <DropdownMenuItem onSelect={onPrint} className="gap-2 text-[13px]" data-testid="accounting-print"><Printer className="h-4 w-4" /> Print</DropdownMenuItem> : null}
         {onRefresh ? <DropdownMenuItem onSelect={onRefresh} className="gap-2 text-[13px]" data-testid="accounting-refresh"><RefreshCw className="h-4 w-4" /> Refresh</DropdownMenuItem> : null}
         {columns ? (

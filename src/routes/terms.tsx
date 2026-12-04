@@ -32,7 +32,7 @@ function TermsPage() {
 
           <div>
             <h2 className="text-xl font-semibold text-foreground">Eligibility</h2>
-            <p className="mt-3">You must be at least {MIN_RENTER_AGE} years old and hold a valid U.S. driver's license to apply for a rental. Approval is subject to verification and partner availability.</p>
+            <p className="mt-3">You must be at least {MIN_RENTER_AGE} years old and hold a valid U.S. driver's license to apply for a rental. Approval is subject to verification and vehicle availability.</p>
           </div>
 
           <div>
@@ -57,7 +57,7 @@ function TermsPage() {
 
           <div>
             <h2 className="text-xl font-semibold text-foreground">Tolls, Tickets & Charges</h2>
-            <p className="mt-3">The renter is responsible for all tolls, tickets, citations, and traffic or parking violations incurred during the rental period. For any unpaid item, REAL RENTALS will identify the renter to the issuing authority under the rental agreement — in Florida, via the affidavit process under Fla. Stat. § 316.1001 — transferring the citation to the renter. An administrative fee may apply per notice and may be charged to the payment card on file.</p>
+            <p className="mt-3">The renter is responsible for all tolls, tickets, citations, and traffic or parking violations incurred during the rental period. For any unpaid item, REAL RENTALS will identify the renter to the issuing authority under the rental agreement — in Florida, via the affidavit process under Fla. Stat. § 316.1001 — transferring the citation to the renter. Tolls are billed at cost plus a processing fee per toll. An administrative fee applies to each ticket, citation, camera fine, or mailed notice. Fees are charged to the payment card on file as described in your rental agreement.</p>
           </div>
 
           <div>

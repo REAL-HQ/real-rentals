@@ -1,0 +1,258 @@
+/**
+ * Earnings hub header money math (Dolmar t980u, Dec 4 2026). The one place
+ * that turns Owner P&L income lines into the year headline, the monthly
+ * stacked chart and the legend totals. Later steps (owner portal, history)
+ * reuse it so every earnings number agrees.
+ *
+ * Only "counted" lines are earnings. Those are the lines whose sum is the
+ * Owner P&L revenue: verified Stripe charges plus recorded non-Stripe
+ * payments, deposits never included. No Vehicle, Held Funds and Unmatched
+ * lines are left out, the same as the Revenue card. Amounts are whole cents.
+ */
+
+export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other";
+
+export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
+  // Colors: site success green, yellow-600 (readable on white), and the site's red (Dolmar t981u).
+  { id: "rent", label: "Rent", color: "#16A34A", help: "Rent collected in this period, including daily plan days." },
+  { id: "reservation", label: "Reservations", color: "#FACC15", help: "Reservations collected. Each one is credited to the first week of rent." },
+  { id: "reimbursements", label: "Expenses", color: "#D03020", help: "Tolls, damage, fuel and other charges passed to renters." },
+  { id: "other", label: "Other", color: "#B4B4BC", help: "Late fees and other charges paid by renters." },
+];
+
+/**
+ * Transaction History CSV By Rental (plan step 3). One row per renter and
+ * vehicle (the rental), counted lines only, split into the same buckets as the
+ * hub chart so the two always agree. Amounts in dollars with cents.
+ */
+export function historyByRentalRows(lines: readonly {
+  date: string;
+  amountCents: number;
+  category: string;
+  status: string;
+  vehicleId: string | null;
+  vehicleLabel?: string | null;
+  driverId?: string | null;
+  renterName?: string | null;
+  refundedCents?: number | null;
+}[]): (string | number)[][] {
+  type Row = { renter: string; vehicle: string; first: string; last: string; count: number; b: Record<EarningsBucket, number>; refunds: number };
+  const map = new Map<string, Row>();
+  for (const l of lines) {
+    if (l.status !== "counted" || !Number.isSafeInteger(l.amountCents)) continue;
+    const key = `${l.driverId ?? l.renterName ?? ""}|${l.vehicleId ?? ""}`;
+    const r = map.get(key) ?? map.set(key, {
+      renter: l.renterName || "No Renter",
+      vehicle: l.vehicleLabel || "No Vehicle",
+      first: l.date,
+      last: l.date,
+      count: 0,
+      b: { rent: 0, reservation: 0, reimbursements: 0, other: 0 },
+      refunds: 0,
+    }).get(key)!;
+    r.count += 1;
+    if (l.date < r.first) r.first = l.date;
+    if (l.date > r.last) r.last = l.date;
+    r.b[earningsBucket(l.category)] += l.amountCents;
+    r.refunds += Math.max(0, l.refundedCents ?? 0);
+  }
+  const d = (c: number) => (c / 100).toFixed(2);
+  const head = ["Renter", "Vehicle", "First Payment", "Last Payment", "Payments", ...EARNINGS_BUCKETS.map((b) => b.label), "Refunds", "Total"];
+  const rows = [...map.values()].sort((a, b) => b.last.localeCompare(a.last) || a.renter.localeCompare(b.renter));
+  const out: (string | number)[][] = [head];
+  const sum = { b: { rent: 0, reservation: 0, reimbursements: 0, other: 0 } as Record<EarningsBucket, number>, refunds: 0, count: 0 };
+  for (const r of rows) {
+    const gross = EARNINGS_BUCKETS.reduce((s, b) => s + r.b[b.id], 0);
+    out.push([r.renter, r.vehicle, formatEarningsDate(r.first), formatEarningsDate(r.last), r.count, ...EARNINGS_BUCKETS.map((b) => d(r.b[b.id])), d(r.refunds), d(gross - r.refunds)]);
+    for (const b of EARNINGS_BUCKETS) sum.b[b.id] += r.b[b.id];
+    sum.refunds += r.refunds;
+    sum.count += r.count;
+  }
+  const grossAll = EARNINGS_BUCKETS.reduce((s, b) => s + sum.b[b.id], 0);
+  out.push(["Total", "", "", "", sum.count, ...EARNINGS_BUCKETS.map((b) => d(sum.b[b.id])), d(sum.refunds), d(grossAll - sum.refunds)]);
+  return out;
+}
+
+export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
+
+/**
+ * Plan step 2: money not collected yet. Shown in the chart and legend, never in
+ * the headline. Overdue was Missed in the plan (Dolmar t983u: say Overdue).
+ */
+export type OutlookSeries = "upcoming" | "overdue";
+export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
+  { id: "upcoming", label: "Upcoming", color: "#C9C9CF", help: "Rent scheduled for later this year. Not collected yet and not in the total." },
+  { id: "overdue", label: "Overdue", color: "#EA580C", help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments." },
+];
+
+/** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
+export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
+
+export const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** Payment category (lib/payment-category.ts) to chart bucket. */
+export function earningsBucket(category: string | null | undefined): EarningsBucket {
+  switch ((category ?? "").trim().toLowerCase()) {
+    case "rent": return "rent";
+    case "reservation": return "reservation";
+    case "toll":
+    case "damage":
+    case "fee": return "reimbursements";
+    default: return "other";
+  }
+}
+
+export type EarningsHubLine = {
+  date: string;
+  amountCents: number;
+  category: string;
+  status: string;
+  vehicleId: string | null;
+};
+
+export type EarningsBucketCents = Record<EarningsBucket, number>;
+
+export type EarningsHubMonth = {
+  /** YYYY-MM */
+  month: string;
+  label: string;
+  totalCents: number;
+  buckets: EarningsBucketCents;
+};
+
+export type EarningsHub = {
+  year: number;
+  months: EarningsHubMonth[];
+  totals: EarningsBucketCents;
+  /** Counted income for the year, before refunds. Equals Owner P&L revenue. */
+  grossCents: number;
+  refundsCents: number;
+  /** The headline: gross minus refunds. */
+  earnedCents: number;
+  /** First Eastern Time day with counted income this year, or null. */
+  firstDate: string | null;
+  lineCount: number;
+};
+
+const emptyBuckets = (): EarningsBucketCents => ({ rent: 0, reservation: 0, reimbursements: 0, other: 0 });
+
+/**
+ * Bucket counted lines by month and category for one calendar year. A
+ * vehicle id narrows to that car (the read is already filtered; this keeps
+ * the helper honest if it is not). Lines outside the year are ignored.
+ */
+export function buildEarningsHub(input: {
+  year: number;
+  lines: readonly EarningsHubLine[];
+  refundsCents?: number | null;
+  vehicleId?: string | null;
+}): EarningsHub {
+  const { year } = input;
+  const months: EarningsHubMonth[] = MONTH_LABELS.map((label, i) => ({
+    month: `${year}-${String(i + 1).padStart(2, "0")}`,
+    label,
+    totalCents: 0,
+    buckets: emptyBuckets(),
+  }));
+  const totals = emptyBuckets();
+  let grossCents = 0;
+  let firstDate: string | null = null;
+  let lineCount = 0;
+  const prefix = `${year}-`;
+  for (const line of input.lines) {
+    if (line.status !== "counted") continue;
+    if (input.vehicleId && line.vehicleId !== input.vehicleId) continue;
+    if (!Number.isSafeInteger(line.amountCents)) continue;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(line.date ?? "");
+    if (!m || !line.date.startsWith(prefix)) continue;
+    const index = Number(m[2]) - 1;
+    const month = months[index];
+    if (!month) continue;
+    const bucket = earningsBucket(line.category);
+    month.buckets[bucket] += line.amountCents;
+    month.totalCents += line.amountCents;
+    totals[bucket] += line.amountCents;
+    grossCents += line.amountCents;
+    lineCount += 1;
+    if (!firstDate || line.date < firstDate) firstDate = line.date;
+  }
+  const refundsCents = Math.max(0, Math.round(input.refundsCents ?? 0));
+  return { year, months, totals, grossCents, refundsCents, earnedCents: grossCents - refundsCents, firstDate, lineCount };
+}
+
+/** Eastern Time days the year covers: Jan 1 through Dec 31, or through today for the current year. Null for a future year. */
+export function earningsYearWindow(year: number, today: string): { from: string; through: string } | null {
+  if (!Number.isInteger(year) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+  const from = `${year}-01-01`;
+  const end = `${year}-12-31`;
+  if (from > today) return null;
+  return { from, through: end < today ? end : today };
+}
+
+/** Years in the Year dropdown, newest first: this year back to the first year with records. */
+export function earningsYearOptions(today: string, firstYear = 2025): number[] {
+  const current = Number(today.slice(0, 4));
+  if (!Number.isInteger(current)) return [];
+  const out: number[] = [];
+  for (let y = current; y >= Math.min(firstYear, current); y--) out.push(y);
+  return out;
+}
+
+/** A round top for the chart axis, with four even steps: $10k, $2.5k ... */
+export function chartScale(maxCents: number): { maxCents: number; ticks: number[] } {
+  const dollars = Math.max(0, maxCents) / 100;
+  if (dollars <= 0) return { maxCents: 100_000, ticks: [0, 25_000, 50_000, 75_000, 100_000] };
+  const rough = dollars / 4;
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((n) => n * pow).find((n) => n >= rough) ?? 10 * pow;
+  const top = step * 4;
+  return { maxCents: Math.round(top * 100), ticks: [0, 1, 2, 3, 4].map((i) => Math.round(step * i * 100)) };
+}
+
+/** $9,604 for the headline and legend, $9,604.46 when cents are asked for. */
+export function formatEarnings(cents: number, withCents = false): string {
+  const value = cents / 100;
+  return value.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: withCents ? 2 : 0,
+    maximumFractionDigits: withCents ? 2 : 0,
+  });
+}
+
+/** Axis tick: $0, $2.5k, $10k. */
+export function formatAxis(cents: number): string {
+  const dollars = cents / 100;
+  if (dollars === 0) return "$0";
+  if (dollars >= 1000) return `$${Number((dollars / 1000).toFixed(1)).toString()}k`;
+  return `$${Math.round(dollars)}`;
+}
+
+/** Dec 24, 2026 */
+export function formatEarningsDate(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return ymd;
+  return `${MONTH_LABELS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`;
+}
+
+/**
+ * Accounting search keys for Transaction History: the Revenue ledger for the
+ * same year and vehicle. This year is YTD; an earlier year is a custom range.
+ */
+export function earningsHistorySearch(year: number, today: string, vehicleId?: string | null): Record<string, string | undefined> {
+  const window = earningsYearWindow(year, today);
+  const current = Number(today.slice(0, 4)) === year;
+  return {
+    view: "revenue",
+    sub: undefined,
+    report: undefined,
+    period: current || !window ? "ytd" : "custom",
+    from: current || !window ? undefined : window.from,
+    through: current || !window ? undefined : window.through,
+    car: vehicleId || undefined,
+    page: undefined,
+    sort: undefined,
+    dir: undefined,
+    status: undefined,
+  };
+}

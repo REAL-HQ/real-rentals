@@ -218,7 +218,7 @@ export const previewFloridaAddendum = createServerFn({ method: "POST" })
       await layoutStructured(pdf, {
         title: FL_ADDENDUM_TITLE,
         body,
-        footerText: `${label} - Owner Approved ${FL_ADDENDUM_OWNER_APPROVAL.at} - Fingerprint ${fingerprint.slice(0, 16)}`,
+        footerText: `${label} - Admin Approved ${FL_ADDENDUM_OWNER_APPROVAL.at} - Fingerprint ${fingerprint.slice(0, 16)}`,
         companySignerName: signer.name,
         companySignerTitle: signer.title,
         signed: null,

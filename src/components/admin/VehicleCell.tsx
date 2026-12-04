@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getVehicleCards, type VehicleCardData } from "@/lib/vehicle-cards.functions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { vehicleCellParts, type VehicleCellInput } from "@/lib/vehicle-cell";
+import { isVehicleUuid, linkedVehicleDisplay, vehicleCardsFromResponse, vehicleCellParts, type VehicleCellInput } from "@/lib/vehicle-cell";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
 
 const vehicleLink =
@@ -21,16 +21,33 @@ export function VehicleCell({
   vehicleId = null,
   thumbnailPath = null,
   size = "md",
+  photoUrl = null,
   thumbOnly = false,
   className = "",
+  onThumbClick,
+  thumbBusy = false,
+  titleExtra,
+  after,
+  trailing,
 }: {
   vehicle: VehicleCellInput | null | undefined;
   vehicleId?: string | null;
   thumbnailPath?: string | null;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
+  /** Already-resolved image. Used when the caller cannot download the staff bucket (the owner portal). */
+  photoUrl?: string | null;
   /** The shared photo box only, so a list can keep its own name beside it. */
   thumbOnly?: boolean;
   className?: string;
+  /** Replaces the enlarge-photo dialog, e.g. the Vehicles list opens the gallery. */
+  onThumbClick?: (e: MouseEvent<HTMLButtonElement>) => void;
+  thumbBusy?: boolean;
+  /** Badge or mark shown after the year/make/model line. */
+  titleExtra?: ReactNode;
+  /** Content under the two text lines, such as a swap notice. */
+  after?: ReactNode;
+  /** Content after the plate / VIN line, such as a copy-VIN button. */
+  trailing?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -40,34 +57,53 @@ export function VehicleCell({
     setOpen(false);
     void navigate({ to: "/admin", search: { tab: "vehicles", id: vehicleId } as never });
   };
-  const box = size === "sm" ? "h-7 w-10" : "h-8 w-11";
+  const box = size === "lg" ? "h-12 w-12 rounded-lg" : size === "sm" ? "h-7 w-10 rounded-md" : "h-8 w-11 rounded-md";
+  const thumb = photoUrl ? (
+    <img src={photoUrl} alt="" className="h-full w-full object-cover" />
+  ) : (
+    <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
+  );
+  const canOpen = Boolean(photoUrl || thumbnailPath);
   return (
     <div className={`flex min-w-0 items-center gap-2 ${className}`} data-testid="vehicle-cell">
-      {thumbnailPath ? (
+      {canOpen ? (
         <button
           type="button"
-          aria-label={`Enlarge Photo Of ${p.title}`}
+          aria-label={onThumbClick ? `View Photos: ${p.title}` : `Enlarge Photo Of ${p.title}`}
+          title={thumbBusy ? "Loading Photos…" : onThumbClick ? `View ${p.title} Photos` : undefined}
+          disabled={thumbBusy}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (onThumbClick) {
+              onThumbClick(e);
+              return;
+            }
             setOpen(true);
           }}
-          className={`${box} shrink-0 overflow-hidden rounded-md border border-border bg-soft cursor-zoom-in`}
+          className={`${box} shrink-0 overflow-hidden border border-border bg-soft ${onThumbClick ? "disabled:cursor-wait" : "cursor-zoom-in"}`}
         >
-          <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
+          {thumb}
         </button>
       ) : (
-        <span className={`${box} shrink-0 overflow-hidden rounded-md border border-border bg-soft`}>
+        <span className={`${box} shrink-0 overflow-hidden border border-border bg-soft`}>
           <VehicleStaffPhoto path={null} name={p.title} className="h-full w-full object-cover" />
         </span>
       )}
       {thumbOnly ? null : (
         <span className="min-w-0">
-          <span className="block truncate font-medium leading-tight" data-vehicle-title>{p.title}</span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground" data-vehicle-details>{p.detailLine}</span>
+          <span className="block truncate font-medium leading-tight" data-vehicle-title>
+            {p.title}
+            {titleExtra}
+          </span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1">
+            <span className="block truncate text-xs text-muted-foreground" data-vehicle-details>{p.detailLine}</span>
+            {trailing}
+          </span>
+          {after}
         </span>
       )}
-      {thumbnailPath ? (
+      {(thumbnailPath || photoUrl) && !onThumbClick ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="max-w-3xl" onClick={(e) => e.stopPropagation()}>
             <DialogHeader>
@@ -80,7 +116,11 @@ export function VehicleCell({
               </DialogTitle>
             </DialogHeader>
             <div className="overflow-hidden rounded-lg bg-soft">
-              <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="max-h-[70vh] w-full object-contain" />
+              {photoUrl ? (
+                <img src={photoUrl} alt={p.title} className="max-h-[70vh] w-full object-contain" />
+              ) : (
+                <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="max-h-[70vh] w-full object-contain" />
+              )}
             </div>
             {vehicleId ? (
               <button type="button" className={`text-left text-sm text-muted-foreground ${vehicleLink}`} data-testid="vehicle-photo-plate" onClick={openVehicle}>
@@ -96,28 +136,33 @@ export function VehicleCell({
   );
 }
 
-type Pending = { resolve: (c: VehicleCardData | null) => void; reject: (e: unknown) => void };
+type Pending = { resolve: (c: VehicleCardData | null) => void };
 let queue = new Map<string, Pending[]>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 /** One server read for every row that asked within the same 25 ms, not one per row. */
 function batchedVehicleCard(id: string, load: (ids: string[]) => Promise<VehicleCardData[]>): Promise<VehicleCardData | null> {
-  return new Promise((resolve, reject) => {
-    queue.set(id, [...(queue.get(id) ?? []), { resolve, reject }]);
+  return new Promise((resolve) => {
+    queue.set(id, [...(queue.get(id) ?? []), { resolve }]);
     if (timer) return;
     timer = setTimeout(async () => {
       const batch = queue;
       queue = new Map();
       timer = null;
       const ids = [...batch.keys()];
+      const valid = ids.filter(isVehicleUuid);
+      for (const pid of ids) {
+        if (!isVehicleUuid(pid)) for (const w of batch.get(pid) ?? []) w.resolve(null);
+      }
       try {
-        for (let i = 0; i < ids.length; i += 200) {
-          const part = ids.slice(i, i + 200);
-          const cards = new Map((await load(part)).map((c) => [c.id, c]));
+        for (let i = 0; i < valid.length; i += 200) {
+          const part = valid.slice(i, i + 200);
+          const cards = new Map(vehicleCardsFromResponse<VehicleCardData>(await load(part)).map((c) => [c.id, c]));
           for (const pid of part) for (const w of batch.get(pid) ?? []) w.resolve(cards.get(pid) ?? null);
         }
-      } catch (e) {
-        for (const waiters of batch.values()) for (const w of waiters) w.reject(e);
+      } catch {
+        // A failed batch must not blank every row: each cell keeps its fallback photo, plate and VIN.
+        for (const waiters of batch.values()) for (const w of waiters) w.resolve(null);
       }
     }, 25);
   });
@@ -131,21 +176,23 @@ function batchedVehicleCard(id: string, load: (ids: string[]) => Promise<Vehicle
 export function LinkedVehicleCell({
   vehicleId,
   fallback,
+  thumbnailPath = null,
   ...rest
 }: {
   vehicleId: string | null | undefined;
   fallback?: VehicleCellInput;
+  thumbnailPath?: string | null;
 } & Omit<React.ComponentProps<typeof VehicleCell>, "vehicle" | "thumbnailPath">) {
   const fetchCards = useServerFn(getVehicleCards);
   const q = useQuery({
     queryKey: ["vehicle-card", vehicleId],
-    enabled: !!vehicleId,
+    enabled: isVehicleUuid(vehicleId),
     staleTime: 5 * 60_000,
     queryFn: () => batchedVehicleCard(vehicleId as string, (ids) => fetchCards({ data: { vehicleIds: ids } })),
   });
-  if (!vehicleId) return <span className="text-sm text-muted-foreground">No Vehicle Assigned</span>;
-  const c = q.data;
-  return <VehicleCell {...rest} vehicleId={vehicleId} vehicle={c ? { ...fallback, ...c } : fallback} thumbnailPath={c?.thumbnailPath ?? null} />;
+  if (!vehicleId || vehicleId === "none") return <span className="text-sm text-muted-foreground">No Vehicle Assigned</span>;
+  const shown = linkedVehicleDisplay(fallback, q.data, thumbnailPath);
+  return <VehicleCell {...rest} vehicleId={vehicleId} vehicle={shown.vehicle} thumbnailPath={shown.thumbnailPath} />;
 }
 
 /** LinkedVehicleCell when the row has a vehicle id; otherwise the plain label it already had. */

@@ -2,7 +2,7 @@ import { enumDisplayLabel } from "@/lib/ui-display-labels";
 import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useMemo, useState } from "react";
-import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useViewAsServerFn } from "@/components/portal/view-as-context";
@@ -171,7 +171,12 @@ export function InspectionsPanel() {
               <li key={r.id} className={`p-4 flex items-center justify-between gap-3 ${ROW_OPEN_CLASS}`} {...rowOpenProps(() => setOpenId(r.id))}>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <VehiclePickerPhoto vehicleId={r.vehicle_id} className="h-8 w-11 rounded-md" iconClassName="h-3.5 w-3.5" /><span className="font-medium truncate">{vName(r.vehicle_id)}</span>
+                    <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={(() => {
+                      const v = vehicles.find((x) => x.id === r.vehicle_id);
+                      return v
+                        ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin, unitNumber: v.unit_number, label: vName(r.vehicle_id) }
+                        : { label: vName(r.vehicle_id) };
+                    })()} />
                     <StatusPill
                       status={
                         r.status === "passed"

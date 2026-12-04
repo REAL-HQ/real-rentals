@@ -74,7 +74,7 @@ async function resolveLead(admin: Admin, body: Record<string, any>): Promise<{ l
     const r = await admin.from("rentals").select("id,application_id").eq("id", String(body.rental_id)).maybeSingle();
     if (r.error) return { status: 503, error: "Could not read rentals." };
     if (!r.data) return { status: 404, error: "Rental not found." };
-    if (!r.data.application_id) return { status: 409, error: "That rental has no application to flag. Tell staff directly." };
+    if (!r.data.application_id) return { status: 409, error: "That rental has no application to flag. Tell the team directly." };
     return { leadId: r.data.application_id, rentalId: r.data.id };
   }
   return { status: 400, error: "Give lead_id or rental_id." };
@@ -127,7 +127,7 @@ export async function handleFleetHandoff(request: Request, deps: HandoffDeps = {
   // One open Needs Staff flag per person (unique index): add the handoff code to it.
   const open = await admin.from("fleet_review_decisions").select("id,escalation_codes").eq("application_id", who.leadId).eq("decision", "needs_staff").is("resolved_at", null).limit(1);
   if (open.error) {
-    if (tableMissing(open.error, "fleet_review_decisions")) return fleetJson(503, { ok: false, error: "The Needs Staff table is not installed. Tell staff directly." });
+    if (tableMissing(open.error, "fleet_review_decisions")) return fleetJson(503, { ok: false, error: "The Needs Staff table is not installed. Tell the team directly." });
     return fleetJson(503, { ok: false, error: "Could not read Needs Staff flags." });
   }
   let decisionId: string;

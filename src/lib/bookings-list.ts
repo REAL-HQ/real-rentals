@@ -1,3 +1,4 @@
+import { autopayDetailLabel } from "@/lib/autopay-status";
 import { dailyRateLabel } from "@/lib/rent-standing";
 export { pastRentalBadge } from "@/lib/return-flow";
 // Browser-safe shapes and helpers for Bookings (List + Details).
@@ -170,6 +171,8 @@ export type BookingRow = {
   autopayActive?: boolean | null;
   /** Manager+ only. From rentals.next_payment_due, or the first unpaid day while a daily plan is in force. */
   nextPaymentDue?: string | null;
+  /** Manager+ only. Next autopay charge date (autopay-status.ts), separate from Due. Null when autopay is off. */
+  nextCharge?: string | null;
   /** Manager+ only. The daily rate while a daily rent plan is in force (Bookings list and detail). */
   dailyRate?: number | null;
   /**
@@ -180,31 +183,24 @@ export type BookingRow = {
 };
 
 /**
- * Bookings detail: "Autopay On · Next Charge Nov 30, 2026 · $350.00", on a daily
- * plan "Autopay On · Next Charge Dec 1, 2026 · $50.00/Day", or "Autopay Off".
+ * Bookings detail: "Autopay On · Next Charge Dec 7, 2026 · $350.00", on a daily
+ * plan "Autopay On · Next Charge Dec 2, 2026 · $50.00/Day", or "Autopay Off".
+ * The date is the next autopay charge (autopay-status.ts), not the Due date;
+ * nextPaymentDue is only read when no nextCharge is given (older callers).
  */
 export function autopayBadge(input: {
   autopayActive?: boolean | null;
+  nextCharge?: string | null;
   nextPaymentDue?: string | null;
   weeklyRate?: number | null;
   dailyRate?: number | null;
 }): string {
-  if (!input.autopayActive) return "Autopay Off";
-  const date = input.nextPaymentDue ? formatAutopayDate(input.nextPaymentDue) : "Not Set";
-  if (input.dailyRate != null && Number(input.dailyRate) > 0) {
-    return `Autopay On · Next Charge ${date} · ${Number(input.dailyRate).toLocaleString("en-US", { style: "currency", currency: "USD" })}/Day`;
-  }
-  const rate = input.weeklyRate == null || !Number.isFinite(Number(input.weeklyRate))
-    ? ""
-    : ` · ${Number(input.weeklyRate).toLocaleString("en-US", { style: "currency", currency: "USD" })}`;
-  return `Autopay On · Next Charge ${date}${rate}`;
-}
-
-function formatAutopayDate(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
-  if (!match) return value;
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return `${months[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}`;
+  return autopayDetailLabel({
+    autopay: Boolean(input.autopayActive),
+    nextCharge: input.nextCharge !== undefined ? input.nextCharge : input.nextPaymentDue ?? null,
+    weeklyRate: input.weeklyRate,
+    dailyRate: input.dailyRate,
+  });
 }
 
 export type BookingCounts = Record<Exclude<BookingPhaseFilter, "all">, number>;

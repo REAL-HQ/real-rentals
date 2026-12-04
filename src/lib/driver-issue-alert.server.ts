@@ -63,7 +63,7 @@ export async function alertOvernightRoadside(args: DriverIssueAlert, now = new D
     title: `AFTER-HOURS ROADSIDE: ${args.title} - Call Now`,
     status: `Type: ${args.kind} · Urgency: ${args.severity}`,
     lines: [
-      "Filed between 6 PM and 6 AM ET. There is no tow partner overnight yet: call the renter back from the portal record and arrange help.",
+      "Filed between 6 PM and 6 AM ET. There is no tow provider overnight yet: call the renter back from the portal record and arrange help.",
     ],
     link: `${base.replace(/\/$/, "")}/admin?tab=issues&filter=driver`,
     rentalId: args.rentalId,

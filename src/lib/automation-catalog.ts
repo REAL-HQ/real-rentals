@@ -26,7 +26,7 @@ import { CAR_TAKEN_SMS_PREVIEWS } from "@/lib/first-to-pay";
 
 export const AUTOMATION_CONTROLS_KEY = "automation_controls";
 
-export type AutomationAudience = "Applicants" | "Renters" | "Partners" | "Team";
+export type AutomationAudience = "Applicants" | "Renters" | "Owners" | "Team";
 export type AutomationChannel = "Email" | "SMS";
 
 /** Where the on/off switch lives. "code" means it cannot be turned on from the back office. */
@@ -96,7 +96,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     audience: "Applicants",
     channels: ["SMS", "Email"],
     trigger: "An applicant (New or In Review) is still missing something they can send us: a few quick answers about the car they want, license photo (front), gig profile screenshot, or proof of income (gig work or any other source).",
-    cadence: "After 24 hours with no activity, then a reminder at 3 days and a last one at 7 days, then it stops. A text reply from the applicant stops that round, and nothing goes out for 7 days after any reply. Starts over only if what's missing changes (at most 2 rounds). 9 AM–8 PM ET, at most 25 per run. Defaults in app_settings 'missing_items_outreach'.",
+    cadence: "After 24 hours with no activity, then a reminder at 3 days and a last one at 7 days, then it stops. A text reply from the applicant stops that round, and nothing goes out for 7 days after any reply. Starts over only if what's missing changes (at most 2 rounds). 9 AM–8 PM ET, at most 25 per run, and at most 40 Missing Items emails per UTC day shared with the one-time message and Auto-Close, so payment and signing emails still go out. Defaults in app_settings 'missing_items_outreach'.",
     emailWorkflows: ["application_missing_items"],
     cronJob: "automations-every-5-min",
     control: { kind: "setting" },
@@ -110,7 +110,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     audience: "Applicants",
     channels: ["SMS", "Email"],
     trigger: "Run once from FLEET for existing applicants who are missing items.",
-    cadence: "One message per applicant, ever. Sent in batches when FLEET runs it, 9 AM–8 PM ET.",
+    cadence: "One message per applicant, ever. Sent in batches when FLEET runs it, at most 50 per run, 9 AM–8 PM ET. Shares the 40 Missing Items emails per UTC day cap with Follow-Up and Auto-Close.",
     emailWorkflows: ["application_missing_items_once"],
     control: { kind: "setting" },
     previews: ["missing_items_1"],
@@ -123,7 +123,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     audience: "Applicants",
     channels: ["SMS", "Email"],
     trigger: "No reply within 14 days of the last Missing Items message (the 7-day reminder, or the one-time message).",
-    cadence: "Once per applicant: moves them to Closed (never Declined) and sends one come-back-anytime message with their link. Opening the link reopens the application where they left off. 9 AM–8 PM ET. Days in app_settings 'missing_items_outreach' (autoCloseDays).",
+    cadence: "Once per applicant: moves them to Closed (never Declined) and sends one come-back-anytime message with their link. Opening the link reopens the application where they left off. 9 AM–8 PM ET, at most 25 per run, and at most 40 Missing Items emails per UTC day shared with Follow-Up and the one-time message, so a large 14-day cohort spreads over more than one day. Days in app_settings 'missing_items_outreach' (autoCloseDays).",
     emailWorkflows: ["application_missing_items_closed"],
     cronJob: "automations-every-5-min",
     control: { kind: "setting" },
@@ -186,7 +186,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     title: "Approval Confirmation",
     audience: "Applicants",
     channels: ["Email"],
-    trigger: "A Manager, Owner or FLEET approves an applicant.",
+    trigger: "A Manager, Admin or FLEET approves an applicant.",
     cadence: "Once when the applicant first becomes Approved. Re-approving to manage an agreement does not resend it.",
     emailWorkflows: ["approval_confirmation"],
     control: { kind: "setting" },
@@ -441,7 +441,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     title: "Late Pickup Release",
     audience: "Renters",
     channels: ["SMS", "Email"],
-    trigger: "A renter is 30 minutes past their pickup time, no pickup checklist has been started and the rental is not already paid with autopay: the reservation is flagged Late Pickup Review and staff get one team alert. Nothing is released, no fee is kept and the renter is not texted until a Manager or Owner approves the release in Bookings (or FLEET relays a named approval).",
+    trigger: "A renter is 30 minutes past their pickup time, no pickup checklist has been started and the rental is not already paid with autopay: the reservation is flagged Late Pickup Review and staff get one team alert. Nothing is released, no fee is kept and the renter is not texted until a Manager or Admin approves the release in Bookings (or FLEET relays a named approval).",
     cadence: "Every 5 minutes, once per reservation. The renter text goes only on an approved release when Text Renter is chosen, 8 AM to 9 PM ET, from the main line.",
     emailWorkflows: ["late_pickup_release"],
     cronJob: "renter-reminders-every-5-min",
@@ -504,23 +504,23 @@ export const AUTOMATIONS: AutomationDef[] = [
   },
   {
     key: "partner_rental_notice",
-    title: "Partner Rental Notice",
-    audience: "Partners",
+    title: "Owner Rental Notice",
+    audience: "Owners",
     channels: ["SMS", "Email"],
-    trigger: "Staff start a rental on a car owned by a partner.",
-    cadence: "Once per rental: an email to the partner, plus a text 8 AM–9 PM ET when the partner gave SMS consent. Never names the renter.",
+    trigger: "Staff start a rental on an owner's car.",
+    cadence: "Once per rental: an email to the owner, plus a text 8 AM–9 PM ET when the owner gave SMS consent. Never names the renter.",
     emailWorkflows: ["partner_rental_notice"],
     control: { kind: "setting" },
     previews: [],
     defaultOn: false,
-    note: "Off until turned on. Needs migration 20261117070000_partner_portal_v2 (once-per-rental claim table and partner consent fields).",
+    note: "Off until turned on. Needs migration 20261117070000_partner_portal_v2 (once-per-rental claim table and owner consent fields).",
   },
   {
     key: "partner_submission_alert",
-    title: "Partner Submission Alert",
+    title: "Owner Submission Alert",
     audience: "Team",
     channels: ["Email"],
-    trigger: "Someone submits a vehicle on drivereal.com/partners or adds one in the partner portal.",
+    trigger: "Someone submits a vehicle on drivereal.com/owners or adds one in the owner portal.",
     cadence: "Once per submission, to team@drivereal.com.",
     emailWorkflows: ["partner_submission_alert"],
     control: { kind: "setting" },
@@ -721,7 +721,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     control: { kind: "setting" },
     previews: [],
     defaultOn: false,
-    note: "Off until turned on. A light pause, not a Needs Staff flag. Staff can resume the bots or add 48 hours on the driver profile. Staff texts, receipts, team alerts and roadside replies are never held.",
+    note: "Off until turned on. A light pause, not a Needs Staff flag. The team can resume the bots or add 48 hours on the driver profile. Team texts, receipts, team alerts and roadside replies are never held.",
   },
 ];
 

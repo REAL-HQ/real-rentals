@@ -181,7 +181,7 @@ export async function resolveStaffConfirmation(admin: Admin, raw: any, leadId: s
   if (!UUID_RE.test(eventId)) return { ok: false, status: 400, error: "terms_confirmation.staff_event_id is required for channel staff (the event_id from applicant_ready_for_agreement)." };
   const r = await admin.from("staff_terms_confirmations").select("id,application_id,weekly_rate,reservation_fee,deposit,start_date,vehicle_id,clicked_by_name,clicked_at").eq("id", eventId).maybeSingle();
   if (r.error) {
-    if (tableMissing(r.error, "staff_terms_confirmations")) return { ok: false, status: 503, error: "Staff confirmations are not set up yet. Nothing was sent." };
+    if (tableMissing(r.error, "staff_terms_confirmations")) return { ok: false, status: 503, error: "Team confirmations are not set up yet. Nothing was sent." };
     return { ok: false, status: 503, error: "Could not read the staff confirmation. Nothing was sent." };
   }
   const ev = r.data;

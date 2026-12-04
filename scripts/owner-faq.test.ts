@@ -1,4 +1,4 @@
-// Owner FAQ on /partners#faq. The first eight question titles stay as live.
+// Owner FAQ on /owners#faq. The first eight question titles stay as live.
 // Public answers stay general: no prices, no kill switch, and no claim
 // that most owners live out of state.
 import { describe, expect, test } from "bun:test";
@@ -9,11 +9,11 @@ const EXISTING = [
   { q: "Do I keep the title to my vehicle?", a: "Yes. The title stays in your name at all times. We operate the vehicle on your behalf under a written management agreement." },
   { q: "How do payouts work?", a: "Our only pay is a management fee. After operating expenses such as insurance and maintenance are deducted from rent collected, the remainder is split 50/50. Your half is paid to you, and our half is our management fee. Payouts are sent monthly with a statement showing what was collected and what was deducted. If the vehicle is down for maintenance or any other issue, there is no revenue to share for that time." },
   { q: "Who pays for maintenance and repairs?", a: "We coordinate maintenance and repairs. All expenses are shared 50/50 between you and Real Rentals before payout, and each one is itemized on your monthly statement. When the vehicle is down, there is no revenue to share for that time." },
-  { q: "Is insurance included for my vehicle?", a: "Yes. Partner vehicles carry full coverage with rideshare, including liability and physical damage, while your car is rented. Terms are set in writing in the management agreement." },
+  { q: "Is insurance included for my vehicle?", a: "Yes. Vehicles in our program carry full coverage with rideshare, including liability and physical damage, while your car is rented. Coverage details are provided in writing." },
   { q: "How do you screen the drivers?", a: "We carefully screen every driver before they're placed in a vehicle." },
   { q: "What if a driver stops paying or disappears?", a: "We handle it, including collections and, if needed, recovery of the vehicle." },
-  { q: "Can I pull my car out of the program?", a: "Yes. We ask for ample notice, at least 30 days." },
-  { q: "Do I need to live in Tampa?", a: "No. Most of our partners are not local. We handle all local operations, handoffs, inspections, and maintenance." },
+  { q: "Can I pull my car out of the program?", a: "Yes. Each vehicle has a 90-day minimum term from its first rental. After that, either of us can end it with at least 30 days' written notice." },
+  { q: "Do I need to live in Tampa?", a: "No. Most of our owners are not local. We handle all local operations, handoffs, inspections, and maintenance." },
 ] as const;
 
 const ADDED = [
@@ -86,12 +86,20 @@ describe("owner FAQ", () => {
     );
     expect(byQ["Who pays for maintenance and repairs?"]).toContain("All expenses are shared 50/50");
     expect(byQ["Is insurance included for my vehicle?"]).toContain("full coverage with rideshare, including liability and physical damage");
-    expect(byQ["Can I pull my car out of the program?"]).toBe("Yes. We ask for ample notice, at least 30 days.");
+    expect(byQ["Can I pull my car out of the program?"]).toBe("Yes. Each vehicle has a 90-day minimum term from its first rental. After that, either of us can end it with at least 30 days' written notice.");
+    expect(byQ["Can I Keep My Personal Insurance?"]).toBe(
+      "You keep the minimum coverage Florida requires to keep the vehicle registered, in your own name, unless we confirm in writing that you may be named on our coverage instead. We do not use your personal policy for claims. Coverage for the vehicle while it is in the program is set up by us.",
+    );
+    expect(byQ["Is insurance included for my vehicle?"]).toContain("Coverage details are provided in writing.");
+    expect(byQ["Who Handles Claims, Deductibles, And A Total Loss?"]).toContain("is provided in writing");
+    expect(byQ["Who Handles Claims, Deductibles, And A Total Loss?"]).not.toContain("management agreement");
+    expect(byQ["Is insurance included for my vehicle?"]).not.toContain("management agreement");
+
     expect(byQ["Do You Accept My Vehicle?"]).toContain("you pay for a mechanic inspection");
     expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and GPS tracking installation and removal");
     expect(byQ["What Does Fully Managed Include?"]).toContain("You keep ownership and collect monthly payments.");
-    expect(byQ["Do I need to live in Tampa?"]).toContain("Most of our partners are not local");
-    expect(byQ["Where Are Vehicles Managed?"]).toContain("Most of our partners are not local");
+    expect(byQ["Do I need to live in Tampa?"]).toContain("Most of our owners are not local");
+    expect(byQ["Where Are Vehicles Managed?"]).toContain("Most of our owners are not local");
     expect(byQ["How do you screen the drivers?"]).toBe("We carefully screen every driver before they're placed in a vehicle.");
     expect(byQ["What if a driver stops paying or disappears?"]).toBe("We handle it, including collections and, if needed, recovery of the vehicle.");
     expect(byQ["What Documents Do I Need To Get Started?"]).not.toContain("You do not need to send it up front.");
@@ -134,32 +142,32 @@ describe("owner FAQ", () => {
   test("our 50% is described as a management fee, with no JV wording", () => {
     const owner = OWNER_FAQS.map((f) => `${f.q} ${f.a}`).join("\n");
     const investor = readFileSync("src/routes/investor-faq.tsx", "utf8");
-    const partners = readFileSync("src/routes/partners.tsx", "utf8");
-    for (const text of [owner, investor, partners]) {
+    const owners = readFileSync("src/routes/owners.tsx", "utf8");
+    for (const text of [owner, investor, owners]) {
       expect(/\bJV\b|joint[\s-]+venture/i.test(text)).toBe(false);
       expect(/no management fees?/i.test(text)).toBe(false);
       expect(/revenue share only/i.test(text)).toBe(false);
     }
     expect(owner).toContain("our half is our management fee");
     expect(investor).toContain("our half is our management fee");
-    expect(partners).toContain("Our half is our management fee.");
+    expect(owners).toContain("Our half is our management fee.");
   });
 
-  test("the program is called the Vehicle Owner Program, with no em dash in the title", () => {
-    const partners = readFileSync("src/routes/partners.tsx", "utf8");
+  test("the program is called the Owner Program, with no em dash in the title", () => {
+    const owners = readFileSync("src/routes/owners.tsx", "utf8");
     const home = readFileSync("src/routes/index.tsx", "utf8");
-    for (const text of [partners, home]) expect(/Partner Program/i.test(text)).toBe(false);
-    expect(partners).toContain('{ title: "Vehicle Owner Program | REAL RENTALS" }');
-    expect(partners).toContain(">Vehicle Owner Program</div>");
-    expect(partners).toContain("Real Rentals Vehicle Owner Program.");
-    expect(home).toContain(">Vehicle Owner Program</div>");
-    expect(home).toContain("Learn About The Vehicle Owner Program");
-    const title = partners.match(/\{ title: "([^"]*)" \}/)?.[1] ?? "";
+    for (const text of [owners, home]) expect(/Partner Program/i.test(text)).toBe(false);
+    expect(owners).toContain('{ title: "Owner Program | REAL RENTALS" }');
+    expect(owners).toContain(">Owner Program</div>");
+    expect(owners).toContain("Real Rentals Owner Program.");
+    expect(home).toContain(">Owner Program</div>");
+    expect(home).toContain("Learn About The Owner Program");
+    const title = owners.match(/\{ title: "([^"]*)" \}/)?.[1] ?? "";
     expect(/[\u2013\u2014]/.test(title)).toBe(false);
   });
 
-  test("the partners page renders this list", () => {
-    const src = readFileSync("src/routes/partners.tsx", "utf8");
+  test("the owners page renders this list", () => {
+    const src = readFileSync("src/routes/owners.tsx", "utf8");
     expect(src).toContain('import { OWNER_FAQS } from "@/lib/owner-faq"');
     expect(src).toContain("const FAQS = OWNER_FAQS;");
     expect(src).toContain("{FAQS.map((f) =>");

@@ -8,6 +8,7 @@ import { fmtDate, formatReservationTime } from "@/lib/date-format";
 import { PORTAL_PAY_URL } from "@/lib/portal-pay-link";
 import { driverRecordPath } from "@/lib/admin-record-links";
 import { findDisallowedOutboundUrls, outboundRefusalMessage, publicAppUrl } from "@/lib/public-app-url";
+import { isResendDailyQuotaError } from "@/lib/bulk-email-cap";
 import { isMissingColumnError } from "@/lib/db-errors";
 export { isMissingColumnError };
 
@@ -74,6 +75,11 @@ export type SendResult = {
    */
   blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc";
   retriable?: boolean;
+  /**
+   * Resend returned 429 or daily_quota_exceeded. Bulk Missing Items jobs
+   * stop for the rest of the UTC day. Transactional mail is not blocked.
+   */
+  quotaExceeded?: boolean;
 };
 
 /** A held send leaves an honest trail: a failed delivery row, never "sent". */
@@ -266,6 +272,24 @@ export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo,
       }
     }
   }
+  // Closed leads (Declined, Unqualified) get no automated lead outreach email.
+  // Not DNC: reopening the lead lifts it. Receipts, agreements, decision
+  // notices, the Step 1 thank-you and sign-in emails are not lead outreach.
+  {
+    const wf = track?.workflow ?? "";
+    const { isLeadOutreachEmailWorkflow } = await import("@/lib/contact-closed");
+    if (isLeadOutreachEmailWorkflow(wf)) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { isEmailContactClosed } = await import("@/lib/contact-closed.server");
+      for (const r of emailRecipients(to, cc)) {
+        if (await isEmailContactClosed(supabaseAdmin, r)) {
+          console.info("[email] lead is Closed; automated outreach email suppressed", { workflow: wf });
+          // "off": the same "stopped before the provider, do not retry" outcome callers already handle.
+          return { ok: false, blocked: "off", error: "contact closed (declined or unqualified): automated email suppressed" };
+        }
+      }
+    }
+  }
   // Bad addresses get no automated email: a past bounce or complaint, a typo
   // domain (gmail.vom) or a test domain (.invalid). Staff writing by hand,
   // sign-in emails a person asks for, and internal team notifications are not
@@ -330,11 +354,14 @@ export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo,
     });
     if (!res.ok) {
       const body = await res.text();
-      console.error(`[email] Resend send failed [${res.status}]`, body, { subject });
+      const quotaExceeded = isResendDailyQuotaError(res.status, body);
+      console.error(`[email] Resend send failed [${res.status}]`, body, { subject, quotaExceeded });
+      const detail = `Resend rejected the send (${res.status}): ${body.slice(0, 300)}`;
       return done({
         ok: false,
-        uncertain: res.status >= 500 || res.status === 409,
-        error: `Resend rejected the send (${res.status}): ${body.slice(0, 300)}`,
+        uncertain: !quotaExceeded && (res.status >= 500 || res.status === 409),
+        quotaExceeded: quotaExceeded || undefined,
+        error: quotaExceeded ? `daily_quota_exceeded: ${detail}` : detail,
       });
     }
     const json = (await res.json().catch(() => ({}))) as { id?: string };
@@ -356,6 +383,7 @@ export function emailReason(workflow: string | undefined): string {
   if (!workflow) return "You received this email from REAL RENTALS about your account or rental.";
   if (STAFF_WORKFLOWS.has(workflow)) return "Internal REAL RENTALS team notification.";
   if (workflow === "approval_confirmation") return "You received this because your REAL RENTALS driver application was approved.";
+  if (workflow === "partner_portal_invite") return "You received this because you were approved as a REAL RENTALS owner.";
   if (workflow === "signup_confirm") return "You received this because you created a REAL RENTALS account.";
   if (workflow.startsWith("application")) return "You received this because you started a driver application with REAL RENTALS.";
   if (workflow === "esign_standalone_delivered") return "You received this because a document was signed with REAL RENTALS.";

@@ -20,8 +20,8 @@ import { Route as InvestorFaqRouteImport } from './routes/investor-faq'
 import { Route as InvestorsRouteImport } from './routes/investors'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OwnersRouteImport } from './routes/owners'
 import { Route as PartnerRouteImport } from './routes/partner'
-import { Route as PartnersRouteImport } from './routes/partners'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReservationFeeRouteImport } from './routes/reservation-fee'
@@ -35,6 +35,7 @@ import { Route as CardApplicationIdRouteImport } from './routes/card.$applicatio
 import { Route as DIdRouteImport } from './routes/d.$id'
 import { Route as FleetIndexRouteImport } from './routes/fleet.index'
 import { Route as FleetIdRouteImport } from './routes/fleet.$id'
+import { Route as OwnerSignTokenRouteImport } from './routes/owner-sign.$token'
 import { Route as PickupRentalIdRouteImport } from './routes/pickup.$rentalId'
 import { Route as PortalHelpRouteImport } from './routes/portal_.help'
 import { Route as PortalRoadsideRouteImport } from './routes/portal_.roadside'
@@ -57,6 +58,7 @@ import { Route as ApiPublicFleetApplicantDecisionRouteImport } from './routes/ap
 import { Route as ApiPublicFleetApplicantsRouteImport } from './routes/api/public/fleet/applicants'
 import { Route as ApiPublicFleetAssignVehicleRouteImport } from './routes/api/public/fleet/assign-vehicle'
 import { Route as ApiPublicFleetBackgroundReportRouteImport } from './routes/api/public/fleet/background-report'
+import { Route as ApiPublicFleetContactStatusRouteImport } from './routes/api/public/fleet/contact-status'
 import { Route as ApiPublicFleetDriverDocumentRouteImport } from './routes/api/public/fleet/driver-document'
 import { Route as ApiPublicFleetGpsReadingsRouteImport } from './routes/api/public/fleet/gps-readings'
 import { Route as ApiPublicFleetHandoffRouteImport } from './routes/api/public/fleet/handoff'
@@ -147,14 +149,14 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OwnersRoute = OwnersRouteImport.update({
+  id: '/owners',
+  path: '/owners',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PartnerRoute = PartnerRouteImport.update({
   id: '/partner',
   path: '/partner',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PartnersRoute = PartnersRouteImport.update({
-  id: '/partners',
-  path: '/partners',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortalRoute = PortalRouteImport.update({
@@ -220,6 +222,11 @@ const FleetIndexRoute = FleetIndexRouteImport.update({
 const FleetIdRoute = FleetIdRouteImport.update({
   id: '/fleet/$id',
   path: '/fleet/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OwnerSignTokenRoute = OwnerSignTokenRouteImport.update({
+  id: '/owner-sign/$token',
+  path: '/owner-sign/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PickupRentalIdRoute = PickupRentalIdRouteImport.update({
@@ -344,6 +351,12 @@ const ApiPublicFleetBackgroundReportRoute =
   ApiPublicFleetBackgroundReportRouteImport.update({
     id: '/api/public/fleet/background-report',
     path: '/api/public/fleet/background-report',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicFleetContactStatusRoute =
+  ApiPublicFleetContactStatusRouteImport.update({
+    id: '/api/public/fleet/contact-status',
+    path: '/api/public/fleet/contact-status',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicFleetDriverDocumentRoute =
@@ -556,8 +569,8 @@ export interface FileRoutesByFullPath {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
-  '/partners': typeof PartnersRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/reservation-fee': typeof ReservationFeeRoute
@@ -570,6 +583,7 @@ export interface FileRoutesByFullPath {
   '/card/$applicationId': typeof CardApplicationIdRoute
   '/d/$id': typeof DIdRoute
   '/fleet/$id': typeof FleetIdRoute
+  '/owner-sign/$token': typeof OwnerSignTokenRoute
   '/pickup/$rentalId': typeof PickupRentalIdRoute
   '/portal/help': typeof PortalHelpRoute
   '/portal/roadside': typeof PortalRoadsideRoute
@@ -593,6 +607,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
@@ -640,8 +655,8 @@ export interface FileRoutesByTo {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
-  '/partners': typeof PartnersRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/reservation-fee': typeof ReservationFeeRoute
@@ -654,6 +669,7 @@ export interface FileRoutesByTo {
   '/card/$applicationId': typeof CardApplicationIdRoute
   '/d/$id': typeof DIdRoute
   '/fleet/$id': typeof FleetIdRoute
+  '/owner-sign/$token': typeof OwnerSignTokenRoute
   '/pickup/$rentalId': typeof PickupRentalIdRoute
   '/portal/help': typeof PortalHelpRoute
   '/portal/roadside': typeof PortalRoadsideRoute
@@ -677,6 +693,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
@@ -725,8 +742,8 @@ export interface FileRoutesById {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
-  '/partners': typeof PartnersRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/reservation-fee': typeof ReservationFeeRoute
@@ -739,6 +756,7 @@ export interface FileRoutesById {
   '/card/$applicationId': typeof CardApplicationIdRoute
   '/d/$id': typeof DIdRoute
   '/fleet/$id': typeof FleetIdRoute
+  '/owner-sign/$token': typeof OwnerSignTokenRoute
   '/pickup/$rentalId': typeof PickupRentalIdRoute
   '/portal_/help': typeof PortalHelpRoute
   '/portal_/roadside': typeof PortalRoadsideRoute
@@ -762,6 +780,7 @@ export interface FileRoutesById {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
@@ -811,8 +830,8 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owners'
     | '/partner'
-    | '/partners'
     | '/portal'
     | '/privacy'
     | '/reservation-fee'
@@ -825,6 +844,7 @@ export interface FileRouteTypes {
     | '/card/$applicationId'
     | '/d/$id'
     | '/fleet/$id'
+    | '/owner-sign/$token'
     | '/pickup/$rentalId'
     | '/portal/help'
     | '/portal/roadside'
@@ -848,6 +868,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/contact-status'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
@@ -895,8 +916,8 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owners'
     | '/partner'
-    | '/partners'
     | '/portal'
     | '/privacy'
     | '/reservation-fee'
@@ -909,6 +930,7 @@ export interface FileRouteTypes {
     | '/card/$applicationId'
     | '/d/$id'
     | '/fleet/$id'
+    | '/owner-sign/$token'
     | '/pickup/$rentalId'
     | '/portal/help'
     | '/portal/roadside'
@@ -932,6 +954,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/contact-status'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
@@ -979,8 +1002,8 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owners'
     | '/partner'
-    | '/partners'
     | '/portal'
     | '/privacy'
     | '/reservation-fee'
@@ -993,6 +1016,7 @@ export interface FileRouteTypes {
     | '/card/$applicationId'
     | '/d/$id'
     | '/fleet/$id'
+    | '/owner-sign/$token'
     | '/pickup/$rentalId'
     | '/portal_/help'
     | '/portal_/roadside'
@@ -1016,6 +1040,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/contact-status'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
@@ -1064,8 +1089,8 @@ export interface RootRouteChildren {
   InvestorsRoute: typeof InvestorsRoute
   InviteRoute: typeof InviteRoute
   LoginRoute: typeof LoginRoute
+  OwnersRoute: typeof OwnersRoute
   PartnerRoute: typeof PartnerRoute
-  PartnersRoute: typeof PartnersRoute
   PortalRoute: typeof PortalRoute
   PrivacyRoute: typeof PrivacyRoute
   ReservationFeeRoute: typeof ReservationFeeRoute
@@ -1078,6 +1103,7 @@ export interface RootRouteChildren {
   CardApplicationIdRoute: typeof CardApplicationIdRoute
   DIdRoute: typeof DIdRoute
   FleetIdRoute: typeof FleetIdRoute
+  OwnerSignTokenRoute: typeof OwnerSignTokenRoute
   PickupRentalIdRoute: typeof PickupRentalIdRoute
   PortalHelpRoute: typeof PortalHelpRoute
   PortalRoadsideRoute: typeof PortalRoadsideRoute
@@ -1101,6 +1127,7 @@ export interface RootRouteChildren {
   ApiPublicFleetApplicantsRoute: typeof ApiPublicFleetApplicantsRoute
   ApiPublicFleetAssignVehicleRoute: typeof ApiPublicFleetAssignVehicleRoute
   ApiPublicFleetBackgroundReportRoute: typeof ApiPublicFleetBackgroundReportRoute
+  ApiPublicFleetContactStatusRoute: typeof ApiPublicFleetContactStatusRoute
   ApiPublicFleetDriverDocumentRoute: typeof ApiPublicFleetDriverDocumentRoute
   ApiPublicFleetGpsReadingsRoute: typeof ApiPublicFleetGpsReadingsRoute
   ApiPublicFleetHandoffRoute: typeof ApiPublicFleetHandoffRoute
@@ -1216,18 +1243,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/owners': {
+      id: '/owners'
+      path: '/owners'
+      fullPath: '/owners'
+      preLoaderRoute: typeof OwnersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/partner': {
       id: '/partner'
       path: '/partner'
       fullPath: '/partner'
       preLoaderRoute: typeof PartnerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/partners': {
-      id: '/partners'
-      path: '/partners'
-      fullPath: '/partners'
-      preLoaderRoute: typeof PartnersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portal': {
@@ -1319,6 +1346,13 @@ declare module '@tanstack/react-router' {
       path: '/fleet/$id'
       fullPath: '/fleet/$id'
       preLoaderRoute: typeof FleetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/owner-sign/$token': {
+      id: '/owner-sign/$token'
+      path: '/owner-sign/$token'
+      fullPath: '/owner-sign/$token'
+      preLoaderRoute: typeof OwnerSignTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pickup/$rentalId': {
@@ -1473,6 +1507,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/fleet/background-report'
       fullPath: '/api/public/fleet/background-report'
       preLoaderRoute: typeof ApiPublicFleetBackgroundReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/fleet/contact-status': {
+      id: '/api/public/fleet/contact-status'
+      path: '/api/public/fleet/contact-status'
+      fullPath: '/api/public/fleet/contact-status'
+      preLoaderRoute: typeof ApiPublicFleetContactStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/fleet/driver-document': {
@@ -1728,8 +1769,8 @@ const rootRouteChildren: RootRouteChildren = {
   InvestorsRoute: InvestorsRoute,
   InviteRoute: InviteRoute,
   LoginRoute: LoginRoute,
+  OwnersRoute: OwnersRoute,
   PartnerRoute: PartnerRoute,
-  PartnersRoute: PartnersRoute,
   PortalRoute: PortalRoute,
   PrivacyRoute: PrivacyRoute,
   ReservationFeeRoute: ReservationFeeRoute,
@@ -1742,6 +1783,7 @@ const rootRouteChildren: RootRouteChildren = {
   CardApplicationIdRoute: CardApplicationIdRoute,
   DIdRoute: DIdRoute,
   FleetIdRoute: FleetIdRoute,
+  OwnerSignTokenRoute: OwnerSignTokenRoute,
   PickupRentalIdRoute: PickupRentalIdRoute,
   PortalHelpRoute: PortalHelpRoute,
   PortalRoadsideRoute: PortalRoadsideRoute,
@@ -1765,6 +1807,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetApplicantsRoute: ApiPublicFleetApplicantsRoute,
   ApiPublicFleetAssignVehicleRoute: ApiPublicFleetAssignVehicleRoute,
   ApiPublicFleetBackgroundReportRoute: ApiPublicFleetBackgroundReportRoute,
+  ApiPublicFleetContactStatusRoute: ApiPublicFleetContactStatusRoute,
   ApiPublicFleetDriverDocumentRoute: ApiPublicFleetDriverDocumentRoute,
   ApiPublicFleetGpsReadingsRoute: ApiPublicFleetGpsReadingsRoute,
   ApiPublicFleetHandoffRoute: ApiPublicFleetHandoffRoute,

@@ -95,7 +95,7 @@ export const registerInboxFile = createServerFn({ method: "POST" })
     if (data.intendedClass) {
       const { isOwnerOnlyDocKind } = await import("@/lib/vehicle-doc-presence");
       if (isOwnerOnlyDocKind(data.intendedClass) && actor.tier !== "owner") {
-        throw new Error("Only the Owner can file title, purchase, loan or lien paperwork.");
+        throw new Error("Only the Admin can file title, purchase, loan or lien paperwork.");
       }
     }
     const sb = await admin();
@@ -462,7 +462,7 @@ export const applyImportDecisions = createServerFn({ method: "POST" })
           for (const f of [...accept]) {
             if (!isOwnerOnlyField(f)) continue;
             accept.delete(f);
-            refused.push({ field: f, label: labelOf(f), reason: "Owner only." });
+            refused.push({ field: f, label: labelOf(f), reason: "Admin only." });
           }
         }
         // Server guard: plate/unit/title/near-VIN matches cannot mutate year/make/model/VIN
@@ -603,7 +603,7 @@ export const applyImportDecisions = createServerFn({ method: "POST" })
         // Finance facts only through the vehicle_finance boundary, Manager+, explicit opt-in, blanks only.
         let financeNote = "";
         if (dec.applyFinance) {
-          if (!canOwnership) financeNote = " Finance details skipped (Owner only).";
+          if (!canOwnership) financeNote = " Finance details skipped (Admin only).";
           else {
             const { data: facts } = await sb.from("fleet_import_finance_facts").select("field,value").eq("proposal_id", p.id);
             const { data: cur } = await sb.from("vehicle_finance").select("*").eq("vehicle_id", vehicleId).maybeSingle();
@@ -684,9 +684,9 @@ export const getFleetDocumentFile = createServerFn({ method: "POST" })
     const { data: doc } = await sb.from("documents").select("storage_bucket,storage_path,file_name,mime_type,driver_id,category,kind,evidence_class").eq("id", data.documentId).maybeSingle();
     if (!doc || doc.driver_id) throw new Error("Not found");
     // Priced invoices are mixed evidence: the original image itself carries costs and payment details.
-    if (((doc as any).evidence_class === "mixed" || (doc as any).evidence_class === "financial") && !tierAllows(actor.tier, "manager")) throw new Error("Forbidden: this original contains financial details (Manager or Owner only).");
+    if (((doc as any).evidence_class === "mixed" || (doc as any).evidence_class === "financial") && !tierAllows(actor.tier, "manager")) throw new Error("Forbidden: this original contains financial details (Manager or Admin only).");
     // Loan / payoff / purchase paperwork stays inside the finance boundary.
-    if ((docGroupOf(doc.category) === "Finance" || isFinanceKind((doc as any).kind) || isFinanceKind(doc.category) || doc.category === "title" || (doc as any).kind === "title") && !(await import("@/lib/experience.server")).ownerView(actor)) throw new Error("Forbidden: title, ownership and loan paperwork is Owner only.");
+    if ((docGroupOf(doc.category) === "Finance" || isFinanceKind((doc as any).kind) || isFinanceKind(doc.category) || doc.category === "title" || (doc as any).kind === "title") && !(await import("@/lib/experience.server")).ownerView(actor)) throw new Error("Forbidden: title, ownership and loan paperwork is Admin only.");
     const { data: file } = await sb.storage.from(doc.storage_bucket || BUCKET).download(doc.storage_path as string);
     if (!file) throw new Error("File unavailable");
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -758,7 +758,7 @@ export const applyServiceTransaction = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     const actor = await requireStaff(context.userId);
-    if (!tierAllows(actor.tier, "manager")) throw new Error("Forbidden: service transactions carry costs (Manager or Owner only).");
+    if (!tierAllows(actor.tier, "manager")) throw new Error("Forbidden: service transactions carry costs (Manager or Admin only).");
     const sb = await admin();
     const { data: t } = await sb.from("fleet_service_transactions").update({ status: "applying" }).eq("id", data.transactionId).in("status", ["pending", "failed"]).select("*").maybeSingle();
     if (!t) return { ok: false as const, message: "Already handled or in progress." };

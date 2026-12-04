@@ -99,9 +99,10 @@ export function accountingFilterSearch(f: AccountingFilters): Omit<AccountingFil
 export function filtersFor(state: Pick<AccountingState, "view" | "sub">, source: "owner_pnl" | "vehicle_pl" | null): AccountingFilterKey[] {
   if (state.view === "overview") return source === "owner_pnl" ? ["period", "vehicle", "renter", "source", "category"] : ["period"];
   if (state.view === "revenue") return ["period", "vehicle", "renter", "source", "status"];
+  if (state.view === "performance") return [];
   if (state.sub === "fixed") return [];
   if (state.sub === "reimbursements") return ["period", "vehicle", "renter", "source"];
-  return ["period", "vehicle", "category", "vendor", "status"];
+  return ["period", "vehicle", "category", "source", "vendor", "status"];
 }
 
 /**
@@ -112,6 +113,9 @@ export function kpiFilterKeys(state: Pick<AccountingState, "view" | "sub">, sour
   if (source !== "owner_pnl") return ["period"];
   // On Reimbursements, Source is the payout method, not an income source.
   if (state.view === "expenses" && state.sub === "reimbursements") return ["period", "vehicle", "renter"];
+  // On the Expenses ledger, Source is Manual / Toll Charge / Ticket / Stripe.
+  // It is not an income source, so it narrows the list and not Owner P&L.
+  if (state.view === "expenses") return ["period", "vehicle", "category"];
   return ["period", "vehicle", "renter", "source", "category"];
 }
 

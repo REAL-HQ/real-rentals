@@ -32,7 +32,7 @@ export function IdentityReviewCard({ applicationId }: { applicationId: string })
       toast.success("Identity Review Resolved");
       refresh();
     } catch (e: any) {
-      toast.error(e?.message?.includes("anager") ? "Only Managers and Owners can resolve this." : "Could not resolve. Please try again.");
+      toast.error(e?.message?.includes("anager") ? "Only Managers and Admins can resolve this." : "Could not resolve. Please try again.");
     }
   };
   return (

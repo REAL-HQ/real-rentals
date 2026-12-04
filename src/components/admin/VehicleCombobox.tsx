@@ -20,9 +20,9 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import {
   formatVehicleLabel,
   vehicleMatchesQuery,
-  vinLast6,
   type VehicleLabelSource,
 } from "@/lib/vehicle-label";
+import { vehicleCellParts } from "@/lib/vehicle-cell";
 
 export type VehicleComboboxVehicle = VehicleLabelSource & { id: string };
 
@@ -143,6 +143,7 @@ export function VehicleCombobox({
               ) : null}
               {filtered.map((v) => {
                 const label = formatVehicleLabel(photoColumns ? { ...v, unit_number: null, status: displayTitleCase(v.status ?? "") } : v);
+                const parts = vehicleCellParts({ year: v.year, make: displayVehicleWord(v.make ?? "") || v.make, model: displayVehicleWord(v.model ?? "") || v.model, plate: v.license_plate, vin: v.vin });
                 return (
                   <CommandItem
                     key={v.id}
@@ -161,8 +162,8 @@ export function VehicleCombobox({
                     {photoColumns ? <>
                       <VehiclePickerPhoto vehicleId={v.id} label={label} onEnlarge={setEnlarged} />
                       <span className="min-w-0">
-                        <span className="block break-words text-[12px] font-medium">{[v.year, displayVehicleWord(v.make ?? ""), displayVehicleWord(v.model ?? "")].filter(Boolean).join(" ") || "Vehicle"}</span>
-                        <span className="block break-words text-[11px] tabular-nums text-muted-foreground">{v.license_plate || "—"} · VIN …{vinLast6(v.vin) || "—"}</span>
+                        <span className="block break-words text-[12px] font-medium">{parts.title}</span>
+                        <span className="block break-words text-[11px] tabular-nums text-muted-foreground">{parts.detailLine}</span>
                       </span>
                       <VehicleStatusBadge status={v.status} className="max-w-full px-1.5 text-[10px]" />
                     </> : <span className="truncate">{label}</span>}

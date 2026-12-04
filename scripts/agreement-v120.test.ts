@@ -93,11 +93,11 @@ const SECTION_10_1 =
 const SECTION_20_1 =
   "REAL RENTALS is engaged in the trade or business of renting motor vehicles. This Agreement is a rental of a motor vehicle for a period of less than one year.";
 
-describe("v1.20 is the default; older families stay unchanged", () => {
-  it("v1.19 stays approved; new sends, amendments, and swaps use v1.20", () => {
-    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v120");
+describe("v1.21 is the default; older families stay unchanged", () => {
+  it("v1.19 stays approved; new sends, amendments, and swaps use v1.21", () => {
+    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v121");
     expect(AMENDMENT_TEMPLATE_KEY).toBe(DEFAULT_LIBRARY_KEY);
-    expect(SWAP_TERMS_VERSION).toBe("v1.20");
+    expect(SWAP_TERMS_VERSION).toBe("v1.21");
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v119).toEqual({ at: "2026-11-28", by: "Dolmar Cross (Owner), on merging the v1.19 PR" });
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v120).toEqual({ at: "2026-11-28", by: "Dolmar Cross (Owner), on merging the v1.20 PR" });
     expect(v120.displayVersion).toBe("1.20");
@@ -151,12 +151,12 @@ describe("v1.20 is the default; older families stay unchanged", () => {
     expect(section20).toBe(v119.slice(v119.indexOf("## 20."), v119.indexOf("## 21.")));
   });
 
-  it("the default send stores v1.20 and leaves an explicit v1.19 send on v1.19", async () => {
+  it("the default send stores v1.21 and leaves an explicit v1.19 send on v1.19", async () => {
     const db = fakeDb(seed());
     const sent = await issueAgreement(db as any, APP.id, { createdBy: null, prep: fleetAgreementPrep({ enabled: true, amount: 50 }, null) });
     const row = db.state.agreements.find((a: any) => a.id === sent.id);
-    expect(row.metadata.template_key).toBe("insurance_included_v120");
-    expect(row.body).toContain("(v1.20)");
+    expect(row.metadata.template_key).toBe("insurance_included_v121");
+    expect(row.body).toContain("(v1.21)");
     expect(row.body).toContain("end no later than 11 months after the Rental Start Date");
     expect(row.body).toContain("you and REAL RENTALS must sign a new rental agreement");
     expect(row.body).toContain("occasioned wholly or in part");
@@ -173,7 +173,7 @@ describe("v1.20 is the default; older families stay unchanged", () => {
   it("a preview of the default has no blockers and one agreement", async () => {
     const p = await prepare(fakeDb(seed()) as any, APP.id);
     expect(p.blockers).toEqual([]);
-    expect(p.tpl.meta.key).toBe("insurance_included_v120");
+    expect(p.tpl.meta.key).toBe("insurance_included_v121");
     expect(plain(p.body)).toContain("end no later than 11 months after the Rental Start Date");
     expect(parseLayout(p.body).filter((b) => b.k === "sig")).toHaveLength(1);
   });

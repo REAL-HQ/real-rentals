@@ -129,7 +129,7 @@ export function VehicleService({ vehicleId, openAdd = false }: { vehicleId: stri
                   : MAINTENANCE_DUE_ENABLED && status === "loading"
                     ? <div className="text-[13px] text-muted-foreground">Loading Maintenance Due</div>
                     : schedules.length === 0
-                      ? <div className="text-[13px] text-muted-foreground">No maintenance intervals are set. An Owner can add them in Settings → Maintenance.</div>
+                      ? <div className="text-[13px] text-muted-foreground">No maintenance intervals are set. An Admin can add them in Settings → Maintenance.</div>
                       : <div className="divide-y divide-border">{schedules.map((s: any) => (
                           <div key={s.key} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
                             <div className="min-w-[140px] flex-1 font-medium">{s.item}</div>
@@ -253,7 +253,7 @@ function ServiceDetail({ r, canCost, onClose, onEvidence }: { r: any; canCost: b
             <Line k="Total" v={<b>{usd(r.total_cost)}</b>} />
             {r.payment_method && <Line k="Paid By" v={PAYMENT_METHOD_LABELS[r.payment_method] ?? r.payment_method} />}
           </ModalSection>
-        ) : <div className="flex items-center gap-2 text-[12px] text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Costs are visible to Managers and Owners.</div>}
+        ) : <div className="flex items-center gap-2 text-[12px] text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Costs are visible to Managers and Admins.</div>}
         <div className="text-[12px] text-muted-foreground">Created {d(r.created_at)}{r.updated_at && r.updated_at !== r.created_at ? ` · Updated ${d(r.updated_at)}` : ""}</div>
       </ModalBody>
       <ModalFooter>

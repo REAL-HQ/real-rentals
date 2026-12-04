@@ -243,7 +243,7 @@ type Bucket = { cents: number; complete: boolean };
 export function partnerOptions(partners: PartnerRow[]): PartnerOption[] {
   return partners
     .filter((partner) => partner.id.trim())
-    .map((partner) => ({ id: partner.id, name: partner.name?.trim() || "Partner" }))
+    .map((partner) => ({ id: partner.id, name: partner.name?.trim() || "Owner" }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
@@ -375,7 +375,7 @@ export function buildPartnerStatement(input: PartnerStatementDirectory & {
   };
   return {
     partnerId: input.partnerId,
-    partnerName: partner?.name?.trim() || "Partner",
+    partnerName: partner?.name?.trim() || "Owner",
     period: input.period,
     from: window.from,
     to: window.to,
@@ -410,13 +410,13 @@ function csvField(value: string): string {
 /** Client-side download. Money is dollars. Unattributed is below the partner total. */
 export function partnerStatementCsv(statement: PartnerStatement): string {
   const lines = [
-    ["Partner", statement.partnerName],
+    ["Owner", statement.partnerName],
     ["Period", periodLabel(statement.period)],
     ["From", statement.from],
     ["Through", statement.through],
     ["Split", statement.splitLabel],
     [],
-    ["Vehicle", "Revenue", "Expenses", "Net", "Partner Share"],
+    ["Vehicle", "Revenue", "Expenses", "Net", "Owner Share"],
     ...statement.vehicles.map((vehicle) => [
       vehicle.label,
       centsText(vehicle.revenueCents),

@@ -21,7 +21,7 @@ export const TIER_BY_ROLE: Record<string, StaffTier> = {
 };
 
 export const TIER_LABELS: Record<StaffTier, string> = {
-  owner: "Owner",
+  owner: "Admin",
   manager: "Manager",
   coordinator: "Coordinator",
 };

@@ -2,13 +2,9 @@ import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from
 import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Nav } from "@/components/site/Nav";
 import { supabase } from "@/integrations/supabase/client";
-import { VehiclesPanel } from "@/components/admin/VehiclesPanel";
-import { DriversPanel } from "@/components/admin/DriversPanel";
-import { PartnersPanel } from "@/components/admin/PartnersPanel";
-import { PaymentsPanel } from "@/components/admin/PaymentsPanel";
 import { Logo } from "@/components/site/Logo";
 import { toast } from "sonner";
 import adminHero from "@/assets/admin-hero.jpg";
@@ -42,88 +38,23 @@ import {
   resolveSettingsSection,
   type TabDef,
 } from "@/components/admin/nav-config";
-import { MaintenancePanel } from "@/components/admin/MaintenancePanel";
 import { MessagesOverlay } from "@/components/admin/MessagesOverlay";
 import { DncProvider } from "@/components/admin/DncGuard";
-import { DncPanel } from "@/components/admin/DncPanel";
-import { AddDriverRequestsPanel } from "@/components/admin/AddDriverRequests";
-import { SettingsWorkspace } from "@/components/admin/SettingsWorkspace";
 import { listConversations } from "@/lib/messages.functions";
 import { getReservationDepositSettings } from "@/lib/reservations.functions";
 import { getAdminNotifications } from "@/lib/admin-overview.functions";
-import { OverviewPanel } from "@/components/admin/OverviewPanel";
-import { VendorsPanel } from "@/components/admin/VendorsPanel";
-import { InspectionsPanel } from "@/components/admin/InspectionsPanel";
-import { ChargesPanel } from "@/components/admin/ChargesPanel";
-import { DepositsLedgerPanel } from "@/components/admin/DepositsLedgerPanel";
-import { WeeklyCashFlowPanel } from "@/components/admin/WeeklyCashFlowPanel";
-import { IssuesPanel } from "@/components/admin/IssuesPanel";
-import { IncidentBoard } from "@/components/admin/IncidentBoard";
 import { INCIDENT_BOARD_ENABLED } from "@/lib/incident-board";
-import { AccountingPanel } from "@/components/admin/accounting/AccountingPanel";
 import { legacyAccountingSearch } from "@/lib/accounting-nav";
-import { UnifiedFinancePanel } from "@/components/admin/UnifiedFinancePanel";
-import { UNIFIED_FINANCE_ENDPOINT_ENABLED } from "@/lib/unified-finance-flag";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
-import { TollsTickets } from "@/components/admin/TollsTickets";
-import { StripeMatchPanel } from "@/components/admin/StripeMatchPanel";
-import { VehicleProfitPanel } from "@/components/admin/VehicleProfitPanel";
-import { VEHICLE_PROFITABILITY_ENABLED } from "@/lib/vehicle-profitability-flag";
-import { PayoutBreakdownPanel } from "@/components/admin/PayoutBreakdownPanel";
-import { PAYOUT_BREAKDOWN_ENABLED } from "@/lib/payout-breakdown-flag";
-import { BillingHealthPanel } from "@/components/admin/BillingHealthPanel";
-import { BILLING_HEALTH_ENABLED } from "@/lib/billing-health-flag";
-import { FinanceDataQualityPanel } from "@/components/admin/FinanceDataQualityPanel";
-import { ExpenseCategoriesPanel } from "@/components/admin/ExpenseCategoriesPanel";
-import { RenterVendorsPanel } from "@/components/admin/RenterVendorsPanel";
 import { RENTER_PORTAL_ENABLED } from "@/lib/renter-portal";
-import { FINANCE_DATA_QUALITY_ENABLED } from "@/lib/finance-data-quality-flag";
-import { FINANCE_EXPENSE_CATEGORIES_ENABLED } from "@/lib/expense-categories-flag";
-import { RentAgingPanel } from "@/components/admin/RentAgingPanel";
-import { FINANCE_AR_AGING_ENABLED } from "@/lib/rent-aging-flag";
-import { FinanceDepositLedgerPanel } from "@/components/admin/FinanceDepositLedgerPanel";
 import { FINANCE_DEPOSIT_LEDGER_ENABLED } from "@/lib/finance-deposit-ledger-flag";
-import { StripeRiskMonitorPanel } from "@/components/admin/StripeRiskMonitorPanel";
-import { STRIPE_RISK_MONITOR_ENABLED } from "@/lib/stripe-risk-monitor-flag";
-import { STRIPE_MATCH_REPORT_ENABLED } from "@/lib/stripe-match-flag";
-import { COLLECTIONS_WATCH_ENABLED } from "@/lib/collections-watch-flag";
 import { DEPOSITS_LEDGER_ENABLED } from "@/lib/deposits-ledger-flag";
-import { WEEKLY_CASH_FLOW_ENABLED } from "@/lib/weekly-cash-flow-flag";
-import { StripePayoutReconPanel } from "@/components/admin/StripePayoutReconPanel";
-import { STRIPE_PAYOUT_RECON_ENABLED } from "@/lib/stripe-payout-recon-flag";
-import { ApplicantFunnelPanel } from "@/components/admin/ApplicantFunnelPanel";
 import { APPLICANT_FUNNEL_ENABLED } from "@/lib/applicant-funnel";
-import { TodaysOps } from "@/components/admin/TodaysOps";
 import { TODAYS_OPS_ENABLED } from "@/lib/todays-ops-flag";
-import { FleetCalendar } from "@/components/admin/FleetCalendar";
-import { FLEET_CALENDAR_ENABLED } from "@/lib/fleet-calendar-flag";
-import { RevenueForecastPanel } from "@/components/admin/RevenueForecastPanel";
-import { REVENUE_FORECAST_ENABLED } from "@/lib/revenue-forecast-flag";
-import { ReceivablesAgingPanel } from "@/components/admin/ReceivablesAgingPanel";
-import { RECEIVABLES_AGING_ENABLED } from "@/lib/receivables-aging-flag";
-import { DepositLedgerPanel } from "@/components/admin/DepositLedgerPanel";
 import { DEPOSIT_LEDGER_ENABLED } from "@/lib/deposit-ledger-flag";
-import { VehicleTurnaround } from "@/components/admin/VehicleTurnaround";
 import { VEHICLE_TURNAROUND_ENABLED } from "@/lib/vehicle-turnaround-flag";
-import { RentReconciliationPanel } from "@/components/admin/RentReconciliationPanel";
-import { RENT_RECONCILIATION_ENABLED } from "@/lib/rent-reconciliation-flag";
-import { OwnerFinanceSnapshotPanel } from "@/components/admin/OwnerFinanceSnapshotPanel";
-import { OWNER_FINANCE_SNAPSHOT_ENABLED } from "@/lib/owner-finance-snapshot-flag";
-import { RenewalsDue } from "@/components/admin/RenewalsDue";
 import { RENEWALS_DUE_ENABLED } from "@/lib/renewals-due-flag";
-import { CollectionsWatchPanel } from "@/components/admin/CollectionsWatchPanel";
-import { FleetAvailability } from "@/components/admin/FleetAvailability";
 import { FLEET_AVAILABILITY_ENABLED } from "@/lib/fleet-availability";
-import { PartnerStatementPanel } from "@/components/admin/PartnerStatementPanel";
-import { PARTNER_STATEMENT_ENABLED } from "@/lib/partner-statement-flag";
-import { OwnerExpenseEntryPanel } from "@/components/admin/OwnerExpenseEntryPanel";
-import { OWNER_EXPENSE_ENTRY_ENABLED } from "@/lib/owner-expense-entry-flag";
-import { AccountantExportPanel } from "@/components/admin/AccountantExportPanel";
-import { ACCOUNTANT_EXPORT_ENABLED } from "@/lib/accountant-export-flag";
-import { TaxExportPanel } from "@/components/admin/TaxExportPanel";
-import { TAX_EXPORT_ENABLED } from "@/lib/tax-export-flag";
-import { FleetInboxPanel } from "@/components/admin/FleetInboxPanel";
-import { BookingsWorkspace } from "@/components/admin/BookingsWorkspace";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
 import { availableExperiences, experienceHref, isPortalPreview, navTierFor, resolveExperience, storeExperience, type Experience } from "@/lib/experience";
 import { tierAllows, TIER_LABELS, type StaffTier } from "@/lib/roles";
@@ -151,6 +82,55 @@ import { AdminGlobalSearch } from "@/components/admin/AdminGlobalSearch";
 import type { SearchKind } from "@/components/admin/admin-search";
 import { legacyDriverRecordId } from "@/lib/admin-record-links";
 
+import { Skeleton } from "@/components/ui/skeleton";
+
+function lazyNamed<T extends ComponentType<any>>(load: () => Promise<T>) {
+  return lazy(() => load().then((component) => ({ default: component })));
+}
+
+function AdminTabFallback() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <Skeleton className="h-8 w-40 bg-[#F0F0F2]" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Skeleton className="h-24 w-full bg-[#F0F0F2]" />
+        <Skeleton className="h-24 w-full bg-[#F0F0F2]" />
+        <Skeleton className="h-24 w-full bg-[#F0F0F2]" />
+      </div>
+      <Skeleton className="h-72 w-full bg-[#F0F0F2]" />
+    </div>
+  );
+}
+
+const VehiclesPanel = lazyNamed(() => import("@/components/admin/VehiclesPanel").then((m) => m.VehiclesPanel));
+const DriversPanel = lazyNamed(() => import("@/components/admin/DriversPanel").then((m) => m.DriversPanel));
+const PartnersPanel = lazyNamed(() => import("@/components/admin/PartnersPanel").then((m) => m.PartnersPanel));
+const DocumentsPanel = lazyNamed(() => import("@/components/admin/DocumentsPanel").then((m) => m.DocumentsPanel));
+const PaymentsPanel = lazyNamed(() => import("@/components/admin/PaymentsPanel").then((m) => m.PaymentsPanel));
+const MaintenancePanel = lazyNamed(() => import("@/components/admin/MaintenancePanel").then((m) => m.MaintenancePanel));
+const DncPanel = lazyNamed(() => import("@/components/admin/DncPanel").then((m) => m.DncPanel));
+const AddDriverRequestsPanel = lazyNamed(() => import("@/components/admin/AddDriverRequests").then((m) => m.AddDriverRequestsPanel));
+const SettingsWorkspace = lazyNamed(() => import("@/components/admin/SettingsWorkspace").then((m) => m.SettingsWorkspace));
+const OverviewPanel = lazyNamed(() => import("@/components/admin/OverviewPanel").then((m) => m.OverviewPanel));
+const VendorsPanel = lazyNamed(() => import("@/components/admin/VendorsPanel").then((m) => m.VendorsPanel));
+const InspectionsPanel = lazyNamed(() => import("@/components/admin/InspectionsPanel").then((m) => m.InspectionsPanel));
+const ChargesPanel = lazyNamed(() => import("@/components/admin/ChargesPanel").then((m) => m.ChargesPanel));
+const DepositsLedgerPanel = lazyNamed(() => import("@/components/admin/DepositsLedgerPanel").then((m) => m.DepositsLedgerPanel));
+const IssuesPanel = lazyNamed(() => import("@/components/admin/IssuesPanel").then((m) => m.IssuesPanel));
+const IncidentBoard = lazyNamed(() => import("@/components/admin/IncidentBoard").then((m) => m.IncidentBoard));
+const AccountingPanel = lazyNamed(() => import("@/components/admin/accounting/AccountingPanel").then((m) => m.AccountingPanel));
+const TollsTickets = lazyNamed(() => import("@/components/admin/TollsTickets").then((m) => m.TollsTickets));
+const RenterVendorsPanel = lazyNamed(() => import("@/components/admin/RenterVendorsPanel").then((m) => m.RenterVendorsPanel));
+const FinanceDepositLedgerPanel = lazyNamed(() => import("@/components/admin/FinanceDepositLedgerPanel").then((m) => m.FinanceDepositLedgerPanel));
+const ApplicantFunnelPanel = lazyNamed(() => import("@/components/admin/ApplicantFunnelPanel").then((m) => m.ApplicantFunnelPanel));
+const TodaysOps = lazyNamed(() => import("@/components/admin/TodaysOps").then((m) => m.TodaysOps));
+const DepositLedgerPanel = lazyNamed(() => import("@/components/admin/DepositLedgerPanel").then((m) => m.DepositLedgerPanel));
+const VehicleTurnaround = lazyNamed(() => import("@/components/admin/VehicleTurnaround").then((m) => m.VehicleTurnaround));
+const RenewalsDue = lazyNamed(() => import("@/components/admin/RenewalsDue").then((m) => m.RenewalsDue));
+const FleetAvailability = lazyNamed(() => import("@/components/admin/FleetAvailability").then((m) => m.FleetAvailability));
+const FleetInboxPanel = lazyNamed(() => import("@/components/admin/FleetInboxPanel").then((m) => m.FleetInboxPanel));
+const BookingsWorkspace = lazyNamed(() => import("@/components/admin/BookingsWorkspace").then((m) => m.BookingsWorkspace));
+
 /** Deep-link parameters the Overview cards and applicant rows send. */
 type AdminSearch = {
   tab?: string;
@@ -164,6 +144,8 @@ type AdminSearch = {
   report?: string;
   /** Accounting reporting period and filters, shared by every Accounting view. */
   period?: string;
+  /** Revenue strip on Accounting > Revenue: month or day. Week is the default and is omitted. */
+  span?: string;
   from?: string;
   through?: string;
   car?: string;
@@ -182,8 +164,9 @@ type AdminSearch = {
   partner?: string;
   sort?: string;
   page?: string;
+  /** Vehicles (list | cards | due), Bookings, Accounting, or Documents (sent | templates). */
   view?: string;
-  /** Fleet-wide readiness filter: listing_ready | rental_ready | not_ready. */
+  /** Fleet-wide readiness filter: listed | listing_ready | unlisted | rental_ready | not_ready. */
   ready?: string;
   /** Active → All Rentals: active | completed | cancelled. */
   phase?: string;
@@ -191,6 +174,9 @@ type AdminSearch = {
   vehicle?: string;
   /** Incidents form prefilled from a driver issue. Does not create the incident. */
   issue?: string;
+  /** Dev-only fee screenshots. Never set in production. */
+  fixture?: "1";
+  shot?: "add" | "owner" | "vehicle" | "list";
 };
 
 /**
@@ -205,7 +191,7 @@ type AdminSearch = {
  * through, and by the normalization effect that strips a stale parameter
  * arriving from a hand-edited or forwarded URL.
  */
-const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly string[]> = {
+const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" | "shot">, readonly string[]> = {
   // A selected record. Only tabs that can show one.
   //
   // "inspections" is here because the Vehicle Readiness card sends the
@@ -228,7 +214,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly st
   partner: ["vehicles"],
   sort: ["vehicles", "bookings", "accounting"],
   page: ["vehicles", "bookings", "accounting"],
-  view: ["vehicles", "bookings", "accounting"],
+  view: ["vehicles", "bookings", "accounting", "documents"],
   ready: ["vehicles"],
   phase: ["bookings"],
   vehicle: ["bookings"],
@@ -236,6 +222,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly st
   sub: ["accounting"],
   report: ["accounting"],
   period: ["accounting"],
+  span: ["accounting"],
   from: ["accounting"],
   through: ["accounting"],
   car: ["accounting"],
@@ -248,7 +235,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg">, readonly st
 };
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -304,8 +291,12 @@ export const Route = createFileRoute("/admin")({
     if (typeof raw.q === "number") out.q = String(raw.q);
     for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
+    // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
+    if (out.span !== "month" && out.span !== "day") delete out.span;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
+    if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
+    if (feeFixtureEnabled() && (raw.shot === "add" || raw.shot === "owner" || raw.shot === "vehicle" || raw.shot === "list")) out.shot = raw.shot;
     return out;
   },
   head: () => ({
@@ -319,8 +310,29 @@ export const Route = createFileRoute("/admin")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: Admin,
+  component: AdminEntry,
 });
+
+/** Dev, or a local screenshot build with VITE_FEE_FIXTURE=1. Production builds leave this off. */
+function feeFixtureEnabled(): boolean {
+  return import.meta.env.DEV || import.meta.env.VITE_FEE_FIXTURE === "1";
+}
+
+const PartnerFeeFixture = feeFixtureEnabled()
+  ? lazy(() => import("@/components/admin/PartnerFeeFixture").then((m) => ({ default: m.PartnerFeeFixture })))
+  : null;
+
+function AdminEntry() {
+  const search = Route.useSearch();
+  if (PartnerFeeFixture && search.fixture === "1") {
+    return (
+      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading Preview</p>}>
+        <PartnerFeeFixture shot={search.shot ?? "add"} />
+      </Suspense>
+    );
+  }
+  return <Admin />;
+}
 
 type Tab = string;
 
@@ -451,15 +463,6 @@ function Admin() {
     if (urlTab === "settings") return "settings";
     const tollsTab = resolveTollsTicketsTab(urlTab, tier);
     if (tollsTab) return tollsTab;
-    // Reviewed Unified Finance is not an Overview block. This tab is the screen.
-    if (urlTab === "finance") {
-      if (!UNIFIED_FINANCE_ENDPOINT_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "finance";
-    }
-    if (urlTab === "vehicle_profit") {
-      if (!VEHICLE_PROFITABILITY_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "vehicle_profit";
-    }
     if (urlTab === "incident_board") {
       if (!INCIDENT_BOARD_ENABLED || (tier && !tierAllows(tier, "coordinator"))) return "overview";
       return "incident_board";
@@ -468,60 +471,15 @@ function Admin() {
       if (!FLEET_AVAILABILITY_ENABLED || (tier && !tierAllows(tier, "coordinator"))) return "overview";
       return "fleet_availability";
     }
-    if (urlTab === "partner_statement") {
-      if (!PARTNER_STATEMENT_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "partner_statement";
-    }
     // Accounting (t870u): also old Expenses, P&L (owner_pnl, pnl) and Fixed Costs links.
     // Manager+; the page narrows Owner-only views, and each server refuses the rest.
     if (resolvesToAccounting(urlTab)) {
       if (tier && !tierAllows(tier, "manager")) return "overview";
       return "accounting";
     }
-    if (urlTab === "expense_entry") {
-      if (!OWNER_EXPENSE_ENTRY_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "expense_entry";
-    }
-    if (urlTab === "accountant_export") {
-      if (!ACCOUNTANT_EXPORT_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "accountant_export";
-    }
-    if (urlTab === "tax_export") {
-      if (!TAX_EXPORT_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "tax_export";
-    }
-    if (urlTab === "payout_breakdown") {
-      if (!PAYOUT_BREAKDOWN_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "payout_breakdown";
-    }
-    if (urlTab === "billing_health") {
-      if (!BILLING_HEALTH_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "billing_health";
-    }
-    if (urlTab === "finance_data_quality") {
-      if (!FINANCE_DATA_QUALITY_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "finance_data_quality";
-    }
-    if (urlTab === "expense_categories") {
-      if (!FINANCE_EXPENSE_CATEGORIES_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "expense_categories";
-    }
-    if (urlTab === "rent_aging") {
-      if (!FINANCE_AR_AGING_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "rent_aging";
-    }
     if (urlTab === "finance_deposit_ledger") {
       if (!FINANCE_DEPOSIT_LEDGER_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
       return "finance_deposit_ledger";
-    }
-    // Stripe Disputes & Failed-Payment Monitor is not in TABS. While the flag is off a direct link falls back to Overview.
-    if (urlTab === "stripe_risk_monitor") {
-      if (!STRIPE_RISK_MONITOR_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "stripe_risk_monitor";
-    }
-    if (urlTab === "stripe_payout_recon") {
-      if (!STRIPE_PAYOUT_RECON_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "stripe_payout_recon";
     }
     if (urlTab === "funnel") {
       if (!APPLICANT_FUNNEL_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
@@ -530,19 +488,6 @@ function Admin() {
     if (urlTab === "todays_ops") {
       if (!TODAYS_OPS_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
       return "todays_ops";
-    }
-    if (urlTab === "fleet_calendar") {
-      if (!FLEET_CALENDAR_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "fleet_calendar";
-    }
-    if (urlTab === "revenue_forecast") {
-      if (!REVENUE_FORECAST_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "revenue_forecast";
-    }
-    // Receivables Aging is not in TABS. While the flag is off a direct link falls back to Overview.
-    if (urlTab === "receivables_aging") {
-      if (!RECEIVABLES_AGING_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "receivables_aging";
     }
     // Deposit Ledger is not in TABS. While the flag is off a direct link falls back to Overview.
     if (urlTab === "deposit_ledger") {
@@ -554,29 +499,7 @@ function Admin() {
       if (!VEHICLE_TURNAROUND_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
       return "vehicle_turnaround";
     }
-    // Rent Payment Reconciliation is not in TABS. While the flag is off a direct link falls back to Overview.
-    if (urlTab === "rent_reconciliation") {
-      if (!RENT_RECONCILIATION_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "rent_reconciliation";
-    }
-    // Owner Weekly Finance Snapshot is not in TABS. While the flag is off a direct link falls back to Overview.
-    if (urlTab === "owner_finance_snapshot") {
-      if (!OWNER_FINANCE_SNAPSHOT_ENABLED || (tier && !tierAllows(tier, "owner"))) return "overview";
-      return "owner_finance_snapshot";
-    }
-    // Payments workspace extras: hidden while source flags are Off (Deposits returns with reservation deposits).
-    if (urlTab === "stripe_match") {
-      if (!STRIPE_MATCH_REPORT_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "stripe_match";
-    }
-    if (urlTab === "collections_watch") {
-      if (!COLLECTIONS_WATCH_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "collections_watch";
-    }
-    if (urlTab === "weekly_cash_flow") {
-      if (!WEEKLY_CASH_FLOW_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
-      return "weekly_cash_flow";
-    }
+    // Payments workspace extra: Deposits shows once Reservation Fees are collected.
     if (urlTab === "deposits_ledger") {
       if (tier && !tierAllows(tier, "manager")) return "overview";
       if (!DEPOSITS_LEDGER_ENABLED && !reservationDepositEnabled) return "overview";
@@ -871,7 +794,7 @@ function Admin() {
     session?.user?.user_metadata?.full_name ||
     session?.user?.user_metadata?.name ||
     emailName.split("@")[0] ||
-    "Admin"
+    "Team"
   ).toString();
   const displayName = displayPersonName(rawName);
   const initials = personInitials(rawName);
@@ -1189,10 +1112,21 @@ function Admin() {
                     {/* Overview | Revenue | Expenses (AccountingPanel portals them here). No page Add button (t874u). */}
                     <div id="accounting-header-actions" data-testid="accounting-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
                   </div>
+                ) : tab === "documents" ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div className="min-w-0">
+                      <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
+                      {workspace.description ? (
+                        <p className="text-[13px] text-[#55555E] mt-1">{workspace.description}</p>
+                      ) : null}
+                    </div>
+                    {/* Sent | Templates, and All Types on Sent (DocumentsPanel portals them here). */}
+                    <div id="documents-header-actions" data-testid="documents-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
+                  </div>
                 ) : (
                   <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
                 )}
-                {workspace.description ? (
+                {workspace.description && tab !== "documents" ? (
                   <p className="text-[13px] text-[#55555E] mt-1">{workspace.description}</p>
                 ) : null}
               </div>
@@ -1201,20 +1135,17 @@ function Admin() {
           </div>
 
           <main data-admin-main className="flex-1 min-w-0 px-4 pb-4 md:px-8 md:pb-8 pt-2">
+            <Suspense fallback={<AdminTabFallback />}>
             {tab === "overview" && <OverviewPanel canSeeCollections={tierAllows(tier, "manager")} tier={tier} />}
             {TODAYS_OPS_ENABLED && tab === "todays_ops" && <TodaysOps />}
-            {FLEET_CALENDAR_ENABLED && tab === "fleet_calendar" && <FleetCalendar />}
             {VEHICLE_TURNAROUND_ENABLED && tab === "vehicle_turnaround" && <VehicleTurnaround />}
-            {RENT_RECONCILIATION_ENABLED && tab === "rent_reconciliation" && <RentReconciliationPanel />}
-            {OWNER_FINANCE_SNAPSHOT_ENABLED && tab === "owner_finance_snapshot" && <OwnerFinanceSnapshotPanel />}
             {RENEWALS_DUE_ENABLED && tab === "renewals_due" && <RenewalsDue />}
-            {REVENUE_FORECAST_ENABLED && tab === "revenue_forecast" && <RevenueForecastPanel />}
             {tab === "drivers" && (
               <DriversPanel initialOpenId={urlRecordId ?? undefined} isOwner={tier === "owner"} isManager={tierAllows(tier, "manager")} canManageWaitlist={tierAllows(tier, "manager")} canViewOnboarding={tierAllows(tier, "manager")} canIssueCardLink={tierAllows(tier, "manager")} urlFilter={urlFilter ?? undefined} />
             )}
             {tab === "dnc" && <DncPanel canRemove={tierAllows(tier, "manager")} />}
             {tab === "add_drivers" && tierAllows(tier, "manager") && <AddDriverRequestsPanel />}
-            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
+            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} canManageListing={tierAllows(tier, "manager")} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
             {tab === "bookings" && (
               <BookingsWorkspace
                 openId={urlRecordId}
@@ -1233,16 +1164,14 @@ function Admin() {
             )}
             {tab === "fleet_inbox" && <FleetInboxPanel isManager={tierAllows(tier, "manager")} />}
             {tab === "partners" && <PartnersPanel externalSearch={partnerSearch} />}
+            {tab === "documents" && <DocumentsPanel />}
             {tab === "payments" && <PaymentsPanel initialFilter={urlFilter ?? undefined} autoOpenAdd={urlAdd} tier={tier} initialRecordId={urlRecordId ?? undefined} />}
             {tab === "maintenance" && <MaintenancePanel autoOpenAdd={urlAdd} />}
             {tab === "vendors" && <VendorsPanel initialTypeFilter={urlFilter ?? "all"} />}
             {RENTER_PORTAL_ENABLED && tab === "vendors" && <RenterVendorsPanel />}
             {tab === "inspections" && <InspectionsPanel />}
             {tab === "charges" && <ChargesPanel />}
-            {tab === "stripe_match" && <StripeMatchPanel />}
-            {tab === "collections_watch" && <CollectionsWatchPanel />}
             {tab === "deposits_ledger" && <DepositsLedgerPanel />}
-            {tab === "weekly_cash_flow" && <WeeklyCashFlowPanel />}
             {tab === "issues" && (
               <IssuesPanel
                 seedIssueId={search.issue ?? null}
@@ -1251,28 +1180,15 @@ function Admin() {
             )}
             {INCIDENT_BOARD_ENABLED && tab === "incident_board" && <IncidentBoard />}
             {tab === "accounting" && tierAllows(tier, "manager") && <AccountingPanel tier={tier} search={search} />}
-            {UNIFIED_FINANCE_ENDPOINT_ENABLED && tab === "finance" && <UnifiedFinancePanel />}
             {TOLLS_TICKETS_LEDGER_ENABLED && tab === "tolls_tickets" && <TollsTickets />}
-            {VEHICLE_PROFITABILITY_ENABLED && tab === "vehicle_profit" && <VehicleProfitPanel />}
             {FLEET_AVAILABILITY_ENABLED && tab === "fleet_availability" && (
               <FleetAvailability canOpenWaitingList={tierAllows(tier, "manager")} />
             )}
-            {PARTNER_STATEMENT_ENABLED && tab === "partner_statement" && <PartnerStatementPanel />}
-            {OWNER_EXPENSE_ENTRY_ENABLED && tab === "expense_entry" && <OwnerExpenseEntryPanel />}
-            {ACCOUNTANT_EXPORT_ENABLED && tab === "accountant_export" && <AccountantExportPanel />}
-            {TAX_EXPORT_ENABLED && tab === "tax_export" && <TaxExportPanel />}
-            {PAYOUT_BREAKDOWN_ENABLED && tab === "payout_breakdown" && <PayoutBreakdownPanel />}
-            {BILLING_HEALTH_ENABLED && tab === "billing_health" && <BillingHealthPanel />}
-            {FINANCE_DATA_QUALITY_ENABLED && tab === "finance_data_quality" && <FinanceDataQualityPanel />}
-            {FINANCE_EXPENSE_CATEGORIES_ENABLED && tab === "expense_categories" && <ExpenseCategoriesPanel />}
-            {FINANCE_AR_AGING_ENABLED && tab === "rent_aging" && <RentAgingPanel />}
             {FINANCE_DEPOSIT_LEDGER_ENABLED && tab === "finance_deposit_ledger" && <FinanceDepositLedgerPanel />}
-            {STRIPE_RISK_MONITOR_ENABLED && tab === "stripe_risk_monitor" && <StripeRiskMonitorPanel />}
-            {STRIPE_PAYOUT_RECON_ENABLED && tab === "stripe_payout_recon" && <StripePayoutReconPanel />}
             {APPLICANT_FUNNEL_ENABLED && tab === "funnel" && <ApplicantFunnelPanel />}
-            {RECEIVABLES_AGING_ENABLED && tab === "receivables_aging" && <ReceivablesAgingPanel />}
             {DEPOSIT_LEDGER_ENABLED && tab === "deposit_ledger" && <DepositLedgerPanel />}
             {tab === "settings" && <SettingsWorkspace tier={tier} section={search.section ?? null} />}
+            </Suspense>
           </main>
         </div>
       </div>

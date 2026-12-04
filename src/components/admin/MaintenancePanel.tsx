@@ -2,7 +2,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { useEffect, useState } from "react";
-import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { FleetServiceCenter } from "./FleetServiceCenter";
 import { OilChangePhotoReminders } from "./OilChangePhotoNotice";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,9 +27,12 @@ type Row = {
 
 type VehicleLite = {
   id: string;
+  unit_number?: string | null;
   year: number | null;
   make: string | null;
   model: string | null;
+  license_plate?: string | null;
+  vin?: string | null;
   status: string | null;
   current_odometer: number | null;
   last_oil_change_miles: number | null;
@@ -142,10 +145,9 @@ export function MaintenancePanel({
   else if (statusFilter === "in_shop") filtered = rows.filter((r) => r.status === "in_progress");
   else if (statusFilter === "down" || statusFilter === "due" || statusFilter === "needs_odo")
     filtered = [];
-  const vName = (id: string) => {
-    const v = vehicles.find((x) => x.id === id);
-    return v ? `${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}`.trim() : id.slice(0, 8);
-  };
+  const vehicleFallback = (v: VehicleLite) => ({
+    year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin, unitNumber: v.unit_number,
+  });
 
   async function updateStatus(id: string, status: string) {
     const { error } = await supabase.from("maintenance_records").update({ status }).eq("id", id);
@@ -277,8 +279,8 @@ export function MaintenancePanel({
           <ul className="divide-y divide-[#F4F4F6]">
             {downVehicles.map((v) => (
               <li key={v.id} {...rowNav(navigate, { tab: "vehicles", id: v.id }, "px-5 py-2.5 flex items-center gap-3")}>
-                <div className="text-[13px] text-[#111114] flex-1">
-                  {`${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}`.trim()}
+                <div className="min-w-0 flex-1">
+                  <LinkedVehicleCell vehicleId={v.id} size="sm" fallback={vehicleFallback(v)} />
                 </div>
                 <StatusPill tone="red">Maintenance</StatusPill>
                 <div className="text-[11px] text-[#9A9AA3] tabular-nums">
@@ -302,8 +304,8 @@ export function MaintenancePanel({
           <ul className="divide-y divide-[#F4F4F6]">
             {dueVehicles.map(({ v, reasons }) => (
               <li key={v.id} {...rowNav(navigate, { tab: "vehicles", id: v.id }, "px-5 py-2.5 flex items-center gap-3 flex-wrap")}>
-                <div className="text-[13px] text-[#111114] flex-1 min-w-[180px]">
-                  {`${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}`.trim()}
+                <div className="min-w-0 flex-1 sm:min-w-[180px]">
+                  <LinkedVehicleCell vehicleId={v.id} size="sm" fallback={vehicleFallback(v)} />
                 </div>
                 {reasons.map((r) => (
                   <StatusPill key={r} tone="amber">
@@ -333,8 +335,8 @@ export function MaintenancePanel({
           <ul className="divide-y divide-[#F4F4F6]">
             {needsOdoVehicles.map((v) => (
               <li key={v.id} {...rowNav(navigate, { tab: "vehicles", id: v.id }, "px-5 py-2.5 flex items-center gap-3")}>
-                <div className="text-[13px] text-[#111114] flex-1">
-                  {`${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}`.trim()}
+                <div className="min-w-0 flex-1">
+                  <LinkedVehicleCell vehicleId={v.id} size="sm" fallback={vehicleFallback(v)} />
                 </div>
                 <input
                   type="text"
@@ -395,10 +397,10 @@ export function MaintenancePanel({
               {filtered.map((r) => (
                 <tr key={r.id} {...rowNav(navigate, r.vehicle_id ? { tab: "vehicles", id: r.vehicle_id } : null)}>
                   <td className="px-3 py-2">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <VehiclePickerPhoto vehicleId={r.vehicle_id} className="h-8 w-11 shrink-0 rounded-md" iconClassName="h-3.5 w-3.5" />
-                      <span className="min-w-0 truncate">{vName(r.vehicle_id)}</span>
-                    </span>
+                    {(() => {
+                      const v = vehicles.find((x) => x.id === r.vehicle_id);
+                      return <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={v ? vehicleFallback(v) : undefined} />;
+                    })()}
                   </td>
                   <td className="min-w-0 px-3 py-2">
                     <AppSelect aria-label="Maintenance Status"

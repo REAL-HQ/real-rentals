@@ -45,15 +45,22 @@ import {
 } from "@/lib/missing-items";
 import { notDrivingGigYet } from "@/lib/fleet-review";
 import { isSuppressedEmail } from "@/lib/email-suppression";
+import {
+  BULK_MISSING_ITEMS_DAILY_CAP,
+  FLEET_BACKFILL_MAX_LIMIT,
+  bulkEmailQuotaStoppedToday,
+  bulkEmailRunLimit,
+  countBulkMissingItemsSentToday,
+} from "@/lib/bulk-email-cap";
 
 export const OUTREACH_LOG_TABLE = "applicant_outreach_log";
 const APP_COLUMNS =
-  "id,full_name,status,email,phone,sms_consent,sms_opt_out_at,license_photo_url,profile_screenshot_url,income_proof_url,trip_screenshots,vehicle_size,pickup_date,expected_duration,gig_status,drive_type,created_at,updated_at,deleted_at,primary_application_id,legal_hold,source,current_step";
+  "id,full_name,status,email,phone,sms_consent,sms_opt_out_at,license_photo_url,profile_screenshot_url,income_proof_url,trip_screenshots,vehicle_size,pickup_date,expected_duration,gig_status,drive_type,created_at,updated_at,deleted_at,primary_application_id,legal_hold,source,current_step,contact_status";
 const PREVIEW_LINK = "https://drivereal.com/thank-you?t=PRIVATE-14-DAY-LINK";
 
 export type OutreachDeps = {
   now?: () => Date;
-  sendEmail?: (a: { to: string; subject: string; html: string; track: { workflow: string } }) => Promise<{ ok: boolean; error?: string; blocked?: string }>;
+  sendEmail?: (a: { to: string; subject: string; html: string; track: { workflow: string } }) => Promise<{ ok: boolean; error?: string; blocked?: string; quotaExceeded?: boolean }>;
   sendSms?: (a: { to: string; body: string; kind: string; applicationId: string }) => Promise<{ ok: boolean; reason?: string; error?: string }>;
   mintLink?: (admin: any, applicationId: string) => Promise<string>;
   companyPhone?: (admin: any) => Promise<string>;
@@ -139,6 +146,15 @@ export async function loadOutreachSettings(admin: any): Promise<OutreachSettings
 async function defaultGate(admin: any, key: string) {
   const { loadAutomationControls, gateFor } = await import("@/lib/automation-controls.server");
   return gateFor(await loadAutomationControls(admin), key);
+}
+
+/** Remaining Missing Items email slots today, or a held reason that stops the run. */
+async function bulkEmailBudget(admin: any, now: Date): Promise<{ remaining: number; held?: string }> {
+  if (await bulkEmailQuotaStoppedToday(admin, now)) return { remaining: 0, held: "resend_daily_quota" };
+  const sentToday = await countBulkMissingItemsSentToday(admin, now);
+  const remaining = Math.max(0, BULK_MISSING_ITEMS_DAILY_CAP - sentToday);
+  if (remaining === 0) return { remaining: 0, held: "daily_email_cap" };
+  return { remaining };
 }
 
 /** Compute the plan (and, unless dryRun, send it). */
@@ -258,7 +274,16 @@ export async function runMissingItemsOutreach(
     plan.push({ app, items, step: d.step, key: d.key, email, sms: d.sms, insuranceNews });
   }
   summary.eligible = plan.length;
-  const cap = Math.max(1, Math.min(opts.limit ?? (opts.mode === "ongoing" ? settings.batchLimit : 50), 500));
+  const perRun = opts.mode === "backfill"
+    ? Math.max(1, Math.min(opts.limit ?? FLEET_BACKFILL_MAX_LIMIT, FLEET_BACKFILL_MAX_LIMIT))
+    : Math.max(1, Math.min(opts.limit ?? settings.batchLimit, settings.batchLimit));
+  let cap = perRun;
+  if (!dryRun) {
+    const budget = await bulkEmailBudget(admin, now);
+    if (budget.held) return { ...summary, held: budget.held };
+    cap = bulkEmailRunLimit({ perRun, remaining: budget.remaining });
+    if (cap === 0) return { ...summary, held: "daily_email_cap" };
+  }
   const batch = dryRun ? plan : plan.slice(0, cap);
   summary.planned = batch.length;
 
@@ -287,6 +312,11 @@ export async function runMissingItemsOutreach(
   for (const p of batch) {
     try {
       const sent = await sendOne(admin, p, opts.mode, phone, deps, closeInDays(p.step));
+      if (sent === "quota") {
+        summary.held = summary.sent ? undefined : "resend_daily_quota";
+        summary.skipped.resend_daily_quota = (summary.skipped.resend_daily_quota ?? 0) + (batch.length - (summary.sent + summary.failed));
+        break;
+      }
       if (sent) summary.sent++;
       else summary.failed++;
     } catch (e) {
@@ -303,7 +333,7 @@ async function defaultMintLink(a: any, id: string): Promise<string> {
 }
 
 /** Claim, mint the link, send, record. Returns true when at least one channel went out. */
-async function sendOne(admin: any, p: PlannedSend, mode: "ongoing" | "backfill", companyPhone: string, deps: OutreachDeps, closeInDays: number | null): Promise<boolean> {
+async function sendOne(admin: any, p: PlannedSend, mode: "ongoing" | "backfill", companyPhone: string, deps: OutreachDeps, closeInDays: number | null): Promise<boolean | "quota"> {
   const claim = await admin
     .from(OUTREACH_LOG_TABLE)
     .insert({ application_id: p.app.id, missing_key: p.key, step: p.step, source: mode, items: p.items, channels: [] })
@@ -337,6 +367,10 @@ async function sendOne(admin: any, p: PlannedSend, mode: "ongoing" | "backfill",
       track: { workflow: mode === "backfill" ? MISSING_ITEMS_BACKFILL_WORKFLOW : MISSING_ITEMS_EMAIL_WORKFLOW },
       sendEmail: send, app: p.app,
     });
+    if (mail.results?.some((r: any) => r?.quotaExceeded)) {
+      if (claimId) await admin.from(OUTREACH_LOG_TABLE).delete().eq("id", claimId);
+      return "quota";
+    }
     if (mail.sent > 0) {
       channels.push("email");
       for (const to of mail.targets) {
@@ -460,7 +494,15 @@ export async function runMissingItemsAutoClose(
     plan.push({ app: a, email: d.email && settings.email, sms: d.sms && settings.sms, lastMessageAt: d.lastMessageAt });
   }
   out.eligible = plan.length;
-  const batch = dryRun ? plan : plan.slice(0, Math.max(1, Math.min(opts.limit ?? settings.batchLimit, 200)));
+  const perRun = Math.max(1, Math.min(opts.limit ?? settings.batchLimit, settings.batchLimit));
+  let cap = perRun;
+  if (!dryRun) {
+    const budget = await bulkEmailBudget(admin, now);
+    if (budget.held) return { ...out, held: budget.held };
+    cap = bulkEmailRunLimit({ perRun, remaining: budget.remaining });
+    if (cap === 0) return { ...out, held: "daily_email_cap" };
+  }
+  const batch = dryRun ? plan : plan.slice(0, cap);
   for (const p of batch) out.channels[p.email && p.sms ? "email_and_sms" : p.email ? "email_only" : p.sms ? "sms_only" : "none"]++;
 
   if (dryRun) {
@@ -474,7 +516,14 @@ export async function runMissingItemsAutoClose(
   const phone = await (deps.companyPhone ?? (async (a: any) => (await (await import("@/lib/company.server")).getBusinessPhone(a)).display))(admin);
   for (const p of batch) {
     try {
-      if (await closeOne(admin, p, phone, deps)) out.closed++;
+      const closed = await closeOne(admin, p, phone, deps);
+      if (closed === "quota") {
+        // The applicant was already moved to Closed; the come-back email could not go out.
+        out.closed++;
+        out.skipped.resend_daily_quota = (out.skipped.resend_daily_quota ?? 0) + (batch.length - out.closed - out.failed);
+        break;
+      }
+      if (closed) out.closed++;
     } catch (e) {
       out.failed++;
       console.error("[missing-items] auto-close failed", p.app.id, e);
@@ -483,7 +532,7 @@ export async function runMissingItemsAutoClose(
   return out;
 }
 
-async function closeOne(admin: any, p: { app: OutreachApp; email: boolean; sms: boolean; lastMessageAt: string }, companyPhone: string, deps: OutreachDeps): Promise<boolean> {
+async function closeOne(admin: any, p: { app: OutreachApp; email: boolean; sms: boolean; lastMessageAt: string }, companyPhone: string, deps: OutreachDeps): Promise<boolean | "quota"> {
   const prior = String(p.app.status ?? "").toLowerCase();
   // Claim first: one open auto-close per application (unique index).
   const claim = await admin.from(AUTOCLOSE_TABLE)
@@ -523,6 +572,11 @@ async function closeOne(admin: any, p: { app: OutreachApp; email: boolean; sms: 
         admin, applicationId: p.app.id, subject, html: renderAutomationEmailHtml(body, link),
         track: { workflow: MISSING_ITEMS_AUTOCLOSE_WORKFLOW }, sendEmail: send, app: p.app,
       });
+      if (mail.results?.some((r: any) => r?.quotaExceeded)) {
+        errors.push("email: daily_quota_exceeded");
+        if (claimId) await admin.from(AUTOCLOSE_TABLE).update({ channels, error: errors.join("; ") || null }).eq("id", claimId);
+        return "quota";
+      }
       if (mail.sent > 0) {
         channels.push("email");
         for (const to of mail.targets) {
@@ -573,7 +627,7 @@ export async function reopenAutoClosed(admin: any, applicationId: string, now: D
  *   { "action": "backfill", "confirm": "send-once", "limit": 50 }  sends the
  *       one-time message to the next `limit` eligible existing applicants. Only
  *       when the Automations switch "Missing-Items Message (One-Time)" is On.
- *       Repeat until eligible is 0; nobody is ever messaged twice.
+ *       limit is at most 50 per run. Repeat until eligible is 0; nobody is ever messaged twice. Shared 40-email UTC-day cap with Follow-Up and Auto-Close.
  */
 export async function handleFleetMissingItems(
   request: Request,
@@ -598,8 +652,10 @@ export async function handleFleetMissingItems(
   }
   if (action !== "backfill") return fleetJson(400, { ok: false, error: 'action must be "preview" or "backfill".' });
   if (body.confirm !== "send-once") return fleetJson(400, { ok: false, error: 'Send confirm: "send-once" to run the one-time message.' });
-  const limit = body.limit == null ? 50 : Number(body.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return fleetJson(400, { ok: false, error: "limit must be 1 to 200." });
+  const limit = body.limit == null ? FLEET_BACKFILL_MAX_LIMIT : Number(body.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > FLEET_BACKFILL_MAX_LIMIT) {
+    return fleetJson(400, { ok: false, error: `limit must be 1 to ${FLEET_BACKFILL_MAX_LIMIT}.` });
+  }
   const r = await runMissingItemsOutreach(admin, { mode: "backfill", limit }, deps);
   if (r.held) return fleetJson(409, { ...r, ok: false, error: `Not sent: ${r.held}.` });
   await fleetAudit(deps as any)({

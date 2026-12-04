@@ -66,8 +66,8 @@ export const recordPartnerPreview = createServerFn({ method: "POST" })
     const actor = await requireViewAsStaff(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: p } = await supabaseAdmin.from("partners").select("id,name,business_name,email").eq("id", data.partnerId).maybeSingle();
-    if (!p) throw new Error("Partner not found");
-    const name = (p as any).business_name || (p as any).name || (p as any).email || "Partner";
+    if (!p) throw new Error("Owner not found");
+    const name = (p as any).business_name || (p as any).name || (p as any).email || "Owner";
     const action = data.event === "start" ? "partner_preview.started" : "partner_preview.ended";
     if (data.sessionKey) {
       const { data: existing } = await supabaseAdmin.from("audit_log").select("id")

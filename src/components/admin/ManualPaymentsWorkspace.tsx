@@ -15,7 +15,7 @@ import {
 // Practice Mode: in-memory only, never saved, never touches Stripe, charges,
 // rentals or the ledger. Real charges are read for display only.
 
-const ACTORS: Record<Role, string> = { owner: "Owner", manager: "Manager A", coordinator: "Coordinator", driver: "Driver" };
+const ACTORS: Record<Role, string> = { owner: "Admin", manager: "Manager A", coordinator: "Coordinator", driver: "Driver" };
 type Dialog = null | { kind: "record"; chargeId: string } | { kind: "verify" | "reject" | "reverse" | "extend" | "reconcile"; id: string };
 
 export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
@@ -154,7 +154,7 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
             </dl>
             <History c={c} />
             <div className="mt-4 flex flex-wrap gap-2">{actions(c)}</div>
-            {!canDecide(role) && <p className="mt-3 text-xs text-muted-foreground">Only a Manager or Owner can decide on payments.</p>}
+            {!canDecide(role) && <p className="mt-3 text-xs text-muted-foreground">Only a Manager or Admin can decide on payments.</p>}
           </ModalBody>
         </ModalShell>); })()}
 
@@ -177,7 +177,7 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
           if (dlg.kind === "extend") err = validateExtend(role, c, f.text, t);
           if (dlg.kind === "reconcile") err = validateReconcile(role, c, ch, colls, f.text, t);
           if (err) return toast.error(err);
-          if (dlg.kind === "verify") { setVerified((v) => ({ ...v, [c.chargeId]: (v[c.chargeId] ?? 0) + c.amount })); patch(c.id, (x) => ({ ...x, status: "verified", decidedBy: actor, selfException: f.self || undefined, audit: log(x, f.self ? "Verified — Owner self-verification exception" : "Verified", f.self || f.text) })); }
+          if (dlg.kind === "verify") { setVerified((v) => ({ ...v, [c.chargeId]: (v[c.chargeId] ?? 0) + c.amount })); patch(c.id, (x) => ({ ...x, status: "verified", decidedBy: actor, selfException: f.self || undefined, audit: log(x, f.self ? "Verified — Admin self-verification exception" : "Verified", f.self || f.text) })); }
           if (dlg.kind === "reject") patch(c.id, (x) => ({ ...x, status: "rejected", reason: f.text, audit: log(x, "Rejected", f.text) }));
           if (dlg.kind === "reverse") { setVerified((v) => ({ ...v, [c.chargeId]: (v[c.chargeId] ?? 0) - c.amount })); patch(c.id, (x) => ({ ...x, status: "reversed", reason: f.text, audit: log(x, "Reversed", f.text) })); }
           if (dlg.kind === "extend") patch(c.id, (x) => ({ ...x, status: "pending", expiresAt: addHours(t, PENDING_HOURS), audit: log(x, `Deadline extended ${PENDING_HOURS} hours`, f.text) }));
@@ -255,7 +255,7 @@ function DecisionDialog({ kind, c, isSelf, onClose, onSubmit }: { kind: keyof ty
         <div className="space-y-3 text-sm">
           {kind === "verify" && <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I confirmed the money arrived in our account or cash drawer.</label>}
           <label className="block">{kind === "verify" ? "How You Checked" : "Reason"}<textarea className={inputCls} rows={2} value={text} onChange={(e) => setText(e.target.value)} /></label>
-          {kind === "verify" && isSelf && <label className="block">Self-Verification Exception Reason (Owner Only)<textarea className={inputCls} rows={2} value={self} onChange={(e) => setSelf(e.target.value)} /></label>}
+          {kind === "verify" && isSelf && <label className="block">Self-Verification Exception Reason (Admin Only)<textarea className={inputCls} rows={2} value={self} onChange={(e) => setSelf(e.target.value)} /></label>}
         </div>
       </ModalBody>
       <ModalFooter><ModalButton onClick={onClose}>Cancel</ModalButton><ModalButton variant="primary" onClick={() => onSubmit({ confirmed, text, self })}>{DTITLE[kind].split(" ")[0]}</ModalButton></ModalFooter>

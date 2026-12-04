@@ -22,7 +22,11 @@
 //   insurance_included_v120  "REAL RENTALS - Vehicle Rental Agreement (v1.20)" (agreement-v120.ts):
 //                       v1.19 with Section 2.2 capped so automatic renewal ends no
 //                       later than 11 months after the Rental Start Date; the
-//                       default for new sends.
+//                       previous default for new sends.
+//   insurance_included_v121  "REAL RENTALS - Vehicle Rental Agreement (v1.21)" (agreement-v121.ts):
+//                       v1.20 with a processing fee per toll ($2.50). Tickets and
+//                       citations keep the $25 administrative fee; the default for
+//                       new sends. Older agreements keep tolls at cost.
 // no_insurance and insurance_required are RETIRED (Nov 19 2026): they stay here
 // so they can still be previewed and compared, but nothing can send them. See
 // RETIRED_REASON below for why they were retired rather than patched.
@@ -41,6 +45,7 @@ import { V117_SOURCE, V117_TERM_DEFAULTS } from "@/lib/agreement-v117";
 import { V118_SOURCE, V118_TERM_DEFAULTS } from "@/lib/agreement-v118";
 import { V119_SOURCE, V119_TERM_DEFAULTS } from "@/lib/agreement-v119";
 import { V120_SOURCE, V120_TERM_DEFAULTS } from "@/lib/agreement-v120";
+import { V121_SOURCE, V121_TERM_DEFAULTS } from "@/lib/agreement-v121";
 
 export type LibraryTemplate = {
   key: string;
@@ -192,6 +197,12 @@ export const LIBRARY: LibraryTemplate[] = [
     source: V120_SOURCE, terms: V120_TERM_DEFAULTS, body: writeTerms(V120_SOURCE, V120_TERM_DEFAULTS), reservationStyle: "amount",
     compareWith: "insurance_included_v119",
   },
+  {
+    key: "insurance_included_v121", name: "Vehicle Rental Agreement — Insurance Included", displayVersion: "1.21",
+    insuranceRequired: false, insuranceIncluded: true, sourceFile: "agreement-v121.ts (v1.20 with a processing fee per toll, Dec 3 2026)",
+    source: V121_SOURCE, terms: V121_TERM_DEFAULTS, body: writeTerms(V121_SOURCE, V121_TERM_DEFAULTS), reservationStyle: "amount",
+    compareWith: "insurance_included_v120",
+  },
 ];
 
 export const LIBRARY_KEYS = LIBRARY.map((t) => t.key) as [string, ...string[]];
@@ -228,14 +239,14 @@ export function lineDiff(a: string, b: string): { t: "same" | "del" | "add"; lin
 }
 
 /**
- * The agreement new sends use when no saved template is active: v1.20
- * (Insurance Included) = v1.19 with Section 2.2 capped so automatic renewal
- * ends no later than 11 months after the Rental Start Date. v1.19, v1.18,
- * v1.17, v1.16, v1.15 and v1.14 stay approved and selectable. Signed
- * agreements keep the text they were signed with. Sending v1.20 takes effect
- * only when this change is merged.
+ * The agreement new sends use when no saved template is active: v1.21
+ * (Insurance Included) = v1.20 with a $2.50 processing fee per toll (tickets
+ * and citations keep the $25 administrative fee). v1.20 and older stay
+ * approved and selectable. Signed agreements keep the text they were signed
+ * with, so older rentals keep tolls at cost. Sending v1.21 takes effect only
+ * when this change is merged.
  */
-export const DEFAULT_LIBRARY_KEY = "insurance_included_v120";
+export const DEFAULT_LIBRARY_KEY = "insurance_included_v121";
 /** Library families the Owner approved for sending (an Owner approval, not a legal review). */
 export const OWNER_APPROVED_LIBRARY: Record<string, { at: string; by: string }> = {
   insurance_included: { at: "2026-11-16", by: "Dolmar Cross (Owner), t319u" },
@@ -252,6 +263,9 @@ export const OWNER_APPROVED_LIBRARY: Record<string, { at: string; by: string }> 
   insurance_included_v119: { at: "2026-11-28", by: "Dolmar Cross (Owner), on merging the v1.19 PR" },
   // Takes effect only when Dolmar merges the PR that adds it.
   insurance_included_v120: { at: "2026-11-28", by: "Dolmar Cross (Owner), on merging the v1.20 PR" },
+  // Dolmar decided the $2.50 per toll fee (relayed by Fleet Manager, Dec 3 2026).
+  // Takes effect only when Dolmar merges the PR that adds it.
+  insurance_included_v121: { at: "2026-12-03", by: "Dolmar Cross (Owner), on merging the v1.21 PR" },
 };
 
 /** True when a library family is retired (previewable, never sendable). */

@@ -17,6 +17,7 @@
  * Inert until migration 20261122200000 adds email_deliveries.meta: the
  * select names that column, and a missing column returns { inert }.
  */
+import { isContactClosed } from "@/lib/contact-closed";
 import { isMissingColumnError } from "@/lib/db-errors";
 
 export const LEAD_ALERT_STUCK_MINUTES = 10;
@@ -36,7 +37,7 @@ export type LeadAlertSweepReport = {
   skipped: number;
 };
 
-const APP_COLS = "id,full_name,phone,email,city,state,market_id,pickup_date,platforms,sms_consent,source,deleted_at";
+const APP_COLS = "id,full_name,phone,email,city,state,market_id,pickup_date,platforms,sms_consent,source,deleted_at,contact_status";
 
 export async function sweepStuckLeadAlerts(
   admin: Admin,
@@ -121,6 +122,8 @@ async function handleStuckRow(
 
   const { data: app } = await admin.from("applications").select(APP_COLS).eq("id", meta.applicationId).maybeSingle();
   if (!app || app.deleted_at) return "markedOnly";
+  // A lead closed since the alert was cut off (Declined, Unqualified) is not alerted late.
+  if (isContactClosed(app)) return "markedOnly";
   let market: string | null = null;
   if (app.market_id) {
     const { data: m } = await admin.from("markets").select("name").eq("id", app.market_id).maybeSingle();
