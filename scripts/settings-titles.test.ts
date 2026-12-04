@@ -67,8 +67,10 @@ describe("One-word settings labels", () => {
   it("uses Autofill and Owners, and no multi-word list or group titles", () => {
     assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "safe_autofill")?.label, "Autofill");
     assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "partners")?.label, "Owners");
+    // Reservation Fees is the approved 2-word label (never "Deposits").
+    assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "deposits")?.label, "Reservation Fees");
     for (const section of SETTINGS_SECTIONS) {
-      assert.equal(section.label.includes(" "), false, `${section.id} label is one word`);
+      if (section.id !== "deposits") assert.equal(section.label.includes(" "), false, `${section.id} label is one word`);
       assert.equal(section.group.includes(" "), false, `${section.id} group is one word`);
     }
     assert.match(autofill, /aria-label="Autofill enabled"/);
