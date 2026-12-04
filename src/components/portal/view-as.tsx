@@ -17,6 +17,7 @@ import {
   type ViewAsState,
 } from "@/lib/driver-view-as";
 import { buildDemoPortal, type DemoPortal } from "@/lib/driver-view-as-demo";
+import { demoSubmissionPhotoUrl } from "@/lib/demo-vehicle-photos";
 import {
   getDriverDashboard,
   getMyRentalHistory,
@@ -49,7 +50,7 @@ import { getMyApplicationTimeline } from "@/lib/application-timeline.functions";
 import { getMyPartnerPortal, getMyPartnerFinancials, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl, getMyVehicleReceipts } from "@/lib/partner-portal.functions";
 import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 
-type Entry = { kind: PortalCallKind; sample?: keyof DemoPortal };
+type Entry = { kind: PortalCallKind; sample?: keyof DemoPortal; submissionPhoto?: true };
 
 /** Every Driver Portal read. Anything not listed is treated as a write. */
 const PORTAL_CALLS = new Map<unknown, Entry>([
@@ -76,7 +77,7 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   [getMyPartnerPortal, { kind: "demo", sample: "partnerPortal" }],
   [getMyPartnerInbox, { kind: "demo", sample: "partnerInbox" }],
   [getMyPartnerFinancials, { kind: "demo", sample: "partnerFinancials" }],
-  [getMySubmissionPhotoUrl, { kind: "read" }],
+  [getMySubmissionPhotoUrl, { kind: "demo", submissionPhoto: true }],
   // Reads behind switches that are Off today: no sample data, quietly empty in the demo.
   [getPortalNotices, { kind: "read" }],
   [getPortalDocumentUpdates, { kind: "read" }],
@@ -118,6 +119,11 @@ export function resolveViewAsCall<F extends (...a: any[]) => Promise<any>>(
   const entry = PORTAL_CALLS.get(fn);
   const action = viewAsCallAction(state, entry?.kind ?? "write");
   if (action === "server") return call;
+  if (action === "sample" && demo && entry?.submissionPhoto) {
+    return (async (opts?: { data?: { submissionId?: string } }) => ({
+      url: demoSubmissionPhotoUrl(String(opts?.data?.submissionId ?? "")),
+    })) as unknown as F;
+  }
   if (action === "sample" && demo && entry?.sample) {
     const key = entry.sample;
     return (async () => structuredClone(demo[key])) as unknown as F;

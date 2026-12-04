@@ -1,6 +1,6 @@
 // Staff View As (t895u): auth guard, view-only blocking and Demo Driver data.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 // ---------------------------------------------------------------- fakes
 type Row = Record<string, any>;
@@ -40,6 +40,7 @@ const {
   canViewAsDriver, parseViewAs, viewAsHref, partnerViewAsHref, viewAsCallAction, isViewOnlyError, ViewOnlyError, VIEW_ONLY,
 } = await import("../src/lib/driver-view-as");
 const { buildDemoPortal, demoDay, DEMO_IDS, DEMO_PLATE } = await import("../src/lib/driver-view-as-demo");
+const { DEMO_SONATA_SUBMISSION_ID, DEMO_VEHICLE_PHOTOS, demoSubmissionPhotoUrl } = await import("../src/lib/demo-vehicle-photos");
 const { availableExperiences, experienceHref, isPortalPreview, EXPERIENCE_LABELS } = await import("../src/lib/experience");
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
@@ -356,6 +357,30 @@ describe("Demo Driver data", () => {
     expect(json).not.toMatch(/kill|gps|tracker|deposit is/i);
     expect(json).not.toMatch(/\u2014/);
     expect(buildDemoPortal(now)).toEqual(demo);
+  });
+
+  test("Demo vehicles use bundled real photos, not the Sample Car drawing", () => {
+    expect(demo.dashboard.vehicle?.photo).toBe(DEMO_VEHICLE_PHOTOS.camrySeSilver);
+    expect(demo.rentalHistory[0].vehicle?.photo).toBe(DEMO_VEHICLE_PHOTOS.camrySeSilver);
+    const [camry, accord] = demo.partnerPortal.vehicles;
+    expect(camry.photoPath).toBe(DEMO_VEHICLE_PHOTOS.camrySeSilver);
+    expect(accord.photoPath).toBe(DEMO_VEHICLE_PHOTOS.accordWhite);
+    const sub = demo.partnerPortal.submissions[0];
+    expect(sub.photoCount).toBe(1);
+    expect(sub.photoUrl).toBe(DEMO_VEHICLE_PHOTOS.sonata);
+    expect(demoSubmissionPhotoUrl(DEMO_SONATA_SUBMISSION_ID)).toBe(DEMO_VEHICLE_PHOTOS.sonata);
+    expect(demoSubmissionPhotoUrl("00000000-0000-4000-8000-00000000dead")).toBeNull();
+    expect(json).not.toContain("/preview/sample-car.svg");
+    expect(json).not.toMatch(/https?:\/\//);
+    for (const rel of Object.values(DEMO_VEHICLE_PHOTOS)) {
+      expect(rel.startsWith("/demo-vehicles/")).toBe(true);
+      expect(existsSync(`public${rel}`)).toBe(true);
+    }
+    expect(existsSync("public/demo-vehicles/CREDITS.md")).toBe(true);
+    const viewAs = readFileSync("src/components/portal/view-as.tsx", "utf8");
+    expect(viewAs).toContain("submissionPhoto: true");
+    expect(viewAs).toContain("demoSubmissionPhotoUrl");
+    expect(readFileSync("src/lib/partner-portal-fixture.ts", "utf8")).not.toContain("/preview/sample-car.svg");
   });
 });
 

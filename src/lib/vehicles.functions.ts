@@ -770,15 +770,49 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
     if (isManager) {
       // The RPC is service-role only; a Coordinator never reaches this branch,
       // so no financial figure is computed for them, let alone returned.
+      // Revenue follows the shared earnings rule (collectedOn); Expenses,
+      // Maintenance and Days On Rent come from vehicle_pl with linked service
+      // counted once, the same as the Accounting Expenses tab. Read only.
       const { data: pl } = await supabaseAdmin.rpc("vehicle_pl", {});
-      const row = ((pl ?? []) as any[]).find((p) => p.vehicle_id === data.id);
-      if (row) {
+      const plRow = ((pl ?? []) as any[]).find((p) => p.vehicle_id === data.id) ?? null;
+      const { data: carRentals } = await supabaseAdmin.from("rentals").select("id").eq("vehicle_id", data.id).limit(5000);
+      const rentalIds = ((carRentals ?? []) as { id: string }[]).map((r) => r.id);
+      const payFilter = rentalIds.length ? `vehicle_id.eq.${data.id},rental_id.in.(${rentalIds.join(",")})` : `vehicle_id.eq.${data.id}`;
+      const { data: carPayments, error: payError } = await supabaseAdmin
+        .from("payments")
+        .select("vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
+        .in("status", ["paid", "refunded"])
+        .or(payFilter)
+        .limit(10000);
+      if (payError) console.error("[vehicle-profile] lifetime payments read failed", payError.message);
+      let linked: import("@/lib/accounting-overview").LinkedMaintenance[] | null = null;
+      const { data: linkRows, error: linkError } = await supabaseAdmin
+        .from("vehicle_expenses")
+        .select("maintenance_record_id")
+        .eq("vehicle_id", data.id)
+        .not("maintenance_record_id", "is", null)
+        .limit(5000);
+      if (!linkError) {
+        const ids = [...new Set(((linkRows ?? []) as { maintenance_record_id: string | null }[]).map((r) => r.maintenance_record_id).filter(Boolean))] as string[];
+        if (!ids.length) linked = [];
+        else {
+          const { data: recs, error: recError } = await supabaseAdmin
+            .from("maintenance_records")
+            .select("id, vehicle_id, company_share, total_cost, performed_on, completed_at, created_at")
+            .in("id", ids);
+          if (!recError) linked = (recs ?? []) as import("@/lib/accounting-overview").LinkedMaintenance[];
+        }
+      }
+      if (!payError) {
+        const { buildVehicleLifetimePl } = await import("@/lib/vehicle-lifetime-pl");
+        financials = buildVehicleLifetimePl({ vehicleId: data.id, rentalIds, payments: carPayments ?? [], plRow, linked });
+      } else if (plRow) {
         financials = {
-          revenue: Number(row.revenue ?? 0),
-          expenses: Number(row.expenses ?? 0),
-          maintenance: Number(row.maintenance ?? 0),
-          net: Number(row.net ?? 0),
-          days_on_rent: Number(row.days_on_rent ?? 0),
+          revenue: Number(plRow.revenue ?? 0),
+          expenses: Number(plRow.expenses ?? 0),
+          maintenance: Number(plRow.maintenance ?? 0),
+          net: Number(plRow.net ?? 0),
+          days_on_rent: Number(plRow.days_on_rent ?? 0),
         };
       }
     }

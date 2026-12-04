@@ -10,6 +10,8 @@ import {
   DMV_NEEDS_STAFF_CODE,
   DMV_NEEDS_STAFF_PREFIX,
   evaluateDmvGate,
+  dmvCheckFromReport,
+  mergeDmvChecks,
   dmvLogBlockers,
   dmvStatusLabel,
   normalizeLicenseState,
@@ -41,7 +43,36 @@ export function toDmvCheck(r: any): DmvCheck {
   };
 }
 
-/** Newest first. installed=false when the migration is not applied. */
+const REPORT_COLUMNS = "id,report_type,status,license_status,license_state,checked_at,created_at,recorded_by_label,note";
+
+function reportsNotInstalled(err: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code ?? "");
+  if (code === "42P01" || code === "PGRST205") return true;
+  return /background_reports/.test(String(err.message ?? "")) && /does not exist|schema cache|could not find/i.test(String(err.message ?? ""));
+}
+
+/** FL DMV entries on the Screening tab, as checks. A read error fails closed. */
+async function listReportChecks(admin: any, applicationId: string, limit: number): Promise<DmvCheck[]> {
+  const res = await admin
+    .from("background_reports")
+    .select(REPORT_COLUMNS)
+    .eq("application_id", applicationId)
+    .eq("report_type", "dmv_license_check")
+    .eq("status", "reported")
+    .order("checked_at", { ascending: false })
+    .limit(limit);
+  if (res.error) {
+    if (reportsNotInstalled(res.error)) return [];
+    throw new Error(DMV_CHECK_UNAVAILABLE);
+  }
+  return ((res.data ?? []) as any[]).map(dmvCheckFromReport).filter((c): c is DmvCheck => c !== null);
+}
+
+/**
+ * Newest first: staff-logged checks plus FL DMV reports on the Screening tab.
+ * installed=false when the license_dmv_checks migration is not applied.
+ */
 export async function listDmvChecks(admin: any, applicationId: string, limit = 10): Promise<{ installed: boolean; checks: DmvCheck[] }> {
   if (!admin || typeof admin.from !== "function") return { installed: false, checks: [] };
   const res = await admin.from("license_dmv_checks").select(COLUMNS).eq("application_id", applicationId).order("checked_at", { ascending: false }).limit(limit);
@@ -49,7 +80,9 @@ export async function listDmvChecks(admin: any, applicationId: string, limit = 1
     if (notInstalled(res.error)) return { installed: false, checks: [] };
     throw new Error(DMV_CHECK_UNAVAILABLE);
   }
-  return { installed: true, checks: ((res.data ?? []) as any[]).map(toDmvCheck) };
+  const logged = ((res.data ?? []) as any[]).map(toDmvCheck);
+  const reports = await listReportChecks(admin, applicationId, limit);
+  return { installed: true, checks: mergeDmvChecks(logged, reports).slice(0, limit) };
 }
 
 export type DmvCheckResult = { installed: boolean; gate: DmvGate | null; message: string | null };
