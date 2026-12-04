@@ -540,11 +540,12 @@ function VehiclesTab({ data, onAdd }: { data: PartnerPortalData; onAdd: () => vo
 function SubmissionRow({ s }: { s: PartnerPortalData["submissions"][number] }) {
   const photoFn = useViewAsServerFn(getMySubmissionPhotoUrl);
   const previewData = usePreviewPartnerData();
-  const photoQ = useQuery({ queryKey: ["partner", "sub-photo", s.id], queryFn: () => photoFn({ data: { submissionId: s.id, ...previewData } }), staleTime: 5 * 60_000, enabled: s.photoCount > 0 });
+  const photoQ = useQuery({ queryKey: ["partner", "sub-photo", s.id], queryFn: () => photoFn({ data: { submissionId: s.id, ...previewData } }), staleTime: 5 * 60_000, enabled: s.photoCount > 0 && !s.photoUrl });
+  const photo = s.photoUrl || photoQ.data?.url;
   const label = s.status === "approved" ? "Approved" : s.status === "declined" ? "Not Accepted" : "Under Review";
   return (
     <div className="rounded-lg border border-border bg-white p-3 flex items-center gap-3 text-sm">
-      <div className="h-12 w-16 rounded bg-soft overflow-hidden shrink-0">{photoQ.data?.url ? <img src={photoQ.data.url} alt="" className="h-full w-full object-cover" /> : null}</div>
+      <div className="h-12 w-16 rounded bg-soft overflow-hidden shrink-0">{photo ? <img src={photo} alt={s.label} className="h-full w-full object-cover" /> : null}</div>
       <div className="flex-1 min-w-0">
         <div className="font-medium truncate">{s.label}</div>
         <div className="text-xs text-muted-foreground">{s.vin ? `VIN …${vinLast6(s.vin)} · ` : ""}Submitted {fmtDate(s.createdAt)} · {s.photoCount} photo{s.photoCount === 1 ? "" : "s"}{s.hasRegistration ? " · Registration on file" : ""}</div>
