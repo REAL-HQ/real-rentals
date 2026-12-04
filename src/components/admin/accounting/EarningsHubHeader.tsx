@@ -119,7 +119,7 @@ export function EarningsHubHeader({
       </div>
 
       <TooltipProvider delayDuration={150}>
-        <div className="mt-2 grid grid-cols-2 gap-x-4 border-t border-[#EDEDF0] sm:flex sm:flex-wrap" data-testid="earnings-hub-legend">
+        <div className="mt-2 flex flex-wrap justify-center gap-x-10 gap-y-1 border-t border-[#EDEDF0]" data-testid="earnings-hub-legend">
           {EARNINGS_BUCKETS.filter((b) => b.id !== "other" || (hub?.totals.other ?? 0) !== 0).map((b) => (
             <LegendItem key={b.id} label={b.label} help={b.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: b.color }} />} value={hub ? formatEarnings(hub.totals[b.id]) : "\u2013"} />
           ))}
@@ -146,8 +146,8 @@ export function EarningsHubHeader({
 function LegendItem({ label, help, swatch, value }: { label: string; help: string; swatch: ReactNode; value: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="min-w-0 flex-1 py-3.5 pr-2 sm:min-w-[150px] sm:pr-4">
-      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#55555E] sm:text-[12.5px]">
+    <div className="px-3 py-3.5 text-center sm:min-w-[140px]">
+      <div className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-[#55555E] sm:text-[12.5px]">
         {swatch}
         <span className="whitespace-nowrap">{label}</span>
         <Tooltip open={open} onOpenChange={setOpen}>
@@ -167,7 +167,7 @@ function LegendItem({ label, help, swatch, value }: { label: string; help: strin
           </TooltipContent>
         </Tooltip>
       </div>
-      <div className="mt-1 text-[20px] font-semibold tabular-nums text-[#111114]">{value}</div>
+      <div className="mt-1 text-center text-[20px] font-semibold tabular-nums text-[#111114]">{value}</div>
     </div>
   );
 }
