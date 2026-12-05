@@ -48,6 +48,7 @@ import { getDriverAgreements, getDriverAgreementPdf } from "@/lib/driver-agreeme
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
 import { getMyApplicationTimeline } from "@/lib/application-timeline.functions";
 import { getMyOwnerTaxSummary } from "@/lib/owner-tax-summary.functions";
+import { getMyVehicleClaims } from "@/lib/vehicle-claims.functions";
 import { getMyPartnerPortal, getMyPartnerFinancials, getMyPartnerPerformance, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl, getMyVehicleReceipts } from "@/lib/partner-portal.functions";
 import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 
@@ -101,6 +102,8 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   // Owner Earnings reads (Performance, Tax Summary). Real owners read live; the Demo Owner shows empty.
   [getMyPartnerPerformance, { kind: "read" }],
   [getMyOwnerTaxSummary, { kind: "read" }],
+  // Owner Claims: read only list of the owner's own cars' claims. Demo shows the empty state.
+  [getMyVehicleClaims, { kind: "read" }],
 ]);
 
 export function portalCallKind(fn: unknown): PortalCallKind {

@@ -34,6 +34,8 @@ import { ViewAsProvider, useViewAsServerFn, useViewOnly, viewOnlyToast } from "@
 import { ViewAsBar } from "@/components/portal/ViewAsBar";
 import { ExperienceSwitcher } from "@/components/ExperienceSwitcher";
 import { recordPartnerPreview } from "@/lib/partner-preview.functions";
+import { getMyVehicleClaims } from "@/lib/vehicle-claims.functions";
+import { OwnerClaimsSection } from "@/components/claims/OwnerClaimsSection";
 import { canViewAsDriver, isViewOnlyError, parseViewAs, partnerViewAsHref, type ViewAsState } from "@/lib/driver-view-as";
 import { availableExperiences, experienceHref, isPortalPreview, storeExperience, type Experience } from "@/lib/experience";
 import { tierFromRoles, type StaffTier } from "@/lib/roles";
@@ -797,6 +799,7 @@ function EarningsTab({ preview, vehicles, payoutsLocked = false }: { preview?: P
 
 function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: PartnerFinancials }) {
   const fetchFin = useViewAsServerFn(getMyPartnerFinancials);
+  const fetchClaims = useViewAsServerFn(getMyVehicleClaims);
   const previewData = usePreviewPartnerData();
   const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -807,6 +810,10 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
   const inService = data.vehicles.filter((v) => v.status === "in_service");
   const expenses = loaded.expenses.filter((e) => isServiceExpense(e.category));
   const byId = new Map(data.vehicles.map((v) => [v.id, v]));
+  const claimPhoto = (id: string, name: string) => {
+    const url = resolvePhotoUrl(byId.get(id)?.photoPath ?? null);
+    return url ? <img src={url} alt={name} className="h-full w-full object-cover" loading="lazy" /> : null;
+  };
   return (
     <div className="space-y-8" data-testid="partner-service">
       <section>
@@ -856,6 +863,7 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
         )}
         <p className="mt-2 text-xs text-muted-foreground">Full Cost is the whole bill. Your share is taken out per your agreement and shows as Your Expenses on Earnings. Your payout statement is the final record.</p>
       </section>
+      <OwnerClaimsSection fetchClaims={fetchClaims} previewData={previewData} renderPhoto={claimPhoto} disabled={Boolean(preview)} />
     </div>
   );
 }

@@ -83,7 +83,7 @@ describe("navigation", () => {
 
 describe("tabs and permissions", () => {
   test("owner sees all views and subtabs; manager no Revenue or Fixed", () => {
-    expect(accountingViewsFor("owner").map((v) => v.id)).toEqual(["overview", "revenue", "expenses", "performance"]);
+    expect(accountingViewsFor("owner").map((v) => v.id)).toEqual(["overview", "revenue", "expenses", "performance", "pricing"]);
     expect(accountingViewsFor("manager").map((v) => v.id)).toEqual(["overview", "expenses", "performance"]);
     expect(accountingViewsFor("coordinator")).toEqual([]);
     expect(expenseSubtabsFor("owner").map((s) => s.id)).toEqual(["ledger", "fixed", "reimbursements"]);
