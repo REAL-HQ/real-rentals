@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Removed the unified sign-in helper sentence and labeled the existing staff choice Admin without changing authentication, role checks or account records.
+- [x] Verified Admin selection and the password-reset form/back navigation in Preview with no console errors; 45 focused tests passed, no credentials or emails changed/sent, and no publication. The separate activation-readiness script could not complete because its existing SMS test stub lacks toE164.
+- [x] Repaired the preview's blocked server-only request-metadata import through the existing audit server helper; activation rules and records unchanged, and the latest build is OK.
 - [x] Restored Waitlist as a primary Drivers status button between Approved and Active; Suspended, Declined and Closed remain under Filters. No data or access changes.
 - [x] Driver profile text, number and date fields now have explicit Save controls plus Saving/Saved/Not Saved feedback; click-away saving and existing authorization/field rules remain. Typecheck, build and 37 handler/security checks passed. No real driver change was submitted; live visual verification remained unavailable because the Preview tab stayed on Loading.
 - [x] Pickup Complete turns green after saved payment confirmation with a listed method and positive exact amount; Rental Active still requires real activation. Forty-four focused tests, three lifecycle checks and 77 activation checks passed; build OK. No payment records, activations or publication changes; visual check not rerun after the prior Preview Loading issue.

@@ -22,6 +22,21 @@ const currentRequest = createServerOnlyFn(async () => {
   return getRequest();
 });
 
+export async function requestNetworkMetadata(): Promise<{ ip: string | null; user_agent: string | null }> {
+  try {
+    const req = await currentRequest();
+    return {
+      ip:
+        req?.headers?.get("cf-connecting-ip") ??
+        req?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+        null,
+      user_agent: req?.headers?.get("user-agent") ?? null,
+    };
+  } catch {
+    return { ip: null, user_agent: null };
+  }
+}
+
 export type AuditEntry = {
   /** Past-tense, dotted: 'application.approved', 'role.granted'. */
   action: string;
@@ -46,19 +61,7 @@ export async function logAudit(actor: Actor | null, entry: AuditEntry): Promise<
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    let ip: string | null = null;
-    let userAgent: string | null = null;
-    try {
-      const req = await currentRequest();
-      ip =
-        req?.headers?.get("cf-connecting-ip") ??
-        req?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-        null;
-      userAgent = req?.headers?.get("user-agent") ?? null;
-    } catch {
-      // Called outside a request (a cron sweep, say) — the entry is still
-      // worth writing without the network context.
-    }
+    const { ip, user_agent: userAgent } = await requestNetworkMetadata();
 
     await supabaseAdmin.from("audit_log").insert({
       actor_user_id: actor?.userId ?? null,

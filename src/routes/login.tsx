@@ -11,7 +11,7 @@ import { verifyLoginRole } from "@/lib/login-roles.functions";
 import { LOGIN_ROLES, LOGIN_ROLE_MISSING, parseLoginRole, type LoginRoleId } from "@/lib/login-roles";
 
 /**
- * Unified sign-in for Driver, Partner and Team. The main-site Login button
+ * Unified sign-in for Driver, Owner and Admin. The main-site Login button
  * lands here. Accounts come from approval, invite or Reserved, never from
  * this page.
  *
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       { title: "Sign In — REAL RENTALS" },
-      { name: "description", content: "Sign in to your REAL RENTALS driver portal, owner portal or team back office." },
+      { name: "description", content: "Sign in to your REAL RENTALS driver portal, owner portal or admin back office." },
       { property: "og:title", content: "Sign In — REAL RENTALS" },
       { property: "og:description", content: "Sign in to your REAL RENTALS account." },
       { property: "og:type", content: "website" },
@@ -123,7 +123,7 @@ function LoginPage() {
 
   function needRole(): LoginRoleId | null {
     if (!role) {
-      setErr("Choose whether you're signing in as a Driver, Owner or Team member.");
+      setErr("Choose whether you're signing in as a Driver, Owner or Admin.");
       return null;
     }
     return role;
@@ -291,11 +291,11 @@ function LoginPage() {
   return (
     <Shell>
       <h1 className="text-3xl font-semibold">{isForgot ? "Reset Your Password" : "Sign In"}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {isForgot
-          ? "We'll email you a link to set a new one."
-          : "Choose the area you're signing in to, then enter your email and password."}
-      </p>
+      {isForgot && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          We'll email you a link to set a new one.
+        </p>
+      )}
 
       {!isForgot && <RolePicker />}
 
