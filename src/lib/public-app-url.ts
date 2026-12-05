@@ -148,7 +148,9 @@ export function publicAppUrl(pathAndQuery = "/"): string {
 
 export type AuthOtpType = "recovery" | "invite" | "magiclink" | "signup" | "email_change" | "email";
 
-const AUTH_NEXT_PATHS = new Set(["/invite", "/partner", "/set-password", "/portal", "/login", "/admin"]);
+const AUTH_NEXT_PATHS = new Set(["/invite", "/owner", "/set-password", "/portal", "/login", "/admin"]);
+/** The Owner Portal moved from /partner to /owner (Dec 2026). Links already sent still land in the right place. */
+const AUTH_NEXT_RENAMES: Record<string, string> = { "/partner": "/owner" };
 
 /**
  * A relative post-confirm path the app is allowed to send someone to.
@@ -166,8 +168,9 @@ export function safeAuthNextPath(raw: string | null | undefined): string | null 
     return null;
   }
   if (url.origin !== PRODUCTION_ORIGIN) return null;
-  if (!AUTH_NEXT_PATHS.has(url.pathname)) return null;
-  return `${url.pathname}${url.search}`;
+  const pathname = AUTH_NEXT_RENAMES[url.pathname] ?? url.pathname;
+  if (!AUTH_NEXT_PATHS.has(pathname)) return null;
+  return `${pathname}${url.search}`;
 }
 
 /**

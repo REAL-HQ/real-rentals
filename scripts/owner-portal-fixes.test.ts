@@ -8,7 +8,7 @@ import { partnerAlerts, partnerSearchItems } from "../src/lib/partner-overview";
 import { PARTNER_STRIPE_CONNECT_ENABLED } from "../src/lib/partner-portal";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-const route = read("src/routes/partner.tsx");
+const route = read("src/routes/owner.tsx");
 
 describe("owner portal fixes", () => {
   test("Earnings receipts column label cannot widen the page on mobile", () => {

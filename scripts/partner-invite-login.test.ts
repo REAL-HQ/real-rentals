@@ -108,7 +108,7 @@ describe("approval invite is sent once, and only when approved", () => {
 describe("unified login roles", () => {
   test("each role routes to its area, and a mismatch is refused", () => {
     expect(loginDestination("driver")).toBe("/portal");
-    expect(loginDestination("partner")).toBe("/partner");
+    expect(loginDestination("partner")).toBe("/owner");
     expect(loginDestination("team")).toBe("/admin");
     expect(loginRoleAllowed("team", { roles: ["admin"] })).toBe(true);
     expect(loginRoleAllowed("team", { roles: ["team"] })).toBe(true);
@@ -135,7 +135,7 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
   });
 
   test("the partner portal has no self sign-up and sends visitors to /login", () => {
-    const page = read("src/routes/partner.tsx");
+    const page = read("src/routes/owner.tsx");
     expect(page).not.toContain("requestEmailSignup");
     expect(page).not.toContain("Create Account");
     expect(page).toContain('to: "/login"');

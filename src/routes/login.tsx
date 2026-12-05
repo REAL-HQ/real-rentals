@@ -74,8 +74,8 @@ function LoginPage() {
     }
     if (r.destination === "/portal") {
       await navigate({ to: "/portal", replace, ...(pay === "balance" ? { search: { pay: "balance" } as any } : {}) });
-    } else if (r.destination === "/partner") {
-      await navigate({ to: "/partner", replace });
+    } else if (r.destination === "/owner") {
+      await navigate({ to: "/owner", replace });
     } else {
       await navigate({ to: "/admin", replace });
     }

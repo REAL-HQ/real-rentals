@@ -47,7 +47,8 @@ import { getDriverReceipts } from "@/lib/driver-receipts.functions";
 import { getDriverAgreements, getDriverAgreementPdf } from "@/lib/driver-agreement-view.functions";
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
 import { getMyApplicationTimeline } from "@/lib/application-timeline.functions";
-import { getMyPartnerPortal, getMyPartnerFinancials, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl, getMyVehicleReceipts } from "@/lib/partner-portal.functions";
+import { getMyOwnerTaxSummary } from "@/lib/owner-tax-summary.functions";
+import { getMyPartnerPortal, getMyPartnerFinancials, getMyPartnerPerformance, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl, getMyVehicleReceipts } from "@/lib/partner-portal.functions";
 import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 
 type Entry = { kind: PortalCallKind; sample?: keyof DemoPortal; submissionPhoto?: true };
@@ -97,6 +98,9 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   [getMyPayoutReceiptUrl, { kind: "file" }],
   // Earnings expense receipts: signed image links for the owner's own car (server checks ownership and View As staff).
   [getMyVehicleReceipts, { kind: "file" }],
+  // Owner Earnings reads (Performance, Tax Summary). Real owners read live; the Demo Owner shows empty.
+  [getMyPartnerPerformance, { kind: "read" }],
+  [getMyOwnerTaxSummary, { kind: "read" }],
 ]);
 
 export function portalCallKind(fn: unknown): PortalCallKind {

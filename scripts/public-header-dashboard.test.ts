@@ -9,7 +9,7 @@ import {
 const nav = readFileSync(new URL("../src/components/site/Nav.tsx", import.meta.url), "utf8");
 const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
 const portal = readFileSync(new URL("../src/routes/portal.tsx", import.meta.url), "utf8");
-const partner = readFileSync(new URL("../src/routes/partner.tsx", import.meta.url), "utf8");
+const partner = readFileSync(new URL("../src/routes/owner.tsx", import.meta.url), "utf8");
 
 describe("publicDashboardHref role routing", () => {
   test("staff with admin or team go to the back office", () => {
@@ -20,8 +20,8 @@ describe("publicDashboardHref role routing", () => {
   });
 
   test("partners without staff roles go to the partner portal", () => {
-    expect(publicDashboardHref(["partner"])).toBe("/partner");
-    expect(publicDashboardHref(["partner", "driver"])).toBe("/partner");
+    expect(publicDashboardHref(["partner"])).toBe("/owner");
+    expect(publicDashboardHref(["partner", "driver"])).toBe("/owner");
   });
 
   test("drivers without staff or partner roles go to the driver portal", () => {
@@ -45,7 +45,7 @@ describe("public vs app-shell paths", () => {
   });
 
   test("back office and portals keep their own headers", () => {
-    for (const path of ["/admin", "/admin/", "/admin/x", "/portal", "/portal/", "/partner", "/partner/"]) {
+    for (const path of ["/admin", "/admin/", "/admin/x", "/portal", "/portal/", "/partner", "/partner/", "/owner", "/owner/"]) {
       expect(isAppShellPath(path)).toBe(true);
       expect(isPublicSitePath(path)).toBe(false);
     }
@@ -55,6 +55,8 @@ describe("public vs app-shell paths", () => {
     expect(isAppShellPath("/owners")).toBe(false);
     expect(isPublicSitePath("/owners")).toBe(true);
     expect(isAppShellPath("/partner")).toBe(true);
+    expect(isAppShellPath("/owner")).toBe(true);
+    expect(isAppShellPath("/owners")).toBe(false);
     expect(isPublicSitePath("/partner")).toBe(false);
   });
 });

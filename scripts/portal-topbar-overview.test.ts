@@ -192,7 +192,7 @@ describe("source guards", () => {
   });
 
   test("both portals keep Sign Out, the View As bar, and the shared top bar", () => {
-    const partner = read("src/routes/partner.tsx");
+    const partner = read("src/routes/owner.tsx");
     const portal = read("src/routes/portal.tsx");
     for (const src of [partner, portal]) {
       expect(src).toContain("Sign Out");
@@ -213,7 +213,7 @@ describe("source guards", () => {
   });
 
   test("the owner top bar has Add Vehicle, Inbox, notifications and a Settings, Logout menu", () => {
-    const partner = read("src/routes/partner.tsx");
+    const partner = read("src/routes/owner.tsx");
     expect(partner).toContain('label: "Add"');
     expect(partner).toMatch(/Add Vehicle/);
     expect(partner).toContain("inbox={");

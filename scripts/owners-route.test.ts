@@ -46,11 +46,13 @@ describe("owners intake route", () => {
     expect(tree).not.toMatch(/id: '\/partners'/);
     expect(tree).not.toMatch(/fullPath: '\/partners'/);
     expect(owners).not.toContain('createFileRoute("/partners")');
-    // The singular owner portal and its sign route stay in place.
-    expect(existsSync("src/routes/partner.tsx")).toBe(true);
+    // The singular owner portal (/owner) and its sign route stay in place.
+    expect(existsSync("src/routes/owner.tsx")).toBe(true);
     expect(existsSync("src/routes/owner-sign.$token.tsx")).toBe(true);
-    expect(tree).toContain("from './routes/partner'");
-    expect(tree).toMatch(/path: '\/partner'/);
+    expect(tree).toContain("from './routes/owner'");
+    expect(tree).toMatch(/path: '\/owner'/);
+    // /partner stays only as a redirect to /owner.
+    expect(readFileSync("src/routes/partner.tsx", "utf8")).toContain("href: `/owner${search}`");
     expect(tree).toContain("from './routes/owner-sign.$token'");
   });
 
@@ -65,7 +67,7 @@ describe("owners intake route", () => {
     const home = readFileSync("src/routes/index.tsx", "utf8");
     const sitemap = readFileSync("src/routes/sitemap[.]xml.ts", "utf8");
     const investors = readFileSync("src/routes/investors.tsx", "utf8");
-    const portal = readFileSync("src/routes/partner.tsx", "utf8");
+    const portal = readFileSync("src/routes/owner.tsx", "utf8");
     expect(nav).toContain('{ to: "/owners", label: "Owners" }');
     expect(footer).toContain('{ to: "/owners", label: "How It Works" }');
     expect(footer).toContain('{ to: "/owners", hash: "faq", label: "Owner FAQ" }');
@@ -75,6 +77,6 @@ describe("owners intake route", () => {
     expect(sitemap).not.toContain('{ path: "/partners"');
     expect(investors).toContain('throw redirect({ to: "/owners" })');
     expect(portal).toContain('href="/owners"');
-    expect(portal).toContain('createFileRoute("/partner")');
+    expect(portal).toContain('createFileRoute("/owner")');
   });
 });

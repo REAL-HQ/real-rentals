@@ -380,7 +380,7 @@ describe("approval errors are readable", () => {
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("source guards", () => {
-  const portalFiles = ["src/lib/partner-portal.server.ts", "src/lib/partner-portal.functions.ts", "src/lib/partner-portal.ts", "src/routes/partner.tsx", "src/lib/partner-notices.server.ts"];
+  const portalFiles = ["src/lib/partner-portal.server.ts", "src/lib/partner-portal.functions.ts", "src/lib/partner-portal.ts", "src/routes/owner.tsx", "src/lib/partner-notices.server.ts"];
   test("portal code never reads renter tables, documents or agreement buckets", () => {
     for (const f of portalFiles) {
       const src = read(f);
@@ -432,7 +432,7 @@ void RENTER_FIELDS;
 describe("partner pages copy and mobile layout (Nov 28 2026 screen check)", () => {
   const strip = (src: string) => src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/title: "/.test(line)).join("\n");
   test("no em dashes in /owners or portal copy (page titles excepted)", () => {
-    for (const file of ["src/routes/owners.tsx", "src/routes/partner.tsx"]) {
+    for (const file of ["src/routes/owners.tsx", "src/routes/owner.tsx"]) {
       expect(strip(readFileSync(file, "utf8")).includes("\u2014")).toBe(false);
     }
   });
@@ -476,7 +476,7 @@ describe("partner portal left menu", () => {
     expect(partnerPortalNavLabel("profile")).toBe("Settings");
     expect(partnerPortalNavLabel("alerts")).toBe("Settings");
     expect(partnerPortalNavLabel("account")).toBe("Settings");
-    const page = readFileSync("src/routes/partner.tsx", "utf8");
+    const page = readFileSync("src/routes/owner.tsx", "utf8");
     expect(page).not.toContain("group.group");
     expect(page).not.toMatch(/>OVERVIEW</);
     expect(page).not.toMatch(/>PAYOUTS</);
@@ -502,7 +502,7 @@ describe("partner portal left menu", () => {
   });
 
   test("the portal uses the left menu and a mobile drawer, not the old pill row", () => {
-    const page = readFileSync("src/routes/partner.tsx", "utf8");
+    const page = readFileSync("src/routes/owner.tsx", "utf8");
     expect(page).toContain("data-testid=\"partner-portal-nav\"");
     expect(page).toContain('aria-label="Owner portal sections"');
     expect(page).toContain('aria-label="Open Navigation"');

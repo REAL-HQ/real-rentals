@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const portal = readFileSync(new URL("../src/routes/portal.tsx", import.meta.url), "utf8");
-const partner = readFileSync(new URL("../src/routes/partner.tsx", import.meta.url), "utf8");
+const partner = readFileSync(new URL("../src/routes/owner.tsx", import.meta.url), "utf8");
 
 test("driver portal nav and empty-state heading say Vehicle, not My Vehicle", () => {
   assert.match(portal, /export const Route = createFileRoute\("\/portal"\)/);

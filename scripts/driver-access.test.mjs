@@ -388,9 +388,9 @@ ok(
   "team members still create their account from an invitation, through a drivereal.com confirm email",
 );
 ok(
-  !/requestEmailSignup/.test(read("src/routes/partner.tsx")) &&
-    !/auth\.signUp/.test(read("src/routes/partner.tsx")) &&
-    /to: "\/login"/.test(read("src/routes/partner.tsx")),
+  !/requestEmailSignup/.test(read("src/routes/owner.tsx")) &&
+    !/auth\.signUp/.test(read("src/routes/owner.tsx")) &&
+    /to: "\/login"/.test(read("src/routes/owner.tsx")),
   "partner sign-up is closed until staff approve them; they sign in at /login",
 );
 

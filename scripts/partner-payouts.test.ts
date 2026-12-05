@@ -208,7 +208,7 @@ describe("demo and fixture data stay internally consistent", () => {
 
 describe("Payments tab UI", () => {
   const ui = read("src/components/partner/PartnerPayouts.tsx");
-  const route = read("src/routes/partner.tsx");
+  const route = read("src/routes/owner.tsx");
 
   test("the table columns are Month, Gross, Expenses, Net, Fee, Payout, Status, Receipt", () => {
     expect(ui).toContain('const COLUMNS = ["Month", "Gross", "Expenses", "Net", "Fee", "Payout", "Status", "Receipt"]');

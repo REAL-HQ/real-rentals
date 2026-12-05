@@ -20,6 +20,7 @@ import { Route as InvestorFaqRouteImport } from './routes/investor-faq'
 import { Route as InvestorsRouteImport } from './routes/investors'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as OwnersRouteImport } from './routes/owners'
 import { Route as PartnerRouteImport } from './routes/partner'
 import { Route as PortalRouteImport } from './routes/portal'
@@ -147,6 +148,11 @@ const InviteRoute = InviteRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OwnerRoute = OwnerRouteImport.update({
+  id: '/owner',
+  path: '/owner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnersRoute = OwnersRouteImport.update({
@@ -569,6 +575,7 @@ export interface FileRoutesByFullPath {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
   '/portal': typeof PortalRoute
@@ -655,6 +662,7 @@ export interface FileRoutesByTo {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
   '/portal': typeof PortalRoute
@@ -742,6 +750,7 @@ export interface FileRoutesById {
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
   '/login': typeof LoginRoute
+  '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
   '/portal': typeof PortalRoute
@@ -830,6 +839,7 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owner'
     | '/owners'
     | '/partner'
     | '/portal'
@@ -916,6 +926,7 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owner'
     | '/owners'
     | '/partner'
     | '/portal'
@@ -1002,6 +1013,7 @@ export interface FileRouteTypes {
     | '/investors'
     | '/invite'
     | '/login'
+    | '/owner'
     | '/owners'
     | '/partner'
     | '/portal'
@@ -1089,6 +1101,7 @@ export interface RootRouteChildren {
   InvestorsRoute: typeof InvestorsRoute
   InviteRoute: typeof InviteRoute
   LoginRoute: typeof LoginRoute
+  OwnerRoute: typeof OwnerRoute
   OwnersRoute: typeof OwnersRoute
   PartnerRoute: typeof PartnerRoute
   PortalRoute: typeof PortalRoute
@@ -1241,6 +1254,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/owner': {
+      id: '/owner'
+      path: '/owner'
+      fullPath: '/owner'
+      preLoaderRoute: typeof OwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/owners': {
@@ -1769,6 +1789,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvestorsRoute: InvestorsRoute,
   InviteRoute: InviteRoute,
   LoginRoute: LoginRoute,
+  OwnerRoute: OwnerRoute,
   OwnersRoute: OwnersRoute,
   PartnerRoute: PartnerRoute,
   PortalRoute: PortalRoute,
