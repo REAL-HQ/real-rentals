@@ -13,9 +13,9 @@ const trustBar = [
   { label: "Same Day Approval", Icon: Zap },
 ];
 
-const barText = "text-[13px] leading-5 text-[#d4d4d4] md:py-1";
-const barLink =
-  "inline-flex min-h-11 items-center gap-2 text-[13px] leading-5 text-[#d4d4d4] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-0 md:py-1";
+const footLine = "py-1.5 text-sm leading-6 text-[#6b7280] md:py-0";
+const footLink =
+  "inline-flex min-h-11 items-center gap-2 py-1.5 text-sm leading-6 text-[#6b7280] transition-colors hover:text-[#111111] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] md:min-h-0 md:py-0";
 
 export function Footer() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -61,20 +61,16 @@ export function Footer() {
       </div>
       )}
       <div data-site-footer>
-        <div className="h-12 bg-white" aria-hidden="true" />
-        <div className="relative bg-[#0f0f0f]">
-          <div className="absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2">
-            <Logo width={110} offset={false} />
-          </div>
-          <div className="container-real flex flex-col items-center gap-3 pb-8 pt-16 text-center md:flex-row md:items-start md:justify-between md:gap-16 md:pt-12 md:text-left">
-            <div className="flex flex-col items-center gap-1.5 md:items-start">
-              <div className={barText}>© 2026 REAL RENTALS. All Rights Reserved.</div>
-              <Link to="/privacy" className={barLink}>Privacy Policy</Link>
-              <Link to="/terms" className={barLink}>Terms Of Service</Link>
-              <Link to="/sms-consent" className={barLink}>SMS Consent</Link>
+        <div className="relative z-10 bg-white">
+          <div className="container-real flex flex-col items-center gap-0 pb-16 pt-14 text-center md:flex-row md:items-start md:justify-between md:gap-16 md:pb-20 md:pt-16 md:text-left">
+            <div className="flex flex-col items-center md:items-start">
+              <div className={footLine}>© 2026 REAL RENTALS. All Rights Reserved.</div>
+              <Link to="/privacy" className={footLink}>Privacy Policy</Link>
+              <Link to="/terms" className={footLink}>Terms Of Service</Link>
+              <Link to="/sms-consent" className={footLink}>SMS Consent</Link>
             </div>
-            <div className="flex flex-col items-center gap-1.5 md:items-end">
-              <PhoneLink placement="footer" className={barLink}>
+            <div className="flex flex-col items-center md:items-end">
+              <PhoneLink placement="footer" className={footLink}>
                 {(display) => (
                   <>
                     <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -82,15 +78,19 @@ export function Footer() {
                   </>
                 )}
               </PhoneLink>
-              <a href="mailto:team@drivereal.com" className={barLink}>
+              <a href="mailto:team@drivereal.com" className={footLink}>
                 <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 team@drivereal.com
               </a>
-              <div className={barText}>Tampa, Florida</div>
-              <div className={barText}>Mon–Fri, 9am – 5pm</div>
+              <div className={footLine}>Tampa, Florida</div>
+              <div className={footLine}>Mon–Fri, 9am – 5pm</div>
             </div>
           </div>
+          <div className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2 translate-y-1/2">
+            <Logo width={110} offset={false} />
+          </div>
         </div>
+        <div className="h-24 bg-[#0f0f0f]" aria-hidden="true" />
       </div>
     </footer>
   );
