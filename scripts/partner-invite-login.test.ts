@@ -161,8 +161,9 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
     expect(loginLink).not.toContain('to="/admin"');
     const login = read("src/routes/login.tsx");
     expect(login).toContain("Sign In As");
-    expect(login).toContain("login-role-${r.id}");
+    expect(login).toContain("<AppSelect");
     expect(login).toContain("LOGIN_ROLES.map");
+    expect(login).toContain("<option key={r.id} value={r.id}>");
     expect(login).toContain("Forgot Your Password?");
     expect(login).toContain("requestPasswordReset");
     expect(login).toContain("verifyLoginRole");

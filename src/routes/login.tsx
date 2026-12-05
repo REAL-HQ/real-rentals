@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/site/Logo";
+import { AppSelect } from "@/components/ui/app-select";
 import { Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 import { requestPortalSignIn, verifyPortalSignIn } from "@/lib/portal-signin.functions";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
@@ -200,24 +201,18 @@ function LoginPage() {
     return (
       <div className="mt-6 text-left">
         <div className="text-[11px] font-medium tracking-wide text-muted-foreground">Sign In As</div>
-        <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-soft p-1" role="radiogroup" aria-label="Sign In As">
-          {LOGIN_ROLES.map((r) => {
-            const on = role === r.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                data-testid={`login-role-${r.id}`}
-                onClick={() => { setRole(r.id); setErr(null); }}
-                className={`min-h-9 rounded-md px-2 text-sm ${on ? "bg-white font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                {r.label}
-              </button>
-            );
-          })}
-        </div>
+        <AppSelect
+          className="mt-2 w-full min-h-11 bg-white text-base"
+          value={role}
+          placeholder="Choose Driver, Owner Or Admin"
+          aria-label="Sign In As"
+          data-testid="login-role-select"
+          onChange={(e) => { setRole(e.target.value as LoginRoleId); setErr(null); }}
+        >
+          {LOGIN_ROLES.map((r) => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
+        </AppSelect>
       </div>
     );
   }
