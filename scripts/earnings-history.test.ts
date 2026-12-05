@@ -20,7 +20,7 @@ describe("historyByRentalRows", () => {
     L("2026-12-03", 99999, "rent", "d2", "b", { status: "deposit" }),
   ]);
   test("header uses Dolmar's names", () => {
-    expect(rows[0]).toEqual(["Renter", "Vehicle", "First Payment", "Last Payment", "Payments", "Rent", "Reservations", "Expenses", "Other", "Refunds", "Total"]);
+    expect(rows[0]).toEqual(["Renter", "Vehicle", "First Payment", "Last Payment", "Payments", "Rent", "Reservations", "Incidentals", "Other", "Refunds", "Total"]);
   });
   test("one row per rental, newest first, counted lines only", () => {
     expect(rows.length).toBe(4);

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { searchCars, searchRows } from "@/lib/accounting-overview";
 import { useServerFn } from "@tanstack/react-start";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { sortRows, vehicleSortText, ariaSortValue } from "@/lib/admin-table-sort";
 import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "./AdminTableScroll";
-import { SortHeaderButton, SortableColumnHeader } from "./SortableColumnHeader";
+import { SortHeaderButton } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { formatDateUs } from "@/lib/fixed-costs";
@@ -14,6 +15,9 @@ import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { withOwnerPnlFlight } from "@/lib/owner-pnl-flight";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
+import { EXPENSES_HELP } from "@/lib/earnings-hub";
+import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatementRows, type AttentionItem, type StatementRow } from "@/lib/earnings-overview";
+import { HelpTip } from "./accounting/HelpTip";
 
 /**
  * Owner P&L, now Accounting > Overview for Owners (t870u). One Eastern Time
@@ -29,6 +33,8 @@ export const PNL_VIEWS = [
   { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
+  { id: "by_source", label: "By Source" },
+  { id: "by_renter", label: "By Renter" },
 ] as const;
 export type PnlViewId = (typeof PNL_VIEWS)[number]["id"];
 
@@ -176,24 +182,19 @@ export function OwnerPnlReport({
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
   const allTime = view.preset === "all_time";
-  const statementLines: StatementLine[] = [
-    { label: "Revenue", current: view.current.revenueCents, previous: view.previous?.revenueCents ?? null, change: view.change?.revenueCents ?? null },
-    { label: "Refunds", current: view.current.refundsCents, previous: view.previous?.refundsCents ?? null, change: view.change?.refundsCents ?? null },
-    { label: "Expenses", current: view.current.expenseCents, previous: view.previous?.expenseCents ?? null, change: view.change?.expenseCents ?? null },
-    ...fixedLines(view),
-    {
-      label: "Fees",
-      current: view.companyFeesCents === null ? "Unavailable" : view.companyFeesCents,
-      previous: view.priorCompanyFeesCents,
-      change: view.companyFeesCents === null || view.priorCompanyFeesCents === null ? null : view.companyFeesCents - view.priorCompanyFeesCents,
-    },
-    {
-      label: "Net",
-      current: netIsPartial(view.current) ? "Partial" : view.current.netCents,
-      previous: view.previous ? (netIsPartial(view.previous) ? "Partial" : view.previous.netCents) : null,
-      change: view.change?.netCents ?? null,
-    },
-  ];
+  const lines = useMemo(() => statementRows(view), [view]);
+  const sourceRows = useMemo(() => searchRows(view.current.sources, q, (r) => r.label), [view, q]);
+  const attention = attentionItems({
+    openCents: view.receivables.openCents,
+    openCount: view.receivables.openCount,
+    depositsHeldCents: view.receivables.depositsHeldCents,
+    depositCount: view.receivables.depositCount,
+    unattributedRevenueCents: view.current.unattributedRevenueCents,
+    unattributedCount: view.unattributed.length,
+    depositsExcludedCents: view.current.depositsExcludedCents,
+    depositRefundsExcludedCents: view.current.depositRefundsExcludedCents,
+  });
+  const notices = factualNotes(view.notes);
 
   function toggleSort(key: CarSort) {
     if (sort === key) setSortDesc((value) => !value);
@@ -219,100 +220,63 @@ export function OwnerPnlReport({
 
       {pnlView === "summary" && (
         <>
-          <Section title="Revenue Vs Expenses" hint={view.trendCapped ? "The latest 36 months." : "Each month up to this period."}>
-            <TrendChart points={view.trend} />
-          </Section>
-          <Section title="P&L Statement" hint="This period beside the prior period of the same length.">
+          <PnlStatement rows={lines} />
+          <NeedsAttention view={view} items={attention} />
+        </>
+      )}
+
+      {pnlView === "by_source" && (
+        <Section title="Income By Source" help="Stripe is the verified charge. Cash App, Zelle, Venmo, wire, and cash are recorded payments. A shared reference is counted once." testId="pnl-by-source">
+          {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : sourceRows.filter((row) => row.cents !== 0).length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Income In This Range"}</Empty> : (
             <SimpleTable
+              limit={5}
               columns={[
-                { key: "line", header: "Line", kind: "text", get: (row) => row.label, cell: (row) => row.label },
-                { key: "current", header: "This Period", kind: "number", firstDir: "desc", align: "right", get: (row) => row.current, cell: (row) => statementText(row.current) },
-                { key: "previous", header: "Prior Period", kind: "number", firstDir: "desc", align: "right", get: (row) => row.previous, cell: (row) => statementText(row.previous) },
-                { key: "change", header: "Change", kind: "number", firstDir: "desc", align: "right", get: (row) => row.change, cell: (row) => statementText(row.change) },
+                { key: "source", header: "Source", kind: "text", get: (row) => row.label, cell: (row) => row.label },
+                { key: "range", header: "This Range", kind: "number", firstDir: "desc", align: "right", get: (row) => row.cents, cell: (row) => money(row.cents) },
               ]}
-              rows={statementLines}
+              rows={sourceRows.filter((row) => row.cents !== 0)}
               rowKey={(row) => row.label}
             />
-            <p className="text-sm text-[#55555E]">
-              Unattributed Revenue {money(view.current.unattributedRevenueCents)} · Held Funds Excluded {money(view.current.depositsExcludedCents)} · Held Funds Returned {money(view.current.depositRefundsExcludedCents)}
-            </p>
-          </Section>
+          )}
+        </Section>
+      )}
 
-          <Section title="Income By Source" hint="Stripe is the verified charge. Cash App, Zelle, Venmo, wire, and cash are recorded payments. A shared reference is counted once.">
-            {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : (
-              <SimpleTable
-                columns={[
-                  { key: "source", header: "Source", kind: "text", get: (row) => row.label, cell: (row) => row.label },
-                  { key: "range", header: "This Range", kind: "number", firstDir: "desc", align: "right", get: (row) => row.cents, cell: (row) => money(row.cents) },
-                ]}
-                rows={view.current.sources}
-                rowKey={(row) => row.label}
-              />
-            )}
-          </Section>
-
-          <Section title="Revenue By Renter" hint="Renter name only. Income in this range that could be tied to one renter.">
-            {renterRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
-              <SimpleTable
-                columns={[
-                  { key: "renter", header: "Renter", kind: "text", get: (row) => row.name, cell: (row) => row.name },
-                  { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (row) => row.revenueCents, cell: (row) => money(row.revenueCents) },
-                ]}
-                rows={renterRows}
-                rowKey={(row) => row.id}
-              />
-            )}
-          </Section>
-
-          <Section title="Receivables" hint="Open and overdue amounts are unpaid charges on file today. Held funds stay off the net.">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <Headline label="Open" value={money(view.receivables.openCents)} detail={`${view.receivables.openCount} ${view.receivables.openCount === 1 ? "Charge" : "Charges"}`} />
-              <Headline label="Overdue" value={money(view.receivables.overdueCents)} detail={`${view.receivables.overdueCount} ${view.receivables.overdueCount === 1 ? "Charge" : "Charges"}`} />
-              <Headline label="Unpaid" value={money(view.receivables.unpaidCents)} />
-              <Headline label="Held Funds" value={money(view.receivables.depositsHeldCents)} detail={`${view.receivables.depositCount} ${view.receivables.depositCount === 1 ? "Rental" : "Rentals"}`} />
-            </div>
-          </Section>
-
-          <Section title="Unattributed Revenue" hint="Payments with no car and no renter, plus Stripe charges that named more than one car or none. Read only.">
-            {view.unattributed.length === 0 ? <Empty>No Unattributed Payments In This Range</Empty> : (
-              <SimpleTable
-                columns={[
-                  { key: "date", header: "Date", kind: "date", get: (row) => row.date, cell: (row) => formatDateUs(row.date) },
-                  { key: "amount", header: "Amount", kind: "number", firstDir: "desc", align: "right", get: (row) => row.amountCents, cell: (row) => money(row.amountCents) },
-                  { key: "source", header: "Source", kind: "text", align: "right", get: (row) => row.source, cell: (row) => row.source },
-                  { key: "reference", header: "Reference", kind: "text", align: "right", get: (row) => row.reference, cell: (row) => row.reference },
-                ]}
-                rows={view.unattributed}
-                rowKey={(row, index) => `${row.date}-${row.reference}-${index}`}
-              />
-            )}
-          </Section>
-        </>
+      {pnlView === "by_renter" && (
+        <Section title="Revenue By Renter" help="Renter name only. Income in this range that could be tied to one renter." testId="pnl-by-renter">
+          {renterRows.filter((row) => row.revenueCents !== 0).length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
+            <SimpleTable
+              limit={5}
+              columns={[
+                { key: "renter", header: "Renter", kind: "text", get: (row) => row.name, cell: (row) => row.name },
+                { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (row) => row.revenueCents, cell: (row) => money(row.revenueCents) },
+              ]}
+              rows={renterRows.filter((row) => row.revenueCents !== 0)}
+              rowKey={(row) => row.id}
+            />
+          )}
+        </Section>
       )}
 
       {pnlView === "by_month" && (
-        <>
-          <Section title="Monthly Performance" hint={view.trendCapped ? "The latest 36 months." : "Revenue, expenses, fixed costs, and net for each month in view."}>
-            <TrendChart points={view.trend} />
-            {view.trend.length > 0 && (
-              <SimpleTable
-                columns={[
-                  { key: "month", header: "Month", kind: "date", get: (point) => point.month, cell: (point) => point.label },
-                  { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
-                  { key: "expenses", header: "Expenses", kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
-                  ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: OwnerPnlView["trend"][number]) => point.fixedCents ?? 0, cell: (point: OwnerPnlView["trend"][number]) => money(point.fixedCents ?? 0) }] : []),
-                  { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
-                ]}
-                rows={view.trend}
-                rowKey={(point) => point.month}
-              />
-            )}
-          </Section>
-        </>
+        <Section title="Monthly Performance" help={view.trendCapped ? "The latest 36 months." : "Revenue, expenses, fixed costs, and net for each month in view."} testId="pnl-by-month">
+          {view.trend.length === 0 ? <Empty>No Months In This Range</Empty> : (
+            <SimpleTable
+              columns={[
+                { key: "month", header: "Month", kind: "date", get: (point) => point.month, cell: (point) => point.label },
+                { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
+                { key: "expenses", header: "Expenses", help: EXPENSES_HELP, kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
+                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Company costs counted by the day. Commercial insurance, GPS, and Spare Trackers are split across the cars.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: OwnerPnlView["trend"][number]) => point.fixedCents ?? 0, cell: (point: OwnerPnlView["trend"][number]) => money(point.fixedCents ?? 0) }] : []),
+                { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
+              ]}
+              rows={view.trend}
+              rowKey={(point) => point.month}
+            />
+          )}
+        </Section>
       )}
 
       {pnlView === "by_category" && (
-        <Section title="Category Breakdown" hint="Grouped by the category on each vehicle expense. A linked service and its expense count once.">
+        <Section title="Category Breakdown" help={`${EXPENSES_HELP} Grouped by the category on each vehicle expense. A linked service and its expense count once.`}>
           {categoryRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Expenses In This Range"}</Empty> : (
             <SimpleTable
               columns={[
@@ -328,7 +292,7 @@ export function OwnerPnlReport({
 
       {pnlView === "by_car" && (
         <>
-          <Section title="Vehicle Profitability" hint={allTime ? "All-time totals per vehicle. Stripe fees are not split by vehicle. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by vehicle."}>
+          <Section title="Vehicle Profitability" help={allTime ? "All-time totals per vehicle. Stripe fees are not split by vehicle. Payback is all-time net divided by purchase price." : "Totals for this period. Days rented and idle are inside the period. Stripe fees are not split by vehicle."}>
             {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
@@ -336,9 +300,9 @@ export function OwnerPnlReport({
                     <tr>
                       <SortHead label="Vehicle" active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} />
                       <SortHead label="Revenue" align="right" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} />
-                      <SortHead label="Expenses" align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} />
+                      <SortHead label="Expenses" help={EXPENSES_HELP} align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} />
                       {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} /> : null}
-                      <th className="px-3 py-2.5 font-medium text-right">Fees</th>
+                      <th className="px-3 py-2.5 font-medium text-right"><span className="inline-flex items-center justify-end gap-1">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
                       <SortHead label="Net" align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} />
                       {allTime ? <SortHead label="Payback" align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} /> : null}
                       <SortHead label="Days Rented" align="right" active={sort === "daysRented"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("daysRented")} />
@@ -375,35 +339,148 @@ export function OwnerPnlReport({
         </>
       )}
 
-      {view.notes.length > 0 && (
-        <Section title="Notes">
-          <ul className="space-y-1 text-sm text-[#55555E]">
-            {view.notes.map((note) => <li key={note}>{note}</li>)}
-          </ul>
-        </Section>
+      {notices.length > 0 && (
+        <ul className="space-y-1 text-[13px] text-[#55555E]" data-testid="pnl-notices">
+          {notices.map((note) => <li key={note}>{note}</li>)}
+        </ul>
       )}
     </div>
   );
 }
 
-function Headline({ label, value, detail }: { label: string; value: string; detail?: string }) {
+function Section({ title, help, children, testId }: { title: string; help?: string; children: ReactNode; testId?: string }) {
   return (
-    <div className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-3">
-      <div className="text-xs text-[#55555E]">{label}</div>
-      <div className="mt-1 text-lg font-semibold tabular-nums text-[#111114]">{value}</div>
-      {detail && <div className="text-xs text-[#55555E]">{detail}</div>}
-    </div>
+    <section className="space-y-3" data-testid={testId}>
+      <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-[#111114]">
+        {title}
+        {help ? <HelpTip label={title} help={help} /> : null}
+      </h3>
+      {children}
+    </section>
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
+  const [showZeros, setShowZeros] = useState(false);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const parents = new Set(rows.flatMap((row) => (row.parentId ? [row.parentId] : [])));
+  const top = rows.filter((row) => !row.parentId);
+  const sorted = useTableSort(top, {
+    line: { kind: "text", get: (row) => row.label },
+    current: { kind: "number", firstDir: "desc", get: (row) => row.current },
+    previous: { kind: "number", firstDir: "desc", get: (row) => row.previous },
+    change: { kind: "number", firstDir: "desc", get: (row) => row.change },
+  });
+  const visible = new Set(visibleStatementRows(rows, { showZeros, expandedIds: expanded }).map((row) => row.id));
+  const children = new Map<string, StatementRow[]>();
+  for (const row of rows) {
+    if (!row.parentId) continue;
+    const list = children.get(row.parentId) ?? [];
+    list.push(row);
+    children.set(row.parentId, list);
+  }
+  const ordered: StatementRow[] = [];
+  for (const row of sorted.rows) {
+    ordered.push(row);
+    for (const child of children.get(row.id) ?? []) ordered.push(child);
+  }
+  const hasZero = rows.some((row) => !row.always && rowIsZero(row));
   return (
-    <section className="space-y-2">
-      <div>
-        <h3 className="text-base font-semibold text-[#111114]">{title}</h3>
-        {hint && <p className="text-sm text-[#55555E] mt-0.5">{hint}</p>}
+    <section className="space-y-3" data-testid="pnl-statement">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-[#111114]">
+          P&L Statement
+          <HelpTip label="P&L Statement" help="This period beside the prior period of the same length. Held funds stay off the net." />
+        </h3>
+        {hasZero ? (
+          <button type="button" data-testid="pnl-show-zeros" onClick={() => setShowZeros((value) => !value)} className="text-[13px] font-semibold text-[#D03020]">
+            {showZeros ? "Hide Zero Lines" : "Show Zero Lines"}
+          </button>
+        ) : null}
       </div>
-      {children}
+      <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
+        <table className="w-full text-sm">
+          <thead className="bg-[#FAFAFB] text-left">
+            <tr>
+              <HeaderCell label="Line" {...sorted.header("line")} />
+              <HeaderCell label="This Period" align="right" {...sorted.header("current")} />
+              <HeaderCell label="Prior Period" align="right" {...sorted.header("previous")} />
+              <HeaderCell label="Change" align="right" {...sorted.header("change")} />
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.map((row) => {
+              const shown = visible.has(row.id);
+              const open = expanded.includes(row.id);
+              return (
+                <tr key={row.id} className={`${shown ? "" : "pnl-fold hidden"} border-t border-[#EDEDF0]`} data-fold={shown ? undefined : "1"} data-testid={`pnl-line-${row.id}`}>
+                  <td className={`px-4 py-3 ${row.parentId ? "pl-10" : ""}`}>
+                    <span className="inline-flex items-center gap-1.5">
+                      {parents.has(row.id) ? (
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          aria-label={open ? `Hide ${row.label}` : `Show ${row.label}`}
+                          data-testid={`pnl-expand-${row.id}`}
+                          onClick={() => setExpanded((cur) => (open ? cur.filter((id) => id !== row.id) : [...cur, row.id]))}
+                          className="grid h-5 w-5 place-items-center rounded text-[#55555E] hover:bg-[#F4F4F6]"
+                        >
+                          <ChevronRight className={`h-3.5 w-3.5 ${open ? "rotate-90" : ""}`} />
+                        </button>
+                      ) : null}
+                      <span className={row.id === "net" ? "font-semibold" : "font-medium"}>{row.label}</span>
+                      <HelpTip label={row.label} help={row.help} />
+                    </span>
+                  </td>
+                  <td className={`px-4 py-3 text-right tabular-nums ${row.id === "net" ? "font-semibold" : ""}`}>{statementText(row.current)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{statementText(row.previous)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{statementText(row.change)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </AdminTableScroll>
+    </section>
+  );
+}
+
+function NeedsAttention({ view, items }: { view: OwnerPnlView; items: readonly AttentionItem[] }) {
+  const [open, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <section className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-3" data-testid="pnl-attention">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#111114]">
+          Needs Attention
+          <HelpTip label="Needs Attention" help="Open charges are not due yet. Held funds stay off the net. Unattributed payments have no single car or renter. Overdue is the card above." />
+        </span>
+        {items.map((item) => (
+          <span key={item.id} className="text-[13px] text-[#55555E]" data-testid={`pnl-attention-${item.id}`}>
+            {item.label} <span className="font-semibold tabular-nums text-[#111114]">{money(item.cents)}</span>
+            {item.detail ? <span className="text-[#8A8A93]"> · {item.detail}</span> : null}
+          </span>
+        ))}
+        {view.unattributed.length > 0 ? (
+          <button type="button" data-testid="pnl-attention-payments" onClick={() => setOpen((value) => !value)} className="text-[13px] font-semibold text-[#D03020]">
+            {open ? "Hide Payments" : "Show Payments"}
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <div className="mt-3">
+          <SimpleTable
+            columns={[
+              { key: "date", header: "Date", kind: "date", get: (row) => row.date, cell: (row) => formatDateUs(row.date) },
+              { key: "amount", header: "Amount", kind: "number", firstDir: "desc", align: "right", get: (row) => row.amountCents, cell: (row) => money(row.amountCents) },
+              { key: "source", header: "Source", kind: "text", align: "right", get: (row) => row.source, cell: (row) => row.source },
+              { key: "reference", header: "Reference", kind: "text", align: "right", get: (row) => row.reference, cell: (row) => row.reference },
+            ]}
+            rows={view.unattributed}
+            rowKey={(row, index) => `${row.date}-${row.reference}-${index}`}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -411,8 +488,6 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-[#55555E]">{children}</p>;
 }
-
-type StatementLine = { label: string; current: number | string | null; previous: number | string | null; change: number | string | null };
 
 function statementText(value: number | string | null): string {
   if (typeof value === "string") return value;
@@ -422,6 +497,7 @@ function statementText(value: number | string | null): string {
 type SimpleColumn<T> = {
   key: string;
   header: string;
+  help?: string;
   kind: "text" | "number" | "date" | "status";
   firstDir?: "asc" | "desc";
   align?: "left" | "right";
@@ -429,127 +505,74 @@ type SimpleColumn<T> = {
   cell: (row: T) => ReactNode;
 };
 
-function SimpleTable<T>({ columns, rows, rowKey }: { columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string }) {
+function SimpleTable<T>({ columns, rows, rowKey, limit }: { columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number }) {
   const spec = Object.fromEntries(columns.map((column) => [column.key, { kind: column.kind, get: column.get, firstDir: column.firstDir }]));
-  const sorted = useTableSort(rows, spec);
+  const amountKey = columns.find((column) => column.kind === "number")?.key;
+  const sorted = useTableSort(rows, spec, limit && amountKey ? { initial: { key: amountKey, dir: "desc" } } : undefined);
+  const [showAll, setShowAll] = useState(false);
+  const capped = limit != null && sorted.rows.length > limit;
   return (
-    <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
-      <table className="w-full text-sm">
-        <thead className="bg-[#FAFAFB] text-left">
-          <tr>
-            {columns.map((column) => (
-              <SortableColumnHeader
-                key={column.key}
-                label={column.header}
-                align={column.align === "right" ? "right" : "left"}
-                className={`px-4 py-2.5 font-medium${column.align === "right" ? " text-right" : ""}`}
-                {...sorted.header(column.key)}
-              />
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.rows.map((row, index) => (
-            <tr key={rowKey(row, index)} className="border-t border-[#EDEDF0]">
+    <div className="space-y-2">
+      <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
+        <table className="w-full text-sm">
+          <thead className="bg-[#FAFAFB] text-left">
+            <tr>
               {columns.map((column) => (
-                <td key={column.key} className={`px-4 py-3 ${column.align === "right" ? "text-right tabular-nums" : "font-medium"}`}>{column.cell(row)}</td>
+                <HeaderCell
+                  key={column.key}
+                  label={column.header}
+                  help={column.help}
+                  align={column.align === "right" ? "right" : "left"}
+                  {...sorted.header(column.key)}
+                />
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </AdminTableScroll>
+          </thead>
+          <tbody>
+            {sorted.rows.map((row, index) => {
+              const folded = capped && !showAll && index >= (limit ?? 0);
+              return (
+                <tr key={rowKey(row, index)} className={`${folded ? "pnl-fold hidden" : ""} border-t border-[#EDEDF0]`} data-fold={folded ? "1" : undefined}>
+                  {columns.map((column) => (
+                    <td key={column.key} className={`px-4 py-3 ${column.align === "right" ? "text-right tabular-nums" : "font-medium"}`}>{column.cell(row)}</td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </AdminTableScroll>
+      {capped ? (
+        <button type="button" data-testid="pnl-show-all" onClick={() => setShowAll((value) => !value)} className="text-[13px] font-semibold text-[#D03020]">
+          {showAll ? "Show Less" : "Show All"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
-function SortHead({ label, onClick, active, dir, align = "left" }: { label: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right" }) {
+function HeaderCell({ label, help, onClick, active, dir, align = "left" }: { label: string; help?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right" }) {
   return (
-    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-3 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
-      <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align={align} onClick={onClick} className="print:hidden" />
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-4 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
+      <span className={`inline-flex items-center gap-1 print:hidden ${align === "right" ? "justify-end" : ""}`}>
+        <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} />
+        {help ? <HelpTip label={label} help={help} /> : null}
+      </span>
       <span className="hidden print:inline">{label}</span>
     </th>
   );
 }
 
-// Series colors (Dolmar t896u, then pastel per t900u, Nov 30 2026): Revenue
-// yellow, Expenses red, Fixed Costs blue, Net green, all as soft pastels in the
-// same hue families. Picked deep enough to read on white and far apart from
-// each other (Expenses vs the losing-month rose most of all). The KPI card
-// amounts keep their own strong green and red; only the chart is pastel.
-export const PNL_SERIES_COLORS = {
-  revenue: "#F2CC6B",
-  expenses: "#F09A8E",
-  fixed: "#9EBDF2",
-  net: "#97D6A4",
-  netLoss: "#F4A6C8",
-} as const;
-const PNL_REVENUE = PNL_SERIES_COLORS.revenue;
-const PNL_EXPENSES = PNL_SERIES_COLORS.expenses;
-const PNL_FIXED = PNL_SERIES_COLORS.fixed;
-const PNL_NET = PNL_SERIES_COLORS.net;
-const PNL_NET_LOSS = PNL_SERIES_COLORS.netLoss;
-
-function TrendChart({ points }: { points: OwnerPnlView["trend"] }) {
-  const max = Math.max(1, ...points.flatMap((point) => [Math.abs(point.revenueCents ?? 0), Math.abs(point.expenseCents ?? 0), Math.abs(point.fixedCents ?? 0), Math.abs(point.netCents ?? 0)]));
-  const hasFixed = points.some((point) => point.fixedCents !== undefined);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const lastMonth = points[points.length - 1]?.month ?? "";
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [lastMonth, points.length]);
-  if (points.length === 0) return <Empty>No Months In This Range</Empty>;
+function SortHead({ label, help, onClick, active, dir, align = "left" }: { label: string; help?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right" }) {
   return (
-    <div className="rounded-xl border border-[#EDEDF0] bg-white p-3">
-      <div className="mb-3 flex flex-wrap gap-4 text-xs text-[#55555E]">
-        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_REVENUE }} /> Revenue</span>
-        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_EXPENSES }} /> Expenses</span>
-        {hasFixed ? <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_FIXED }} /> Fixed Costs</span> : null}
-        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2 w-2" style={{ backgroundColor: PNL_NET }} /> Net</span>
-      </div>
-      {/* Columns share the full width evenly (min 3.5rem each), oldest left and the latest month at the far right (t913u). When more months than fit, it scrolls and opens at the right end. */}
-      <div ref={scrollRef} className="overflow-x-auto" data-testid="pnl-trend-scroll">
-        <div className="grid w-full items-end gap-3" style={{ gridTemplateColumns: `repeat(${points.length}, minmax(3.5rem, 1fr))` }} data-testid="pnl-trend-grid">
-          {points.map((point) => (
-            <div key={point.month} className="flex min-w-0 flex-col items-center gap-1" data-month={point.month}>
-              <div className="flex h-28 items-end gap-1">
-                <Bar cents={point.revenueCents} max={max} color={PNL_REVENUE} title={`${point.label} Revenue ${money(point.revenueCents)}`} series="revenue" />
-                <Bar cents={point.expenseCents} max={max} color={PNL_EXPENSES} title={`${point.label} Expenses ${money(point.expenseCents)}`} series="expenses" />
-                {hasFixed ? <Bar cents={point.fixedCents ?? 0} max={max} color={PNL_FIXED} title={`${point.label} Fixed Costs ${money(point.fixedCents ?? 0)}`} series="fixed" /> : null}
-                <Bar cents={point.netCents} max={max} color={(point.netCents ?? 0) < 0 ? PNL_NET_LOSS : PNL_NET} title={`${point.label} Net ${money(point.netCents)}`} series="net" />
-              </div>
-              <span className="text-[10px] text-[#55555E]">{point.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-3 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
+      <span className={`inline-flex items-center gap-1 print:hidden ${align === "right" ? "w-full justify-end" : ""}`}>
+        <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} />
+        {help ? <HelpTip label={label} help={help} /> : null}
+      </span>
+      <span className="hidden print:inline">{label}</span>
+    </th>
   );
-}
-
-function Bar({ cents, max, color, title, series }: { cents: number | null; max: number; color: string; title?: string; series?: string }) {
-  const height = cents === null ? 0 : Math.max(2, Math.round((Math.abs(cents) / max) * 112));
-  return <div className="w-2 rounded-sm" style={{ height, backgroundColor: color }} title={title} aria-label={title} data-series={series} />;
-}
-
-function fixedLines(view: OwnerPnlView): StatementLine[] {
-  const fx = view.fixed;
-  if (!fx || !fx.current) return [];
-  const cur = fx.current;
-  const prev = fx.previous;
-  const row = (label: string, pick: (line: NonNullable<typeof cur>) => number): StatementLine => ({
-    label,
-    current: pick(cur),
-    previous: prev ? pick(prev) : null,
-    change: prev ? pick(cur) - pick(prev) : null,
-  });
-  return [
-    row("Fixed Costs", (l) => l.totalCents),
-    row("Commercial Insurance", (l) => l.commercialCents),
-    row("Renter Insurance", (l) => l.renterCents),
-    row("GPS", (l) => l.gpsCents),
-    row("Maintenance Reserve", (l) => l.reserveCents),
-  ];
 }
 
 function sortCars(rows: PnlCarRow[], sort: CarSort, desc: boolean): PnlCarRow[] {
@@ -578,4 +601,5 @@ const PRINT_CSS = `@media print {
   .owner-pnl table { width: 100%; border-collapse: collapse; }
   .owner-pnl th, .owner-pnl td { border-bottom: 1px solid #000; padding: 4px 8px 4px 0; }
   .owner-pnl section, .owner-pnl table { break-inside: avoid; }
+  .owner-pnl tr.pnl-fold { display: table-row !important; }
 }`;

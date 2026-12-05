@@ -2,6 +2,8 @@ import { PiggyBank, Receipt, RefreshCw, TrendingUp, X, type LucideIcon } from "l
 import { profitTone } from "@/lib/accounting-kpis";
 import type { KpiCardStatus, ScopedKpis } from "@/lib/accounting-kpi-scope";
 import { recordCount } from "@/lib/accounting-filters";
+import { EXPENSES_HELP } from "@/lib/earnings-hub";
+import { HelpTip } from "./HelpTip";
 
 function money(cents: number | null): string {
   if (cents === null) return "-";
@@ -66,7 +68,10 @@ export function KpiCards({ kpis, status, period, filtered, onClear, onRetry }: {
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F4F4F6] text-[#55555E]" data-testid={`accounting-kpi-icon-${card.id}`}>
                   <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </div>
-                <div className="text-[13px] font-medium text-[#55555E]">{card.label}</div>
+                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#55555E]">
+                  <span>{card.label}</span>
+                  {card.id === "expenses" ? <HelpTip label="Expenses" help={EXPENSES_HELP} /> : null}
+                </div>
               </div>
               {status === "ready" ? (
                 <>

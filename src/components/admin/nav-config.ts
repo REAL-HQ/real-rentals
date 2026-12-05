@@ -91,7 +91,7 @@ export const TABS: readonly TabDef[] = [
     group: "RENTALS",
     description: "Reservations, Active Rentals And Past Bookings",
   },
-  { id: "payments", label: "Payments", icon: CreditCard, minTier: "manager", group: "RENTALS", description: "Rent, Reservation Fees, Balances And Renter Charges" },
+  { id: "payments", label: "Payments", icon: CreditCard, minTier: "manager", group: "RENTALS", description: "Rent, Reservation Fees, Balances And Incidentals" },
   { id: "charges", label: "Charges", icon: Receipt, minTier: "manager", description: "Tolls And Violations, Matched To The Renter Who Had The Car" },
   { id: "deposits_ledger", label: "Reservation Fees", icon: Banknote, minTier: "manager", description: "Stripe Refunds, Reservation Fees Held And The Period Net" },
   { id: "vehicles", label: "Vehicles", icon: Car, minTier: "coordinator", group: "FLEET", description: "Fleet Inventory & Vehicle Status" },

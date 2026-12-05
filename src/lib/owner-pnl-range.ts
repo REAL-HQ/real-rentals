@@ -912,7 +912,7 @@ function carLabel(vehicle: { year: number | null; make: string | null; model: st
   return [name, vehicle.licensePlate?.trim()].filter(Boolean).join(" · ") || "Vehicle";
 }
 
-/** Months the Revenue Vs Expenses chart always shows, at the least. */
+/** Months the By Month table always shows, at the least. */
 export const TREND_MIN_MONTHS = 12;
 
 /**

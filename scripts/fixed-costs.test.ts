@@ -612,9 +612,12 @@ describe("Fixed Costs on the Owner P&L", () => {
     expect(Math.round(net.totals.net! * 100)).toBe(v.cars.reduce((s, r) => s + r.netCents, 0));
   });
 
-  test("the P&L panel shows the lines, the Month By Month bar, and dates without dashes", () => {
+  test("the P&L panel shows the lines and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve"]) expect(panel).toContain(text);
+    const lines = readFileSync(new URL("../src/lib/earnings-overview.ts", import.meta.url), "utf8");
+    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve"]) expect(lines).toContain(text);
+    expect(panel).toContain('data-testid="pnl-statement"');
+    expect(panel).not.toContain("Revenue Vs Expenses");
     // t918u: the range is one compact line on the Accounting summary line, built by compactRange.
     expect(readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8")).toContain("compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)");
     // t870u: no all-time figures under another period, so the All-Time Fixed Costs card is gone.
@@ -636,7 +639,7 @@ describe("insurance labels (Dolmar, Nov 28 2026)", () => {
     expect(copy).not.toMatch(/Renter Polic/);
   });
   test("the P&L Fixed Costs rows say Renter Insurance", () => {
-    for (const file of ["src/components/admin/OwnerPnlPanel.tsx", "src/lib/owner-pnl-range.ts"]) {
+    for (const file of ["src/lib/earnings-overview.ts", "src/lib/owner-pnl-range.ts"]) {
       const src = readFileSync(file, "utf8");
       expect(src).toContain('"Renter Insurance"');
       expect(src).not.toContain('"Renter Policy"');
