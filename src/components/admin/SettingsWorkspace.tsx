@@ -21,7 +21,7 @@ import { ForfeitedFeeCreditSettings } from "@/components/admin/ForfeitedFeeCredi
 import { tierAllows } from "@/lib/roles";
 import { PendingSignatures } from "@/components/admin/PendingSignatures";
 import { AGREEMENT_PENDING_SIGNATURE_ENABLED } from "@/lib/agreement-pending-signatures-flag";
-import { resolveSettingsSection, visibleSettingsSections } from "@/components/admin/nav-config";
+import { navGroupLabel, resolveSettingsSection, visibleSettingsSections } from "@/components/admin/nav-config";
 import type { StaffTier } from "@/lib/roles";
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -87,8 +87,8 @@ export function SettingsWorkspace({ tier, section }: { tier: StaffTier | null; s
             return (
             <div key={g}>
               <button type="button" onClick={() => toggleGroup(g)} aria-expanded={open}
-                className="w-full flex items-center justify-between px-3 mb-1 text-[10px] font-semibold tracking-[0.12em] text-[#9A9AA3] hover:text-[#55555E]">
-                {g}
+                className="w-full flex items-center justify-between px-3 mb-1 text-[11px] font-semibold text-[#9A9AA3] hover:text-[#55555E]">
+                {navGroupLabel(g)}
                 {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
               </button>
               {open && <div className="space-y-0.5">
@@ -96,8 +96,7 @@ export function SettingsWorkspace({ tier, section }: { tier: StaffTier | null; s
                   const active = s.id === current.id;
                   return (
                     <Link key={s.id} to="/admin" search={{ tab: "settings", section: s.id }} aria-current={active ? "page" : undefined}
-                      className={`relative block px-3 py-1.5 rounded-lg text-[13px] font-medium ${active ? "bg-white text-[#111114] shadow-[0_0_0_1px_#EDEDF0]" : "text-[#55555E] hover:bg-[#F4F4F6] hover:text-[#111114]"}`}>
-                      {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[3px] rounded-r bg-[#D03020]" />}
+                      className={`block rounded-lg px-3 py-1.5 text-[13px] font-medium ${active ? "bg-white text-[#111114] shadow-[0_0_0_1px_#EDEDF0]" : "text-[#55555E] hover:bg-[#F4F4F6] hover:text-[#111114]"}`}>
                       {s.label}
                     </Link>
                   );

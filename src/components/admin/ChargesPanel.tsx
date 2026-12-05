@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Plus, X, Receipt, Upload, AlertTriangle, Loader2, Trash2, Send } from "lucide-react";
-import { StatusPill, EmptyState, MicroLabel } from "./ui";
+import { StatusPill, EmptyState, MicroLabel, countLabel } from "./ui";
 import { ConfirmDialog, ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton } from "./modal";
 import {
   listTollCharges,
@@ -204,10 +204,10 @@ export function ChargesPanel() {
       <div data-admin-flow data-testid="charges-toolbar" className="admin-sticky-bar flex flex-col gap-2 pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span>{rows.length} charge(s)</span>
-            {unassigned > 0 ? <StatusPill tone="amber">{unassigned} unassigned</StatusPill> : null}
+            <span>{countLabel(rows.length, "charge")}</span>
+            {unassigned > 0 ? <StatusPill tone="amber">{unassigned} Unassigned</StatusPill> : null}
             {billable.length > 0 ? (
-              <StatusPill tone="green">{billable.length} ready to bill</StatusPill>
+              <StatusPill tone="green">{billable.length} Ready To Bill</StatusPill>
             ) : null}
           </div>
           <div className="flex items-center gap-2">

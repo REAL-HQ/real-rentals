@@ -132,6 +132,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { fmtDate } from "@/lib/date-format";
 import { buildRoadsideIssue, ROADSIDE_TYPES } from "@/lib/driver-issues";
 import { DANGER_BADGE } from "@/lib/badge-tone";
+import { PageHeader, shellSpace } from "@/components/portal/ui";
 
 export const Route = createFileRoute("/portal")({
   head: () => ({
@@ -485,11 +486,13 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
         />
         {chrome ? <div className="md:hidden bg-[#0b0b0d]">{chrome.switcher}</div> : null}
         <main className="flex-1 min-w-0 bg-white">
-          <header className="bg-white border-b border-border px-4 py-4 md:px-8 md:py-6">
-            <h1 className="text-2xl font-semibold">{current.label}</h1>
-            {tab === "dashboard" && <p className="mt-1 text-sm text-muted-foreground">Payments, Vehicle And Documents At A Glance</p>}
-          </header>
-          <div className="p-4 md:p-8">{children}</div>
+          <div className={`border-b border-border bg-white ${shellSpace.page}`}>
+            <PageHeader
+              title={current.label}
+              description={tab === "dashboard" ? "Payments, Vehicle And Documents At A Glance" : undefined}
+            />
+          </div>
+          <div className={shellSpace.page}>{children}</div>
         </main>
       </div>
     </div>

@@ -28,6 +28,37 @@ import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
 // · red #D03020 · neutral gray. Type: DM Sans. Micro-label 10px Title Case
 // tracking-[0.12em] #9A9AA3 semibold. Icons Lucide 18px stroke 1.75.
 
+const SMALL_WORDS = new Set(["and", "or", "of", "to", "in", "on", "at", "by"]);
+
+/** Title Case for labels. Lowercases first so a raw id (HOME) reads Home. */
+export function titleCaseLabel(text: string): string {
+  return text
+    .toLowerCase()
+    .split(" ")
+    .filter(Boolean)
+    .map((word, index) =>
+      index > 0 && SMALL_WORDS.has(word) ? word : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(" ");
+}
+
+/** Empty counts: "0 Charges", "1 Applicant". Same Title Case rules as accounting labels. */
+export function countLabel(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${titleCaseLabel(count === 1 ? singular : plural)}`;
+}
+
+/**
+ * Shell spacing, in 4px steps: 4, 8, 16, 24, 32.
+ * Admin, owner, and driver pages use gutter and page so the inset matches.
+ */
+export const shellSpace = {
+  gutter: "px-4 md:px-8",
+  page: "px-4 py-4 md:px-8 md:py-6",
+  stack: "space-y-6",
+} as const;
+
+const flatSurface = "rounded-2xl border border-[#EDEDF0] bg-white";
+
 type Tone = "green" | "amber" | "red" | "neutral";
 
 const TONE: Record<Tone, { bg: string; fg: string; ring: string }> = {
@@ -50,7 +81,7 @@ export function paymentStatusTone(status?: string | null): Tone {
   return toneFor(s);
 }
 
-/** Shared empty state for admin tables, lists and cards. */
+/** One sentence and one action. A hint stays in the same sentence so existing copy is not dropped. */
 export function EmptyState({
   icon,
   title,
@@ -65,15 +96,115 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div
-      className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#EDEDF0] bg-white px-6 py-10 text-center ${className}`}
-    >
-      {icon && <div className="mb-1 text-[#C7C7CC]">{icon}</div>}
-      <div className="text-[13px] font-semibold text-[#111114]">{title}</div>
-      {hint && <div className="text-[12px] text-[#9A9AA3] max-w-[320px]">{hint}</div>}
-      {action && <div className="mt-3">{action}</div>}
+    <div className={`${flatSurface} px-6 py-8 text-center ${className}`}>
+      {icon ? <div className="mb-2 flex justify-center text-[#9A9AA3]">{icon}</div> : null}
+      <p className="mx-auto max-w-[360px] text-[13px] text-[#55555E]">
+        <span className="font-medium text-[#111114]">{title}</span>
+        {hint ? <span>{/[.!?]$/.test(title.trim()) ? " " : ". "}{hint}</span> : null}
+      </p>
+      {action ? <div className="mt-3">{action}</div> : null}
     </div>
   );
+}
+
+/** Title, at most one muted line, actions and toggles on the title row at the far right. */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  className = "",
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="shrink-0 text-[22px] font-semibold tracking-tight text-[#111114]">{title}</h1>
+        {actions ? <div className="ml-auto max-w-full shrink-0 overflow-x-auto">{actions}</div> : null}
+      </div>
+      {description ? <p className="mt-1 text-[13px] text-[#9A9AA3]">{description}</p> : null}
+    </div>
+  );
+}
+
+/** Flat white card. No shadow, no pastel, no side rail. */
+export function FlatCard({
+  children,
+  className = "",
+  padded = true,
+}: {
+  children: ReactNode;
+  className?: string;
+  padded?: boolean;
+}) {
+  return <div className={`${flatSurface} ${padded ? "p-5" : ""} ${className}`}>{children}</div>;
+}
+
+/** One number and a label. Flat white. Status stays in the number and the label. */
+export function KpiTile({
+  value,
+  label,
+  className = "",
+}: {
+  value: ReactNode;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div className={`${flatSurface} px-5 py-4 ${className}`}>
+      <div className="text-[28px] font-semibold leading-none tracking-tight tabular-nums text-[#111114]">{value}</div>
+      <div className="mt-2 text-[13px] text-[#55555E]">{label}</div>
+    </div>
+  );
+}
+
+/** Segmented tabs. The selected tab is a white pill on a neutral track. */
+export function SegmentedTabs({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className={`inline-flex w-max rounded-lg bg-[#F0F0F2] p-0.5 ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+export function segmentedTabClass(selected: boolean): string {
+  return `whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium ${
+    selected ? "bg-white text-[#111114] shadow-sm" : "text-[#55555E] hover:text-[#111114]"
+  }`;
+}
+
+/** Underline tabs. The selected tab uses a full underline, not a side rail. */
+export function UnderlineTabs({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <nav aria-label={label} className={`flex flex-wrap gap-1 border-b border-[#EDEDF0] ${className}`}>
+      {children}
+    </nav>
+  );
+}
+
+export function underlineTabClass(active: boolean): string {
+  return `min-h-11 shrink-0 border-b-2 px-4 text-sm -mb-px ${
+    active ? "border-[#111114] font-medium text-[#111114]" : "border-transparent text-[#55555E] hover:text-[#111114]"
+  }`;
 }
 
 /** Owed-money statuses whose names contain a "green" word ("unpaid" contains "paid",
@@ -192,7 +323,7 @@ export function SectionCard({
   padded?: boolean;
 }) {
   return (
-    <section className={`rounded-2xl border border-[#EDEDF0] bg-white shadow-sm ${className}`}>
+    <FlatCard padded={false} className={className}>
       {(title || right) && (
         <header className="flex items-center gap-3 border-b border-[#EDEDF0] px-5 py-3.5">
           {icon && <span className="text-[#55555E]">{icon}</span>}
@@ -208,7 +339,7 @@ export function SectionCard({
         </header>
       )}
       <div className={padded ? "p-5" : ""}>{children}</div>
-    </section>
+    </FlatCard>
   );
 }
 

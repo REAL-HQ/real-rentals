@@ -135,8 +135,8 @@ const pairs = [
     "application row at lg",
   ],
   [
-    "w-9 h-9 rounded-full bg-gradient-to-br from-[#F4F4F6] to-[#EDEDF0] grid place-items-center text-[12px] font-semibold text-[#55555E] shrink-0",
-    "w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#F4F4F6] to-[#EDEDF0] grid place-items-center text-[12px] font-semibold text-[#55555E]",
+    "w-9 h-9 shrink-0 rounded-full bg-[#F4F4F6] grid place-items-center text-[12px] font-semibold text-[#55555E]",
+    "w-9 h-9 shrink-0 rounded-full bg-[#F4F4F6] grid place-items-center text-[12px] font-semibold text-[#55555E]",
     "application avatar at lg",
   ],
   ["min-w-0 flex-1", "min-w-0 flex-1", "application name block at lg"],

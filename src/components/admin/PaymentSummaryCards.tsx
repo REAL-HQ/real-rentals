@@ -52,7 +52,7 @@ export function PaymentSummaryCards({
           onClick={onFailed}
           aria-pressed={failedActive}
           data-testid="payment-failed-alert"
-          className={`flex w-full items-center gap-2 rounded-2xl border bg-rose-50 px-4 py-2.5 text-left text-sm text-rose-800 shadow-sm transition-colors ${failedActive ? "border-[#D03020]" : "border-rose-200 hover:border-[#D03020]"}`}
+          className={`flex w-full items-center gap-2 rounded-2xl border bg-white px-4 py-2.5 text-left text-sm text-[#111114] transition-colors ${failedActive ? "border-[#111114]" : "border-[#EDEDF0] hover:border-[#D6D6DB]"}`}
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span className="font-semibold">Failed Payments</span>
@@ -128,7 +128,7 @@ function PaymentStatCard({
   onClick?: () => void;
   testId?: string;
 }) {
-  const className = `min-w-0 rounded-2xl border bg-white px-4 py-3 text-left shadow-sm transition-colors ${
+  const className = `min-w-0 rounded-2xl border bg-white px-4 py-3 text-left transition-colors ${
     onClick ? (active ? "border-[#D03020]" : "border-[#EDEDF0] hover:border-[#D03020]") : "border-[#EDEDF0]"
   }`;
   const body = (

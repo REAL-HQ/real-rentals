@@ -797,9 +797,9 @@ function ScriptCard({ title, children }: { title: string; children: React.ReactN
 }
 function Script({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-l-4 border-border border-l-real-red bg-soft/30">
+    <div className="rounded-md border border-[#EDEDF0] bg-white">
       <div className="flex items-center gap-2 px-3 pt-2 text-[12px] font-medium text-[#55555E]">
-        <PhoneCall className="h-3.5 w-3.5 shrink-0 text-real-red" />
+        <PhoneCall className="h-3.5 w-3.5 shrink-0 text-[#55555E]" />
         Suggested Script
       </div>
       <p className="px-3 pb-2.5 pt-1 text-sm italic leading-relaxed text-foreground/80">{children}</p>

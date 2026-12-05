@@ -16,7 +16,7 @@ import {
 import { ContactStatusCell } from "./ContactStatusCell";
 import { LeadFollowUpDraft } from "./LeadFollowUpDraft";
 import { LeadResponseReport } from "./LeadResponseReport";
-import { ReadinessStatePill } from "./ui";
+import { countLabel, ReadinessStatePill } from "./ui";
 import type { ReadinessByApplicant } from "@/lib/admin-overview";
 import { displayPersonName } from "@/lib/display-normalize";
 import { leadAvatarQuality } from "@/lib/lead-card";
@@ -179,8 +179,8 @@ export default function LeadPriorities({
                     "Overdue",
                     result.counts.overdue,
                     "follow_up_due" as LeadFilter,
-                    "border-destructive/20 bg-destructive/10 hover:bg-destructive/15",
-                    "text-destructive",
+                    "border-border bg-card hover:bg-secondary",
+                    "text-card-foreground",
                   ],
                 ] as const
               ).map(([label, value, next, cardTone, textTone]) => (
@@ -302,7 +302,7 @@ export default function LeadPriorities({
               <span className="text-muted-foreground">
                 {result.total
                   ? `${offset + 1}–${offset + result.rows.length} of ${result.total}`
-                  : "0 applicants"}
+                  : countLabel(0, "applicant")}
               </span>
               {!expanded && result.total > LEAD_PREVIEW_LIMIT ? (
                 <Button

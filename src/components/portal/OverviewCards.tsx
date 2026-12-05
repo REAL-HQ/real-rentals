@@ -5,11 +5,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 export type CardTint = "white" | "green" | "yellow" | "red";
 
+const flat = "border-[#EDEDF0] bg-white hover:border-[#D6D6DB]";
 const TINT: Record<CardTint, { box: string; icon: string }> = {
-  white: { box: "border-[#EDEDF0] bg-card hover:border-[#D03020]", icon: "text-[#55555E]" },
-  green: { box: "border-success/30 bg-success-soft hover:border-success", icon: "text-success" },
-  yellow: { box: "border-warning/40 bg-warning-soft hover:border-warning", icon: "text-warning-foreground" },
-  red: { box: "border-destructive/30 bg-danger-soft hover:border-destructive", icon: "text-destructive" },
+  white: { box: flat, icon: "text-[#55555E]" },
+  green: { box: flat, icon: "text-[#55555E]" },
+  yellow: { box: flat, icon: "text-[#55555E]" },
+  red: { box: flat, icon: "text-[#55555E]" },
 };
 
 /**
@@ -45,7 +46,7 @@ export function SummaryCard({
 }) {
   const t = TINT[tint];
   return (
-    <div data-testid={testId} className={`relative min-w-0 rounded-2xl border shadow-sm px-5 py-4 text-foreground transition-colors ${t.box}`}>
+    <div data-testid={testId} className={`relative min-w-0 rounded-2xl border px-5 py-4 text-foreground transition-colors ${t.box}`}>
       <div className="flex items-center justify-between gap-2">
         {iconSlot ? (
           <div className="h-9 shrink-0 overflow-hidden rounded-lg bg-[#F4F4F6] grid place-items-center">{iconSlot}</div>
@@ -83,7 +84,7 @@ export function SummaryCard({
 /** A white section below the cards: a title, an optional View All link and a body. */
 export function OverviewSection({ title, action, children, testId }: { title: string; action?: { label: string; onClick: () => void } | null; children: ReactNode; testId?: string }) {
   return (
-    <section data-testid={testId} className="min-w-0 h-full rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+    <section data-testid={testId} className="min-w-0 h-full rounded-2xl border border-[#EDEDF0] bg-white">
       <div className="flex items-center justify-between gap-2 border-b border-[#F4F4F6] px-4 py-3 sm:px-5">
         <h2 className="text-sm font-semibold text-[#111114]">{title}</h2>
         {action && (

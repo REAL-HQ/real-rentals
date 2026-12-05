@@ -4011,14 +4011,14 @@ function AISnapshotCard({ driver }: { driver: Application }) {
   const scoredAt = fresh ? new Date() : driver.scored_at ? new Date(driver.scored_at) : null;
   const score = fresh ? fresh.score : typeof driver.ai_score === "number" ? driver.ai_score : null;
   const tier = fresh ? fresh.tier : (driver.ai_tier as string | null | undefined);
-  const tierGrad =
+  const tierFill =
     tier === "hot"
-      ? "from-red-500 to-orange-500"
+      ? "bg-[#D03020] text-white"
       : tier === "warm"
-        ? "from-amber-400 to-yellow-500"
+        ? "bg-[#C68A12] text-white"
         : tier === "cold"
-          ? "from-slate-400 to-slate-500"
-          : "from-slate-200 to-slate-300";
+          ? "bg-[#55555E] text-white"
+          : "bg-[#F4F4F6] text-[#55555E]";
   async function run() {
     setBusy(true);
     try {
@@ -4045,7 +4045,7 @@ function AISnapshotCard({ driver }: { driver: Application }) {
     <div className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-3 flex items-center gap-4">
       <div className="shrink-0 flex items-center gap-2.5">
         <span
-          className={`h-8 w-8 rounded-full bg-gradient-to-br ${tierGrad} grid place-items-center text-white text-[11px] font-bold tabular-nums`}
+          className={`h-8 w-8 rounded-full ${tierFill} grid place-items-center text-[11px] font-bold tabular-nums`}
         >
           {score ?? "—"}
         </span>
