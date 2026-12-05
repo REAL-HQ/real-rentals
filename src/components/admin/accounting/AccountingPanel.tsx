@@ -340,9 +340,12 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
         : state.view === "overview" && owner.view
-          ? state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Vehicle", "Vehicles")
-          : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
-          : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months") : undefined
+          ? (state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Vehicle", "Vehicles")
+            : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
+            : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months")
+            : state.report === "by_source" ? recordCount(searchRows(owner.view.current.sources, q, (r) => r.label).filter((r) => r.cents !== 0).length, "Source", "Sources")
+            : state.report === "by_renter" ? recordCount(searchRows(owner.view.renters, q, (r) => r.name).filter((r) => r.revenueCents !== 0).length, "Renter", "Renters")
+            : undefined)
           : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Vehicle", "Vehicles") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
   const listOnly = !fixedView && state.view !== "overview" && (listOnlyScope(filters, keys, kpiKeys, q) || ledgerOnlyCategory);
@@ -406,6 +409,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         <EarningsHubHeader
           day={day}
           vehicles={vehicles as never}
+          kpis={owner.view ? ownerKpis(owner.view) : null}
+          kpisLoading={owner.loading && !owner.view}
           onHistory={(year, vehicleId) => go(earningsHistorySearch(year, day, vehicleId))}
           onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "payments", filter } } as never)}
         />
@@ -442,7 +447,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       />
       {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
       {/* Fixed is projected monthly costs only, not actuals (Dolmar t910u, Dec 1 2026): no Revenue, Expenses, Profit cards there. */}
-      {!fixedView && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters, dayNow)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
+      {/* Owner Overview keeps one KPI row in the hub. The three cards stay on the other views. */}
+      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters, dayNow)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
       </>)}
 

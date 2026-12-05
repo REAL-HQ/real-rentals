@@ -3,7 +3,7 @@
  * any date range, on the same rules as the Earnings hub and Payments: the
  * shared collectedOn rule (paid and refunded rows, net of refunds, on the
  * Eastern paid day), Reservation Fees in, deposits out, bucketed exactly like
- * the hub (Rent, Reservations, Expenses, Other).
+ * the hub (Rent, Reservations, Incidentals, Other).
  *
  * The Overview Revenue card always shows this figure. Stripe no longer swaps
  * in its own net (after fees), which is what made the card disagree with the
@@ -47,7 +47,7 @@ export function earningsInRange(rows: readonly RangeRow[], from: string, through
   return { totalCents, buckets, stripeLinkedCents, count };
 }
 
-/** "Rent $6,225 · Reservations $300 · Expenses $135": non-zero buckets in hub order and labels. */
+/** "Rent $6,225 · Reservations $300 · Incidentals $135": non-zero buckets in hub order and labels. */
 export function rangeBucketLine(buckets: EarningsBucketCents, format: (cents: number) => string): string {
   return EARNINGS_BUCKETS.filter((b) => buckets[b.id] !== 0).map((b) => `${b.label} ${format(buckets[b.id])}`).join(" · ");
 }

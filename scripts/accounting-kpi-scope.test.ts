@@ -154,42 +154,16 @@ describe("layout and header guards", () => {
   });
 });
 
-describe("Revenue Vs Expenses chart colors (t896u)", () => {
+describe("Revenue Vs Expenses chart removed", () => {
   const pnl = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
-  const block = pnl.slice(pnl.indexOf("export const PNL_SERIES_COLORS"), pnl.indexOf("} as const;", pnl.indexOf("export const PNL_SERIES_COLORS")));
-  test("pastel Revenue yellow, Expenses red, Fixed Costs blue, Net green, rose losing month (t900u)", () => {
-    expect(block).toContain('revenue: "#F2CC6B"');
-    expect(block).toContain('expenses: "#F09A8E"');
-    expect(block).toContain('fixed: "#9EBDF2"');
-    expect(block).toContain('net: "#97D6A4"');
-    expect(block).toContain('netLoss: "#F4A6C8"');
+  test("the duplicate chart is gone and the statement stays", () => {
+    expect(pnl).not.toContain("Revenue Vs Expenses");
+    expect(pnl).not.toContain("function TrendChart");
+    expect(pnl).not.toContain("PNL_SERIES_COLORS");
+    expect(pnl).toContain('data-testid="pnl-statement"');
   });
   test("the KPI card amounts keep their strong green and red", () => {
     expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('const TONE = { good: "text-[#16A34A]", bad: "text-[#D03020]", muted: "text-[#55555E]" } as const;');
-  });
-  test("the pastels stay distinct from each other and visible on white", () => {
-    const hex = [...block.matchAll(/"(#[0-9A-F]{6})"/g)].map((m) => m[1]);
-    expect(hex).toHaveLength(5);
-    const lab = (h: string) => {
-      const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-      const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255));
-      const f = (v: number) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
-      const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047), y = f(r * 0.2126 + g * 0.7152 + b * 0.0722), z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
-      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-    };
-    for (let i = 0; i < hex.length; i++) {
-      const [l] = lab(hex[i]);
-      expect(l).toBeLessThan(90);
-      expect(l).toBeGreaterThan(65);
-      for (let j = i + 1; j < hex.length; j++) expect(Math.hypot(...lab(hex[i]).map((v, k) => v - lab(hex[j])[k]))).toBeGreaterThan(20);
-    }
-  });
-  test("old series colors are gone and legend, bars and tooltips share one map", () => {
-    for (const old of ["#51A2FF", "#FFB900", "#E0A030", "#EAB532", "#2563EB", "#50C060", "#FF637E"]) expect(pnl).not.toContain(old);
-    const chart = pnl.slice(pnl.indexOf("function TrendChart"), pnl.indexOf("function fixedLines"));
-    for (const series of ["PNL_REVENUE", "PNL_EXPENSES", "PNL_FIXED", "PNL_NET"]) expect(chart.split(series).length - 1).toBeGreaterThanOrEqual(2);
-    expect(chart).toContain("title={`${point.label} Revenue");
-    expect(chart).toContain("title={`${point.label} Fixed Costs");
   });
 });
 

@@ -37,7 +37,7 @@ describe("One Number (plan step 4)", () => {
     expect(nov.stripeLinkedCents).toBe(63523);
   });
   test("bucket line in hub order and labels", () => {
-    expect(rangeBucketLine(nov.buckets, (c) => formatEarnings(c))).toBe("Rent $750 · Reservations $50 · Expenses $135");
+    expect(rangeBucketLine(nov.buckets, (c) => formatEarnings(c))).toBe("Rent $750 · Reservations $50 · Incidentals $135");
   });
   test("Stripe checks the figure and never replaces it", () => {
     const rep = (gross: number, refunds: number, extra: Partial<{ collectionsComplete: boolean; currency: string }> = {}) => ({ collectionsComplete: extra.collectionsComplete ?? true, totals: [{ currency: extra.currency ?? "usd", gross, refunds }] });
