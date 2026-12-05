@@ -47,6 +47,7 @@ import { getDriverReceipts } from "@/lib/driver-receipts.functions";
 import { getDriverAgreements, getDriverAgreementPdf } from "@/lib/driver-agreement-view.functions";
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry.functions";
 import { getMyApplicationTimeline } from "@/lib/application-timeline.functions";
+import { getMyVehicleClaims } from "@/lib/vehicle-claims.functions";
 import { getMyPartnerPortal, getMyPartnerFinancials, getMyPayoutReceiptUrl, getMySubmissionPhotoUrl, getMyVehicleReceipts } from "@/lib/partner-portal.functions";
 import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 
@@ -97,6 +98,8 @@ const PORTAL_CALLS = new Map<unknown, Entry>([
   [getMyPayoutReceiptUrl, { kind: "file" }],
   // Earnings expense receipts: signed image links for the owner's own car (server checks ownership and View As staff).
   [getMyVehicleReceipts, { kind: "file" }],
+  // Owner Claims: read only list of the owner's own cars' claims. Demo shows the empty state.
+  [getMyVehicleClaims, { kind: "read" }],
 ]);
 
 export function portalCallKind(fn: unknown): PortalCallKind {
