@@ -464,18 +464,8 @@ export async function activateRentalCore(
           at: new Date().toISOString(),
         }
       : null;
-    const requestMeta = await (async () => {
-      try {
-        const { getRequest } = await import("@tanstack/react-start/server");
-        const req = getRequest();
-        return {
-          ip: req?.headers?.get("cf-connecting-ip") ?? req?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
-          user_agent: req?.headers?.get("user-agent") ?? null,
-        };
-      } catch {
-        return { ip: null, user_agent: null };
-      }
-    })();
+    const { requestNetworkMetadata } = await import("@/lib/audit.server");
+    const requestMeta = await requestNetworkMetadata();
     const txArgs = {
       _application_id: data.applicationId,
       _vehicle_id: data.vehicleId,

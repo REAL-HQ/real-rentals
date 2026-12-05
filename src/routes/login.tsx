@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/site/Logo";
+import { AppSelect } from "@/components/ui/app-select";
 import { Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 import { requestPortalSignIn, verifyPortalSignIn } from "@/lib/portal-signin.functions";
 import { requestPasswordReset } from "@/lib/password-reset.functions";
@@ -11,7 +12,7 @@ import { verifyLoginRole } from "@/lib/login-roles.functions";
 import { LOGIN_ROLES, LOGIN_ROLE_MISSING, parseLoginRole, type LoginRoleId } from "@/lib/login-roles";
 
 /**
- * Unified sign-in for Driver, Partner and Team. The main-site Login button
+ * Unified sign-in for Driver, Owner and Admin. The main-site Login button
  * lands here. Accounts come from approval, invite or Reserved, never from
  * this page.
  *
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       { title: "Sign In — REAL RENTALS" },
-      { name: "description", content: "Sign in to your REAL RENTALS driver portal, owner portal or team back office." },
+      { name: "description", content: "Sign in to your REAL RENTALS driver portal, owner portal or admin back office." },
       { property: "og:title", content: "Sign In — REAL RENTALS" },
       { property: "og:description", content: "Sign in to your REAL RENTALS account." },
       { property: "og:type", content: "website" },
@@ -123,7 +124,7 @@ function LoginPage() {
 
   function needRole(): LoginRoleId | null {
     if (!role) {
-      setErr("Choose whether you're signing in as a Driver, Owner or Team member.");
+      setErr("Choose whether you're signing in as a Driver, Owner or Admin.");
       return null;
     }
     return role;
@@ -200,24 +201,18 @@ function LoginPage() {
     return (
       <div className="mt-6 text-left">
         <div className="text-[11px] font-medium tracking-wide text-muted-foreground">Sign In As</div>
-        <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-soft p-1" role="radiogroup" aria-label="Sign In As">
-          {LOGIN_ROLES.map((r) => {
-            const on = role === r.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                data-testid={`login-role-${r.id}`}
-                onClick={() => { setRole(r.id); setErr(null); }}
-                className={`min-h-9 rounded-md px-2 text-sm ${on ? "bg-white font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                {r.label}
-              </button>
-            );
-          })}
-        </div>
+        <AppSelect
+          className="mt-2 w-full min-h-11 bg-white text-base"
+          value={role}
+          placeholder="Choose Driver, Owner Or Admin"
+          aria-label="Sign In As"
+          data-testid="login-role-select"
+          onChange={(e) => { setRole(e.target.value as LoginRoleId); setErr(null); }}
+        >
+          {LOGIN_ROLES.map((r) => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
+        </AppSelect>
       </div>
     );
   }
@@ -291,11 +286,11 @@ function LoginPage() {
   return (
     <Shell>
       <h1 className="text-3xl font-semibold">{isForgot ? "Reset Your Password" : "Sign In"}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {isForgot
-          ? "We'll email you a link to set a new one."
-          : "Choose the area you're signing in to, then enter your email and password."}
-      </p>
+      {isForgot && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          We'll email you a link to set a new one.
+        </p>
+      )}
 
       {!isForgot && <RolePicker />}
 

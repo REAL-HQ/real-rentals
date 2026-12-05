@@ -1,5 +1,5 @@
 /**
- * Unified public sign-in roles (Driver, Owner, Team). The selected role is
+ * Unified public sign-in roles (Driver, Owner, Admin). The selected role is
  * checked against the account's grants before the visitor is sent into that
  * area. Accounts are created by approval, invite or Reserved, never from this
  * page.
@@ -9,7 +9,7 @@ import { tierFromRoles } from "@/lib/roles";
 export const LOGIN_ROLES = [
   { id: "driver", label: "Driver", href: "/portal" },
   { id: "partner", label: "Owner", href: "/owner" },
-  { id: "team", label: "Team", href: "/admin" },
+  { id: "team", label: "Admin", href: "/admin" },
 ] as const;
 
 export type LoginRoleId = (typeof LOGIN_ROLES)[number]["id"];
@@ -23,7 +23,7 @@ export function parseLoginRole(value: unknown): LoginRoleId | undefined {
 export const LOGIN_ROLE_MISSING: Record<LoginRoleId, string> = {
   driver: "This Login Isn't Set Up As A Driver",
   partner: "This Login Isn't Set Up As An Owner",
-  team: "This Login Isn't Set Up For The Team",
+  team: "This Login Isn't Set Up For Admin Access",
 };
 
 export function loginDestination(role: LoginRoleId): string {

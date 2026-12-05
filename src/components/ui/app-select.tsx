@@ -23,12 +23,12 @@ function optionsFrom(children: React.ReactNode, inheritedDisabled = false): Arra
   });
 }
 
-type Props = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "multiple" | "size" | "onFocus" | "onBlur" | "value" | "defaultValue"> & { value?: string | number; defaultValue?: string | number; onFocus?: React.FocusEventHandler<HTMLButtonElement>; onBlur?: React.FocusEventHandler<HTMLButtonElement> };
+type Props = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "multiple" | "size" | "onFocus" | "onBlur" | "value" | "defaultValue"> & { value?: string | number; defaultValue?: string | number; onFocus?: React.FocusEventHandler<HTMLButtonElement>; onBlur?: React.FocusEventHandler<HTMLButtonElement>; placeholder?: string };
 /** Accessible in-app popup replacing OS-native menus. Keeps the existing
  * native ChangeEvent contract through an actual hidden select, not a cast or
  * fabricated event. Existing handlers, values and option text remain intact.
  */
-export function AppSelect({ children, value, defaultValue, onChange, disabled, required, name, form, className, onInvalid, ...triggerProps }: Props) {
+export function AppSelect({ children, value, defaultValue, placeholder = "Select An Option", onChange, disabled, required, name, form, className, onInvalid, ...triggerProps }: Props) {
   const native = React.useRef<HTMLSelectElement>(null);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const errorId = React.useId();
@@ -81,9 +81,9 @@ export function AppSelect({ children, value, defaultValue, onChange, disabled, r
   const option = (item: Option, key: string) => <SelectItem key={key} value={encoded(item.value)} disabled={item.disabled} textValue={text(item.label)}>{item.label}</SelectItem>;
   return (
     <>
-      <Select value={encoded(selected)} onValueChange={change} disabled={disabled}>
+      <Select value={selected === "" ? "" : encoded(selected)} onValueChange={change} disabled={disabled}>
         <SelectTrigger ref={trigger} {...triggerProps as React.ComponentPropsWithoutRef<typeof SelectTrigger>} aria-required={required || undefined} aria-invalid={invalid || triggerProps["aria-invalid"]} aria-describedby={[triggerProps["aria-describedby"], invalid ? errorId : null].filter(Boolean).join(" ") || undefined} className={cn("white-popup inline-flex w-auto bg-white text-[#111114]", className)}>
-          <SelectValue placeholder="Select An Option" />
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent position="popper" data-app-select-popup>
           {items.map((item, i) => "options" in item ? <SelectGroup key={i}><SelectLabel>{item.label}</SelectLabel>{item.options.map((child, j) => option(child, `${i}-${j}`))}</SelectGroup> : option(item, String(i)))}

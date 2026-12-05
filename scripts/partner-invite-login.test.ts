@@ -121,7 +121,7 @@ describe("unified login roles", () => {
     expect(loginRoleAllowed("driver", { roles: ["partner"] })).toBe(false);
     expect(LOGIN_ROLE_MISSING.partner).toBe("This Login Isn't Set Up As An Owner");
     expect(LOGIN_ROLE_MISSING.driver).toBe("This Login Isn't Set Up As A Driver");
-    expect(LOGIN_ROLE_MISSING.team).toBe("This Login Isn't Set Up For The Team");
+    expect(LOGIN_ROLE_MISSING.team).toBe("This Login Isn't Set Up For Admin Access");
   });
 });
 
@@ -161,8 +161,9 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
     expect(loginLink).not.toContain('to="/admin"');
     const login = read("src/routes/login.tsx");
     expect(login).toContain("Sign In As");
-    expect(login).toContain("login-role-${r.id}");
+    expect(login).toContain("<AppSelect");
     expect(login).toContain("LOGIN_ROLES.map");
+    expect(login).toContain("<option key={r.id} value={r.id}>");
     expect(login).toContain("Forgot Your Password?");
     expect(login).toContain("requestPasswordReset");
     expect(login).toContain("verifyLoginRole");
@@ -172,7 +173,8 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
     const roles = read("src/lib/login-roles.ts");
     expect(roles).toContain('label: "Driver"');
     expect(roles).toContain('label: "Owner"');
-    expect(roles).toContain('label: "Team"');
+    expect(roles).toContain('label: "Admin"');
+    expect(login).not.toContain("Choose the area you're signing in to, then enter your email and password.");
   });
 
   test("the invite workflow is named in the email footer reason", () => {
