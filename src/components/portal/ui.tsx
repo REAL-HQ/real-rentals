@@ -1,14 +1,21 @@
 /** Portal-facing names for the shared admin design system. */
 export {
   countLabel,
+  EmptyState,
   FlatCard,
   KpiTile,
   PageHeader,
   SegmentedTabs,
   segmentedTabClass,
+  SHELL_ICON,
+  SHELL_ICON_STROKE,
+  shellChrome,
+  shellIconButton,
+  shellMenuButton,
+  shellNavItemClass,
   shellSpace,
+  shellTopBar,
   titleCaseLabel,
   UnderlineTabs,
   underlineTabClass,
-  EmptyState,
 } from "@/components/admin/ui";

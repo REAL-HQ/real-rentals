@@ -12,7 +12,7 @@ describe("partner portal width", () => {
     expect(partner).not.toContain("max-w-5xl w-full min-w-0");
     expect(partner).not.toMatch(/p-5 md:p-8 max-w-/);
     expect(partner).not.toContain("max-w-[1600px]");
-    expect(partner.match(/<main className="flex-1 p-5 md:p-8 w-full min-w-0">/g)?.length).toBe(2);
+    expect(partner.match(/<main className=\{`flex-1 w-full min-w-0 \$\{shellSpace\.page\}`\}>/g)?.length).toBe(2);
   });
 
   test("forms stay readable: Add Vehicle, Profile and Bank keep their own max widths", () => {
@@ -40,25 +40,30 @@ describe("driver portal width", () => {
 });
 
 describe("owner Account pills", () => {
-  test("the pill row wraps instead of scrolling, so no scrollbar can appear", () => {
+  test("the section row wraps instead of scrolling, so no scrollbar can appear", () => {
     const partner = read("src/routes/owner.tsx");
-    const nav = partner.match(/<nav aria-label="Account sections"[^>]*>/)?.[0] ?? "";
+    expect(partner).toContain("<UnderlineTabs");
+    const tabs = read("src/components/admin/ui.tsx");
+    const nav = tabs.slice(tabs.indexOf("export function UnderlineTabs"), tabs.indexOf("export function underlineTabClass"));
     expect(nav).toContain("flex-wrap");
     expect(nav).not.toMatch(/overflow/);
   });
 });
 
 describe("mobile drawers", () => {
-  for (const file of ["src/routes/owner.tsx", "src/routes/portal.tsx"]) {
-    test(`${file}: the close button is visible on the dark drawer and takes no auto focus`, () => {
+  const chrome = read("src/components/admin/ui.tsx");
+  test("the shared drawer keeps the close button visible on the dark rail and takes no auto focus", () => {
+    const drawer = chrome.slice(chrome.indexOf("drawer:"), chrome.indexOf("brand:"));
+    expect(drawer).toContain("[&>button]:text-white");
+    expect(drawer).toContain("[&>button]:bg-transparent!");
+    expect(drawer).toContain("[&>button]:ring-offset-0");
+    expect(drawer).toContain("bg-[#141416]");
+    for (const file of ["src/routes/admin.tsx", "src/routes/owner.tsx", "src/routes/portal.tsx"]) {
       const src = read(file);
-      const tag = src.match(/<SheetContent side="left"[^]*?">/)?.[0] ?? "";
-      expect(tag).toContain("onOpenAutoFocus={(e) => e.preventDefault()}");
-      expect(tag).toContain("[&>button]:text-white");
-      expect(tag).toContain("[&>button]:bg-transparent!");
-      expect(tag).toContain("[&>button]:ring-offset-0");
-    });
-  }
+      expect(src).toContain("shellChrome.drawer");
+      expect(src).toContain("onOpenAutoFocus={(e) => e.preventDefault()}");
+    }
+  });
 });
 
 describe("partner overview cards and links", () => {
@@ -126,30 +131,31 @@ describe("role left menus stay black for the full page scroll", () => {
     "src/routes/portal.tsx": 1,
   };
 
-  test("the owner admin rail is sticky, full viewport height, and dark", () => {
+  test("the admin canvas stays light and the rail comes from the shared dark shell", () => {
     const admin = read("src/routes/admin.tsx");
+    const ui = read("src/components/admin/ui.tsx");
     expect(admin).toContain('className="min-h-screen flex bg-[#FAFAFB] text-[#111114]"');
-    expect(admin).toContain("sticky top-0 h-screen");
-    expect(admin).toContain("bg-[#141416]");
+    expect(admin).toContain("shellChrome.rail");
+    expect(ui).toContain("sticky top-0 h-screen");
+    expect(ui).toContain("bg-[#141416]");
   });
 
   for (const [file, count] of Object.entries(files)) {
     test(`${file}: the shell does not use overflow-x-hidden, which would break a sticky rail`, () => {
       const src = read(file);
       expect(src).not.toMatch(/min-h-screen flex bg-white overflow-x-hidden/);
-      expect(src.match(/sticky top-0 h-screen/g)?.length).toBe(count);
-      expect(src).toContain("bg-[#0b0b0d]");
+      expect(src.match(/shellChrome\.rail/g)?.length).toBe(count);
+      expect(src).not.toContain("bg-[#0b0b0d]");
     });
 
-    test(`${file}: the rail is full viewport height and the menu scrolls inside it`, () => {
+    test(`${file}: the rail is the shared full-height shell and the menu scrolls inside it`, () => {
       const src = read(file);
-      const asides = [...src.matchAll(/<aside className="[^"]*sticky top-0 h-screen[^"]*"/g)].map((m) => m[0]);
-      expect(asides.length).toBe(count);
-      for (const tag of asides) {
-        expect(tag).toContain("bg-[#0b0b0d]");
-        expect(tag).toContain("flex-col");
-      }
-      expect(src).toMatch(/overflow-y-auto/);
+      const ui = read("src/components/admin/ui.tsx");
+      expect(src.match(/shellChrome\.rail/g)?.length).toBe(count);
+      expect(ui).toContain("sticky top-0 h-screen");
+      expect(ui).toContain("flex-col");
+      expect(ui).toContain("overflow-y-auto");
+      expect(src).toContain("shellChrome.scroll");
     });
   }
 });
