@@ -370,6 +370,24 @@ async function sendAtomicRecoveryLink(
   return result;
 }
 
+/**
+ * True when `raw` is a live session resume token (not a recovery or card link)
+ * for one of `applicationIds`. Any failure is simply "no".
+ */
+async function deviceDraftMatches(
+  admin: any,
+  raw: string,
+  applicationIds: string[],
+): Promise<boolean> {
+  try {
+    const { resolveResumeToken } = await import("@/lib/resume-tokens.server");
+    const id = await resolveResumeToken(admin, raw);
+    return applicationIds.includes(id);
+  } catch {
+    return false;
+  }
+}
+
 export const savePartialApplication = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) =>
     z
@@ -410,11 +428,20 @@ export const savePartialApplication = createServerFn({ method: "POST" })
         gclid: attributionString,
         landing_page: attributionString,
         referrer: attributionString,
+        /**
+         * The resume token this browser saved for its own draft (localStorage,
+         * see src/lib/device-draft.ts). Proof of possession, not a lookup key:
+         * it only resumes when it is a live session token for the exact
+         * application the email matched. Without it, a match still gets the
+         * emailed secure link and nothing else.
+         */
+        device_token: z.string().trim().min(20).max(200).nullable().optional(),
       })
       .parse(data),
   )
-  .handler(async ({ data: raw }) => {
+  .handler(async ({ data: input }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { device_token: deviceToken, ...raw } = input;
     // Store a valid US number as E.164 so later lookups (Quo, outreach,
     // toE164) see a contiguous digit run. Duplicate detection also matches
     // common typings of the same number, not only an exact string.
@@ -594,6 +621,25 @@ export const savePartialApplication = createServerFn({ method: "POST" })
     }
     if (existing && !reapplyOf) {
       const primaryId = existing.primary_application_id ?? existing.id;
+      // Same device, same draft (Dolmar, Dec 5): this browser already holds a
+      // live session token for exactly this application, so it is the
+      // applicant coming back to their own draft, not someone typing their
+      // email. Hand back the token it already has. Nothing from the form is
+      // applied, no email is sent and nothing new is minted.
+      if (deviceToken) {
+        const resumed = await deviceDraftMatches(supabaseAdmin, deviceToken, [primaryId, existing.id]);
+        if (resumed) {
+          return {
+            id: null as string | null,
+            token: deviceToken as string | null,
+            existing: true as const,
+            resumed: true as const,
+            linkStatus: undefined,
+            linkOk: true,
+            retryAfterSeconds: 0,
+          };
+        }
+      }
       // Bounded history (25) — an anonymous caller must not grow JSONB without
       // limit. Submitted, not applied: staff decide whether it's the same person.
       const { outcome, wait } = await sendRecoveryLink(

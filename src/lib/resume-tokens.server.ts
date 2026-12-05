@@ -395,6 +395,25 @@ export async function resolveCardToken(admin: AdminClient, raw: string): Promise
   return row.application_id;
 }
 
+/**
+ * New expiry for a session token in use, or null to leave it. Only a session
+ * row (14 days or longer) slides, and only once it has under half its window
+ * left, so a read-heavy page does not write on every request. The new expiry
+ * is RESUME_TOKEN_DAYS from now, which keeps the row a session row: longer
+ * than the 1-hour recovery window and never exactly 72 hours (card).
+ */
+export function slidResumeExpiry(
+  row: { created_at: string | Date; expires_at: string | Date },
+  nowMs: number,
+): string | null {
+  if (tokenKindOf(row) !== "session") return null;
+  const expires = instantMs(row.expires_at as string);
+  const windowMs = RESUME_TOKEN_DAYS * 86400_000;
+  if (!Number.isFinite(expires) || expires <= nowMs) return null;
+  if (expires - nowMs >= windowMs / 2) return null;
+  return new Date(nowMs + windowMs).toISOString();
+}
+
 async function acceptResumeRow(admin: AdminClient, row: TokenRow, generic: string): Promise<string> {
   if (row.revoked_at) throw new Error(generic);
   const expires = new Date(row.expires_at).getTime();
@@ -406,9 +425,16 @@ async function acceptResumeRow(admin: AdminClient, row: TokenRow, generic: strin
   if (expires - created <= RECOVERY_MAX_MS) throw new Error(generic);
 
   // Best-effort; a failed timestamp must not deny a valid applicant.
+  // An applicant who is using their session token is active, so it must not
+  // lapse under them: the window slides forward on use (Dolmar, Dec 5).
+  const nowMs = Date.now();
+  const slide = slidResumeExpiry(row, nowMs);
   await admin
     .from("application_resume_tokens")
-    .update({ last_used_at: new Date().toISOString() })
+    .update({
+      last_used_at: new Date(nowMs).toISOString(),
+      ...(slide ? { expires_at: slide } : {}),
+    })
     .eq("id", row.id);
 
   return row.application_id as string;
