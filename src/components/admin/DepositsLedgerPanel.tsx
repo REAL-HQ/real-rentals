@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getDepositsLedger } from "@/lib/deposits-ledger.functions";
 import { PERIOD_LABELS, type DepositPeriod, type DepositsLedgerReport, type LedgerMatch } from "@/lib/deposits-ledger";
 import { AdminTableScroll } from "./AdminTableScroll";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
 
 /**
@@ -88,7 +89,7 @@ export function DepositsLedgerPanel() {
                   <td className="py-2 pr-3">{money(row.amountCents)}</td>
                   <td className="py-2 pr-3">{row.driverId ? <Link to="/admin" search={{ tab: "drivers", id: row.driverId }} className="underline">{row.driverName ?? "Driver"}</Link> : "—"}</td>
                   <td className="py-2 pr-3">{row.phone ? <a href={`tel:${row.phone}`} className="underline">{row.phone}</a> : "No Phone"}</td>
-                  <td className="py-2 pr-3">{row.vehicle ?? "—"}</td>
+                  <td className="py-2 pr-3 align-middle">{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ year: row.year, make: row.make, model: row.model, label: row.vehicle }} /> : (row.vehicle ?? "—")}</td>
                   <td className="py-2 pr-3">{row.collectedDate ?? "—"}</td>
                   <td className="py-2">{formatStatusLabel(row.status)}</td>
                 </tr>

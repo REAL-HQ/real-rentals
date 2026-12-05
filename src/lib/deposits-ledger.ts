@@ -78,6 +78,10 @@ export type HeldDepositRow = {
   driverId: string | null;
   driverName: string | null;
   phone: string | null;
+  vehicleId: string | null;
+  year: number | null;
+  make: string | null;
+  model: string | null;
   vehicle: string | null;
   collectedDate: string | null;
   status: string;
@@ -226,7 +230,7 @@ export function heldDeposits(input: {
       driverId: person?.id ?? null,
       driverName: person?.fullName ?? null,
       phone: person?.phone ?? null,
-      vehicle: vehicleLabel(vehicles.get(rental.vehicleId ?? "")),
+      ...vehicleFacts(vehicles, rental.vehicleId),
       collectedDate: earliestDate(paid.map((payment) => payment.paidDate)),
       status: titleLabel(heldStatus(rental)),
     });
@@ -240,7 +244,7 @@ export function heldDeposits(input: {
       driverId: person?.id ?? null,
       driverName: person?.fullName ?? null,
       phone: person?.phone ?? null,
-      vehicle: vehicleLabel(vehicles.get(payment.vehicleId ?? "")),
+      ...vehicleFacts(vehicles, payment.vehicleId),
       collectedDate: dateOnly(payment.paidDate),
       status: "Paid",
     });
@@ -268,6 +272,16 @@ function onePerson(rental: DepositRentalRow, paid: DepositPaymentRow[], byId: Ma
   for (const payment of paid) if (payment.driverId && byId.has(payment.driverId)) ids.add(payment.driverId);
   if (ids.size !== 1) return null;
   return byId.get([...ids][0]!) ?? null;
+}
+function vehicleFacts(vehicles: Map<string, DepositVehicleRow>, id: string | null | undefined) {
+  const vehicle = id ? vehicles.get(id) : undefined;
+  return {
+    vehicleId: id ?? null,
+    year: vehicle?.year ?? null,
+    make: vehicle?.make ?? null,
+    model: vehicle?.model ?? null,
+    vehicle: vehicleLabel(vehicle),
+  };
 }
 function vehicleLabel(vehicle: DepositVehicleRow | undefined): string | null {
   if (!vehicle) return null;

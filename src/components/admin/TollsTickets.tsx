@@ -6,6 +6,7 @@ import { getTollsTicketsLedger } from "@/lib/tolls-tickets.functions";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
 import type { TollsTicketsLedger } from "@/lib/tolls-tickets";
 import { SectionCard } from "./ui";
+import { LinkedVehicleCell } from "./VehicleCell";
 
 export function TollsTickets() {
   if (!TOLLS_TICKETS_LEDGER_ENABLED) return null;
@@ -78,7 +79,9 @@ function TollsTicketsBody({ ledger }: { ledger: TollsTicketsLedger }) {
                     <td className="px-3 py-2">{line.dateEt ?? "Not Recorded"}</td>
                     <td className="px-3 py-2">{line.renter}</td>
                     <td className="px-3 py-2">{line.rental}</td>
-                    <td className="px-3 py-2">{line.vehicle}</td>
+                    <td className="px-3 py-2 align-middle">
+                      {line.vehicleId ? <LinkedVehicleCell vehicleId={line.vehicleId} fallback={{ label: line.vehicle }} /> : line.vehicle}
+                    </td>
                     <td className="px-3 py-2">{line.kind}</td>
                     <td className="px-3 py-2">{money(line.amount)}</td>
                     <td className="px-3 py-2">{yesNo(line.billedToRenter)}</td>

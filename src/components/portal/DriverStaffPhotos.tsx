@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Car } from "lucide-react";
 import { PHOTO_THUMBNAIL_GRID_CLASS } from "@/components/photo-thumbnail-grid";
+import { VehicleCell } from "@/components/admin/VehicleCell";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import type {
   DriverStaffAlbum,
@@ -24,32 +24,21 @@ function angleLabel(angle: string | null): string | null {
     .join(" ");
 }
 
+function identityParts(identity: string): { plate: string | null; vinLast6: string | null } {
+  const bits = identity.split(" · ").map((bit) => bit.trim()).filter(Boolean);
+  const vinBit = bits.find((bit) => /^VIN\b/i.test(bit));
+  const plate = bits.find((bit) => !/^VIN\b/i.test(bit)) ?? null;
+  const vinLast6 = vinBit?.match(/([A-Za-z0-9]{6})$/)?.[1]?.toUpperCase() ?? null;
+  return { plate, vinLast6 };
+}
+
 function VehicleMark({ vehicle }: { vehicle: DriverVehicleLabel }) {
-  const src = resolvePhotoUrl(vehicle.photo);
-  const [broken, setBroken] = useState(false);
+  const parts = identityParts(vehicle.identity);
   return (
-    <div className="flex items-center gap-2">
-      <span className="grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-soft text-muted-foreground">
-        {src && !broken ? (
-          <img
-            src={src}
-            alt=""
-            className="h-full w-full object-cover"
-            onError={() => setBroken(true)}
-          />
-        ) : (
-          <Car className="h-4 w-4" aria-hidden />
-        )}
-      </span>
-      <div className="min-w-0">
-        {vehicle.name ? <div className="truncate text-sm font-medium">{vehicle.name}</div> : null}
-        {vehicle.identity ? (
-          <div className="truncate text-xs text-muted-foreground">{vehicle.identity}</div>
-        ) : (
-          <div className="text-xs text-muted-foreground">Vehicle</div>
-        )}
-      </div>
-    </div>
+    <VehicleCell
+      photoUrl={resolvePhotoUrl(vehicle.photo)}
+      vehicle={{ label: vehicle.name || "Vehicle", plate: parts.plate, vinLast6: parts.vinLast6 }}
+    />
   );
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { rowNav } from "@/lib/row-click";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { LinkedVehicleCell } from "./VehicleCell";
 import { useServerFn } from "@tanstack/react-start";
 import { getVehicleTurnaround } from "@/lib/vehicle-turnaround.functions";
 import { VEHICLE_TURNAROUND_ENABLED } from "@/lib/vehicle-turnaround-flag";
@@ -81,10 +82,8 @@ function VehicleTurnaroundLive() {
             <tbody>
               {board.rows.map((row) => (
                 <tr key={row.vehicleId} {...rowNav(navigate, row.vehicleSearch, "border-b border-[#EDEDF0] last:border-b-0 align-top")}>
-                  <td className="px-3 py-2">
-                    <Link to="/admin" search={row.vehicleSearch} className="font-medium text-[#111114] underline">
-                      {row.label}
-                    </Link>
+                  <td className="px-3 py-2 align-middle">
+                    <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label }} />
                   </td>
                   <td className="px-3 py-2 text-[#55555E]">{row.reasons.join(" · ")}</td>
                   <td className="px-3 py-2 text-[#111114]">{row.idleDays == null ? "Unknown" : row.idleDays}</td>

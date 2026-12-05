@@ -58,6 +58,15 @@ describe("shared cell is used in every list", () => {
     ["AdminGlobalSearch", "components/admin/AdminGlobalSearch.tsx"],
     ["RevenueLedger", "components/admin/accounting/RevenueLedger.tsx"],
     ["ExpenseLedger", "components/admin/accounting/ExpenseLedger.tsx"],
+    ["FleetPerformancePanel", "components/admin/accounting/FleetPerformancePanel.tsx"],
+    ["PricingPanel", "components/admin/accounting/PricingPanel.tsx"],
+    ["VehiclesCalendar", "components/admin/VehiclesCalendar.tsx"],
+    ["VehicleTurnaround", "components/admin/VehicleTurnaround.tsx"],
+    ["TollsTickets", "components/admin/TollsTickets.tsx"],
+    ["DepositLedgerPanel", "components/admin/DepositLedgerPanel.tsx"],
+    ["DepositsLedgerPanel", "components/admin/DepositsLedgerPanel.tsx"],
+    ["Driver My Rentals", "routes/portal.tsx"],
+    ["Driver Staff Photos", "components/portal/DriverStaffPhotos.tsx"],
   ];
   for (const [name, file] of users) test(name, () => expect(src(file)).toMatch(/(Linked)?VehicleCell/));
 
@@ -125,6 +134,19 @@ describe("shared cell is used in every list", () => {
     expect(src("components/admin/accounting/AccountingFiltersForm.tsx")).toContain('noneLabel="All Vehicles"');
     expect(src("components/admin/accounting/RevenueLedger.tsx")).toContain("No Vehicle");
     expect(src("components/admin/accounting/labels.ts")).toContain('label: "No Vehicle"');
+  });
+  test("the shared cell is the reference pill: 64 by 40, regular title, muted plate and VIN", () => {
+    const cell = src("components/admin/VehicleCell.tsx");
+    expect(cell).toContain("h-10 w-16 shrink-0 overflow-hidden rounded-full");
+    expect(cell).toContain('text-[16px] font-normal leading-tight text-[#111114]');
+    expect(cell).toContain('text-[13px] leading-tight text-[#8A8A93]');
+    expect(cell).toContain("object-cover");
+    expect(cell).not.toContain("h-8 w-11");
+    expect(cell).not.toContain("font-medium leading-tight");
+  });
+  test("a joined unit label still titles the year make model", () => {
+    expect(vehicleCellParts({ label: "Unit RR-004 · 2013 Ford Fusion · XLK331" }).title).toBe("2013 Ford Fusion");
+    expect(vehicleCellParts({ label: "Unit RR-004 · 2013 Ford Fusion · XLK331" }).detailLine).toBe("XLK331");
   });
   test("card endpoint is staff only and returns no full VIN", () => {
     const f = src("lib/vehicle-cards.functions.ts");

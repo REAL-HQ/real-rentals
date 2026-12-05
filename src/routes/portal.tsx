@@ -56,6 +56,8 @@ import { DRIVER_DOC_EXPIRY_CARD_ENABLED } from "@/lib/driver-doc-expiry";
 import { DRIVER_AGREEMENT_VIEW_ENABLED } from "@/lib/driver-agreement-view";
 import { DriverStaffPhotos } from "@/components/portal/DriverStaffPhotos";
 import { RentalCarPhoto } from "@/components/portal/RentalCarPhoto";
+import { VehicleCell } from "@/components/admin/VehicleCell";
+import { resolvePhotoUrl } from "@/lib/photoUrl";
 import { getDriverStaffPhotos, openDriverStaffPhoto } from "@/lib/driver-staff-photos.functions";
 import { ConditionUploader } from "@/components/admin/InspectionsPanel";
 import { CONDITION_SECTIONS, ROLE_SUBSECTION, groupConditionPhotos } from "@/lib/condition-photos";
@@ -2120,18 +2122,19 @@ function MyRentalsCard() {
       <div className="text-sm font-semibold">My Rentals</div>
       <ul className="mt-3 space-y-3">
         {rows.map((r) => {
-          const car = r.vehicle
-            ? [r.vehicle.year, r.vehicle.make, r.vehicle.model].filter(Boolean).join(" ")
-            : null;
           return (
             <li
               key={r.id}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
               data-rental={r.id}
             >
-              <span className="font-medium">{car ?? "Vehicle not recorded"}</span>
-              {r.vehicle?.plate && (
-                <span className="font-mono text-xs text-muted-foreground">{r.vehicle.plate}</span>
+              {r.vehicle ? (
+                <VehicleCell
+                  photoUrl={resolvePhotoUrl(r.vehicle.photo)}
+                  vehicle={{ year: r.vehicle.year, make: r.vehicle.make, model: r.vehicle.model, plate: r.vehicle.plate }}
+                />
+              ) : (
+                <span className="font-medium">Vehicle Not Recorded</span>
               )}
               <span className="text-muted-foreground">
                 {r.start_date ? fmtDate(r.start_date) || r.start_date : "Start Date Not Recorded"} to{" "}

@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getPricingSuggestions } from "@/lib/pricing-suggestions.functions";
 import { PRICING_SIGNAL_LABEL, type PricingSignal } from "@/lib/pricing-suggestions";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
-import { VehicleStaffPhoto } from "../VehicleStaffPhoto";
+import { VehicleCell } from "../VehicleCell";
 
 const money = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
 const TONE: Record<PricingSignal, string> = {
@@ -67,14 +67,11 @@ export function PricingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
                     const name = [v?.year, v?.make, v?.model].filter(Boolean).join(" ");
                     return (
                       <tr key={r.vehicleId} className="border-b border-[#F1F1F4] align-top last:border-0" data-testid="pricing-row">
-                        <td className="px-3 py-2">
-                          <div className="flex items-center gap-2">
-                            <span className="h-8 w-11 shrink-0 overflow-hidden rounded bg-[#F1F1F4]"><VehicleStaffPhoto path={v?.thumbnailPath ?? null} name={name} className="h-full w-full object-cover" /></span>
-                            <span className="min-w-0">
-                              <span className="block truncate font-semibold">{v?.plate || "No Plate"}</span>
-                              <span className="block truncate text-[11.5px] text-muted-foreground">{v?.vinLast6 ? `VIN ${v.vinLast6}` : name}</span>
-                            </span>
-                          </div>
+                        <td className="px-3 py-2 align-middle">
+                          <VehicleCell
+                            vehicle={{ year: v?.year, make: v?.make, model: v?.model, plate: v?.plate, vinLast6: v?.vinLast6, label: name }}
+                            thumbnailPath={v?.thumbnailPath ?? null}
+                          />
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">{r.utilizationPct}%</td>
                         <td className="px-3 py-2 text-right tabular-nums">{money(r.collectedPerDay)}</td>

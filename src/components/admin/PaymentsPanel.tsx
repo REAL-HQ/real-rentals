@@ -674,12 +674,12 @@ export function PaymentsPanel({
               return (
                 <tr
                   key={p.id}
-                  {...rowNav(navigate, p.driver_id ? { tab: "drivers", id: p.driver_id } : null, "border-t border-[#EDEDF0] h-11")}
+                  {...rowNav(navigate, p.driver_id ? { tab: "drivers", id: p.driver_id } : null, "border-t border-[#EDEDF0]")}
                 >
-                  <td className="px-3 text-[13px] font-medium text-[#111114] max-lg:whitespace-nowrap">{driverName}</td>
-                  <td className="px-3 text-xs text-[#55555E]">
+                  <td className="px-3 align-middle text-[13px] font-medium text-[#111114] max-lg:whitespace-nowrap">{driverName}</td>
+                  <td className="px-3 align-middle">
                     {p.vehicle_id ? (
-                      <LinkedVehicleCell vehicleId={p.vehicle_id} size="sm" fallback={v ? { year: v.year, make: v.make, model: v.model } : undefined} />
+                      <LinkedVehicleCell vehicleId={p.vehicle_id} fallback={v ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin } : undefined} />
                     ) : (
                       "—"
                     )}
