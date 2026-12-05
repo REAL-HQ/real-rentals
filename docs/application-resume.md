@@ -57,3 +57,14 @@ With the flag on, a verified email whose waitlist row already has `promoted_appl
 - The admin copy link exists only for a promotion that created an application and only with that applicant's name. A failed or review result clears it. Linking an existing application does not mint a token. Leaving the screen drops it.
 - The portal does not continue a promoted application that identity review would refuse, that is deleted, whose email no longer matches, or whose `user_id` belongs to someone else. It also does not promote a still-waiting signup, so **Start My Application** on that card still opens `/apply`.
 - While the promoted application is the portal card, another unpromoted signup for the same email is not shown.
+
+## Same-device draft (Dec 5)
+
+Applicants on phones were knocked out mid-application. The session token lived only in the tab's `sessionStorage`. Switching to another app for a screenshot, a link opened in the mail app's in-app browser, or the OS discarding a backgrounded tab left `/thank-you` with no token. Going back to `/apply` and typing the same email matched the applicant's own draft and sent the secure link instead.
+
+`src/lib/device-draft.ts` keeps the same session token in `localStorage` with the time of the last save:
+
+- The wizard refreshes it on open and after every successful save, and clears it when the applicant finishes, the draft is decided, or the link is dead.
+- `/thank-you` with no token in the URL or tab reopens the draft silently when it was saved in the last 24 hours.
+- `/apply` and city lead forms show **Continue Your Application** for the same window, and send the stored token as `device_token` with Step 1. `savePartialApplication` hands it back (no email, nothing written, nothing minted) only when `resolveResumeToken` accepts it as a live session token for exactly the application that email matched. A different device or browser has no token, so typing someone else's email still only sends the secure link to the address on file.
+- `acceptResumeRow` slides a session token's expiry to 14 days from now once it has under 7 days left, so an applicant who is using it is not timed out. Recovery and card rows never slide.

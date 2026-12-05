@@ -20,7 +20,8 @@ import {
 import { WelcomeBack, type LinkStatus } from "@/components/site/WelcomeBack";
 import { getAttribution } from "@/lib/attribution";
 import { supabase } from "@/integrations/supabase/client";
-import { resumeTargetFromApply, useResumeToken } from "@/lib/resume-token";
+import { resumeTargetFromApply, storeResumeToken, useResumeToken } from "@/lib/resume-token";
+import { activeDeviceDraftToken, readDeviceDraft } from "@/lib/device-draft";
 import { SmsConsentField } from "@/components/site/SmsConsentField";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { PhoneLink } from "@/components/site/PhoneLink";
@@ -355,6 +356,19 @@ function ContactStep({
     }
   }, [claimPrefill, preCity]);
 
+  // A draft this device saved recently (src/lib/device-draft.ts). Read after
+  // mount so the server and first client render agree.
+  const [deviceDraft, setDeviceDraft] = useState<string | null>(null);
+  useEffect(() => {
+    setDeviceDraft(activeDeviceDraftToken(Date.now()));
+  }, []);
+
+  function continueDraft(token: string) {
+    // Into this tab's stash, not the URL: /thank-you reads it from there.
+    storeResumeToken(token);
+    navigate({ to: "/thank-you" });
+  }
+
   // Attribution captured in __root; read here at submit time.
 
   function update<K extends keyof typeof form>(k: K, v: (typeof form)[K]) {
@@ -398,8 +412,16 @@ function ContactStep({
           vehicle_size: preVehicleSize,
           source: "homepage",
           ...getAttribution(),
+          // Proof this device already holds this draft. The server only uses
+          // it when it is a live token for the application the email matched.
+          device_token: readDeviceDraft()?.token ?? null,
         },
       });
+      if (data.token && "resumed" in data && data.resumed === true) {
+        // Their own draft on their own device: straight back in, no email.
+        continueDraft(data.token);
+        return;
+      }
       // The token, not the id. It is minted server-side on this call and this
       // is the only time it exists in plaintext.
       if (!data.token) {
@@ -430,6 +452,21 @@ function ContactStep({
   const contact = (
     <>
         <ProgressBar current="your_info" source="homepage" />
+        {deviceDraft && !returning ? (
+          <div className="mt-6 rounded-xl border border-border bg-white p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+            <div>
+              <div className="text-sm font-semibold">Continue Your Application</div>
+              <p className="text-xs text-muted-foreground mt-1">Your answers are saved on this device.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => continueDraft(deviceDraft)}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-real-red px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Continue
+            </button>
+          </div>
+        ) : null}
         {WAITLIST_CLAIM_ENABLED && claimNote ? (
           <p role="alert" className="mb-4 text-sm text-real-red">
             {claimNote}

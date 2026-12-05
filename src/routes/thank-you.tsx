@@ -5,6 +5,7 @@ import { openResumeLink } from "@/lib/applications.functions";
 import { ApplicationWizard } from "@/components/site/ApplicationWizard";
 import { ApplicantDocumentsPanel } from "@/components/site/ApplicantDocumentsPanel";
 import { useResumeToken, storeResumeToken } from "@/lib/resume-token";
+import { activeDeviceDraftToken, forgetDeviceDraft, rememberDeviceDraft } from "@/lib/device-draft";
 import { WelcomeBack } from "@/components/site/WelcomeBack";
 import { thankYouView } from "@/lib/secure-link-copy";
 import { Logo } from "@/components/site/Logo";
@@ -58,28 +59,40 @@ function ThankYouPage() {
 
   useEffect(() => {
     if (raw === undefined) return;
-    if (!raw) {
+    // No token in the URL or this tab: a phone that discarded the tab, an app
+    // switch, or the link opened in another browser tab. A draft this device
+    // saved recently reopens without asking for a secure link (Dolmar, Dec 5).
+    const fromDevice = raw ? null : activeDeviceDraftToken(Date.now());
+    const token = raw || fromDevice;
+    if (!token) {
       setState({ kind: "missing" });
       return;
     }
+    if (fromDevice) storeResumeToken(fromDevice);
     let live = true;
     // One request per link even if the effect re-runs (Strict Mode, remount):
     // a second request for a single-use link would find it already used.
-    let pending = exchanges.get(raw);
+    let pending = exchanges.get(token);
     if (!pending) {
-      pending = open({ data: { token: raw } });
-      exchanges.set(raw, pending);
+      pending = open({ data: { token: token } });
+      exchanges.set(token, pending);
     }
     pending
       .then((r) => {
         if (!live) return;
         if (r.portal) {
+          forgetDeviceDraft(token);
           setState({ kind: "approved", email: r.portal.email || "" });
           return;
         }
-        if (r.token && r.token !== raw) storeResumeToken(r.token);
+        if (r.token && r.token !== token) storeResumeToken(r.token);
+        if (r.token && r.documentsOnly !== true) rememberDeviceDraft(r.token);
         if (r.token) setState({ kind: "wizard", token: r.token, documentsOnly: r.documentsOnly === true });
-        else setState({ kind: "expired" });
+        else {
+          // A dead or handed-off link is not kept on the device.
+          forgetDeviceDraft(token);
+          setState({ kind: "expired" });
+        }
       })
       .catch(() => live && setState({ kind: "expired" }));
     return () => {

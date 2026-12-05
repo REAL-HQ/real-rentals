@@ -13,6 +13,8 @@ import { savePartialApplication } from "@/lib/applications.functions";
 import { WelcomeBack, type LinkStatus } from "@/components/site/WelcomeBack";
 import { getAvailability, joinWaitlist } from "@/lib/waitlist.functions";
 import { getAttribution } from "@/lib/attribution";
+import { readDeviceDraft } from "@/lib/device-draft";
+import { storeResumeToken } from "@/lib/resume-token";
 import { applySubmitErrorMessage, dismissKeyboard } from "@/lib/apply-submit-error";
 import { FadeUp } from "./FadeUp";
 import heroBg from "@/assets/hero-bg.jpg";
@@ -160,10 +162,17 @@ export function CityHeroLeadForm({
         sms_consent: form.sms_consent,
         consent_page: typeof window !== "undefined" ? window.location.pathname : null,
         source: "city_lp" as const,
+        device_token: readDeviceDraft()?.token ?? null,
       };
       const data = await saveApplication({ data: payload });
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("lead", { detail: { city: site.slug, applicationId: data.id } }));
+      }
+      if (data.token && "resumed" in data && data.resumed === true) {
+        // Their own draft on this device: back in without the email link.
+        storeResumeToken(data.token);
+        navigate({ to: "/thank-you" });
+        return;
       }
       if (!data.token) {
         // We matched an application that already exists. The link goes to the

@@ -35,6 +35,7 @@ import type { AdditionalDriverInput } from "@/lib/additional-drivers";
 import { INSURANCE_CONSENT_ITEMS, INSURANCE_CONSENT_LABEL } from "@/lib/insurance-consent";
 import { uploadApplicantFile, UploadTooLarge } from "@/lib/applicant-upload";
 import { clearResumeToken } from "@/lib/resume-token";
+import { forgetDeviceDraft, rememberDeviceDraft } from "@/lib/device-draft";
 import { WelcomeBack } from "./WelcomeBack";
 import { FadeUp } from "./FadeUp";
 import { fmtDate as formatDate } from "@/lib/date-format";
@@ -402,6 +403,7 @@ export function ApplicationWizard({ token }: { token: string }) {
     dirty.current = false;
     clearRetry();
     setLocked(true);
+    forgetDeviceDraft(token);
   };
 
   /**
@@ -432,6 +434,7 @@ export function ApplicationWizard({ token }: { token: string }) {
       .then(() => {
         failedRounds.current = 0;
         setSavedAt(Date.now());
+        rememberDeviceDraft(token);
         if (!dirty.current) setSaveStatus("saved");
       })
       .catch((err: unknown) => {
@@ -544,8 +547,16 @@ export function ApplicationWizard({ token }: { token: string }) {
           insurance_policy_number: null,
         });
         setPhase(phase);
+        // Keep this draft on this device so a discarded tab or an app switch
+        // reopens it instead of asking for a secure link (src/lib/device-draft.ts).
+        if (row.editable === false) forgetDeviceDraft(token);
+        else rememberDeviceDraft(token);
       })
-      .catch((e) => setLoadError(e?.message ?? "Could not load your application."));
+      .catch((e) => {
+        // Only a dead link is forgotten; a network blip keeps the draft.
+        if (/no longer valid/i.test(String(e?.message ?? ""))) forgetDeviceDraft(token);
+        setLoadError(e?.message ?? "Could not load your application.");
+      });
   }, [token, fetchApp]);
 
   if (loadError) return <LinkExpired message={loadError} />;
@@ -582,6 +593,7 @@ export function ApplicationWizard({ token }: { token: string }) {
       dirty.current = false;
       failedRounds.current = 0;
       setSavedAt(Date.now());
+      rememberDeviceDraft(token);
       setSaveStatus("saved");
       setPhase(next);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -741,6 +753,7 @@ function WizardSteps({
             // Done for now: stop this tab holding a credential for a
             // flow nobody is in any more. The emailed link still works.
             clearResumeToken();
+            forgetDeviceDraft();
           }}
           saving={saving}
         />
