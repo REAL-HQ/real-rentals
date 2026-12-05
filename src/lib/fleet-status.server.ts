@@ -396,8 +396,19 @@ export async function fleetDigest(admin: Admin, now: Date) {
 
   const payments = arr(payRes);
   const active = rentals.filter((r) => r.status === "active");
+  // The overdue list reads each rental's whole payment history, not just its open rows: a daily plan
+  // is owed day by day, and a paid daily row is how the ledger knows that day is settled (Damon,
+  // Dec 4 2026). Read from open rows alone, every paid day looked unpaid. `payments` (open rows)
+  // still feeds the failed-payment count above.
   const payByRental = new Map<string, any[]>();
-  for (const p of payments) if (p.rental_id) (payByRental.get(p.rental_id) ?? payByRental.set(p.rental_id, []).get(p.rental_id)!).push(p);
+  const activeIds = active.map((r) => r.id).filter(Boolean);
+  let ledgerPayments: any[] = payments;
+  if (activeIds.length) {
+    const allRes = await admin.from("payments").select(PAY_COLS).in("rental_id", activeIds).limit(10000);
+    if (allRes.error) throw new Error("Could not read payments.");
+    ledgerPayments = arr(allRes);
+  }
+  for (const p of ledgerPayments) if (p.rental_id) (payByRental.get(p.rental_id) ?? payByRental.set(p.rental_id, []).get(p.rental_id)!).push(p);
   let dailyPlans = new Map<string, DailyRentPlan>();
   try {
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");

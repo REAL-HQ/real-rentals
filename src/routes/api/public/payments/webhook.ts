@@ -9,6 +9,7 @@ import { failedInvoiceLink } from '@/lib/failed-payment-link';
 import { easternDateOf } from '@/lib/rent-reminders';
 import { dailyRateOf, invoiceBillDay, invoiceCadence, nextDailyDue, rentBellTitle, rentReasonFor } from '@/lib/daily-subscription';
 import { isRentLinkReason, rentPeriodOf } from '@/lib/one-off-payment';
+import { COLLECTED_RENT_STATUSES, outOfBandFromInvoicePayments, outOfBandFromPayload, paidRowCoveringInvoice } from '@/lib/invoice-out-of-band';
 import { invoicePaymentMethod, stripeChargePaymentMethod } from '@/lib/stripe-payment-method';
 import { dueDateOf, extractPaymentReceiptFields, paidDateOf, shouldNotifyRenter } from '@/lib/renter-payments';
 import { resolveStripePaymentMatch } from '@/lib/renter-payments-match.server';
@@ -498,7 +499,72 @@ function subscriptionIdOfInvoice(invoice: any): string | null {
   return typeof raw === 'string' ? raw : null;
 }
 
-async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed') {
+/** The date a weekly (or daily) invoice bills: the Eastern day Stripe created it. */
+function invoiceDueDay(invoice: any): string | null {
+  return invoice.created ? easternDateOf(Number(invoice.created)) : invoice.period_start ? new Date(invoice.period_start * 1000).toISOString().slice(0, 10) : dueDateOf(invoice);
+}
+
+/**
+ * invoice.paid for an invoice that was marked paid out of band, when the rent it bills was
+ * already collected on another row (a Payment Link, cash). The money is on that paid row
+ * once, so this invoice's own row is closed as void, with no new paid row, no receipt and no
+ * change to the rental. Returns true when it handled the event.
+ *
+ * Only runs when a paid row already covers the week, and only closes the invoice when Stripe
+ * itself says no card or bank payment backs it. If that cannot be read, nothing changes and the
+ * normal path runs, as before.
+ */
+async function closeOutOfBandInvoiceForPaidWeek(admin: any, invoice: any, who: { rentalId: string; driverId: string | null; vehicleId: string | null }, cadence: 'weekly' | 'daily', env: StripeEnv): Promise<boolean> {
+  try {
+    if (!invoice?.id) return false;
+    const invoiceDue = invoiceDueDay(invoice);
+    if (!invoiceDue) return false;
+    const rows = ((await admin.from('payments').select('id, type, status, due_date, stripe_invoice_id').eq('rental_id', who.rentalId)).data ?? []) as any[];
+    const covering = paidRowCoveringInvoice(rows, { invoiceId: String(invoice.id), invoiceDue, cadence });
+    if (!covering) return false;
+    // A row that already carries this invoice and is paid is a replay of a normal payment: leave it to the normal path.
+    const own = rows.find((r) => r.stripe_invoice_id === invoice.id) ?? null;
+    if (own && COLLECTED_RENT_STATUSES.includes(String(own.status).toLowerCase())) return false;
+    let outOfBand = outOfBandFromPayload(invoice);
+    if (outOfBand == null) {
+      const stripe = webhookDeps.stripe ?? createStripeClient(env);
+      const list = await stripe.invoicePayments?.list?.({ invoice: String(invoice.id), limit: 10 });
+      outOfBand = outOfBandFromInvoicePayments(list?.data ?? []);
+    }
+    if (!outOfBand) return false;
+    const note = `Invoice ${invoice.id} was marked paid out of band in Stripe. The rent for this week was already paid on row ${String(covering.id).slice(0, 8)}, so this row is closed as void and the payment is counted once.`;
+    if (own) {
+      if (String(own.status).toLowerCase() !== 'void') {
+        must(await admin.from('payments').update({ status: 'void', balance_due: 0, late_fees: 0, notified_status: 'paid', notes: note })
+          .eq('id', own.id).neq('status', 'paid').neq('status', 'refunded').select('id'));
+      }
+      return true;
+    }
+    must(await admin.from('payments').insert({
+      rental_id: who.rentalId,
+      driver_id: who.driverId,
+      vehicle_id: who.vehicleId,
+      amount: Number(invoice.amount_paid ?? invoice.amount_due ?? 0) / 100,
+      balance_due: 0,
+      type: 'rent',
+      reason: 'rent',
+      status: 'void',
+      notified_status: 'paid',
+      due_date: invoiceDue,
+      stripe_invoice_id: invoice.id,
+      stripe_subscription_id: subscriptionIdOfInvoice(invoice),
+      stripe_customer_id: customerIdOf(invoice),
+      notes: note,
+    }));
+    return true;
+  } catch (err) {
+    // Never fail the event over this extra check: the normal path still records the invoice.
+    console.error('[payments] out-of-band invoice check failed', err);
+    return false;
+  }
+}
+
+async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed', env: StripeEnv = 'live') {
   const { ignoredZeroOrTrialInvoice } = await import('@/lib/zero-rent-invoice');
   // A $0 trial or subscription anchor collected nothing. Log only: no rent row,
   // no next_payment_due, no payment_status, no receipt, no staff notice.
@@ -550,6 +616,10 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
   const rentReason = rentReasonFor(cadence);
   const failure = cadence === 'daily' ? 'Daily rent charge failed' : 'Weekly rent charge failed';
 
+  // An invoice staff marked paid out of band for a week the renter already paid another way
+  // (a Payment Link, cash) is closed against that paid row, never recorded a second time.
+  if (status === 'paid' && rental && await closeOutOfBandInvoiceForPaidWeek(admin, invoice, { rentalId: rental.id, driverId: rental.application_id ?? null, vehicleId: rental.vehicle_id ?? null }, cadence, env)) return;
+
   // One row per invoice (unique index). A duplicate insert is ignored.
   // Matched rentals stay on the existing pending → paid/failed notice path.
   // Application-only, unmatched, or ambiguous rows are stored as a terminal
@@ -571,7 +641,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed')
     // The week this invoice bills starts when Stripe created it (ET), the same
     // date the rent reminders and late-fee waivers use. invoice.period_start is
     // the previous period for renewals, which made weeks look days later.
-    due_date: invoice.created ? easternDateOf(Number(invoice.created)) : invoice.period_start ? new Date(invoice.period_start * 1000).toISOString().slice(0, 10) : dueDateOf(invoice),
+    due_date: invoiceDueDay(invoice),
     stripe_invoice_id: invoice.id,
     stripe_subscription_id: subscriptionId,
     stripe_invoice_number: receipts.stripe_invoice_number,
@@ -1022,7 +1092,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
         console.info('[payments] ignored zero or trial invoice', event.data.object?.id ?? null);
         break;
       }
-      await upsertPaymentFromInvoice(event.data.object, 'paid');
+      await upsertPaymentFromInvoice(event.data.object, 'paid', env);
       await refreshNextChargeAfterInvoice(event.data.object, env);
       await welcomeAfterPaid({ invoiceId: stripeId(event.data.object?.id) });
       // Add Driver weekly line: a request approved before this renewal starts billing after it. Never throws.
@@ -1033,7 +1103,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       break;
     }
     case 'invoice.payment_failed':
-      await upsertPaymentFromInvoice(event.data.object, 'failed');
+      await upsertPaymentFromInvoice(event.data.object, 'failed', env);
       break;
     case 'charge.refunded':
       await handleChargeRefunded(event.data.object);
