@@ -156,6 +156,31 @@ describe("shared owes", () => {
     expect(body.balance.total_owed).toBe(100);
     expect(body.balance.cadence).toBe("daily");
   });
+  test("the digest overdue list counts paid daily rows: only the unpaid day is overdue", async () => {
+    const mk = (extraPaid: Record<string, any>[]) => fakeDb({
+      applications: [baseApp(L3, { ...complete, status: "active", vehicle_id: V1 })],
+      documents: [],
+      agreements: [],
+      rentals: [{ id: R3, application_id: L3, status: "active", start_date: "2026-11-16", weekly_rate: 350, next_payment_due: "2026-11-16", autopay_active: false, payment_status: "past_due", created_at: "2026-11-16T00:00:00Z" }],
+      payments: [
+        ...["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"].map((due, i) => ({ id: `paid-${i}`, driver_id: L3, rental_id: R3, type: "rent", status: "paid", amount: 50, due_date: due, paid_date: due })),
+        ...extraPaid,
+      ],
+      app_settings: [{ key: "daily_rent_plans", value: { [R3]: { dailyRate: 50, startsOn: "2026-11-16" } } }],
+      fleet_review_decisions: [],
+      fleet_webhook_deliveries: [],
+      quo_events: [],
+      outbound_messages: [],
+      driver_screenings: [],
+    });
+    const now = new Date("2026-11-21T16:00:00Z"); // 11 AM ET
+    const digest = (await (await s.handleFleetStatus(req({ action: "digest" }), { admin: mk([]), env, now: () => now })).json()) as any;
+    const row = digest.digest.rentals.past_due.rentals[0];
+    // Only the unpaid day(s) after the four paid days are overdue, never the paid days.
+    expect(row).toMatchObject({ rental_id: R3, overdue_owed: 50 });
+    const balance = (await (await s.handleFleetStatus(req({ action: "balance", rental_id: R3 }), { admin: mk([]), env, now: () => now })).json()) as any;
+    expect(row.overdue_owed).toBe(balance.balance.overdue_owed);
+  });
 });
 
 describe("endpoint", () => {
