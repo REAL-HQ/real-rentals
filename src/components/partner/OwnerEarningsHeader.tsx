@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, DefaultTooltipContent, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { HoverBand, OWNER_EARNINGS_MONTH_SERIES, payloadMonthHasData } from "@/components/chart-hover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SearchableSelect } from "@/components/admin/accounting/SearchableSelect";
 import { chartScale, earningsYearOptions, formatAxis, formatEarnings } from "@/lib/earnings-hub";
@@ -72,7 +73,15 @@ export function OwnerEarningsHeader({ fin, vehicles, today }: { fin: PartnerFina
               <CartesianGrid vertical={false} stroke="#EDEDF0" />
               <XAxis dataKey="label" interval={0} tickLine={false} axisLine={{ stroke: "#EDEDF0" }} tick={{ fontSize: 11, fill: "#55555E" }} />
               <YAxis width={44} domain={[0, scale.maxCents]} ticks={scale.ticks} tickFormatter={formatAxis} tickLine={false} axisLine={false} tick={{ fontSize: 10.5, fill: "#8A8A93" }} />
-              <ChartTooltip cursor={{ fill: "#F3F3F5" }} formatter={(v: number) => formatEarnings(v)} labelFormatter={(l: string) => `${l} ${year}`} />
+              <ChartTooltip
+                cursor={<HoverBand series={OWNER_EARNINGS_MONTH_SERIES} />}
+                formatter={(v: number) => formatEarnings(v)}
+                labelFormatter={(l: string) => `${l} ${year}`}
+                content={(props) => {
+                  if (!props.active || !payloadMonthHasData(props.payload, OWNER_EARNINGS_MONTH_SERIES)) return null;
+                  return <DefaultTooltipContent {...props} />;
+                }}
+              />
               <Bar dataKey="shareCents" name="Rent Share" fill="#16A34A" radius={[3, 3, 0, 0]} isAnimationActive={false} maxBarSize={56} />
             </BarChart>
           </ResponsiveContainer>
