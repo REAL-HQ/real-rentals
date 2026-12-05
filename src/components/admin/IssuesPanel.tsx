@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { IncidentsPanel } from "./IncidentsPanel";
 import { DriverIssuesPanel } from "./DriverIssuesPanel";
+import { ClaimsPanel } from "./ClaimsPanel";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -15,6 +16,7 @@ const SOURCES = [
   { id: "all", label: "All" },
   { id: "incident", label: "Incident" },
   { id: "driver", label: "Driver" },
+  { id: "claims", label: "Claims" },
 ] as const;
 
 export function IssuesPanel({
@@ -58,6 +60,11 @@ export function IssuesPanel({
       {(source === "all" || source === "driver") && (
         <section aria-label="Driver Reports">
           <DriverIssuesPanel embedded />
+        </section>
+      )}
+      {source === "claims" && (
+        <section aria-label="Claims">
+          <ClaimsPanel />
         </section>
       )}
     </div>
