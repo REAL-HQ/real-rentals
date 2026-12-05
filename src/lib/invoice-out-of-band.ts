@@ -1,72 +1,73 @@
-// An invoice staff marked "paid out of band" in Stripe for a week the renter already paid
-// another way (a Payment Link, cash). The money was recorded once, on the paid row for
-// that week; the invoice's own paid event must not record it a second time.
+// Stripe invoices marked paid outside Stripe ("Add an external payment" / paid out of band).
 //
 // Why: Real Rentals marks the old subscription invoice paid out of band (never void) after a
-// renter pays a separate link. Without this check the invoice.paid event wrote a second
-// paid rent row for the same week (Damon, Nov 22 2026 and Dec 4 2026), doubling revenue and
-// emailing a receipt nobody approved.
+// renter pays a separate link. The invoice.paid event that follows used to be treated like a
+// card payment: it flipped the invoice's failed row to paid or wrote a second paid row for a
+// day already paid, set the rental Current while another day was still failed, and emailed a
+// "Payment Received" receipt nobody approved (Regina, Dec 4 2026 11:45 PM ET: BUKZ1ZXD-0009 and
+// BUKZ1ZXD-0011, already covered by the $100 row for Dec 2 and Dec 3; Damon, Nov 22 2026).
+//
+// Real Stripe shape (read Dec 5 2026, API 2026-09-30.preview, both of Regina's invoices):
+//   invoice.status "paid", amount_paid 5000, no paid_out_of_band field, no top-level charge or
+//   payment_intent. invoice.payments (only when expanded; GET /v1/invoice_payments?invoice=...)
+//   holds TWO rows: { status: "paid", payment: { type: "payment_record", payment_record: "pr_..." } }
+//   and the earlier card attempt { status: "canceled", payment: { type: "payment_intent", ... } }.
+// So out of band = at least one paid invoice payment, and every PAID one is a payment record.
+// Canceled card attempts are ignored.
 //
 // Pure and client-safe: no database, no Stripe.
+import { isRentRowCovered, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
-const day = (v: unknown) => (/^(\d{4}-\d{2}-\d{2})/.exec(s(v)) ?? [])[1] ?? null;
-const SPAN = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
-
-/** Rent statuses that mean the money was collected (a fully refunded row collected nothing). */
-export const COLLECTED_RENT_STATUSES: readonly string[] = ["paid", "partially_refunded"];
 
 /**
- * What the invoice payload itself says. true: marked paid out of band. false: a card
- * or bank payment is named on it. null: the payload does not say (Stripe's 2026 events
- * leave the payments list out), so ask Stripe.
+ * What the invoice payload itself says. true: marked paid out of band. false: a paid card or
+ * bank payment is on it. null: the payload does not say (Stripe's events leave the payments
+ * list out unless expanded), so ask Stripe.
  */
 export function outOfBandFromPayload(invoice: any): boolean | null {
   if (invoice?.paid_out_of_band === true) return true;
   const list = invoice?.payments?.data ?? invoice?.invoice_payments?.data;
-  if (Array.isArray(list) && list.length) return outOfBandFromInvoicePayments(list);
+  if (Array.isArray(list) && list.some((r) => s(r?.status).toLowerCase() === "paid")) return outOfBandFromInvoicePayments(list);
   return null;
 }
 
 /**
- * Invoice payments (GET /v1/invoice_payments?invoice=in_...). Out of band means every
- * payment on the invoice is a payment record (money recorded outside Stripe), and none is a
- * charge or a payment intent. An empty list says nothing, so it is not out of band.
+ * Invoice payments (GET /v1/invoice_payments?invoice=in_...). Out of band when at least one
+ * payment is paid and every paid one is a payment record with no charge or payment intent.
+ * Canceled or open attempts (the card retry Stripe cancels when the invoice is marked paid)
+ * do not count. An empty list, or no paid row, is not out of band.
  */
 export function outOfBandFromInvoicePayments(list: readonly any[] | null | undefined): boolean {
   if (!Array.isArray(list) || !list.length) return false;
-  return list.every((row) => {
+  const paid = list.filter((row) => {
+    const st = s(row?.status).toLowerCase();
+    // Older shapes carry no status on the row: treat it as paid.
+    return st === "" || st === "paid";
+  });
+  if (!paid.length) return false;
+  return paid.every((row) => {
     const p = row?.payment ?? row;
-    const type = s(p?.type);
-    const hasCard = !!(p?.charge || p?.payment_intent);
-    return type === "payment_record" && !hasCard;
+    return s(p?.type) === "payment_record" && !p?.charge && !p?.payment_intent;
   });
 }
 
 /**
- * Does a paid rent row belong to the week (weekly) or day (daily) the invoice bills?
- * A weekly invoice's due date is the day Stripe created it; the paid row for the same
- * week is dated within two days of it (week-calendar.ts uses the same window).
+ * Is the day (daily plan) or week the invoice bills already paid by OTHER rows? Read with the
+ * shared ledger rule (rent-standing.ts isRentRowCovered), so a multi-day row counts for every
+ * day it pays: Regina's $100 due Dec 2 at $50/day covers Dec 2 and Dec 3, and rows that name
+ * their days ("for days: ...") cover exactly those days. Rows that carry this invoice are
+ * left out, so the invoice never covers itself.
  */
-export function sameBilledPeriod(rowDue: unknown, invoiceDue: unknown, cadence: "weekly" | "daily"): boolean {
-  const a = day(rowDue);
-  const b = day(invoiceDue);
-  if (!a || !b) return false;
-  return Math.abs(SPAN(a, b)) <= (cadence === "daily" ? 0 : 2);
-}
-
-export type PaidWeekRow = { id?: unknown; type?: unknown; status?: unknown; due_date?: unknown; stripe_invoice_id?: unknown };
-
-/** The paid rent row, from another payment, that already covers what this invoice bills. */
-export function paidRowCoveringInvoice(
-  rows: readonly PaidWeekRow[],
-  args: { invoiceId: string; invoiceDue: string | null; cadence: "weekly" | "daily" },
-): PaidWeekRow | null {
-  for (const r of rows) {
-    if (s(r.type || "rent").toLowerCase() !== "rent") continue;
-    if (!COLLECTED_RENT_STATUSES.includes(s(r.status).toLowerCase())) continue;
-    if (s(r.stripe_invoice_id) === args.invoiceId) continue;
-    if (sameBilledPeriod(r.due_date, args.invoiceDue, args.cadence)) return r;
-  }
-  return null;
+export function invoiceDayCovered(args: {
+  invoiceId: string;
+  invoiceDue: string;
+  amount: number;
+  payments: readonly (StandingPayment & { stripeInvoiceId?: string | null })[];
+  dailyPlan?: DailyRentPlan | null;
+}): boolean {
+  if (!(args.amount > 0) || !args.invoiceDue) return false;
+  const others = args.payments.filter((p) => s(p.stripeInvoiceId) !== args.invoiceId);
+  const asOpen: StandingPayment = { type: "rent", status: "failed", amount: args.amount, dueDate: args.invoiceDue, balanceDue: args.amount, lateFees: 0 } as StandingPayment;
+  return isRentRowCovered(asOpen, others as StandingPayment[], { dailyPlan: args.dailyPlan ?? null });
 }
