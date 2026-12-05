@@ -157,13 +157,25 @@ export function platesOf(...objs: Obj[]): string[] {
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The day a link pays for: for_date (preferred) or date, as YYYY-MM-DD. */
+/**
+ * The day a link pays for: for_date (preferred) or date, as YYYY-MM-DD. A link
+ * that pays several days lists them in for_dates ("2026-12-02,2026-12-03");
+ * it pays from the earliest one (Regina, Dec 4 2026: a $100 Dec 2 + Dec 3 link
+ * paid on Dec 4 was dated Dec 4, so the open day showed as Dec 2, not Dec 4).
+ */
 export function forDateOf(...objs: Obj[]): string | null {
+  const isDay = (v: string) => ISO_DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
   for (const o of objs) {
     const m = meta(o);
     for (const k of ["for_date", "forDate", "rent_date", "date"]) {
       const v = text(m[k]);
-      if (v && ISO_DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))) return v;
+      if (v && isDay(v)) return v;
+    }
+    for (const k of ["for_dates", "forDates", "rent_dates", "dates"]) {
+      const v = text(m[k]);
+      if (!v) continue;
+      const days = v.split(/[\s,;]+/).map((d) => d.trim()).filter(isDay).sort();
+      if (days.length) return days[0];
     }
   }
   return null;
