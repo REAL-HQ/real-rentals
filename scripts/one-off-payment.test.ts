@@ -186,6 +186,10 @@ describe("payment link identifiers", () => {
     assert.equal(forDateOf({ metadata: { purpose: "x" } }, { metadata: { date: "2026-11-20" } }), "2026-11-20");
     assert.equal(forDateOf({ metadata: { for_date: "2026-11-19", date: "2026-11-20" } }), "2026-11-19");
     assert.equal(forDateOf({ metadata: { date: "Nov 20" } }), null);
+    assert.equal(forDateOf({ metadata: { for_dates: "2026-12-03,2026-12-02" } }), "2026-12-02", "a multi-day link pays from its earliest day");
+    assert.equal(forDateOf({ metadata: { for_dates: "2026-12-02, 2026-12-03", for_date: "2026-12-05" } }), "2026-12-05", "for_date wins over for_dates");
+    assert.equal(forDateOf({ metadata: { for_dates: "Dec 2" } }), null);
+    assert.equal(dailyDueFor("2026-12-04", forDateOf({ metadata: { for_dates: "2026-12-02,2026-12-03" } })), "2026-12-02");
     assert.equal(dailyDueFor("2026-11-21", "2026-11-20"), "2026-11-20");
     assert.equal(dailyDueFor("2026-11-21", "2026-11-22"), "2026-11-22");
     assert.equal(dailyDueFor("2026-11-21", "2026-11-01"), "2026-11-21", "a stale date falls back to the paid day");
