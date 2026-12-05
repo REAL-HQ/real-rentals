@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { AppSelect } from "@/components/ui/app-select";
+import { FileUploader } from "@/components/FileUploader";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,12 +34,12 @@ export function ClaimsPanel() {
   const claims = (d?.claims ?? []).filter((c) => filter === "all" || c.status === filter);
   const totals = claimTotals(d?.claims ?? []);
 
-  async function addPhotos(files: FileList | null) {
-    if (!draft?.vehicleId || !files?.length) return;
+  async function addPhotos(files: File[]) {
+    if (!draft?.vehicleId || !files.length) return;
     setBusy(true);
     try {
       const added: string[] = [];
-      for (const file of Array.from(files).slice(0, CLAIM_PHOTO_LIMIT - draft.photoPaths.length)) {
+      for (const file of files.slice(0, CLAIM_PHOTO_LIMIT - draft.photoPaths.length)) {
         const slot = await uploadSlot({ data: { vehicleId: draft.vehicleId, fileName: file.name } });
         const up = await supabase.storage.from(CLAIM_PHOTO_BUCKET).uploadToSignedUrl(slot.path, slot.token, file);
         if (up.error) throw new Error(up.error.message);
@@ -120,7 +121,7 @@ export function ClaimsPanel() {
                 <textarea className="min-h-[72px] w-full rounded-lg border border-border bg-white px-3 py-2 text-[13px]" maxLength={4000} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
               </label>
               <div className="space-y-1 text-[12px] text-muted-foreground sm:col-span-2">Photos ({draft.photoPaths.length} of {CLAIM_PHOTO_LIMIT})
-                <input type="file" accept="image/*" multiple disabled={!draft.vehicleId || busy} onChange={(e) => void addPhotos(e.target.files)} className="block text-[12.5px]" aria-label="Add Photos" />
+                <FileUploader variant="inline" accept="image/*" multiple camera maxFiles={CLAIM_PHOTO_LIMIT - draft.photoPaths.length} disabled={!draft.vehicleId || busy || draft.photoPaths.length >= CLAIM_PHOTO_LIMIT} busy={busy} label="Add Photos" context="claim photos" onFiles={(files) => addPhotos(files)} />
               </div>
               <div className="flex gap-2 sm:col-span-2">
                 <button type="button" disabled={busy} onClick={() => void submit()} className="inline-flex h-9 items-center rounded-lg bg-[#111114] px-3 text-[13px] font-medium text-white disabled:opacity-50">Save Claim</button>
