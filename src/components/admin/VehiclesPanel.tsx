@@ -417,12 +417,14 @@ function FleetVehicles({
             <div className="p-4">
               <div className="h-4 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground"><span className="mr-2 tabular-nums">#{rowNumber(index)}</span>{v.unit_number ?? ""}</div>
               {view === "list" ? (
-                <div className="mt-1.5">
-                  <VehicleListCell
-                    vehicle={v}
-                    titleExtra={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
-                    after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
-                  />
+                <div className="mt-1.5 flex min-w-0 items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <VehicleListCell
+                      vehicle={v}
+                      after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
+                    />
+                  </div>
+                  {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
                 </div>
               ) : (
                 <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
@@ -673,12 +675,16 @@ function FleetVehicles({
               {rows.map((v, index) => (
                 <tr key={v.id} className="group border-t border-border cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
                   <td className="w-10 px-3 py-2 tabular-nums text-muted-foreground">{rowNumber(index)}</td>
-                  <td className="px-3 py-2 min-w-0 max-w-[20rem]">
-                    <VehicleListCell
-                      vehicle={v}
-                      titleExtra={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
-                      after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
-                    />
+                  <td className="px-3 py-2.5 min-w-0 max-w-[22rem] align-middle">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <VehicleListCell
+                          vehicle={v}
+                          after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
+                        />
+                      </div>
+                      {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+                    </div>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
                   <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} /></td>

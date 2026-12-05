@@ -5,8 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getVehiclesCalendar } from "@/lib/vehicles-calendar.functions";
 import { CALENDAR_KINDS, dayLabel } from "@/lib/vehicles-calendar";
 import { formatEarningsDate } from "@/lib/earnings-hub";
-import { vinLast6 } from "@/lib/vehicle-label";
-import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
+import { VehicleCell } from "./VehicleCell";
 
 type CalVehicle = { id: string; year?: number | null; make?: string | null; model?: string | null; license_plate?: string | null; vin?: string | null; thumbnailPath?: string | null };
 
@@ -48,7 +47,7 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
       {q.isError ? <p className="text-sm text-[#D03020]">Could Not Load The Calendar.</p> : null}
       <div className="overflow-x-auto">
         <div className="min-w-[920px]">
-          <div className="grid items-end border-b border-border pb-1 text-[10.5px] text-muted-foreground" style={{ gridTemplateColumns: `220px repeat(${cols}, minmax(0, 1fr))` }}>
+          <div className="grid items-end border-b border-border pb-1 text-[10.5px] text-muted-foreground" style={{ gridTemplateColumns: `300px repeat(${cols}, minmax(0, 1fr))` }}>
             <div className="pl-1 font-semibold">Vehicle</div>
             {(cal?.days ?? []).map((d, i) => (
               <div key={d} className={`text-center tabular-nums ${d === cal?.today ? "font-bold text-[#D03020]" : ""}`}>{dayLabel(d, i)}</div>
@@ -57,14 +56,13 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
           {vehicles.map((v) => {
             const row = byId.get(v.id);
             return (
-              <div key={v.id} className="grid items-center border-b border-[#F1F1F4] py-1.5" style={{ gridTemplateColumns: `220px repeat(${cols}, minmax(0, 1fr))` }} data-testid="fleet-calendar-row">
-                <button type="button" onClick={() => onOpen?.(v.id)} className="flex min-w-0 items-center gap-2 pl-1 text-left">
-                  <span className="h-8 w-11 shrink-0 overflow-hidden rounded bg-[#F1F1F4]"><VehicleStaffPhoto path={v.thumbnailPath ?? null} name={[v.year, v.make, v.model].filter(Boolean).join(" ")} className="h-full w-full object-cover" /></span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[12.5px] font-semibold">{v.license_plate || "No Plate"}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground">{v.vin ? `VIN ${vinLast6(v.vin)}` : [v.year, v.make, v.model].filter(Boolean).join(" ")}</span>
-                  </span>
-                </button>
+              <div key={v.id} className="grid items-center border-b border-[#F1F1F4] py-1.5" style={{ gridTemplateColumns: `300px repeat(${cols}, minmax(0, 1fr))` }} data-testid="fleet-calendar-row">
+                <div onClick={() => onOpen?.(v.id)} className="min-w-0 cursor-pointer pl-1 text-left">
+                  <VehicleCell
+                    vehicle={{ year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin }}
+                    thumbnailPath={v.thumbnailPath ?? null}
+                  />
+                </div>
                 <div className="relative h-6" style={{ gridColumn: `2 / span ${cols}` }}>
                   {cal ? <div className="absolute inset-y-0 w-px bg-[#D03020]/40" style={{ left: `${((cal.days.indexOf(cal.today) + 0.5) / cols) * 100}%`, display: cal.days.includes(cal.today) ? undefined : "none" }} /> : null}
                   {(row?.segments ?? []).map((s) => {

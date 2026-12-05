@@ -7,7 +7,7 @@ import { getFleetPerformance } from "@/lib/fleet-performance.functions";
 import { getMyPartnerPerformance } from "@/lib/partner-portal.functions";
 import { PERFORMANCE_PERIODS, sortPerformance, type PerformancePeriod, type PerformanceSort } from "@/lib/fleet-performance";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
-import { VehicleStaffPhoto } from "../VehicleStaffPhoto";
+import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
 
 const COLS: { id: PerformanceSort; label: string; help: string }[] = [
@@ -96,14 +96,12 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
                     const name = [v?.year, v?.make, v?.model].filter(Boolean).join(" ");
                     return (
                       <tr key={r.vehicleId} className="border-b border-[#F1F1F4] last:border-0" data-testid="performance-row">
-                        <td className="px-3 py-2">
-                          <div className="flex items-center gap-2">
-                            <span className="h-8 w-11 shrink-0 overflow-hidden rounded bg-[#F1F1F4]">{renderPhoto ? renderPhoto(r.vehicleId, name) : <VehicleStaffPhoto path={v?.thumbnailPath ?? null} name={name} className="h-full w-full object-cover" />}</span>
-                            <span className="min-w-0">
-                              <span className="block truncate font-semibold">{v?.plate || "No Plate"}</span>
-                              <span className="block truncate text-[11.5px] text-muted-foreground">{v?.vinLast6 ? `VIN ${v.vinLast6}` : name}</span>
-                            </span>
-                          </div>
+                        <td className="px-3 py-2 align-middle">
+                          <VehicleCell
+                            vehicle={{ year: v?.year, make: v?.make, model: v?.model, plate: v?.plate, vinLast6: v?.vinLast6, label: name }}
+                            thumbnailPath={renderPhoto ? null : v?.thumbnailPath ?? null}
+                            photo={renderPhoto ? renderPhoto(r.vehicleId, name || "Vehicle") ?? undefined : undefined}
+                          />
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           <div className="ml-auto flex w-28 items-center justify-end gap-2">

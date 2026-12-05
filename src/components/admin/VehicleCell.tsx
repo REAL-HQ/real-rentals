@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,6 +22,7 @@ export function VehicleCell({
   thumbnailPath = null,
   size = "md",
   photoUrl = null,
+  photo,
   thumbOnly = false,
   className = "",
   onThumbClick,
@@ -33,16 +34,19 @@ export function VehicleCell({
   vehicle: VehicleCellInput | null | undefined;
   vehicleId?: string | null;
   thumbnailPath?: string | null;
+  /** Accepted so existing callers compile. Every Vehicle column uses the same 64×40 pill. */
   size?: "sm" | "md" | "lg";
   /** Already-resolved image. Used when the caller cannot download the staff bucket (the owner portal). */
   photoUrl?: string | null;
+  /** Already-built photo node from a list that resolved its own image (owner performance). */
+  photo?: ReactNode;
   /** The shared photo box only, so a list can keep its own name beside it. */
   thumbOnly?: boolean;
   className?: string;
   /** Replaces the enlarge-photo dialog, e.g. the Vehicles list opens the gallery. */
   onThumbClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   thumbBusy?: boolean;
-  /** Badge or mark shown after the year/make/model line. */
+  /** Mark shown after the year/make/model line. Table columns leave this empty. */
   titleExtra?: ReactNode;
   /** Content under the two text lines, such as a swap notice. */
   after?: ReactNode;
@@ -50,28 +54,35 @@ export function VehicleCell({
   trailing?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const navigate = useNavigate();
   const p = vehicleCellParts(vehicle);
+  useEffect(() => setPhotoFailed(false), [photoUrl]);
   const openVehicle = () => {
     if (!vehicleId) return;
     setOpen(false);
     void navigate({ to: "/admin", search: { tab: "vehicles", id: vehicleId } as never });
   };
-  const box = size === "lg" ? "h-12 w-12 rounded-lg" : size === "sm" ? "h-7 w-10 rounded-md" : "h-8 w-11 rounded-md";
-  const thumb = photoUrl ? (
-    <img src={photoUrl} alt="" className="h-full w-full object-cover" />
+  // Reference cell: 64×40 pill, fully rounded ends. `size` does not change the look.
+  const frame = "h-10 w-16 shrink-0 overflow-hidden rounded-full bg-[#F1F1F4]";
+  const showUrl = Boolean(photoUrl) && !photoFailed;
+  const thumb = showUrl ? (
+    <img src={photoUrl!} alt="" className="h-full w-full object-cover" onError={() => setPhotoFailed(true)} />
+  ) : photo ? (
+    photo
   ) : (
     <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
   );
-  const canOpen = Boolean(photoUrl || thumbnailPath);
+  const canOpen = Boolean((showUrl || thumbnailPath) && !photo);
   return (
-    <div className={`flex min-w-0 items-center gap-2 ${className}`} data-testid="vehicle-cell">
+    <div className={`flex min-w-0 items-center gap-3 ${className}`} data-testid="vehicle-cell" data-vehicle-size={size}>
       {canOpen ? (
         <button
           type="button"
           aria-label={onThumbClick ? `View Photos: ${p.title}` : `Enlarge Photo Of ${p.title}`}
           title={thumbBusy ? "Loading Photos…" : onThumbClick ? `View ${p.title} Photos` : undefined}
           disabled={thumbBusy}
+          data-vehicle-photo
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -81,23 +92,23 @@ export function VehicleCell({
             }
             setOpen(true);
           }}
-          className={`${box} shrink-0 overflow-hidden border border-border bg-soft ${onThumbClick ? "disabled:cursor-wait" : "cursor-zoom-in"}`}
+          className={`${frame} ${onThumbClick ? "disabled:cursor-wait" : "cursor-zoom-in"}`}
         >
           {thumb}
         </button>
       ) : (
-        <span className={`${box} shrink-0 overflow-hidden border border-border bg-soft`}>
-          <VehicleStaffPhoto path={null} name={p.title} className="h-full w-full object-cover" />
+        <span className={frame} data-vehicle-photo>
+          {thumb}
         </span>
       )}
       {thumbOnly ? null : (
         <span className="min-w-0">
-          <span className="block truncate font-medium leading-tight" data-vehicle-title>
+          <span className="block truncate text-[16px] font-normal leading-tight text-[#111114]" data-vehicle-title>
             {p.title}
             {titleExtra}
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1">
-            <span className="block truncate text-xs text-muted-foreground" data-vehicle-details>{p.detailLine}</span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+            <span className="block truncate text-[13px] leading-tight text-[#8A8A93]" data-vehicle-details>{p.detailLine}</span>
             {trailing}
           </span>
           {after}

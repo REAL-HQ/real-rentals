@@ -37,7 +37,7 @@ export function isVehicleUuid(id: string | null | undefined): id is string {
 /** Pull the "year make model" part out of a joined label like "Unit 4 · 2013 Ford Fusion · ABC123". */
 function titleFromLabel(label: string, unit: string, plate: string): string {
   const bits = label.split(" · ").map((b) => b.trim()).filter(Boolean);
-  const kept = bits.filter((b) => b !== unit && b !== `Unit ${unit}` && b.toUpperCase() !== plate && !/^VIN\b/i.test(b));
+  const kept = bits.filter((b) => b !== unit && b !== `Unit ${unit}` && !/^Unit\s/i.test(b) && b.toUpperCase() !== plate && !/^VIN\b/i.test(b));
   return kept[0] ?? "";
 }
 

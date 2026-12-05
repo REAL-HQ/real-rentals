@@ -53,7 +53,8 @@ describe("helpers", () => {
     expect(fn).toContain('select("vehicle_id,status,start_date,end_date")');
     expect(fn).not.toMatch(/full_name|phone|email|\.(insert|update|upsert|delete)\(/);
     const ui = readFileSync(new URL("../src/components/admin/VehiclesCalendar.tsx", import.meta.url), "utf8");
-    expect(ui).toContain("vinLast6");
+    expect(ui).toContain("<VehicleCell");
+    expect(ui).toContain("vin: v.vin");
     expect(ui).not.toMatch(/<select/);
   });
 });
