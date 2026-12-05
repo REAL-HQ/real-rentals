@@ -13,10 +13,9 @@ const trustBar = [
   { label: "Same Day Approval", Icon: Zap },
 ];
 
-const columnLink =
-  "text-sm text-[#6b7280] transition-colors hover:text-[#111111] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]";
+const barText = "text-[13px] leading-5 text-[#d4d4d4] md:py-1";
 const barLink =
-  "inline-flex min-h-11 items-center gap-2 text-[13px] text-[#f2f2f2] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "inline-flex min-h-11 items-center gap-2 text-[13px] leading-5 text-[#d4d4d4] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-0 md:py-1";
 
 export function Footer() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -61,33 +60,20 @@ export function Footer() {
         </div>
       </div>
       )}
-      <div data-site-footer className="bg-white">
-        <div className="container-real pb-20 pt-16 text-center md:pb-24 md:pt-20 md:text-left">
-          <div className="mx-auto grid max-w-5xl grid-cols-1 gap-12 md:grid-cols-3 md:gap-x-16">
-            <p className="mx-auto max-w-xs text-sm leading-relaxed text-[#6b7280] md:mx-0">
-              Rideshare-Ready Vehicles For Uber,<br />Lyft, DoorDash & Delivery Work.
-            </p>
-            <div>
-              <div className="mb-4 text-[15px] font-bold text-[#111111]">Contact</div>
-              <ul className="space-y-3 text-sm leading-6 text-[#6b7280]">
-                <li>Tampa, Florida</li>
-                <li>Mon–Fri, 9am – 5pm</li>
-              </ul>
-            </div>
-            <ul className="space-y-3">
-              <li><Link to="/privacy" className={columnLink}>Privacy Policy</Link></li>
-              <li><Link to="/terms" className={columnLink}>Terms Of Service</Link></li>
-              <li><Link to="/sms-consent" className={columnLink}>SMS Consent</Link></li>
-            </ul>
-          </div>
-        </div>
-        <div className="relative bg-[#0f0f0f] text-[#f2f2f2]">
+      <div data-site-footer>
+        <div className="h-12 bg-white" aria-hidden="true" />
+        <div className="relative bg-[#0f0f0f]">
           <div className="absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2">
             <Logo width={110} offset={false} />
           </div>
-          <div className="container-real flex flex-col items-center gap-1 pb-8 pt-16 text-center md:min-h-[96px] md:flex-row md:items-center md:justify-between md:gap-8 md:py-0 md:pt-0 md:text-left">
-            <div className="text-[13px] text-[#e4e4e4]">© 2026 REAL RENTALS. All Rights Reserved.</div>
-            <div className="flex flex-col items-center lg:flex-row lg:gap-6">
+          <div className="container-real flex flex-col items-center gap-3 pb-8 pt-16 text-center md:flex-row md:items-start md:justify-between md:gap-16 md:pt-12 md:text-left">
+            <div className="flex flex-col items-center gap-1.5 md:items-start">
+              <div className={barText}>© 2026 REAL RENTALS. All Rights Reserved.</div>
+              <Link to="/privacy" className={barLink}>Privacy Policy</Link>
+              <Link to="/terms" className={barLink}>Terms Of Service</Link>
+              <Link to="/sms-consent" className={barLink}>SMS Consent</Link>
+            </div>
+            <div className="flex flex-col items-center gap-1.5 md:items-end">
               <PhoneLink placement="footer" className={barLink}>
                 {(display) => (
                   <>
@@ -100,6 +86,8 @@ export function Footer() {
                 <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 team@drivereal.com
               </a>
+              <div className={barText}>Tampa, Florida</div>
+              <div className={barText}>Mon–Fri, 9am – 5pm</div>
             </div>
           </div>
         </div>

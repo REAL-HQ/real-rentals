@@ -74,6 +74,10 @@ describe("owners intake route", () => {
     expect(footer).not.toContain("How It Works");
     expect(footer).not.toContain("Owner FAQ");
     expect(footer).not.toContain("Fleet Owners");
+    expect(footer).not.toContain("Rideshare-Ready Vehicles");
+    expect(footer).not.toContain(">Contact<");
+    expect(footer).toContain("Privacy Policy");
+    expect(footer).toContain("Tampa, Florida");
     expect(home).toContain('to="/owners"');
     expect(sitemap).toContain('{ path: "/owners", changefreq: "monthly", priority: "0.6" }');
     expect(sitemap).not.toContain('{ path: "/partners"');
