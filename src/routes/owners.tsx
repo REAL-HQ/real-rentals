@@ -261,7 +261,7 @@ function Owners() {
                   {submitting ? (progress ?? "Submitting…") : "Submit Vehicle"}
                 </button>
                 <p className="text-xs text-muted-foreground">
-                  You keep the title at all times · Insurance included for the renter · Cancel with notice. Already an owner? <a href="/partner" className="underline">Sign in</a>.
+                  You keep the title at all times · Insurance included for the renter · Cancel with notice. Already an owner? <a href="/owner" className="underline">Sign in</a>.
                 </p>
               </div>
             </form>

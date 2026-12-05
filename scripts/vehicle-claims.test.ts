@@ -64,7 +64,7 @@ describe("vehicle claims", () => {
 
   it("is wired into Issues and the owner Service tab, and View As treats it as a read", () => {
     expect(read("src/components/admin/IssuesPanel.tsx")).toContain('{ id: "claims", label: "Claims" }');
-    expect(read("src/routes/partner.tsx")).toContain("<OwnerClaimsSection");
+    expect(read("src/routes/owner.tsx")).toContain("<OwnerClaimsSection");
     expect(read("src/components/portal/view-as.tsx")).toContain('[getMyVehicleClaims, { kind: "read" }]');
   });
 });

@@ -85,7 +85,8 @@ describe("auth confirm links", () => {
 
   test("can carry a safe next path and ignore open redirects", () => {
     expect(safeAuthNextPath("/invite?token=abc")).toBe("/invite?token=abc");
-    expect(safeAuthNextPath("/partner")).toBe("/partner");
+    expect(safeAuthNextPath("/owner")).toBe("/owner");
+    expect(safeAuthNextPath("/partner?tab=bank")).toBe("/owner?tab=bank");
     expect(safeAuthNextPath("/set-password")).toBe("/set-password");
     expect(safeAuthNextPath("/portal")).toBe("/portal");
     expect(safeAuthNextPath("/login")).toBe("/login");
@@ -95,8 +96,8 @@ describe("auth confirm links", () => {
     expect(safeAuthNextPath("/invite/../login")).toBe("/login");
     expect(safeAuthNextPath("/oops")).toBeNull();
     expect(safeAuthNextPath("invite")).toBeNull();
-    const url = authConfirmUrl("tok", "signup", "/partner");
-    expect(url).toBe("https://drivereal.com/auth/confirm?token_hash=tok&type=signup&next=%2Fpartner");
+    const url = authConfirmUrl("tok", "signup", "/owner");
+    expect(url).toBe("https://drivereal.com/auth/confirm?token_hash=tok&type=signup&next=%2Fowner");
     expect(authConfirmUrl("tok", "signup", "https://evil.example/")).toBe(
       "https://drivereal.com/auth/confirm?token_hash=tok&type=signup",
     );
@@ -138,7 +139,7 @@ describe("call sites use the canonical origin", () => {
 
   test("team invite sends a drivereal.com confirm link instead of client signUp, and partners no longer self-sign-up", () => {
     const invite = src("src/routes/invite.tsx");
-    const partner = src("src/routes/partner.tsx");
+    const partner = src("src/routes/owner.tsx");
     const signup = src("src/lib/auth-signup.server.ts");
     const fn = src("src/lib/auth-signup.functions.ts");
     const confirm = src("src/routes/auth/confirm.tsx");

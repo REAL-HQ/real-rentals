@@ -69,7 +69,7 @@ export async function provisionPartnerLogin(
     const { data: link } = await admin.auth.admin.generateLink({
       type: "recovery",
       email,
-      options: { redirectTo: publicAppUrl("/set-password?next=/partner") },
+      options: { redirectTo: publicAppUrl("/set-password?next=/owner") },
     });
     setupUrl = recoveryUrlFromGenerateLink(link) ?? publicAppUrl("/login?role=partner");
   }

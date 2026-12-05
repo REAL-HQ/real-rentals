@@ -149,8 +149,8 @@ describe("View Only blocking", () => {
     expect(parseViewAs(`?preview=1&partner=${PARTNER}`, "partner")).toEqual({ mode: "partner", partnerId: PARTNER });
     // A driver id never opens a partner, and the reverse.
     expect(parseViewAs(`?preview=1&driver=${DRIVER}`, "partner")).toEqual({ mode: "demo", portal: "partner" });
-    expect(partnerViewAsHref()).toBe("/partner?preview=1");
-    expect(partnerViewAsHref({ partnerId: PARTNER })).toBe(`/partner?preview=1&partner=${PARTNER}`);
+    expect(partnerViewAsHref()).toBe("/owner?preview=1");
+    expect(partnerViewAsHref({ partnerId: PARTNER })).toBe(`/owner?preview=1&partner=${PARTNER}`);
     expect(viewAsHref()).toBe("/portal?preview=1");
     expect(viewAsHref({ driverId: DRIVER })).toBe(`/portal?preview=1&driver=${DRIVER}`);
     expect(viewAsHref({ driverId: "x" })).toBe("/portal?preview=1");
@@ -234,7 +234,7 @@ describe("Partner View As", () => {
     expect(availableExperiences("manager", false)).toEqual(["admin", "driver", "partner"]);
     expect(availableExperiences("coordinator", false)).toEqual(["admin"]);
     expect(EXPERIENCE_LABELS.partner).toBe("Owner");
-    expect(experienceHref("partner")).toBe("/partner?preview=1");
+    expect(experienceHref("partner")).toBe("/owner?preview=1");
     expect(experienceHref("driver")).toBe("/portal?preview=1");
     expect(isPortalPreview("partner")).toBe(true);
     expect(isPortalPreview("admin")).toBe(false);
@@ -268,7 +268,7 @@ describe("Partner View As", () => {
   });
 
   test("Partner portal: writes are guarded, reads carry the View As id, staff never claim a partner", () => {
-    const page = readFileSync("src/routes/partner.tsx", "utf8");
+    const page = readFileSync("src/routes/owner.tsx", "utf8");
     const raw = [...page.matchAll(/useServerFn\((\w+)\)/g)].map((m) => m[1]).sort();
     expect(raw).toEqual(["claimMyPartnerAccess", "recordPartnerPreview"]);
     for (const w of ["updateMyPartnerProfile", "startMyPayoutSetup", "refreshMyPayoutSetup", "startPartnerVehicle", "finishPartnerIntake"]) {
@@ -400,13 +400,13 @@ describe("Portal copy and View Only order", () => {
     expect(portal).not.toContain("Open-ended");
     expect(portal).not.toMatch(/\{r\.start_date \?\? /);
     expect(portal).toContain('"Open Ended"');
-    const partner = readFileSync("src/routes/partner.tsx", "utf8");
+    const partner = readFileSync("src/routes/owner.tsx", "utf8");
     expect(partner).not.toMatch(/fmtDate\([^)]*\)\} \u2013 \{fmtDate/);
     expect(readFileSync("src/lib/driver-receipts.ts", "utf8")).not.toMatch(/\$\{start\} \u2013 \$\{end\}/);
   });
 
   test("Partner forms say View Only before any field checks", () => {
-    const partner = readFileSync("src/routes/partner.tsx", "utf8");
+    const partner = readFileSync("src/routes/owner.tsx", "utf8");
     for (const marker of ["Enter a 10-digit phone number", "validateVehicle(vehicle)"]) {
       const at = partner.indexOf(marker);
       expect(at).toBeGreaterThan(0);

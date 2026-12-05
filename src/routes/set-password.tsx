@@ -15,12 +15,13 @@ import { Eye, EyeOff, Loader2, ShieldCheck, AlertTriangle } from "lucide-react";
  * /login identically — an invite is a recovery link for an account that has
  * never had a password, which is the same transaction.
  */
-const SET_PASSWORD_NEXT = ["/portal", "/partner", "/admin", "/login"] as const;
+const SET_PASSWORD_NEXT = ["/portal", "/owner", "/admin", "/login"] as const;
 type SetPasswordNext = (typeof SET_PASSWORD_NEXT)[number];
 
 export const Route = createFileRoute("/set-password")({
   validateSearch: (s: Record<string, unknown>): { next?: SetPasswordNext } => ({
-    next: SET_PASSWORD_NEXT.includes(s.next as SetPasswordNext) ? (s.next as SetPasswordNext) : undefined,
+    // Invites sent before the Owner Portal moved say next=/partner.
+    next: s.next === "/partner" ? "/owner" : SET_PASSWORD_NEXT.includes(s.next as SetPasswordNext) ? (s.next as SetPasswordNext) : undefined,
   }),
   head: () => ({
     meta: [{ title: "Set Your Password — REAL RENTALS" }, { name: "robots", content: "noindex" }],

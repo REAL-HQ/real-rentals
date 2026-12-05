@@ -1,5 +1,5 @@
 /**
- * Sample rows for the local partner-portal preview (`/partner?fixture=1`).
+ * Sample rows for the local partner-portal preview (`/owner?fixture=1`).
  * Loaded only from that dev-only screen. Nothing here is a real partner,
  * vehicle, or payout.
  */

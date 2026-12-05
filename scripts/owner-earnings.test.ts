@@ -63,7 +63,7 @@ describe("copy and wiring", () => {
   test("overview card says Earnings To Date and Payments merged into Earnings", () => {
     const overview = readFileSync(new URL("../src/components/partner/PartnerOverview.tsx", import.meta.url), "utf8");
     expect(overview).toContain('label="Earnings To Date"');
-    const page = readFileSync(new URL("../src/routes/partner.tsx", import.meta.url), "utf8");
+    const page = readFileSync(new URL("../src/routes/owner.tsx", import.meta.url), "utf8");
     expect(page).toContain("<OwnerEarningsHeader");
     expect(page).toContain('if (t === "payouts") t = "earnings";');
     expect(page).toContain('data-testid="partner-earnings-payouts"');

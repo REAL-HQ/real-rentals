@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const fn = readFileSync("src/lib/partner-portal.functions.ts", "utf8");
 const block = fn.slice(fn.indexOf("export const getMyPartnerPerformance"));
-const route = readFileSync("src/routes/partner.tsx", "utf8");
+const route = readFileSync("src/routes/owner.tsx", "utf8");
 const panel = readFileSync("src/components/admin/accounting/FleetPerformancePanel.tsx", "utf8");
 
 describe("owner portal Performance", () => {

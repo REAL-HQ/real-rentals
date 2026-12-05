@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("partner portal width", () => {
-  const partner = read("src/routes/partner.tsx");
+  const partner = read("src/routes/owner.tsx");
 
   test("main content fills the space beside the sidebar, with no max-width cap, in both shells", () => {
     expect(partner).not.toContain("max-w-5xl w-full min-w-0");
@@ -41,7 +41,7 @@ describe("driver portal width", () => {
 
 describe("owner Account pills", () => {
   test("the pill row wraps instead of scrolling, so no scrollbar can appear", () => {
-    const partner = read("src/routes/partner.tsx");
+    const partner = read("src/routes/owner.tsx");
     const nav = partner.match(/<nav aria-label="Account sections"[^>]*>/)?.[0] ?? "";
     expect(nav).toContain("flex-wrap");
     expect(nav).not.toMatch(/overflow/);
@@ -49,7 +49,7 @@ describe("owner Account pills", () => {
 });
 
 describe("mobile drawers", () => {
-  for (const file of ["src/routes/partner.tsx", "src/routes/portal.tsx"]) {
+  for (const file of ["src/routes/owner.tsx", "src/routes/portal.tsx"]) {
     test(`${file}: the close button is visible on the dark drawer and takes no auto focus`, () => {
       const src = read(file);
       const tag = src.match(/<SheetContent side="left"[^]*?">/)?.[0] ?? "";
@@ -63,7 +63,7 @@ describe("mobile drawers", () => {
 
 describe("partner overview cards and links", () => {
   const overview = read("src/components/partner/PartnerOverview.tsx");
-  const partner = read("src/routes/partner.tsx");
+  const partner = read("src/routes/owner.tsx");
   const nav = read("src/lib/partner-portal-nav.ts");
   const helpers = read("src/lib/partner-overview.ts");
 
@@ -122,7 +122,7 @@ describe("partner overview cards and links", () => {
 
 describe("role left menus stay black for the full page scroll", () => {
   const files = {
-    "src/routes/partner.tsx": 2,
+    "src/routes/owner.tsx": 2,
     "src/routes/portal.tsx": 1,
   };
 

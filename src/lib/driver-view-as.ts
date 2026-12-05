@@ -36,7 +36,7 @@ export function canViewAsDriver(tier: StaffTier | null | undefined): boolean {
 
 /**
  * `/portal?preview=1` is the Demo Driver; `&driver=<account id>` is that driver.
- * `/partner?preview=1` is the Demo Partner; `&partner=<partner id>` is that partner.
+ * `/owner?preview=1` is the Demo Owner; `&partner=<partner id>` is that partner.
  */
 export function parseViewAs(search: string, portal: ViewAsPortal = "driver"): ViewAsState | null {
   const p = new URLSearchParams(search);
@@ -55,7 +55,7 @@ export function viewAsHref(target: { driverId?: string | null } = {}): string {
 
 export function partnerViewAsHref(target: { partnerId?: string | null } = {}): string {
   const id = target.partnerId && UUID.test(target.partnerId) ? target.partnerId : null;
-  return id ? `/partner?preview=1&partner=${encodeURIComponent(id)}` : "/partner?preview=1";
+  return id ? `/owner?preview=1&partner=${encodeURIComponent(id)}` : "/owner?preview=1";
 }
 
 /**

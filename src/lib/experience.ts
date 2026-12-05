@@ -16,7 +16,7 @@ export const EXPERIENCE_LABELS: Record<Experience, string> = {
 /** Previews open their portal; staff views stay in /admin. */
 export function experienceHref(e: Experience): string {
   if (e === "driver") return "/portal?preview=1";
-  if (e === "partner") return "/partner?preview=1";
+  if (e === "partner") return "/owner?preview=1";
   return "/admin";
 }
 

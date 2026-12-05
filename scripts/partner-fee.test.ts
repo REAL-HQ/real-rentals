@@ -114,7 +114,7 @@ describe("earnings use the effective fee per vehicle", () => {
 });
 
 describe("earnings tab shows fee, then earnings, then expenses, then net", () => {
-  const page = readFileSync(new URL("../src/routes/partner.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/routes/owner.tsx", import.meta.url), "utf8");
   const tab = page.slice(page.indexOf("function EarningsTab"), page.indexOf("function ServiceTab"));
 
   test("five cards and six month columns, in that order", () => {

@@ -1,6 +1,6 @@
 # Demo Vehicle Photo Credits
 
-These photos are bundled for staff View As sample data and the local `/partner?fixture=1` preview only. They are not photos of Real Rentals vehicles. Each file was resized to 1,200px wide, converted to WebP, and saved without camera metadata.
+These photos are bundled for staff View As sample data and the local `/owner?fixture=1` preview only. They are not photos of Real Rentals vehicles. Each file was resized to 1,200px wide, converted to WebP, and saved without camera metadata.
 
 Reuse must follow the license on each photo. All four are [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). That license requires attribution, a license link, a note that the file was changed, and ShareAlike for adaptations.
 
@@ -34,4 +34,4 @@ Reuse must follow the license on each photo. All four are [CC BY-SA 4.0](https:/
 - Author: [Elise240SX](https://commons.wikimedia.org/wiki/User:Elise240SX)
 - Source: [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:2013_Ford_Fusion_SE_in_Oxford_White,_Front_Right,_05-10-2022.jpg)
 - License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-- Used for: Local `/partner?fixture=1` 2016 Ford Fusion SE (white). The 2013 and 2016 Fusion SE share the same pre-refresh 2nd-generation body and color.
+- Used for: Local `/owner?fixture=1` 2016 Ford Fusion SE (white). The 2013 and 2016 Fusion SE share the same pre-refresh 2nd-generation body and color.

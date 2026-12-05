@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { useViewAsServerFn } from "@/components/portal/view-as-context";
+import { DemoEmptyError } from "@/lib/driver-view-as";
 import { getFleetPerformance } from "@/lib/fleet-performance.functions";
 import { getMyPartnerPerformance } from "@/lib/partner-portal.functions";
 import { PERFORMANCE_PERIODS, sortPerformance, type PerformancePeriod, type PerformanceSort } from "@/lib/fleet-performance";
@@ -30,15 +32,21 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
   renderPhoto?: (vehicleId: string, name: string) => ReactNode;
 }) {
   const load = useServerFn(getFleetPerformance);
-  const loadOwner = useServerFn(getMyPartnerPerformance);
+  // View As aware: real owners read live, the Demo Owner gets the empty state instead of an error.
+  const loadOwner = useViewAsServerFn(getMyPartnerPerformance);
   const [period, setPeriod] = useState<PerformancePeriod>("last_90");
   const [sort, setSort] = useState<PerformanceSort>("utilizationPct");
   const q = useQuery({
     queryKey: owner ? ["partner", "performance", period, owner.previewPartnerId ?? ""] : ["fleet-performance", period, refreshKey],
     queryFn: async () => {
       if (!owner) return load({ data: { period } });
-      const r = await loadOwner({ data: { period, ...owner } });
-      return "locked" in r ? null : r;
+      try {
+        const r = await loadOwner({ data: { period, ...owner } });
+        return "locked" in r ? null : r;
+      } catch (e) {
+        if (e instanceof DemoEmptyError) return null;
+        throw e;
+      }
     },
     staleTime: 60_000,
   });

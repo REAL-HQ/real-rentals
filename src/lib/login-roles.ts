@@ -1,5 +1,5 @@
 /**
- * Unified public sign-in roles (Driver, Partner, Team). The selected role is
+ * Unified public sign-in roles (Driver, Owner, Team). The selected role is
  * checked against the account's grants before the visitor is sent into that
  * area. Accounts are created by approval, invite or Reserved, never from this
  * page.
@@ -8,7 +8,7 @@ import { tierFromRoles } from "@/lib/roles";
 
 export const LOGIN_ROLES = [
   { id: "driver", label: "Driver", href: "/portal" },
-  { id: "partner", label: "Owner", href: "/partner" },
+  { id: "partner", label: "Owner", href: "/owner" },
   { id: "team", label: "Team", href: "/admin" },
 ] as const;
 

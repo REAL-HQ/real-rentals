@@ -139,8 +139,8 @@ console.log("\nPUBLIC AND OWNER-FACING COPY SAYS OWNER, NEVER PARTNER OR JV");
   ok(nav.includes('{ to: "/owners", label: "Owners" }'), "  nav link reads Owners and goes to /owners");
   ok(nav.includes('"Owner Portal"'), "  signed-in owners see Owner Portal");
   ok(readFileSync("src/components/site/Footer.tsx", "utf8").includes("Become An Owner"), "  footer button reads Become An Owner");
-  ok(readFileSync("src/routes/partner.tsx", "utf8").includes('{ title: "Owner Portal | REAL RENTALS" }'), "  owner portal title has no em dash");
-  ok(readFileSync("src/lib/login-roles.ts", "utf8").includes('{ id: "partner", label: "Owner", href: "/partner" }'), "  Sign In As shows Owner, role id unchanged");
+  ok(readFileSync("src/routes/owner.tsx", "utf8").includes('{ title: "Owner Portal | REAL RENTALS" }'), "  owner portal title has no em dash");
+  ok(readFileSync("src/lib/login-roles.ts", "utf8").includes('{ id: "partner", label: "Owner", href: "/owner" }'), "  Sign In As shows Owner, role id unchanged");
 }
 
 console.log("\nTHE APPLICANT IS STILL ASKED FOR THEIR TRIP COUNT");
