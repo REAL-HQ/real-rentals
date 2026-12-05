@@ -24,8 +24,8 @@ assert.match(detail, /name: "Vehicles", item: "https:\/\/drivereal.com\/fleet"/)
 assert.match(nav, /to: "\/fleet"/);
 assert.match(detail, /to="\/fleet"/);
 assert.match(detail, /createFileRoute\("\/fleet\/\$id"\)/);
-// Footer "Fleet Owners" and the admin FLEET section stay
-assert.match(footer, />Fleet Owners</);
+// The public footer no longer carries a Fleet Owners column. Admin FLEET stays.
+assert.doesNotMatch(footer, /Fleet Owners/);
 assert.match(adminNav, /FLEET/);
 
 assert.match(grid, /grid grid-cols-2/);

@@ -1,7 +1,7 @@
 import { PhoneLink } from "./PhoneLink";
 import { Phone } from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Check, Mail, MapPin, Clock, Wrench, Infinity as InfinityIcon, Zap, Wallet, Shield } from "lucide-react";
+import { Check, Mail, Wrench, Infinity as InfinityIcon, Zap, Wallet, Shield } from "lucide-react";
 import { Logo } from "./Logo";
 
 const trustBar = [
@@ -13,10 +13,9 @@ const trustBar = [
   { label: "Same Day Approval", Icon: Zap },
 ];
 
-const ownerLinks: { to: string; label: string; hash?: string }[] = [
-  { to: "/owners", label: "How It Works" },
-  { to: "/owners", hash: "faq", label: "Owner FAQ" },
-];
+const footLine = "py-1.5 text-sm leading-6 text-[#6b7280] md:py-0";
+const footLink =
+  "inline-flex min-h-11 items-center gap-2 py-1.5 text-sm leading-6 text-[#6b7280] transition-colors hover:text-[#111111] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] md:min-h-0 md:py-0";
 
 export function Footer() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -61,42 +60,37 @@ export function Footer() {
         </div>
       </div>
       )}
-      <div className="container-real py-14 grid grid-cols-1 md:grid-cols-12 gap-10 text-sm">
-        <div className="md:col-span-5">
-          <Logo width={110} offset={false} />
-          <p className="mt-5 text-muted-foreground max-w-sm">
-            Rideshare-Ready Vehicles For Uber,<br />Lyft, DoorDash & Delivery Work.
-          </p>
-        </div>
-        <div className="md:col-span-4">
-          <div className="text-[11px] tracking-[0.2em] font-semibold text-muted-foreground mb-4">Fleet Owners</div>
-          <ul className="space-y-2 text-muted-foreground">
-            {ownerLinks.map((l, i) => (
-              <li key={`${l.label}-${i}`}>
-                <Link to={l.to} hash={l.hash} className="hover:text-foreground transition-colors">{l.label}</Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="md:col-span-3">
-          <div className="text-[11px] tracking-[0.2em] font-semibold text-muted-foreground mb-4">Contact</div>
-          <ul className="space-y-3 text-muted-foreground">
-            <li className="flex items-center gap-2"><Phone className="w-4 h-4" /> <PhoneLink placement="footer" className="inline-flex min-h-11 items-center hover:text-foreground" /></li>
-            <li className="flex items-center gap-2"><Mail className="w-4 h-4" /> <a href="mailto:team@drivereal.com" className="hover:text-foreground">team@drivereal.com</a></li>
-            <li className="flex items-center gap-2"><MapPin className="w-4 h-4" /> Tampa, Florida</li>
-            <li className="flex items-center gap-2"><Clock className="w-4 h-4" /> Mon–Fri, 9am – 5pm</li>
-          </ul>
-        </div>
-      </div>
-      <div className="border-t border-border">
-        <div className="container-real py-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-          <div>© 2026 REAL RENTALS. All Rights Reserved.</div>
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
-            <Link to="/terms" className="hover:text-foreground transition-colors">Terms Of Service</Link>
-            <Link to="/sms-consent" className="hover:text-foreground transition-colors">SMS Consent</Link>
+      <div data-site-footer>
+        <div className="relative z-10 bg-white">
+          <div className="container-real flex flex-col items-center gap-0 pb-16 pt-14 text-center md:flex-row md:items-start md:justify-between md:gap-16 md:pb-20 md:pt-16 md:text-left">
+            <div className="flex flex-col items-center md:items-start">
+              <div className={footLine}>© 2026 REAL RENTALS. All Rights Reserved.</div>
+              <Link to="/privacy" className={footLink}>Privacy Policy</Link>
+              <Link to="/terms" className={footLink}>Terms Of Service</Link>
+              <Link to="/sms-consent" className={footLink}>SMS Consent</Link>
+            </div>
+            <div className="flex flex-col items-center md:items-end">
+              <PhoneLink placement="footer" className={footLink}>
+                {(display) => (
+                  <>
+                    <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    {display}
+                  </>
+                )}
+              </PhoneLink>
+              <a href="mailto:team@drivereal.com" className={footLink}>
+                <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                team@drivereal.com
+              </a>
+              <div className={footLine}>Tampa, Florida</div>
+              <div className={footLine}>Mon–Fri, 9am – 5pm</div>
+            </div>
+          </div>
+          <div className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2 translate-y-1/2">
+            <Logo width={110} offset={false} />
           </div>
         </div>
+        <div className="h-24 bg-[#0f0f0f]" aria-hidden="true" />
       </div>
     </footer>
   );

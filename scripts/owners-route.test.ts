@@ -69,9 +69,15 @@ describe("owners intake route", () => {
     const investors = readFileSync("src/routes/investors.tsx", "utf8");
     const portal = readFileSync("src/routes/owner.tsx", "utf8");
     expect(nav).toContain('{ to: "/owners", label: "Owners" }');
-    expect(footer).toContain('{ to: "/owners", label: "How It Works" }');
-    expect(footer).toContain('{ to: "/owners", hash: "faq", label: "Owner FAQ" }');
     expect(footer).toContain('to="/owners"');
+    expect(footer).toContain("Become An Owner");
+    expect(footer).not.toContain("How It Works");
+    expect(footer).not.toContain("Owner FAQ");
+    expect(footer).not.toContain("Fleet Owners");
+    expect(footer).not.toContain("Rideshare-Ready Vehicles");
+    expect(footer).not.toContain(">Contact<");
+    expect(footer).toContain("Privacy Policy");
+    expect(footer).toContain("Tampa, Florida");
     expect(home).toContain('to="/owners"');
     expect(sitemap).toContain('{ path: "/owners", changefreq: "monthly", priority: "0.6" }');
     expect(sitemap).not.toContain('{ path: "/partners"');
