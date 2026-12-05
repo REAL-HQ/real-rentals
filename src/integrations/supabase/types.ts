@@ -144,6 +144,7 @@ export type Database = {
           years_licensed: number | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           ai_flags?: Json | null
@@ -419,6 +420,7 @@ export type Database = {
           updated_at: string | null
           workflow_id: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           cancelled_reason?: string | null
@@ -465,6 +467,7 @@ export type Database = {
           source: string | null
           starts_at: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           cancel_reason?: string | null
@@ -534,6 +537,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -652,6 +656,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -818,6 +823,7 @@ export type Database = {
           weekly_rate: number | null
           year: number | null
         }
+        ComputedFields: never
         Insert: {
           archive_reason?: string | null
           archived_at?: string | null
@@ -1011,6 +1017,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -1126,6 +1133,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -1220,6 +1228,7 @@ export type Database = {
           rental_id: string | null
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           agreement_id?: string | null
           application_id?: string | null
@@ -1282,6 +1291,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -1400,6 +1410,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -1521,6 +1532,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -1725,6 +1737,7 @@ export type Database = {
           years_licensed: number | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           ai_flags?: Json | null
@@ -1994,6 +2007,7 @@ export type Database = {
           name: string | null
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email?: string | null
@@ -2028,6 +2042,7 @@ export type Database = {
           updated_at: string | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           city?: string | null
@@ -2074,6 +2089,7 @@ export type Database = {
           updated_at: string | null
           value: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           consented_at?: string | null
@@ -2117,6 +2133,7 @@ export type Database = {
           resolved_at: string | null
           resolved_by: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           assessment?: Json | null
@@ -2154,6 +2171,7 @@ export type Database = {
           kind: string | null
           value_norm: string | null
         }
+        ComputedFields: never
         Insert: {
           blacklist_id?: string | null
           id?: string | null
@@ -2183,6 +2201,7 @@ export type Database = {
           source_table: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           blacklist_id?: string | null
           clear_note?: string | null
@@ -2246,6 +2265,7 @@ export type Database = {
           utm_source: string | null
           utm_term: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string | null
@@ -2327,6 +2347,7 @@ export type Database = {
           resolved_at: string | null
           resolved_by: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           assessment?: Json | null
@@ -2394,6 +2415,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -2512,6 +2534,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -2616,6 +2639,7 @@ export type Database = {
           removed_by: string | null
           removed_by_label: string | null
         }
+        ComputedFields: never
         Insert: {
           added_by?: string | null
           added_by_label?: string | null
@@ -2658,6 +2682,7 @@ export type Database = {
           id: string | null
           note: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           blacklist_id?: string | null
@@ -2685,6 +2710,7 @@ export type Database = {
           kind: string | null
           value_norm: string | null
         }
+        ComputedFields: never
         Insert: {
           blacklist_id?: string | null
           id?: string | null
@@ -2714,6 +2740,7 @@ export type Database = {
           source_table: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           blacklist_id?: string | null
           clear_note?: string | null
@@ -2777,6 +2804,7 @@ export type Database = {
           utm_source: string | null
           utm_term: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string | null
@@ -2865,6 +2893,7 @@ export type Database = {
           vehicle_id: string | null
           vendor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           category?: string | null
@@ -2941,6 +2970,7 @@ export type Database = {
           vehicle_id: string | null
           visibility: string[] | null
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           content_sha256?: string | null
@@ -3136,6 +3166,7 @@ export type Database = {
           years_licensed: number | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           ai_flags?: Json | null
@@ -3404,6 +3435,7 @@ export type Database = {
           updated_at: string | null
           value: Json | null
         }
+        ComputedFields: never
         Insert: {
           key?: string | null
           updated_at?: string | null
@@ -3453,6 +3485,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -3571,6 +3604,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -3789,6 +3823,7 @@ export type Database = {
           years_licensed: number | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           ai_flags?: Json | null
@@ -4093,6 +4128,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -4218,6 +4254,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -4329,6 +4366,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -4447,6 +4485,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -4572,6 +4611,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -4690,6 +4730,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -4791,6 +4832,7 @@ export type Database = {
           waived_by_email: string | null
           waived_through: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_waived?: number | null
           created_at?: string | null
@@ -4824,6 +4866,7 @@ export type Database = {
           name: string | null
           taken_at: string | null
         }
+        ComputedFields: never
         Insert: {
           definition?: string | null
           kind?: string | null
@@ -4854,6 +4897,7 @@ export type Database = {
           updated_at: string | null
           workflow: string | null
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           bounced_at?: string | null
@@ -4933,6 +4977,7 @@ export type Database = {
           viewed_at: string | null
           voided_at: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           archive_attempts?: number | null
@@ -5157,6 +5202,7 @@ export type Database = {
           years_licensed: number | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           ai_flags?: Json | null
@@ -5454,6 +5500,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -5572,6 +5619,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -5696,6 +5744,7 @@ export type Database = {
           updated_at: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           agreement_id?: string | null
           application_id?: string | null
@@ -5846,6 +5895,7 @@ export type Database = {
           weekly_rate: number | null
           year: number | null
         }
+        ComputedFields: never
         Insert: {
           archive_reason?: string | null
           archived_at?: string | null
@@ -6008,6 +6058,7 @@ export type Database = {
           updated_at: string | null
           value: Json | null
         }
+        ComputedFields: never
         Insert: {
           key?: string | null
           updated_at?: string | null
@@ -6025,6 +6076,7 @@ export type Database = {
           backed_up_at: string | null
           definition: string | null
         }
+        ComputedFields: never
         Insert: {
           backed_up_at?: string | null
           definition?: string | null
@@ -6054,6 +6106,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string | null
@@ -6098,6 +6151,7 @@ export type Database = {
           updated_at: string | null
           value: Json | null
         }
+        ComputedFields: never
         Insert: {
           key?: string | null
           updated_at?: string | null
@@ -6157,6 +6211,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -6298,6 +6353,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean | null
@@ -6429,6 +6485,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attempt_count?: number | null
@@ -6503,6 +6560,2129 @@ export type Database = {
         }
         Relationships: []
       }
+      _backup_20261127_dwarrenee_rr002: {
+        Row: {
+          kind: string | null
+          row: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          kind?: string | null
+          row?: Json | null
+        }
+        Update: {
+          kind?: string | null
+          row?: Json | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_james_payment: {
+        Row: {
+          amount: number | null
+          attempt_count: number | null
+          balance_due: number | null
+          created_at: string | null
+          driver_id: string | null
+          due_date: string | null
+          failure_reason: string | null
+          id: string | null
+          last_attempt_at: string | null
+          late_fee_applied_through: string | null
+          late_fees: number | null
+          net_collected: number | null
+          notes: string | null
+          notified_status: string | null
+          paid_date: string | null
+          payment_method: string | null
+          reason: string | null
+          refunded_amount: number | null
+          refunded_at: string | null
+          rental_id: string | null
+          saved_at: string | null
+          status: string | null
+          stripe_charge_id: string | null
+          stripe_customer_id: string | null
+          stripe_hosted_invoice_url: string | null
+          stripe_invoice_id: string | null
+          stripe_invoice_number: string | null
+          stripe_invoice_pdf_url: string | null
+          stripe_paid_at: string | null
+          stripe_payment_intent_id: string | null
+          stripe_receipt_url: string | null
+          stripe_subscription_id: string | null
+          type: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          attempt_count?: number | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          saved_at?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          attempt_count?: number | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          saved_at?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_agreements: {
+        Row: {
+          application_id: string | null
+          archive_attempts: number | null
+          archive_error: string | null
+          archive_last_attempt_at: string | null
+          archive_status: string | null
+          auth_method: string | null
+          body: string | null
+          body_sha256: string | null
+          company_signer_name: string | null
+          company_signer_title: string | null
+          completed_at: string | null
+          completed_document_id: string | null
+          created_at: string | null
+          created_by: string | null
+          document_id: string | null
+          email_attempted_at: string | null
+          email_error: string | null
+          email_status: string | null
+          expires_at: string | null
+          id: string | null
+          merge_data: Json | null
+          metadata: Json | null
+          rental_id: string | null
+          sent_at: string | null
+          sha256: string | null
+          signed_at: string | null
+          signer_email: string | null
+          signer_ip: string | null
+          signer_name: string | null
+          signer_user_agent: string | null
+          signing_started_at: string | null
+          sms_attempted_at: string | null
+          sms_error: string | null
+          sms_status: string | null
+          source: string | null
+          status: string | null
+          template_id: string | null
+          title: string | null
+          token_expires_at: string | null
+          token_hash: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+          viewed_at: string | null
+          voided_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          archive_attempts?: number | null
+          archive_error?: string | null
+          archive_last_attempt_at?: string | null
+          archive_status?: string | null
+          auth_method?: string | null
+          body?: string | null
+          body_sha256?: string | null
+          company_signer_name?: string | null
+          company_signer_title?: string | null
+          completed_at?: string | null
+          completed_document_id?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          document_id?: string | null
+          email_attempted_at?: string | null
+          email_error?: string | null
+          email_status?: string | null
+          expires_at?: string | null
+          id?: string | null
+          merge_data?: Json | null
+          metadata?: Json | null
+          rental_id?: string | null
+          sent_at?: string | null
+          sha256?: string | null
+          signed_at?: string | null
+          signer_email?: string | null
+          signer_ip?: string | null
+          signer_name?: string | null
+          signer_user_agent?: string | null
+          signing_started_at?: string | null
+          sms_attempted_at?: string | null
+          sms_error?: string | null
+          sms_status?: string | null
+          source?: string | null
+          status?: string | null
+          template_id?: string | null
+          title?: string | null
+          token_expires_at?: string | null
+          token_hash?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          viewed_at?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          application_id?: string | null
+          archive_attempts?: number | null
+          archive_error?: string | null
+          archive_last_attempt_at?: string | null
+          archive_status?: string | null
+          auth_method?: string | null
+          body?: string | null
+          body_sha256?: string | null
+          company_signer_name?: string | null
+          company_signer_title?: string | null
+          completed_at?: string | null
+          completed_document_id?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          document_id?: string | null
+          email_attempted_at?: string | null
+          email_error?: string | null
+          email_status?: string | null
+          expires_at?: string | null
+          id?: string | null
+          merge_data?: Json | null
+          metadata?: Json | null
+          rental_id?: string | null
+          sent_at?: string | null
+          sha256?: string | null
+          signed_at?: string | null
+          signer_email?: string | null
+          signer_ip?: string | null
+          signer_name?: string | null
+          signer_user_agent?: string | null
+          signing_started_at?: string | null
+          sms_attempted_at?: string | null
+          sms_error?: string | null
+          sms_status?: string | null
+          source?: string | null
+          status?: string | null
+          template_id?: string | null
+          title?: string | null
+          token_expires_at?: string | null
+          token_hash?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          viewed_at?: string | null
+          voided_at?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_app: {
+        Row: {
+          address: string | null
+          ai_flags: Json | null
+          ai_score: number | null
+          ai_summary: string | null
+          ai_tier: string | null
+          approved_at: string | null
+          background_check_status: string | null
+          card_brand: string | null
+          card_exp_month: number | null
+          card_exp_year: number | null
+          card_last4: string | null
+          card_on_file_at: string | null
+          city: string | null
+          consent_background: boolean | null
+          consent_gps: boolean | null
+          consent_prepay: boolean | null
+          consent_terms: boolean | null
+          contact_follow_up_on: string | null
+          contact_status: string | null
+          contact_status_at: string | null
+          contact_status_by: string | null
+          contact_status_note: string | null
+          contacted_at: string | null
+          contract_end_date: string | null
+          contract_start_date: string | null
+          created_at: string | null
+          current_step: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          deleted_reason: string | null
+          deposit_amount: number | null
+          deposit_paid: number | null
+          deposit_status: string | null
+          dob: string | null
+          doc_request_note: string | null
+          doc_request_sent_at: string | null
+          drive_type: string | null
+          earnings_verified_status: string | null
+          email: string | null
+          emergency_contact_name: string | null
+          emergency_contact_phone: string | null
+          emergency_contact_relationship: string | null
+          expected_duration: string | null
+          full_coverage_insurance: boolean | null
+          full_name: string | null
+          gclid: string | null
+          gig_status: string | null
+          how_heard: string | null
+          id: string | null
+          incident_count: number | null
+          income_proof_url: string | null
+          insurance_answer: string | null
+          insurance_carrier: string | null
+          insurance_doc_url: string | null
+          insurance_expires_on: string | null
+          insurance_policy_number: string | null
+          insurance_rideshare_endorsement: boolean | null
+          insurance_status: string | null
+          landing_page: string | null
+          legal_hold: boolean | null
+          license_expiration: string | null
+          license_number: string | null
+          license_photo_url: string | null
+          license_state: string | null
+          license_valid: boolean | null
+          market_id: string | null
+          mvr_status: string | null
+          notes: string | null
+          payment_method: string | null
+          payment_status: string | null
+          phone: string | null
+          pickup_date: string | null
+          pickup_time: string | null
+          platform_active: boolean | null
+          platform_status: string | null
+          platforms: string[] | null
+          primary_application_id: string | null
+          profile_screenshot_url: string | null
+          purged_at: string | null
+          rating: number | null
+          recovery_email_sent_24h: string | null
+          recovery_email_sent_72h: string | null
+          recovery_sent_at: string | null
+          reference_name: string | null
+          reference_phone: string | null
+          reference_relationship: string | null
+          referrer: string | null
+          rental_duration: string | null
+          rental_duration_days: number | null
+          rental_length: string | null
+          rental_term: string | null
+          renter_policy_status: string | null
+          requested_docs: Json | null
+          resubmission_count: number | null
+          resubmission_history: Json | null
+          return_date: string | null
+          return_time: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          rideshare_history_status: string | null
+          score: number | null
+          scored_at: string | null
+          sms_consent: boolean | null
+          sms_consent_at: string | null
+          sms_consent_page: string | null
+          sms_consent_phone: string | null
+          sms_consent_source: string | null
+          sms_consent_text: string | null
+          sms_consent_version: string | null
+          sms_opt_out_at: string | null
+          source: string | null
+          start_date: string | null
+          start_timing: string | null
+          state: string | null
+          status: string | null
+          stripe_customer_id: string | null
+          stripe_payment_method_id: string | null
+          trip_screenshots: string[] | null
+          trips_completed: string | null
+          updated_at: string | null
+          user_id: string | null
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
+          utm_term: string | null
+          vehicle_id: string | null
+          vehicle_size: string | null
+          waitlist_signed_up_at: string | null
+          waitlist_source: string | null
+          weekly_hours: number | null
+          weekly_rent: number | null
+          years_licensed: number | null
+          zip: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          ai_flags?: Json | null
+          ai_score?: number | null
+          ai_summary?: string | null
+          ai_tier?: string | null
+          approved_at?: string | null
+          background_check_status?: string | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          city?: string | null
+          consent_background?: boolean | null
+          consent_gps?: boolean | null
+          consent_prepay?: boolean | null
+          consent_terms?: boolean | null
+          contact_follow_up_on?: string | null
+          contact_status?: string | null
+          contact_status_at?: string | null
+          contact_status_by?: string | null
+          contact_status_note?: string | null
+          contacted_at?: string | null
+          contract_end_date?: string | null
+          contract_start_date?: string | null
+          created_at?: string | null
+          current_step?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          deleted_reason?: string | null
+          deposit_amount?: number | null
+          deposit_paid?: number | null
+          deposit_status?: string | null
+          dob?: string | null
+          doc_request_note?: string | null
+          doc_request_sent_at?: string | null
+          drive_type?: string | null
+          earnings_verified_status?: string | null
+          email?: string | null
+          emergency_contact_name?: string | null
+          emergency_contact_phone?: string | null
+          emergency_contact_relationship?: string | null
+          expected_duration?: string | null
+          full_coverage_insurance?: boolean | null
+          full_name?: string | null
+          gclid?: string | null
+          gig_status?: string | null
+          how_heard?: string | null
+          id?: string | null
+          incident_count?: number | null
+          income_proof_url?: string | null
+          insurance_answer?: string | null
+          insurance_carrier?: string | null
+          insurance_doc_url?: string | null
+          insurance_expires_on?: string | null
+          insurance_policy_number?: string | null
+          insurance_rideshare_endorsement?: boolean | null
+          insurance_status?: string | null
+          landing_page?: string | null
+          legal_hold?: boolean | null
+          license_expiration?: string | null
+          license_number?: string | null
+          license_photo_url?: string | null
+          license_state?: string | null
+          license_valid?: boolean | null
+          market_id?: string | null
+          mvr_status?: string | null
+          notes?: string | null
+          payment_method?: string | null
+          payment_status?: string | null
+          phone?: string | null
+          pickup_date?: string | null
+          pickup_time?: string | null
+          platform_active?: boolean | null
+          platform_status?: string | null
+          platforms?: string[] | null
+          primary_application_id?: string | null
+          profile_screenshot_url?: string | null
+          purged_at?: string | null
+          rating?: number | null
+          recovery_email_sent_24h?: string | null
+          recovery_email_sent_72h?: string | null
+          recovery_sent_at?: string | null
+          reference_name?: string | null
+          reference_phone?: string | null
+          reference_relationship?: string | null
+          referrer?: string | null
+          rental_duration?: string | null
+          rental_duration_days?: number | null
+          rental_length?: string | null
+          rental_term?: string | null
+          renter_policy_status?: string | null
+          requested_docs?: Json | null
+          resubmission_count?: number | null
+          resubmission_history?: Json | null
+          return_date?: string | null
+          return_time?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          rideshare_history_status?: string | null
+          score?: number | null
+          scored_at?: string | null
+          sms_consent?: boolean | null
+          sms_consent_at?: string | null
+          sms_consent_page?: string | null
+          sms_consent_phone?: string | null
+          sms_consent_source?: string | null
+          sms_consent_text?: string | null
+          sms_consent_version?: string | null
+          sms_opt_out_at?: string | null
+          source?: string | null
+          start_date?: string | null
+          start_timing?: string | null
+          state?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          trip_screenshots?: string[] | null
+          trips_completed?: string | null
+          updated_at?: string | null
+          user_id?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+          vehicle_id?: string | null
+          vehicle_size?: string | null
+          waitlist_signed_up_at?: string | null
+          waitlist_source?: string | null
+          weekly_hours?: number | null
+          weekly_rent?: number | null
+          years_licensed?: number | null
+          zip?: string | null
+        }
+        Update: {
+          address?: string | null
+          ai_flags?: Json | null
+          ai_score?: number | null
+          ai_summary?: string | null
+          ai_tier?: string | null
+          approved_at?: string | null
+          background_check_status?: string | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          city?: string | null
+          consent_background?: boolean | null
+          consent_gps?: boolean | null
+          consent_prepay?: boolean | null
+          consent_terms?: boolean | null
+          contact_follow_up_on?: string | null
+          contact_status?: string | null
+          contact_status_at?: string | null
+          contact_status_by?: string | null
+          contact_status_note?: string | null
+          contacted_at?: string | null
+          contract_end_date?: string | null
+          contract_start_date?: string | null
+          created_at?: string | null
+          current_step?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          deleted_reason?: string | null
+          deposit_amount?: number | null
+          deposit_paid?: number | null
+          deposit_status?: string | null
+          dob?: string | null
+          doc_request_note?: string | null
+          doc_request_sent_at?: string | null
+          drive_type?: string | null
+          earnings_verified_status?: string | null
+          email?: string | null
+          emergency_contact_name?: string | null
+          emergency_contact_phone?: string | null
+          emergency_contact_relationship?: string | null
+          expected_duration?: string | null
+          full_coverage_insurance?: boolean | null
+          full_name?: string | null
+          gclid?: string | null
+          gig_status?: string | null
+          how_heard?: string | null
+          id?: string | null
+          incident_count?: number | null
+          income_proof_url?: string | null
+          insurance_answer?: string | null
+          insurance_carrier?: string | null
+          insurance_doc_url?: string | null
+          insurance_expires_on?: string | null
+          insurance_policy_number?: string | null
+          insurance_rideshare_endorsement?: boolean | null
+          insurance_status?: string | null
+          landing_page?: string | null
+          legal_hold?: boolean | null
+          license_expiration?: string | null
+          license_number?: string | null
+          license_photo_url?: string | null
+          license_state?: string | null
+          license_valid?: boolean | null
+          market_id?: string | null
+          mvr_status?: string | null
+          notes?: string | null
+          payment_method?: string | null
+          payment_status?: string | null
+          phone?: string | null
+          pickup_date?: string | null
+          pickup_time?: string | null
+          platform_active?: boolean | null
+          platform_status?: string | null
+          platforms?: string[] | null
+          primary_application_id?: string | null
+          profile_screenshot_url?: string | null
+          purged_at?: string | null
+          rating?: number | null
+          recovery_email_sent_24h?: string | null
+          recovery_email_sent_72h?: string | null
+          recovery_sent_at?: string | null
+          reference_name?: string | null
+          reference_phone?: string | null
+          reference_relationship?: string | null
+          referrer?: string | null
+          rental_duration?: string | null
+          rental_duration_days?: number | null
+          rental_length?: string | null
+          rental_term?: string | null
+          renter_policy_status?: string | null
+          requested_docs?: Json | null
+          resubmission_count?: number | null
+          resubmission_history?: Json | null
+          return_date?: string | null
+          return_time?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          rideshare_history_status?: string | null
+          score?: number | null
+          scored_at?: string | null
+          sms_consent?: boolean | null
+          sms_consent_at?: string | null
+          sms_consent_page?: string | null
+          sms_consent_phone?: string | null
+          sms_consent_source?: string | null
+          sms_consent_text?: string | null
+          sms_consent_version?: string | null
+          sms_opt_out_at?: string | null
+          source?: string | null
+          start_date?: string | null
+          start_timing?: string | null
+          state?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          trip_screenshots?: string[] | null
+          trips_completed?: string | null
+          updated_at?: string | null
+          user_id?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+          vehicle_id?: string | null
+          vehicle_size?: string | null
+          waitlist_signed_up_at?: string | null
+          waitlist_source?: string | null
+          weekly_hours?: number | null
+          weekly_rent?: number | null
+          years_licensed?: number | null
+          zip?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_fu_payment: {
+        Row: {
+          amount: number | null
+          attempt_count: number | null
+          balance_due: number | null
+          created_at: string | null
+          driver_id: string | null
+          due_date: string | null
+          failure_reason: string | null
+          id: string | null
+          last_attempt_at: string | null
+          late_fee_applied_through: string | null
+          late_fees: number | null
+          net_collected: number | null
+          notes: string | null
+          notified_status: string | null
+          paid_date: string | null
+          payment_method: string | null
+          reason: string | null
+          refunded_amount: number | null
+          refunded_at: string | null
+          rental_id: string | null
+          status: string | null
+          stripe_charge_id: string | null
+          stripe_customer_id: string | null
+          stripe_hosted_invoice_url: string | null
+          stripe_invoice_id: string | null
+          stripe_invoice_number: string | null
+          stripe_invoice_pdf_url: string | null
+          stripe_paid_at: string | null
+          stripe_payment_intent_id: string | null
+          stripe_receipt_url: string | null
+          stripe_subscription_id: string | null
+          type: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          attempt_count?: number | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          attempt_count?: number | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_fu_rental: {
+        Row: {
+          application_id: string | null
+          autopay_active: boolean | null
+          balance_due_cents: number | null
+          card_brand: string | null
+          card_exp_month: number | null
+          card_exp_year: number | null
+          card_last4: string | null
+          card_on_file_at: string | null
+          close_reason: string | null
+          created_at: string | null
+          days_late_at_repo: number | null
+          deposit_amount: number | null
+          deposit_held: boolean | null
+          deposit_notes: string | null
+          deposit_refund_amount: number | null
+          deposit_settled_at: string | null
+          deposit_status: string | null
+          driver_id: string | null
+          end_date: string | null
+          final_invoice_id: string | null
+          final_invoice_url: string | null
+          hold_by: string | null
+          hold_reason: string | null
+          hold_started_at: string | null
+          id: string | null
+          next_payment_due: string | null
+          payment_status: string | null
+          pickup_reading_id: string | null
+          repossessed_on: string | null
+          reservation_deposit_amount: number | null
+          reservation_deposit_payment_id: string | null
+          reservation_deposit_required: boolean | null
+          reservation_deposit_status: string | null
+          reservation_note: string | null
+          return_photos_skipped_reason: string | null
+          return_reading_id: string | null
+          start_date: string | null
+          status: string | null
+          stripe_customer_id: string | null
+          stripe_payment_method_id: string | null
+          stripe_subscription_id: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+          weekly_rate: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          autopay_active?: boolean | null
+          balance_due_cents?: number | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          close_reason?: string | null
+          created_at?: string | null
+          days_late_at_repo?: number | null
+          deposit_amount?: number | null
+          deposit_held?: boolean | null
+          deposit_notes?: string | null
+          deposit_refund_amount?: number | null
+          deposit_settled_at?: string | null
+          deposit_status?: string | null
+          driver_id?: string | null
+          end_date?: string | null
+          final_invoice_id?: string | null
+          final_invoice_url?: string | null
+          hold_by?: string | null
+          hold_reason?: string | null
+          hold_started_at?: string | null
+          id?: string | null
+          next_payment_due?: string | null
+          payment_status?: string | null
+          pickup_reading_id?: string | null
+          repossessed_on?: string | null
+          reservation_deposit_amount?: number | null
+          reservation_deposit_payment_id?: string | null
+          reservation_deposit_required?: boolean | null
+          reservation_deposit_status?: string | null
+          reservation_note?: string | null
+          return_photos_skipped_reason?: string | null
+          return_reading_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          weekly_rate?: number | null
+        }
+        Update: {
+          application_id?: string | null
+          autopay_active?: boolean | null
+          balance_due_cents?: number | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          close_reason?: string | null
+          created_at?: string | null
+          days_late_at_repo?: number | null
+          deposit_amount?: number | null
+          deposit_held?: boolean | null
+          deposit_notes?: string | null
+          deposit_refund_amount?: number | null
+          deposit_settled_at?: string | null
+          deposit_status?: string | null
+          driver_id?: string | null
+          end_date?: string | null
+          final_invoice_id?: string | null
+          final_invoice_url?: string | null
+          hold_by?: string | null
+          hold_reason?: string | null
+          hold_started_at?: string | null
+          id?: string | null
+          next_payment_due?: string | null
+          payment_status?: string | null
+          pickup_reading_id?: string | null
+          repossessed_on?: string | null
+          reservation_deposit_amount?: number | null
+          reservation_deposit_payment_id?: string | null
+          reservation_deposit_required?: boolean | null
+          reservation_deposit_status?: string | null
+          reservation_note?: string | null
+          return_photos_skipped_reason?: string | null
+          return_reading_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          weekly_rate?: number | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_payments: {
+        Row: {
+          amount: number | null
+          attempt_count: number | null
+          balance_due: number | null
+          created_at: string | null
+          driver_id: string | null
+          due_date: string | null
+          failure_reason: string | null
+          id: string | null
+          last_attempt_at: string | null
+          late_fee_applied_through: string | null
+          late_fees: number | null
+          net_collected: number | null
+          notes: string | null
+          notified_status: string | null
+          paid_date: string | null
+          payment_method: string | null
+          reason: string | null
+          refunded_amount: number | null
+          refunded_at: string | null
+          rental_id: string | null
+          status: string | null
+          stripe_charge_id: string | null
+          stripe_customer_id: string | null
+          stripe_hosted_invoice_url: string | null
+          stripe_invoice_id: string | null
+          stripe_invoice_number: string | null
+          stripe_invoice_pdf_url: string | null
+          stripe_paid_at: string | null
+          stripe_payment_intent_id: string | null
+          stripe_receipt_url: string | null
+          stripe_subscription_id: string | null
+          type: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          attempt_count?: number | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          attempt_count?: number | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_rental: {
+        Row: {
+          application_id: string | null
+          autopay_active: boolean | null
+          balance_due_cents: number | null
+          card_brand: string | null
+          card_exp_month: number | null
+          card_exp_year: number | null
+          card_last4: string | null
+          card_on_file_at: string | null
+          close_reason: string | null
+          created_at: string | null
+          days_late_at_repo: number | null
+          deposit_amount: number | null
+          deposit_held: boolean | null
+          deposit_notes: string | null
+          deposit_refund_amount: number | null
+          deposit_settled_at: string | null
+          deposit_status: string | null
+          driver_id: string | null
+          end_date: string | null
+          final_invoice_id: string | null
+          final_invoice_url: string | null
+          hold_by: string | null
+          hold_reason: string | null
+          hold_started_at: string | null
+          id: string | null
+          next_payment_due: string | null
+          payment_status: string | null
+          pickup_reading_id: string | null
+          repossessed_on: string | null
+          reservation_deposit_amount: number | null
+          reservation_deposit_payment_id: string | null
+          reservation_deposit_required: boolean | null
+          reservation_deposit_status: string | null
+          reservation_note: string | null
+          return_photos_skipped_reason: string | null
+          return_reading_id: string | null
+          start_date: string | null
+          status: string | null
+          stripe_customer_id: string | null
+          stripe_payment_method_id: string | null
+          stripe_subscription_id: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+          weekly_rate: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          autopay_active?: boolean | null
+          balance_due_cents?: number | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          close_reason?: string | null
+          created_at?: string | null
+          days_late_at_repo?: number | null
+          deposit_amount?: number | null
+          deposit_held?: boolean | null
+          deposit_notes?: string | null
+          deposit_refund_amount?: number | null
+          deposit_settled_at?: string | null
+          deposit_status?: string | null
+          driver_id?: string | null
+          end_date?: string | null
+          final_invoice_id?: string | null
+          final_invoice_url?: string | null
+          hold_by?: string | null
+          hold_reason?: string | null
+          hold_started_at?: string | null
+          id?: string | null
+          next_payment_due?: string | null
+          payment_status?: string | null
+          pickup_reading_id?: string | null
+          repossessed_on?: string | null
+          reservation_deposit_amount?: number | null
+          reservation_deposit_payment_id?: string | null
+          reservation_deposit_required?: boolean | null
+          reservation_deposit_status?: string | null
+          reservation_note?: string | null
+          return_photos_skipped_reason?: string | null
+          return_reading_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          weekly_rate?: number | null
+        }
+        Update: {
+          application_id?: string | null
+          autopay_active?: boolean | null
+          balance_due_cents?: number | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          close_reason?: string | null
+          created_at?: string | null
+          days_late_at_repo?: number | null
+          deposit_amount?: number | null
+          deposit_held?: boolean | null
+          deposit_notes?: string | null
+          deposit_refund_amount?: number | null
+          deposit_settled_at?: string | null
+          deposit_status?: string | null
+          driver_id?: string | null
+          end_date?: string | null
+          final_invoice_id?: string | null
+          final_invoice_url?: string | null
+          hold_by?: string | null
+          hold_reason?: string | null
+          hold_started_at?: string | null
+          id?: string | null
+          next_payment_due?: string | null
+          payment_status?: string | null
+          pickup_reading_id?: string | null
+          repossessed_on?: string | null
+          reservation_deposit_amount?: number | null
+          reservation_deposit_payment_id?: string | null
+          reservation_deposit_required?: boolean | null
+          reservation_deposit_status?: string | null
+          reservation_note?: string | null
+          return_photos_skipped_reason?: string | null
+          return_reading_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          weekly_rate?: number | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_sends: {
+        Row: {
+          agreement_id: string | null
+          application_id: string | null
+          channel: string | null
+          created_at: string | null
+          detail: string | null
+          key: string | null
+          kind: string | null
+          rental_id: string | null
+          status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agreement_id?: string | null
+          application_id?: string | null
+          channel?: string | null
+          created_at?: string | null
+          detail?: string | null
+          key?: string | null
+          kind?: string | null
+          rental_id?: string | null
+          status?: string | null
+        }
+        Update: {
+          agreement_id?: string | null
+          application_id?: string | null
+          channel?: string | null
+          created_at?: string | null
+          detail?: string | null
+          key?: string | null
+          kind?: string | null
+          rental_id?: string | null
+          status?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_jayson_vehicle: {
+        Row: {
+          archive_reason: string | null
+          archived_at: string | null
+          badges: string[] | null
+          body_type: string | null
+          color: string | null
+          created_at: string | null
+          current_odometer: number | null
+          deposit: number | null
+          description: string | null
+          doors: number | null
+          fuel_type: string | null
+          gps_battery: string | null
+          gps_device_id: string | null
+          gps_geofence_status: string | null
+          gps_imei: string | null
+          gps_install_notes: string | null
+          gps_installed_on: string | null
+          gps_last_location: Json | null
+          gps_last_ping_at: string | null
+          gps_odometer: number | null
+          gps_provider: string | null
+          gps_serial: string | null
+          gps_sim: string | null
+          gps_status: string | null
+          gps_tracking_url: string | null
+          id: string | null
+          insurance_agent_email: string | null
+          insurance_agent_name: string | null
+          insurance_agent_phone: string | null
+          insurance_carrier: string | null
+          insurance_coverage: string | null
+          insurance_effective_on: string | null
+          insurance_expires_on: string | null
+          insurance_policy_number: string | null
+          insurance_status: string | null
+          internal_notes: string | null
+          key_count: number | null
+          key_location: string | null
+          key_notes: string | null
+          key_tag: string | null
+          key_type: string | null
+          last_brake_inspection_date: string | null
+          last_oil_change_miles: number | null
+          last_tire_date: string | null
+          license_plate: string | null
+          maintenance_status: string | null
+          make: string | null
+          market_id: string | null
+          miles_per_tank: number | null
+          model: string | null
+          monthly_rate: number | null
+          mpg: number | null
+          odometer_updated_at: string | null
+          oil_interval_miles: number | null
+          partner_id: string | null
+          photos: string[] | null
+          plate_expires_on: string | null
+          plate_state: string | null
+          registration_expires_on: string | null
+          registration_number: string | null
+          registration_state: string | null
+          seats: number | null
+          spare_key: boolean | null
+          status: string | null
+          title_number: string | null
+          title_on_file: boolean | null
+          title_status: string | null
+          toll_account: string | null
+          toll_transponder_id: string | null
+          trim: string | null
+          uber_eligibility: string[] | null
+          unit_number: string | null
+          vin: string | null
+          weekly_rate: number | null
+          year: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          archive_reason?: string | null
+          archived_at?: string | null
+          badges?: string[] | null
+          body_type?: string | null
+          color?: string | null
+          created_at?: string | null
+          current_odometer?: number | null
+          deposit?: number | null
+          description?: string | null
+          doors?: number | null
+          fuel_type?: string | null
+          gps_battery?: string | null
+          gps_device_id?: string | null
+          gps_geofence_status?: string | null
+          gps_imei?: string | null
+          gps_install_notes?: string | null
+          gps_installed_on?: string | null
+          gps_last_location?: Json | null
+          gps_last_ping_at?: string | null
+          gps_odometer?: number | null
+          gps_provider?: string | null
+          gps_serial?: string | null
+          gps_sim?: string | null
+          gps_status?: string | null
+          gps_tracking_url?: string | null
+          id?: string | null
+          insurance_agent_email?: string | null
+          insurance_agent_name?: string | null
+          insurance_agent_phone?: string | null
+          insurance_carrier?: string | null
+          insurance_coverage?: string | null
+          insurance_effective_on?: string | null
+          insurance_expires_on?: string | null
+          insurance_policy_number?: string | null
+          insurance_status?: string | null
+          internal_notes?: string | null
+          key_count?: number | null
+          key_location?: string | null
+          key_notes?: string | null
+          key_tag?: string | null
+          key_type?: string | null
+          last_brake_inspection_date?: string | null
+          last_oil_change_miles?: number | null
+          last_tire_date?: string | null
+          license_plate?: string | null
+          maintenance_status?: string | null
+          make?: string | null
+          market_id?: string | null
+          miles_per_tank?: number | null
+          model?: string | null
+          monthly_rate?: number | null
+          mpg?: number | null
+          odometer_updated_at?: string | null
+          oil_interval_miles?: number | null
+          partner_id?: string | null
+          photos?: string[] | null
+          plate_expires_on?: string | null
+          plate_state?: string | null
+          registration_expires_on?: string | null
+          registration_number?: string | null
+          registration_state?: string | null
+          seats?: number | null
+          spare_key?: boolean | null
+          status?: string | null
+          title_number?: string | null
+          title_on_file?: boolean | null
+          title_status?: string | null
+          toll_account?: string | null
+          toll_transponder_id?: string | null
+          trim?: string | null
+          uber_eligibility?: string[] | null
+          unit_number?: string | null
+          vin?: string | null
+          weekly_rate?: number | null
+          year?: number | null
+        }
+        Update: {
+          archive_reason?: string | null
+          archived_at?: string | null
+          badges?: string[] | null
+          body_type?: string | null
+          color?: string | null
+          created_at?: string | null
+          current_odometer?: number | null
+          deposit?: number | null
+          description?: string | null
+          doors?: number | null
+          fuel_type?: string | null
+          gps_battery?: string | null
+          gps_device_id?: string | null
+          gps_geofence_status?: string | null
+          gps_imei?: string | null
+          gps_install_notes?: string | null
+          gps_installed_on?: string | null
+          gps_last_location?: Json | null
+          gps_last_ping_at?: string | null
+          gps_odometer?: number | null
+          gps_provider?: string | null
+          gps_serial?: string | null
+          gps_sim?: string | null
+          gps_status?: string | null
+          gps_tracking_url?: string | null
+          id?: string | null
+          insurance_agent_email?: string | null
+          insurance_agent_name?: string | null
+          insurance_agent_phone?: string | null
+          insurance_carrier?: string | null
+          insurance_coverage?: string | null
+          insurance_effective_on?: string | null
+          insurance_expires_on?: string | null
+          insurance_policy_number?: string | null
+          insurance_status?: string | null
+          internal_notes?: string | null
+          key_count?: number | null
+          key_location?: string | null
+          key_notes?: string | null
+          key_tag?: string | null
+          key_type?: string | null
+          last_brake_inspection_date?: string | null
+          last_oil_change_miles?: number | null
+          last_tire_date?: string | null
+          license_plate?: string | null
+          maintenance_status?: string | null
+          make?: string | null
+          market_id?: string | null
+          miles_per_tank?: number | null
+          model?: string | null
+          monthly_rate?: number | null
+          mpg?: number | null
+          odometer_updated_at?: string | null
+          oil_interval_miles?: number | null
+          partner_id?: string | null
+          photos?: string[] | null
+          plate_expires_on?: string | null
+          plate_state?: string | null
+          registration_expires_on?: string | null
+          registration_number?: string | null
+          registration_state?: string | null
+          seats?: number | null
+          spare_key?: boolean | null
+          status?: string | null
+          title_number?: string | null
+          title_on_file?: boolean | null
+          title_status?: string | null
+          toll_account?: string | null
+          toll_transponder_id?: string | null
+          trim?: string | null
+          uber_eligibility?: string[] | null
+          unit_number?: string | null
+          vin?: string | null
+          weekly_rate?: number | null
+          year?: number | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_late_pickup_app_settings: {
+        Row: {
+          key: string | null
+          updated_at: string | null
+          value: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          key?: string | null
+          updated_at?: string | null
+          value?: Json | null
+        }
+        Update: {
+          key?: string | null
+          updated_at?: string | null
+          value?: Json | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_paid_dupes_payments: {
+        Row: {
+          amount: number | null
+          attempt_count: number | null
+          backed_up_at: string | null
+          balance_due: number | null
+          created_at: string | null
+          driver_id: string | null
+          due_date: string | null
+          failure_reason: string | null
+          id: string | null
+          last_attempt_at: string | null
+          late_fee_applied_through: string | null
+          late_fees: number | null
+          net_collected: number | null
+          notes: string | null
+          notified_status: string | null
+          paid_date: string | null
+          payment_method: string | null
+          reason: string | null
+          refunded_amount: number | null
+          refunded_at: string | null
+          rental_id: string | null
+          status: string | null
+          stripe_charge_id: string | null
+          stripe_customer_id: string | null
+          stripe_hosted_invoice_url: string | null
+          stripe_invoice_id: string | null
+          stripe_invoice_number: string | null
+          stripe_invoice_pdf_url: string | null
+          stripe_paid_at: string | null
+          stripe_payment_intent_id: string | null
+          stripe_receipt_url: string | null
+          stripe_subscription_id: string | null
+          type: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          attempt_count?: number | null
+          backed_up_at?: string | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          attempt_count?: number | null
+          backed_up_at?: string | null
+          balance_due?: number | null
+          created_at?: string | null
+          driver_id?: string | null
+          due_date?: string | null
+          failure_reason?: string | null
+          id?: string | null
+          last_attempt_at?: string | null
+          late_fee_applied_through?: string | null
+          late_fees?: number | null
+          net_collected?: number | null
+          notes?: string | null
+          notified_status?: string | null
+          paid_date?: string | null
+          payment_method?: string | null
+          reason?: string | null
+          refunded_amount?: number | null
+          refunded_at?: string | null
+          rental_id?: string | null
+          status?: string | null
+          stripe_charge_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_hosted_invoice_url?: string | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_number?: string | null
+          stripe_invoice_pdf_url?: string | null
+          stripe_paid_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_receipt_url?: string | null
+          stripe_subscription_id?: string | null
+          type?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_paid_dupes_toll_charges: {
+        Row: {
+          admin_fee: number | null
+          agency: string | null
+          agency_due_date: string | null
+          amount: number | null
+          application_id: string | null
+          backed_up_at: string | null
+          charge_type: string | null
+          created_at: string | null
+          created_by: string | null
+          escalated_at: string | null
+          escalation: string | null
+          id: string | null
+          location: string | null
+          notes: string | null
+          occurred_at: string | null
+          payment_id: string | null
+          reference_number: string | null
+          rental_id: string | null
+          renter_pay_by: string | null
+          source: string | null
+          status: string | null
+          stripe_payment_link_id: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          admin_fee?: number | null
+          agency?: string | null
+          agency_due_date?: string | null
+          amount?: number | null
+          application_id?: string | null
+          backed_up_at?: string | null
+          charge_type?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          escalated_at?: string | null
+          escalation?: string | null
+          id?: string | null
+          location?: string | null
+          notes?: string | null
+          occurred_at?: string | null
+          payment_id?: string | null
+          reference_number?: string | null
+          rental_id?: string | null
+          renter_pay_by?: string | null
+          source?: string | null
+          status?: string | null
+          stripe_payment_link_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          admin_fee?: number | null
+          agency?: string | null
+          agency_due_date?: string | null
+          amount?: number | null
+          application_id?: string | null
+          backed_up_at?: string | null
+          charge_type?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          escalated_at?: string | null
+          escalation?: string | null
+          id?: string | null
+          location?: string | null
+          notes?: string | null
+          occurred_at?: string | null
+          payment_id?: string | null
+          reference_number?: string | null
+          rental_id?: string | null
+          renter_pay_by?: string | null
+          source?: string | null
+          status?: string | null
+          stripe_payment_link_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_regina_app_settings: {
+        Row: {
+          key: string | null
+          updated_at: string | null
+          value: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          key?: string | null
+          updated_at?: string | null
+          value?: Json | null
+        }
+        Update: {
+          key?: string | null
+          updated_at?: string | null
+          value?: Json | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_regina_rental: {
+        Row: {
+          application_id: string | null
+          autopay_active: boolean | null
+          balance_due_cents: number | null
+          card_brand: string | null
+          card_exp_month: number | null
+          card_exp_year: number | null
+          card_last4: string | null
+          card_on_file_at: string | null
+          close_reason: string | null
+          created_at: string | null
+          days_late_at_repo: number | null
+          deposit_amount: number | null
+          deposit_held: boolean | null
+          deposit_notes: string | null
+          deposit_refund_amount: number | null
+          deposit_settled_at: string | null
+          deposit_status: string | null
+          driver_id: string | null
+          end_date: string | null
+          final_invoice_id: string | null
+          final_invoice_url: string | null
+          hold_by: string | null
+          hold_reason: string | null
+          hold_started_at: string | null
+          id: string | null
+          next_payment_due: string | null
+          payment_status: string | null
+          pickup_reading_id: string | null
+          repossessed_on: string | null
+          reservation_deposit_amount: number | null
+          reservation_deposit_payment_id: string | null
+          reservation_deposit_required: boolean | null
+          reservation_deposit_status: string | null
+          reservation_note: string | null
+          return_photos_skipped_reason: string | null
+          return_reading_id: string | null
+          start_date: string | null
+          status: string | null
+          stripe_customer_id: string | null
+          stripe_payment_method_id: string | null
+          stripe_subscription_id: string | null
+          updated_at: string | null
+          vehicle_id: string | null
+          weekly_rate: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          autopay_active?: boolean | null
+          balance_due_cents?: number | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          close_reason?: string | null
+          created_at?: string | null
+          days_late_at_repo?: number | null
+          deposit_amount?: number | null
+          deposit_held?: boolean | null
+          deposit_notes?: string | null
+          deposit_refund_amount?: number | null
+          deposit_settled_at?: string | null
+          deposit_status?: string | null
+          driver_id?: string | null
+          end_date?: string | null
+          final_invoice_id?: string | null
+          final_invoice_url?: string | null
+          hold_by?: string | null
+          hold_reason?: string | null
+          hold_started_at?: string | null
+          id?: string | null
+          next_payment_due?: string | null
+          payment_status?: string | null
+          pickup_reading_id?: string | null
+          repossessed_on?: string | null
+          reservation_deposit_amount?: number | null
+          reservation_deposit_payment_id?: string | null
+          reservation_deposit_required?: boolean | null
+          reservation_deposit_status?: string | null
+          reservation_note?: string | null
+          return_photos_skipped_reason?: string | null
+          return_reading_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          weekly_rate?: number | null
+        }
+        Update: {
+          application_id?: string | null
+          autopay_active?: boolean | null
+          balance_due_cents?: number | null
+          card_brand?: string | null
+          card_exp_month?: number | null
+          card_exp_year?: number | null
+          card_last4?: string | null
+          card_on_file_at?: string | null
+          close_reason?: string | null
+          created_at?: string | null
+          days_late_at_repo?: number | null
+          deposit_amount?: number | null
+          deposit_held?: boolean | null
+          deposit_notes?: string | null
+          deposit_refund_amount?: number | null
+          deposit_settled_at?: string | null
+          deposit_status?: string | null
+          driver_id?: string | null
+          end_date?: string | null
+          final_invoice_id?: string | null
+          final_invoice_url?: string | null
+          hold_by?: string | null
+          hold_reason?: string | null
+          hold_started_at?: string | null
+          id?: string | null
+          next_payment_due?: string | null
+          payment_status?: string | null
+          pickup_reading_id?: string | null
+          repossessed_on?: string | null
+          reservation_deposit_amount?: number | null
+          reservation_deposit_payment_id?: string | null
+          reservation_deposit_required?: boolean | null
+          reservation_deposit_status?: string | null
+          reservation_note?: string | null
+          return_photos_skipped_reason?: string | null
+          return_reading_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          stripe_customer_id?: string | null
+          stripe_payment_method_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string | null
+          vehicle_id?: string | null
+          weekly_rate?: number | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_regina_text_pauses: {
+        Row: {
+          application_id: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string | null
+          created_by: string | null
+          id: string | null
+          idempotency_key: string | null
+          pause_until: string | null
+          reason: string | null
+          rental_id: string | null
+          source: string | null
+          starts_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          id?: string | null
+          idempotency_key?: string | null
+          pause_until?: string | null
+          reason?: string | null
+          rental_id?: string | null
+          source?: string | null
+          starts_at?: string | null
+        }
+        Update: {
+          application_id?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          id?: string | null
+          idempotency_key?: string | null
+          pause_until?: string | null
+          reason?: string | null
+          rental_id?: string | null
+          source?: string | null
+          starts_at?: string | null
+        }
+        Relationships: []
+      }
+      _backup_20261130_vehicle_pl_def: {
+        Row: {
+          def: string | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          def?: string | null
+          saved_at?: string | null
+        }
+        Update: {
+          def?: string | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
+      additional_driver_requests: {
+        Row: {
+          address_line1: string
+          address_line2: string | null
+          application_id: string
+          billed_at: string | null
+          billing_note: string | null
+          billing_start_at: string | null
+          billing_status: string
+          checkout_created_at: string | null
+          checkout_session_id: string | null
+          checkout_url: string | null
+          city: string
+          consent_at: string
+          consent_version: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_notes: string | null
+          dob: string
+          email: string
+          fee_cents: number
+          full_name: string
+          id: string
+          insurance_card_path: string | null
+          insurance_card_uploaded_at: string | null
+          insurance_card_uploaded_by: string | null
+          insurance_started_at: string | null
+          insurance_started_by: string | null
+          license_back_path: string
+          license_expiration: string
+          license_front_path: string
+          license_number: string
+          license_state: string
+          paid_at: string | null
+          payment_id: string | null
+          phone: string
+          refund_note: string | null
+          relationship: string
+          rental_id: string | null
+          requested_by: string
+          roster_driver_id: string | null
+          state: string
+          status: string
+          updated_at: string
+          years_licensed: number | null
+          zip: string
+        }
+        ComputedFields: never
+        Insert: {
+          address_line1: string
+          address_line2?: string | null
+          application_id: string
+          billed_at?: string | null
+          billing_note?: string | null
+          billing_start_at?: string | null
+          billing_status?: string
+          checkout_created_at?: string | null
+          checkout_session_id?: string | null
+          checkout_url?: string | null
+          city: string
+          consent_at?: string
+          consent_version: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_notes?: string | null
+          dob: string
+          email: string
+          fee_cents?: number
+          full_name: string
+          id?: string
+          insurance_card_path?: string | null
+          insurance_card_uploaded_at?: string | null
+          insurance_card_uploaded_by?: string | null
+          insurance_started_at?: string | null
+          insurance_started_by?: string | null
+          license_back_path: string
+          license_expiration: string
+          license_front_path: string
+          license_number: string
+          license_state: string
+          paid_at?: string | null
+          payment_id?: string | null
+          phone: string
+          refund_note?: string | null
+          relationship: string
+          rental_id?: string | null
+          requested_by: string
+          roster_driver_id?: string | null
+          state: string
+          status?: string
+          updated_at?: string
+          years_licensed?: number | null
+          zip: string
+        }
+        Update: {
+          address_line1?: string
+          address_line2?: string | null
+          application_id?: string
+          billed_at?: string | null
+          billing_note?: string | null
+          billing_start_at?: string | null
+          billing_status?: string
+          checkout_created_at?: string | null
+          checkout_session_id?: string | null
+          checkout_url?: string | null
+          city?: string
+          consent_at?: string
+          consent_version?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_notes?: string | null
+          dob?: string
+          email?: string
+          fee_cents?: number
+          full_name?: string
+          id?: string
+          insurance_card_path?: string | null
+          insurance_card_uploaded_at?: string | null
+          insurance_card_uploaded_by?: string | null
+          insurance_started_at?: string | null
+          insurance_started_by?: string | null
+          license_back_path?: string
+          license_expiration?: string
+          license_front_path?: string
+          license_number?: string
+          license_state?: string
+          paid_at?: string | null
+          payment_id?: string | null
+          phone?: string
+          refund_note?: string | null
+          relationship?: string
+          rental_id?: string | null
+          requested_by?: string
+          roster_driver_id?: string | null
+          state?: string
+          status?: string
+          updated_at?: string
+          years_licensed?: number | null
+          zip?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "additional_driver_requests_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "additional_driver_requests_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "additional_driver_requests_rental_id_fkey"
+            columns: ["rental_id"]
+            isOneToOne: false
+            referencedRelation: "rentals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "additional_driver_requests_roster_driver_id_fkey"
+            columns: ["roster_driver_id"]
+            isOneToOne: false
+            referencedRelation: "rental_additional_drivers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agreement_open_events: {
+        Row: {
+          agreement_id: string
+          application_id: string | null
+          id: string
+          opened_at: string
+          recipient_id: string | null
+          rental_id: string | null
+          session_hash: string
+          user_agent: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agreement_id: string
+          application_id?: string | null
+          id?: string
+          opened_at?: string
+          recipient_id?: string | null
+          rental_id?: string | null
+          session_hash: string
+          user_agent?: string | null
+        }
+        Update: {
+          agreement_id?: string
+          application_id?: string | null
+          id?: string
+          opened_at?: string
+          recipient_id?: string | null
+          rental_id?: string | null
+          session_hash?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agreement_open_events_agreement_id_fkey"
+            columns: ["agreement_id"]
+            isOneToOne: false
+            referencedRelation: "agreements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agreement_templates: {
         Row: {
           body: string
@@ -6513,6 +8693,7 @@ export type Database = {
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -6554,6 +8735,7 @@ export type Database = {
           vehicle_label: string | null
           weekly_rate: number
         }
+        ComputedFields: never
         Insert: {
           agreement_id?: string | null
           agreement_sent_at?: string | null
@@ -6633,8 +8815,9 @@ export type Database = {
           email_status: string
           expires_at: string | null
           id: string
-          merge_data: Json
-          metadata: Json
+          merge_data: NonNullable<Json>
+          metadata: NonNullable<Json>
+          partner_id: string | null
           rental_id: string | null
           sent_at: string | null
           sha256: string | null
@@ -6658,6 +8841,7 @@ export type Database = {
           viewed_at: string | null
           voided_at: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           archive_attempts?: number
@@ -6679,8 +8863,9 @@ export type Database = {
           email_status?: string
           expires_at?: string | null
           id?: string
-          merge_data?: Json
-          metadata?: Json
+          merge_data?: NonNullable<Json>
+          metadata?: NonNullable<Json>
+          partner_id?: string | null
           rental_id?: string | null
           sent_at?: string | null
           sha256?: string | null
@@ -6725,8 +8910,9 @@ export type Database = {
           email_status?: string
           expires_at?: string | null
           id?: string
-          merge_data?: Json
-          metadata?: Json
+          merge_data?: NonNullable<Json>
+          metadata?: NonNullable<Json>
+          partner_id?: string | null
           rental_id?: string | null
           sent_at?: string | null
           sha256?: string | null
@@ -6766,6 +8952,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "agreements_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "agreements_rental_id_fkey"
             columns: ["rental_id"]
             isOneToOne: false
@@ -6799,17 +8992,18 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -6825,6 +9019,7 @@ export type Database = {
           reopened: boolean | null
           reopened_at: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           channels?: string[]
@@ -6857,6 +9052,42 @@ export type Database = {
           },
         ]
       }
+      applicant_contact_notes: {
+        Row: {
+          application_id: string
+          author_id: string
+          author_label: string
+          body: string
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          application_id: string
+          author_id: string
+          author_label: string
+          body: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          application_id?: string
+          author_id?: string
+          author_label?: string
+          body?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "applicant_contact_notes_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       applicant_outreach_log: {
         Row: {
           application_id: string
@@ -6869,6 +9100,7 @@ export type Database = {
           source: string
           step: number
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           channels?: string[]
@@ -6908,6 +9140,7 @@ export type Database = {
           id: string
           kind: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           created_at?: string
@@ -6946,6 +9179,7 @@ export type Database = {
           submitted_full_name: string | null
           submitted_phone: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           created_at?: string
@@ -6996,6 +9230,7 @@ export type Database = {
           status: string
           token_id: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           created_at?: string
@@ -7041,6 +9276,7 @@ export type Database = {
           revoked_at: string | null
           token_hash: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           created_at?: string
@@ -7077,6 +9313,7 @@ export type Database = {
           id: string
           to_status: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           changed_at?: string
@@ -7104,27 +9341,31 @@ export type Database = {
       application_waitlist_holds: {
         Row: {
           added_at: string
-          added_by: string
+          added_by: string | null
           application_id: string
           id: string
           removed_at: string | null
           removed_by: string | null
+          source: string
         }
+        ComputedFields: never
         Insert: {
           added_at?: string
-          added_by: string
+          added_by?: string | null
           application_id: string
           id?: string
           removed_at?: string | null
           removed_by?: string | null
+          source?: string
         }
         Update: {
           added_at?: string
-          added_by?: string
+          added_by?: string | null
           application_id?: string
           id?: string
           removed_at?: string | null
           removed_by?: string | null
+          source?: string
         }
         Relationships: [
           {
@@ -7138,17 +9379,12 @@ export type Database = {
       }
       applications: {
         Row: {
-          emergency_contact_name: string | null
-          emergency_contact_phone: string | null
-          emergency_contact_relationship: string | null
-          reference_name: string | null
-          reference_phone: string | null
-          reference_relationship: string | null
           address: string | null
           ai_flags: Json | null
           ai_score: number | null
           ai_summary: string | null
           ai_tier: string | null
+          approved_at: string | null
           background_check_status: string
           card_brand: string | null
           card_exp_month: number | null
@@ -7182,6 +9418,9 @@ export type Database = {
           drive_type: string | null
           earnings_verified_status: string
           email: string
+          emergency_contact_name: string | null
+          emergency_contact_phone: string | null
+          emergency_contact_relationship: string | null
           expected_duration: string | null
           full_coverage_insurance: boolean | null
           full_name: string
@@ -7223,15 +9462,18 @@ export type Database = {
           recovery_email_sent_24h: string | null
           recovery_email_sent_72h: string | null
           recovery_sent_at: string | null
+          reference_name: string | null
+          reference_phone: string | null
+          reference_relationship: string | null
           referrer: string | null
           rental_duration: string | null
           rental_duration_days: number | null
           rental_length: string | null
           rental_term: string | null
           renter_policy_status: string | null
-          requested_docs: Json
+          requested_docs: NonNullable<Json>
           resubmission_count: number
-          resubmission_history: Json
+          resubmission_history: NonNullable<Json>
           return_date: string | null
           return_time: string | null
           reviewed_at: string | null
@@ -7272,18 +9514,14 @@ export type Database = {
           years_licensed: number | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
-          emergency_contact_name?: string | null
-          emergency_contact_phone?: string | null
-          emergency_contact_relationship?: string | null
-          reference_name?: string | null
-          reference_phone?: string | null
-          reference_relationship?: string | null
           address?: string | null
           ai_flags?: Json | null
           ai_score?: number | null
           ai_summary?: string | null
           ai_tier?: string | null
+          approved_at?: string | null
           background_check_status?: string
           card_brand?: string | null
           card_exp_month?: number | null
@@ -7317,6 +9555,9 @@ export type Database = {
           drive_type?: string | null
           earnings_verified_status?: string
           email: string
+          emergency_contact_name?: string | null
+          emergency_contact_phone?: string | null
+          emergency_contact_relationship?: string | null
           expected_duration?: string | null
           full_coverage_insurance?: boolean | null
           full_name: string
@@ -7358,15 +9599,18 @@ export type Database = {
           recovery_email_sent_24h?: string | null
           recovery_email_sent_72h?: string | null
           recovery_sent_at?: string | null
+          reference_name?: string | null
+          reference_phone?: string | null
+          reference_relationship?: string | null
           referrer?: string | null
           rental_duration?: string | null
           rental_duration_days?: number | null
           rental_length?: string | null
           rental_term?: string | null
           renter_policy_status?: string | null
-          requested_docs?: Json
+          requested_docs?: NonNullable<Json>
           resubmission_count?: number
-          resubmission_history?: Json
+          resubmission_history?: NonNullable<Json>
           return_date?: string | null
           return_time?: string | null
           reviewed_at?: string | null
@@ -7408,17 +9652,12 @@ export type Database = {
           zip?: string | null
         }
         Update: {
-          emergency_contact_name?: string | null
-          emergency_contact_phone?: string | null
-          emergency_contact_relationship?: string | null
-          reference_name?: string | null
-          reference_phone?: string | null
-          reference_relationship?: string | null
           address?: string | null
           ai_flags?: Json | null
           ai_score?: number | null
           ai_summary?: string | null
           ai_tier?: string | null
+          approved_at?: string | null
           background_check_status?: string
           card_brand?: string | null
           card_exp_month?: number | null
@@ -7452,6 +9691,9 @@ export type Database = {
           drive_type?: string | null
           earnings_verified_status?: string
           email?: string
+          emergency_contact_name?: string | null
+          emergency_contact_phone?: string | null
+          emergency_contact_relationship?: string | null
           expected_duration?: string | null
           full_coverage_insurance?: boolean | null
           full_name?: string
@@ -7493,15 +9735,18 @@ export type Database = {
           recovery_email_sent_24h?: string | null
           recovery_email_sent_72h?: string | null
           recovery_sent_at?: string | null
+          reference_name?: string | null
+          reference_phone?: string | null
+          reference_relationship?: string | null
           referrer?: string | null
           rental_duration?: string | null
           rental_duration_days?: number | null
           rental_length?: string | null
           rental_term?: string | null
           renter_policy_status?: string | null
-          requested_docs?: Json
+          requested_docs?: NonNullable<Json>
           resubmission_count?: number
-          resubmission_history?: Json
+          resubmission_history?: NonNullable<Json>
           return_date?: string | null
           return_time?: string | null
           reviewed_at?: string | null
@@ -7584,10 +9829,11 @@ export type Database = {
           entity_type: string | null
           id: string
           ip: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           summary: string
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email?: string | null
@@ -7598,7 +9844,7 @@ export type Database = {
           entity_type?: string | null
           id?: string
           ip?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           summary: string
           user_agent?: string | null
         }
@@ -7612,7 +9858,7 @@ export type Database = {
           entity_type?: string | null
           id?: string
           ip?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           summary?: string
           user_agent?: string | null
         }
@@ -7633,6 +9879,7 @@ export type Database = {
           updated_at: string
           workflow_id: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           cancelled_reason?: string | null
@@ -7701,6 +9948,7 @@ export type Database = {
           updated_at: string
           workflow_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           body_not_driving?: string | null
@@ -7755,6 +10003,7 @@ export type Database = {
           trigger_event: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -7789,6 +10038,7 @@ export type Database = {
           document_id: string
           report_id: string
         }
+        ComputedFields: never
         Insert: {
           added_at?: string
           document_id: string
@@ -7822,7 +10072,7 @@ export type Database = {
           checked_at: string | null
           created_at: string
           criminal_case_count: number | null
-          criminal_cases: Json
+          criminal_cases: NonNullable<Json>
           criminal_record: string | null
           id: string
           idempotency_key: string | null
@@ -7845,12 +10095,13 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           checked_at?: string | null
           created_at?: string
           criminal_case_count?: number | null
-          criminal_cases?: Json
+          criminal_cases?: NonNullable<Json>
           criminal_record?: string | null
           id?: string
           idempotency_key?: string | null
@@ -7878,7 +10129,7 @@ export type Database = {
           checked_at?: string | null
           created_at?: string
           criminal_case_count?: number | null
-          criminal_cases?: Json
+          criminal_cases?: NonNullable<Json>
           criminal_record?: string | null
           id?: string
           idempotency_key?: string | null
@@ -7911,6 +10162,151 @@ export type Database = {
           },
         ]
       }
+      bot_text_pauses: {
+        Row: {
+          application_id: string | null
+          cleared_at: string | null
+          cleared_by: string | null
+          created_at: string
+          last_staff_text_at: string | null
+          line_e164: string | null
+          paused_until: string
+          phone_e164: string | null
+          phone_key: string
+          quo_event_id: string | null
+          quo_user_id: string | null
+          reason: string
+          set_by: string | null
+          source: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          cleared_at?: string | null
+          cleared_by?: string | null
+          created_at?: string
+          last_staff_text_at?: string | null
+          line_e164?: string | null
+          paused_until: string
+          phone_e164?: string | null
+          phone_key: string
+          quo_event_id?: string | null
+          quo_user_id?: string | null
+          reason?: string
+          set_by?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Update: {
+          application_id?: string | null
+          cleared_at?: string | null
+          cleared_by?: string | null
+          created_at?: string
+          last_staff_text_at?: string | null
+          line_e164?: string | null
+          paused_until?: string
+          phone_e164?: string | null
+          phone_key?: string
+          quo_event_id?: string | null
+          quo_user_id?: string | null
+          reason?: string
+          set_by?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_text_pauses_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      car_taken_notice_jobs: {
+        Row: {
+          agreement_id: string
+          application_id: string
+          body: string | null
+          cancelled_at: string | null
+          created_at: string
+          error: string | null
+          id: string
+          other_cars: number | null
+          scheduled_for: string
+          sent_at: string | null
+          vehicle_id: string
+          winner_rental_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agreement_id: string
+          application_id: string
+          body?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          other_cars?: number | null
+          scheduled_for: string
+          sent_at?: string | null
+          vehicle_id: string
+          winner_rental_id?: string | null
+        }
+        Update: {
+          agreement_id?: string
+          application_id?: string
+          body?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          other_cars?: number | null
+          scheduled_for?: string
+          sent_at?: string | null
+          vehicle_id?: string
+          winner_rental_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "car_taken_notice_jobs_agreement_id_fkey"
+            columns: ["agreement_id"]
+            isOneToOne: false
+            referencedRelation: "agreements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "car_taken_notice_jobs_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "car_taken_notice_jobs_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "car_taken_notice_jobs_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "car_taken_notice_jobs_winner_rental_id_fkey"
+            columns: ["winner_rental_id"]
+            isOneToOne: false
+            referencedRelation: "rentals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       checklist_evidence_events: {
         Row: {
           actor_id: string
@@ -7926,6 +10322,7 @@ export type Database = {
           state: string
           supersedes_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           actor_role: string
@@ -7982,6 +10379,7 @@ export type Database = {
           storage_path: string
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name?: string | null
@@ -8026,6 +10424,7 @@ export type Database = {
           payment_id: string | null
           to_status: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_label?: string | null
           actor_user_id?: string | null
@@ -8086,6 +10485,7 @@ export type Database = {
           vehicle_id: string | null
           week_start: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           amount_paid?: number
@@ -8178,6 +10578,7 @@ export type Database = {
           item_id: string
           payment_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -8235,6 +10636,7 @@ export type Database = {
           taken_at_source: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           angle?: string | null
           application_id?: string | null
@@ -8339,6 +10741,7 @@ export type Database = {
           name: string
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -8363,15 +10766,16 @@ export type Database = {
           actor: string | null
           application_id: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string | null
           application_id: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
         }
         Update: {
@@ -8379,7 +10783,7 @@ export type Database = {
           actor?: string | null
           application_id?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
         }
         Relationships: []
@@ -8396,6 +10800,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           attempts?: number
@@ -8432,6 +10837,7 @@ export type Database = {
           rental_id: string
           toll_charge_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -8478,6 +10884,76 @@ export type Database = {
           },
         ]
       }
+      dnc_list: {
+        Row: {
+          added_by: string | null
+          added_by_label: string
+          application_id: string | null
+          created_at: string
+          emails: string[]
+          full_name: string | null
+          id: string
+          person_type: string
+          phones: string[]
+          reason: string
+          removal_reason: string | null
+          removed_at: string | null
+          removed_by: string | null
+          removed_by_label: string | null
+          waitlist_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added_by?: string | null
+          added_by_label: string
+          application_id?: string | null
+          created_at?: string
+          emails?: string[]
+          full_name?: string | null
+          id?: string
+          person_type: string
+          phones?: string[]
+          reason: string
+          removal_reason?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          removed_by_label?: string | null
+          waitlist_id?: string | null
+        }
+        Update: {
+          added_by?: string | null
+          added_by_label?: string
+          application_id?: string | null
+          created_at?: string
+          emails?: string[]
+          full_name?: string | null
+          id?: string
+          person_type?: string
+          phones?: string[]
+          reason?: string
+          removal_reason?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          removed_by_label?: string | null
+          waitlist_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dnc_list_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dnc_list_waitlist_id_fkey"
+            columns: ["waitlist_id"]
+            isOneToOne: false
+            referencedRelation: "waitlist"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       document_vehicle_links: {
         Row: {
           created_at: string
@@ -8487,6 +10963,7 @@ export type Database = {
           page: number | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -8559,6 +11036,7 @@ export type Database = {
           vehicle_id: string | null
           visibility: string[]
         }
+        ComputedFields: never
         Insert: {
           category?: string
           content_sha256?: string | null
@@ -8675,6 +11153,7 @@ export type Database = {
           updated_at: string
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           city?: string | null
@@ -8729,6 +11208,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           consented_at?: string | null
@@ -8809,6 +11289,7 @@ export type Database = {
           updated_at: string
           verification_recording_url: string | null
         }
+        ComputedFields: never
         Insert: {
           accidents_last_3yr?: number | null
           card_in_own_name?: boolean | null
@@ -8923,6 +11404,7 @@ export type Database = {
           updated_at: string
           workflow: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           bounced_at?: string | null
@@ -8986,6 +11468,7 @@ export type Database = {
           user_agent: string | null
           viewed_at: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_method?: string | null
           created_at?: string
@@ -9062,6 +11545,7 @@ export type Database = {
           reversed_by: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -9118,6 +11602,7 @@ export type Database = {
           to_status: string | null
           transaction_id: string
         }
+        ComputedFields: never
         Insert: {
           actor?: string | null
           after?: Json | null
@@ -9166,6 +11651,7 @@ export type Database = {
           service_transaction_id: string | null
           transaction_id: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: string | null
           created_at?: string
@@ -9266,6 +11752,7 @@ export type Database = {
           vehicle_hint_id: string | null
           vendor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           basis: string
@@ -9416,6 +11903,89 @@ export type Database = {
           },
         ]
       }
+      fixed_cost_items: {
+        Row: {
+          active: boolean
+          amount: number
+          created_at: string
+          created_by: string | null
+          ended_on: string | null
+          frequency: string
+          id: string
+          kind: string
+          label: string | null
+          next_due_on: string | null
+          notes: string | null
+          provider: string | null
+          rental_id: string | null
+          scope: string
+          updated_at: string
+          updated_by: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          ended_on?: string | null
+          frequency?: string
+          id?: string
+          kind: string
+          label?: string | null
+          next_due_on?: string | null
+          notes?: string | null
+          provider?: string | null
+          rental_id?: string | null
+          scope: string
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          ended_on?: string | null
+          frequency?: string
+          id?: string
+          kind?: string
+          label?: string | null
+          next_due_on?: string | null
+          notes?: string | null
+          provider?: string | null
+          rental_id?: string | null
+          scope?: string
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fixed_cost_items_rental_id_fkey"
+            columns: ["rental_id"]
+            isOneToOne: false
+            referencedRelation: "rentals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fixed_cost_items_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fixed_cost_items_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fleet_import_batches: {
         Row: {
           created_at: string
@@ -9427,6 +11997,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -9468,6 +12039,7 @@ export type Database = {
           proposal_id: string | null
           value: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: string | null
           created_at?: string
@@ -9528,8 +12100,9 @@ export type Database = {
           source_channel: string
           status: string
           updated_at: string
-          warnings: Json
+          warnings: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           analyzed_at?: string | null
           attempts?: number
@@ -9552,7 +12125,7 @@ export type Database = {
           source_channel?: string
           status?: string
           updated_at?: string
-          warnings?: Json
+          warnings?: NonNullable<Json>
         }
         Update: {
           analyzed_at?: string | null
@@ -9576,7 +12149,7 @@ export type Database = {
           source_channel?: string
           status?: string
           updated_at?: string
-          warnings?: Json
+          warnings?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -9615,13 +12188,13 @@ export type Database = {
           applied_by: string | null
           applied_vehicle_id: string | null
           batch_id: string
-          changes: Json
+          changes: NonNullable<Json>
           created_at: string
           entry_index: number
-          fields: Json
+          fields: NonNullable<Json>
           id: string
-          identity: Json
-          issues: Json
+          identity: NonNullable<Json>
+          issues: NonNullable<Json>
           item_id: string
           kind: string
           match_basis: string | null
@@ -9634,18 +12207,19 @@ export type Database = {
           vin_check: Json | null
           vin_raw: string | null
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string | null
           applied_by?: string | null
           applied_vehicle_id?: string | null
           batch_id: string
-          changes?: Json
+          changes?: NonNullable<Json>
           created_at?: string
           entry_index: number
-          fields?: Json
+          fields?: NonNullable<Json>
           id?: string
-          identity?: Json
-          issues?: Json
+          identity?: NonNullable<Json>
+          issues?: NonNullable<Json>
           item_id: string
           kind: string
           match_basis?: string | null
@@ -9663,13 +12237,13 @@ export type Database = {
           applied_by?: string | null
           applied_vehicle_id?: string | null
           batch_id?: string
-          changes?: Json
+          changes?: NonNullable<Json>
           created_at?: string
           entry_index?: number
-          fields?: Json
+          fields?: NonNullable<Json>
           id?: string
-          identity?: Json
-          issues?: Json
+          identity?: NonNullable<Json>
+          issues?: NonNullable<Json>
           item_id?: string
           kind?: string
           match_basis?: string | null
@@ -9744,6 +12318,7 @@ export type Database = {
           state: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           batch_id: string
@@ -9803,6 +12378,7 @@ export type Database = {
           paused_reason: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: number
           last_run_at?: string | null
@@ -9832,7 +12408,7 @@ export type Database = {
           application_id: string
           applied_fields: string[]
           confidence: number | null
-          conflicts: Json
+          conflicts: NonNullable<Json>
           created_at: string
           dob: string | null
           document_id: string | null
@@ -9848,6 +12424,7 @@ export type Database = {
           read_by: string
           source_label: string
         }
+        ComputedFields: never
         Insert: {
           address_city?: string | null
           address_line1?: string | null
@@ -9856,7 +12433,7 @@ export type Database = {
           application_id: string
           applied_fields?: string[]
           confidence?: number | null
-          conflicts?: Json
+          conflicts?: NonNullable<Json>
           created_at?: string
           dob?: string | null
           document_id?: string | null
@@ -9880,7 +12457,7 @@ export type Database = {
           application_id?: string
           applied_fields?: string[]
           confidence?: number | null
-          conflicts?: Json
+          conflicts?: NonNullable<Json>
           created_at?: string
           dob?: string | null
           document_id?: string | null
@@ -9920,75 +12497,76 @@ export type Database = {
           business_name: string | null
           city: string | null
           color: string | null
-          decided_at: string | null
-          decided_by: string | null
-          decline_reason: string | null
-          id_document_path: string | null
-          idempotency_key: string | null
-          license_plate: string | null
-          listed_vehicle_id: string | null
-          partner_id: string | null
-          postal_code: string | null
-          registration_path: string | null
-          sms_consent_at: string | null
-          state: string | null
-          submitted_by: string | null
           condition: string | null
           created_at: string
           currently_insured: boolean | null
+          decided_at: string | null
+          decided_by: string | null
+          decline_reason: string | null
           email: string
           full_name: string
           id: string
+          id_document_path: string | null
+          idempotency_key: string | null
+          license_plate: string | null
           lien_status: string | null
+          listed_vehicle_id: string | null
           make: string
           message: string | null
           mileage: number | null
           model: string
           notes: string | null
+          partner_id: string | null
           phone: string
           photo_urls: string[]
+          postal_code: string | null
+          registration_path: string | null
           registration_state: string | null
+          sms_consent_at: string | null
+          state: string | null
           status: string
+          submitted_by: string | null
           title_status: string | null
           trim: string | null
           vin: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           address_line1?: string | null
           address_line2?: string | null
           business_name?: string | null
           city?: string | null
           color?: string | null
-          decided_at?: string | null
-          decided_by?: string | null
-          decline_reason?: string | null
-          id_document_path?: string | null
-          idempotency_key?: string | null
-          license_plate?: string | null
-          listed_vehicle_id?: string | null
-          partner_id?: string | null
-          postal_code?: string | null
-          registration_path?: string | null
-          sms_consent_at?: string | null
-          state?: string | null
-          submitted_by?: string | null
           condition?: string | null
           created_at?: string
           currently_insured?: boolean | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decline_reason?: string | null
           email: string
           full_name: string
           id?: string
+          id_document_path?: string | null
+          idempotency_key?: string | null
+          license_plate?: string | null
           lien_status?: string | null
+          listed_vehicle_id?: string | null
           make: string
           message?: string | null
           mileage?: number | null
           model: string
           notes?: string | null
+          partner_id?: string | null
           phone: string
           photo_urls?: string[]
+          postal_code?: string | null
+          registration_path?: string | null
           registration_state?: string | null
+          sms_consent_at?: string | null
+          state?: string | null
           status?: string
+          submitted_by?: string | null
           title_status?: string | null
           trim?: string | null
           vin: string
@@ -10000,46 +12578,68 @@ export type Database = {
           business_name?: string | null
           city?: string | null
           color?: string | null
-          decided_at?: string | null
-          decided_by?: string | null
-          decline_reason?: string | null
-          id_document_path?: string | null
-          idempotency_key?: string | null
-          license_plate?: string | null
-          listed_vehicle_id?: string | null
-          partner_id?: string | null
-          postal_code?: string | null
-          registration_path?: string | null
-          sms_consent_at?: string | null
-          state?: string | null
-          submitted_by?: string | null
           condition?: string | null
           created_at?: string
           currently_insured?: boolean | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decline_reason?: string | null
           email?: string
           full_name?: string
           id?: string
+          id_document_path?: string | null
+          idempotency_key?: string | null
+          license_plate?: string | null
           lien_status?: string | null
+          listed_vehicle_id?: string | null
           make?: string
           message?: string | null
           mileage?: number | null
           model?: string
           notes?: string | null
+          partner_id?: string | null
           phone?: string
           photo_urls?: string[]
+          postal_code?: string | null
+          registration_path?: string | null
           registration_state?: string | null
+          sms_consent_at?: string | null
+          state?: string | null
           status?: string
+          submitted_by?: string | null
           title_status?: string | null
           trim?: string | null
           vin?: string
           year?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fleet_owner_submissions_listed_vehicle_id_fkey"
+            columns: ["listed_vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fleet_owner_submissions_listed_vehicle_id_fkey"
+            columns: ["listed_vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fleet_owner_submissions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fleet_review_decisions: {
         Row: {
           application_id: string
-          assessment: Json
+          assessment: NonNullable<Json>
           created_at: string
           decided_by: string
           decision: string
@@ -10051,9 +12651,10 @@ export type Database = {
           resolved_at: string | null
           resolved_by: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
-          assessment?: Json
+          assessment?: NonNullable<Json>
           created_at?: string
           decided_by?: string
           decision: string
@@ -10067,7 +12668,7 @@ export type Database = {
         }
         Update: {
           application_id?: string
-          assessment?: Json
+          assessment?: NonNullable<Json>
           created_at?: string
           decided_by?: string
           decision?: string
@@ -10096,34 +12697,35 @@ export type Database = {
           applied_vehicle_id: string | null
           batch_id: string
           created_at: string
-          evidence: Json
-          financial: Json
+          evidence: NonNullable<Json>
+          financial: NonNullable<Json>
           group_key: string
           id: string
           item_ids: string[]
           kind: string
           match_basis: string | null
           match_vehicle_id: string | null
-          operational: Json
+          operational: NonNullable<Json>
           result: Json | null
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string | null
           applied_by?: string | null
           applied_vehicle_id?: string | null
           batch_id: string
           created_at?: string
-          evidence?: Json
-          financial?: Json
+          evidence?: NonNullable<Json>
+          financial?: NonNullable<Json>
           group_key: string
           id?: string
           item_ids?: string[]
           kind?: string
           match_basis?: string | null
           match_vehicle_id?: string | null
-          operational?: Json
+          operational?: NonNullable<Json>
           result?: Json | null
           status?: string
           updated_at?: string
@@ -10134,15 +12736,15 @@ export type Database = {
           applied_vehicle_id?: string | null
           batch_id?: string
           created_at?: string
-          evidence?: Json
-          financial?: Json
+          evidence?: NonNullable<Json>
+          financial?: NonNullable<Json>
           group_key?: string
           id?: string
           item_ids?: string[]
           kind?: string
           match_basis?: string | null
           match_vehicle_id?: string | null
-          operational?: Json
+          operational?: NonNullable<Json>
           result?: Json | null
           status?: string
           updated_at?: string
@@ -10197,11 +12799,12 @@ export type Database = {
           last_error: string | null
           last_status_code: number | null
           next_attempt_at: string
-          payload: Json
+          payload: NonNullable<Json>
           quo_event_id: string | null
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           attempts?: number
@@ -10213,7 +12816,7 @@ export type Database = {
           last_error?: string | null
           last_status_code?: number | null
           next_attempt_at?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           quo_event_id?: string | null
           status?: string
           updated_at?: string
@@ -10229,7 +12832,7 @@ export type Database = {
           last_error?: string | null
           last_status_code?: number | null
           next_attempt_at?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           quo_event_id?: string | null
           status?: string
           updated_at?: string
@@ -10260,6 +12863,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           attempts?: number
@@ -10294,7 +12898,7 @@ export type Database = {
       }
       inbound_emails: {
         Row: {
-          attachments: Json
+          attachments: NonNullable<Json>
           batch_id: string | null
           created_at: string
           error: string | null
@@ -10316,8 +12920,9 @@ export type Database = {
           to_addresses: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          attachments?: Json
+          attachments?: NonNullable<Json>
           batch_id?: string | null
           created_at?: string
           error?: string | null
@@ -10340,7 +12945,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          attachments?: Json
+          attachments?: NonNullable<Json>
           batch_id?: string | null
           created_at?: string
           error?: string | null
@@ -10405,6 +13010,7 @@ export type Database = {
           vehicle_id: string
           vendor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actual_cost?: number
           application_id?: string | null
@@ -10521,6 +13127,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -10569,6 +13176,7 @@ export type Database = {
           sort_order: number
           template_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           help_text?: string | null
@@ -10612,6 +13220,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -10662,6 +13271,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           completed_at?: string | null
@@ -10765,6 +13375,7 @@ export type Database = {
           phone: string | null
           vehicles_interested: number | null
         }
+        ComputedFields: never
         Insert: {
           capital_range?: string | null
           created_at?: string | null
@@ -10801,6 +13412,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -10859,6 +13471,7 @@ export type Database = {
           lead_id: string
           uploaded_at: string
         }
+        ComputedFields: never
         Insert: {
           doc_type: string
           file_url: string
@@ -10883,6 +13496,54 @@ export type Database = {
           },
         ]
       }
+      license_dmv_checks: {
+        Row: {
+          application_id: string
+          checked_at: string
+          checked_by: string | null
+          checked_by_label: string
+          created_at: string
+          id: string
+          license_state: string
+          note: string | null
+          screenshot_path: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          application_id: string
+          checked_at?: string
+          checked_by?: string | null
+          checked_by_label: string
+          created_at?: string
+          id?: string
+          license_state: string
+          note?: string | null
+          screenshot_path?: string | null
+          status: string
+        }
+        Update: {
+          application_id?: string
+          checked_at?: string
+          checked_by?: string | null
+          checked_by_label?: string
+          created_at?: string
+          id?: string
+          license_state?: string
+          note?: string | null
+          screenshot_path?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "license_dmv_checks_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       maintenance_defaults: {
         Row: {
           category: string
@@ -10895,6 +13556,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -10938,6 +13600,7 @@ export type Database = {
           technician_notes: string | null
           work_performed: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           category?: string
@@ -11032,6 +13695,7 @@ export type Database = {
           vendor_name_raw: string | null
           warranty_covered: number | null
         }
+        ComputedFields: never
         Insert: {
           category?: string
           company_share?: number
@@ -11211,6 +13875,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -11281,6 +13946,7 @@ export type Database = {
           state: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -11322,6 +13988,7 @@ export type Database = {
           thread_id: string
           to_address: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           body: string
@@ -11399,6 +14066,7 @@ export type Database = {
           title: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           channels?: string[]
@@ -11453,6 +14121,7 @@ export type Database = {
           supersedes_id: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           document_id?: string | null
@@ -11551,6 +14220,7 @@ export type Database = {
           vehicle_id: string | null
           workflow_id: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           body: string
@@ -11657,6 +14327,7 @@ export type Database = {
           status: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           channel?: string | null
           created_at?: string
@@ -11679,7 +14350,36 @@ export type Database = {
           status?: string
           vehicle_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "partner_notice_sends_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_notice_sends_rental_id_fkey"
+            columns: ["rental_id"]
+            isOneToOne: false
+            referencedRelation: "rentals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_notice_sends_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_notice_sends_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles_public"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       partners: {
         Row: {
@@ -11688,56 +14388,59 @@ export type Database = {
           address_line1: string | null
           address_line2: string | null
           business_name: string | null
-          city: string | null
-          payout_setup_updated_at: string | null
-          postal_code: string | null
-          sms_consent_at: string | null
-          state: string | null
-          stripe_connect_account_id: string | null
-          notify_rentals: boolean
-          payouts_enabled: boolean
           capital_committed: number | null
+          city: string | null
           created_at: string
           documents: Json | null
           email: string | null
           id: string
+          management_fee_pct: number | null
           monthly_payment: number | null
           name: string
           notes: string | null
+          notify_rentals: boolean
           partner_type: string
+          payout_setup_updated_at: string | null
+          payouts_enabled: boolean
           phone: string | null
+          postal_code: string | null
           revenue_split_pct: number
+          sms_consent_at: string | null
+          state: string | null
           status: string
+          stripe_connect_account_id: string | null
           updated_at: string
           user_id: string | null
           vehicles_contributed: number | null
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string | null
           activated_by?: string | null
           address_line1?: string | null
           address_line2?: string | null
           business_name?: string | null
-          city?: string | null
-          payout_setup_updated_at?: string | null
-          postal_code?: string | null
-          sms_consent_at?: string | null
-          state?: string | null
-          stripe_connect_account_id?: string | null
-          notify_rentals?: boolean
-          payouts_enabled?: boolean
           capital_committed?: number | null
+          city?: string | null
           created_at?: string
           documents?: Json | null
           email?: string | null
           id?: string
+          management_fee_pct?: number | null
           monthly_payment?: number | null
           name: string
           notes?: string | null
+          notify_rentals?: boolean
           partner_type?: string
+          payout_setup_updated_at?: string | null
+          payouts_enabled?: boolean
           phone?: string | null
+          postal_code?: string | null
           revenue_split_pct?: number
+          sms_consent_at?: string | null
+          state?: string | null
           status?: string
+          stripe_connect_account_id?: string | null
           updated_at?: string
           user_id?: string | null
           vehicles_contributed?: number | null
@@ -11748,26 +14451,27 @@ export type Database = {
           address_line1?: string | null
           address_line2?: string | null
           business_name?: string | null
-          city?: string | null
-          payout_setup_updated_at?: string | null
-          postal_code?: string | null
-          sms_consent_at?: string | null
-          state?: string | null
-          stripe_connect_account_id?: string | null
-          notify_rentals?: boolean
-          payouts_enabled?: boolean
           capital_committed?: number | null
+          city?: string | null
           created_at?: string
           documents?: Json | null
           email?: string | null
           id?: string
+          management_fee_pct?: number | null
           monthly_payment?: number | null
           name?: string
           notes?: string | null
+          notify_rentals?: boolean
           partner_type?: string
+          payout_setup_updated_at?: string | null
+          payouts_enabled?: boolean
           phone?: string | null
+          postal_code?: string | null
           revenue_split_pct?: number
+          sms_consent_at?: string | null
+          state?: string | null
           status?: string
+          stripe_connect_account_id?: string | null
           updated_at?: string
           user_id?: string | null
           vehicles_contributed?: number | null
@@ -11785,6 +14489,7 @@ export type Database = {
           stripe_payment_intent_id: string | null
           stripe_refund_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -11823,6 +14528,7 @@ export type Database = {
           source: string
           starts_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           cancel_reason?: string | null
@@ -11907,6 +14613,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           attempt_count?: number
@@ -11919,7 +14626,7 @@ export type Database = {
           last_attempt_at?: string | null
           late_fee_applied_through?: string | null
           late_fees?: number
-          net_collected?: number | null
+          net_collected?: never
           notes?: string | null
           notified_status?: string | null
           paid_date?: string | null
@@ -11955,7 +14662,7 @@ export type Database = {
           last_attempt_at?: string | null
           late_fee_applied_through?: string | null
           late_fees?: number
-          net_collected?: number | null
+          net_collected?: never
           notes?: string | null
           notified_status?: string | null
           paid_date?: string | null
@@ -12047,6 +14754,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           attempt_count?: number
@@ -12059,7 +14767,7 @@ export type Database = {
           last_attempt_at?: string | null
           late_fee_applied_through?: string | null
           late_fees?: number
-          net_collected?: number | null
+          net_collected?: never
           notes?: string | null
           notified_status?: string | null
           paid_date?: string | null
@@ -12095,7 +14803,7 @@ export type Database = {
           last_attempt_at?: string | null
           late_fee_applied_through?: string | null
           late_fees?: number
-          net_collected?: number | null
+          net_collected?: never
           notes?: string | null
           notified_status?: string | null
           paid_date?: string | null
@@ -12123,14 +14831,12 @@ export type Database = {
       }
       payouts: {
         Row: {
-          expenses_total: number
-          method: string | null
-          receipt_path: string | null
-          reference: string | null
           created_at: string
+          expenses_total: number
           gross_rent: number
           id: string
           maintenance_share: number
+          method: string | null
           net_amount: number
           notes: string | null
           paid_at: string | null
@@ -12138,18 +14844,19 @@ export type Database = {
           partner_share: number
           period_end: string
           period_start: string
+          receipt_path: string | null
+          reference: string | null
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          expenses_total?: number
-          method?: string | null
-          receipt_path?: string | null
-          reference?: string | null
           created_at?: string
+          expenses_total?: number
           gross_rent?: number
           id?: string
           maintenance_share?: number
+          method?: string | null
           net_amount?: number
           notes?: string | null
           paid_at?: string | null
@@ -12157,18 +14864,18 @@ export type Database = {
           partner_share?: number
           period_end: string
           period_start: string
+          receipt_path?: string | null
+          reference?: string | null
           status?: string
           updated_at?: string
         }
         Update: {
-          expenses_total?: number
-          method?: string | null
-          receipt_path?: string | null
-          reference?: string | null
           created_at?: string
+          expenses_total?: number
           gross_rent?: number
           id?: string
           maintenance_share?: number
+          method?: string | null
           net_amount?: number
           notes?: string | null
           paid_at?: string | null
@@ -12176,6 +14883,8 @@ export type Database = {
           partner_share?: number
           period_end?: string
           period_start?: string
+          receipt_path?: string | null
+          reference?: string | null
           status?: string
           updated_at?: string
         }
@@ -12203,6 +14912,7 @@ export type Database = {
           status: string
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           cost_cents?: number
@@ -12240,6 +14950,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           daily_limit?: number
           enabled?: boolean
@@ -12258,6 +14969,62 @@ export type Database = {
         }
         Relationships: []
       }
+      photo_label_spend: {
+        Row: {
+          cost_cents: number
+          created_at: string
+          created_by: string | null
+          id: string
+          media_id: string | null
+          model: string
+          outcome: string
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cost_cents: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          media_id?: string | null
+          model: string
+          outcome: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          cost_cents?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          media_id?: string | null
+          model?: string
+          outcome?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_label_spend_media_id_fkey"
+            columns: ["media_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_media"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_label_spend_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_label_spend_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       photo_studio_spend: {
         Row: {
           cost_cents: number
@@ -12270,6 +15037,7 @@ export type Database = {
           shot_slot: string | null
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cost_cents: number
           created_at?: string
@@ -12327,6 +15095,7 @@ export type Database = {
           renter_signed_at: string
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           activated_rental_id?: string | null
           activation_detail?: string | null
@@ -12413,6 +15182,7 @@ export type Database = {
           send_state: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           code_hash: string
@@ -12459,12 +15229,13 @@ export type Database = {
           phone_number_id: string
           quo_event_id: string
           quo_resource_id: string | null
-          raw: Json
+          raw: NonNullable<Json>
           recording_url: string | null
           to_e164: string | null
           transcript: string | null
           voicemail_url: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           body?: string | null
@@ -12482,7 +15253,7 @@ export type Database = {
           phone_number_id: string
           quo_event_id: string
           quo_resource_id?: string | null
-          raw?: Json
+          raw?: NonNullable<Json>
           recording_url?: string | null
           to_e164?: string | null
           transcript?: string | null
@@ -12505,7 +15276,7 @@ export type Database = {
           phone_number_id?: string
           quo_event_id?: string
           quo_resource_id?: string | null
-          raw?: Json
+          raw?: NonNullable<Json>
           recording_url?: string | null
           to_e164?: string | null
           transcript?: string | null
@@ -12532,6 +15303,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -12567,6 +15339,7 @@ export type Database = {
           waived_by_email: string | null
           waived_through: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_waived?: number | null
           created_at?: string
@@ -12614,6 +15387,7 @@ export type Database = {
           stage: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           channel: string
           created_at?: string
@@ -12672,6 +15446,7 @@ export type Database = {
           stripe_subscription_item_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           approved_at?: string | null
@@ -12761,6 +15536,7 @@ export type Database = {
           stripe_update_required: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agreement_id?: string | null
           application_id: string
@@ -12852,6 +15628,7 @@ export type Database = {
           uploaded_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doc_kind: string
@@ -12914,6 +15691,7 @@ export type Database = {
           uploaded_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name?: string | null
@@ -12998,6 +15776,7 @@ export type Database = {
           updated_at: string
           weekly_rate: number
         }
+        ComputedFields: never
         Insert: {
           agreement_id?: string | null
           application_id: string
@@ -13203,6 +15982,7 @@ export type Database = {
           vehicle_id: string | null
           weekly_rate: number
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           autopay_active?: boolean
@@ -13358,6 +16138,7 @@ export type Database = {
           removed_by: string | null
           removed_by_label: string | null
         }
+        ComputedFields: never
         Insert: {
           added_by?: string | null
           added_by_label: string
@@ -13408,6 +16189,7 @@ export type Database = {
           id: string
           note: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           blacklist_id: string
@@ -13450,6 +16232,7 @@ export type Database = {
           kind: string
           value_norm: string
         }
+        ComputedFields: never
         Insert: {
           blacklist_id: string
           id?: string
@@ -13487,6 +16270,7 @@ export type Database = {
           source_table: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           blacklist_id: string
           clear_note?: string | null
@@ -13530,6 +16314,7 @@ export type Database = {
           amount: number
           application_id: string
           applied_at: string | null
+          applied_to_payment_id: string | null
           applied_to_rental_id: string | null
           created_at: string
           created_by: string | null
@@ -13542,10 +16327,12 @@ export type Database = {
           updated_at: string
           void_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           application_id: string
           applied_at?: string | null
+          applied_to_payment_id?: string | null
           applied_to_rental_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -13562,6 +16349,7 @@ export type Database = {
           amount?: number
           application_id?: string
           applied_at?: string | null
+          applied_to_payment_id?: string | null
           applied_to_rental_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -13580,6 +16368,13 @@ export type Database = {
             columns: ["application_id"]
             isOneToOne: false
             referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "renter_credits_applied_to_payment_id_fkey"
+            columns: ["applied_to_payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
             referencedColumns: ["id"]
           },
           {
@@ -13611,6 +16406,7 @@ export type Database = {
           user_id: string
           vendor_view: string
         }
+        ComputedFields: never
         Insert: {
           updated_at?: string
           user_id: string
@@ -13643,6 +16439,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           application_id: string
@@ -13724,6 +16521,7 @@ export type Database = {
           rental_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           agreement_id?: string | null
           application_id?: string | null
@@ -13785,6 +16583,7 @@ export type Database = {
           voided_by: string | null
           voided_by_label: string | null
         }
+        ComputedFields: never
         Insert: {
           added_by?: string | null
           added_by_label: string
@@ -13839,6 +16638,7 @@ export type Database = {
           updated_by: string | null
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           category: string
@@ -13879,10 +16679,11 @@ export type Database = {
           email_status: string | null
           notice_status: string
           notified_at: string | null
-          payload: Json
+          payload: NonNullable<Json>
           rental_id: string
           sms_status: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           confirmed_at?: string
@@ -13890,7 +16691,7 @@ export type Database = {
           email_status?: string | null
           notice_status: string
           notified_at?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           rental_id: string
           sms_status?: string | null
         }
@@ -13901,7 +16702,7 @@ export type Database = {
           email_status?: string | null
           notice_status?: string
           notified_at?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           rental_id?: string
           sms_status?: string | null
         }
@@ -13931,6 +16732,7 @@ export type Database = {
           stripe_payment_intent_id: string | null
           stripe_refund_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           application_id?: string | null
@@ -13995,6 +16797,7 @@ export type Database = {
           notes: string | null
           result: string
         }
+        ComputedFields: never
         Insert: {
           area: string
           checklist_id: string
@@ -14032,6 +16835,7 @@ export type Database = {
           storage_bucket: string
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
           angle?: string | null
           checklist_id: string
@@ -14075,6 +16879,7 @@ export type Database = {
           tolls_tickets_note: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           condition_notes?: string | null
           created_at?: string
@@ -14145,6 +16950,7 @@ export type Database = {
           services: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           created_at?: string
@@ -14187,21 +16993,22 @@ export type Database = {
           key: string
           site_id: string | null
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           id?: string
           key: string
           site_id?: string | null
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Update: {
           id?: string
           key?: string
           site_id?: string | null
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -14227,6 +17034,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           hero_image_url?: string | null
@@ -14263,12 +17071,87 @@ export type Database = {
           },
         ]
       }
+      sms_consent_log: {
+        Row: {
+          additional_driver_id: string | null
+          agreement_id: string | null
+          application_id: string | null
+          consent: boolean
+          consented_at: string
+          created_at: string
+          esign_recipient_id: string | null
+          id: string
+          ip: string | null
+          phone: string | null
+          source: string
+          user_agent: string | null
+          wording: string
+          wording_version: string
+        }
+        ComputedFields: never
+        Insert: {
+          additional_driver_id?: string | null
+          agreement_id?: string | null
+          application_id?: string | null
+          consent: boolean
+          consented_at?: string
+          created_at?: string
+          esign_recipient_id?: string | null
+          id?: string
+          ip?: string | null
+          phone?: string | null
+          source: string
+          user_agent?: string | null
+          wording: string
+          wording_version: string
+        }
+        Update: {
+          additional_driver_id?: string | null
+          agreement_id?: string | null
+          application_id?: string | null
+          consent?: boolean
+          consented_at?: string
+          created_at?: string
+          esign_recipient_id?: string | null
+          id?: string
+          ip?: string | null
+          phone?: string | null
+          source?: string
+          user_agent?: string | null
+          wording?: string
+          wording_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_consent_log_agreement_id_fkey"
+            columns: ["agreement_id"]
+            isOneToOne: false
+            referencedRelation: "agreements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_consent_log_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_consent_log_esign_recipient_id_fkey"
+            columns: ["esign_recipient_id"]
+            isOneToOne: false
+            referencedRelation: "esign_recipients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sms_opt_outs: {
         Row: {
           created_at: string
           phone: string
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           phone: string
@@ -14295,6 +17178,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           token_hash: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           accepted_user_id?: string | null
@@ -14335,6 +17219,7 @@ export type Database = {
           start_time: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           end_time?: string | null
@@ -14378,8 +17263,9 @@ export type Database = {
           staff_key: string
           timezone: string
           updated_at: string
-          weekly_windows: Json
+          weekly_windows: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name: string
@@ -14390,7 +17276,7 @@ export type Database = {
           staff_key: string
           timezone?: string
           updated_at?: string
-          weekly_windows?: Json
+          weekly_windows?: NonNullable<Json>
         }
         Update: {
           created_at?: string
@@ -14402,7 +17288,7 @@ export type Database = {
           staff_key?: string
           timezone?: string
           updated_at?: string
-          weekly_windows?: Json
+          weekly_windows?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -14423,6 +17309,7 @@ export type Database = {
           vehicle_label: string | null
           weekly_rate: number
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           clicked_at?: string
@@ -14475,6 +17362,7 @@ export type Database = {
           status: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           detail?: string | null
@@ -14521,6 +17409,7 @@ export type Database = {
           updated_at: string
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_fee?: number
           agency?: string | null
@@ -14630,6 +17519,7 @@ export type Database = {
           updated_at: string
           why: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           assigned_by?: string | null
@@ -14694,6 +17584,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -14728,6 +17619,7 @@ export type Database = {
           undone_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           actor?: string
           batch_id?: string | null
@@ -14793,6 +17685,7 @@ export type Database = {
           updated_by: string | null
           weekly_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           body_type: string
           created_at?: string
@@ -14825,6 +17718,7 @@ export type Database = {
           started_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           ended_at?: string | null
@@ -14893,6 +17787,7 @@ export type Database = {
           vehicle_id: string
           vendor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category: string
@@ -14991,6 +17886,7 @@ export type Database = {
           value: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           authority?: number
           confidence?: string | null
@@ -15073,6 +17969,7 @@ export type Database = {
           updated_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           legal_owner?: string | null
@@ -15139,10 +18036,11 @@ export type Database = {
           kind: string
           mime_type: string | null
           photo_class: string | null
+          photo_class_source: string | null
           processing_ms: number | null
           provenance: string
           published: boolean
-          quality_flags: Json
+          quality_flags: NonNullable<Json>
           review_status: string | null
           reviewed_at: string | null
           reviewed_by: string | null
@@ -15157,6 +18055,7 @@ export type Database = {
           uploaded_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -15173,10 +18072,11 @@ export type Database = {
           kind: string
           mime_type?: string | null
           photo_class?: string | null
+          photo_class_source?: string | null
           processing_ms?: number | null
           provenance?: string
           published?: boolean
-          quality_flags?: Json
+          quality_flags?: NonNullable<Json>
           review_status?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
@@ -15207,10 +18107,11 @@ export type Database = {
           kind?: string
           mime_type?: string | null
           photo_class?: string | null
+          photo_class_source?: string | null
           processing_ms?: number | null
           provenance?: string
           published?: boolean
-          quality_flags?: Json
+          quality_flags?: NonNullable<Json>
           review_status?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
@@ -15257,6 +18158,7 @@ export type Database = {
           updated_by: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           title_number?: string | null
           title_status?: string | null
@@ -15337,6 +18239,7 @@ export type Database = {
           license_plate: string | null
           maintenance_status: string | null
           make: string
+          management_fee_pct: number | null
           market_id: string | null
           miles_per_tank: number | null
           model: string
@@ -15366,6 +18269,7 @@ export type Database = {
           weekly_rate: number | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           archive_reason?: string | null
           archived_at?: string | null
@@ -15414,6 +18318,7 @@ export type Database = {
           license_plate?: string | null
           maintenance_status?: string | null
           make: string
+          management_fee_pct?: number | null
           market_id?: string | null
           miles_per_tank?: number | null
           model: string
@@ -15491,6 +18396,7 @@ export type Database = {
           license_plate?: string | null
           maintenance_status?: string | null
           make?: string
+          management_fee_pct?: number | null
           market_id?: string | null
           miles_per_tank?: number | null
           model?: string
@@ -15563,6 +18469,7 @@ export type Database = {
           website: string | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           account_number?: string | null
           address?: string | null
@@ -15575,7 +18482,7 @@ export type Database = {
           is_active?: boolean
           market_id?: string | null
           name: string
-          name_key?: string | null
+          name_key?: never
           notes?: string | null
           phone?: string | null
           preferred?: boolean
@@ -15600,7 +18507,7 @@ export type Database = {
           is_active?: boolean
           market_id?: string | null
           name?: string
-          name_key?: string | null
+          name_key?: never
           notes?: string | null
           phone?: string | null
           preferred?: boolean
@@ -15656,6 +18563,7 @@ export type Database = {
           utm_source: string | null
           utm_term: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string
@@ -15737,6 +18645,51 @@ export type Database = {
           },
         ]
       }
+      waitlist_notice_jobs: {
+        Row: {
+          application_id: string
+          channel: string
+          created_at: string
+          error: string | null
+          id: string
+          kind: string
+          position: number
+          scheduled_for: string
+          sent_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id: string
+          channel: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind?: string
+          position: number
+          scheduled_for: string
+          sent_at?: string | null
+        }
+        Update: {
+          application_id?: string
+          channel?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind?: string
+          position?: number
+          scheduled_for?: string
+          sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "waitlist_notice_jobs_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       lead_activity: {
@@ -15755,6 +18708,7 @@ export type Database = {
           summary: string | null
           template: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       vehicles_public: {
@@ -15779,6 +18733,7 @@ export type Database = {
           weekly_rate: number | null
           year: number | null
         }
+        ComputedFields: never
         Insert: {
           badges?: string[] | null
           body_type?: string | null
@@ -15880,6 +18835,15 @@ export type Database = {
         }
         Returns: string
       }
+      agreement_open_stats: {
+        Args: { _agreement_ids: string[] }
+        Returns: {
+          agreement_id: string
+          first_opened_at: string
+          last_opened_at: string
+          open_count: number
+        }[]
+      }
       application_accepts_uploads: {
         Args: { _application_id: string }
         Returns: boolean
@@ -15902,8 +18866,18 @@ export type Database = {
         Args: { _id: string; _today: string }
         Returns: string
       }
+      approve_partner_submission: {
+        Args: {
+          _actor: string
+          _list_now: boolean
+          _revenue_split_pct: number
+          _submission_id: string
+          _weekly_rate: number
+        }
+        Returns: Json
+      }
       automation_cron_health: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           active: boolean
           jobname: string
@@ -15911,7 +18885,7 @@ export type Database = {
           last_status: string
         }[]
       }
-      cars_available: { Args: never; Returns: number }
+      cars_available: { Args: Record<PropertyKey, never>; Returns: number }
       collection_actor_label: { Args: { _actor: string }; Returns: string }
       collection_log: {
         Args: {
@@ -15954,6 +18928,10 @@ export type Database = {
           _swap_id: string
         }
         Returns: Json
+      }
+      dnc_suppressed: {
+        Args: { _application_id: string; _email: string; _phone: string }
+        Returns: boolean
       }
       driver_deletion_blocker: { Args: { _id: string }; Returns: string }
       email_delivery_attach: {
@@ -16084,12 +19062,15 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      fleet_inbox_disarm_if_idle: { Args: never; Returns: boolean }
+      fleet_inbox_disarm_if_idle: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       fleet_inbox_release_lease: {
         Args: { _summary: Json }
         Returns: undefined
       }
-      fleet_inbox_wake: { Args: never; Returns: undefined }
+      fleet_inbox_wake: { Args: Record<PropertyKey, never>; Returns: undefined }
       get_cron_token: { Args: { _name: string }; Returns: string }
       move_payment_to_collections: {
         Args: { _actor?: string; _note?: string; _payment_id: string }
@@ -16106,6 +19087,16 @@ export type Database = {
       normalize_driver_zip: { Args: { raw: string }; Returns: string }
       promote_waitlist_entry: { Args: { _entry: string }; Returns: Json }
       purge_application: { Args: { _id: string }; Returns: Json }
+      record_agreement_open: {
+        Args: {
+          _agreement_id: string
+          _debounce_seconds?: number
+          _recipient_id: string
+          _session_hash: string
+          _user_agent: string
+        }
+        Returns: boolean
+      }
       record_checklist_evidence: {
         Args: {
           _application_id: string
@@ -16146,7 +19137,7 @@ export type Database = {
           storage_path: string
         }[]
       }
-      renter_portal_summary: { Args: never; Returns: Json }
+      renter_portal_summary: { Args: Record<PropertyKey, never>; Returns: Json }
       reserve_application_recovery: {
         Args: { _application_id: string; _token_hash: string }
         Returns: Json
