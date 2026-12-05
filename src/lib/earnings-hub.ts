@@ -12,11 +12,17 @@
 
 export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other";
 
+/** Company costs only. Not the red chart series (that series is Incidentals). */
+export const EXPENSES_HELP = "Costs the company pays, like maintenance, repairs, reimbursements and insurance. Deducted from gross revenue.";
+
+/** Toll, damage, and fee payments billed back to renters. The red chart series. */
+export const INCIDENTALS_HELP = "Tolls, violations, damage, fuel and fees billed back to renters.";
+
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
   // Colors: site success green, yellow-600 (readable on white), and the site's red (Dolmar t981u).
   { id: "rent", label: "Rent", color: "#16A34A", help: "Rent collected in this period, including daily plan days." },
   { id: "reservation", label: "Reservations", color: "#FACC15", help: "Reservations collected. Each one is credited to the first week of rent." },
-  { id: "reimbursements", label: "Expenses", color: "#D03020", help: "Tolls, damage, fuel and other charges passed to renters." },
+  { id: "reimbursements", label: "Incidentals", color: "#D03020", help: INCIDENTALS_HELP },
   { id: "other", label: "Other", color: "#B4B4BC", help: "Late fees and other charges paid by renters." },
 ];
 

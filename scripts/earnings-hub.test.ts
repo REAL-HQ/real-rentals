@@ -44,16 +44,16 @@ describe("earningsBucket", () => {
     expect(earningsBucket(null)).toBe("other");
     expect(earningsBucket(" Rent ")).toBe("rent");
   });
-  test("Reservations and Expenses have their own labels and colors (t981u)", () => {
+  test("Reservations and Incidentals have their own labels and colors (t981u)", () => {
     const rent = EARNINGS_BUCKETS.find((b) => b.id === "rent")!;
     const res = EARNINGS_BUCKETS.find((b) => b.id === "reservation")!;
-    const exp = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!;
+    const inc = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!;
     expect(rent).toMatchObject({ label: "Rent", color: "#16A34A" });
     expect(res).toMatchObject({ label: "Reservations", color: "#FACC15" });
-    expect(exp).toMatchObject({ label: "Expenses", color: "#D03020" });
-    expect(new Set([rent.color, res.color, exp.color]).size).toBe(3);
+    expect(inc).toMatchObject({ label: "Incidentals", color: "#D03020", help: "Tolls, violations, damage, fuel and fees billed back to renters." });
+    expect(new Set([rent.color, res.color, inc.color]).size).toBe(3);
     expect(res.help).toContain("Reservations");
-    expect(exp.help.toLowerCase()).toContain("tolls");
+    expect(inc.help.toLowerCase()).not.toContain("passed to renters");
   });
 });
 

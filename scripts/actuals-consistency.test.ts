@@ -155,7 +155,7 @@ describe("Pages never keep last month's numbers on an open page", () => {
   test("Accounting reads by Eastern day and the Fixed tab has no actuals cards", () => {
     const src = read("src/components/admin/accounting/AccountingPanel.tsx");
     expect(src).toContain("useEasternDay()");
-    expect(src).toMatch(/\{!fixedView && <KpiCards/);
+    expect(src).toMatch(/!fixedView && !\(state\.view === "overview" && source === "owner_pnl"\) && <KpiCards/);
     expect(src).toContain("periodWithBasis(filters, dayNow)");
     const hook = read("src/components/admin/OwnerPnlPanel.tsx");
     expect(hook).toContain("readFor(stored, key)");
@@ -260,17 +260,13 @@ describe("Revenue Vs Expenses: the latest month is always the far right bar (t91
     expect(trendSpan("this_month", { from: "2026-12-01", through: "2026-12-31" } as never, "2026-12-01")).toEqual({ from: "2026-01-01", through: "2026-12-01" });
   });
 
-  test("the chart columns share the full width and open scrolled to the latest month", () => {
+  test("the duplicate Revenue Vs Expenses chart is gone and the month table remains", () => {
     const src = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
-    const chart = src.slice(src.indexOf("function TrendChart("), src.indexOf("function Bar("));
-    expect(chart).toContain("gridTemplateColumns: `repeat(${points.length}, minmax(3.5rem, 1fr))`");
-    expect(chart).toContain("grid w-full");
-    expect(chart).toContain("el.scrollLeft = el.scrollWidth");
-    expect(chart).not.toContain("min-w-max");
-    expect(chart).not.toContain("w-14");
-    // Pastel series colors stay.
-    expect(chart).toContain("PNL_REVENUE");
-    expect(chart).toContain("PNL_NET_LOSS");
+    expect(src).not.toContain("function TrendChart");
+    expect(src).not.toContain("Revenue Vs Expenses");
+    expect(src).toContain('pnlView === "by_month"');
+    expect(src).toContain('header: "Expenses"');
+    expect(src).toContain('header: "Net"');
   });
 });
 
