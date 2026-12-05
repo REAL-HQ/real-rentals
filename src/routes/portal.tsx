@@ -1,5 +1,7 @@
 import { dailyRateLabel } from "@/lib/rent-standing";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { SortableColumnHeader } from "@/components/admin/SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { chargeTypeLabel, enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { initialPortalTab, rememberPayIntent, wantsPay } from "@/lib/portal-pay-link";
@@ -2297,6 +2299,12 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   const queryClient = useContext(QueryClientContext) ?? null;
   const loadBilling = usePortalRead(getRentalBilling);
   const payBalance = usePortalWrite(payRentalBalance);
+  const paymentSort = useTableSort(data.payments, {
+    date: { kind: "date", get: (p) => p.paid_date },
+    type: { kind: "text", get: (p) => p.type },
+    status: { kind: "status", get: (p) => formatStatusLabel(p.status) },
+    amount: { kind: "number", firstDir: "desc", get: (p) => p.amount },
+  });
 
   useEffect(() => {
     loadBilling()
@@ -2401,14 +2409,14 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
           <table className="mt-4 w-full text-sm">
             <thead className="text-xs tracking-wider text-muted-foreground text-left">
               <tr>
-                <th className="py-2">Date</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th className="text-right">Amount</th>
+                <SortableColumnHeader label="Date" className="py-2" {...paymentSort.header("date")} />
+                <SortableColumnHeader label="Type" className="" {...paymentSort.header("type")} />
+                <SortableColumnHeader label="Status" className="" {...paymentSort.header("status")} />
+                <SortableColumnHeader label="Amount" align="right" className="text-right" {...paymentSort.header("amount")} />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {data.payments.map((p) => (
+              {paymentSort.rows.map((p) => (
                 <tr key={p.id}>
                   <td className="py-2">
                     {p.paid_date ? fmtDate(p.paid_date) : "—"}

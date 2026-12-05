@@ -1,5 +1,7 @@
 import type { WaitlistAgingResult } from "@/lib/waitlist-aging";
 import { SectionCard } from "./ui";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /** Round only here. The result keeps the exact median, including halves. */
 export function displayDays(value: number | null): string {
@@ -12,6 +14,13 @@ function cityLabel(city: string | null): string {
 }
 
 export function WaitlistAging({ result }: { result: WaitlistAgingResult | null }) {
+  const sorted = useTableSort(result?.groups ?? [], {
+    city: { kind: "text", get: (group) => cityLabel(group.city) },
+    waiting: { kind: "number", get: (group) => group.waiting, firstDir: "desc" },
+    median: { kind: "number", get: (group) => group.medianDays, firstDir: "desc" },
+    oldest: { kind: "number", get: (group) => group.oldestDays, firstDir: "desc" },
+    notified: { kind: "number", get: (group) => group.notifiedNotApplied, firstDir: "desc" },
+  });
   return (
     <SectionCard title="Waitlist Aging" subtitle="Days Waiting By City">
       {result == null ? (
@@ -32,15 +41,15 @@ export function WaitlistAging({ result }: { result: WaitlistAgingResult | null }
               <table className="w-full text-left text-[13px]">
                 <thead>
                   <tr className="text-[11px] font-semibold text-[#9A9AA3]">
-                    <th className="py-2 pr-3 font-semibold">City</th>
-                    <th className="py-2 pr-3 font-semibold">Waiting</th>
-                    <th className="py-2 pr-3 font-semibold">Median Days</th>
-                    <th className="py-2 pr-3 font-semibold">Oldest Days</th>
-                    <th className="py-2 pr-3 font-semibold">Notified, Not Applied</th>
+                    <SortableColumnHeader label="City" className="py-2 pr-3 font-semibold" {...sorted.header("city")} />
+                    <SortableColumnHeader label="Waiting" className="py-2 pr-3 font-semibold" {...sorted.header("waiting")} />
+                    <SortableColumnHeader label="Median Days" className="py-2 pr-3 font-semibold" {...sorted.header("median")} />
+                    <SortableColumnHeader label="Oldest Days" className="py-2 pr-3 font-semibold" {...sorted.header("oldest")} />
+                    <SortableColumnHeader label="Notified, Not Applied" className="py-2 pr-3 font-semibold" {...sorted.header("notified")} />
                   </tr>
                 </thead>
                 <tbody>
-                  {result.groups.map((group) => (
+                  {sorted.rows.map((group) => (
                     <tr key={group.city ?? "unknown"} className="border-t border-[#EDEDF0]">
                       <td className="py-2 pr-3">{cityLabel(group.city)}</td>
                       <td className="py-2 pr-3">{group.waiting}</td>

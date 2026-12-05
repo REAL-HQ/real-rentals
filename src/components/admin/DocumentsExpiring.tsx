@@ -5,6 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { listExpiringRenterDocuments, type ExpiringRenterDocuments } from "@/lib/document-expiry.functions";
 import { daysLeftLabel, type ExpiringRenter, type ExpiryScope } from "@/lib/document-expiry";
 import { displayPersonName } from "@/lib/display-normalize";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /** Count chip for Overview. Loads through the manager server read. */
 export function DocumentsExpiringChip() {
@@ -43,6 +45,10 @@ export function DocumentsExpiringChip() {
   );
 }
 
+function daysLeftOf(renter: ExpiringRenter, kind: ExpiringRenter["cells"][number]["kind"]): number | null {
+  return renter.cells.find((cell) => cell.kind === kind)?.daysLeft ?? null;
+}
+
 function cellText(renter: ExpiringRenter, kind: ExpiringRenter["cells"][number]["kind"]): string {
   const cell = renter.cells.find((c) => c.kind === kind);
   if (!cell) return "Unknown";
@@ -63,6 +69,14 @@ export function DocumentsExpiringList({
   onScope: (scope: ExpiryScope) => void;
   onOpen: (applicationId: string) => void;
 }) {
+  const rows = result == null ? [] : scope === "renting" ? result.renting : result.approved;
+  const sorted = useTableSort(rows, {
+    driver: { kind: "text", get: (renter) => renter.fullName },
+    license: { kind: "number", get: (renter) => daysLeftOf(renter, "license"), firstDir: "desc" },
+    insurance: { kind: "number", get: (renter) => daysLeftOf(renter, "insurance"), firstDir: "desc" },
+    rideshare: { kind: "number", get: (renter) => daysLeftOf(renter, "rideshare"), firstDir: "desc" },
+    days: { kind: "number", get: (renter) => renter.soonestDays, firstDir: "desc" },
+  });
   if (failed) {
     return (
       <p className="rounded-lg border border-border bg-white px-4 py-6 text-sm text-[#55555E]">
@@ -75,7 +89,6 @@ export function DocumentsExpiringList({
   }
   const soonest = (renter: ExpiringRenter) =>
     renter.soonestDays == null ? "Unknown" : daysLeftLabel(renter.soonestDays, renter.soonestDays < 0 ? "expired" : "expiring");
-  const rows = scope === "renting" ? result.renting : result.approved;
   const empty =
     scope === "renting" ? "No Active Rentals With Documents Expiring" : "No Approved Drivers With Documents Expiring";
   return (
@@ -112,15 +125,15 @@ export function DocumentsExpiringList({
           <table className="w-full text-sm">
             <thead className="bg-[#FAFAFB] text-left text-[11px] text-muted-foreground">
               <tr>
-                <th className="px-3 py-2.5 font-medium">Driver</th>
-                <th className="px-3 py-2.5 font-medium">Driver License</th>
-                <th className="px-3 py-2.5 font-medium">Insurance</th>
-                <th className="px-3 py-2.5 font-medium">Rideshare Platform</th>
-                <th className="px-3 py-2.5 font-medium">Days Left (ET)</th>
+                <SortableColumnHeader label="Driver" className="px-3 py-2.5 font-medium" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Driver License" className="px-3 py-2.5 font-medium" {...sorted.header("license")} />
+                <SortableColumnHeader label="Insurance" className="px-3 py-2.5 font-medium" {...sorted.header("insurance")} />
+                <SortableColumnHeader label="Rideshare Platform" className="px-3 py-2.5 font-medium" {...sorted.header("rideshare")} />
+                <SortableColumnHeader label="Days Left (ET)" className="px-3 py-2.5 font-medium" {...sorted.header("days")} />
               </tr>
             </thead>
             <tbody>
-              {rows.map((renter) => (
+              {sorted.rows.map((renter) => (
                 <tr key={renter.applicationId} className={`border-t border-border ${ROW_OPEN_CLASS}`} {...rowOpenProps(() => onOpen(renter.applicationId))}>
                   <td className="px-3 py-2.5">
                     <button

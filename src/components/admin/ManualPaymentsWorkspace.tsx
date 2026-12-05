@@ -1,5 +1,7 @@
 import { AppSelect } from "@/components/ui/app-select";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { toast } from "sonner";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, inputCls } from "./modal";
 import { FileUploader } from "@/components/FileUploader";
@@ -55,6 +57,26 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
                   {c.status === "expired" && canDecide(role) && <Btn onClick={() => setDlg({ kind: "reconcile", id: c.id })}>Reconcile</Btn>}
   </>);
   const pending = colls.filter((c) => c.status === "pending");
+  const payRows = tab === "pending" ? pending : colls;
+  const openSort = useTableSort(charges, {
+    charge: { kind: "text", get: (c) => label(c.id) },
+    balance: { kind: "number", firstDir: "desc", get: (c) => c.balance },
+    pending: { kind: "number", firstDir: "desc", get: (c) => reserved(c.id, colls, now) },
+    available: { kind: "number", firstDir: "desc", get: (c) => Math.max(0, c.balance - reserved(c.id, colls, now)) },
+  });
+  const paySort = useTableSort(payRows, {
+    driver: { kind: "text", get: (c) => info(c.chargeId).driver },
+    purpose: { kind: "text", get: (c) => info(c.chargeId).purpose },
+    amount: { kind: "number", firstDir: "desc", get: (c) => c.amount },
+    method: { kind: "text", get: (c) => METHOD_LABEL[c.method] },
+    received: { kind: "date", get: (c) => c.receivedOn },
+    reference: { kind: "text", get: (c) => c.reference },
+    evidence: { kind: "text", get: (c) => evidence(c) },
+    recordedBy: { kind: "text", get: (c) => c.recordedBy },
+    deadline: { kind: "date", get: (c) => (c.status === "pending" ? c.expiresAt : null) },
+    timeLeft: { kind: "number", firstDir: "desc", get: (c) => (c.status === "pending" ? new Date(c.expiresAt).getTime() - now.getTime() : null) },
+    status: { kind: "status", get: (c) => STATUS_LABEL[c.status] },
+  });
   const switchRole = (r: Role) => { setRole(r); setActor(ACTORS[r]); };
   const patch = (id: string, f: (c: Collection) => Collection) => setColls((cs) => cs.map((c) => (c.id === id ? f(c) : c)));
   const log = (c: Collection, action: string, reason?: string) => [...c.audit, { at: new Date().toISOString(), actor, action, reason }];
@@ -86,8 +108,14 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
         </div>
 
         {tab === "open" && (
-          <Table head={["Charge", "Open Balance", "Pending (Reserved)", "Available", ""]} empty="No open charges.">
-            {charges.map((c) => { const r = reserved(c.id, colls, now); return (
+          <Table headers={<>
+            <SortableColumnHeader label="Charge" className="p-2 font-semibold" {...openSort.header("charge")} />
+            <SortableColumnHeader label="Open Balance" className="p-2 font-semibold" {...openSort.header("balance")} />
+            <SortableColumnHeader label="Pending (Reserved)" className="p-2 font-semibold" {...openSort.header("pending")} />
+            <SortableColumnHeader label="Available" className="p-2 font-semibold" {...openSort.header("available")} />
+            <th className="p-2 font-semibold" />
+          </>} empty="No open charges.">
+            {openSort.rows.map((c) => { const r = reserved(c.id, colls, now); return (
               <tr key={c.id} className="border-t border-border">
                 <td className="p-2">{label(c.id)}</td><td className="p-2">${c.balance.toFixed(2)}</td>
                 <td className="p-2">${r.toFixed(2)}</td><td className="p-2">${Math.max(0, c.balance - r).toFixed(2)}</td>
@@ -117,8 +145,21 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
             ))}
           </div>
           <div className="hidden sm:block">
-          <Table head={["Driver", "Purpose", "Amount", "Method", "Received", "Reference", "Evidence", "Recorded By", "Deadline", "Time Left", "Status", ""]} empty={tab === "pending" ? "Nothing waiting for verification." : "No payments recorded yet."}>
-            {(tab === "pending" ? pending : colls).map((c) => (
+          <Table headers={<>
+            <SortableColumnHeader label="Driver" className="p-2 font-semibold" {...paySort.header("driver")} />
+            <SortableColumnHeader label="Purpose" className="p-2 font-semibold" {...paySort.header("purpose")} />
+            <SortableColumnHeader label="Amount" className="p-2 font-semibold" {...paySort.header("amount")} />
+            <SortableColumnHeader label="Method" className="p-2 font-semibold" {...paySort.header("method")} />
+            <SortableColumnHeader label="Received" className="p-2 font-semibold" {...paySort.header("received")} />
+            <SortableColumnHeader label="Reference" className="p-2 font-semibold" {...paySort.header("reference")} />
+            <SortableColumnHeader label="Evidence" className="p-2 font-semibold" {...paySort.header("evidence")} />
+            <SortableColumnHeader label="Recorded By" className="p-2 font-semibold" {...paySort.header("recordedBy")} />
+            <SortableColumnHeader label="Deadline" className="p-2 font-semibold" {...paySort.header("deadline")} />
+            <SortableColumnHeader label="Time Left" className="p-2 font-semibold" {...paySort.header("timeLeft")} />
+            <SortableColumnHeader label="Status" className="p-2 font-semibold" {...paySort.header("status")} />
+            <th className="p-2 font-semibold" />
+          </>} empty={tab === "pending" ? "Nothing waiting for verification." : "No payments recorded yet."}>
+            {paySort.rows.map((c) => (
               <tr key={c.id} className="border-t border-border align-top">
                 <td className="p-2">{info(c.chargeId).driver}<History c={c} /></td>
                 <td className="p-2">{info(c.chargeId).purpose}</td>
@@ -191,12 +232,12 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
 function Btn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return <button onClick={onClick} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">{children}</button>;
 }
-function Table({ head, empty, children }: { head: string[]; empty: string; children: React.ReactNode[] }) {
+function Table({ headers, empty, children }: { headers: ReactNode; empty: string; children: React.ReactNode[] }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
       <table className="w-full text-sm">
-        <thead className="bg-muted text-left text-xs text-muted-foreground"><tr>{head.map((h, i) => <th key={i} className="p-2 font-semibold">{h}</th>)}</tr></thead>
-        <tbody>{children.length ? children : <tr><td colSpan={head.length} className="p-6 text-center text-muted-foreground">{empty}</td></tr>}</tbody>
+        <thead className="bg-muted text-left text-xs text-muted-foreground"><tr>{headers}</tr></thead>
+        <tbody>{children.length ? children : <tr><td colSpan={12} className="p-6 text-center text-muted-foreground">{empty}</td></tr>}</tbody>
       </table>
     </div>
   );

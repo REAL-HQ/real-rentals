@@ -1,3 +1,6 @@
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { etToday, monthRange as monthRange_, previousMonthRange } from "@/lib/money-rules";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
@@ -387,6 +390,21 @@ export function Ledger({
   }, [refresh]);
 
   const total = rows.reduce((s, r) => s + r.amount, 0);
+  const gapRows = gaps?.status === "ready" ? gaps.rows : [];
+  const gapSort = useTableSort(gapRows, {
+    date: { kind: "date", get: (row) => row.incurredOn },
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicleLabel }) },
+    category: { kind: "text", get: (row) => categoryLabel(row.category) },
+    description: { kind: "text", get: (row) => row.description },
+    amount: { kind: "number", firstDir: "desc", get: (row) => row.amountText },
+  });
+  const ledgerSort = useTableSort(rows, {
+    date: { kind: "date", get: (r) => r.incurred_on },
+    vehicle: { kind: "text", get: (r) => vehicleSortText({ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }) },
+    category: { kind: "text", get: (r) => EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category },
+    description: { kind: "text", get: (r) => r.description },
+    amount: { kind: "number", firstDir: "desc", get: (r) => r.amount },
+  });
 
   async function onDelete(r: Expense) {
     if (!confirm(`Delete this ${r.category} expense of ${money2(r.amount)}?\n\n${r.description}`)) return;
@@ -461,16 +479,16 @@ export function Ledger({
           <table className="w-full text-sm">
             <thead className="bg-[#FAFAFB] text-left">
               <tr>
-                <th className="px-4 py-2.5 font-medium">Date</th>
-                <th className="px-4 py-2.5 font-medium">Vehicle</th>
-                <th className="px-4 py-2.5 font-medium">Category</th>
-                <th className="px-4 py-2.5 font-medium">Description</th>
-                <th className="px-4 py-2.5 font-medium text-right">Amount</th>
+                <SortableColumnHeader label="Date" className="px-4 py-2.5 font-medium" {...gapSort.header("date")} />
+                <SortableColumnHeader label="Vehicle" className="px-4 py-2.5 font-medium" {...gapSort.header("vehicle")} />
+                <SortableColumnHeader label="Category" className="px-4 py-2.5 font-medium" {...gapSort.header("category")} />
+                <SortableColumnHeader label="Description" className="px-4 py-2.5 font-medium" {...gapSort.header("description")} />
+                <SortableColumnHeader label="Amount" align="right" className="px-4 py-2.5 font-medium text-right" {...gapSort.header("amount")} />
                 <th className="px-4 py-2.5 font-medium">Receipt</th>
               </tr>
             </thead>
             <tbody>
-              {gaps.rows.map((row) => (
+              {gapSort.rows.map((row) => (
                 <tr key={row.id} className="border-t border-border">
                   <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                     {/^\d{4}-\d{2}-\d{2}$/.test(row.incurredOn) ? fmtDate(row.incurredOn + "T00:00:00") : "Unknown"}
@@ -506,17 +524,17 @@ export function Ledger({
           <table className="w-full text-sm max-lg:min-w-[56rem]">
             <thead className="bg-[#FAFAFB] text-left">
               <tr>
-                <th className="px-4 py-2.5 font-medium">Date</th>
-                <th className="px-4 py-2.5 font-medium">Vehicle</th>
-                <th className="px-4 py-2.5 font-medium">Category</th>
-                <th className="px-4 py-2.5 font-medium">Description</th>
-                <th className="px-4 py-2.5 font-medium text-right">Amount</th>
+                <SortableColumnHeader label="Date" className="px-4 py-2.5 font-medium" {...ledgerSort.header("date")} />
+                <SortableColumnHeader label="Vehicle" className="px-4 py-2.5 font-medium" {...ledgerSort.header("vehicle")} />
+                <SortableColumnHeader label="Category" className="px-4 py-2.5 font-medium" {...ledgerSort.header("category")} />
+                <SortableColumnHeader label="Description" className="px-4 py-2.5 font-medium" {...ledgerSort.header("description")} />
+                <SortableColumnHeader label="Amount" align="right" className="px-4 py-2.5 font-medium text-right" {...ledgerSort.header("amount")} />
                 <th className="px-4 py-2.5 font-medium">Receipt</th>
                 <th className="px-4 py-2.5" />
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {ledgerSort.rows.map((r) => (
                 <tr key={r.id} {...rowNav(navigate, r.vehicle_id ? { tab: "vehicles", id: r.vehicle_id } : null, "border-t border-border")}>
                   <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                     {fmtDate(r.incurred_on + "T00:00:00")}

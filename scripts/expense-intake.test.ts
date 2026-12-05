@@ -140,7 +140,7 @@ describe("Expense Details", () => {
     expect(details).not.toContain("deleteExpense");
   });
   test("ledger rows open details; inline buttons stop the row click", () => {
-    expect(ledger).toContain("if (r.editable !== false) onOpen(offset + i, r)");
+    expect(ledger).toContain("if (r.editable !== false) onOpen(offset + (serverIndex < 0 ? i : serverIndex), r)");
     expect(ledger).toContain("e.stopPropagation(); onEdit(r, offset + i);");
     expect(ledger).toMatch(/e\.stopPropagation\(\);[^\n]*Delete|onDelete|remove\(r\)/);
   });

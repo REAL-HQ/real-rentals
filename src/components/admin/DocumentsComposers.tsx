@@ -16,6 +16,8 @@ import { FIELD_LABEL, TEAM_CC, pdfLooksEncrypted, type StandaloneField, type Sta
 import { LINK_LABEL, recipientProblems, type DocumentTemplate, type LinkKind } from "@/lib/document-templates";
 import { ownerDateLabel } from "@/lib/owner-agreement";
 import { fmtTimeEt } from "@/lib/date-format";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import {
   searchDocumentRecords,
   listSentDocuments,
@@ -348,16 +350,30 @@ export function SentDocuments({ reloadKey, type = "all", previewRows }: { reload
   const contact = (r: SentDocumentRow, action: string) => confirmContact({ applicationId: r.applicationId, email: r.recipientEmail }, action);
 
   const shown = (rows ?? []).filter((r) => type === "all" || r.type === type);
+  const sorted = useTableSort(shown, {
+    type: { kind: "status", get: (r) => r.type },
+    recipient: { kind: "text", get: (r) => r.recipientName },
+    sent: { kind: "date", get: (r) => r.sentAt },
+    signed: { kind: "date", get: (r) => r.signedAt },
+    status: { kind: "status", get: (r) => r.status },
+  });
   return (
     <section data-testid="documents-sent">
       {rows === null ? <p className="text-sm text-muted-foreground">Loading</p> : shown.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="documents-sent-empty">Nothing Sent Yet</p> : (
         <div className="overflow-x-auto rounded-xl border border-border bg-white">
           <table className="w-full text-sm" data-testid="documents-sent-table">
             <thead className="bg-[#FAFAFB] text-left text-[11px] text-[#55555E]">
-              <tr><th className="p-3">Type</th><th className="p-3">Recipient</th><th className="p-3">Sent</th><th className="p-3">Signed</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr>
+              <tr>
+                <SortableColumnHeader label="Type" className="p-3" {...sorted.header("type")} />
+                <SortableColumnHeader label="Recipient" className="p-3" {...sorted.header("recipient")} />
+                <SortableColumnHeader label="Sent" className="p-3" {...sorted.header("sent")} />
+                <SortableColumnHeader label="Signed" className="p-3" {...sorted.header("signed")} />
+                <SortableColumnHeader label="Status" className="p-3" {...sorted.header("status")} />
+                <th className="p-3">Actions</th>
+              </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {sorted.rows.map((r) => {
                 const a = r.actions;
                 const off = busy === r.id;
                 return (

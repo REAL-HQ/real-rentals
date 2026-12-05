@@ -15,11 +15,14 @@ import {
   type OnboardingChecklistResult,
 } from "@/lib/onboarding-checklist";
 import {
+  documentStatusLabel,
   DriverDocExpiryCell,
   DriverDocExpiryFilter,
   DriverDocExpiryHeader,
   DriverDocExpiryNotice,
 } from "./DriverDocExpiry";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { getDriverDocExpiry } from "@/lib/driver-doc-expiry-column.functions";
 import {
   DRIVER_DOC_EXPIRY_ENABLED,
@@ -212,6 +215,7 @@ import type { ApprovedNotRentingResult } from "@/lib/booking-funnel";
 import { getDriverListRow, listDriverRows, type DriverListResult } from "@/lib/drivers-list.functions";
 import {
   CONTACT_STATUSES,
+  contactStatusLabel,
   readContactStatus,
   type ContactStatusState,
 } from "@/lib/contact-status";
@@ -1054,6 +1058,7 @@ setDocCounts(requiredDocCounts(rows));
   const grouped = useMemo(() => {
     const q = externalSearch.trim().toLowerCase();
     const showClosed = isClosedContactStatus(contactFilter);
+    const documentLabelById = new Map<string, string>();
     const filteredRows = (
       filter === CLOSED_CONTACT_FILTER_KEY
         ? drivers
@@ -1077,19 +1082,26 @@ setDocCounts(requiredDocCounts(rows));
       // readContactStatus already answers New for a row that has no value, so
       // filtering by New finds the leads nobody has worked yet.
       .filter((a) => contactFilter === "all" || readContactStatus(a).state.status === contactFilter)
-      .filter((a) => DRIVER_DOC_EXPIRY_ENABLED !== true || docFilter === "all" || documentListStatus(docExpiry, a.id, docRowsById) === docFilter)
+      .filter((a) => {
+        if (DRIVER_DOC_EXPIRY_ENABLED !== true) return true;
+        const status = documentListStatus(docExpiry, a.id, docRowsById);
+        documentLabelById.set(a.id, documentStatusLabel(status, docRowsById.get(a.id)?.separateLabel ?? null));
+        return docFilter === "all" || status === docFilter;
+      })
       .filter((a) => {
       if (!q) return true;
       const hay =
         `${a.full_name ?? ""} ${a.email ?? ""} ${a.phone ?? ""} ${a.city ?? ""} ${a.state ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
-    const byKey = new Map<string, { primary: Application; history: Application[] }>();
+    const byKey = new Map<string, { primary: Application; history: Application[]; documentLabel: string }>();
     for (const row of filteredRows) {
       const key = row.primary_application_id ?? row.id;
-      const entry = byKey.get(key) ?? { primary: row, history: [] };
-      if (row.id === key) entry.primary = row;
-      else entry.history.push(row);
+      const entry = byKey.get(key) ?? { primary: row, history: [], documentLabel: documentLabelById.get(row.id) ?? "" };
+      if (row.id === key) {
+        entry.primary = row;
+        entry.documentLabel = documentLabelById.get(row.id) ?? "";
+      } else entry.history.push(row);
       byKey.set(key, entry);
     }
     // Sort history within each group newest-first
@@ -1103,6 +1115,19 @@ setDocCounts(requiredDocCounts(rows));
       return (b.primary.created_at ?? "").localeCompare(a.primary.created_at ?? "");
     });
   }, [drivers, filter, contactFilter, docFilter, docExpiry, docRowsById, externalSearch, held, activeRenters, needsStaff, blacklisted, completedBookingIds, cancelledBookingIds]);
+  const sortedDrivers = useTableSort(grouped, {
+    name: { kind: "text", get: (g) => g.primary.full_name },
+    contact: { kind: "status", get: (g) => contactStatusLabel(readContactStatus(g.primary).state.status) },
+    status: { kind: "status", get: (g) => driverStatusDisplay(g.primary.status, needsStaff.get(g.primary.id), blacklisted.get(g.primary.id)).label },
+    phone: { kind: "text", get: (g) => g.primary.phone },
+    email: { kind: "text", get: (g) => g.primary.email },
+    readiness: {
+      kind: "status",
+      get: (g) => (canSeeSensitive ? readinessIndex.get(g.primary.id)?.stateLabel ?? "" : "Manager Only"),
+    },
+    documents: { kind: "status", get: (g) => g.documentLabel },
+    applied: { kind: "date", get: (g) => g.primary.created_at },
+  });
 
   const funnelRows = useMemo(() => {
     const q = externalSearch.trim().toLowerCase();
@@ -1638,21 +1663,21 @@ setDocCounts(requiredDocCounts(rows));
           <table className="w-full table-fixed text-sm" data-testid="drivers-table">
             <thead className="bg-[#FAFAFB] text-[11px] tracking-wider text-muted-foreground">
               <tr>
-                <th className="max-lg:w-[28%] text-left font-medium px-2 py-2.5 border-b border-border">Name</th>
-                <th className="w-[11%] text-left font-medium px-3 py-2.5 border-b border-border">Contact</th>
-                <th className="w-[13%] text-left font-medium px-3 py-2.5 border-b border-border">Status</th>
-                <th className="w-[12%] text-left font-medium px-3 py-2.5 border-b border-border">Phone</th>
-                <th className="w-[16%] xl:w-[18%] text-left font-medium px-2 py-2.5 border-b border-border">Email</th>
-                <th className="w-[13%] text-left font-medium px-3 py-2.5 border-b border-border">Readiness</th>
+                <SortableColumnHeader label="Name" className="max-lg:w-[28%] text-left font-medium px-2 py-2.5 border-b border-border" {...sortedDrivers.header("name")} />
+                <SortableColumnHeader label="Contact" className="w-[11%] text-left font-medium px-3 py-2.5 border-b border-border" {...sortedDrivers.header("contact")} />
+                <SortableColumnHeader label="Status" className="w-[13%] text-left font-medium px-3 py-2.5 border-b border-border" {...sortedDrivers.header("status")} />
+                <SortableColumnHeader label="Phone" className="w-[12%] text-left font-medium px-3 py-2.5 border-b border-border" {...sortedDrivers.header("phone")} />
+                <SortableColumnHeader label="Email" className="w-[16%] xl:w-[18%] text-left font-medium px-2 py-2.5 border-b border-border" {...sortedDrivers.header("email")} />
+                <SortableColumnHeader label="Readiness" className="w-[13%] text-left font-medium px-3 py-2.5 border-b border-border" {...sortedDrivers.header("readiness")} />
                 {DRIVER_DOC_EXPIRY_ENABLED === true && driversLoaded && canSeeSensitive ? (
-                  <DriverDocExpiryHeader />
+                  <DriverDocExpiryHeader {...sortedDrivers.header("documents")} />
                 ) : null}
-                <th className="w-[11%] text-left font-medium px-2 py-2.5 border-b border-border">Applied</th>
+                <SortableColumnHeader label="Applied" className="w-[11%] text-left font-medium px-2 py-2.5 border-b border-border" {...sortedDrivers.header("applied")} />
                 <th className="w-10 px-2 py-2.5 border-b border-border text-right sticky right-0 bg-[#FAFAFB]"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {grouped.flatMap(({ primary: a, history }) => {
+              {sortedDrivers.rows.flatMap(({ primary: a, history }) => {
                 const veh = a.vehicle_id ? vehicleMap[a.vehicle_id] : null;
                 const isExpanded = expanded.has(a.id);
                 const createdMs = a.created_at ? new Date(a.created_at).getTime() : null;

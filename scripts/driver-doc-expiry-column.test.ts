@@ -95,7 +95,7 @@ describe("driver document expiry", () => {
     assert.equal(ui.includes("useServerFn"), false);
     assert.match(panel, /DRIVER_DOC_EXPIRY_ENABLED === true && driversLoaded && canSeeSensitive/);
     assert.match(panel, /<DriverDocExpiryFilter/);
-    assert.match(panel, /<DriverDocExpiryHeader \/>/);
+    assert.match(panel, /<DriverDocExpiryHeader /);
     assert.match(panel, /<DriverDocExpiryCell/);
     assert.match(panel, /<DriverDocExpiryNotice/);
     const rowIndex = panel.indexOf("documentRowIndex(docExpiry)");

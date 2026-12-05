@@ -125,11 +125,11 @@ describe("earnings tab shows fee, then earnings, then expenses, then net", () =>
       at('label="Earnings"'),
       at('label="Your Expenses"'),
       at('label="Net"'),
-      at(">Month</th>"),
-      at(">Revenue</th>"),
-      at(">{feeLabel}</th>"),
-      at(">Earnings</th>"),
-      at(">Your Expenses</th>"),
+      at('<SortableColumnHeader label="Month"'),
+      at('<SortableColumnHeader label="Revenue"'),
+      at("<SortableColumnHeader label={feeLabel}"),
+      at('<SortableColumnHeader label="Earnings"'),
+      at('<SortableColumnHeader label="Your Expenses"'),
     ];
     expect(order.every((n) => n >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));

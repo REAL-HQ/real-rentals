@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { SortableColumnHeader } from "@/components/admin/SortableColumnHeader";
 import type { DriverReceipt } from "@/lib/driver-receipts";
+import { useTableSort } from "@/lib/use-table-sort";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
 
 /**
@@ -13,6 +15,12 @@ export function DriverReceipts({ read }: { read: () => Promise<DriverReceipt[]> 
     queryFn: () => read(),
   });
   const [openId, setOpenId] = useState<string | null>(null);
+  const sorted = useTableSort(data ?? [], {
+    date: { kind: "date", get: (receipt) => receipt.date },
+    purpose: { kind: "text", get: (receipt) => receipt.purpose },
+    status: { kind: "status", get: (receipt) => formatStatusLabel(receipt.status) },
+    amount: { kind: "number", firstDir: "desc", get: (receipt) => receipt.amount },
+  });
   const open = data?.find((receipt) => receipt.id === openId) ?? null;
 
   return (
@@ -38,15 +46,15 @@ export function DriverReceipts({ read }: { read: () => Promise<DriverReceipt[]> 
           <table className="mt-4 w-full text-sm">
             <thead className="text-xs tracking-wider text-muted-foreground text-left">
               <tr>
-                <th className="py-2">Date</th>
-                <th>What It Was For</th>
-                <th>Status</th>
-                <th className="text-right">Amount</th>
+                <SortableColumnHeader label="Date" className="py-2" {...sorted.header("date")} />
+                <SortableColumnHeader label="What It Was For" className="" {...sorted.header("purpose")} />
+                <SortableColumnHeader label="Status" className="" {...sorted.header("status")} />
+                <SortableColumnHeader label="Amount" align="right" className="text-right" {...sorted.header("amount")} />
                 <th className="text-right">Receipt</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {data.map((receipt) => (
+              {sorted.rows.map((receipt) => (
                 <tr key={receipt.id}>
                   <td className="py-2">{receipt.date ?? "—"}</td>
                   <td>{receipt.purpose ?? "—"}</td>

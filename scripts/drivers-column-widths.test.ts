@@ -18,7 +18,8 @@ describe("drivers column widths", () => {
   });
 
   test("Name takes the leftover width at lg and up", () => {
-    expect(head).toContain('<th className="max-lg:w-[28%] text-left font-medium px-2 py-2.5 border-b border-border">Name</th>');
+    expect(head).toContain('label="Name"');
+    expect(head).toContain('className="max-lg:w-[28%] text-left font-medium px-2 py-2.5 border-b border-border"');
   });
 
   test("the other columns keep their shares", () => {
@@ -30,7 +31,8 @@ describe("drivers column widths", () => {
       ["w-[13%]", "Readiness"],
       ["w-[11%]", "Applied"],
     ]) {
-      expect(head).toMatch(new RegExp(`<th className="${w.replace(/[[\]%]/g, "\\$&")} [^"]*">${label}</th>`));
+      expect(head).toContain(`label="${label}"`);
+      expect(head).toContain(`className="${w}`);
     }
   });
 

@@ -24,6 +24,9 @@ import {
   type WeekDay,
   type WeekItemStatus,
 } from "@/lib/week-calendar";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "../SortableColumnHeader";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { RenterAvatar } from "./RenterAvatar";
 
@@ -37,6 +40,15 @@ const STATUS_TONE: Record<WeekItemStatus, string> = {
 
 /** Flat solid chip. No gradient and no side border: the words carry the meaning. */
 const NOTE_CHIP = "mt-0.5 inline-block rounded-md bg-[#F0F0F2] px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#3C3C43]";
+
+function earliestPaidDay(applied: { paidDay: string }[]): string | null {
+  let best: string | null = null;
+  for (const item of applied) {
+    if (!item.paidDay) continue;
+    if (!best || item.paidDay < best) best = item.paidDay;
+  }
+  return best;
+}
 
 function PaymentTiming({ paidDay, paidAt, daysFromDue, compact = false }: { paidDay: string; paidAt: string | null; daysFromDue: number | null; compact?: boolean }) {
   const note = paymentCreditNote(daysFromDue);
@@ -453,6 +465,23 @@ function ColumnGroup({ widths }: { widths: readonly string[] }) {
 function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHead = false }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter>; stickyHead?: boolean } & Required<Renderers>) {
   const who = (rentalId: string | null, driverId?: string | null) =>
     (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
+  const vehicleText = (rentalId: string | null, driverId?: string | null) => vehicleSortText({ label: who(rentalId, driverId).vehicleId });
+  const scheduledSort = useTableSort(day.scheduled, {
+    renter: { kind: "text", get: (s) => who(s.rentalId).name },
+    vehicle: { kind: "text", get: (s) => vehicleText(s.rentalId) },
+    charge: { kind: "text", get: (s) => s.label },
+    amount: { kind: "number", firstDir: "desc", get: (s) => s.amount },
+    status: { kind: "status", get: (s) => WEEK_ITEM_STATUS_LABEL[s.status] },
+    paysBy: { kind: "text", get: (s) => (s.autopay ? "Autopay" : "Manual") },
+    paidOn: { kind: "date", get: (s) => earliestPaidDay(s.applied) },
+  });
+  const receivedSort = useTableSort(day.received, {
+    renter: { kind: "text", get: (c) => who(c.rentalId, c.driverId).name },
+    vehicle: { kind: "text", get: (c) => vehicleText(c.rentalId, c.driverId) },
+    charge: { kind: "text", get: (c) => c.label },
+    paidOn: { kind: "date", get: (c) => c.paidAt ?? c.paidDay },
+    amount: { kind: "number", firstDir: "desc", get: (c) => c.amount },
+  });
   const sticky = stickyHead ? " sticky top-0 z-10 bg-[#FAFAFB]" : "";
   // 16px each side is a 32px gutter. Status keeps 40px on the left, after Amount.
   const th = `whitespace-nowrap px-4 py-2 text-left text-[11px] font-semibold text-[#55555E]${sticky}`;
@@ -494,10 +523,18 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
             <table className="w-full table-fixed" data-testid="week-day-rows">
               <ColumnGroup widths={SCHEDULED_COLS} />
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={thAmount}>Amount</th><th className={thStatus}>Status</th><th className={th}>Pays By</th><th className={th}>Paid On</th></tr>
+                <tr>
+                  <SortableColumnHeader label="Renter" className={th} {...scheduledSort.header("renter")} />
+                  <SortableColumnHeader label="Vehicle" className={th} {...scheduledSort.header("vehicle")} />
+                  <SortableColumnHeader label="Charge" className={th} {...scheduledSort.header("charge")} />
+                  <SortableColumnHeader label="Amount" align="right" className={thAmount} {...scheduledSort.header("amount")} />
+                  <SortableColumnHeader label="Status" className={thStatus} {...scheduledSort.header("status")} />
+                  <SortableColumnHeader label="Pays By" className={th} {...scheduledSort.header("paysBy")} />
+                  <SortableColumnHeader label="Paid On" className={th} {...scheduledSort.header("paidOn")} />
+                </tr>
               </thead>
               <tbody>
-                {day.scheduled.map((s) => {
+                {scheduledSort.rows.map((s) => {
                   const r = who(s.rentalId);
                   return (
                     <tr key={s.key} className="border-t border-[#EDEDF0]" data-testid="week-day-row">
@@ -550,10 +587,16 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
             <table className="w-full table-fixed" data-testid="week-day-received">
               <ColumnGroup widths={RECEIVED_COLS} />
               <thead className="bg-[#FAFAFB]">
-                <tr><th className={th}>Renter</th><th className={th}>Vehicle</th><th className={th}>Charge</th><th className={th}>Paid On</th><th className={thAmount}>Amount</th></tr>
+                <tr>
+                  <SortableColumnHeader label="Renter" className={th} {...receivedSort.header("renter")} />
+                  <SortableColumnHeader label="Vehicle" className={th} {...receivedSort.header("vehicle")} />
+                  <SortableColumnHeader label="Charge" className={th} {...receivedSort.header("charge")} />
+                  <SortableColumnHeader label="Paid On" className={th} {...receivedSort.header("paidOn")} />
+                  <SortableColumnHeader label="Amount" align="right" className={thAmount} {...receivedSort.header("amount")} />
+                </tr>
               </thead>
               <tbody>
-                {day.received.map((c) => {
+                {receivedSort.rows.map((c) => {
                   const r = who(c.rentalId, c.driverId);
                   return (
                     <tr key={c.key} className="border-t border-[#EDEDF0]">

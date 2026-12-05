@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { assignUnmatchedPaymentQueue, dismissUnmatchedPaymentQueue, listUnmatchedPaymentQueue } from "@/lib/unmatched-payments.functions";
 import { formatUnmatchedAmount, unmatchedWhyLabel, type UnmatchedPaymentRow } from "@/lib/unmatched-payments";
 import { invalidateLedger } from "@/lib/ledger-refresh";
@@ -34,6 +36,13 @@ export function UnmatchedPaymentsQueue() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const sorted = useTableSort(rows ?? [], {
+    amount: { kind: "number", firstDir: "desc", get: (row) => row.amountCents },
+    renter: { kind: "text", get: (row) => row.renterName },
+    email: { kind: "text", get: (row) => row.email },
+    why: { kind: "status", get: (row) => unmatchedWhyLabel(row.why) },
+    reference: { kind: "text", get: (row) => row.stripePaymentIntentId || row.stripeInvoiceId || row.stripeChargeId },
+  });
   if (hidden || rows === null) return null;
   return (
     <section aria-label="Unmatched Payments" className="mb-6 rounded-md border border-[#E4E4E7] bg-white p-4" data-testid="unmatched-payments">
@@ -47,13 +56,16 @@ export function UnmatchedPaymentsQueue() {
           <table className="w-full text-left text-xs">
             <thead className="text-[#6B6B75]">
               <tr>
-                {["Amount", "Renter", "Email", "Why", "Reference", "Assign"].map((heading) => (
-                  <th key={heading} className="whitespace-nowrap py-2 pr-3 font-medium">{heading}</th>
-                ))}
+                <SortableColumnHeader label="Amount" className="whitespace-nowrap py-2 pr-3 font-medium" {...sorted.header("amount")} />
+                <SortableColumnHeader label="Renter" className="whitespace-nowrap py-2 pr-3 font-medium" {...sorted.header("renter")} />
+                <SortableColumnHeader label="Email" className="whitespace-nowrap py-2 pr-3 font-medium" {...sorted.header("email")} />
+                <SortableColumnHeader label="Why" className="whitespace-nowrap py-2 pr-3 font-medium" {...sorted.header("why")} />
+                <SortableColumnHeader label="Reference" className="whitespace-nowrap py-2 pr-3 font-medium" {...sorted.header("reference")} />
+                <th className="whitespace-nowrap py-2 pr-3 font-medium">Assign</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {sorted.rows.map((row) => {
                 const ref = row.stripePaymentIntentId || row.stripeInvoiceId || row.stripeChargeId || "—";
                 return (
                   <tr key={row.id} className="border-t border-[#EDEDF0]" data-testid="unmatched-payment-row">

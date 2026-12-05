@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { getRenterPayments, getUnmatchedRenterPayments } from "@/lib/renter-payments.functions";
 import {
   formatPaymentAmount,
@@ -98,18 +100,25 @@ export function PaymentsCard({
 }
 
 export function PaymentsTable({ payments }: { payments: RenterPaymentListItem[] }) {
+  const sorted = useTableSort(payments, {
+    date: { kind: "date", get: (row) => row.paidDate ?? row.paidAt },
+    amount: { kind: "number", firstDir: "desc", get: (row) => row.amount },
+    invoice: { kind: "text", get: (row) => row.invoiceNumber },
+  });
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b text-left text-[#9A9AA3]">
-            {["Date", "Amount", "Invoice", "Receipt", "Links"].map((head) => (
-              <th key={head} className="py-2 pr-3 font-medium">{head}</th>
-            ))}
+            <SortableColumnHeader label="Date" className="py-2 pr-3 font-medium" {...sorted.header("date")} />
+            <SortableColumnHeader label="Amount" className="py-2 pr-3 font-medium" {...sorted.header("amount")} />
+            <SortableColumnHeader label="Invoice" className="py-2 pr-3 font-medium" {...sorted.header("invoice")} />
+            <th className="py-2 pr-3 font-medium">Receipt</th>
+            <th className="py-2 pr-3 font-medium">Links</th>
           </tr>
         </thead>
         <tbody>
-          {payments.map((row) => (
+          {sorted.rows.map((row) => (
             <tr key={row.id} className="border-b align-top">
               <td className="py-2 pr-3 whitespace-nowrap text-[#111114]">{formatRenterPaymentDate(row)}</td>
               <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-[#111114]">{formatPaymentAmount(row.amount)}</td>

@@ -1,6 +1,9 @@
 import { AdminToolbar, TOOLBAR, TopSearchChip } from "./AdminToolbar";
 import { rowOpenProps, rowHref } from "@/lib/row-click";
 import { useCallback, useEffect, useState } from "react";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
+import { vehicleSortText } from "@/lib/admin-table-sort";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
@@ -339,6 +342,13 @@ function FleetVehicles({
   });
   const result = listQuery.data;
   const rows = result?.rows ?? [];
+  const sortedVehicles = useTableSort(rows, {
+    vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
+    color: { kind: "text", get: (v) => v.color },
+    readiness: { kind: "status", get: (v) => READINESS_LABEL[v.readiness] },
+    availability: { kind: "status", get: (v) => availabilityLabel(v) },
+    rate: { kind: "number", get: (v) => v.weekly_rate, firstDir: "desc" },
+  });
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / VEHICLE_LIST_PAGE_SIZE));
   const load = useCallback(() => void listQuery.refetch(), [listQuery]);
@@ -663,16 +673,16 @@ function FleetVehicles({
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
-                <th className="px-3 py-2 font-medium">Vehicle</th>
-                <th className="px-3 py-2 font-medium">Color</th>
-                <th className="px-3 py-2 font-medium">Readiness</th>
-                <th className="px-3 py-2 font-medium">Availability</th>
-                <th className="px-3 py-2 font-medium">Weekly Rate</th>
+                <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sortedVehicles.header("vehicle")} />
+                <SortableColumnHeader label="Color" className="px-3 py-2 font-medium" {...sortedVehicles.header("color")} />
+                <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
+                <SortableColumnHeader label="Availability" className="px-3 py-2 font-medium" {...sortedVehicles.header("availability")} />
+                <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...sortedVehicles.header("rate")} />
                 <th className="w-28 px-2 py-2 font-medium text-right" aria-label="Actions"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((v, index) => (
+              {sortedVehicles.rows.map((v, index) => (
                 <tr key={v.id} className="group border-t border-border cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
                   <td className="w-10 px-3 py-2 tabular-nums text-muted-foreground">{rowNumber(index)}</td>
                   <td className="px-3 py-2.5 min-w-0 max-w-[22rem] align-middle">

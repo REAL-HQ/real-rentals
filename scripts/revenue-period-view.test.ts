@@ -124,9 +124,9 @@ describe("Month, Week, and Day views", () => {
     expect(src).toContain('data-testid="week-day-modal"');
     expect(src).toContain("<DialogTitle");
     expect(src).toContain("onOpenChange={(v) => { if (!v) setOpenDay(null); }}");
-    expect(src).toContain(">Status<");
-    expect(src).toContain(">Pays By<");
-    expect(src).toContain(">Paid On<");
+    expect(src).toContain('label="Status"');
+    expect(src).toContain('label="Pays By"');
+    expect(src).toContain('label="Paid On"');
     // Week tiles and month cells share the same opener. Day keeps the lists inline.
     expect(src).toContain("onOpen={() => setOpenDay(d.date)}");
     expect(src).toContain("onOpen={() => onOpen(d.date)}");

@@ -3,6 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { useEffect, useState } from "react";
 import { LinkedVehicleCell } from "./VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { FleetServiceCenter } from "./FleetServiceCenter";
 import { OilChangePhotoReminders } from "./OilChangePhotoNotice";
 import { supabase } from "@/integrations/supabase/client";
@@ -90,6 +93,12 @@ const CATEGORY_LABEL: Record<string, string> = {
   inspection: "Inspection",
 };
 
+const SERVICE_STATUS_LABEL: Record<string, string> = {
+  scheduled: "Scheduled",
+  in_progress: "In Progress",
+  completed: "Completed",
+};
+
 function categoryLabel(category: string | null | undefined): string {
   if (!category) return "—";
   return CATEGORY_LABEL[category] ?? category;
@@ -147,6 +156,30 @@ export function MaintenancePanel({
     filtered = [];
   const vehicleFallback = (v: VehicleLite) => ({
     year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin, unitNumber: v.unit_number,
+  });
+  const sortedRecords = useTableSort(filtered, {
+    vehicle: {
+      kind: "text",
+      get: (row) => {
+        const vehicle = vehicles.find((item) => item.id === row.vehicle_id);
+        return vehicle
+          ? vehicleSortText({ year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin, unitNumber: vehicle.unit_number })
+          : "";
+      },
+    },
+    status: { kind: "status", get: (row) => SERVICE_STATUS_LABEL[row.status] ?? row.status },
+    item: { kind: "text", get: (row) => row.item },
+    category: { kind: "status", get: (row) => (row.category ? CATEGORY_LABEL[row.category] ?? row.category : null) },
+    due: { kind: "date", get: (row) => row.due_date },
+    cost: {
+      kind: "number",
+      firstDir: "desc",
+      get: (row) => {
+        const amount = Number(row.total_cost);
+        return Number.isFinite(amount) && amount !== 0 ? amount : null;
+      },
+    },
+    notes: { kind: "text", get: (row) => row.notes },
   });
 
   async function updateStatus(id: string, status: string) {
@@ -384,17 +417,17 @@ export function MaintenancePanel({
           <table className="w-full table-fixed text-left text-sm" data-testid="service-records-table">
             <thead className="bg-[#FAFAFB] text-[11px] font-semibold text-[#55555E]">
               <tr>
-                <th className="w-[22%] px-3 py-2">Vehicle</th>
-                <th className="w-[16%] px-3 py-2">Status</th>
-                <th className="w-[14%] px-3 py-2">Item</th>
-                <th className="w-[12%] px-3 py-2">Category</th>
-                <th className="w-[12%] px-3 py-2">Due</th>
-                <th className="w-[10%] px-3 py-2">Cost</th>
-                <th className="w-[14%] px-3 py-2">Notes</th>
+                <SortableColumnHeader label="Vehicle" className="w-[22%] px-3 py-2" {...sortedRecords.header("vehicle")} />
+                <SortableColumnHeader label="Status" className="w-[16%] px-3 py-2" {...sortedRecords.header("status")} />
+                <SortableColumnHeader label="Item" className="w-[14%] px-3 py-2" {...sortedRecords.header("item")} />
+                <SortableColumnHeader label="Category" className="w-[12%] px-3 py-2" {...sortedRecords.header("category")} />
+                <SortableColumnHeader label="Due" className="w-[12%] px-3 py-2" {...sortedRecords.header("due")} />
+                <SortableColumnHeader label="Cost" className="w-[10%] px-3 py-2" {...sortedRecords.header("cost")} />
+                <SortableColumnHeader label="Notes" className="w-[14%] px-3 py-2" {...sortedRecords.header("notes")} />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filtered.map((r) => (
+              {sortedRecords.rows.map((r) => (
                 <tr key={r.id} {...rowNav(navigate, r.vehicle_id ? { tab: "vehicles", id: r.vehicle_id } : null)}>
                   <td className="px-3 py-2">
                     {(() => {

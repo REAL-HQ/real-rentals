@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { useServerFn } from "@tanstack/react-start";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,19 @@ export function StripeCollections() {
   const money = (field: "gross" | "refunds" | "fees" | "net") => report?.collectionsComplete
     ? report.totals?.length ? report.totals.map(t => formatStripeAmount(t[field], t.currency)).join(" · ") : "—"
     : "—";
+  const customerSort = useTableSort(customers ?? [], {
+    customer: { kind: "text", get: (c) => c.name },
+    gross: { kind: "number", firstDir: "desc", get: (c) => c.gross },
+    refunds: { kind: "number", firstDir: "desc", get: (c) => c.refunds },
+    fees: { kind: "number", firstDir: "desc", get: (c) => c.fees },
+    net: { kind: "number", firstDir: "desc", get: (c) => c.net },
+  });
+  const subscriptionSort = useTableSort(report?.subscriptions ?? [], {
+    customer: { kind: "text", get: (s) => s.name },
+    status: { kind: "status", get: (s) => subscriptionStatus(s) },
+    next: { kind: "date", get: (s) => (s.nextAt == null ? null : new Date(s.nextAt * 1000)) },
+    rate: { kind: "number", firstDir: "desc", get: (s) => s.scheduledAmount },
+  });
   if (!featureVisible) return null;
   return (
     <section aria-label="Stripe Collections" className="space-y-4">
@@ -61,8 +76,14 @@ export function StripeCollections() {
           <h3 className="text-sm font-semibold text-foreground mb-3">Customer Collections{report && !report.collectionsComplete ? " · Verified Only" : ""}</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="text-muted-foreground"><tr>{["Customer", "Gross", "Refunds", "Fees", "Net"].map(h => <th key={h} className="py-2 pr-3 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
-              <tbody>{customers?.map(c => <tr key={`${c.id}:${c.currency}`} className="border-t border-border"><td className="py-3 pr-3 min-w-28">{c.name}</td>{([c.gross, c.refunds, c.fees, c.net]).map((v, i) => <td key={i} className="py-3 pr-3 whitespace-nowrap tabular-nums">{formatStripeAmount(v, c.currency)}</td>)}</tr>)}</tbody>
+              <thead className="text-muted-foreground"><tr>
+                <SortableColumnHeader label="Customer" className="py-2 pr-3 font-medium whitespace-nowrap" {...customerSort.header("customer")} />
+                <SortableColumnHeader label="Gross" className="py-2 pr-3 font-medium whitespace-nowrap" {...customerSort.header("gross")} />
+                <SortableColumnHeader label="Refunds" className="py-2 pr-3 font-medium whitespace-nowrap" {...customerSort.header("refunds")} />
+                <SortableColumnHeader label="Fees" className="py-2 pr-3 font-medium whitespace-nowrap" {...customerSort.header("fees")} />
+                <SortableColumnHeader label="Net" className="py-2 pr-3 font-medium whitespace-nowrap" {...customerSort.header("net")} />
+              </tr></thead>
+              <tbody>{customerSort.rows.map(c => <tr key={`${c.id}:${c.currency}`} className="border-t border-border"><td className="py-3 pr-3 min-w-28">{c.name}</td>{([c.gross, c.refunds, c.fees, c.net]).map((v, i) => <td key={i} className="py-3 pr-3 whitespace-nowrap tabular-nums">{formatStripeAmount(v, c.currency)}</td>)}</tr>)}</tbody>
             </table>
           </div>
           {!customers?.length && <p className="py-3 text-xs text-muted-foreground">{report?.collectionsComplete ? "No collections in this range." : "—"}</p>}
@@ -71,8 +92,13 @@ export function StripeCollections() {
           <h3 className="text-sm font-semibold text-foreground mb-3">Subscriptions</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="text-muted-foreground"><tr>{["Customer", "Status", "Next Billing", "Base Rate"].map(h => <th key={h} className="py-2 pr-3 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
-              <tbody>{report?.subscriptions.map(s => <tr key={s.id} className="border-t border-border"><td className="py-3 pr-3 min-w-28">{s.name}</td><td className="py-3 pr-3 whitespace-nowrap">{s.status.split("_").map(w => w[0]?.toUpperCase() + w.slice(1)).join(" ")}{s.cancelAtPeriodEnd ? " · Ending" : ""}</td><td className="py-3 pr-3 whitespace-nowrap">{s.nextAt ? fmtDate(s.nextAt * 1000) : "—"}</td><td className="py-3 whitespace-nowrap tabular-nums">{formatStripeAmount(s.scheduledAmount, s.currency)}</td></tr>)}</tbody>
+              <thead className="text-muted-foreground"><tr>
+                <SortableColumnHeader label="Customer" className="py-2 pr-3 font-medium whitespace-nowrap" {...subscriptionSort.header("customer")} />
+                <SortableColumnHeader label="Status" className="py-2 pr-3 font-medium whitespace-nowrap" {...subscriptionSort.header("status")} />
+                <SortableColumnHeader label="Next Billing" className="py-2 pr-3 font-medium whitespace-nowrap" {...subscriptionSort.header("next")} />
+                <SortableColumnHeader label="Base Rate" className="py-2 pr-3 font-medium whitespace-nowrap" {...subscriptionSort.header("rate")} />
+              </tr></thead>
+              <tbody>{subscriptionSort.rows.map(s => <tr key={s.id} className="border-t border-border"><td className="py-3 pr-3 min-w-28">{s.name}</td><td className="py-3 pr-3 whitespace-nowrap">{subscriptionStatus(s)}</td><td className="py-3 pr-3 whitespace-nowrap">{s.nextAt ? fmtDate(s.nextAt * 1000) : "—"}</td><td className="py-3 whitespace-nowrap tabular-nums">{formatStripeAmount(s.scheduledAmount, s.currency)}</td></tr>)}</tbody>
             </table>
           </div>
           {!report?.subscriptions.length && <p className="py-3 text-xs text-muted-foreground">{report ? "No subscriptions." : "—"}</p>}
@@ -80,4 +106,9 @@ export function StripeCollections() {
       </div>
     </section>
   );
+}
+
+function subscriptionStatus(s: { status: string; cancelAtPeriodEnd: boolean }): string {
+  const base = s.status.split("_").map((word) => (word[0] ? word[0].toUpperCase() + word.slice(1) : "")).join(" ");
+  return s.cancelAtPeriodEnd ? `${base} · Ending` : base;
 }

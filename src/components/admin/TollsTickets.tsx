@@ -5,7 +5,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { getTollsTicketsLedger } from "@/lib/tolls-tickets.functions";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
 import type { TollsTicketsLedger } from "@/lib/tolls-tickets";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
 import { SectionCard } from "./ui";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
 
 export function TollsTickets() {
@@ -56,6 +59,17 @@ function TollsTicketsLive() {
 
 function TollsTicketsBody({ ledger }: { ledger: TollsTicketsLedger }) {
   const navigate = useNavigate();
+  const sorted = useTableSort(ledger.lines, {
+    date: { kind: "date", get: (line) => line.dateEt },
+    renter: { kind: "text", get: (line) => line.renter },
+    rental: { kind: "text", get: (line) => line.rental },
+    vehicle: { kind: "text", get: (line) => vehicleSortText({ label: line.vehicle }) },
+    kind: { kind: "text", get: (line) => line.kind },
+    amount: { kind: "number", firstDir: "desc", get: (line) => line.amount },
+    billed: { kind: "status", get: (line) => yesNo(line.billedToRenter) },
+    paid: { kind: "status", get: (line) => yesNo(line.paid) },
+    notes: { kind: "text", get: (line) => line.notes },
+  });
   return (
     <div className="space-y-4">
       <SectionCard title="Ledger" padded={false}>
@@ -68,13 +82,20 @@ function TollsTicketsBody({ ledger }: { ledger: TollsTicketsLedger }) {
             <table className="w-full text-left text-[13px] text-[#111114]">
               <thead className="border-b border-[#EDEDF0] text-[#55555E]">
                 <tr>
-                  {["Date", "Renter", "Rental", "Vehicle", "Kind", "Amount", "Billed To Renter", "Paid", "Link", "Notes"].map((heading) => (
-                    <th key={heading} className="px-3 py-2 font-medium">{heading}</th>
-                  ))}
+                  <SortableColumnHeader label="Date" className="px-3 py-2 font-medium" {...sorted.header("date")} />
+                  <SortableColumnHeader label="Renter" className="px-3 py-2 font-medium" {...sorted.header("renter")} />
+                  <SortableColumnHeader label="Rental" className="px-3 py-2 font-medium" {...sorted.header("rental")} />
+                  <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+                  <SortableColumnHeader label="Kind" className="px-3 py-2 font-medium" {...sorted.header("kind")} />
+                  <SortableColumnHeader label="Amount" className="px-3 py-2 font-medium" {...sorted.header("amount")} />
+                  <SortableColumnHeader label="Billed To Renter" className="px-3 py-2 font-medium" {...sorted.header("billed")} />
+                  <SortableColumnHeader label="Paid" className="px-3 py-2 font-medium" {...sorted.header("paid")} />
+                  <th className="px-3 py-2 font-medium">Link</th>
+                  <SortableColumnHeader label="Notes" className="px-3 py-2 font-medium" {...sorted.header("notes")} />
                 </tr>
               </thead>
               <tbody>
-                {ledger.lines.map((line) => (
+                {sorted.rows.map((line) => (
                   <tr key={`${line.source}-${line.id}`} {...rowNav(navigate, line.rentalId ? { tab: "bookings", view: "past", id: line.rentalId } : null, "border-b border-[#EDEDF0]")}>
                     <td className="px-3 py-2">{line.dateEt ?? "Not Recorded"}</td>
                     <td className="px-3 py-2">{line.renter}</td>

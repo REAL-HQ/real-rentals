@@ -13,7 +13,11 @@ import {
   r2,
   type ForgiveMode,
   type LedgerCredit,
+  type LedgerFee,
+  type LedgerWeek,
 } from "@/lib/late-fee-ledger";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import {
   forgiveRentalLateFees,
   getLateFeeLedger,
@@ -37,6 +41,17 @@ const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("e
 const who = (email: string | null) => (email ? email.split("@")[0] : "Team");
 
 type Kind = "selected" | "amount" | "all";
+
+type FeeLine = { id: string; week: LedgerWeek; fee: LedgerFee | null };
+
+function lateFeeLines(weeks: LedgerWeek[]): FeeLine[] {
+  const lines: FeeLine[] = [];
+  for (const week of weeks) {
+    if (week.fees.length === 0) lines.push({ id: `empty:${week.dueDate}`, week, fee: null });
+    else for (const fee of week.fees) lines.push({ id: fee.id, week, fee });
+  }
+  return lines;
+}
 
 export function ManageLateFeesDialog({
   open, onOpenChange, rentalId, driverName, onChanged,
@@ -67,6 +82,12 @@ export function ManageLateFeesDialog({
   }, [open, rentalId, read, reload]);
 
   const ledger = data?.ledger ?? null;
+  const feeLines = useMemo(() => lateFeeLines(ledger?.weeks ?? []), [ledger]);
+  const sortedFees = useTableSort(feeLines, {
+    date: { kind: "date", get: (line) => line.fee?.feeDate ?? null },
+    amount: { kind: "number", get: (line) => line.fee?.amount ?? null, firstDir: "desc" },
+    status: { kind: "status", get: (line) => (line.fee ? feeStatusLabel(line.fee) : null) },
+  });
   const forgivable = useMemo(() => (ledger ? forgivableFees(ledger) : []), [ledger]);
   const openTotal = r2(forgivable.reduce((t, f) => t + f.open, 0));
   const mode: ForgiveMode | null =
@@ -149,14 +170,23 @@ export function ManageLateFeesDialog({
                   <thead className="sticky top-0 bg-white text-[11px] font-semibold text-[#55555E]">
                     <tr className="border-b border-[#EDEDF0]">
                       <th className="w-8 px-2 py-2" />
-                      <th className="px-2 py-2">Date</th>
-                      <th className="px-2 py-2 text-right">Amount</th>
-                      <th className="px-2 py-2">Status</th>
+                      <SortableColumnHeader label="Date" className="px-2 py-2" {...sortedFees.header("date")} />
+                      <SortableColumnHeader label="Amount" align="right" className="px-2 py-2 text-right" {...sortedFees.header("amount")} />
+                      <SortableColumnHeader label="Status" className="px-2 py-2" {...sortedFees.header("status")} />
                     </tr>
                   </thead>
                   <tbody>
-                    {ledger.weeks.map((w) => (
-                      <WeekRows key={w.dueDate} week={w} selected={selected} onToggle={(id) => { setKind("selected"); toggle(id); }} canUndo={data.canUndo} onUndo={undoCredit} busy={busy} />
+                    {sortedFees.rows.map((line, index) => (
+                      <FeeLineRow
+                        key={line.id}
+                        line={line}
+                        showWeek={sortedFees.sort == null && (index === 0 || sortedFees.rows[index - 1]?.week.dueDate !== line.week.dueDate)}
+                        selected={selected}
+                        onToggle={(id) => { setKind("selected"); toggle(id); }}
+                        canUndo={data.canUndo}
+                        onUndo={undoCredit}
+                        busy={busy}
+                      />
                     ))}
                   </tbody>
                 </table>
@@ -221,56 +251,59 @@ export function ManageLateFeesDialog({
   );
 }
 
-function WeekRows({ week, selected, onToggle, canUndo, onUndo, busy }: {
-  week: LateFeeLedgerResponse["ledger"]["weeks"][number];
+function FeeLineRow({ line, showWeek, selected, onToggle, canUndo, onUndo, busy }: {
+  line: FeeLine;
+  showWeek: boolean;
   selected: Set<string>;
   onToggle: (id: string) => void;
   canUndo: boolean;
   onUndo: (c: LedgerCredit) => void;
   busy: boolean;
 }) {
+  const week = line.week;
+  const fee = line.fee;
+  const struck = fee?.status === "forgiven" || fee?.status === "waived";
+  const selectable = !!fee && week.owing && !week.settled && fee.open > 0;
   return (
     <>
-      <tr className="bg-[#FAFAFB]">
-        <td colSpan={4} className="px-2 py-1.5 text-[11px] font-semibold text-[#55555E]">
-          Week Due {fmtDay(week.dueDate)} · {week.settled ? "Rent Paid" : week.owing ? "Rent Owed" : "Rent Not Owed"}
-          {week.capReached ? " · Weekly Cap Reached" : ""}
-        </td>
-      </tr>
-      {week.fees.length === 0 ? (
+      {showWeek ? (
+        <tr className="bg-[#FAFAFB]">
+          <td colSpan={4} className="px-2 py-1.5 text-[11px] font-semibold text-[#55555E]">
+            Week Due {fmtDay(week.dueDate)} · {week.settled ? "Rent Paid" : week.owing ? "Rent Owed" : "Rent Not Owed"}
+            {week.capReached ? " · Weekly Cap Reached" : ""}
+          </td>
+        </tr>
+      ) : null}
+      {fee ? (
+        <tr className="border-t border-[#EDEDF0]" data-testid="late-fee-line" data-status={fee.status}>
+          <td className="px-2 py-1.5">
+            {selectable ? (
+              <input type="checkbox" aria-label={`Select ${fmtDay(fee.feeDate)}`} checked={selected.has(fee.id)} onChange={() => onToggle(fee.id)} />
+            ) : fee.status === "paid" ? (
+              <input type="checkbox" disabled aria-label="Paid Late Fees Can't Be Forgiven Here" title="Paid Late Fees Can't Be Forgiven Here" />
+            ) : null}
+          </td>
+          <td className="px-2 py-1.5 whitespace-nowrap">{fmtDay(fee.feeDate)} <span className="text-[11px] text-muted-foreground">Day {fee.day}</span></td>
+          <td className={`px-2 py-1.5 text-right tabular-nums ${struck ? "line-through text-muted-foreground" : fee.status === "paused" ? "text-muted-foreground" : ""}`}>
+            {usd(fee.amount)}
+            {fee.status === "partly_forgiven" ? <span className="block text-[11px] text-muted-foreground no-underline">{usd(fee.open)} Left</span> : null}
+          </td>
+          <td className="px-2 py-1.5">
+            <span className={fee.status === "open" ? "font-medium text-[#D03020]" : fee.status === "paid" ? "text-[#2E8540]" : "text-[#55555E]"}>{feeStatusLabel(fee)}</span>
+            {fee.status === "paid" ? <span className="block text-[11px] text-muted-foreground">Can't Be Forgiven Here</span> : null}
+            {fee.credits.map((c, i) => (
+              <span key={i} className="block text-[11px] text-muted-foreground" data-testid="late-fee-credit">
+                {c.kind === "forgiven" && fee.status === "partly_forgiven" ? `${usd(c.amount)} ` : ""}Forgiven By {who(c.byEmail)}{c.at ? ` · ${fmtAt(c.at)}` : ""}{c.reason ? ` · ${forgiveReasonLabel(c.reason)}` : ""}{c.note ? ` · ${c.note}` : ""}
+                {canUndo && c.forgivenessId ? (
+                  <button type="button" className="ml-2 font-medium text-[#D03020] hover:underline disabled:opacity-50" disabled={busy} onClick={() => onUndo(c)}>Undo</button>
+                ) : null}
+              </span>
+            ))}
+          </td>
+        </tr>
+      ) : showWeek ? (
         <tr><td colSpan={4} className="px-2 py-2 text-muted-foreground">No Late Days Yet.</td></tr>
-      ) : week.fees.map((f) => {
-        const struck = f.status === "forgiven" || f.status === "waived";
-        const selectable = week.owing && !week.settled && f.open > 0;
-        return (
-          <tr key={f.id} className="border-t border-[#EDEDF0]" data-testid="late-fee-line" data-status={f.status}>
-            <td className="px-2 py-1.5">
-              {selectable ? (
-                <input type="checkbox" aria-label={`Select ${fmtDay(f.feeDate)}`} checked={selected.has(f.id)} onChange={() => onToggle(f.id)} />
-              ) : f.status === "paid" ? (
-                <input type="checkbox" disabled aria-label="Paid Late Fees Can't Be Forgiven Here" title="Paid Late Fees Can't Be Forgiven Here" />
-              ) : null}
-            </td>
-            <td className="px-2 py-1.5 whitespace-nowrap">{fmtDay(f.feeDate)} <span className="text-[11px] text-muted-foreground">Day {f.day}</span></td>
-            <td className={`px-2 py-1.5 text-right tabular-nums ${struck ? "line-through text-muted-foreground" : f.status === "paused" ? "text-muted-foreground" : ""}`}>
-              {usd(f.amount)}
-              {f.status === "partly_forgiven" ? <span className="block text-[11px] text-muted-foreground no-underline">{usd(f.open)} Left</span> : null}
-            </td>
-            <td className="px-2 py-1.5">
-              <span className={f.status === "open" ? "font-medium text-[#D03020]" : f.status === "paid" ? "text-[#2E8540]" : "text-[#55555E]"}>{feeStatusLabel(f)}</span>
-              {f.status === "paid" ? <span className="block text-[11px] text-muted-foreground">Can't Be Forgiven Here</span> : null}
-              {f.credits.map((c, i) => (
-                <span key={i} className="block text-[11px] text-muted-foreground" data-testid="late-fee-credit">
-                  {c.kind === "forgiven" && f.status === "partly_forgiven" ? `${usd(c.amount)} ` : ""}Forgiven By {who(c.byEmail)}{c.at ? ` · ${fmtAt(c.at)}` : ""}{c.reason ? ` · ${forgiveReasonLabel(c.reason)}` : ""}{c.note ? ` · ${c.note}` : ""}
-                  {canUndo && c.forgivenessId ? (
-                    <button type="button" className="ml-2 font-medium text-[#D03020] hover:underline disabled:opacity-50" disabled={busy} onClick={() => onUndo(c)}>Undo</button>
-                  ) : null}
-                </span>
-              ))}
-            </td>
-          </tr>
-        );
-      })}
+      ) : null}
     </>
   );
 }

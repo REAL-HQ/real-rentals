@@ -10,6 +10,9 @@ import {
   type TurnaroundFlag,
   type VehicleTurnaroundBoard,
 } from "@/lib/vehicle-turnaround";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 export function VehicleTurnaround() {
   if (!VEHICLE_TURNAROUND_ENABLED) return null;
@@ -36,6 +39,17 @@ function VehicleTurnaroundLive() {
       live = false;
     };
   }, [load]);
+
+  const sorted = useTableSort(board?.rows ?? [], {
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.label }) },
+    why: { kind: "text", get: (row) => row.reasons.join(" ") },
+    idle: { kind: "number", get: (row) => row.idleDays, firstDir: "desc" },
+    ended: { kind: "date", get: (row) => row.lastRentalEnd },
+    pickup: { kind: "date", get: (row) => row.nextPickup?.date },
+    service: { kind: "text", get: (row) => row.openService.map((item) => item.item).join(", ") },
+    registration: { kind: "status", get: (row) => row.registration.value },
+    insurance: { kind: "status", get: (row) => row.insurance.value },
+  });
 
   if (error) return <p className="text-[13px] text-[#D03020]">{error}</p>;
   if (!board) return <p className="text-[13px] text-[#55555E]">Loading Vehicle Turnaround</p>;
@@ -69,18 +83,18 @@ function VehicleTurnaroundLive() {
           <table className="w-full min-w-[980px] text-left text-[13px]">
             <thead className="border-b border-[#EDEDF0] text-[12px] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Vehicle</th>
-                <th className="px-3 py-2 font-medium">Why</th>
-                <th className="px-3 py-2 font-medium">Idle Days</th>
-                <th className="px-3 py-2 font-medium">Last Rental End</th>
-                <th className="px-3 py-2 font-medium">Next Pickup</th>
-                <th className="px-3 py-2 font-medium">Open Service</th>
-                <th className="px-3 py-2 font-medium">Registration</th>
-                <th className="px-3 py-2 font-medium">Insurance</th>
+                <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Why" className="px-3 py-2 font-medium" {...sorted.header("why")} />
+                <SortableColumnHeader label="Idle Days" className="px-3 py-2 font-medium" {...sorted.header("idle")} />
+                <SortableColumnHeader label="Last Rental End" className="px-3 py-2 font-medium" {...sorted.header("ended")} />
+                <SortableColumnHeader label="Next Pickup" className="px-3 py-2 font-medium" {...sorted.header("pickup")} />
+                <SortableColumnHeader label="Open Service" className="px-3 py-2 font-medium" {...sorted.header("service")} />
+                <SortableColumnHeader label="Registration" className="px-3 py-2 font-medium" {...sorted.header("registration")} />
+                <SortableColumnHeader label="Insurance" className="px-3 py-2 font-medium" {...sorted.header("insurance")} />
               </tr>
             </thead>
             <tbody>
-              {board.rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.vehicleId} {...rowNav(navigate, row.vehicleSearch, "border-b border-[#EDEDF0] last:border-b-0 align-top")}>
                   <td className="px-3 py-2 align-middle">
                     <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.label }} />

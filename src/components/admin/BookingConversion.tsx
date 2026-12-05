@@ -7,6 +7,8 @@ import {
   type ConversionRates,
 } from "@/lib/booking-conversion";
 import { AdminTableScroll } from "./AdminTableScroll";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 function percent(rate: number | null): string {
   if (rate == null) return "—";
@@ -52,6 +54,18 @@ function ConversionBody() {
     };
   }, [load]);
 
+  const sorted = useTableSort(report?.rows ?? [], {
+    week: { kind: "date", get: (row) => row.weekStart },
+    source: { kind: "text", get: (row) => row.source },
+    leads: { kind: "number", get: (row) => row.counts.leads, firstDir: "desc" },
+    applications: { kind: "number", get: (row) => row.counts.applications, firstDir: "desc" },
+    approved: { kind: "number", get: (row) => row.counts.approved, firstDir: "desc" },
+    firstRental: { kind: "number", get: (row) => row.counts.firstRentals, firstDir: "desc" },
+    toApplication: { kind: "number", get: (row) => row.rates.toApplication, firstDir: "desc" },
+    toApproved: { kind: "number", get: (row) => row.rates.toApproved, firstDir: "desc" },
+    toFirstRental: { kind: "number", get: (row) => row.rates.toFirstRental, firstDir: "desc" },
+  });
+
   return (
     <section className="mb-4 rounded-xl border border-border bg-white p-4" aria-labelledby="booking-conversion-title">
       <h2 id="booking-conversion-title" className="text-sm font-medium text-[#111114]">
@@ -78,19 +92,19 @@ function ConversionBody() {
           <table className="w-full text-sm">
             <thead className="bg-[#FAFAFB] text-left text-[11px] text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 font-medium">Week</th>
-                <th className="px-3 py-2 font-medium">Source</th>
-                <th className="px-3 py-2 font-medium">Leads / Requests</th>
-                <th className="px-3 py-2 font-medium">Applications</th>
-                <th className="px-3 py-2 font-medium">Approved</th>
-                <th className="px-3 py-2 font-medium">First Rental</th>
-                <th className="px-3 py-2 font-medium">To Application</th>
-                <th className="px-3 py-2 font-medium">To Approved</th>
-                <th className="px-3 py-2 font-medium">To First Rental</th>
+                <SortableColumnHeader label="Week" className="px-3 py-2 font-medium" {...sorted.header("week")} />
+                <SortableColumnHeader label="Source" className="px-3 py-2 font-medium" {...sorted.header("source")} />
+                <SortableColumnHeader label="Leads / Requests" className="px-3 py-2 font-medium" {...sorted.header("leads")} />
+                <SortableColumnHeader label="Applications" className="px-3 py-2 font-medium" {...sorted.header("applications")} />
+                <SortableColumnHeader label="Approved" className="px-3 py-2 font-medium" {...sorted.header("approved")} />
+                <SortableColumnHeader label="First Rental" className="px-3 py-2 font-medium" {...sorted.header("firstRental")} />
+                <SortableColumnHeader label="To Application" className="px-3 py-2 font-medium" {...sorted.header("toApplication")} />
+                <SortableColumnHeader label="To Approved" className="px-3 py-2 font-medium" {...sorted.header("toApproved")} />
+                <SortableColumnHeader label="To First Rental" className="px-3 py-2 font-medium" {...sorted.header("toFirstRental")} />
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={`${row.weekStart}:${row.source}`} className="border-t border-border">
                   <td className="px-3 py-2 whitespace-nowrap">{row.weekLabel}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{row.source}</td>

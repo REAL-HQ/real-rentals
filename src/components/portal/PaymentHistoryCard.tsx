@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { SortableColumnHeader } from "@/components/admin/SortableColumnHeader";
 import { useViewAsServerFn } from "@/components/portal/view-as-context";
+import { useTableSort } from "@/lib/use-table-sort";
 import { getPortalPaymentHistory } from "@/lib/portal-payment-history.functions";
 import {
   PORTAL_PAYMENT_HISTORY_ENABLED,
@@ -38,10 +40,20 @@ function PaymentHistoryCardLive({ previewDriverId }: { previewDriverId?: string 
     };
   }, [load, previewDriverId]);
 
+  const paymentById = new Map((history?.payments ?? []).map((payment) => [payment.id, payment]));
+  const sorted = useTableSort(history?.charges ?? [], {
+    due: { kind: "date", get: (charge) => charge.dueDate },
+    paid: { kind: "date", get: (charge) => charge.paidDate },
+    type: { kind: "text", get: (charge) => charge.typeLabel },
+    status: { kind: "status", get: (charge) => {
+      const payment = paymentById.get(charge.id);
+      return payment ? `${charge.statusLabel} · ${payment.sourceLabel}` : charge.statusLabel;
+    } },
+    amount: { kind: "number", firstDir: "desc", get: (charge) => paymentById.get(charge.id)?.collectedCents ?? charge.amountCents },
+  });
+
   if (error) return <p className="text-sm text-red-700">Payment History Could Not Be Loaded</p>;
   if (!history) return <p className="text-sm text-muted-foreground">Loading Payment History</p>;
-
-  const payments = new Map(history.payments.map((payment) => [payment.id, payment]));
 
   async function download(payment: HistoryPayment) {
     setDownloadingId(payment.id);
@@ -81,17 +93,17 @@ function PaymentHistoryCardLive({ previewDriverId }: { previewDriverId?: string 
           <table className="w-full min-w-[760px] text-sm">
             <thead className="text-left text-muted-foreground">
               <tr>
-                <th className="py-2 font-medium">Due Date</th>
-                <th className="font-medium">Paid Date</th>
-                <th className="font-medium">Type</th>
-                <th className="font-medium">Status / Source</th>
-                <th className="text-right font-medium">Amount</th>
+                <SortableColumnHeader label="Due Date" className="py-2 font-medium" {...sorted.header("due")} />
+                <SortableColumnHeader label="Paid Date" className="font-medium" {...sorted.header("paid")} />
+                <SortableColumnHeader label="Type" className="font-medium" {...sorted.header("type")} />
+                <SortableColumnHeader label="Status / Source" className="font-medium" {...sorted.header("status")} />
+                <SortableColumnHeader label="Amount" align="right" className="text-right font-medium" {...sorted.header("amount")} />
                 <th className="text-right font-medium">Receipt</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {history.charges.map((charge) => {
-                const payment = payments.get(charge.id);
+              {sorted.rows.map((charge) => {
+                const payment = paymentById.get(charge.id);
                 return (
                   <tr key={charge.id}>
                     <td className="py-3">{formatHistoryDate(charge.dueDate)}</td>

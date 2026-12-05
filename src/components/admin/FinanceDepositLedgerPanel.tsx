@@ -10,6 +10,8 @@ import {
   type DepositLedgerRow,
 } from "@/lib/finance-deposit-ledger";
 import { AdminTableScroll } from "./AdminTableScroll";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /**
  * Read-only. Download CSV is built in the browser from the rows on screen.
@@ -56,6 +58,18 @@ export function FinanceDepositLedgerPanel() {
 }
 
 function Report({ report }: { report: DepositLedgerReport }) {
+  const sorted = useTableSort(report.rows, {
+    renter: { kind: "text", get: (row) => row.renterName },
+    rental: { kind: "text", get: (row) => row.rentalLabel },
+    collected: { kind: "number", get: (row) => row.collected, firstDir: "desc" },
+    date: { kind: "date", get: (row) => row.collectedDate },
+    method: { kind: "text", get: (row) => row.method },
+    held: { kind: "text", get: (row) => row.held },
+    applied: { kind: "number", get: (row) => row.applied, firstDir: "desc" },
+    refunded: { kind: "number", get: (row) => row.refunded, firstDir: "desc" },
+    balance: { kind: "number", get: (row) => row.balance, firstDir: "desc" },
+    gaps: { kind: "text", get: (row) => (row.gaps.length ? row.gaps.join(" ") : null) },
+  });
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -77,13 +91,20 @@ function Report({ report }: { report: DepositLedgerReport }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
-                {["Renter", "Rental", "Collected", "Date", "Method", "Held", "Applied", "Refunded", "Balance Still Held", "Gaps"].map((head) => (
-                  <th key={head} className="py-2 pr-3 font-medium">{head}</th>
-                ))}
+                <SortableColumnHeader label="Renter" className="py-2 pr-3 font-medium" {...sorted.header("renter")} />
+                <SortableColumnHeader label="Rental" className="py-2 pr-3 font-medium" {...sorted.header("rental")} />
+                <SortableColumnHeader label="Collected" className="py-2 pr-3 font-medium" {...sorted.header("collected")} />
+                <SortableColumnHeader label="Date" className="py-2 pr-3 font-medium" {...sorted.header("date")} />
+                <SortableColumnHeader label="Method" className="py-2 pr-3 font-medium" {...sorted.header("method")} />
+                <SortableColumnHeader label="Held" className="py-2 pr-3 font-medium" {...sorted.header("held")} />
+                <SortableColumnHeader label="Applied" className="py-2 pr-3 font-medium" {...sorted.header("applied")} />
+                <SortableColumnHeader label="Refunded" className="py-2 pr-3 font-medium" {...sorted.header("refunded")} />
+                <SortableColumnHeader label="Balance Still Held" className="py-2 pr-3 font-medium" {...sorted.header("balance")} />
+                <SortableColumnHeader label="Gaps" className="py-2 pr-3 font-medium" {...sorted.header("gaps")} />
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((row) => <LedgerLine key={row.id} row={row} />)}
+              {sorted.rows.map((row) => <LedgerLine key={row.id} row={row} />)}
             </tbody>
           </table>
         </AdminTableScroll>

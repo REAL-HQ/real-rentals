@@ -1,3 +1,6 @@
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { VehicleOrLabel } from "./VehicleCell";
 import { RenterCell } from "./accounting/RenterAvatar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -94,6 +97,15 @@ export function RenterReimbursements({
   }, [load]);
 
   const total = useMemo(() => rows.reduce((s, r) => s + r.amount, 0), [rows]);
+  const sorted = useTableSort(rows, {
+    date: { kind: "date", get: (r) => r.paid_on },
+    renter: { kind: "text", get: (r) => r.renter_name },
+    vehicle: { kind: "text", get: (r) => vehicleSortText({ label: r.vehicle_label }) },
+    reason: { kind: "text", get: (r) => r.reason_label },
+    method: { kind: "text", get: (r) => r.method_label },
+    reference: { kind: "text", get: (r) => r.reference },
+    amount: { kind: "number", firstDir: "desc", get: (r) => r.amount },
+  });
 
   async function del(row: RenterReimbursement) {
     if (!window.confirm(`Delete the ${money2(row.amount)} reimbursement to ${row.renter_name}?`)) return;
@@ -122,20 +134,32 @@ export function RenterReimbursements({
           <table className="w-full text-sm max-lg:min-w-[60rem]">
             <thead className="bg-[#FAFAFB]">
               <tr className="text-left text-xs text-muted-foreground">
-                {headers.map(([id, h]) => (
-                  <th key={id} className={`px-3 py-2.5 font-medium ${id === "amount" ? "text-right" : ""}`}>{h}</th>
-                ))}
+                {headers.map(([id, h]) => {
+                  if (id === "attachments" || id === "actions") {
+                    return <th key={id} className="px-3 py-2.5 font-medium">{h}</th>;
+                  }
+                  const key = id as "date" | "renter" | "vehicle" | "reason" | "method" | "reference" | "amount";
+                  return (
+                    <SortableColumnHeader
+                      key={id}
+                      label={h || id}
+                      align={id === "amount" ? "right" : "left"}
+                      className={`px-3 py-2.5 font-medium ${id === "amount" ? "text-right" : ""}`}
+                      {...sorted.header(key)}
+                    />
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {(sorted.sort ? sorted.rows : rows).map((r) => (
                 <tr
                   key={r.id}
                   role="button"
                   tabIndex={0}
                   aria-label={`Open Reimbursement To ${r.renter_name}`}
-                  onClick={() => onOpen?.(i, rows)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(i, rows); } }}
+                  onClick={() => onOpen?.(rows.findIndex((row) => row.id === r.id), rows)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(rows.findIndex((row) => row.id === r.id), rows); } }}
                   className="cursor-pointer border-t border-[#EDEDF0] hover:bg-[#FAFAFB] focus:bg-[#FAFAFB] focus:outline-none"
                   data-testid="reimbursement-row"
                 >

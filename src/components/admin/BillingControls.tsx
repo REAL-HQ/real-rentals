@@ -19,6 +19,8 @@ import {
 } from "@/lib/billing-controls.functions";
 import type { BillingExtensionView, BillingPreviewInvoice, PaymentMethodVerifyResult, PreviewLineRead } from "@/lib/billing-controls";
 import { useDnc } from "@/components/admin/DncGuard";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -58,6 +60,13 @@ function BillingControlsForm() {
   const [extension, setExtension] = useState<BillingExtensionView | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const sortedInvoices = useTableSort(preview?.invoices ?? [], {
+    date: { kind: "date", get: (invoice) => invoice.dateEt },
+    kind: { kind: "status", get: (invoice) => invoice.kind },
+    amount: { kind: "number", get: (invoice) => invoice.amountCents, firstDir: "desc" },
+    credits: { kind: "number", get: (invoice) => invoice.creditsCents, firstDir: "desc" },
+    prorations: { kind: "number", get: (invoice) => invoice.prorations.length, firstDir: "desc" },
+  });
 
   async function run(action: () => Promise<void>) {
     setError("");
@@ -143,10 +152,16 @@ function BillingControlsForm() {
               <p className="text-xs text-muted-foreground">Gap Days: {preview.gapDays}. Gap days are not charged.</p>
               <table className="mt-2 w-full text-left text-xs">
                 <thead>
-                  <tr>{["Date", "Kind", "Amount", "Credits", "Prorations"].map((heading) => <th key={heading} className="py-1 pr-3 font-medium">{heading}</th>)}</tr>
+                  <tr>
+                    <SortableColumnHeader label="Date" className="py-1 pr-3 font-medium" {...sortedInvoices.header("date")} />
+                    <SortableColumnHeader label="Kind" className="py-1 pr-3 font-medium" {...sortedInvoices.header("kind")} />
+                    <SortableColumnHeader label="Amount" className="py-1 pr-3 font-medium" {...sortedInvoices.header("amount")} />
+                    <SortableColumnHeader label="Credits" className="py-1 pr-3 font-medium" {...sortedInvoices.header("credits")} />
+                    <SortableColumnHeader label="Prorations" className="py-1 pr-3 font-medium" {...sortedInvoices.header("prorations")} />
+                  </tr>
                 </thead>
                 <tbody>
-                  {preview.invoices.map((invoice) => (
+                  {sortedInvoices.rows.map((invoice) => (
                     <tr key={`${invoice.kind}-${invoice.atUnix}`}>
                       <td className="py-1 pr-3">{invoice.dateEt}</td>
                       <td className="py-1 pr-3">{invoice.kind === "trial" ? "Trial" : "Renewal"}</td>

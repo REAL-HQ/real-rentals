@@ -41,7 +41,7 @@ describe("Bookings Reserved tab", () => {
   });
 
   it("panel has Active-style columns, count, whole-row open, Title Case, no deposit wording", () => {
-    for (const h of ["Driver", "Vehicle", "Reserved", "Pickup", "Rate"]) assert.match(panel, new RegExp(`>${h}</th>|>\\{chargeLabel\\}</th>`));
+    for (const h of ["Driver", "Vehicle", "Reserved", "Pickup", "Rate"]) assert.match(panel, new RegExp(`label="${h}"|label=\\{chargeLabel\\}`));
     assert.match(panel, /Reserved Vehicle\{shown\.length === 1/);
     assert.doesNotMatch(panel, />Open<\/th>/);
     assert.match(panel, /<VehicleCell/);

@@ -253,9 +253,9 @@ check(bookings.includes("listBookings"), "bookings still loads through the list 
 
 const payments = details.slice(details.indexOf('title="Payments"'), details.indexOf("</table>") + 8);
 check(payments.includes("overflow-x-auto") && payments.includes("min-w-[42rem]") && payments.includes('data-testid="booking-payments"'), "the payments table scrolls inside the booking");
-const headerOrder = ["Type", "Due", "Paid", "Amount", "Late Fee", "Outstanding", "Status"].map((h) => payments.indexOf(`>${h}</th>`));
+const headerOrder = ["Type", "Due", "Paid", "Amount", "Late Fee", "Outstanding", "Status"].map((h) => payments.indexOf(`label="${h}"`));
 check(headerOrder.every((i) => i >= 0) && headerOrder.join() === [...headerOrder].sort((a, b) => a - b).join(), "Payments columns are Type, Due, Paid, Amount, Late Fee, Outstanding, Status");
-check(payments.includes('pr-3 font-medium text-right">Outstanding') && payments.includes('pl-3 font-medium">Status'), "Outstanding and Status headers have padding so they do not run together");
+check(payments.includes('label="Outstanding" align="right" className="py-1 pr-3 font-medium text-right"') && payments.includes('label="Status" className="py-1 pl-3 font-medium"'), "Outstanding and Status headers have padding so they do not run together");
 check(payments.includes("unpaidLateFeeOnPayment") && payments.includes('lateFee > 0 ? usd(lateFee) : "—"'), "Late Fee shows the unpaid fee on the row, or an em dash when none");
 check(payments.includes("coveredRentDisplay") && payments.includes("displayRowBalance") && payments.includes('cover.statusLabel === "Paid"'), "Outstanding is $0 when another payment covered the row, otherwise the remaining balance");
 check(details.includes("min-w-0 w-full max-w-6xl"), "the booking drawer cannot grow past the screen");

@@ -1,4 +1,7 @@
 import { VehicleCell } from "./VehicleCell";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
+import { vehicleSortText } from "@/lib/admin-table-sort";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -383,6 +386,15 @@ export function BookingsPanel({
   const total = result?.total ?? 0;
   const money = !!result?.canSeeMoney;
   const showRevenueColumn = money && !showCreditColumn;
+  const sorted = useTableSort(rows, {
+    driver: { kind: "text", get: (b) => b.driverName },
+    vehicle: { kind: "text", get: (b) => vehicleSortText({ label: b.vehicleLabel, plate: b.plate, vinLast6: b.vinLast6, unitNumber: b.unitNumber }) },
+    dates: { kind: "date", get: (b) => b.startDate },
+    status: { kind: "status", get: (b) => BOOKING_PHASE_LABEL[b.phase] },
+    credit: { kind: "number", get: (b) => creditFor(b)?.amount ?? null, firstDir: "desc" },
+    rent: { kind: "number", get: (b) => (b.dailyRate != null && Number(b.dailyRate) > 0 ? b.dailyRate : b.weeklyRate), firstDir: "desc" },
+    revenue: { kind: "number", get: (b) => b.driverRevenue, firstDir: "desc" },
+  });
   const pages = Math.max(1, Math.ceil(total / BOOKING_LIST_PAGE_SIZE));
   const firstShown = total === 0 ? 0 : (page - 1) * BOOKING_LIST_PAGE_SIZE + 1;
   const lastShown = Math.min(total, page * BOOKING_LIST_PAGE_SIZE);
@@ -451,18 +463,18 @@ export function BookingsPanel({
           <table className="w-full table-fixed text-sm">
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
-                <th className={`${widths.driver} px-2 py-2 font-medium`}>Driver</th>
-                <th className={`${widths.vehicle} px-2 py-2 font-medium`}>Vehicle</th>
-                <th className={`${widths.dates} px-2 py-2 font-medium`}>Dates</th>
-                <th className={`${widths.status} px-2 py-2 font-medium`}>Status</th>
-                {showCreditColumn ? <th className={`${widths.credit} px-2 py-2 font-medium`}>Credit</th> : null}
-                {money ? <th className={`${widths.rent} px-2 py-2 font-medium`}>Rent</th> : null}
-                {showRevenueColumn ? <th className={`${widths.revenue} px-2 py-2 font-medium`} data-revenue-header>Revenue</th> : null}
+                <SortableColumnHeader label="Driver" className={`${widths.driver} px-2 py-2 font-medium`} {...sorted.header("driver")} />
+                <SortableColumnHeader label="Vehicle" className={`${widths.vehicle} px-2 py-2 font-medium`} {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Dates" className={`${widths.dates} px-2 py-2 font-medium`} {...sorted.header("dates")} />
+                <SortableColumnHeader label="Status" className={`${widths.status} px-2 py-2 font-medium`} {...sorted.header("status")} />
+                {showCreditColumn ? <SortableColumnHeader label="Credit" className={`${widths.credit} px-2 py-2 font-medium`} {...sorted.header("credit")} /> : null}
+                {money ? <SortableColumnHeader label="Rent" className={`${widths.rent} px-2 py-2 font-medium`} {...sorted.header("rent")} /> : null}
+                {showRevenueColumn ? <SortableColumnHeader label="Revenue" className={`${widths.revenue} px-2 py-2 font-medium`} data-revenue-header {...sorted.header("revenue")} /> : null}
                 {showFeeMenu ? <th className={`${ROW_MENU_COLUMN} py-2 font-medium`} /> : null}
               </tr>
             </thead>
             <tbody>
-              {rows.map((b) => (
+              {sorted.rows.map((b) => (
                 <tr
                   key={b.id}
                   data-booking={b.id}
