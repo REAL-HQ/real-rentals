@@ -17675,6 +17675,99 @@ export type Database = {
           },
         ]
       }
+      vehicle_claims: {
+        Row: {
+          amount_approved: number | null
+          amount_claimed: number
+          amount_paid: number | null
+          closed_on: string | null
+          created_at: string
+          created_by: string | null
+          decided_on: string | null
+          id: string
+          incident_id: string | null
+          notes: string | null
+          opened_on: string
+          paid_on: string | null
+          photo_paths: string[]
+          rental_id: string | null
+          status: string
+          title: string
+          updated_at: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_approved?: number | null
+          amount_claimed?: number
+          amount_paid?: number | null
+          closed_on?: string | null
+          created_at?: string
+          created_by?: string | null
+          decided_on?: string | null
+          id?: string
+          incident_id?: string | null
+          notes?: string | null
+          opened_on?: string
+          paid_on?: string | null
+          photo_paths?: string[]
+          rental_id?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+          vehicle_id: string
+        }
+        Update: {
+          amount_approved?: number | null
+          amount_claimed?: number
+          amount_paid?: number | null
+          closed_on?: string | null
+          created_at?: string
+          created_by?: string | null
+          decided_on?: string | null
+          id?: string
+          incident_id?: string | null
+          notes?: string | null
+          opened_on?: string
+          paid_on?: string | null
+          photo_paths?: string[]
+          rental_id?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_claims_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_claims_rental_id_fkey"
+            columns: ["rental_id"]
+            isOneToOne: false
+            referencedRelation: "rentals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_claims_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_claims_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_defaults: {
         Row: {
           body_type: string

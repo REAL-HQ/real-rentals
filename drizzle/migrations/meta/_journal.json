@@ -204,6 +204,13 @@
       "when": 1794545386349,
       "tag": "0028_contact_status_declined",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796443137820,
+      "tag": "0029_vehicle_claims",
+      "breakpoints": true
     }
   ]
 }
