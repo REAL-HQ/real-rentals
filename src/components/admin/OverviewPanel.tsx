@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { BilledCollectedChart } from "./BilledCollectedChart";
-import { SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
+import { PageHeader, SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { compareReadiness, type ReadinessResult } from "@/lib/readiness";
 import {
@@ -521,10 +521,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
     <div className="max-lg:min-w-0 space-y-6">
       {/* Heading — the floating Weekly Revenue metric that sat here has moved
           into the Revenue card, where it has a range and a comparison. */}
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">Overview</h1>
-        <p className="text-[13px] text-[#55555E] mt-1">Pipeline, Fleet And Revenue At A Glance</p>
-      </div>
+      <PageHeader title="Overview" description="Pipeline, Fleet And Revenue At A Glance" />
 
       {OVERVIEW_TODAY_ENABLED && canSeeCollections && <OverviewToday />}
 
@@ -819,7 +816,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                       className="flex flex-wrap items-center max-lg:gap-x-3 max-lg:gap-y-2 border-b border-[#F4F4F6] px-4 py-3 last:border-0 transition-colors hover:bg-[#FAFAFB] sm:px-5 lg:flex-nowrap lg:gap-3"
                     >
                       <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1 lg:contents">
-                        <div className="w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#F4F4F6] to-[#EDEDF0] grid place-items-center text-[12px] font-semibold text-[#55555E]">
+                        <div className="w-9 h-9 shrink-0 rounded-full bg-[#F4F4F6] grid place-items-center text-[12px] font-semibold text-[#55555E]">
                           {initials(a.full_name)}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -1014,23 +1011,14 @@ function ActionCard({
   onExpand: () => void;
   details: React.ReactNode;
 }) {
-  const border =
-    surface === "yellow"
-      ? "border-warning/40 hover:border-warning"
-      : surface === "red"
-        ? "border-destructive/30 hover:border-destructive"
-        : tint === "red"
-          ? "border-[#CC0000]/40 hover:border-[#CC0000]"
-          : tint === "amber"
-            ? "border-[#B77900]/40 hover:border-[#B77900]"
-            : "border-[#EDEDF0] hover:border-[#D03020]";
-  const surfaceBg = surface === "yellow" ? "bg-warning-soft" : surface === "red" ? "bg-danger-soft" : "bg-card";
-  const iconTone = surface === "yellow" ? "text-warning-foreground" : surface === "red" ? "text-destructive" : "text-[#55555E]";
+  const border = "border-[#EDEDF0] hover:border-[#D6D6DB]";
+  const surfaceBg = "bg-white";
+  const iconTone = "text-[#55555E]";
   const badgeBg = surface === "red" || tint !== "amber" ? "bg-destructive text-destructive-foreground" : "bg-[#B77900] text-white";
 
   return (
     <div
-      className={`group relative min-w-0 rounded-2xl border ${surfaceBg} text-foreground shadow-sm px-5 py-4 transition-colors ${border}`}
+      className={`group relative min-w-0 rounded-2xl border ${surfaceBg} text-foreground px-5 py-4 transition-colors ${border}`}
     >
       <div className="flex items-center justify-between">
         <div className={`h-9 w-9 rounded-full grid place-items-center bg-[#F4F4F6] ${iconTone}`}>
@@ -1154,7 +1142,7 @@ export function RevenueCard({
       aria-label="Revenue — Open Payments"
       onClick={goPayments}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goPayments(); } }}
-      className="relative min-w-0 cursor-pointer rounded-2xl border border-success/30 bg-success-soft shadow-sm px-5 py-4 hover:border-success transition-colors"
+      className="relative min-w-0 cursor-pointer rounded-2xl border border-[#EDEDF0] bg-white px-5 py-4 hover:border-[#D6D6DB] transition-colors"
     >
       <div className="flex items-center justify-between">
         <div className="h-9 w-9 rounded-full grid place-items-center bg-[#F4F4F6] text-success">

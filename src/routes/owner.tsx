@@ -74,6 +74,7 @@ import { earningsLine } from "@/lib/partner-portal";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
 import { partnerAlerts, partnerSearchItems } from "@/lib/partner-overview";
 import { sortFeed } from "@/lib/portal-topbar";
+import { PageHeader, shellSpace, UnderlineTabs, underlineTabClass } from "@/components/portal/ui";
 
 type PortalTab = PartnerPortalTab;
 type PortalSearch = { tab?: PortalTab; email?: string; signup?: string; setup?: string; fixture?: "1"; sample?: "prospect" };
@@ -318,10 +319,11 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
   return (
     <>
     <Shell partnerName={displayName} tab={tab} onGo={go} locked={locked} topBar={topBar}>
-      <header className="border-b border-border pb-6 mb-6">
-        <h1 className="text-2xl font-semibold">{tab === "overview" ? "Overview" : isAccountTab(tab) ? "Settings" : partnerPortalNavLabel(tab)}</h1>
-        <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
-      </header>
+      <PageHeader
+        className="mb-6"
+        title={tab === "overview" ? "Overview" : isAccountTab(tab) ? "Settings" : partnerPortalNavLabel(tab)}
+        description={subtitle}
+      />
       {tab === "overview" && <OwnerAgreementsCard preview={Boolean(preview) || Boolean(previewData?.previewPartnerId)} />}
       {tab === "overview" && <PartnerOverview data={data} financials={fin} onGo={go} />}
       {tab === "vehicles" && <VehiclesTab data={data} onAdd={openAdd} />}
@@ -363,7 +365,7 @@ function AccountTab({ tab, data, onGo, locked }: { tab: PortalTab; data: Partner
   const section = accountSectionFor(tab);
   return (
     <div className="space-y-6" data-testid="partner-account">
-      <nav aria-label="Account sections" className="flex flex-wrap gap-1 border-b border-border">
+      <UnderlineTabs label="Account sections">
         {PARTNER_ACCOUNT_SECTIONS.map((item) => {
           const active = section === item.id;
           return (
@@ -372,14 +374,14 @@ function AccountTab({ tab, data, onGo, locked }: { tab: PortalTab; data: Partner
               type="button"
               onClick={() => onGo(item.id)}
               aria-current={active ? "page" : undefined}
-              className={`min-h-11 shrink-0 px-4 text-sm -mb-px border-b-2 ${active ? "border-real-red text-real-red font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              className={underlineTabClass(active)}
             >
               {locked(item.id) ? <Lock className="mr-1.5 inline h-3.5 w-3.5" /> : null}
               {item.label}
             </button>
           );
         })}
-      </nav>
+      </UnderlineTabs>
       {section === "profile" && <ProfileTab data={data} section="profile" />}
       {section === "bank" && (locked("bank") ? <LockedCard /> : <BankTab data={data} />)}
       {section === "alerts" && <ProfileTab data={data} section="alerts" />}
@@ -483,7 +485,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
           {chrome.bar}
           <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
           {header ?? mobileBar}
-          <main className="flex-1 p-5 md:p-8 w-full min-w-0">{children}</main>
+          <main className={`flex-1 w-full min-w-0 ${shellSpace.page}`}>{children}</main>
         </div>
       </div>
     );
@@ -498,7 +500,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
       {drawer}
       <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
         {header ?? <><Nav />{mobileBar}</>}
-        <main className="flex-1 p-5 md:p-8 w-full min-w-0">{children}</main>
+        <main className={`flex-1 w-full min-w-0 ${shellSpace.page}`}>{children}</main>
       </div>
     </div>
   );

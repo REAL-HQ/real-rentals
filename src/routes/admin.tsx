@@ -36,8 +36,10 @@ import {
   LEGACY_TABS,
   resolvesToAccounting,
   resolveSettingsSection,
+  navGroupLabel,
   type TabDef,
 } from "@/components/admin/nav-config";
+import { PageHeader, SegmentedTabs, segmentedTabClass, shellSpace } from "@/components/admin/ui";
 import { MessagesOverlay } from "@/components/admin/MessagesOverlay";
 import { DncProvider } from "@/components/admin/DncGuard";
 import { listConversations } from "@/lib/messages.functions";
@@ -845,7 +847,7 @@ function Admin() {
       if (!items.length) return null;
       return (
         <div key={group} className="mb-4 last:mb-0">
-          <div className="px-3 mb-1 text-[10px] font-semibold tracking-[0.12em] text-[#55555E]">{group}</div>
+          <div className="px-3 mb-1 text-[11px] font-semibold text-[#9A9AA3]">{navGroupLabel(group)}</div>
           <div className="space-y-0.5">{items.map((t) => navLink(t, onClick))}</div>
         </div>
       );
@@ -857,7 +859,7 @@ function Admin() {
   const sectionToggle = workspaceTabs.length > 1 && !recordParent ? (
     <div className="flex max-w-full flex-wrap items-center justify-end gap-2" data-testid="workspace-section-controls">
       {toggleTabs.length > 1 ? (
-        <div role="tablist" aria-label={`${workspace.label} sections`} className="inline-flex rounded-lg bg-[#F0F0F2] p-0.5 w-max">
+        <SegmentedTabs label={`${workspace.label} sections`}>
           {toggleTabs.map((v) => (
             <Link
               key={v.id}
@@ -865,12 +867,12 @@ function Admin() {
               search={rootSearch(v.id)}
               role="tab"
               aria-selected={tab === v.id}
-              className={`px-3 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap ${tab === v.id ? "bg-white text-[#111114] shadow-sm" : "text-[#55555E] hover:text-[#111114]"}`}
+              className={segmentedTabClass(tab === v.id)}
             >
               {v.label}
             </Link>
           ))}
-        </div>
+        </SegmentedTabs>
       ) : null}
       {actionTabs.map((v) => (
         <Link
@@ -891,6 +893,17 @@ function Admin() {
   // Inspections | Issues, Partners | Vendors) share one header: the pill sits on the
   // title row at the far right, and the subtitle stays under the title. A
   // narrow row may wrap the pill. Driver and vehicle records hide this shell.
+  const headerActions = sectionToggle
+    ? sectionToggle
+    : tab === "accounting"
+      ? (
+        <div id="accounting-header-actions" data-testid="accounting-header-actions" className="flex max-w-full flex-wrap items-center justify-end gap-2" />
+      )
+      : tab === "documents"
+        ? (
+          <div id="documents-header-actions" data-testid="documents-header-actions" className="flex max-w-full flex-wrap items-center justify-end gap-2" />
+        )
+        : undefined;
   const shellTitle = tab !== "overview" && !recordParent;
 
   return (
@@ -922,7 +935,7 @@ function Admin() {
                   if (!items.length) return null;
                   return (
                     <div key={group} className="mb-4">
-                      <div className="px-3 mb-1 text-[10px] font-semibold tracking-[0.12em] text-[#55555E]">{group}</div>
+                      <div className="px-3 mb-1 text-[11px] font-semibold text-[#9A9AA3]">{navGroupLabel(group)}</div>
                       <div className="space-y-0.5">{items.map((t) => navLink(t, () => setMobileNav(false)))}</div>
                     </div>
                   );
@@ -938,7 +951,7 @@ function Admin() {
               height is published as --admin-sticky-h so panel filter rows
               can lock directly underneath. */}
           <div ref={stickyRef} className="max-md:contents md:sticky md:top-0 z-20 bg-[#FAFAFB]">
-          <header className="sticky top-0 z-20 md:static bg-[#FAFAFB] px-3 md:px-8 py-3 flex items-center justify-between gap-3 border-b border-[#EDEDF0] md:border-0">
+          <header className={`sticky top-0 z-20 md:static bg-[#FAFAFB] ${shellSpace.gutter} py-3 flex items-center justify-between gap-3 border-b border-[#EDEDF0] md:border-0`}>
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 aria-label="Open Navigation"
@@ -1097,44 +1110,20 @@ function Admin() {
             </div>
           </header>
 
-          <div className="px-4 md:px-8 pt-3 md:pt-4">
+          <div className={`${shellSpace.gutter} pt-3 md:pt-4`}>
             {/* Driver and vehicle records carry their own "Drivers ←" / "Vehicles /" breadcrumb. */}
             {shellTitle ? (
-              <div className="mb-3">
-                {sectionToggle ? (
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <h1 className="shrink-0 text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
-                    <div className="max-w-full shrink-0 overflow-x-auto">{sectionToggle}</div>
-                  </div>
-                ) : tab === "accounting" ? (
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <h1 className="shrink-0 text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
-                    {/* Overview | Revenue | Expenses (AccountingPanel portals them here). No page Add button (t874u). */}
-                    <div id="accounting-header-actions" data-testid="accounting-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
-                  </div>
-                ) : tab === "documents" ? (
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <div className="min-w-0">
-                      <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
-                      {workspace.description ? (
-                        <p className="text-[13px] text-[#55555E] mt-1">{workspace.description}</p>
-                      ) : null}
-                    </div>
-                    {/* Sent | Templates, and All Types on Sent (DocumentsPanel portals them here). */}
-                    <div id="documents-header-actions" data-testid="documents-header-actions" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2" />
-                  </div>
-                ) : (
-                  <h1 className="text-[22px] font-semibold tracking-tight text-[#111114]">{workspace.label}</h1>
-                )}
-                {workspace.description && tab !== "documents" ? (
-                  <p className="text-[13px] text-[#55555E] mt-1">{workspace.description}</p>
-                ) : null}
-              </div>
+              <PageHeader
+                className="mb-3"
+                title={workspace.label}
+                description={workspace.description ? (workspace.description) : undefined}
+                actions={headerActions}
+              />
             ) : null}
           </div>
           </div>
 
-          <main data-admin-main className="flex-1 min-w-0 px-4 pb-4 md:px-8 md:pb-8 pt-2">
+          <main data-admin-main className={`flex-1 min-w-0 ${shellSpace.gutter} pb-4 md:pb-8 pt-2`}>
             <Suspense fallback={<AdminTabFallback />}>
             {tab === "overview" && <OverviewPanel canSeeCollections={tierAllows(tier, "manager")} tier={tier} />}
             {TODAYS_OPS_ENABLED && tab === "todays_ops" && <TodaysOps />}
