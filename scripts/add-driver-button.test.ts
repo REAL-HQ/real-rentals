@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { WORKSPACE_ACTION_TABS, navOwner, visibleWorkspaceTabs } from "../src/components/admin/nav-config";
 
 const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-const block = admin.slice(admin.indexOf("const toggleTabs ="), admin.indexOf("const shellTitle ="));
+const ui = readFileSync(new URL("../src/components/admin/ui.tsx", import.meta.url), "utf8");
+const block = admin.slice(admin.indexOf("const toggleTabs ="), admin.indexOf("const headerActions ="));
 
 describe("Add Driver button", () => {
   test("Add Driver is an action tab; Drivers and DNC are not", () => {
@@ -25,9 +26,10 @@ describe("Add Driver button", () => {
     expect(block).toContain("const actionTabs = workspaceTabs.filter((v) => WORKSPACE_ACTION_TABS.has(v.id));");
     expect(block).toContain("{toggleTabs.map((v) => (");
     expect(block).not.toContain("{workspaceTabs.map(");
-    const tablist = block.indexOf('role="tablist"');
+    const tablist = block.indexOf("<SegmentedTabs");
     const action = block.indexOf("{actionTabs.map((v) => (");
     expect(tablist).toBeGreaterThan(-1);
+    expect(ui).toContain('role="tablist"');
     expect(action).toBeGreaterThan(tablist);
     expect(block.slice(action)).not.toContain('role="tab"');
     expect(block).toContain("search={rootSearch(v.id)}");

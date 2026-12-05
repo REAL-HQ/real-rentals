@@ -71,6 +71,12 @@ export type TabDef = {
 export const GROUP_ORDER = ["HOME", "PEOPLE", "RENTALS", "FLEET", "BUSINESS", "MANAGE"] as const;
 export type Group = (typeof GROUP_ORDER)[number];
 
+/** Stored group ids stay uppercase. The rail and settings menu show Title Case. */
+export function navGroupLabel(group: string): string {
+  const word = group.toLowerCase();
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 export const TABS: readonly TabDef[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, minTier: "coordinator", group: "HOME", description: "Pipeline, Fleet And Revenue At A Glance" },
   { id: "drivers", label: "Drivers", icon: Users, minTier: "coordinator", group: "PEOPLE", description: "Manage Applicants, Active Renters And Driver Lifecycle" },

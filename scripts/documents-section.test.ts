@@ -112,7 +112,7 @@ describe("wiring", () => {
     const admin = readFileSync("src/routes/admin.tsx", "utf8");
     expect(admin).toContain('view: ["vehicles", "bookings", "accounting", "documents"]');
     expect(admin).toContain('id="documents-header-actions"');
-    expect(admin).toContain('tab !== "documents"');
+    expect(admin).toContain("description={workspace.description ? (workspace.description) : undefined}");
   });
   test("All Types sits on the title row and only on Sent; sent time is a muted ET line", () => {
     expect(panel).toContain(">All Types</SelectItem>");
