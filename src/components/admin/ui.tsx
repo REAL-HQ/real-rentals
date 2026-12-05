@@ -57,6 +57,43 @@ export const shellSpace = {
   stack: "space-y-6",
 } as const;
 
+/** Lucide size for rail, drawer, and top-bar icons. */
+export const SHELL_ICON = "h-[18px] w-[18px] shrink-0";
+export const SHELL_ICON_STROKE = 1.75;
+
+/**
+ * One shell for admin, owner, and driver. Dark rail, flat active fill,
+ * white top bar. Mobile drawers use the same ink, items, and icon size.
+ */
+export const shellChrome = {
+  rail: "hidden md:flex w-[220px] shrink-0 flex-col overflow-x-hidden bg-[#141416] text-white sticky top-0 h-screen",
+  drawer:
+    "flex w-[280px] flex-col overflow-x-hidden border-r-0 bg-[#141416] p-0 text-white [&>button]:bg-transparent! [&>button]:text-white [&>button]:ring-offset-0 [&>button]:focus:ring-white/40",
+  brand: "flex items-center justify-center px-4 pt-6 pb-4",
+  scroll: "flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-4",
+  items: "space-y-0.5",
+  group: "mb-4 last:mb-0",
+  groupLabel: "mb-1 px-3 text-[11px] font-semibold text-[#9A9AA3]",
+  mobileBand: "bg-[#141416] md:hidden",
+} as const;
+
+/** Flat fill for the selected destination. No side rail. */
+export function shellNavItemClass(active: boolean): string {
+  return `flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${
+    active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
+  }`;
+}
+
+export const shellIconButton =
+  "relative grid h-10 w-10 place-items-center rounded-full border border-[#EDEDF0] bg-white text-[#55555E] transition-colors duration-150 hover:border-[#D6D6DB] hover:text-[#111114] focus:outline-none focus:ring-2 focus:ring-[#D03020]/20";
+
+export const shellMenuButton =
+  "-ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#111114] hover:bg-[#F4F4F6] md:hidden";
+
+/** White top bar. Pair with shellSpace.gutter. Search wraps under the controls on a phone. */
+export const shellTopBar =
+  "z-20 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-[#EDEDF0] bg-white py-3 md:flex-nowrap md:gap-3";
+
 const flatSurface = "rounded-2xl border border-[#EDEDF0] bg-white";
 
 type Tone = "green" | "amber" | "red" | "neutral";

@@ -39,7 +39,19 @@ import {
   navGroupLabel,
   type TabDef,
 } from "@/components/admin/nav-config";
-import { PageHeader, SegmentedTabs, segmentedTabClass, shellSpace } from "@/components/admin/ui";
+import {
+  PageHeader,
+  SegmentedTabs,
+  segmentedTabClass,
+  SHELL_ICON,
+  SHELL_ICON_STROKE,
+  shellChrome,
+  shellIconButton,
+  shellMenuButton,
+  shellNavItemClass,
+  shellSpace,
+  shellTopBar,
+} from "@/components/admin/ui";
 import { MessagesOverlay } from "@/components/admin/MessagesOverlay";
 import { DncProvider } from "@/components/admin/DncGuard";
 import { listConversations } from "@/lib/messages.functions";
@@ -831,11 +843,9 @@ function Admin() {
         search={rootSearch(t.href ?? t.id)}
         onClick={onClick}
         aria-current={active ? "page" : undefined}
-        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${
-          active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
-        }`}
+        className={shellNavItemClass(active)}
       >
-        <Icon className="w-4 h-4 shrink-0" />
+        <Icon className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
         <span>{t.label}</span>
       </Link>
     );
@@ -846,9 +856,9 @@ function Admin() {
       const items = appTabs.filter((t) => t.group === group);
       if (!items.length) return null;
       return (
-        <div key={group} className="mb-4 last:mb-0">
-          <div className="px-3 mb-1 text-[11px] font-semibold text-[#9A9AA3]">{navGroupLabel(group)}</div>
-          <div className="space-y-0.5">{items.map((t) => navLink(t, onClick))}</div>
+        <div key={group} className={shellChrome.group}>
+          <div className={shellChrome.groupLabel}>{navGroupLabel(group)}</div>
+          <div className={shellChrome.items}>{items.map((t) => navLink(t, onClick))}</div>
         </div>
       );
     });
@@ -883,7 +893,7 @@ function Admin() {
           data-testid={`workspace-action-${v.id}`}
           className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border bg-white px-3 text-[13px] font-medium text-[#111114] hover:bg-[#FAFAFB] ${tab === v.id ? "border-[#111114]" : "border-[#EDEDF0]"}`}
         >
-          <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          <UserPlus className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
           {v.label}
         </Link>
       ))}
@@ -912,36 +922,21 @@ function Admin() {
       {tier ? <InsuranceCostPromptHost /> : null}
       <div className="min-h-screen flex bg-[#FAFAFB] text-[#111114]">
         {/* Single business navigation rail */}
-        <aside aria-label="Main Navigation" className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#141416] sticky top-0 h-screen">
-          <div className="flex justify-center pt-6 pb-4">
+        <aside aria-label="Main Navigation" className={shellChrome.rail}>
+          <div className={shellChrome.brand}>
             <Logo offset={false} />
           </div>
           {switcher}
-          <nav className="flex-1 px-2.5 pb-4 overflow-y-auto">{groupedNav()}</nav>
+          <nav className={shellChrome.scroll}>{groupedNav()}</nav>
         </aside>
 
-        {/* Mobile navigation drawer */}
+        {/* Mobile drawer lists the same destinations, in the same order, as the rail. */}
         <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-          <SheetContent side="left" className="w-[280px] p-0 bg-[#141416] border-r-0 text-white">
+          <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className={shellChrome.drawer}>
             <SheetTitle className="sr-only">Navigation</SheetTitle>
-            <div className="flex justify-center pt-6 pb-3"><Logo offset={false} /></div>
+            <div className={shellChrome.brand}><Logo offset={false} /></div>
             {switcher}
-            <nav className="px-2.5 pb-6 overflow-y-auto max-h-[calc(100vh-170px)]">
-              {(() => {
-                // Drawer always lists Operations destinations.
-                const ops = appTabs;
-                return GROUP_ORDER.map((group) => {
-                  const items = ops.filter((t) => t.group === group);
-                  if (!items.length) return null;
-                  return (
-                    <div key={group} className="mb-4">
-                      <div className="px-3 mb-1 text-[11px] font-semibold text-[#9A9AA3]">{navGroupLabel(group)}</div>
-                      <div className="space-y-0.5">{items.map((t) => navLink(t, () => setMobileNav(false)))}</div>
-                    </div>
-                  );
-                });
-              })()}
-            </nav>
+            <nav className={shellChrome.scroll}>{groupedNav(() => setMobileNav(false))}</nav>
           </SheetContent>
         </Sheet>
 
@@ -951,27 +946,28 @@ function Admin() {
               height is published as --admin-sticky-h so panel filter rows
               can lock directly underneath. */}
           <div ref={stickyRef} className="max-md:contents md:sticky md:top-0 z-20 bg-[#FAFAFB]">
-          <header className={`sticky top-0 z-20 md:static bg-[#FAFAFB] ${shellSpace.gutter} py-3 flex items-center justify-between gap-3 border-b border-[#EDEDF0] md:border-0`}>
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <button
-                aria-label="Open Navigation"
-                onClick={() => setMobileNav(true)}
-                className="md:hidden w-11 h-11 -ml-1 grid place-items-center rounded-lg text-[#111114] hover:bg-[#F4F4F6]"
-              >
-                <Menu className="w-5 h-5" strokeWidth={1.75} />
-              </button>
+          <header className={`sticky top-0 md:static ${shellTopBar} ${shellSpace.gutter}`}>
+            <button
+              aria-label="Open Navigation"
+              onClick={() => setMobileNav(true)}
+              className={shellMenuButton}
+            >
+              <Menu className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
+            </button>
+            <div className="order-last min-w-0 basis-full md:order-none md:flex-1">
               <AdminGlobalSearch key={`${session.user.id}:${tier}`} userId={session.user.id}
                 allowed={(["drivers", "vehicles", "partners"] as SearchKind[]).filter((kind) => navTabs.some((item) => item.id === kind))}
                 onSelect={(result) => setPartnerSearch(result.kind === "partners" ? result.label : "")} />
             </div>
-            <div className="flex items-center gap-1.5 md:gap-2">
+            <div className="ml-auto flex items-center gap-1.5 md:ml-0 md:gap-2">
+              {/* The only Add in the shell. Messages stays an overlay. Settings stays in the profile menu. */}
               {createActions.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label="Add"
-                    className="h-10 md:h-9 px-3 rounded-full bg-[#D03020] text-white text-[13px] font-semibold flex items-center gap-1.5 hover:bg-[#B5281A] transition-colors focus:outline-none focus:ring-2 focus:ring-[#D03020]/30"
+                    className="flex h-10 items-center gap-1.5 rounded-full bg-[#D03020] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#B5281A] focus:outline-none focus:ring-2 focus:ring-[#D03020]/30 md:h-9"
                   >
-                    <Plus className="w-4 h-4" strokeWidth={2.25} />
+                    <Plus className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
                     <span className="hidden sm:inline">Add</span>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44 min-w-[11rem]">
@@ -985,7 +981,7 @@ function Admin() {
                           }
                           className="gap-2.5 py-2"
                         >
-                          <Icon className="w-4 h-4 text-[#55555E]" strokeWidth={1.75} />
+                          <Icon className={`${SHELL_ICON} text-[#55555E]`} strokeWidth={SHELL_ICON_STROKE} />
                           {a.label}
                         </DropdownMenuItem>
                       );
@@ -996,9 +992,9 @@ function Admin() {
               <button
                 aria-label={`Messages${unreadMsgs > 0 ? ` (${unreadMsgs} unread)` : ""}`}
                 onClick={() => setMsg("inbox")}
-                className="relative w-10 h-10 rounded-full border border-[#EDEDF0] bg-white grid place-items-center text-[#55555E] hover:text-[#111114] hover:border-[#D6D6DB] transition-colors duration-150"
+                className={shellIconButton}
               >
-                <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.75} />
+                <MessageSquare className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
                 {unreadMsgs > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#111114] text-white text-[10px] font-semibold grid place-items-center">{unreadMsgs}</span>
                 )}
@@ -1006,9 +1002,9 @@ function Admin() {
               <DropdownMenu onOpenChange={(o) => { if (o) markNotifsSeen(); }}>
                 <DropdownMenuTrigger
                   aria-label="Notifications"
-                  className="relative w-10 h-10 rounded-full border border-[#EDEDF0] bg-white grid place-items-center text-[#55555E] hover:text-[#111114] hover:border-[#D6D6DB] transition-colors duration-150"
+                  className={shellIconButton}
                 >
-                  <Bell className="w-[18px] h-[18px]" strokeWidth={1.75} />
+                  <Bell className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
                   {unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D03020] text-white text-[10px] font-semibold grid place-items-center">{unreadCount}</span>
                   )}
@@ -1074,7 +1070,7 @@ function Admin() {
                       onSelect={() => void navigate({ to: "/admin", search: { tab: "settings", section: "team" } })}
                       className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg border border-[#D6D6DB] bg-white text-[14px] font-semibold text-[#111114] cursor-pointer focus:bg-[#F4F4F6]"
                     >
-                      <UserPlus className="w-4 h-4" strokeWidth={1.75} />
+                      <UserPlus className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
                       Invite Members
                     </DropdownMenuItem>
                   )}
@@ -1085,14 +1081,14 @@ function Admin() {
                         onSelect={() => void navigate({ to: "/admin", search: { tab: "settings", section: "activity" } })}
                         className="gap-3 px-2 py-2.5 text-[14px] text-[#111114] cursor-pointer"
                       >
-                        <HistoryIcon className="w-4 h-4 text-[#55555E]" strokeWidth={1.75} />
+                        <HistoryIcon className={`${SHELL_ICON} text-[#55555E]`} strokeWidth={SHELL_ICON_STROKE} />
                         Activity
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() => void navigate({ to: "/admin", search: rootSearch("settings") })}
                         className="gap-3 px-2 py-2.5 text-[14px] text-[#111114] cursor-pointer"
                       >
-                        <SettingsGear className="w-4 h-4 text-[#55555E]" strokeWidth={1.75} />
+                        <SettingsGear className={`${SHELL_ICON} text-[#55555E]`} strokeWidth={SHELL_ICON_STROKE} />
                         Settings
                       </DropdownMenuItem>
                       <div className="h-px bg-[#EDEDF0] my-3" />
@@ -1102,7 +1098,7 @@ function Admin() {
                     onClick={signOut}
                     className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-[#D03020] text-white text-[14px] font-semibold hover:bg-[#B5281A] transition-colors duration-150"
                   >
-                    <LogOut className="w-4 h-4" strokeWidth={2} />
+                    <LogOut className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
                     Log Out
                   </button>
                 </DropdownMenuContent>

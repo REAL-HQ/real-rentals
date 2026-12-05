@@ -132,7 +132,14 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { fmtDate } from "@/lib/date-format";
 import { buildRoadsideIssue, ROADSIDE_TYPES } from "@/lib/driver-issues";
 import { DANGER_BADGE } from "@/lib/badge-tone";
-import { PageHeader, shellSpace } from "@/components/portal/ui";
+import {
+  PageHeader,
+  SHELL_ICON,
+  SHELL_ICON_STROKE,
+  shellChrome,
+  shellNavItemClass,
+  shellSpace,
+} from "@/components/portal/ui";
 
 export const Route = createFileRoute("/portal")({
   head: () => ({
@@ -432,9 +439,9 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
             type="button"
             onClick={() => { onTab(t.id); onPick?.(); }}
             aria-current={active ? "page" : undefined}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"}`}
+            className={shellNavItemClass(active)}
           >
-            <Icon className="w-4 h-4" />
+            <Icon className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
             <span>{t.label}</span>
           </button>
         );
@@ -444,17 +451,17 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
   );
   return (
     <div className="min-h-screen flex bg-white" data-testid={testId}>
-      <aside className="hidden md:flex w-60 shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
-        <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+      <aside aria-label="Main Navigation" className={shellChrome.rail}>
+        <div className={shellChrome.brand}><Logo offset={false} /></div>
         {chrome?.switcher}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Driver portal sections" data-testid="driver-portal-nav">{navButtons()}</nav>
+        <nav className={`${shellChrome.scroll} ${shellChrome.items}`} aria-label="Driver portal sections" data-testid="driver-portal-nav">{navButtons()}</nav>
       </aside>
       <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-        <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col [&>button]:text-white [&>button]:bg-transparent! [&>button]:ring-offset-0 [&>button]:focus:ring-white/40">
+        <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className={shellChrome.drawer}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+          <div className={shellChrome.brand}><Logo offset={false} /></div>
           {chrome?.switcher}
-          <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto" aria-label="Driver portal sections">{navButtons(() => setMobileNav(false))}</nav>
+          <nav className={`${shellChrome.scroll} ${shellChrome.items}`} aria-label="Driver portal sections">{navButtons(() => setMobileNav(false))}</nav>
         </SheetContent>
       </Sheet>
       <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
@@ -481,10 +488,10 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
               if (chrome) chrome.exit();
               else void supabase.auth.signOut().then(() => toast.success("Signed out"));
             },
-            signOutLabel: chrome ? "Exit View As" : "Logout",
+            signOutLabel: chrome ? "Exit View As" : "Log Out",
           }}
         />
-        {chrome ? <div className="md:hidden bg-[#0b0b0d]">{chrome.switcher}</div> : null}
+        {chrome ? <div className={shellChrome.mobileBand}>{chrome.switcher}</div> : null}
         <main className="flex-1 min-w-0 bg-white">
           <div className={`border-b border-border bg-white ${shellSpace.page}`}>
             <PageHeader

@@ -83,7 +83,7 @@ export function AdminGlobalSearch({ userId, allowed, onSelect }: {
           moveFocus(event.key === "ArrowUp");
         }
       }}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
       <input ref={input} type="search" aria-label="Search drivers, vehicles and owners"
         aria-expanded={show} aria-controls={show ? "admin-search-results" : undefined}
         placeholder="Search Drivers, Vehicles, Owners…" value={query}

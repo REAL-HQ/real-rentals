@@ -77,7 +77,7 @@ describe("top bar holds Inbox and Settings", () => {
     expect(partnerNavItemFor("account")).toBe("settings");
     const partner = read("src/routes/owner.tsx");
     expect(partner).toContain('initialTab === "account" ? "settings"');
-    expect(partner).toContain('signOutLabel: chrome ? "Exit View As" : "Logout"');
+    expect(partner).toContain('signOutLabel: chrome ? "Exit View As" : "Log Out"');
     const portal = read("src/routes/portal.tsx");
     expect(portal).toContain('tabs.filter((t) => t.id !== "settings")');
     expect(portal).toContain('label: "Settings", icon: SettingsIcon, onSelect: () => onTab("settings")');
@@ -85,6 +85,6 @@ describe("top bar holds Inbox and Settings", () => {
   test("the owner left menu has no Sign Out button; Logout lives in the profile menu", () => {
     const partner = read("src/routes/owner.tsx");
     expect(partner).not.toContain('text-sm py-2">Sign Out</button>');
-    expect(partner).toContain('"Logout"');
+    expect(partner).toContain('"Log Out"');
   });
 });

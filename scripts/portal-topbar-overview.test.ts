@@ -218,7 +218,7 @@ describe("source guards", () => {
     expect(partner).toMatch(/Add Vehicle/);
     expect(partner).toContain("inbox={");
     expect(partner).toContain("partnerBellFeed");
-    for (const label of ['"Settings"', '"Logout"']) expect(partner).toContain(label);
+    for (const label of ['"Settings"', '"Log Out"']) expect(partner).toContain(label);
   });
 
   test("the driver Overview replaced the old Next Payment Due tile and vehicle block", () => {

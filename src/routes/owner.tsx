@@ -74,7 +74,16 @@ import { earningsLine } from "@/lib/partner-portal";
 import { partnerBellFeed, partnerInboxFeed, EMPTY_PARTNER_INBOX, type PartnerInbox } from "@/lib/partner-inbox";
 import { partnerAlerts, partnerSearchItems } from "@/lib/partner-overview";
 import { sortFeed } from "@/lib/portal-topbar";
-import { PageHeader, shellSpace, UnderlineTabs, underlineTabClass } from "@/components/portal/ui";
+import {
+  PageHeader,
+  SHELL_ICON,
+  SHELL_ICON_STROKE,
+  shellChrome,
+  shellNavItemClass,
+  shellSpace,
+  UnderlineTabs,
+  underlineTabClass,
+} from "@/components/portal/ui";
 
 type PortalTab = PartnerPortalTab;
 type PortalSearch = { tab?: PortalTab; email?: string; signup?: string; setup?: string; fixture?: "1"; sample?: "prospect" };
@@ -311,7 +320,7 @@ export function PartnerDashboard({ initialTab, preview, previewFinancials, previ
           { id: "settings", label: "Settings", icon: Settings, onSelect: () => go("settings") },
         ],
         onSignOut: () => { if (chrome) chrome.exit(); else void supabase.auth.signOut(); },
-        signOutLabel: chrome ? "Exit View As" : "Logout",
+        signOutLabel: chrome ? "Exit View As" : "Log Out",
       }}
     />
   );
@@ -405,7 +414,7 @@ function PartnerNavLinks({ tab, onGo, locked, onPick }: {
   onPick?: () => void;
 }) {
   return (
-    <nav className="flex-1 space-y-0.5 px-2.5 pb-4 overflow-y-auto overflow-x-hidden" aria-label="Owner portal sections" data-testid="partner-portal-nav">
+    <nav className={`${shellChrome.scroll} ${shellChrome.items}`} aria-label="Owner portal sections" data-testid="partner-portal-nav">
       {PARTNER_PORTAL_NAV.map((item) => {
         const Icon = item.icon;
         const active = (tab ? partnerNavItemFor(tab) : undefined) === item.id;
@@ -416,11 +425,9 @@ function PartnerNavLinks({ tab, onGo, locked, onPick }: {
             type="button"
             onClick={() => { onGo?.(item.id); onPick?.(); }}
             aria-current={active ? "page" : undefined}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left transition ${
-              active ? "bg-real-red text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
-            }`}
+            className={shellNavItemClass(active)}
           >
-            {isLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Icon className="w-4 h-4 shrink-0" />}
+            {isLocked ? <Lock className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} /> : <Icon className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />}
             <span className="truncate">{item.label}</span>
           </button>
         );
@@ -441,16 +448,16 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   const chrome = useContext(ViewAsChrome);
   const [mobileNav, setMobileNav] = useState(false);
   const identity = (
-    <div className="px-4 py-3 border-t border-white/10">
-      <div className="text-[11px] tracking-wider text-white/50">Owner</div>
-      <div className="text-sm mt-0.5 truncate">{partnerName ?? ""}</div>
+    <div className="border-t border-white/10 px-4 py-3">
+      <div className="text-[11px] font-semibold text-[#9A9AA3]">Owner</div>
+      <div className="mt-0.5 truncate text-sm text-white">{partnerName ?? ""}</div>
     </div>
   );
   const drawer = (
     <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-      <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className="w-[280px] p-0 bg-[#0b0b0d] border-r-0 text-white overflow-x-hidden flex flex-col [&>button]:text-white [&>button]:bg-transparent! [&>button]:ring-offset-0 [&>button]:focus:ring-white/40">
+      <SheetContent side="left" onOpenAutoFocus={(e) => e.preventDefault()} className={shellChrome.drawer}>
         <SheetTitle className="sr-only">Navigation</SheetTitle>
-        <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+        <div className={shellChrome.brand}><Logo offset={false} /></div>
         {chrome?.switcher}
         {identity}
         <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} onPick={() => setMobileNav(false)} />
@@ -463,9 +470,9 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         type="button"
         aria-label="Open Navigation"
         onClick={() => setMobileNav(true)}
-        className="w-11 h-11 -ml-1 grid place-items-center rounded-lg shrink-0 hover:bg-soft"
+        className="-ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#111114] hover:bg-[#F4F4F6]"
       >
-        <Menu className="w-5 h-5" strokeWidth={1.75} />
+        <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} />
       </button>
       <div className="text-sm font-medium truncate">{tab ? partnerPortalNavLabel(tab) : ""}</div>
     </div>
@@ -474,8 +481,8 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   if (chrome) {
     return (
       <div className="min-h-screen flex bg-white" data-testid="partner-view-as">
-        <aside className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
-          <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+        <aside aria-label="Main Navigation" className={shellChrome.rail}>
+          <div className={shellChrome.brand}><Logo offset={false} /></div>
           {chrome.switcher}
           {identity}
           <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
@@ -483,7 +490,7 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
         {drawer}
         <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
           {chrome.bar}
-          <div className="md:hidden bg-[#0b0b0d] pt-3">{chrome.switcher}</div>
+          <div className={`${shellChrome.mobileBand} pt-3`}>{chrome.switcher}</div>
           {header ?? mobileBar}
           <main className={`flex-1 w-full min-w-0 ${shellSpace.page}`}>{children}</main>
         </div>
@@ -492,8 +499,8 @@ function Shell({ partnerName, children, tab, onGo, locked, topBar }: {
   }
   return (
     <div className="min-h-screen flex bg-white">
-      <aside className="hidden md:flex w-[220px] shrink-0 flex-col bg-[#0b0b0d] text-white sticky top-0 h-screen overflow-x-hidden">
-        <div className="px-4 py-3 flex items-center justify-center"><Logo offset={false} /></div>
+      <aside aria-label="Main Navigation" className={shellChrome.rail}>
+        <div className={shellChrome.brand}><Logo offset={false} /></div>
         {identity}
         <PartnerNavLinks tab={tab} onGo={onGo} locked={locked} />
       </aside>

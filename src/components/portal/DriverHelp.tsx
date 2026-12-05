@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
+import { SHELL_ICON, SHELL_ICON_STROKE, shellNavItemClass } from "@/components/portal/ui";
 import {
   DRIVER_HELP_EMAIL,
   DRIVER_HELP_PHONE,
@@ -15,10 +16,10 @@ export function DriverHelpLink({ compact = false }: { compact?: boolean }) {
       className={
         compact
           ? "px-3 py-1.5 rounded-lg text-xs whitespace-nowrap bg-white/5 text-white/70"
-          : "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/70 hover:bg-white/5 hover:text-white"
+          : shellNavItemClass(false)
       }
     >
-      {compact ? null : <Info className="w-4 h-4" />}
+      {compact ? null : <Info className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />}
       <span>Help</span>
     </Link>
   );

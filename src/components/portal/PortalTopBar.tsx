@@ -13,6 +13,7 @@ import {
   type PortalFeedItem,
   type PortalSearchItem,
 } from "@/lib/portal-topbar";
+import { SHELL_ICON, SHELL_ICON_STROKE, shellIconButton, shellMenuButton, shellSpace, shellTopBar } from "@/components/portal/ui";
 
 export type TopBarAction = { id: string; label: string; icon: LucideIcon; onSelect: () => void };
 export type TopBarMenuItem = { id: string; label: string; icon: LucideIcon; onSelect: () => void };
@@ -36,12 +37,9 @@ type Props = {
   sticky?: boolean;
 };
 
-const ICON_BTN =
-  "relative w-10 h-10 rounded-full border border-[#EDEDF0] bg-white grid place-items-center text-[#55555E] hover:text-[#111114] hover:border-[#D6D6DB] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#D03020]/20";
-
 /**
  * The portal top bar. Same look as the back office bar: a white bar with a
- * rounded search field, a red Add button, Inbox, Notifications and an avatar
+ * rounded search field, one primary button, Inbox, Notifications and an avatar
  * menu. Search is limited to the signed-in person's own items.
  */
 export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searchLabel, searchItems, onSearchSelect, primary, inbox, notifications, profile, sticky = true }: Props) {
@@ -54,15 +52,15 @@ export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searc
   return (
     <header
       data-testid="portal-top-bar"
-      className={`${sticky ? "sticky top-0" : ""} z-20 bg-white border-b border-[#EDEDF0] px-3 md:px-8 py-3 flex flex-wrap md:flex-nowrap items-center gap-x-2 gap-y-2 md:gap-3 min-w-0`}
+      className={`${sticky ? "sticky top-0" : ""} ${shellTopBar} ${shellSpace.gutter}`}
     >
       <button
         type="button"
         aria-label="Open Navigation"
         onClick={onMenu}
-        className="md:hidden w-11 h-11 -ml-1 grid place-items-center rounded-lg text-[#111114] hover:bg-[#F4F4F6] shrink-0"
+        className={shellMenuButton}
       >
-        <Menu className="w-5 h-5" strokeWidth={1.75} />
+        <Menu className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
       </button>
       <div className="order-last md:order-none basis-full md:basis-auto md:flex-1 min-w-0">
         <PortalSearch placeholder={searchPlaceholder} label={searchLabel} items={searchItems} onSelect={onSearchSelect} />
@@ -74,9 +72,9 @@ export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searc
             aria-label={primary.actions[0].label}
             onClick={primary.actions[0].onSelect}
             data-testid="portal-top-add"
-            className="h-10 md:h-9 px-3 rounded-full bg-[#D03020] text-white text-[13px] font-semibold flex items-center gap-1.5 hover:bg-[#B5281A] transition-colors focus:outline-none focus:ring-2 focus:ring-[#D03020]/30"
+            className="flex h-10 items-center gap-1.5 rounded-full bg-[#D03020] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#B5281A] focus:outline-none focus:ring-2 focus:ring-[#D03020]/30 md:h-9"
           >
-            {(() => { const PIcon = primary.icon ?? Plus; return <PIcon className="w-4 h-4" strokeWidth={2.25} />; })()}
+            {(() => { const PIcon = primary.icon ?? Plus; return <PIcon className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />; })()}
             <span className="hidden sm:inline">{primary.label}</span>
           </button>
         ) : (
@@ -84,9 +82,9 @@ export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searc
             <DropdownMenuTrigger
               aria-label={primary.label}
               data-testid="portal-top-add"
-              className="h-10 md:h-9 px-3 rounded-full bg-[#D03020] text-white text-[13px] font-semibold flex items-center gap-1.5 hover:bg-[#B5281A] transition-colors focus:outline-none focus:ring-2 focus:ring-[#D03020]/30"
+              className="flex h-10 items-center gap-1.5 rounded-full bg-[#D03020] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#B5281A] focus:outline-none focus:ring-2 focus:ring-[#D03020]/30 md:h-9"
             >
-              <Plus className="w-4 h-4" strokeWidth={2.25} />
+              <Plus className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
               <span className="hidden sm:inline">{primary.label}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 min-w-[11rem]">
@@ -94,7 +92,7 @@ export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searc
                 const Icon = a.icon;
                 return (
                   <DropdownMenuItem key={a.id} onSelect={a.onSelect} className="gap-2.5 py-2">
-                    <Icon className="w-4 h-4 text-[#55555E]" strokeWidth={1.75} />
+                    <Icon className={`${SHELL_ICON} text-[#55555E]`} strokeWidth={SHELL_ICON_STROKE} />
                     {a.label}
                   </DropdownMenuItem>
                 );
@@ -108,17 +106,17 @@ export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searc
             aria-label={`Inbox${inboxCount > 0 ? ` (${inboxCount} new)` : ""}`}
             data-testid="portal-top-inbox"
             onClick={() => { markInboxSeen(); inbox.onOpen(); }}
-            className={ICON_BTN}
+            className={shellIconButton}
           >
-            <Inbox className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            <Inbox className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
             {inboxCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#111114] text-white text-[10px] font-semibold grid place-items-center">{badgeLabel(inboxCount)}</span>
             )}
           </button>
         )}
         <DropdownMenu onOpenChange={(open) => { if (open) markAlertsSeen(); }}>
-          <DropdownMenuTrigger aria-label={`Notifications${alertCount > 0 ? ` (${alertCount} new)` : ""}`} data-testid="portal-top-bell" className={ICON_BTN}>
-            <Bell className="w-[18px] h-[18px]" strokeWidth={1.75} />
+          <DropdownMenuTrigger aria-label={`Notifications${alertCount > 0 ? ` (${alertCount} new)` : ""}`} data-testid="portal-top-bell" className={shellIconButton}>
+            <Bell className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
             {alertCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D03020] text-white text-[10px] font-semibold grid place-items-center">{badgeLabel(alertCount)}</span>
             )}
@@ -172,14 +170,14 @@ export function PortalTopBar({ portal, userKey, onMenu, searchPlaceholder, searc
               const Icon = item.icon;
               return (
                 <DropdownMenuItem key={item.id} onSelect={item.onSelect} className="gap-2.5 py-2">
-                  <Icon className="w-4 h-4 text-[#55555E]" strokeWidth={1.75} />
+                  <Icon className={`${SHELL_ICON} text-[#55555E]`} strokeWidth={SHELL_ICON_STROKE} />
                   {item.label}
                 </DropdownMenuItem>
               );
             })}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={profile.onSignOut} className="gap-2.5 py-2 text-[#D03020] focus:text-[#D03020]">
-              <LogOut className="w-4 h-4" strokeWidth={1.75} />
+              <LogOut className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
               {profile.signOutLabel ?? "Sign Out"}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -213,7 +211,7 @@ function PortalSearch({ placeholder, label, items, onSelect }: { placeholder: st
 
   return (
     <div ref={box} className="relative w-full md:w-[340px] max-w-full min-w-0" onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); input.current?.focus(); } }}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[#9A9AA3]" strokeWidth={1.75} />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#9A9AA3]" strokeWidth={1.75} />
       <input
         ref={input}
         type="search"
