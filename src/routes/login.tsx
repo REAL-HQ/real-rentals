@@ -10,6 +10,7 @@ import { requestPasswordReset } from "@/lib/password-reset.functions";
 import { rememberPayIntent } from "@/lib/portal-pay-link";
 import { verifyLoginRole } from "@/lib/login-roles.functions";
 import { LOGIN_ROLES, LOGIN_ROLE_MISSING, parseLoginRole, type LoginRoleId } from "@/lib/login-roles";
+import { readLoginRolePreference, rememberLoginRole } from "@/lib/login-role-preference";
 
 /**
  * Unified sign-in for Driver, Owner and Admin. The main-site Login button
@@ -54,8 +55,17 @@ function LoginPage() {
   const verify = useServerFn(verifyPortalSignIn);
   const requestReset = useServerFn(requestPasswordReset);
   const checkRole = useServerFn(verifyLoginRole);
-  const [role, setRole] = useState<LoginRoleId | "">(rolePrefill ?? "");
-  useEffect(() => { if (rolePrefill) setRole(rolePrefill); }, [rolePrefill]);
+  const [role, setRole] = useState<LoginRoleId>(rolePrefill ?? "driver");
+  useEffect(() => {
+    let selected = rolePrefill ?? "driver";
+    try {
+      selected = readLoginRolePreference(window.localStorage, rolePrefill);
+      if (rolePrefill) rememberLoginRole(window.localStorage, rolePrefill);
+    } catch {
+      // Storage can be unavailable; the role menu still works.
+    }
+    setRole(selected);
+  }, [rolePrefill]);
   const [email, setEmail] = useState(emailPrefill ?? "");
   useEffect(() => { if (emailPrefill) setEmail(emailPrefill); }, [emailPrefill]);
   const [code, setCode] = useState("");
@@ -207,7 +217,13 @@ function LoginPage() {
           placeholder="Choose Driver, Owner Or Admin"
           aria-label="Sign In As"
           data-testid="login-role-select"
-          onChange={(e) => { setRole(e.target.value as LoginRoleId); setErr(null); }}
+          onChange={(e) => {
+            const selected = parseLoginRole(e.target.value);
+            if (!selected) return;
+            setRole(selected);
+            setErr(null);
+            try { rememberLoginRole(window.localStorage, selected); } catch { /* Storage is optional. */ }
+          }}
         >
           {LOGIN_ROLES.map((r) => (
             <option key={r.id} value={r.id}>{r.label}</option>
