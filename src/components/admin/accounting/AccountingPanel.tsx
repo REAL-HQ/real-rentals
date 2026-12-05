@@ -57,6 +57,7 @@ import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./Reven
 import { revenueSpanOf } from "@/lib/week-calendar";
 import { WeekCalendarPanel } from "./WeekCalendar";
 import { FleetPerformancePanel } from "./FleetPerformancePanel";
+import { PricingPanel } from "./PricingPanel";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
@@ -411,7 +412,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       )}
       {/* Performance (plan step 8) has its own period switch and fleet cards, so the P&L toolbar, cards and summary stay off there. */}
       {state.view === "performance" && <FleetPerformancePanel refreshKey={refreshKey} />}
-      {state.view !== "performance" && (<>
+      {state.view === "pricing" && <PricingPanel refreshKey={refreshKey} />}
+      {state.view !== "performance" && state.view !== "pricing" && (<>
       <AccountingToolbar
         left={left}
         right={(
