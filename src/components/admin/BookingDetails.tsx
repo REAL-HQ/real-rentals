@@ -31,11 +31,13 @@ import { ConditionPhotoSections, type ConditionPhotoItem } from "@/components/Co
 import { listAuditLog, type AuditRow } from "@/lib/team.functions";
 import { AgreementViewerDialog } from "@/components/admin/AgreementViewerDialog";
 import { SectionCard, MicroLabel, StatusPill, EmptyState, paymentStatusTone } from "./ui";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { AgreementOpensBadge } from "./AgreementOpensBadge";
 import { Row, TwoCol } from "./VehicleProfileFields";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
+import { useTableSort } from "@/lib/use-table-sort";
 import { contractTodayIso, newAgreementDue } from "@/lib/agreement-dates";
 import { BOOKING_PHASE_LABEL, autopayBadge, bookingDates, bookingVehicleName } from "@/lib/bookings-list";
 import { persistedNumber } from "@/lib/record-numbers";
@@ -756,6 +758,47 @@ export function Agreements({ d }: { d: BookingDetail }) {
 }
 
 function Money({ d }: { d: BookingDetail }) {
+  const payments = d.money?.payments ?? [];
+  const peers = payments.map((row) => standingFromPayment(row));
+  const sortedPayments = useTableSort(payments, {
+    type: { kind: "status", get: (p) => p.type },
+    due: { kind: "date", get: (p) => p.dueDate },
+    paid: {
+      kind: "date",
+      get: (p) => p.paidDate ?? coveredRentDisplay(standingFromPayment(p), peers).coveredOn,
+    },
+    amount: { kind: "number", get: (p) => p.amount, firstDir: "desc" },
+    lateFee: {
+      kind: "number",
+      get: (p) => unpaidLateFeeOnPayment({ status: p.status, lateFees: p.lateFees }),
+      firstDir: "desc",
+    },
+    outstanding: {
+      kind: "number",
+      firstDir: "desc",
+      get: (p) => {
+        const cover = coveredRentDisplay(standingFromPayment(p), peers);
+        if (cover.statusLabel === "Paid" || p.status === "paid") return 0;
+        return displayRowBalance(
+          {
+            id: p.id,
+            status: p.status,
+            type: p.type,
+            amount: p.amount,
+            balance_due: p.balanceDue,
+            late_fees: p.lateFees,
+            due_date: p.dueDate,
+            paid_date: p.paidDate,
+          },
+          cover.coveredByPayment && !cover.feesOnly ? new Set([p.id]) : new Set(),
+        );
+      },
+    },
+    status: {
+      kind: "status",
+      get: (p) => coveredRentDisplay(standingFromPayment(p), peers).statusLabel ?? p.status,
+    },
+  });
   const m = d.money;
   if (!m) return null;
   return (
@@ -791,17 +834,17 @@ function Money({ d }: { d: BookingDetail }) {
           <table className="w-full min-w-[42rem] text-[12px] lg:min-w-[auto]" data-testid="booking-payments">
             <thead className="text-left text-[#9A9AA3]">
               <tr>
-                <th className="py-1 pr-3 font-medium">Type</th>
-                <th className="py-1 pr-3 font-medium">Due</th>
-                <th className="py-1 pr-3 font-medium">Paid</th>
-                <th className="py-1 pr-3 font-medium text-right">Amount</th>
-                <th className="py-1 pr-3 font-medium text-right">Late Fee</th>
-                <th className="py-1 pr-3 font-medium text-right">Outstanding</th>
-                <th className="py-1 pl-3 font-medium">Status</th>
+                <SortableColumnHeader label="Type" className="py-1 pr-3 font-medium" {...sortedPayments.header("type")} />
+                <SortableColumnHeader label="Due" className="py-1 pr-3 font-medium" {...sortedPayments.header("due")} />
+                <SortableColumnHeader label="Paid" className="py-1 pr-3 font-medium" {...sortedPayments.header("paid")} />
+                <SortableColumnHeader label="Amount" align="right" className="py-1 pr-3 font-medium text-right" {...sortedPayments.header("amount")} />
+                <SortableColumnHeader label="Late Fee" align="right" className="py-1 pr-3 font-medium text-right" {...sortedPayments.header("lateFee")} />
+                <SortableColumnHeader label="Outstanding" align="right" className="py-1 pr-3 font-medium text-right" {...sortedPayments.header("outstanding")} />
+                <SortableColumnHeader label="Status" className="py-1 pl-3 font-medium" {...sortedPayments.header("status")} />
               </tr>
             </thead>
             <tbody>
-              {m.payments.map((p) => {
+              {sortedPayments.rows.map((p) => {
                 const lateFee = unpaidLateFeeOnPayment({ status: p.status, lateFees: p.lateFees });
                 const peers = m.payments.map((row) => standingFromPayment(row));
                 const cover = coveredRentDisplay(standingFromPayment(p), peers);

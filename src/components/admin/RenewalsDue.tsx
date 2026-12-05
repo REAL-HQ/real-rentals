@@ -1,4 +1,7 @@
 import { VehicleOrLabel } from "./VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useEffect, useState } from "react";
 import { rowNav } from "@/lib/row-click";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -36,6 +39,7 @@ function RenewalsDueLive() {
     };
   }, [load]);
 
+  const sorted = useTableSort(board?.rows ?? [], renewalBaseColumns);
   if (error) return <p className="text-[13px] text-[#D03020]">{error}</p>;
   if (!board) return <p className="text-[13px] text-[#55555E]">Loading Renewal Due</p>;
 
@@ -56,17 +60,11 @@ function RenewalsDueLive() {
           <table className="w-full min-w-[920px] text-left text-[13px]">
             <thead className="border-b border-[#EDEDF0] text-[12px] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Driver</th>
-                <th className="px-3 py-2 font-medium">Vehicle</th>
-                <th className="px-3 py-2 font-medium">Weekly Rate</th>
-                <th className="px-3 py-2 font-medium">Next Billing</th>
-                <th className="px-3 py-2 font-medium">End Date</th>
-                <th className="px-3 py-2 font-medium">Last Payment</th>
-                <th className="px-3 py-2 font-medium">Payments</th>
+                <RenewalHeaders paidCharges={false} header={(key) => sorted.header(key === "paid" ? "last" : key)} />
               </tr>
             </thead>
             <tbody>
-              {board.rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.rentalId} {...rowNav(navigate, row.driverSearch, "border-b border-[#EDEDF0] last:border-b-0 align-top")}>
                   <td className="px-3 py-2">
                     {row.driverSearch ? (
@@ -129,6 +127,7 @@ function RenewalsDueHistory() {
     };
   }, [load, windowDays, goodHistoryOnly]);
 
+  const sorted = useTableSort(board?.rows ?? [], renewalHistoryColumns);
   if (error) return <p className="text-[13px] text-[#D03020]">{error}</p>;
   if (!board) return <p className="text-[13px] text-[#55555E]">Loading Renewal Due</p>;
 
@@ -180,18 +179,11 @@ function RenewalsDueHistory() {
           <table className="w-full min-w-[920px] text-left text-[13px]">
             <thead className="border-b border-[#EDEDF0] text-[12px] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Driver</th>
-                <th className="px-3 py-2 font-medium">Vehicle</th>
-                <th className="px-3 py-2 font-medium">Weekly Rate</th>
-                <th className="px-3 py-2 font-medium">Next Billing</th>
-                <th className="px-3 py-2 font-medium">End Date</th>
-                <th className="px-3 py-2 font-medium">Last Payment</th>
-                <th className="px-3 py-2 font-medium">Paid Charges</th>
-                <th className="px-3 py-2 font-medium">Payments</th>
+                <RenewalHeaders header={sorted.header} paidCharges />
               </tr>
             </thead>
             <tbody>
-              {board.rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.rentalId} {...rowNav(navigate, row.driverSearch, "border-b border-[#EDEDF0] last:border-b-0 align-top")}>
                   <td className="px-3 py-2">
                     {row.driverSearch ? (
@@ -233,6 +225,12 @@ function RenewalsDueHistory() {
 
 function OverdueReturn({ rows }: { rows: RenewalsDueBoard["overdue"] }) {
   const navigate = useNavigate();
+  const sorted = useTableSort(rows, {
+    driver: { kind: "text" as const, get: (row) => row.driverName },
+    vehicle: { kind: "text" as const, get: (row) => vehicleSortText({ label: row.vehicleLabel }) },
+    end: { kind: "date" as const, get: (row) => row.endDate },
+    overdue: { kind: "number" as const, firstDir: "desc" as const, get: (row) => row.daysOverdue },
+  });
   return (
     <section className="space-y-2" data-testid="overdue-return">
       <h2 className="text-[15px] font-semibold text-[#111114]">Overdue Return</h2>
@@ -243,14 +241,14 @@ function OverdueReturn({ rows }: { rows: RenewalsDueBoard["overdue"] }) {
           <table className="w-full min-w-[640px] text-left text-[13px]">
             <thead className="border-b border-[#EDEDF0] text-[12px] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Driver</th>
-                <th className="px-3 py-2 font-medium">Vehicle</th>
-                <th className="px-3 py-2 font-medium">End Date</th>
-                <th className="px-3 py-2 font-medium">Overdue</th>
+                <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="End Date" className="px-3 py-2 font-medium" {...sorted.header("end")} />
+                <SortableColumnHeader label="Overdue" className="px-3 py-2 font-medium" {...sorted.header("overdue")} />
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.rentalId} {...rowNav(navigate, row.driverSearch, "border-b border-[#EDEDF0] last:border-b-0 align-top")}>
                   <td className="px-3 py-2">
                     {row.driverSearch ? (
@@ -271,6 +269,43 @@ function OverdueReturn({ rows }: { rows: RenewalsDueBoard["overdue"] }) {
         </div>
       )}
     </section>
+  );
+}
+
+type RenewalRow = RenewalsDueBoard["rows"][number];
+
+const renewalBaseColumns = {
+  driver: { kind: "text" as const, get: (row: RenewalRow) => row.driverName },
+  vehicle: { kind: "text" as const, get: (row: RenewalRow) => vehicleSortText({ label: row.vehicleLabel }) },
+  rate: { kind: "number" as const, firstDir: "desc" as const, get: (row: RenewalRow) => row.weeklyRate },
+  billing: { kind: "date" as const, get: (row: RenewalRow) => row.nextPaymentDue },
+  end: { kind: "date" as const, get: (row: RenewalRow) => row.endDate },
+  last: { kind: "status" as const, get: (row: RenewalRow) => formatStatusLabel(row.lastPaymentStatus) },
+};
+
+const renewalHistoryColumns = {
+  ...renewalBaseColumns,
+  paid: { kind: "number" as const, firstDir: "desc" as const, get: (row: RenewalRow) => row.paidCharges },
+};
+
+function RenewalHeaders({
+  header,
+  paidCharges,
+}: {
+  header: (key: "driver" | "vehicle" | "rate" | "billing" | "end" | "last" | "paid") => { active: boolean; dir?: "asc" | "desc"; onClick: () => void };
+  paidCharges: boolean;
+}) {
+  return (
+    <>
+      <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...header("driver")} />
+      <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...header("vehicle")} />
+      <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...header("rate")} />
+      <SortableColumnHeader label="Next Billing" className="px-3 py-2 font-medium" {...header("billing")} />
+      <SortableColumnHeader label="End Date" className="px-3 py-2 font-medium" {...header("end")} />
+      <SortableColumnHeader label="Last Payment" className="px-3 py-2 font-medium" {...header("last")} />
+      {paidCharges ? <SortableColumnHeader label="Paid Charges" className="px-3 py-2 font-medium" {...header("paid")} /> : null}
+      <th className="px-3 py-2 font-medium">Payments</th>
+    </>
   );
 }
 

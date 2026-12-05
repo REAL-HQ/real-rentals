@@ -5,6 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { getApplicationResumeReminders } from "@/lib/application-resume-reminders.functions";
 import { APPLICATION_RESUME_REMINDERS_ENABLED } from "@/lib/application-resume-reminders-flag";
 import type { ResumeReminderList } from "@/lib/application-resume-reminders";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /** Read-only. Nothing here sends a reminder. */
 export function ApplicationResumeReminders() {
@@ -32,6 +34,12 @@ function ApplicationResumeRemindersLive() {
     };
   }, [load]);
 
+  const sorted = useTableSort(list?.rows ?? [], {
+    driver: { kind: "text", get: (row) => row.driverName },
+    activity: { kind: "date", get: (row) => (row.lastActivityLabel === "Unknown" ? null : row.lastActivityLabel) },
+    contact: { kind: "status", get: (row) => row.contactStatusLabel },
+  });
+
   if (error) return <p className="mb-4 text-[13px] text-[#D03020]">Could Not Load Resume Reminders</p>;
   if (!list) return <p className="mb-4 text-[13px] text-[#55555E]">Loading Resume Reminders</p>;
 
@@ -51,13 +59,13 @@ function ApplicationResumeRemindersLive() {
           <table className="w-full min-w-[560px] text-left text-[13px]">
             <thead className="border-b border-[#EDEDF0] text-[12px] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Driver</th>
-                <th className="px-3 py-2 font-medium">Last Activity</th>
-                <th className="px-3 py-2 font-medium">Contact Status</th>
+                <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Last Activity" className="px-3 py-2 font-medium" {...sorted.header("activity")} />
+                <SortableColumnHeader label="Contact Status" className="px-3 py-2 font-medium" {...sorted.header("contact")} />
               </tr>
             </thead>
             <tbody>
-              {list.rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.applicationId} {...rowNav(navigate, row.driverSearch, "border-b border-[#EDEDF0] last:border-b-0 align-top")}>
                   <td className="px-3 py-2">
                     <Link to="/admin" search={row.driverSearch} className="font-medium text-[#111114] underline">

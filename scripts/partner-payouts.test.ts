@@ -211,7 +211,14 @@ describe("Payments tab UI", () => {
   const route = read("src/routes/owner.tsx");
 
   test("the table columns are Month, Gross, Expenses, Net, Fee, Payout, Status, Receipt", () => {
-    expect(ui).toContain('const COLUMNS = ["Month", "Gross", "Expenses", "Net", "Fee", "Payout", "Status", "Receipt"]');
+    const table = ui.slice(ui.indexOf('data-testid="partner-payouts-table"'), ui.indexOf("</thead>"));
+    for (const label of ["Month", "Gross", "Expenses", "Net", "Fee", "Payout", "Status"]) {
+      expect(table).toContain(`label="${label}"`);
+    }
+    expect(table).toContain(">Receipt</th>");
+    expect(table.indexOf('label="Month"')).toBeLessThan(table.indexOf('label="Gross"'));
+    expect(table.indexOf('label="Gross"')).toBeLessThan(table.indexOf('label="Payout"'));
+    expect(table.indexOf('label="Payout"')).toBeLessThan(table.indexOf(">Receipt</th>"));
     expect(ui).not.toContain("Your Share");
     expect(ui).not.toContain(">Period</th>");
     expect(ui).toContain("payoutMonthLabel");

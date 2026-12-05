@@ -5,6 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { getPendingSignatures } from "@/lib/agreement-pending-signatures.functions";
 import { AGREEMENT_PENDING_SIGNATURE_ENABLED } from "@/lib/agreement-pending-signatures-flag";
 import type { PendingSignatureList } from "@/lib/agreement-pending-signatures";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 export function PendingSignatures() {
   if (AGREEMENT_PENDING_SIGNATURE_ENABLED !== true) return null;
@@ -31,6 +33,14 @@ function PendingSignaturesLive() {
     };
   }, [load]);
 
+  const sorted = useTableSort(list?.rows ?? [], {
+    driver: { kind: "text", get: (row) => row.driverName },
+    agreement: { kind: "text", get: (row) => row.title },
+    status: { kind: "status", get: (row) => row.statusLabel },
+    days: { kind: "number", get: (row) => row.daysWaiting, firstDir: "desc" },
+    sent: { kind: "text", get: (row) => row.lastSentLabel },
+  });
+
   if (error) return <p className="text-[13px] text-[#D03020]">Could Not Load Pending Signatures</p>;
   if (!list) return <p className="text-[13px] text-[#55555E]">Loading Pending Signatures</p>;
 
@@ -53,15 +63,15 @@ function PendingSignaturesLive() {
           <table className="w-full min-w-[640px] text-left text-[13px]">
             <thead className="border-b border-[#EDEDF0] text-[12px] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Driver</th>
-                <th className="px-3 py-2 font-medium">Agreement</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Days Waiting</th>
-                <th className="px-3 py-2 font-medium">Last Sent</th>
+                <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Agreement" className="px-3 py-2 font-medium" {...sorted.header("agreement")} />
+                <SortableColumnHeader label="Status" className="px-3 py-2 font-medium" {...sorted.header("status")} />
+                <SortableColumnHeader label="Days Waiting" className="px-3 py-2 font-medium" {...sorted.header("days")} />
+                <SortableColumnHeader label="Last Sent" className="px-3 py-2 font-medium" {...sorted.header("sent")} />
               </tr>
             </thead>
             <tbody>
-              {list.rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr
                   key={row.agreementId}
                   className={`border-b border-[#EDEDF0] last:border-b-0 align-top ${row.driverSearch ? ROW_OPEN_CLASS : ""}`}

@@ -7,6 +7,8 @@ import { AdminTableScroll } from "./AdminTableScroll";
 import { ContactStatusCell } from "./ContactStatusCell";
 import { EmptyState } from "./ui";
 import { displayPersonName } from "@/lib/display-normalize";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /**
  * Approved applicants who are not on an active rental.
@@ -30,6 +32,13 @@ export function ApprovedNotRentingList({
   onOpen: (id: string) => void;
   onContactSaved: (id: string, state: ContactStatusState) => void;
 }) {
+  const sorted = useTableSort(rows, {
+    driver: { kind: "text", get: (r) => r.fullName },
+    days: { kind: "number", get: (r) => r.daysSinceApproval, firstDir: "desc" },
+    license: { kind: "status", get: (r) => (r.licenseLabel === "Unknown" ? null : r.licenseLabel) },
+    insurance: { kind: "status", get: (r) => (r.insuranceLabel === "Unknown" ? null : r.insuranceLabel) },
+    contact: { kind: "date", get: (r) => readContactStatus(r.contact).state.changedAt },
+  });
   if (failed) {
     return (
       <EmptyState
@@ -58,15 +67,15 @@ export function ApprovedNotRentingList({
       <table className="w-full text-sm" data-approved-not-renting>
         <thead className="bg-[#FAFAFB] text-[11px] text-muted-foreground">
           <tr>
-            <th className="text-left font-medium px-3 py-2.5 border-b border-border">Driver</th>
-            <th className="text-left font-medium px-3 py-2.5 border-b border-border">Days Since Approval</th>
-            <th className="text-left font-medium px-3 py-2.5 border-b border-border">Driver License</th>
-            <th className="text-left font-medium px-3 py-2.5 border-b border-border">Insurance</th>
-            <th className="text-left font-medium px-3 py-2.5 border-b border-border">Last Contact</th>
+            <SortableColumnHeader label="Driver" className="text-left font-medium px-3 py-2.5 border-b border-border" {...sorted.header("driver")} />
+            <SortableColumnHeader label="Days Since Approval" className="text-left font-medium px-3 py-2.5 border-b border-border" {...sorted.header("days")} />
+            <SortableColumnHeader label="Driver License" className="text-left font-medium px-3 py-2.5 border-b border-border" {...sorted.header("license")} />
+            <SortableColumnHeader label="Insurance" className="text-left font-medium px-3 py-2.5 border-b border-border" {...sorted.header("insurance")} />
+            <SortableColumnHeader label="Last Contact" className="text-left font-medium px-3 py-2.5 border-b border-border" {...sorted.header("contact")} />
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {sorted.rows.map((r) => {
             const changedAt = readContactStatus(r.contact).state.changedAt;
             return (
               <tr key={r.id} className={`border-b border-border last:border-0 ${ROW_OPEN_CLASS}`} {...rowOpenProps(() => onOpen(r.id))}>

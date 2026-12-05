@@ -1,5 +1,7 @@
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useState } from "react";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Plus, X, Globe } from "lucide-react";
@@ -44,6 +46,16 @@ export function WebsitesPanel() {
     setLoading(false);
   }
   useEffect(() => { load(); }, []);
+  const sorted = useTableSort(sites, {
+    title: { kind: "text", get: (site) => site.title },
+    slug: { kind: "text", get: (site) => site.slug },
+    market: { kind: "text", get: (site) => markets.find((market) => market.id === site.market_id)?.name ?? "" },
+    status: { kind: "status", get: (site) => site.status },
+    homepage: { kind: "status", get: (site) => (site.show_on_homepage ? "Yes" : "No") },
+    order: { kind: "number", firstDir: "desc", get: (site) => site.sort_order },
+    hero: { kind: "text", get: (site) => site.hero_image_url },
+    waitlist: { kind: "number", firstDir: "desc", get: (site) => waitlistCounts[site.market_id ?? ""] ?? 0 },
+  });
 
   async function togglePublish(id: string, is_published: boolean) {
     const { error } = await supabase.from("sites").update({ is_published: !is_published }).eq("id", id);
@@ -92,19 +104,19 @@ export function WebsitesPanel() {
            <table className="w-full text-sm">
             <thead className="bg-[#FAFAFB] text-[10px] font-semibold tracking-[0.12em] text-[#9A9AA3] text-left">
               <tr>
-                <th className="px-3 py-2.5">Title</th>
-                <th>Slug</th>
-                <th>Market</th>
-                <th>Status</th>
-                <th>Homepage</th>
-                <th>Order</th>
-                <th>Hero Image</th>
-                <th>Waitlist</th>
+                <SortableColumnHeader label="Title" className="px-3 py-2.5" {...sorted.header("title")} />
+                <SortableColumnHeader label="Slug" className="" {...sorted.header("slug")} />
+                <SortableColumnHeader label="Market" className="" {...sorted.header("market")} />
+                <SortableColumnHeader label="Status" className="" {...sorted.header("status")} />
+                <SortableColumnHeader label="Homepage" className="" {...sorted.header("homepage")} />
+                <SortableColumnHeader label="Order" className="" {...sorted.header("order")} />
+                <SortableColumnHeader label="Hero Image" className="" {...sorted.header("hero")} />
+                <SortableColumnHeader label="Waitlist" className="" {...sorted.header("waitlist")} />
                 <th></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EDEDF0]">
-              {sites.map((s) => (
+              {sorted.rows.map((s) => (
                 <tr key={s.id} className="h-11 hover:bg-[#FAFAFB] transition-colors duration-150">
                 <td className="px-3 font-medium text-[13px] max-w-[80px] truncate" title={s.title}>{s.title}</td>
                   <td className="max-w-[90px]"><code className="text-xs block truncate">/{s.slug}</code></td>

@@ -8,6 +8,9 @@ import { toast } from "sonner";
 import { EmptyState } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { VehicleCell } from "./VehicleCell";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
+import { vehicleSortText } from "@/lib/admin-table-sort";
 import { ROW_MENU_COLUMN } from "./open-column";
 import { formatRevenue } from "@/lib/driver-revenue";
 import {
@@ -18,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  rentalStatusText,
   etDateISO,
   formatBoardDate,
   formatWeeklyRate,
@@ -153,6 +157,15 @@ export function ActiveRentalsPanel({
     });
     return orderByLength(filtered, (row) => activeLengthDays(row.startDate, today), lengthSort);
   }, [rows, filter, lengthOrder, lengthSort, today]);
+  const sorted = useTableSort(visible, {
+    driver: { kind: "text", get: (row) => row.driverName },
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicleLabel, vinLast6: row.vehicleVinLast6, unitNumber: row.vehicleUnit }) },
+    started: { kind: "date", get: (row) => row.startDate },
+    rate: { kind: "number", get: (row) => (row.cadence === "daily" && row.dailyRate ? row.dailyRate : row.weeklyRate), firstDir: "desc" },
+    revenue: { kind: "number", get: (row) => row.driverRevenue, firstDir: "desc" },
+    due: { kind: "date", get: (row) => row.nextPaymentDue },
+    status: { kind: "status", get: (row) => rentalStatusText(row, today) },
+  });
 
   return (
     <div className="space-y-4" data-testid="active-rentals">
@@ -209,18 +222,18 @@ export function ActiveRentalsPanel({
           <table className="w-full table-fixed text-left text-sm" data-testid="active-rentals-table">
             <thead className="text-[11px] font-semibold text-[#55555E]">
               <tr className="border-b border-[#EDEDF0]">
-                <th className="w-[14%] px-2 py-2.5 font-semibold">Driver</th>
-                <th className="w-[21%] px-2 py-2.5 font-semibold">Vehicle</th>
-                <th className="w-[14%] px-2 py-2.5 font-semibold">Started</th>
-                <th className="w-[10%] px-2 py-2.5 font-semibold">Rate</th>
-                {showRevenue ? <th className="w-[9%] px-2 py-2.5 font-semibold" data-revenue-header>Revenue</th> : null}
-                <th className="w-[16%] px-2 py-2.5 font-semibold">Due</th>
-                <th className="w-[10%] px-2 py-2.5 font-semibold">Status</th>
+                <SortableColumnHeader label="Driver" className="w-[14%] px-2 py-2.5 font-semibold" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Vehicle" className="w-[21%] px-2 py-2.5 font-semibold" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Started" className="w-[14%] px-2 py-2.5 font-semibold" {...sorted.header("started")} />
+                <SortableColumnHeader label="Rate" className="w-[10%] px-2 py-2.5 font-semibold" {...sorted.header("rate")} />
+                {showRevenue ? <SortableColumnHeader label="Revenue" className="w-[9%] px-2 py-2.5 font-semibold" data-revenue-header {...sorted.header("revenue")} /> : null}
+                <SortableColumnHeader label="Due" className="w-[16%] px-2 py-2.5 font-semibold" {...sorted.header("due")} />
+                <SortableColumnHeader label="Status" className="w-[10%] px-2 py-2.5 font-semibold" {...sorted.header("status")} />
                 <th className={`${ROW_MENU_COLUMN} py-2.5`} aria-hidden="true" />
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => {
+              {sorted.rows.map((row) => {
                 const vehiclePlate = (row.vehicleLabel || "").split(" · ").slice(1).join(" · ") || null;
                 const fee = fees.get(row.id);
                 // Late only shows beside an overdue badge: a rental the shared rent standing calls

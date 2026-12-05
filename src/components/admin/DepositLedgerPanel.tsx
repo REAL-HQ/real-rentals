@@ -7,6 +7,9 @@ import { LinkedVehicleCell } from "./VehicleCell";
 import { getDepositLedger } from "@/lib/deposit-ledger.functions";
 import { DEPOSIT_LEDGER_OFF, DEPOSIT_RETURNS_DUE_ENABLED, DEPOSIT_RETURNS_DUE_OFF } from "@/lib/deposit-ledger-flag";
 import { DEPOSIT_STATE_LABEL, STRIPE_CHECK_UNAVAILABLE, depositLedgerToCsv, type DepositLedgerReport } from "@/lib/deposit-ledger";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /**
  * Read-only. Download CSV is built in the browser from the rows on screen.
@@ -80,6 +83,18 @@ export function DepositLedgerPanel() {
 
 function Report({ report }: { report: DepositLedgerReport }) {
   const navigate = useNavigate();
+  const sorted = useTableSort(report.rows, {
+    renter: { kind: "text", get: (row) => row.renter },
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicle === "—" || row.vehicle === "Unknown" ? null : row.vehicle }) },
+    rental: { kind: "status", get: (row) => row.rentalStatus },
+    expected: { kind: "number", get: (row) => row.expectedCents, firstDir: "desc" },
+    collected: { kind: "number", get: (row) => row.collectedCents, firstDir: "desc" },
+    state: { kind: "status", get: (row) => (row.state === "unknown" ? null : DEPOSIT_STATE_LABEL[row.state]) },
+    days: { kind: "number", get: (row) => row.daysSinceClose, firstDir: "desc" },
+    captured: { kind: "number", get: (row) => row.stripeCapturedCents, firstDir: "desc" },
+    refunded: { kind: "number", get: (row) => row.stripeRefundedCents, firstDir: "desc" },
+    evidence: { kind: "text", get: (row) => (row.evidence.length ? row.evidence.join(" ") : null) },
+  });
   const stripeDown = report.stripeCheck === "unavailable";
   if (report.warnings.length > 0 || report.heldCents == null || report.dueBackCents == null) {
     return (
@@ -105,13 +120,20 @@ function Report({ report }: { report: DepositLedgerReport }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
-                {heads().map((head) => (
-                  <th key={head} className="py-2 pr-3 font-medium">{head}</th>
-                ))}
+                <SortableColumnHeader label="Renter" className="py-2 pr-3 font-medium" {...sorted.header("renter")} />
+                <SortableColumnHeader label="Vehicle" className="py-2 pr-3 font-medium" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Rental Status" className="py-2 pr-3 font-medium" {...sorted.header("rental")} />
+                <SortableColumnHeader label="Expected" className="py-2 pr-3 font-medium" {...sorted.header("expected")} />
+                <SortableColumnHeader label="Collected" className="py-2 pr-3 font-medium" {...sorted.header("collected")} />
+                <SortableColumnHeader label="State" className="py-2 pr-3 font-medium" {...sorted.header("state")} />
+                {DEPOSIT_RETURNS_DUE_ENABLED && <SortableColumnHeader label="Days Since Close" className="py-2 pr-3 font-medium" {...sorted.header("days")} />}
+                <SortableColumnHeader label="Stripe Captured" className="py-2 pr-3 font-medium" {...sorted.header("captured")} />
+                <SortableColumnHeader label="Stripe Refunded" className="py-2 pr-3 font-medium" {...sorted.header("refunded")} />
+                <SortableColumnHeader label="Evidence" className="py-2 pr-3 font-medium" {...sorted.header("evidence")} />
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((row, index) => (
+              {sorted.rows.map((row, index) => (
                 <tr key={`${row.rentalId ?? "none"}-${row.applicationId ?? index}`} {...rowNav(navigate, row.applicationId ? { tab: "drivers", id: row.applicationId } : row.vehicleId ? { tab: "vehicles", id: row.vehicleId } : null, "border-b align-top")}>
                   <td className="py-2 pr-3">{row.applicationId ? <Link to="/admin" search={{ tab: "drivers", id: row.applicationId }} className="underline">{row.renter}</Link> : row.renter}</td>
                   <td className="py-2 pr-3 align-middle">{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.vehicle === "—" ? null : row.vehicle }} /> : row.vehicle}</td>
@@ -137,21 +159,6 @@ function Report({ report }: { report: DepositLedgerReport }) {
       </section>
     </div>
   );
-}
-
-function heads(): string[] {
-  return [
-    "Renter",
-    "Vehicle",
-    "Rental Status",
-    "Expected",
-    "Collected",
-    "State",
-    ...(DEPOSIT_RETURNS_DUE_ENABLED ? ["Days Since Close"] : []),
-    "Stripe Captured",
-    "Stripe Refunded",
-    "Evidence",
-  ];
 }
 
 function Total({ label, cents, detail }: { label: string; cents: number; detail?: string }) {

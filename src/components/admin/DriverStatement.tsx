@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { getDriverStatement } from "@/lib/driver-statement.functions";
 import { statementToCsv, type DriverStatementReport } from "@/lib/driver-statement";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /**
  * Read-only. Download CSV builds a file in the browser from the rows already
@@ -10,6 +12,12 @@ import { formatStatusLabel } from "@/lib/ui-display-labels";
  */
 
 type Load = { kind: "loading" } | { kind: "disabled" } | { kind: "unavailable"; reason: string } | { kind: "ready"; report: DriverStatementReport };
+
+function sortableStatus(value: string | null | undefined): string | null {
+  const label = formatStatusLabel(value);
+  if (!label || label === "—" || label === "Unknown" || label === "-" || label === "–") return null;
+  return label;
+}
 
 const money = (cents: number | null, currency = "usd") => {
   if (cents === null) return "—";
@@ -31,6 +39,17 @@ export function DriverStatement({ driverId }: { driverId: string }) {
     }).catch(() => { if (!cancelled) setLoad({ kind: "unavailable", reason: "Driver Statement could not be loaded" }); });
     return () => { cancelled = true; };
   }, [read, driverId]);
+
+  const statementRows = load.kind === "ready" ? load.report.rows : [];
+  const sorted = useTableSort(statementRows, {
+    date: { kind: "date", get: (row) => row.date },
+    description: { kind: "text", get: (row) => row.description },
+    amount: { kind: "number", get: (row) => row.amountCents, firstDir: "desc" },
+    status: { kind: "status", get: (row) => sortableStatus(row.status) },
+    paid: { kind: "number", get: (row) => row.runningPaid, firstDir: "desc" },
+    refunded: { kind: "number", get: (row) => row.runningRefunded, firstDir: "desc" },
+    outstanding: { kind: "number", get: (row) => row.runningOutstanding, firstDir: "desc" },
+  });
 
   return (
     <div className="rounded-xl border border-border bg-white shadow-[0_1px_0_rgba(0,0,0,0.02)]">
@@ -61,11 +80,17 @@ export function DriverStatement({ driverId }: { driverId: string }) {
                 <table className="w-full text-[13px]">
                   <thead>
                     <tr className="border-b text-left text-[#9A9AA3]">
-                      {["Date", "Description", "Amount", "Status", "Paid", "Refunded", "Outstanding"].map((head) => <th key={head} className="py-2 pr-3 font-medium">{head}</th>)}
+                      <SortableColumnHeader label="Date" className="py-2 pr-3 font-medium" {...sorted.header("date")} />
+                      <SortableColumnHeader label="Description" className="py-2 pr-3 font-medium" {...sorted.header("description")} />
+                      <SortableColumnHeader label="Amount" className="py-2 pr-3 font-medium" {...sorted.header("amount")} />
+                      <SortableColumnHeader label="Status" className="py-2 pr-3 font-medium" {...sorted.header("status")} />
+                      <SortableColumnHeader label="Paid" className="py-2 pr-3 font-medium" {...sorted.header("paid")} />
+                      <SortableColumnHeader label="Refunded" className="py-2 pr-3 font-medium" {...sorted.header("refunded")} />
+                      <SortableColumnHeader label="Outstanding" className="py-2 pr-3 font-medium" {...sorted.header("outstanding")} />
                     </tr>
                   </thead>
                   <tbody>
-                    {load.report.rows.map((row) => (
+                    {sorted.rows.map((row) => (
                       <tr key={row.id} className="border-b align-top">
                         <td className="py-2 pr-3">{row.date ?? "—"}</td>
                         <td className="py-2 pr-3">{row.description}</td>

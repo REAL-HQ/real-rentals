@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getApplicantFunnel } from "@/lib/applicant-funnel.functions";
 import { applicantFunnelCsv, FUNNEL_RANGES, type FunnelRange } from "@/lib/applicant-funnel";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /**
  * Read-only. The CSV is built in the browser from the report rows, which
@@ -14,6 +16,12 @@ export function ApplicantFunnelPanel() {
   const { data, error, isLoading } = useQuery({
     queryKey: ["applicant-funnel", days],
     queryFn: () => load({ data: { days } }),
+  });
+  const sorted = useTableSort(data?.stages ?? [], {
+    stage: { kind: "status", get: (stage) => stage.label },
+    here: { kind: "number", get: (stage) => stage.here, firstDir: "desc" },
+    reached: { kind: "number", get: (stage) => stage.reached, firstDir: "desc" },
+    conversion: { kind: "number", get: (stage) => stage.conversion, firstDir: "desc" },
   });
 
   function download() {
@@ -73,14 +81,14 @@ export function ApplicantFunnelPanel() {
             <table className="w-full text-left">
               <thead>
                 <tr className="text-[11px] font-semibold text-[#55555E]">
-                  <th className="py-2 pr-3 font-semibold">Stage</th>
-                  <th className="py-2 pr-3 font-semibold">Here</th>
-                  <th className="py-2 pr-3 font-semibold">Reached</th>
-                  <th className="py-2 font-semibold">Conversion</th>
+                  <SortableColumnHeader label="Stage" className="py-2 pr-3 font-semibold" {...sorted.header("stage")} />
+                  <SortableColumnHeader label="Here" className="py-2 pr-3 font-semibold" {...sorted.header("here")} />
+                  <SortableColumnHeader label="Reached" className="py-2 pr-3 font-semibold" {...sorted.header("reached")} />
+                  <SortableColumnHeader label="Conversion" className="py-2 font-semibold" {...sorted.header("conversion")} />
                 </tr>
               </thead>
               <tbody>
-                {data.stages.map((stage) => (
+                {sorted.rows.map((stage) => (
                   <tr key={stage.id} className="border-t border-[#EDEDF0] text-[13px] text-[#111114]">
                     <td className="py-2 pr-3">{stage.label}</td>
                     <td className="py-2 pr-3">{stage.here}</td>

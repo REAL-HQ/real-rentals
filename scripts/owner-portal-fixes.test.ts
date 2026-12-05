@@ -70,8 +70,8 @@ describe("owner portal fixes", () => {
   test("Earnings labels the owner share as Your Expenses and line items as Full Cost", () => {
     const earnings = route.slice(route.indexOf("function EarningsTab"), route.indexOf("function ServiceTab"));
     expect(earnings).toContain('label="Your Expenses"');
-    expect(earnings).toContain('<th className="text-right p-3">Your Expenses</th>');
-    expect(earnings).toContain('<th className="text-right p-3">Full Cost</th>');
+    expect(earnings).toContain('<SortableColumnHeader label="Your Expenses" align="right" className="text-right p-3"');
+    expect(earnings).toContain('<SortableColumnHeader label="Full Cost" align="right" className="text-right p-3"');
     expect(earnings).not.toMatch(/label="Expenses"/);
     expect(earnings).toContain("your share");
   });

@@ -1,4 +1,7 @@
 import { VehicleOrLabel } from "./VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
@@ -97,9 +100,29 @@ function WaitingHint({ count, canOpen }: { count: number; canOpen: boolean }) {
   );
 }
 
+function missingText(value: string | null | undefined): string | null {
+  const text = value?.trim() ?? "";
+  if (!text || text === "Unknown" || text === "—" || text === "-" || text === "–") return null;
+  return text;
+}
+
+function fleetDue(value: string): string | null {
+  if (!value || value === "Unknown") return null;
+  return Number.isNaN(Date.parse(value)) ? null : value;
+}
+
 function GroupTable({ id, label, rows }: { id: FleetGroup; label: string; rows: FleetAvailabilityRow[] }) {
   const navigate = useNavigate();
   const rented = id === "rented";
+  const sorted = useTableSort(rows, {
+    unit: { kind: "text", get: (row) => missingText(row.unit) },
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicle === "Unknown" ? null : row.vehicle }) },
+    plate: { kind: "text", get: (row) => missingText(row.plate) },
+    status: { kind: "status", get: (row) => missingText(row.statusLabel) },
+    driver: { kind: "text", get: (row) => missingText(row.driver) },
+    due: { kind: "date", get: (row) => fleetDue(row.nextPaymentDue) },
+    notes: { kind: "text", get: (row) => (row.facts.length ? row.facts.join(", ") : null) },
+  });
   return (
     <section className="overflow-hidden rounded-2xl border border-[#EDEDF0] bg-white">
       <header className="flex items-center justify-between border-b border-[#EDEDF0] px-5 py-3">
@@ -110,17 +133,17 @@ function GroupTable({ id, label, rows }: { id: FleetGroup; label: string; rows: 
         <table className="w-full text-left text-sm">
           <thead className="bg-[#FAFAFB] text-xs text-[#55555E]">
             <tr>
-              <th className="px-3 py-2 font-medium">Unit</th>
-              <th className="px-3 py-2 font-medium">Vehicle</th>
-              <th className="px-3 py-2 font-medium">Plate</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              {rented && <th className="px-3 py-2 font-medium">Driver</th>}
-              {rented && <th className="px-3 py-2 font-medium">Next Payment Due</th>}
-              <th className="px-3 py-2 font-medium">Notes</th>
+              <SortableColumnHeader label="Unit" className="px-3 py-2 font-medium" {...sorted.header("unit")} />
+              <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+              <SortableColumnHeader label="Plate" className="px-3 py-2 font-medium" {...sorted.header("plate")} />
+              <SortableColumnHeader label="Status" className="px-3 py-2 font-medium" {...sorted.header("status")} />
+              {rented && <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...sorted.header("driver")} />}
+              {rented && <SortableColumnHeader label="Next Payment Due" className="px-3 py-2 font-medium" {...sorted.header("due")} />}
+              <SortableColumnHeader label="Notes" className="px-3 py-2 font-medium" {...sorted.header("notes")} />
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {sorted.rows.map((row) => (
               <tr key={row.id} {...rowNav(navigate, { tab: "vehicles", id: row.id }, "border-t border-[#EDEDF0]")}>
                 <td className="px-3 py-2 font-mono whitespace-nowrap">{row.unit}</td>
                 <td className="px-3 py-2"><VehicleOrLabel vehicleId={row.id} label={row.vehicle} size="sm" /></td>

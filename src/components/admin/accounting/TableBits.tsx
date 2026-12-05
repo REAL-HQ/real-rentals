@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { SortHeaderButton } from "../SortableColumnHeader";
 
 export const TH = "px-3 py-2.5 text-left text-[12px] font-medium text-[#55555E] whitespace-nowrap";
 export const TD = "px-3 py-3 align-middle";
@@ -8,10 +9,7 @@ export function SortTh({ label, id, sort, dir, onSort, align = "left" }: { label
   const active = sort === id;
   return (
     <th className={`${TH} ${align === "right" ? "text-right" : ""}`} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
-      <button type="button" onClick={() => onSort(id)} className={`inline-flex items-center gap-1 print:hidden ${active ? "text-[#111114]" : ""}`} data-testid={`sort-${id}`}>
-        {label}
-        {active ? (dir === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : null}
-      </button>
+      <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align={align} onClick={() => onSort(id)} className="print:hidden" testId={`sort-${id}`} />
       <span className="hidden print:inline">{label}</span>
     </th>
   );

@@ -1,11 +1,14 @@
 import { LinkedVehicleCell } from "./VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { useServerFn } from "@tanstack/react-start";
 import { Wrench } from "lucide-react";
 import { listMaintenanceDue } from "@/lib/maintenance-due.functions";
-import { vehicleUrgency, type DueBadge, type VehicleDueRow } from "@/lib/maintenance-due";
+import { vehicleUrgency, type DueBadge, type DueKind, type VehicleDueRow } from "@/lib/maintenance-due";
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { EmptyState } from "./ui";
 import { DANGER_BADGE } from "@/lib/badge-tone";
@@ -16,6 +19,20 @@ const BADGE_CLASS: Record<DueBadge, string> = {
   ok: "bg-[rgba(32,160,96,0.10)] text-[#13613B]",
   unknown: "bg-[#F1F1F4] text-[#55555E]",
 };
+
+function maintenanceMiles(value: string): number | null {
+  if (!value || value === "Unknown") return null;
+  const digits = value.replace(/,/g, "").match(/\d+/);
+  if (!digits) return null;
+  const n = Number(digits[0]);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function dueBadgeSort(row: VehicleDueRow, kind: DueKind): string | null {
+  const item = row.items.find((entry) => entry.kind === kind);
+  if (!item || item.badge === "unknown") return null;
+  return item.badgeLabel;
+}
 
 function vehicleName(row: VehicleDueRow) {
   return [row.year, displayVehicleWord(row.make ?? ""), displayVehicleWord(row.model ?? "")].filter(Boolean).join(" ");
@@ -53,6 +70,14 @@ export function MaintenanceDue({
   const rows = all
     .filter((row) => matches(row, query, status, body, partner))
     .sort((a, b) => vehicleUrgency(a.items) - vehicleUrgency(b.items) || (a.unitNumber ?? "").localeCompare(b.unitNumber ?? "") || vehicleName(a).localeCompare(vehicleName(b)));
+  const sorted = useTableSort(rows, {
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ year: row.year, make: row.make, model: row.model, plate: row.plate, unitNumber: row.unitNumber }) },
+    miles: { kind: "number", get: (row) => maintenanceMiles(row.currentMiles), firstDir: "desc" },
+    oil_change: { kind: "status", get: (row) => dueBadgeSort(row, "oil_change") },
+    tires: { kind: "status", get: (row) => dueBadgeSort(row, "tires") },
+    registration_inspection: { kind: "status", get: (row) => dueBadgeSort(row, "registration_inspection") },
+    insurance: { kind: "status", get: (row) => dueBadgeSort(row, "insurance") },
+  });
 
   if (result.isError) return <div className="mt-6 text-sm text-real-red">Could not load Maintenance Due.</div>;
   if (result.isLoading) return <div className="mt-6 text-sm text-muted-foreground">Loading Maintenance Due…</div>;
@@ -73,15 +98,15 @@ export function MaintenanceDue({
       <table className="w-full min-w-[960px] text-sm">
         <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
           <tr>
-            <th className="px-3 py-2 font-medium">Vehicle</th>
-            <th className="px-3 py-2 font-medium">Current Mileage</th>
+            <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+            <SortableColumnHeader label="Current Mileage" className="px-3 py-2 font-medium" {...sorted.header("miles")} />
             {rows[0].items.map((item) => (
-              <th key={item.kind} className="px-3 py-2 font-medium">{item.label}</th>
+              <SortableColumnHeader key={item.kind} label={item.label} className="px-3 py-2 font-medium" {...sorted.header(item.kind)} />
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {sorted.rows.map((row) => (
             <tr key={row.vehicleId} {...rowNav(navigate, { tab: "vehicles", id: row.vehicleId }, "border-t border-border align-top")}>
               <td className="px-3 py-3">
                 <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ year: row.year, make: row.make, model: row.model, plate: row.plate, unitNumber: row.unitNumber }} />

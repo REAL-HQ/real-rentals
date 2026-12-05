@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { FileUploader } from "@/components/FileUploader";
 import { AppSelect } from "@/components/ui/app-select";
 import { SectionCard } from "./ui";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useDriverDocumentUpload } from "./use-driver-document-upload";
 import { listDriverBackgroundReports, saveDriverBackgroundReport } from "@/lib/background-report.functions";
 import {
@@ -35,6 +36,7 @@ import {
   type LicenseStatus,
 } from "@/lib/background-report";
 import { fmtDateTime } from "@/lib/date-format";
+import { useTableSort } from "@/lib/use-table-sort";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary =
@@ -107,6 +109,15 @@ export function BackgroundReportsCard({ applicationId, canAdd }: { applicationId
 function ReportRow({ r, onAddFiles }: { r: BackgroundReportWithFiles; onAddFiles?: () => void }) {
   const tone = reportTone(r);
   const isDmv = r.report_type === "dmv_license_check";
+  const sortedCases = useTableSort(r.criminal_cases, {
+    offenseDate: { kind: "date", get: (c) => c.date },
+    filed: { kind: "date", get: (c) => c.file_date },
+    charges: { kind: "text", get: (c) => c.offense },
+    degree: { kind: "status", get: (c) => c.level },
+    disposition: { kind: "status", get: (c) => c.disposition },
+    court: { kind: "text", get: (c) => c.jurisdiction },
+    caseNumber: { kind: "text", get: (c) => c.case_number },
+  });
   return (
     <div className="rounded-xl border border-[#EDEDF0] p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -133,9 +144,19 @@ function ReportRow({ r, onAddFiles }: { r: BackgroundReportWithFiles; onAddFiles
           <summary className="cursor-pointer text-[12px] font-medium text-[#111114]">{r.criminal_cases.length} Distinct {r.criminal_cases.length === 1 ? "Case" : "Cases"}{r.criminal_case_count && r.criminal_case_count > r.criminal_cases.length ? ` (Report Lists ${r.criminal_case_count}; Duplicates From Two Sources Merged)` : ""}</summary>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-left text-[12px]">
-              <thead className="text-[#9A9AA3]"><tr><th className="py-1 pr-3 font-medium">Offense Date</th><th className="py-1 pr-3 font-medium">Filed</th><th className="py-1 pr-3 font-medium">Charges</th><th className="py-1 pr-3 font-medium">Degree</th><th className="py-1 pr-3 font-medium">Disposition</th><th className="py-1 pr-3 font-medium">Court / County</th><th className="py-1 font-medium">Case #</th></tr></thead>
+              <thead className="text-[#9A9AA3]">
+                <tr>
+                  <SortableColumnHeader label="Offense Date" className="py-1 pr-3 font-medium" {...sortedCases.header("offenseDate")} />
+                  <SortableColumnHeader label="Filed" className="py-1 pr-3 font-medium" {...sortedCases.header("filed")} />
+                  <SortableColumnHeader label="Charges" className="py-1 pr-3 font-medium" {...sortedCases.header("charges")} />
+                  <SortableColumnHeader label="Degree" className="py-1 pr-3 font-medium" {...sortedCases.header("degree")} />
+                  <SortableColumnHeader label="Disposition" className="py-1 pr-3 font-medium" {...sortedCases.header("disposition")} />
+                  <SortableColumnHeader label="Court / County" className="py-1 pr-3 font-medium" {...sortedCases.header("court")} />
+                  <SortableColumnHeader label="Case #" className="py-1 font-medium" {...sortedCases.header("caseNumber")} />
+                </tr>
+              </thead>
               <tbody>
-                {r.criminal_cases.map((c, i) => (
+                {sortedCases.rows.map((c, i) => (
                   <tr key={i} className="border-t border-[#F2F2F5]"><td className="py-1 pr-3">{c.date ?? ""}</td><td className="py-1 pr-3">{c.file_date ?? ""}</td><td className="py-1 pr-3">{c.offense ?? ""}</td><td className="py-1 pr-3">{c.level ?? ""}</td><td className="py-1 pr-3">{c.disposition ?? ""}</td><td className="py-1 pr-3">{c.jurisdiction ?? ""}</td><td className="py-1">{c.case_number ?? ""}{c.alt_case_numbers?.length ? <span className="block text-[11px] text-[#9A9AA3]">Also {c.alt_case_numbers.join(", ")}</span> : null}</td></tr>
                 ))}
               </tbody>

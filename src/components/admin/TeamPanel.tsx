@@ -14,6 +14,8 @@ import {
   type PendingInvite,
 } from "@/lib/team.functions";
 import { fmtDate } from "@/lib/date-format";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { DANGER_BADGE } from "@/lib/badge-tone";
 
 // Team management.
@@ -77,6 +79,11 @@ export function TeamPanel() {
   }
 
   const owners = members.filter((m) => m.role === "admin").length;
+  const sortedMembers = useTableSort(members, {
+    person: { kind: "text", get: (m) => m.email ?? m.user_id },
+    role: { kind: "status", get: (m) => m.role_label },
+    since: { kind: "date", get: (m) => m.created_at },
+  });
 
   return (
     <div className="space-y-6">
@@ -121,14 +128,14 @@ export function TeamPanel() {
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium">Person</th>
-                      <th className="px-4 py-2.5 font-medium">Role</th>
-                      <th className="px-4 py-2.5 font-medium">Since</th>
+                      <SortableColumnHeader label="Person" className="px-4 py-2.5 font-medium" {...sortedMembers.header("person")} />
+                      <SortableColumnHeader label="Role" className="px-4 py-2.5 font-medium" {...sortedMembers.header("role")} />
+                      <SortableColumnHeader label="Since" className="px-4 py-2.5 font-medium" {...sortedMembers.header("since")} />
                       <th className="px-4 py-2.5" />
                     </tr>
                   </thead>
                   <tbody>
-                    {members.map((m) => (
+                    {sortedMembers.rows.map((m) => (
                       <tr key={m.id} className="border-t border-border">
                         <td className="px-4 py-3">
                           <span className="font-medium">{m.email ?? "Unknown account"}</span>

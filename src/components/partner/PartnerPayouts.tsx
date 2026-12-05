@@ -3,6 +3,8 @@
  * and a details drawer on row click.
  */
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { SortableColumnHeader } from "@/components/admin/SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatVehicleIdentityLine, vinLast6 } from "@/lib/vehicle-label";
@@ -22,8 +24,6 @@ import {
 import type { PartnerFinancials } from "@/lib/partner-portal.functions";
 import type { PartnerPortalVehicle } from "@/lib/partner-portal";
 
-const COLUMNS = ["Month", "Gross", "Expenses", "Net", "Fee", "Payout", "Status", "Receipt"] as const;
-
 export function PartnerPayouts({
   financials,
   vehicles,
@@ -35,6 +35,15 @@ export function PartnerPayouts({
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const payouts = financials.payouts;
+  const sorted = useTableSort(payouts, {
+    month: { kind: "date", get: (p) => p.periodStart },
+    gross: { kind: "number", firstDir: "desc", get: (p) => payoutRowAmounts(p, financials.splitPct).gross },
+    expenses: { kind: "number", firstDir: "desc", get: (p) => payoutRowAmounts(p, financials.splitPct).expenses },
+    net: { kind: "number", firstDir: "desc", get: (p) => payoutRowAmounts(p, financials.splitPct).net },
+    fee: { kind: "number", firstDir: "desc", get: (p) => payoutRowAmounts(p, financials.splitPct).feePct },
+    payout: { kind: "number", firstDir: "desc", get: (p) => payoutRowAmounts(p, financials.splitPct).payout },
+    status: { kind: "status", get: (p) => payoutStatusLabel(p.status) },
+  });
   const open = payouts.find((p) => p.id === openId) ?? null;
   const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
 
@@ -107,24 +116,18 @@ export function PartnerPayouts({
         <table className="w-full text-sm" data-testid="partner-payouts-table">
           <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
             <tr>
-              {COLUMNS.map((label) => (
-                <th
-                  key={label}
-                  className={
-                    label === "Month" || label === "Status"
-                      ? "text-left p-3"
-                      : label === "Receipt"
-                        ? "p-3"
-                        : "text-right p-3"
-                  }
-                >
-                  {label}
-                </th>
-              ))}
+              <SortableColumnHeader label="Month" className="text-left p-3" {...sorted.header("month")} />
+              <SortableColumnHeader label="Gross" align="right" className="text-right p-3" {...sorted.header("gross")} />
+              <SortableColumnHeader label="Expenses" align="right" className="text-right p-3" {...sorted.header("expenses")} />
+              <SortableColumnHeader label="Net" align="right" className="text-right p-3" {...sorted.header("net")} />
+              <SortableColumnHeader label="Fee" align="right" className="text-right p-3" {...sorted.header("fee")} />
+              <SortableColumnHeader label="Payout" align="right" className="text-right p-3" {...sorted.header("payout")} />
+              <SortableColumnHeader label="Status" className="text-left p-3" {...sorted.header("status")} />
+              <th className="p-3">Receipt</th>
             </tr>
           </thead>
           <tbody>
-            {payouts.map((p) => {
+            {sorted.rows.map((p) => {
               const amounts = payoutRowAmounts(p, financials.splitPct);
               const status = payoutStatusLabel(p.status);
               return (

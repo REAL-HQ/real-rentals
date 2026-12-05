@@ -432,6 +432,14 @@ export function dueBadge(days: number | null, due: string | null | undefined, to
   return "current";
 }
 
+/** Words the Active Rentals Status column sorts by. Same labels as the pill. */
+export function rentalStatusText(row: Pick<ActiveRentalRow, "overdueDays" | "nextPaymentDue">, today: string): string {
+  const state = dueBadge(row.overdueDays, row.nextPaymentDue, today);
+  if (state === "overdue" || state === "none") return overdueLabel(row.overdueDays);
+  if (state === "due") return "Due";
+  return "Current";
+}
+
 export function formatWeeklyRate(amount: number | null): string {
   if (amount == null || Number.isNaN(Number(amount))) return "Not Set";
   return Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" });

@@ -1,5 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { rowNav } from "@/lib/row-click";
+import { useTableSort } from "@/lib/use-table-sort";
 import {
   ONBOARDING_CHECKLIST_ENABLED,
   ONBOARDING_ROW_CAP,
@@ -66,6 +68,12 @@ export function OnboardingLoadError() {
   return <p className="mb-2 text-[12px] text-[#9B2C2C]">Could Not Load Onboarding Checklist</p>;
 }
 
+function stepSortText(step: OnboardingStep | undefined): string {
+  if (!step || step.state === "unknown") return "Unknown";
+  if (step.state !== "done") return "Missing";
+  return step.source ? `Done, ${step.source}` : "Done";
+}
+
 function statusLabel(status: string): string {
   if (status === "active") return "Active";
   if (status === "closed") return "Closed";
@@ -82,6 +90,16 @@ export function OnboardingChecklist({
   failed: boolean;
 }) {
   const navigate = useNavigate();
+  const drivers = !failed && result && !result.failed ? result.drivers : [];
+  const stepKeys = drivers[0]?.steps ?? [];
+  const columns: Record<string, { kind: "text" | "status"; get: (driver: OnboardingDriver) => string }> = {
+    driver: { kind: "text", get: (driver) => driver.name },
+    next: { kind: "text", get: (driver) => driver.nextMissingStep },
+  };
+  for (const step of stepKeys) {
+    columns[step.key] = { kind: "status", get: (driver) => stepSortText(driver.steps.find((item) => item.key === step.key)) };
+  }
+  const sorted = useTableSort(drivers, columns);
   if (ONBOARDING_CHECKLIST_ENABLED !== true || canView !== true) return null;
   if (failed || result?.failed) return <OnboardingLoadError />;
   if (!result) return <p className="mb-4 text-[12px] text-[#55555E]">Loading Onboarding Checklist</p>;
@@ -106,17 +124,20 @@ export function OnboardingChecklist({
           <table className="w-full text-left text-[12px]">
             <thead className="bg-[#FAFAFB] text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Driver</th>
+                <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...sorted.header("driver")} />
                 {result.drivers[0].steps.map((step) => (
-                  <th key={step.key} className="px-3 py-2 font-medium">
-                    {step.key === "documents" ? "Documents" : step.label}
-                  </th>
+                  <SortableColumnHeader
+                    key={step.key}
+                    label={step.key === "documents" ? "Documents" : step.label}
+                    className="px-3 py-2 font-medium"
+                    {...sorted.header(step.key)}
+                  />
                 ))}
-                <th className="px-3 py-2 font-medium">Next Missing Step</th>
+                <SortableColumnHeader label="Next Missing Step" className="px-3 py-2 font-medium" {...sorted.header("next")} />
               </tr>
             </thead>
             <tbody>
-              {result.drivers.map((driver) => (
+              {sorted.rows.map((driver) => (
                 <tr key={driver.id} {...rowNav(navigate, { tab: "drivers", id: driver.id }, "border-t border-[#EDEDF0]")}>
                   <td className="px-3 py-2 align-top text-[#111114]">
                     <span className="block font-medium">{driver.name}</span>

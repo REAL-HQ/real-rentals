@@ -2,11 +2,14 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useViewAsServerFn } from "@/components/portal/view-as-context";
+import { vehicleSortText } from "@/lib/admin-table-sort";
 import { DemoEmptyError } from "@/lib/driver-view-as";
 import { getFleetPerformance } from "@/lib/fleet-performance.functions";
 import { getMyPartnerPerformance } from "@/lib/partner-portal.functions";
-import { PERFORMANCE_PERIODS, sortPerformance, type PerformancePeriod, type PerformanceSort } from "@/lib/fleet-performance";
+import { PERFORMANCE_PERIODS, type PerformancePeriod, type PerformanceRow, type PerformanceSort } from "@/lib/fleet-performance";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "../SortableColumnHeader";
 import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
 
@@ -35,7 +38,6 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
   // View As aware: real owners read live, the Demo Owner gets the empty state instead of an error.
   const loadOwner = useViewAsServerFn(getMyPartnerPerformance);
   const [period, setPeriod] = useState<PerformancePeriod>("last_90");
-  const [sort, setSort] = useState<PerformanceSort>("utilizationPct");
   const q = useQuery({
     queryKey: owner ? ["partner", "performance", period, owner.previewPartnerId ?? ""] : ["fleet-performance", period, refreshKey],
     queryFn: async () => {
@@ -52,7 +54,18 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
   });
   const d = q.data ?? undefined;
   const byId = new Map((d?.vehicles ?? []).map((v) => [v.id, v]));
-  const rows = d ? sortPerformance(d.rows, sort) : [];
+  const sorted = useTableSort<PerformanceRow, "vehicle" | PerformanceSort>(d?.rows ?? [], {
+    vehicle: { kind: "text", get: (r) => {
+      const v = byId.get(r.vehicleId);
+      const name = [v?.year, v?.make, v?.model].filter(Boolean).join(" ");
+      return vehicleSortText({ year: v?.year, make: v?.make, model: v?.model, plate: v?.plate, vinLast6: v?.vinLast6, label: name });
+    } },
+    utilizationPct: { kind: "number", firstDir: "desc", get: (r) => r.utilizationPct },
+    daysRented: { kind: "number", firstDir: "desc", get: (r) => r.daysRented },
+    avgDailyRate: { kind: "number", firstDir: "desc", get: (r) => r.avgDailyRate },
+    onTimePct: { kind: "number", firstDir: "desc", get: (r) => r.onTimePct },
+  }, { initial: { key: "utilizationPct", dir: "desc" } });
+  const rows = sorted.rows;
   const fleetCards = d ? [
     { label: "Utilization", value: pct(d.fleet.utilizationPct) },
     { label: "Days Rented", value: String(d.fleet.daysRented) },
@@ -82,11 +95,9 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
               <table className="w-full min-w-[680px] text-[13px]">
                 <thead>
                   <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
-                    <th className="px-3 py-2 font-medium">Vehicle</th>
+                    <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
                     {COLS.map((c) => (
-                      <th key={c.id} className="px-3 py-2 text-right font-medium">
-                        <button type="button" title={c.help} onClick={() => setSort(c.id)} className={sort === c.id ? "font-semibold text-[#111114]" : ""} aria-pressed={sort === c.id}>{c.label}</button>
-                      </th>
+                      <SortableColumnHeader key={c.id} label={c.label} title={c.help} align="right" className="px-3 py-2 text-right font-medium" {...sorted.header(c.id)} />
                     ))}
                   </tr>
                 </thead>

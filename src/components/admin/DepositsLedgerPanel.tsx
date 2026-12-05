@@ -7,6 +7,9 @@ import { PERIOD_LABELS, type DepositPeriod, type DepositsLedgerReport, type Ledg
 import { AdminTableScroll } from "./AdminTableScroll";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 /**
  * Read-only. Period buttons only reload this report. There is no settle,
@@ -15,6 +18,12 @@ import { formatStatusLabel } from "@/lib/ui-display-labels";
 
 type Load = { kind: "loading" } | { kind: "disabled" } | { kind: "unavailable"; reason: string } | { kind: "ready"; report: DepositsLedgerReport };
 const PERIODS: DepositPeriod[] = ["this_month", "last_month", "last_90"];
+
+function sortableStatus(value: string | null | undefined): string | null {
+  const label = formatStatusLabel(value);
+  if (!label || label === "—" || label === "Unknown" || label === "-" || label === "–") return null;
+  return label;
+}
 
 const money = (cents: number | null, currency = "usd") => {
   if (cents === null) return "—";
@@ -38,6 +47,25 @@ export function DepositsLedgerPanel() {
     }).catch(() => { if (!cancelled) setLoad({ kind: "unavailable", reason: "Reservation Fees could not be loaded" }); });
     return () => { cancelled = true; };
   }, [read, period]);
+
+  const refundRows = load.kind === "ready" ? load.report.refunds : [];
+  const depositRows = load.kind === "ready" ? load.report.deposits : [];
+  const sortedRefunds = useTableSort(refundRows, {
+    amount: { kind: "number", get: (row) => row.amountCents, firstDir: "desc" },
+    reason: { kind: "text", get: (row) => row.reason },
+    status: { kind: "status", get: (row) => sortableStatus(row.status) },
+    chargeDate: { kind: "date", get: (row) => row.chargeDate },
+    driver: { kind: "text", get: (row) => row.match.driverName },
+    phone: { kind: "text", get: (row) => row.match.phone },
+  });
+  const sortedDeposits = useTableSort(depositRows, {
+    amount: { kind: "number", get: (row) => row.amountCents, firstDir: "desc" },
+    driver: { kind: "text", get: (row) => row.driverName },
+    phone: { kind: "text", get: (row) => row.phone },
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ year: row.year, make: row.make, model: row.model, label: row.vehicle === "—" || row.vehicle === "Unknown" ? null : row.vehicle }) },
+    collected: { kind: "date", get: (row) => row.collectedDate },
+    status: { kind: "status", get: (row) => sortableStatus(row.status) },
+  });
 
   return (
     <div className="space-y-6">
@@ -69,8 +97,17 @@ export function DepositsLedgerPanel() {
             ) : <p className="text-sm text-muted-foreground">Totals are withheld. This period includes a non-USD amount.</p>}
           </section>
           <Section title="Refunds" empty="No refunds in this period." count={load.report.refunds.length}>
-            <Table heads={["Amount", "Reason", "Status", "Charge Date", "Driver", "Phone"]}>
-              {load.report.refunds.map((row) => (
+            <Table headers={(
+              <>
+                <SortableColumnHeader label="Amount" className="py-2 pr-3 font-medium" {...sortedRefunds.header("amount")} />
+                <SortableColumnHeader label="Reason" className="py-2 pr-3 font-medium" {...sortedRefunds.header("reason")} />
+                <SortableColumnHeader label="Status" className="py-2 pr-3 font-medium" {...sortedRefunds.header("status")} />
+                <SortableColumnHeader label="Charge Date" className="py-2 pr-3 font-medium" {...sortedRefunds.header("chargeDate")} />
+                <SortableColumnHeader label="Driver" className="py-2 pr-3 font-medium" {...sortedRefunds.header("driver")} />
+                <SortableColumnHeader label="Phone" className="py-2 pr-3 font-medium" {...sortedRefunds.header("phone")} />
+              </>
+            )}>
+              {sortedRefunds.rows.map((row) => (
                 <tr key={row.id} {...rowNav(navigate, row.match.driverId ? { tab: "drivers", id: row.match.driverId } : null, "border-b align-top")}>
                   <td className="py-2 pr-3">{money(row.amountCents, row.currency)}</td>
                   <td className="py-2 pr-3">{row.reason ?? "—"}</td>
@@ -83,8 +120,17 @@ export function DepositsLedgerPanel() {
           </Section>
           <Section title="Reservation Fees Held" empty="No reservation fee records" count={load.report.deposits.length}>
             <p className="text-sm text-muted-foreground">Current app records. This list is not limited to the selected period.</p>
-            <Table heads={["Amount", "Driver", "Phone", "Vehicle", "Collected", "Status"]}>
-              {load.report.deposits.map((row) => (
+            <Table headers={(
+              <>
+                <SortableColumnHeader label="Amount" className="py-2 pr-3 font-medium" {...sortedDeposits.header("amount")} />
+                <SortableColumnHeader label="Driver" className="py-2 pr-3 font-medium" {...sortedDeposits.header("driver")} />
+                <SortableColumnHeader label="Phone" className="py-2 pr-3 font-medium" {...sortedDeposits.header("phone")} />
+                <SortableColumnHeader label="Vehicle" className="py-2 pr-3 font-medium" {...sortedDeposits.header("vehicle")} />
+                <SortableColumnHeader label="Collected" className="py-2 pr-3 font-medium" {...sortedDeposits.header("collected")} />
+                <SortableColumnHeader label="Status" className="py-2 pr-3 font-medium" {...sortedDeposits.header("status")} />
+              </>
+            )}>
+              {sortedDeposits.rows.map((row) => (
                 <tr key={row.id} {...rowNav(navigate, row.driverId ? { tab: "drivers", id: row.driverId } : null, "border-b align-top")}>
                   <td className="py-2 pr-3">{money(row.amountCents)}</td>
                   <td className="py-2 pr-3">{row.driverId ? <Link to="/admin" search={{ tab: "drivers", id: row.driverId }} className="underline">{row.driverName ?? "Driver"}</Link> : "—"}</td>
@@ -118,11 +164,11 @@ function Section({ title, empty, count, children }: { title: string; empty: stri
     </section>
   );
 }
-function Table({ heads, children }: { heads: string[]; children: ReactNode }) {
+function Table({ headers, children }: { headers: ReactNode; children: ReactNode }) {
   return (
     <AdminTableScroll>
       <table className="w-full text-sm">
-        <thead><tr className="border-b text-left text-muted-foreground">{heads.map((head) => <th key={head} className="py-2 pr-3 font-medium">{head}</th>)}</tr></thead>
+        <thead><tr className="border-b text-left text-muted-foreground">{headers}</tr></thead>
         <tbody>{children}</tbody>
       </table>
     </AdminTableScroll>

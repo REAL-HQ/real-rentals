@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Paperclip, Pencil, Trash2 } from "lucide-react";
+import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "../AdminTableScroll";
+import { SortableColumnHeader } from "../SortableColumnHeader";
 import { EmptyState } from "../ui";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { deleteExpense } from "@/lib/expenses.functions";
@@ -115,6 +117,11 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
 
   // Rows are shown only under the filters (period included) they were read for: a
   // failed read for a new period never leaves the old period's rows on screen.
+  const pageRows = res && resFilterKey === filterKey ? res.rows : [];
+  const local = useTableSort(pageRows, {
+    description: { kind: "text", get: (r) => r.description },
+    method: { kind: "text", get: (r) => methodLabel(r.payment_method) },
+  });
   if (!res || resFilterKey !== filterKey) {
     if (loading) return <p className="text-sm text-[#55555E]" data-testid="expense-ledger-loading">Loading Expenses</p>;
     return res ? <p className="text-sm text-[#D03020]" data-testid="expense-ledger-error">Could Not Load Expenses</p> : null;
@@ -133,19 +140,21 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
               <thead className="bg-[#FAFAFB]">
                 <tr>
                   {cols.map((c) => {
-                    const sortable = ["date", "amount", "vehicle", "category", "source"].includes(c.id);
+                    const serverSort = ["date", "amount", "vehicle", "category", "source"].includes(c.id);
                     const right = c.id === "amount" || c.id === "actions";
                     if (c.id === "actions") return <th key={c.id} className={`${TH} text-right`}><span className="sr-only">Actions</span></th>;
-                    return sortable
-                      ? <SortTh key={c.id} id={c.id} label={c.label} sort={params.sort} dir={params.dir} onSort={onSort} align={right ? "right" : "left"} />
-                      : <th key={c.id} className={`${TH} ${right ? "text-right" : ""}`}>{c.label}</th>;
+                    if (c.id === "receipt") return <th key={c.id} className={TH}>{c.label}</th>;
+                    if (serverSort) return <SortTh key={c.id} id={c.id} label={c.label} sort={local.sort ? "" : params.sort} dir={params.dir} onSort={(id) => { local.clear(); onSort(id); }} align={right ? "right" : "left"} />;
+                    if (c.id === "description" || c.id === "method") return <SortableColumnHeader key={c.id} label={c.label} className={TH} {...local.header(c.id)} />;
+                    return <th key={c.id} className={`${TH} ${right ? "text-right" : ""}`}>{c.label}</th>;
                   })}
                 </tr>
               </thead>
               <tbody>
-                {res.rows.map((r, i) => {
+                {(local.sort ? local.rows : res.rows).map((r, i) => {
+                  const serverIndex = res.rows.findIndex((row) => row.id === r.id);
                   const open = () => {
-                    if (r.editable !== false) onOpen(offset + i, r);
+                    if (r.editable !== false) onOpen(offset + (serverIndex < 0 ? i : serverIndex), r);
                     else if (r.href) window.location.assign(r.href);
                   };
                   const interactive = r.editable !== false || !!r.href;

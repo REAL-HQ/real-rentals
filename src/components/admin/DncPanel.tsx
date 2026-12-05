@@ -12,9 +12,11 @@ import {
   type DncTriggerMessage,
 } from "@/lib/dnc-message";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
+import { useTableSort } from "@/lib/use-table-sort";
 import { displayPersonName } from "@/lib/display-normalize";
 import { formatPhoneForDisplay } from "@/lib/us-phone";
 import { AdminTableScroll } from "./AdminTableScroll";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -149,6 +151,27 @@ export function DncPanel({ canRemove, preview }: { canRemove: boolean; preview?:
     [view, active, removed, q],
   );
   const columns = view === "removed" ? 8 : 7;
+  const sorted = useTableSort(shown, {
+    name: { kind: "text", get: (e) => e.fullName },
+    contact: {
+      kind: "text",
+      get: (e) => {
+        const parts = [...(e.phones ?? []), ...(e.emails ?? [])];
+        return parts.length ? parts.join(" ") : null;
+      },
+    },
+    reason: { kind: "text", get: (e) => e.reason },
+    message: { kind: "text", get: (e) => messages?.[e.id]?.body ?? null },
+    addedBy: {
+      kind: "text",
+      get: (e) => {
+        const label = dncAddedByDisplay(e.addedBy, nameSources, e.addedByUserId);
+        return label === "—" ? null : label;
+      },
+    },
+    added: { kind: "date", get: (e) => e.createdAt },
+    removed: { kind: "date", get: (e) => e.removedAt },
+  });
 
   function openProfile(applicationId: string) {
     void navigate({ to: "/admin", search: { tab: "drivers", id: applicationId } });
@@ -229,16 +252,20 @@ export function DncPanel({ canRemove, preview }: { canRemove: boolean; preview?:
           <table className="w-full text-sm" aria-label={DNC_LIST_TITLE}>
             <thead className="bg-soft text-[11px] tracking-wider text-muted-foreground">
               <tr>
-                <th className="text-left font-medium px-4 py-2.5 border-b border-border">Name</th>
-                <th className="text-left font-medium px-4 py-2.5 border-b border-border">
+                <SortableColumnHeader label="Name" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("name")} />
+                <SortableColumnHeader
+                  label="Contact"
+                  className="text-left font-medium px-4 py-2.5 border-b border-border"
+                  {...sorted.header("contact")}
+                >
                   Contact
-                </th>
-                <th className="text-left font-medium px-4 py-2.5 border-b border-border">Reason</th>
-                <th className="text-left font-medium px-4 py-2.5 border-b border-border">Message</th>
-                <th className="text-left font-medium px-4 py-2.5 border-b border-border">Added By</th>
-                <th className="text-left font-medium px-4 py-2.5 border-b border-border">Added</th>
+                </SortableColumnHeader>
+                <SortableColumnHeader label="Reason" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("reason")} />
+                <SortableColumnHeader label="Message" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("message")} />
+                <SortableColumnHeader label="Added By" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("addedBy")} />
+                <SortableColumnHeader label="Added" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("added")} />
                 {view === "removed" ? (
-                  <th className="text-left font-medium px-4 py-2.5 border-b border-border">Removed</th>
+                  <SortableColumnHeader label="Removed" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("removed")} />
                 ) : null}
                 <th className="px-4 py-2.5 border-b border-border"></th>
               </tr>
@@ -270,7 +297,7 @@ export function DncPanel({ canRemove, preview }: { canRemove: boolean; preview?:
                   </td>
                 </tr>
               ) : (
-                shown.map((e) => {
+                sorted.rows.map((e) => {
                   const name = e.fullName ? displayPersonName(e.fullName) : "Unnamed";
                   const message = messages ? messages[e.id] ?? null : undefined;
                   return (

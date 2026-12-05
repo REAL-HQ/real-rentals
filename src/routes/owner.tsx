@@ -64,7 +64,10 @@ import { OwnerEarningsHeader } from "@/components/partner/OwnerEarningsHeader";
 import { OWNER_EARNINGS_MONTHS } from "@/lib/owner-earnings";
 import { etToday } from "@/lib/money-rules";
 import { ExpenseReceiptsModal, type ReceiptExpense } from "@/components/partner/ExpenseReceiptsModal";
+import { SortableColumnHeader } from "@/components/admin/SortableColumnHeader";
 import { VehicleCell } from "@/components/admin/VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
 import { vinLast6 } from "@/lib/vehicle-label";
 import { accountFeePct, earningsFeeLabel } from "@/lib/partner-fee";
 import { earningsLine } from "@/lib/partner-portal";
@@ -655,6 +658,25 @@ function EarningsTab({ preview, vehicles, payoutsLocked = false }: { preview?: P
   const q = useQuery({ queryKey: ["partner", "financials", OWNER_EARNINGS_MONTHS], queryFn: () => fetchFin({ data: { months: OWNER_EARNINGS_MONTHS, ...previewData } }), enabled: !preview });
   const [open, setOpen] = useState<{ vehicleId: string; expenseId: string } | null>(null);
   const [signed, setSigned] = useState<Record<string, string>>({});
+  const candidate = preview ?? q.data;
+  const ready = candidate && !("locked" in candidate) ? candidate : null;
+  const months = ready ? ready.months.slice(0, 6) : [];
+  const feePct = !ready ? null : ready.feePct === undefined ? accountFeePct({ splitPct: ready.splitPct }) : ready.feePct;
+  const byId = new Map(vehicles.map((v) => [v.id, v]));
+  const monthSort = useTableSort(months, {
+    month: { kind: "date", get: (m) => m.month },
+    revenue: { kind: "number", firstDir: "desc", get: (m) => earningsLine(m, feePct).revenue },
+    fee: { kind: "number", firstDir: "desc", get: (m) => earningsLine(m, feePct).fee },
+    earnings: { kind: "number", firstDir: "desc", get: (m) => earningsLine(m, feePct).earnings },
+    expenses: { kind: "number", firstDir: "desc", get: (m) => earningsLine(m, feePct).expenses },
+    net: { kind: "number", firstDir: "desc", get: (m) => earningsLine(m, feePct).net },
+  });
+  const expenseSort = useTableSort(ready?.expenses ?? [], {
+    date: { kind: "date", get: (e) => e.date },
+    vehicle: { kind: "text", get: (e) => expenseVehicleText(byId.get(e.vehicleId), e.vehicleLabel) },
+    category: { kind: "text", get: (e) => e.label },
+    amount: { kind: "number", firstDir: "desc", get: (e) => e.amount },
+  });
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load earnings.</p>;
   const loaded = preview ?? q.data;
@@ -662,14 +684,12 @@ function EarningsTab({ preview, vehicles, payoutsLocked = false }: { preview?: P
   if ("locked" in loaded) return <LockedCard />;
   const full = loaded;
   const f = { ...full, months: full.months.slice(0, 6) };
-  const feePct = f.feePct === undefined ? accountFeePct({ splitPct: f.splitPct }) : f.feePct;
   const feeLabel = earningsFeeLabel(feePct);
   const lines = f.months.map((m) => earningsLine(m, feePct));
   const total = lines.reduce(
     (a, m) => ({ revenue: a.revenue + m.revenue, fee: a.fee + m.fee, earnings: a.earnings + m.earnings, expenses: a.expenses + m.expenses, net: a.net + m.net }),
     { revenue: 0, fee: 0, earnings: 0, expenses: 0, net: 0 },
   );
-  const byId = new Map(vehicles.map((v) => [v.id, v]));
   const fullCostTotal = Math.round(f.expenses.reduce((a, e) => a + e.amount, 0) * 100) / 100;
   const openVehicle = open ? byId.get(open.vehicleId) ?? null : null;
   const openExpenses = (open ? f.expenses.filter((e) => e.vehicleId === open.vehicleId) : []) as ReceiptExpense[];
@@ -708,17 +728,17 @@ function EarningsTab({ preview, vehicles, payoutsLocked = false }: { preview?: P
         <table className="w-full text-sm">
           <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
             <tr>
-              <th className="text-left p-3">Month</th>
-              <th className="text-right p-3">Revenue</th>
-              <th className="text-right p-3">{feeLabel}</th>
-              <th className="text-right p-3">Earnings</th>
-              <th className="text-right p-3">Your Expenses</th>
-              <th className="text-right p-3">Net</th>
+              <SortableColumnHeader label="Month" className="text-left p-3" {...monthSort.header("month")} />
+              <SortableColumnHeader label="Revenue" align="right" className="text-right p-3" {...monthSort.header("revenue")} />
+              <SortableColumnHeader label={feeLabel} align="right" className="text-right p-3" {...monthSort.header("fee")} />
+              <SortableColumnHeader label="Earnings" align="right" className="text-right p-3" {...monthSort.header("earnings")} />
+              <SortableColumnHeader label="Your Expenses" align="right" className="text-right p-3" {...monthSort.header("expenses")} />
+              <SortableColumnHeader label="Net" align="right" className="text-right p-3" {...monthSort.header("net")} />
             </tr>
           </thead>
           <tbody>
-            {f.months.map((m, i) => {
-              const line = lines[i]!;
+            {monthSort.rows.map((m) => {
+              const line = earningsLine(m, feePct);
               return (
                 <tr key={m.month} className="border-t border-border">
                   <td className="p-3">{monthLabel(m.month)}</td>
@@ -740,14 +760,14 @@ function EarningsTab({ preview, vehicles, payoutsLocked = false }: { preview?: P
             <table className="w-full text-sm">
               <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
                 <tr>
-                  <th className="text-left p-3">Date</th>
-                  <th className="text-left p-3">Vehicle</th>
-                  <th className="text-left p-3">Category</th>
-                  <th className="text-right p-3">Full Cost</th>
+                  <SortableColumnHeader label="Date" className="text-left p-3" {...expenseSort.header("date")} />
+                  <SortableColumnHeader label="Vehicle" className="text-left p-3" {...expenseSort.header("vehicle")} />
+                  <SortableColumnHeader label="Category" className="text-left p-3" {...expenseSort.header("category")} />
+                  <SortableColumnHeader label="Full Cost" align="right" className="text-right p-3" {...expenseSort.header("amount")} />
                   <th className="relative p-3"><span className="sr-only">Receipts</span></th>
                 </tr>
               </thead>
-              <tbody>{f.expenses.map((e) => {
+              <tbody>{expenseSort.rows.map((e) => {
                 const v = byId.get(e.vehicleId);
                 return (
                   <tr key={e.id} className="border-t border-border" data-testid="partner-expense-row">
@@ -802,14 +822,22 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
   const fetchClaims = useViewAsServerFn(getMyVehicleClaims);
   const previewData = usePreviewPartnerData();
   const q = useQuery({ queryKey: ["partner", "financials", 6], queryFn: () => fetchFin({ data: { months: 6, ...previewData } }), enabled: !preview });
+  const candidate = preview ?? q.data;
+  const ready = candidate && !("locked" in candidate) ? candidate : null;
+  const byId = new Map(data.vehicles.map((v) => [v.id, v]));
+  const serviceExpenses = ready ? ready.expenses.filter((e) => isServiceExpense(e.category)) : [];
+  const expenseSort = useTableSort(serviceExpenses, {
+    date: { kind: "date", get: (e) => e.date },
+    vehicle: { kind: "text", get: (e) => expenseVehicleText(byId.get(e.vehicleId), e.vehicleLabel) },
+    category: { kind: "text", get: (e) => e.label },
+    amount: { kind: "number", firstDir: "desc", get: (e) => e.amount },
+  });
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!preview && (q.error || !q.data)) return <p className="text-sm text-real-red">Could not load service records.</p>;
   const loaded = preview ?? q.data;
   if (!loaded) return <p className="text-sm text-real-red">Could not load service records.</p>;
   if ("locked" in loaded) return <LockedCard />;
   const inService = data.vehicles.filter((v) => v.status === "in_service");
-  const expenses = loaded.expenses.filter((e) => isServiceExpense(e.category));
-  const byId = new Map(data.vehicles.map((v) => [v.id, v]));
   const claimPhoto = (id: string, name: string) => {
     const url = resolvePhotoUrl(byId.get(id)?.photoPath ?? null);
     return url ? <img src={url} alt={name} className="h-full w-full object-cover" loading="lazy" /> : null;
@@ -835,16 +863,21 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
       </section>
       <section>
         <h2 className="text-sm font-semibold tracking-wider text-muted-foreground mb-3">Service And Maintenance</h2>
-        {expenses.length === 0 ? (
+        {serviceExpenses.length === 0 ? (
           <div className="rounded-xl bg-soft p-5 text-sm text-muted-foreground">No service or maintenance expenses in the last 6 months.</div>
         ) : (
           <div className="rounded-xl bg-soft overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-white text-[11px] tracking-wider text-muted-foreground">
-                <tr><th className="text-left p-3">Date</th><th className="text-left p-3">Vehicle</th><th className="text-left p-3">Category</th><th className="text-right p-3">Full Cost</th></tr>
+                <tr>
+                  <SortableColumnHeader label="Date" className="text-left p-3" {...expenseSort.header("date")} />
+                  <SortableColumnHeader label="Vehicle" className="text-left p-3" {...expenseSort.header("vehicle")} />
+                  <SortableColumnHeader label="Category" className="text-left p-3" {...expenseSort.header("category")} />
+                  <SortableColumnHeader label="Full Cost" align="right" className="text-right p-3" {...expenseSort.header("amount")} />
+                </tr>
               </thead>
               <tbody>
-                {expenses.map((e) => {
+                {expenseSort.rows.map((e) => {
                   const v = byId.get(e.vehicleId);
                   return (
                   <tr key={e.id} className="border-t border-border" data-testid="partner-service-row">
@@ -866,6 +899,10 @@ function ServiceTab({ data, preview }: { data: PartnerPortalData; preview?: Part
       <OwnerClaimsSection fetchClaims={fetchClaims} previewData={previewData} renderPhoto={claimPhoto} disabled={Boolean(preview)} />
     </div>
   );
+}
+
+function expenseVehicleText(vehicle: { year?: number | null; make?: string | null; model?: string | null; plate?: string | null; vin?: string | null } | undefined, label: string) {
+  return vehicleSortText({ year: vehicle?.year, make: vehicle?.make, model: vehicle?.model, label, plate: vehicle?.plate, vin: vehicle?.vin });
 }
 
 function Stat({ label, value, icon: Icon, strong, testId, className = "" }: { label: string; value: string; icon: typeof Banknote; strong?: boolean; testId?: string; className?: string }) {

@@ -6,6 +6,8 @@ import { MoreVertical } from "lucide-react";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { EmptyState } from "./ui";
 import { fmtDate } from "@/lib/date-format";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 type Lead = {
   id: string;
@@ -26,6 +28,15 @@ export function LeadsPanel({ table, label }: { table: "contact_leads" | "investo
       .then(({ data }) => setRows((data as Lead[]) || []));
   }, [table]);
 
+  const sorted = useTableSort(rows, {
+    name: { kind: "text", get: (c) => c.name },
+    email: { kind: "text", get: (c) => c.email },
+    phone: { kind: "text", get: (c) => c.phone },
+    details: { kind: "text", get: (c) => [c.capital_range, c.vehicles_interested != null ? String(c.vehicles_interested) : ""].filter(Boolean).join(" ") },
+    message: { kind: "text", get: (c) => c.message },
+    created: { kind: "date", get: (c) => c.created_at },
+  });
+
   async function remove(id: string) {
     if (!confirm(`Delete this ${label.toLowerCase()}?`)) return;
     const { error } = await supabase.from(table).delete().eq("id", id);
@@ -39,17 +50,17 @@ export function LeadsPanel({ table, label }: { table: "contact_leads" | "investo
         <table className="w-full text-sm">
           <thead className="bg-soft text-[11px] tracking-wider text-muted-foreground">
             <tr>
-              <th className="text-left font-medium px-4 py-2.5 border-b border-border">Name</th>
-              <th className="text-left font-medium px-4 py-2.5 border-b border-border">Email</th>
-              <th className="text-left font-medium px-4 py-2.5 border-b border-border">Phone</th>
-              <th className="text-left font-medium px-4 py-2.5 border-b border-border">Details</th>
-              <th className="text-left font-medium px-4 py-2.5 border-b border-border">Message</th>
-              <th className="text-left font-medium px-4 py-2.5 border-b border-border">Created</th>
+              <SortableColumnHeader label="Name" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("name")} />
+              <SortableColumnHeader label="Email" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("email")} />
+              <SortableColumnHeader label="Phone" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("phone")} />
+              <SortableColumnHeader label="Details" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("details")} />
+              <SortableColumnHeader label="Message" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("message")} />
+              <SortableColumnHeader label="Created" className="text-left font-medium px-4 py-2.5 border-b border-border" {...sorted.header("created")} />
               <th className="px-2 py-2.5 border-b border-border w-10"></th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((c) => (
+            {sorted.rows.map((c) => (
               <tr key={c.id} className="border-b border-border last:border-0 hover:bg-soft/60 transition-colors align-top">
                 <td className="px-4 py-2.5 font-medium whitespace-nowrap">{c.name}</td>
                 <td className="px-4 py-2.5 whitespace-nowrap"><a href={`mailto:${c.email}`} className="hover:underline">{c.email}</a></td>

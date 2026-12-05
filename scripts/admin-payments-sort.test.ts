@@ -111,6 +111,7 @@ describe("Payments / Charges / Bookings wiring", () => {
     expect(header).toContain("aria-sort");
     expect(header).toContain("ArrowUp");
     expect(header).toContain("ArrowDown");
+    expect(header).toContain("ArrowUpDown");
   });
 
   test("Charges filter chips sit inside the sticky bar and are not pulled under its paint", () => {
@@ -132,7 +133,7 @@ describe("Payments / Charges / Bookings wiring", () => {
 
   test("Current uses the green success pill; overdue stays the red pill of the same size", () => {
     expect(rentals).toContain("<OverdueStatus days={row.overdueDays} due={row.nextPaymentDue} today={today} />");
-    expect(rentals).toContain(">Status</th>");
+    expect(rentals).toContain('label="Status"');
     expect(overdue).toContain('data-testid="overdue-due-pill"');
     expect(overdue).toContain("bg-[#FFF4D6]");
     expect(rentals).not.toContain("overdueLabel(");

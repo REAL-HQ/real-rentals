@@ -22,6 +22,9 @@ import {
 } from "@/lib/incident-board";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { LinkedVehicleCell } from "./VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
 
 type VehicleChoice = { id: string; label: string };
@@ -94,6 +97,17 @@ export function IncidentBoard() {
   }, [logging]);
 
   const open = rows.find((row) => row.id === openId) ?? null;
+  const sorted = useTableSort(rows, {
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicle === "Unknown" ? null : row.vehicle }) },
+    driver: { kind: "text", get: (row) => (row.driver === "Unknown" ? null : row.driver) },
+    type: { kind: "status", get: (row) => (row.typeLabel === "Unknown" ? null : row.typeLabel) },
+    date: { kind: "date", get: (row) => incidentSortDate(row.occurredEt) },
+    status: { kind: "status", get: (row) => (row.statusLabel === "Unknown" ? null : row.statusLabel) },
+    roadside: { kind: "text", get: (row) => (row.roadside === "Unknown" ? null : row.roadside) },
+    claim: { kind: "text", get: (row) => row.claims?.claimNumber ?? null },
+    estimated: { kind: "number", get: (row) => row.claims?.estimatedCostCents ?? null, firstDir: "desc" },
+    actual: { kind: "number", get: (row) => row.claims?.actualCostCents ?? null, firstDir: "desc" },
+  });
 
   async function submit() {
     setBusy(true);
@@ -205,19 +219,19 @@ export function IncidentBoard() {
           <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 font-medium">Vehicle</th>
-                <th className="px-3 py-2 font-medium">Driver</th>
-                <th className="px-3 py-2 font-medium">Type</th>
-                <th className="px-3 py-2 font-medium">Date</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Roadside</th>
-                {claimsVisible && <th className="px-3 py-2 font-medium">Claim Number</th>}
-                {claimsVisible && <th className="px-3 py-2 font-medium">Estimated Cost</th>}
-                {claimsVisible && <th className="px-3 py-2 font-medium">Actual Cost</th>}
+                <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Driver" className="px-3 py-2 font-medium" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Type" className="px-3 py-2 font-medium" {...sorted.header("type")} />
+                <SortableColumnHeader label="Date" className="px-3 py-2 font-medium" {...sorted.header("date")} />
+                <SortableColumnHeader label="Status" className="px-3 py-2 font-medium" {...sorted.header("status")} />
+                <SortableColumnHeader label="Roadside" className="px-3 py-2 font-medium" {...sorted.header("roadside")} />
+                {claimsVisible && <SortableColumnHeader label="Claim Number" className="px-3 py-2 font-medium" {...sorted.header("claim")} />}
+                {claimsVisible && <SortableColumnHeader label="Estimated Cost" className="px-3 py-2 font-medium" {...sorted.header("estimated")} />}
+                {claimsVisible && <SortableColumnHeader label="Actual Cost" className="px-3 py-2 font-medium" {...sorted.header("actual")} />}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr
                   key={row.id}
                   aria-expanded={row.id === openId}
@@ -302,6 +316,12 @@ export function IncidentBoard() {
       )}
     </div>
   );
+}
+
+function incidentSortDate(value: string): string | null {
+  if (!value || value === "Unknown") return null;
+  const stripped = value.replace(/ ET$/, "");
+  return Number.isNaN(Date.parse(stripped)) ? null : stripped;
 }
 
 function PhotoLinks({ photos }: { photos: IncidentClaimPhoto[] | null }) {

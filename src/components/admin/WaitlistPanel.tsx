@@ -18,6 +18,8 @@ import {
   setWaitlistTags,
   type WaitlistEntry,
 } from "@/lib/waitlist.functions";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { EmptyState, MicroLabel, ReadinessCell, SectionCard, StatusPill } from "./ui";
 import type { FleetAvailability } from "@/lib/waitlist.functions";
@@ -35,6 +37,13 @@ import { WAITLIST_AGING_ENABLED, failedWaitlistAging, type WaitlistAgingResult }
 import { getWaitlistAging } from "@/lib/waitlist-aging.functions";
 import { WaitlistAging } from "./WaitlistAging";
 import { filterWaitlistByTag, waitlistLocation } from "@/lib/waitlist-tags";
+
+function readinessSort(entry: { readiness: { result: { state: string } | null } | null }): string {
+  if (!entry.readiness) return "Not Started";
+  const state = entry.readiness.result?.state;
+  if (!state) return "—";
+  return state.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
 
 function stageLabel(status: string | null): string {
   const raw = String(status ?? "").trim();
@@ -243,6 +252,20 @@ export function WaitlistPanel({
   const statusTone = (s: string): "green" | "amber" =>
     s === "promoted" ? "green" : "amber";
   const statusLabel = (s: string) => (s === "waiting" ? "Waiting" : s === "notified" ? "Notified" : "Promoted");
+  const approvedSort = useTableSort(approvedQueue, {
+    applicant: { kind: "text", get: (row) => row.fullName },
+    stage: { kind: "status", get: (row) => stageLabel(row.status) },
+    added: { kind: "date", get: (row) => row.approvedAt || row.addedAt },
+  });
+  const interestSort = useTableSort(visibleEntries, {
+    position: { kind: "number", firstDir: "desc", get: (row) => row.position },
+    driver: { kind: "text", get: (row) => row.full_name },
+    tags: { kind: "text", get: (row) => row.tags.join(", ") },
+    start: { kind: "date", get: (row) => row.pickup_date },
+    readiness: { kind: "status", get: (row) => readinessSort(row) },
+    status: { kind: "status", get: (row) => statusLabel(row.status) },
+    joined: { kind: "date", get: (row) => row.created_at },
+  });
 
   async function copyResumeLink() {
     if (!resumeLink) return;
@@ -376,13 +399,13 @@ export function WaitlistPanel({
               <thead className="border-b border-border text-[11px] font-medium text-[#9A9AA3]">
                 <tr>
                   <th className="px-5 py-3 w-16">#</th>
-                  <th className="px-5 py-3">Applicant</th>
-                  <th className="px-5 py-3">Stage</th>
-                  <th className="px-5 py-3">Approved / Added</th>
+                  <SortableColumnHeader label="Applicant" className="px-5 py-3" {...approvedSort.header("applicant")} />
+                  <SortableColumnHeader label="Stage" className="px-5 py-3" {...approvedSort.header("stage")} />
+                  <SortableColumnHeader label="Approved / Added" className="px-5 py-3" {...approvedSort.header("added")} />
                 </tr>
               </thead>
               <tbody>
-                {approvedQueue.map((e) => (
+                {approvedSort.rows.map((e) => (
                   <tr key={e.applicationId} className="border-b border-border last:border-0">
                     <td className="px-5 py-3 tabular-nums font-semibold text-[#111114]">#{e.position}</td>
                     <td className="px-5 py-3">
@@ -442,20 +465,20 @@ export function WaitlistPanel({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-[#EDEDF0] text-left">
-                  <th className="px-5 py-2.5"><MicroLabel>Position</MicroLabel></th>
-                  <th className="px-5 py-2.5"><MicroLabel>Driver</MicroLabel></th>
-                  <th className="px-5 py-2.5"><MicroLabel>Tags</MicroLabel></th>
-                  <th className="px-5 py-2.5"><MicroLabel>Wants To Start</MicroLabel></th>
-                  <th className="px-5 py-2.5"><MicroLabel>Readiness</MicroLabel></th>
-                  <th className="px-5 py-2.5"><MicroLabel>Status</MicroLabel></th>
-                  <th className="px-5 py-2.5"><MicroLabel>Joined</MicroLabel></th>
+                  <SortableColumnHeader label="Position" className="px-5 py-2.5" {...interestSort.header("position")} />
+                  <SortableColumnHeader label="Driver" className="px-5 py-2.5" {...interestSort.header("driver")} />
+                  <SortableColumnHeader label="Tags" className="px-5 py-2.5" {...interestSort.header("tags")} />
+                  <SortableColumnHeader label="Wants To Start" className="px-5 py-2.5" {...interestSort.header("start")} />
+                  <SortableColumnHeader label="Readiness" className="px-5 py-2.5" {...interestSort.header("readiness")} />
+                  <SortableColumnHeader label="Status" className="px-5 py-2.5" {...interestSort.header("status")} />
+                  <SortableColumnHeader label="Joined" className="px-5 py-2.5" {...interestSort.header("joined")} />
                   <th className="px-5 py-2.5"></th>
                 </tr>
               </thead>
               <tbody>
                 {visibleEntries.length === 0 ? (
                   <tr><td colSpan={8} className="p-5"><EmptyState title="No Matching Entries" hint="Clear the tag filter to see the full Waitlist." /></td></tr>
-                ) : visibleEntries.map((e) => (
+                ) : interestSort.rows.map((e) => (
                   <tr key={e.id} {...rowNav(navigate, e.promoted_application_id ? { tab: "drivers", id: e.promoted_application_id } : null, "border-b border-[#EDEDF0] last:border-0")}>
                     <td className="px-5 py-3 text-[13px] font-semibold text-[#111114]">
                       {e.position ?? "—"}

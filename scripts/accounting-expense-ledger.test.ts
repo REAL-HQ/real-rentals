@@ -449,7 +449,7 @@ describe("screen wiring", () => {
     expect(pills).not.toContain("border");
     expect(pills).not.toContain("uppercase");
     expect(ledger).not.toContain("text-transform");
-    expect(ledger).toContain("if (r.editable !== false) onOpen(offset + i, r)");
+    expect(ledger).toContain("if (r.editable !== false) onOpen(offset + (serverIndex < 0 ? i : serverIndex), r)");
     expect(ledger).toContain("Tolls And Tickets");
     expect(panel).toContain("withLedgerTolls");
     expect(panel).toContain('scoped.basis === "owner_pnl"');

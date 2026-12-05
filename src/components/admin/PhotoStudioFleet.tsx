@@ -5,6 +5,9 @@ import {
   approveAndPublishStudio, approveAndPublishStudioReady, getStudioFleetProgress, runStudioNextCar,
 } from "@/lib/photo-studio-fleet.functions";
 import { FAILED_CHECK_ATTENTION, describeStudioRun, studioRunToast, type StudioLabelCounts, type StudioRunHold } from "@/lib/photo-studio-fleet";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
 
 type Row = Awaited<ReturnType<typeof getStudioFleetProgress>>["rows"][number];
@@ -22,6 +25,15 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
   const [canPublish, setCanPublish] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const sorted = useTableSort(rows, {
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ year: row.year, make: row.make, model: row.model, label: row.label, plate: row.plate, vin: row.vin }) },
+    labeled: { kind: "number", firstDir: "desc", get: (row) => row.labeled },
+    unknown: { kind: "number", firstDir: "desc", get: (row) => row.unknown },
+    generated: { kind: "number", firstDir: "desc", get: (row) => row.generated },
+    approved: { kind: "number", firstDir: "desc", get: (row) => row.approved },
+    published: { kind: "number", firstDir: "desc", get: (row) => row.published },
+    state: { kind: "status", get: (row) => row.state },
+  });
 
   const refresh = useCallback(async () => {
     try {
@@ -133,18 +145,18 @@ export function PhotoStudioFleet({ onChanged }: { onChanged?: () => void }) {
           <table className="w-full text-left text-[12px] text-[#111114]">
             <thead>
               <tr className="text-[10px] font-semibold text-[#9A9AA3]">
-                <th className="py-1 pr-3 font-semibold">Vehicle</th>
-                <th className="py-1 pr-3 font-semibold">Labeled</th>
-                <th className="py-1 pr-3 font-semibold">Unknown</th>
-                <th className="py-1 pr-3 font-semibold">Generated</th>
-                <th className="py-1 pr-3 font-semibold">Approved</th>
-                <th className="py-1 pr-3 font-semibold">Published</th>
-                <th className="py-1 pr-3 font-semibold">State</th>
+                <SortableColumnHeader label="Vehicle" className="py-1 pr-3 font-semibold" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Labeled" className="py-1 pr-3 font-semibold" {...sorted.header("labeled")} />
+                <SortableColumnHeader label="Unknown" className="py-1 pr-3 font-semibold" {...sorted.header("unknown")} />
+                <SortableColumnHeader label="Generated" className="py-1 pr-3 font-semibold" {...sorted.header("generated")} />
+                <SortableColumnHeader label="Approved" className="py-1 pr-3 font-semibold" {...sorted.header("approved")} />
+                <SortableColumnHeader label="Published" className="py-1 pr-3 font-semibold" {...sorted.header("published")} />
+                <SortableColumnHeader label="State" className="py-1 pr-3 font-semibold" {...sorted.header("state")} />
                 {canPublish && <th className="py-1 font-semibold"> </th>}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.vehicleId} className="border-t border-[#EDEDF0]">
                   <td className="min-w-0 max-w-[16rem] py-1.5 pr-3"><LinkedVehicleCell vehicleId={row.vehicleId} size="sm" fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vin: row.vin }} /></td>
                   <td className="py-1.5 pr-3">{row.labeled}</td>

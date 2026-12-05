@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { searchCars, searchRows } from "@/lib/accounting-overview";
 import { useServerFn } from "@tanstack/react-start";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
+import { sortRows, vehicleSortText, ariaSortValue } from "@/lib/admin-table-sort";
+import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "./AdminTableScroll";
+import { SortHeaderButton, SortableColumnHeader } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { formatDateUs } from "@/lib/fixed-costs";
@@ -38,7 +41,7 @@ export const PRESETS: { id: PnlPreset; label: string }[] = [
   { id: "custom", label: "Custom" },
 ];
 
-type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "utilizationPct" | "paybackPct";
+type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "daysIdle" | "utilizationPct" | "paybackPct";
 
 export function money(cents: number | null): string {
   if (cents === null) return "-";
@@ -47,11 +50,6 @@ export function money(cents: number | null): string {
 
 function netIsPartial(month: OwnerPnlView["current"]): boolean {
   return !month.feesComplete && month.revenueComplete && month.expensesComplete && month.refundsComplete;
-}
-
-function netCell(month: OwnerPnlView["current"]): string {
-  if (netIsPartial(month)) return "Partial";
-  return money(month.netCents);
 }
 
 export function downloadCsv(view: OwnerPnlView) {
@@ -178,14 +176,24 @@ export function OwnerPnlReport({
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
   const allTime = view.preset === "all_time";
-  const lines = [
-    ["Revenue", money(view.current.revenueCents), money(view.previous?.revenueCents ?? null), money(view.change?.revenueCents ?? null)],
-    ["Refunds", money(view.current.refundsCents), money(view.previous?.refundsCents ?? null), money(view.change?.refundsCents ?? null)],
-    ["Expenses", money(view.current.expenseCents), money(view.previous?.expenseCents ?? null), money(view.change?.expenseCents ?? null)],
+  const statementLines: StatementLine[] = [
+    { label: "Revenue", current: view.current.revenueCents, previous: view.previous?.revenueCents ?? null, change: view.change?.revenueCents ?? null },
+    { label: "Refunds", current: view.current.refundsCents, previous: view.previous?.refundsCents ?? null, change: view.change?.refundsCents ?? null },
+    { label: "Expenses", current: view.current.expenseCents, previous: view.previous?.expenseCents ?? null, change: view.change?.expenseCents ?? null },
     ...fixedLines(view),
-    ["Fees", view.companyFeesCents === null ? "Unavailable" : money(view.companyFeesCents), view.priorCompanyFeesCents === null ? "-" : money(view.priorCompanyFeesCents), feeChange(view)],
-    ["Net", netCell(view.current), view.previous ? netCell(view.previous) : "-", money(view.change?.netCents ?? null)],
-  ] as const;
+    {
+      label: "Fees",
+      current: view.companyFeesCents === null ? "Unavailable" : view.companyFeesCents,
+      previous: view.priorCompanyFeesCents,
+      change: view.companyFeesCents === null || view.priorCompanyFeesCents === null ? null : view.companyFeesCents - view.priorCompanyFeesCents,
+    },
+    {
+      label: "Net",
+      current: netIsPartial(view.current) ? "Partial" : view.current.netCents,
+      previous: view.previous ? (netIsPartial(view.previous) ? "Partial" : view.previous.netCents) : null,
+      change: view.change?.netCents ?? null,
+    },
+  ];
 
   function toggleSort(key: CarSort) {
     if (sort === key) setSortDesc((value) => !value);
@@ -215,28 +223,16 @@ export function OwnerPnlReport({
             <TrendChart points={view.trend} />
           </Section>
           <Section title="P&L Statement" hint="This period beside the prior period of the same length.">
-            <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
-              <table className="w-full text-sm">
-                <thead className="bg-[#FAFAFB] text-left">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">Line</th>
-                    <th className="px-4 py-2.5 font-medium text-right">This Period</th>
-                    <th className="px-4 py-2.5 font-medium text-right">Prior Period</th>
-                    <th className="px-4 py-2.5 font-medium text-right">Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map(([label, current, previous, change]) => (
-                    <tr key={label} className="border-t border-[#EDEDF0]">
-                      <td className="px-4 py-3 font-medium">{label}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{current}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{previous}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{change}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </AdminTableScroll>
+            <SimpleTable
+              columns={[
+                { key: "line", header: "Line", kind: "text", get: (row) => row.label, cell: (row) => row.label },
+                { key: "current", header: "This Period", kind: "number", firstDir: "desc", align: "right", get: (row) => row.current, cell: (row) => statementText(row.current) },
+                { key: "previous", header: "Prior Period", kind: "number", firstDir: "desc", align: "right", get: (row) => row.previous, cell: (row) => statementText(row.previous) },
+                { key: "change", header: "Change", kind: "number", firstDir: "desc", align: "right", get: (row) => row.change, cell: (row) => statementText(row.change) },
+              ]}
+              rows={statementLines}
+              rowKey={(row) => row.label}
+            />
             <p className="text-sm text-[#55555E]">
               Unattributed Revenue {money(view.current.unattributedRevenueCents)} · Held Funds Excluded {money(view.current.depositsExcludedCents)} · Held Funds Returned {money(view.current.depositRefundsExcludedCents)}
             </p>
@@ -244,13 +240,27 @@ export function OwnerPnlReport({
 
           <Section title="Income By Source" hint="Stripe is the verified charge. Cash App, Zelle, Venmo, wire, and cash are recorded payments. A shared reference is counted once.">
             {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : (
-              <SimpleTable headers={["Source", "This Range"]} rows={view.current.sources.map((row) => [row.label, money(row.cents)])} />
+              <SimpleTable
+                columns={[
+                  { key: "source", header: "Source", kind: "text", get: (row) => row.label, cell: (row) => row.label },
+                  { key: "range", header: "This Range", kind: "number", firstDir: "desc", align: "right", get: (row) => row.cents, cell: (row) => money(row.cents) },
+                ]}
+                rows={view.current.sources}
+                rowKey={(row) => row.label}
+              />
             )}
           </Section>
 
           <Section title="Revenue By Renter" hint="Renter name only. Income in this range that could be tied to one renter.">
             {renterRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
-              <SimpleTable headers={["Renter", "Revenue"]} rows={renterRows.map((row) => [row.name, money(row.revenueCents)])} />
+              <SimpleTable
+                columns={[
+                  { key: "renter", header: "Renter", kind: "text", get: (row) => row.name, cell: (row) => row.name },
+                  { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (row) => row.revenueCents, cell: (row) => money(row.revenueCents) },
+                ]}
+                rows={renterRows}
+                rowKey={(row) => row.id}
+              />
             )}
           </Section>
 
@@ -265,7 +275,16 @@ export function OwnerPnlReport({
 
           <Section title="Unattributed Revenue" hint="Payments with no car and no renter, plus Stripe charges that named more than one car or none. Read only.">
             {view.unattributed.length === 0 ? <Empty>No Unattributed Payments In This Range</Empty> : (
-              <SimpleTable headers={["Date", "Amount", "Source", "Reference"]} rows={view.unattributed.map((row) => [formatDateUs(row.date), money(row.amountCents), row.source, row.reference])} />
+              <SimpleTable
+                columns={[
+                  { key: "date", header: "Date", kind: "date", get: (row) => row.date, cell: (row) => formatDateUs(row.date) },
+                  { key: "amount", header: "Amount", kind: "number", firstDir: "desc", align: "right", get: (row) => row.amountCents, cell: (row) => money(row.amountCents) },
+                  { key: "source", header: "Source", kind: "text", align: "right", get: (row) => row.source, cell: (row) => row.source },
+                  { key: "reference", header: "Reference", kind: "text", align: "right", get: (row) => row.reference, cell: (row) => row.reference },
+                ]}
+                rows={view.unattributed}
+                rowKey={(row, index) => `${row.date}-${row.reference}-${index}`}
+              />
             )}
           </Section>
         </>
@@ -277,10 +296,15 @@ export function OwnerPnlReport({
             <TrendChart points={view.trend} />
             {view.trend.length > 0 && (
               <SimpleTable
-                headers={view.fixed ? ["Month", "Revenue", "Expenses", "Fixed Costs", "Net"] : ["Month", "Revenue", "Expenses", "Net"]}
-                rows={view.trend.map((point) => view.fixed
-                  ? [point.label, money(point.revenueCents), money(point.expenseCents), money(point.fixedCents ?? 0), money(point.netCents)]
-                  : [point.label, money(point.revenueCents), money(point.expenseCents), money(point.netCents)])}
+                columns={[
+                  { key: "month", header: "Month", kind: "date", get: (point) => point.month, cell: (point) => point.label },
+                  { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
+                  { key: "expenses", header: "Expenses", kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
+                  ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: OwnerPnlView["trend"][number]) => point.fixedCents ?? 0, cell: (point: OwnerPnlView["trend"][number]) => money(point.fixedCents ?? 0) }] : []),
+                  { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
+                ]}
+                rows={view.trend}
+                rowKey={(point) => point.month}
               />
             )}
           </Section>
@@ -290,7 +314,14 @@ export function OwnerPnlReport({
       {pnlView === "by_category" && (
         <Section title="Category Breakdown" hint="Grouped by the category on each vehicle expense. A linked service and its expense count once.">
           {categoryRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Expenses In This Range"}</Empty> : (
-            <SimpleTable headers={["Category", "This Range"]} rows={categoryRows.map((row) => [row.label, money(row.cents)])} />
+            <SimpleTable
+              columns={[
+                { key: "category", header: "Category", kind: "text", get: (row) => row.label, cell: (row) => row.label },
+                { key: "range", header: "This Range", kind: "number", firstDir: "desc", align: "right", get: (row) => row.cents, cell: (row) => money(row.cents) },
+              ]}
+              rows={categoryRows}
+              rowKey={(row) => row.label}
+            />
           )}
         </Section>
       )}
@@ -303,16 +334,16 @@ export function OwnerPnlReport({
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
-                      <SortHead label="Vehicle" active={sort === "label"} onClick={() => toggleSort("label")} />
-                      <SortHead label="Revenue" align="right" active={sort === "revenueCents"} onClick={() => toggleSort("revenueCents")} />
-                      <SortHead label="Expenses" align="right" active={sort === "expenseCents"} onClick={() => toggleSort("expenseCents")} />
-                      {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} onClick={() => toggleSort("fixedCents")} /> : null}
+                      <SortHead label="Vehicle" active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} />
+                      <SortHead label="Revenue" align="right" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} />
+                      <SortHead label="Expenses" align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} />
+                      {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} /> : null}
                       <th className="px-3 py-2.5 font-medium text-right">Fees</th>
-                      <SortHead label="Net" align="right" active={sort === "netCents"} onClick={() => toggleSort("netCents")} />
-                      {allTime ? <SortHead label="Payback" align="right" active={sort === "paybackPct"} onClick={() => toggleSort("paybackPct")} /> : null}
-                      <SortHead label="Days Rented" align="right" active={sort === "daysRented"} onClick={() => toggleSort("daysRented")} />
-                      <th className="px-3 py-2.5 font-medium text-right">Days Idle</th>
-                      <SortHead label="Utilization" align="right" active={sort === "utilizationPct"} onClick={() => toggleSort("utilizationPct")} />
+                      <SortHead label="Net" align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} />
+                      {allTime ? <SortHead label="Payback" align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} /> : null}
+                      <SortHead label="Days Rented" align="right" active={sort === "daysRented"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("daysRented")} />
+                      <SortHead label="Days Idle" align="right" active={sort === "daysIdle"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("daysIdle")} />
+                      <SortHead label="Utilization" align="right" active={sort === "utilizationPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("utilizationPct")} />
                     </tr>
                   </thead>
                   <tbody>
@@ -381,22 +412,47 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-[#55555E]">{children}</p>;
 }
 
-function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+type StatementLine = { label: string; current: number | string | null; previous: number | string | null; change: number | string | null };
+
+function statementText(value: number | string | null): string {
+  if (typeof value === "string") return value;
+  return money(value);
+}
+
+type SimpleColumn<T> = {
+  key: string;
+  header: string;
+  kind: "text" | "number" | "date" | "status";
+  firstDir?: "asc" | "desc";
+  align?: "left" | "right";
+  get: (row: T) => unknown;
+  cell: (row: T) => ReactNode;
+};
+
+function SimpleTable<T>({ columns, rows, rowKey }: { columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string }) {
+  const spec = Object.fromEntries(columns.map((column) => [column.key, { kind: column.kind, get: column.get, firstDir: column.firstDir }]));
+  const sorted = useTableSort(rows, spec);
   return (
     <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
       <table className="w-full text-sm">
         <thead className="bg-[#FAFAFB] text-left">
           <tr>
-            {headers.map((header, index) => (
-              <th key={header} className={`px-4 py-2.5 font-medium ${index > 0 ? "text-right" : ""}`}>{header}</th>
+            {columns.map((column) => (
+              <SortableColumnHeader
+                key={column.key}
+                label={column.header}
+                align={column.align === "right" ? "right" : "left"}
+                className={`px-4 py-2.5 font-medium${column.align === "right" ? " text-right" : ""}`}
+                {...sorted.header(column.key)}
+              />
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr key={`${row[0]}-${index}`} className="border-t border-[#EDEDF0]">
-              {row.map((cell, cellIndex) => (
-                <td key={cellIndex} className={`px-4 py-3 ${cellIndex === 0 ? "font-medium" : "text-right tabular-nums"}`}>{cell}</td>
+          {sorted.rows.map((row, index) => (
+            <tr key={rowKey(row, index)} className="border-t border-[#EDEDF0]">
+              {columns.map((column) => (
+                <td key={column.key} className={`px-4 py-3 ${column.align === "right" ? "text-right tabular-nums" : "font-medium"}`}>{column.cell(row)}</td>
               ))}
             </tr>
           ))}
@@ -406,10 +462,10 @@ function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] })
   );
 }
 
-function SortHead({ label, onClick, active, align = "left" }: { label: string; onClick: () => void; active: boolean; align?: "left" | "right" }) {
+function SortHead({ label, onClick, active, dir, align = "left" }: { label: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right" }) {
   return (
-    <th className={`px-3 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
-      <button type="button" onClick={onClick} className={`print:hidden ${active ? "text-[#111114]" : ""}`}>{label}</button>
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-3 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
+      <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align={align} onClick={onClick} className="print:hidden" />
       <span className="hidden print:inline">{label}</span>
     </th>
   );
@@ -476,17 +532,17 @@ function Bar({ cents, max, color, title, series }: { cents: number | null; max: 
   return <div className="w-2 rounded-sm" style={{ height, backgroundColor: color }} title={title} aria-label={title} data-series={series} />;
 }
 
-function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, string, string])[] {
+function fixedLines(view: OwnerPnlView): StatementLine[] {
   const fx = view.fixed;
   if (!fx || !fx.current) return [];
   const cur = fx.current;
   const prev = fx.previous;
-  const row = (label: string, pick: (line: NonNullable<typeof cur>) => number) => [
+  const row = (label: string, pick: (line: NonNullable<typeof cur>) => number): StatementLine => ({
     label,
-    money(pick(cur)),
-    prev ? money(pick(prev)) : "-",
-    prev ? money(pick(cur) - pick(prev)) : "-",
-  ] as const;
+    current: pick(cur),
+    previous: prev ? pick(prev) : null,
+    change: prev ? pick(cur) - pick(prev) : null,
+  });
   return [
     row("Fixed Costs", (l) => l.totalCents),
     row("Commercial Insurance", (l) => l.commercialCents),
@@ -496,17 +552,19 @@ function fixedLines(view: OwnerPnlView): readonly (readonly [string, string, str
   ];
 }
 
-function feeChange(view: OwnerPnlView): string {
-  if (view.companyFeesCents === null || view.priorCompanyFeesCents === null) return "-";
-  return money(view.companyFeesCents - view.priorCompanyFeesCents);
-}
-
 function sortCars(rows: PnlCarRow[], sort: CarSort, desc: boolean): PnlCarRow[] {
+  if (sort === "label") {
+    return sortRows(
+      rows,
+      (row) => vehicleSortText({ year: row.year, make: row.make, model: row.model, label: row.label, plate: row.plate, vinLast6: row.vinLast6 }),
+      "text",
+      desc ? "desc" : "asc",
+    );
+  }
   const copy = [...rows];
   copy.sort((a, b) => {
     const left = a[sort];
     const right = b[sort];
-    if (typeof left === "string" && typeof right === "string") return left.localeCompare(right);
     const av = typeof left === "number" ? left : Number.NEGATIVE_INFINITY;
     const bv = typeof right === "number" ? right : Number.NEGATIVE_INFINITY;
     return av - bv;

@@ -2,9 +2,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import {
   APPLICATION_DOC_GAPS_ENABLED,
+  type ApplicationDocGap,
   type ApplicationDocGapsResult,
   type ApplicationDocSlot,
 } from "@/lib/application-doc-gaps";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort, type TableSortColumn } from "@/lib/use-table-sort";
 
 const LABELS: Record<string, string> = {
   license_front: "License Front",
@@ -42,14 +45,25 @@ export function ApplicationDocGaps({
   result: ApplicationDocGapsResult | null;
 }) {
   const navigate = useNavigate();
-  if (APPLICATION_DOC_GAPS_ENABLED !== true || canView !== true) return null;
-  const failed = result?.failed === true;
+  const applications = result && result.failed !== true ? result.applications : [];
   const keys = result?.applications[0]?.slots.map((slot) => slot.key) ?? [
     "license_front",
     "insurance_card",
     "driver_profile_screenshot",
     "proof_of_address",
   ];
+  const columns: Record<string, TableSortColumn<ApplicationDocGap>> = {
+    name: { kind: "text", get: (app) => app.name },
+  };
+  for (const key of keys) {
+    columns[key] = {
+      kind: "status",
+      get: (app) => app.slots.find((slot) => slot.key === key)?.state ?? null,
+    };
+  }
+  const sorted = useTableSort(applications, columns);
+  if (APPLICATION_DOC_GAPS_ENABLED !== true || canView !== true) return null;
+  const failed = result?.failed === true;
   return (
     <section className="mb-4 rounded-lg border border-border bg-white" data-application-doc-gaps>
       <div className="border-b border-border px-3 py-2.5">
@@ -67,16 +81,14 @@ export function ApplicationDocGaps({
           <table className="w-full text-[12px]">
             <thead className="text-left text-[#55555E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Name</th>
+                <SortableColumnHeader label="Name" className="px-3 py-2 font-medium" {...sorted.header("name")} />
                 {keys.map((key) => (
-                  <th key={key} className="px-3 py-2 font-medium">
-                    {labelFor(key)}
-                  </th>
+                  <SortableColumnHeader key={key} label={labelFor(key)} className="px-3 py-2 font-medium" {...sorted.header(key)} />
                 ))}
               </tr>
             </thead>
             <tbody>
-              {result.applications.map((app) => (
+              {sorted.rows.map((app) => (
                 <tr key={app.id} {...rowNav(navigate, { tab: "drivers", id: app.id }, "border-t border-[#EDEDF0]")}>
                   <td className="px-3 py-2 font-medium text-[#111114]">{app.name}</td>
                   {app.slots.map((slot) => (

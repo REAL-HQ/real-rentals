@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { FIXED_COSTS_LOAD_ERROR, loadWithRetry } from "@/lib/fixed-costs-load";
 import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
@@ -19,6 +19,7 @@ import {
   NET_GOAL_PER_CAR,
   type CarNetRow,
   type CarNetStatus,
+  type FixedCostCar,
   ROW_STATUS_LABELS,
   type FixedCostFrequency,
   type FixedCostItem,
@@ -41,6 +42,9 @@ import {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 import { LinkedVehicleCell } from "./VehicleCell";
+import { vehicleSortText } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort, type TableSortColumn } from "@/lib/use-table-sort";
 import { closeInsuranceReminder } from "@/lib/insurance-cost-sync.functions";
 import { RenterInsuranceReminders } from "./RenterInsuranceReminders";
 import { announceReminderChanged, INSURANCE_COPY as IC, INSURANCE_REMINDER_CHANGED_EVENT, missingPolicyLabel } from "@/lib/insurance-cost-sync";
@@ -101,6 +105,75 @@ function draftFromDefault(kind: FixedCostKind, item: FixedCostItem | null): Draf
 
 function fleetDraft(kind: FixedCostKind): Draft {
   return { id: null, kind, scope: "fleet", vehicleId: null, rentalId: null, title: C.fleetLine, label: "", provider: "", amount: "", frequency: "monthly", nextDueOn: "", notes: "" };
+}
+
+type CarLine = { car: FixedCostCar; net: CarNetRow };
+
+function fixedCostVehicleSort(vehicle: FixedCostCar["vehicle"] | null | undefined): string {
+  if (!vehicle) return "";
+  return vehicleSortText({ year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.plate, vin: vehicle.vin });
+}
+
+function lineVehicleSort(row: FixedCostRow): string {
+  if (row.vehicleId) return fixedCostVehicleSort(row.vehicle);
+  return vehicleSortText({ label: withTrackerCount(row.label || C.fleetLine, row.trackerCount) });
+}
+
+function goalSortLabel(car: FixedCostCar, net: CarNetRow): string | null {
+  if (car.expectedRevenue == null || net.status === "unknown") return null;
+  if (net.status === "met") return C.goalMet;
+  if (net.status === "below") return C.goalBelow;
+  return C.goalIncomplete;
+}
+
+const vehicleCostColumns: Record<string, TableSortColumn<CarLine>> = {
+  vehicle: { kind: "text", get: (line) => fixedCostVehicleSort(line.car.vehicle) },
+  renter: { kind: "text", get: (line) => line.car.renter },
+  rent: { kind: "number", get: (line) => line.car.expectedRevenue, firstDir: "desc" },
+  gps: { kind: "number", get: (line) => line.car.gps, firstDir: "desc" },
+  commercial: { kind: "number", get: (line) => line.car.roamly, firstDir: "desc" },
+  renterCost: { kind: "number", get: (line) => line.car.renterPolicy, firstDir: "desc" },
+  reserve: { kind: "number", get: (line) => line.net.reserveApplied, firstDir: "desc" },
+  monthly: { kind: "number", get: (line) => line.net.cost, firstDir: "desc" },
+  profit: { kind: "number", get: (line) => carLeftover(line.net), firstDir: "desc" },
+  goal: { kind: "status", get: (line) => goalSortLabel(line.car, line.net) },
+};
+
+const reserveCostColumns: Record<string, TableSortColumn<CarLine>> = {
+  vehicle: { kind: "text", get: (line) => fixedCostVehicleSort(line.car.vehicle) },
+  renter: { kind: "text", get: (line) => line.car.renter },
+  target: { kind: "number", get: (line) => line.net.reserveTarget, firstDir: "desc" },
+  setAside: { kind: "number", get: (line) => line.net.reserveApplied, firstDir: "desc" },
+  status: { kind: "status", get: (line) => (line.car.reserveOverridden ? C.override : line.net.reserveReduced ? C.reduced : C.full) },
+};
+
+function commercialCostColumns(dueOn: string | null): Record<string, TableSortColumn<CarLine>> {
+  return {
+    vehicle: { kind: "text", get: (line) => fixedCostVehicleSort(line.car.vehicle) },
+    renter: { kind: "text", get: (line) => line.car.renter },
+    monthly: { kind: "number", get: (line) => line.car.roamly, firstDir: "desc" },
+    due: { kind: "date", get: () => dueOn },
+    status: { kind: "status", get: (line) => (line.car.roamly == null ? ROW_STATUS_LABELS.missing : C.split) },
+  };
+}
+
+const lineCostColumns: Record<string, TableSortColumn<FixedCostRow>> = {
+  vehicle: { kind: "text", get: (row) => lineVehicleSort(row) },
+  renter: { kind: "text", get: (row) => row.renter },
+  frequency: { kind: "status", get: (row) => (row.frequency ? FREQUENCY_LABELS[row.frequency] : null) },
+  amount: { kind: "number", get: (row) => row.amount, firstDir: "desc" },
+  monthly: { kind: "number", get: (row) => row.monthly, firstDir: "desc" },
+  due: { kind: "date", get: (row) => row.nextDueOn },
+  status: { kind: "status", get: (row) => ROW_STATUS_LABELS[row.status] },
+};
+
+function SortedRows<T, K extends string>({ rows, columns, children }: {
+  rows: readonly T[];
+  columns: Record<K, TableSortColumn<T>>;
+  children: (sorted: { rows: T[]; header: (key: K) => { active: boolean; dir?: "asc" | "desc"; onClick: () => void } }) => ReactNode;
+}) {
+  const sorted = useTableSort(rows, columns);
+  return children({ rows: sorted.rows, header: sorted.header });
 }
 
 /**
@@ -365,25 +438,26 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
+              <SortedRows rows={carHits.map((i) => ({ car: report.cars[i], net: budget.rows[i] }))} columns={vehicleCostColumns}>
+              {(sorted) => (
+              <>
               <thead className="text-left text-[12px] text-[#55555E]">
                 <tr data-testid="fixed-cost-columns">
-                  <th className="px-4 py-2 font-medium">{C.vehicle}</th>
-                  <th className="px-4 py-2 font-medium">{C.renter}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colRent}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colGps}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colCommercial}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colRenter}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colReserve}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.monthlyCost}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.colRevenue}</th>
-                  <th className="px-4 py-2 font-medium">{C.goal}</th>
+                  <SortableColumnHeader label={C.vehicle} className="px-4 py-2 font-medium" {...sorted.header("vehicle")} />
+                  <SortableColumnHeader label={C.renter} className="px-4 py-2 font-medium" {...sorted.header("renter")} />
+                  <SortableColumnHeader label={C.colRent} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("rent")} />
+                  <SortableColumnHeader label={C.colGps} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("gps")} />
+                  <SortableColumnHeader label={C.colCommercial} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("commercial")} />
+                  <SortableColumnHeader label={C.colRenter} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("renterCost")} />
+                  <SortableColumnHeader label={C.colReserve} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("reserve")} />
+                  <SortableColumnHeader label={C.monthlyCost} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("monthly")} />
+                  <SortableColumnHeader label={C.colRevenue} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("profit")} />
+                  <SortableColumnHeader label={C.goal} className="px-4 py-2 font-medium" {...sorted.header("goal")} />
                 </tr>
               </thead>
               <tbody>
-                {carHits.length === 0 ? <NoMatchRow colSpan={10} /> : null}
-                {carHits.map((i) => {
-                  const car = report.cars[i];
-                  const n = budget.rows[i];
+                {sorted.rows.length === 0 ? <NoMatchRow colSpan={10} /> : null}
+                {sorted.rows.map(({ car, net: n }) => {
                   return (
                     <tr key={car.vehicleId} data-testid="fixed-cost-car" data-goal={n.status} className="border-t border-[#F0F0F2]">
                       <td className="px-4 py-2">
@@ -468,6 +542,9 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                   </tr>
                 ) : null}
               </tfoot>
+              </>
+              )}
+              </SortedRows>
             </table>
           </div>
         )}
@@ -484,20 +561,21 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
           <FilterNote shown={carHits.length} total={report.cars.length} query={query} />
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
+              <SortedRows rows={carHits.map((i) => ({ car: report.cars[i], net: budget.rows[i] }))} columns={reserveCostColumns}>
+              {(sorted) => (
+              <>
               <thead className="text-left text-[12px] text-[#55555E]">
                 <tr>
-                  <th className="px-4 py-2 font-medium">{C.vehicle}</th>
-                  <th className="px-4 py-2 font-medium">{C.renter}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.target}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.setAside}</th>
-                  <th className="px-4 py-2 font-medium">{C.status}</th>
+                  <SortableColumnHeader label={C.vehicle} className="px-4 py-2 font-medium" {...sorted.header("vehicle")} />
+                  <SortableColumnHeader label={C.renter} className="px-4 py-2 font-medium" {...sorted.header("renter")} />
+                  <SortableColumnHeader label={C.target} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("target")} />
+                  <SortableColumnHeader label={C.setAside} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("setAside")} />
+                  <SortableColumnHeader label={C.status} className="px-4 py-2 font-medium" {...sorted.header("status")} />
                 </tr>
               </thead>
               <tbody>
-                {carHits.length === 0 ? <NoMatchRow colSpan={5} /> : null}
-                {carHits.map((i) => {
-                  const car = report.cars[i];
-                  const n = budget.rows[i];
+                {sorted.rows.length === 0 ? <NoMatchRow colSpan={5} /> : null}
+                {sorted.rows.map(({ car, net: n }) => {
                   return (
                     <tr key={car.vehicleId} data-testid="fixed-cost-reserve-row" className="border-t border-[#F0F0F2]">
                       <td className="px-4 py-2">
@@ -530,6 +608,9 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                   <td className="px-4 py-2" />
                 </tr>
               </tfoot>
+              </>
+              )}
+              </SortedRows>
             </table>
           </div>
         </section>
@@ -555,18 +636,21 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
           <FilterNote shown={carHits.length} total={report.cars.length} query={query} />
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
+              <SortedRows rows={carHits.map((i) => ({ car: report.cars[i], net: budget.rows[i] }))} columns={commercialCostColumns(rows[0]?.nextDueOn ?? null)}>
+              {(sorted) => (
+              <>
               <thead className="text-left text-[12px] text-[#55555E]">
                 <tr>
-                  <th className="px-4 py-2 font-medium">{C.vehicle}</th>
-                  <th className="px-4 py-2 font-medium">{C.renter}</th>
-                  <th className="px-4 py-2 text-right font-medium">{C.monthly}</th>
-                  <th className="px-4 py-2 font-medium">{C.dueDate}</th>
-                  <th className="px-4 py-2 font-medium">{C.status}</th>
+                  <SortableColumnHeader label={C.vehicle} className="px-4 py-2 font-medium" {...sorted.header("vehicle")} />
+                  <SortableColumnHeader label={C.renter} className="px-4 py-2 font-medium" {...sorted.header("renter")} />
+                  <SortableColumnHeader label={C.monthly} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("monthly")} />
+                  <SortableColumnHeader label={C.dueDate} className="px-4 py-2 font-medium" {...sorted.header("due")} />
+                  <SortableColumnHeader label={C.status} className="px-4 py-2 font-medium" {...sorted.header("status")} />
                 </tr>
               </thead>
               <tbody>
-                {carHits.length === 0 ? <NoMatchRow colSpan={5} /> : null}
-                {carHits.map((i) => report.cars[i]).map((car) => (
+                {sorted.rows.length === 0 ? <NoMatchRow colSpan={5} /> : null}
+                {sorted.rows.map(({ car }) => (
                   <tr
                     key={car.vehicleId}
                     {...(setupNeeded || !rows[0] ? {} : rowOpenProps(() => setDraft(draftFromRow(rows[0]))))}
@@ -583,6 +667,9 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                   </tr>
                 ))}
               </tbody>
+              </>
+              )}
+              </SortedRows>
             </table>
           </div>
         </section>
@@ -627,20 +714,23 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
+                <SortedRows rows={rowHits(rows).map((row) => row)} columns={lineCostColumns}>
+                {(sorted) => (
+                <>
                 <thead className="text-left text-[12px] text-[#55555E]">
                   <tr>
-                    <th className="px-4 py-2 font-medium">{C.vehicle}</th>
-                    <th className="px-4 py-2 font-medium">{C.renter}</th>
-                    <th className="px-4 py-2 font-medium">{C.frequency}</th>
-                    <th className="px-4 py-2 text-right font-medium">{C.amount}</th>
-                    <th className="px-4 py-2 text-right font-medium">{C.monthly}</th>
-                    <th className="px-4 py-2 font-medium">{C.dueDate}</th>
-                    <th className="px-4 py-2 font-medium">{C.status}</th>
+                    <SortableColumnHeader label={C.vehicle} className="px-4 py-2 font-medium" {...sorted.header("vehicle")} />
+                    <SortableColumnHeader label={C.renter} className="px-4 py-2 font-medium" {...sorted.header("renter")} />
+                    <SortableColumnHeader label={C.frequency} className="px-4 py-2 font-medium" {...sorted.header("frequency")} />
+                    <SortableColumnHeader label={C.amount} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("amount")} />
+                    <SortableColumnHeader label={C.monthly} align="right" className="px-4 py-2 text-right font-medium" {...sorted.header("monthly")} />
+                    <SortableColumnHeader label={C.dueDate} className="px-4 py-2 font-medium" {...sorted.header("due")} />
+                    <SortableColumnHeader label={C.status} className="px-4 py-2 font-medium" {...sorted.header("status")} />
                   </tr>
                 </thead>
                 <tbody>
-                  {rowHits(rows).length === 0 ? <NoMatchRow colSpan={7} /> : null}
-                  {rowHits(rows).map((row) => (
+                  {sorted.rows.length === 0 ? <NoMatchRow colSpan={7} /> : null}
+                  {sorted.rows.map((row) => (
                     <tr
                       key={row.key}
                       {...(setupNeeded ? {} : rowOpenProps(() => setDraft(draftFromRow(row))))}
@@ -669,6 +759,9 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                     </tr>
                   ))}
                 </tbody>
+                </>
+                )}
+                </SortedRows>
               </table>
             </div>
           )}

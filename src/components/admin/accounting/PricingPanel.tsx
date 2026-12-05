@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { vehicleSortText } from "@/lib/admin-table-sort";
 import { getPricingSuggestions } from "@/lib/pricing-suggestions.functions";
 import { PRICING_SIGNAL_LABEL, type PricingSignal } from "@/lib/pricing-suggestions";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+import { useTableSort } from "@/lib/use-table-sort";
+import { SortableColumnHeader } from "../SortableColumnHeader";
 import { VehicleCell } from "../VehicleCell";
 
 const money = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
@@ -24,7 +27,22 @@ export function PricingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const d = q.data;
   const byId = new Map((d?.vehicles ?? []).map((v) => [v.id, v]));
   const order: Record<PricingSignal, number> = { raise: 0, lower: 1, hold: 2, no_rate: 3 };
-  const rows = d ? [...d.rows].sort((a, b) => order[a.signal] - order[b.signal] || b.utilizationPct - a.utilizationPct) : [];
+  const ordered = d ? [...d.rows].sort((a, b) => order[a.signal] - order[b.signal] || b.utilizationPct - a.utilizationPct) : [];
+  const sorted = useTableSort(ordered, {
+    vehicle: { kind: "text", get: (r) => {
+      const v = byId.get(r.vehicleId);
+      const name = [v?.year, v?.make, v?.model].filter(Boolean).join(" ");
+      return vehicleSortText({ year: v?.year, make: v?.make, model: v?.model, plate: v?.plate, vinLast6: v?.vinLast6, label: name });
+    } },
+    utilization: { kind: "number", firstDir: "desc", get: (r) => r.utilizationPct },
+    perDay: { kind: "number", firstDir: "desc", get: (r) => r.collectedPerDay },
+    weekly: { kind: "number", firstDir: "desc", get: (r) => r.weeklyRate },
+    suggestedWeekly: { kind: "number", firstDir: "desc", get: (r) => r.suggestedWeekly },
+    daily: { kind: "number", firstDir: "desc", get: (r) => r.dailyRate },
+    suggestedDaily: { kind: "number", firstDir: "desc", get: (r) => r.suggestedDaily },
+    signal: { kind: "status", get: (r) => PRICING_SIGNAL_LABEL[r.signal] },
+  });
+  const rows = sorted.rows;
   const count = (s: PricingSignal) => rows.filter((r) => r.signal === s).length;
   return (
     <section className="space-y-3" data-testid="pricing-suggestions">
@@ -51,14 +69,14 @@ export function PricingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
               <table className="w-full min-w-[820px] text-[13px]">
                 <thead>
                   <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
-                    <th className="px-3 py-2 font-medium">Vehicle</th>
-                    <th className="px-3 py-2 text-right font-medium" title="Days rented out of the last 90 days.">Utilization</th>
-                    <th className="px-3 py-2 text-right font-medium" title="Rent collected divided by days rented.">Per Day</th>
-                    <th className="px-3 py-2 text-right font-medium">Weekly</th>
-                    <th className="px-3 py-2 text-right font-medium">Suggested</th>
-                    <th className="px-3 py-2 text-right font-medium">Daily</th>
-                    <th className="px-3 py-2 text-right font-medium">Suggested</th>
-                    <th className="px-3 py-2 font-medium">Signal</th>
+                    <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
+                    <SortableColumnHeader label="Utilization" title="Days rented out of the last 90 days." align="right" className="px-3 py-2 text-right font-medium" {...sorted.header("utilization")} />
+                    <SortableColumnHeader label="Per Day" title="Rent collected divided by days rented." align="right" className="px-3 py-2 text-right font-medium" {...sorted.header("perDay")} />
+                    <SortableColumnHeader label="Weekly" align="right" className="px-3 py-2 text-right font-medium" {...sorted.header("weekly")} />
+                    <SortableColumnHeader label="Suggested" align="right" className="px-3 py-2 text-right font-medium" {...sorted.header("suggestedWeekly")} />
+                    <SortableColumnHeader label="Daily" align="right" className="px-3 py-2 text-right font-medium" {...sorted.header("daily")} />
+                    <SortableColumnHeader label="Suggested" align="right" className="px-3 py-2 text-right font-medium" {...sorted.header("suggestedDaily")} />
+                    <SortableColumnHeader label="Signal" className="px-3 py-2 font-medium" {...sorted.header("signal")} />
                   </tr>
                 </thead>
                 <tbody>

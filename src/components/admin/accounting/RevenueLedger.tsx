@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "../AdminTableScroll";
+import { SortableColumnHeader } from "../SortableColumnHeader";
 import { EmptyState } from "../ui";
 import { LinkedVehicleCell } from "../VehicleCell";
 import type { AccountingRevenueResponse } from "@/lib/accounting.functions";
@@ -100,6 +102,12 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
 
   // Rows are shown only under the filters (period included) they were read for: a
   // failed read for a new period never leaves the old period's rows on screen.
+  const local = useTableSort(paged?.rows ?? [], {
+    reference: { kind: "text", get: (row) => row.reference },
+    fees: { kind: "number", firstDir: "desc", get: (row) => row.feesCents },
+    net: { kind: "number", firstDir: "desc", get: (row) => row.netCents },
+    status: { kind: "status", get: (row) => row.statusLabel },
+  });
   if (!res || resFilterKey !== filterKey) {
     if (loading) return <p className="text-sm text-[#55555E]" data-testid="revenue-ledger-loading">Loading Revenue</p>;
     return res ? <p className="text-sm text-[#D03020]" data-testid="revenue-ledger-error">Could Not Load Revenue</p> : null;
@@ -119,16 +127,18 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
               <thead className="bg-[#FAFAFB]">
                 <tr>
                   {cols.map((c) => {
-                    const sortable = ["date", "amount", "vehicle", "renter", "category", "source"].includes(c.id);
+                    const serverSort = ["date", "amount", "vehicle", "renter", "category", "source"].includes(c.id);
                     const right = ["amount", "fees", "net"].includes(c.id);
-                    return sortable
-                      ? <SortTh key={c.id} id={c.id} label={c.label} sort={params.sort} dir={params.dir} onSort={onSort} align={right ? "right" : "left"} />
-                      : <th key={c.id} className={`${TH} ${right ? "text-right" : ""}`}>{c.label}</th>;
+                    if (serverSort) return <SortTh key={c.id} id={c.id} label={c.label} sort={local.sort ? "" : params.sort} dir={params.dir} onSort={(id) => { local.clear(); onSort(id); }} align={right ? "right" : "left"} />;
+                    if (c.id === "reference" || c.id === "fees" || c.id === "net" || c.id === "status") {
+                      return <SortableColumnHeader key={c.id} label={c.label} align={right ? "right" : "left"} className={`${TH} ${right ? "text-right" : ""}`} {...local.header(c.id)} />;
+                    }
+                    return <th key={c.id} className={`${TH} ${right ? "text-right" : ""}`}>{c.label}</th>;
                   })}
                 </tr>
               </thead>
               <tbody>
-                {page.rows.map((row) => (
+                {(local.sort ? local.rows : page.rows).map((row) => (
                   <tr key={row.id} className="border-t border-[#EDEDF0]" data-testid="revenue-row">
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(row.date)}</td>}
                     {show("vehicle") && <td className={TD}>{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} size="sm" /> : <span className="text-[#55555E]">No Vehicle</span>}</td>}

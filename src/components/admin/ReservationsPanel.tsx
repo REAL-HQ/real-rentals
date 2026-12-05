@@ -8,6 +8,9 @@ import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { EmptyState } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { VehicleCell } from "./VehicleCell";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
+import { vehicleSortText } from "@/lib/admin-table-sort";
 import { ROW_MENU_COLUMN } from "./open-column";
 import {
   cancelReservation,
@@ -165,6 +168,7 @@ export function ReservationsPanel({
   previewAwaitingFees,
   focusRentalId = null,
   initialLengthOrder = "default",
+  previewColumnSort = null,
 }: {
   canManage?: boolean;
   /** Skip the server read and render these rows. The alignment test uses this. */
@@ -173,6 +177,8 @@ export function ReservationsPanel({
   /** When this rental is on the list, show only that booking. */
   focusRentalId?: string | null;
   initialLengthOrder?: BookingsListMode;
+  /** Fixture renders only. Staff lists start in the loaded order until a header is clicked. */
+  previewColumnSort?: { key: "driver" | "vehicle" | "reserved" | "pickup" | "fee" | "rate"; dir: "asc" | "desc" } | null;
 } = {}) {
   const navigate = useNavigate();
   const load = useServerFn(listReservations);
@@ -201,6 +207,14 @@ export function ReservationsPanel({
   );
   const focusHits = Boolean(focusRentalId && ordered.some((row) => row.id === focusRentalId));
   const shown = focusHits ? ordered.filter((row) => row.id === focusRentalId) : ordered;
+  const sorted = useTableSort(shown, {
+    driver: { kind: "text", get: (row) => row.driverName },
+    vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicleLabel, plate: row.plate, vinLast6: row.vinLast6, unitNumber: row.unitNumber }) },
+    reserved: { kind: "date", get: (row) => row.createdAt },
+    pickup: { kind: "date", get: (row) => row.pickupDate },
+    fee: { kind: "status", get: (row) => reservationFeeLabel(row.depositStatus, feeOn) },
+    rate: { kind: "number", get: (row) => row.weeklyRate, firstDir: "desc" },
+  }, { initial: previewColumnSort });
   const shownAwaiting = focusHits ? [] : awaitingFees;
   const chargeLabel = "Reservation Fee";
   const [failed, setFailed] = useState(false);
@@ -337,17 +351,17 @@ export function ReservationsPanel({
           <table className="w-full table-fixed text-left text-sm" data-testid="reserved-table">
             <thead className="text-[11px] font-semibold text-[#55555E]">
               <tr className="border-b border-[#EDEDF0]">
-                <th className="w-[15%] px-2 py-2.5 font-semibold">Driver</th>
-                <th className="w-[25%] px-2 py-2.5 font-semibold">Vehicle</th>
-                <th className="w-[12%] px-2 py-2.5 font-semibold">Reserved</th>
-                <th className="w-[15%] px-2 py-2.5 font-semibold">Pickup</th>
-                <th className="w-[12%] px-2 py-2.5 font-semibold">{chargeLabel}</th>
-                <th className="w-[8%] px-2 py-2.5 font-semibold">Rate</th>
+                <SortableColumnHeader label="Driver" className="w-[15%] px-2 py-2.5 font-semibold" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Vehicle" className="w-[25%] px-2 py-2.5 font-semibold" {...sorted.header("vehicle")} />
+                <SortableColumnHeader label="Reserved" className="w-[12%] px-2 py-2.5 font-semibold" {...sorted.header("reserved")} />
+                <SortableColumnHeader label="Pickup" className="w-[15%] px-2 py-2.5 font-semibold" {...sorted.header("pickup")} />
+                <SortableColumnHeader label={chargeLabel} className="w-[12%] px-2 py-2.5 font-semibold" {...sorted.header("fee")} />
+                <SortableColumnHeader label="Rate" className="w-[8%] px-2 py-2.5 font-semibold" {...sorted.header("rate")} />
                 {canManage ? <th className={`${ROW_MENU_COLUMN} py-2.5`} aria-hidden="true" /> : null}
               </tr>
             </thead>
             <tbody>
-              {shown.map((row) => {
+              {sorted.rows.map((row) => {
                 const fee = reservationFeeLabel(row.depositStatus, feeOn);
                 const feeLine = fee === "Unpaid" ? unpaidReservationFeeLine(row.feeAmount ?? row.depositAmount, row.feeDueDate) : "";
                 return (

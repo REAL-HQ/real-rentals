@@ -5,6 +5,8 @@ import {
   type DriverDocExpiryResult,
 } from "@/lib/driver-doc-expiry-column";
 import { DANGER_BADGE } from "@/lib/badge-tone";
+import type { SortDir } from "@/lib/admin-table-sort";
+import { SortableColumnHeader } from "./SortableColumnHeader";
 
 const LABELS: Record<string, string> = {
   expired: "Expired",
@@ -26,9 +28,31 @@ const TONES: Record<string, string> = {
   unread: "bg-[#F2F2F4] text-[#55555E]",
 };
 
-export function DriverDocExpiryHeader() {
+export function documentStatusLabel(status: string, separateLabel?: string | null): string {
+  if (DRIVER_DOC_EXPIRY_SEPARATE_TNC === true && separateLabel) return separateLabel;
+  return LABELS[status] ?? LABELS.unknown;
+}
+
+export function DriverDocExpiryHeader({
+  active = false,
+  dir,
+  onClick,
+}: {
+  active?: boolean;
+  dir?: SortDir;
+  onClick?: () => void;
+} = {}) {
   if (DRIVER_DOC_EXPIRY_ENABLED !== true) return null;
-  return <th className="text-left font-medium px-3 py-2.5 border-b border-border">Documents</th>;
+  if (!onClick) return <th className="text-left font-medium px-3 py-2.5 border-b border-border">Documents</th>;
+  return (
+    <SortableColumnHeader
+      label="Documents"
+      active={active}
+      dir={dir}
+      onClick={onClick}
+      className="text-left font-medium px-3 py-2.5 border-b border-border"
+    />
+  );
 }
 
 export function DriverDocExpiryCell({
@@ -39,10 +63,7 @@ export function DriverDocExpiryCell({
   separateLabel?: string | null;
 }) {
   if (DRIVER_DOC_EXPIRY_ENABLED !== true) return null;
-  const label =
-    DRIVER_DOC_EXPIRY_SEPARATE_TNC === true && separateLabel
-      ? separateLabel
-      : (LABELS[status] ?? LABELS.unknown);
+  const label = documentStatusLabel(status, separateLabel);
   const tone = TONES[status] ?? TONES.unknown;
   return (
     <span

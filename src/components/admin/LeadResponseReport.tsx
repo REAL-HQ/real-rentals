@@ -6,6 +6,8 @@ import {
   formatResponseHours,
   type LeadResponseReport,
 } from "@/lib/lead-response-report";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 export function LeadResponseReport({ isManager }: { isManager: boolean }) {
   if (LEAD_RESPONSE_REPORT_ENABLED !== true) return null;
@@ -42,6 +44,14 @@ function LeadResponseReportBody() {
     };
   }, [load]);
 
+  const sorted = useTableSort(report?.sources ?? [], {
+    source: { kind: "text", get: (row) => row.source },
+    median: { kind: "number", get: (row) => row.medianHours, firstDir: "desc" },
+    uncontacted: { kind: "number", get: (row) => row.uncontactedOver24h, firstDir: "desc" },
+    followUps: { kind: "number", get: (row) => row.followUpsDue, firstDir: "desc" },
+    before: { kind: "number", get: (row) => row.contactBeforeCreated, firstDir: "desc" },
+  });
+
   return (
     <div className="mt-4 rounded-xl border border-border bg-[#F7F7F8] p-3" data-testid="lead-response-report">
       <h3 className="text-sm font-semibold text-[#111114]">Response And Follow-Ups</h3>
@@ -70,15 +80,15 @@ function LeadResponseReportBody() {
               <table className="w-full min-w-[36rem] text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
-                    <th className="py-1 pr-3 font-medium">Source</th>
-                    <th className="py-1 pr-3 font-medium">Median Time To First Contact</th>
-                    <th className="py-1 pr-3 font-medium">Uncontacted Over 24 Hours</th>
-                    <th className="py-1 pr-3 font-medium">Follow-Ups Due</th>
-                    <th className="py-1 font-medium">Contact Before Created</th>
+                    <SortableColumnHeader label="Source" className="py-1 pr-3 font-medium" {...sorted.header("source")} />
+                    <SortableColumnHeader label="Median Time To First Contact" className="py-1 pr-3 font-medium" {...sorted.header("median")} />
+                    <SortableColumnHeader label="Uncontacted Over 24 Hours" className="py-1 pr-3 font-medium" {...sorted.header("uncontacted")} />
+                    <SortableColumnHeader label="Follow-Ups Due" className="py-1 pr-3 font-medium" {...sorted.header("followUps")} />
+                    <SortableColumnHeader label="Contact Before Created" className="py-1 font-medium" {...sorted.header("before")} />
                   </tr>
                 </thead>
                 <tbody>
-                  {report.sources.map((source) => (
+                  {sorted.rows.map((source) => (
                     <tr key={source.source} className="border-t border-border">
                       <td className="py-2 pr-3 font-medium">{source.source}</td>
                       <td className="py-2 pr-3 tabular-nums">{formatResponseHours(source.medianHours)}</td>

@@ -3,9 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { displayPersonName } from "@/lib/display-normalize";
 import { fmtDate } from "@/lib/date-format";
-import type { ContactStatusState } from "@/lib/contact-status";
+import { contactStatusLabel, readContactStatus, type ContactStatusState } from "@/lib/contact-status";
 import type { StalledApplicationRow } from "@/lib/stalled-applications.functions";
 import { STALLED_GAP_LABEL } from "@/lib/stalled-applications";
+import { SortableColumnHeader } from "./SortableColumnHeader";
+import { useTableSort } from "@/lib/use-table-sort";
 
 function formatPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
@@ -44,6 +46,14 @@ export function StalledApplications({
   onContactSaved: (applicationId: string, state: ContactStatusState) => void;
 }) {
   const navigate = useNavigate();
+  const sorted = useTableSort(rows, {
+    driver: { kind: "text", get: (row) => row.name },
+    phone: { kind: "text", get: (row) => row.phone },
+    missing: { kind: "text", get: (row) => row.gaps.map((gap) => STALLED_GAP_LABEL[gap]).join(", ") },
+    days: { kind: "number", get: (row) => row.daysStalled, firstDir: "desc" },
+    contact: { kind: "date", get: (row) => row.lastContactOn },
+    status: { kind: "status", get: (row) => contactStatusLabel(readContactStatus(row.contact ?? {}).state.status) },
+  });
   return (
     <div>
       <h2 className="mb-2 text-sm font-medium text-[#111114]">Stalled Applications</h2>
@@ -64,16 +74,16 @@ export function StalledApplications({
           <table className="w-full text-sm">
             <thead className="bg-[#FAFAFB] text-left text-[11px] text-muted-foreground">
               <tr>
-                <th className="px-3 py-2.5 font-medium">Driver</th>
-                <th className="px-3 py-2.5 font-medium">Phone</th>
-                <th className="px-3 py-2.5 font-medium">Missing</th>
-                <th className="px-3 py-2.5 font-medium">Days Stalled</th>
-                <th className="px-3 py-2.5 font-medium">Last Contact</th>
-                <th className="px-3 py-2.5 font-medium">Contact Status</th>
+                <SortableColumnHeader label="Driver" className="px-3 py-2.5 font-medium" {...sorted.header("driver")} />
+                <SortableColumnHeader label="Phone" className="px-3 py-2.5 font-medium" {...sorted.header("phone")} />
+                <SortableColumnHeader label="Missing" className="px-3 py-2.5 font-medium" {...sorted.header("missing")} />
+                <SortableColumnHeader label="Days Stalled" className="px-3 py-2.5 font-medium" {...sorted.header("days")} />
+                <SortableColumnHeader label="Last Contact" className="px-3 py-2.5 font-medium" {...sorted.header("contact")} />
+                <SortableColumnHeader label="Contact Status" className="px-3 py-2.5 font-medium" {...sorted.header("status")} />
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={row.id} data-stalled-application={row.id} {...rowNav(navigate, { tab: "drivers", id: row.id }, "border-t border-border")}>
                   <td className="px-3 py-2.5 font-medium">{displayPersonName(row.name)}</td>
                   <td className="px-3 py-2.5">
