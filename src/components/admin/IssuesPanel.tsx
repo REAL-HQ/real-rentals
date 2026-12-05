@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { IncidentsPanel } from "./IncidentsPanel";
 import { DriverIssuesPanel } from "./DriverIssuesPanel";
 import { ClaimsPanel } from "./ClaimsPanel";
-import { Button } from "@/components/ui/button";
+import { SegmentedTabs, segmentedTabClass } from "./ui";
 
 /**
  * Issues view inside Service (third toggle: Maintenance | Inspections | Issues).
@@ -35,22 +35,21 @@ export function IssuesPanel({
   return (
     <div className="flex min-w-0 flex-col gap-6" data-testid="issues-panel">
       <div data-admin-flow className="admin-sticky-bar flex flex-wrap items-center gap-3 pb-2">
-        <div className="flex shrink-0 gap-1.5" role="tablist" aria-label="Issue Source">
+        <SegmentedTabs label="Issue Source">
           {SOURCES.map((s) => (
-            <Button
+            <button
               key={s.id}
               type="button"
-              variant={source === s.id ? "default" : "outline"}
               role="tab"
               aria-selected={source === s.id}
               data-source={s.id}
               onClick={() => setSource(s.id)}
-              className={`h-9 shrink-0 rounded-full border px-3 text-[13px] shadow-none ${source === s.id ? "border-primary" : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
+              className={segmentedTabClass(source === s.id)}
             >
               {s.label}
-            </Button>
+            </button>
           ))}
-        </div>
+        </SegmentedTabs>
       </div>
       {(source === "all" || source === "incident") && (
         <section aria-label="Incidents">

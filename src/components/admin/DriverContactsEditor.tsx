@@ -287,7 +287,7 @@ export function DriverContactsEditor({
                     <span className="text-[12px] text-[#111114] truncate">{displayValue(kind, c.value)}</span>
                     {c.label && <span className="text-[11px] text-muted-foreground truncate">{c.label}</span>}
                     {c.is_primary && (
-                      <span className="text-[10px] uppercase tracking-wide text-[#55555E] border border-border rounded px-1.5 py-0.5">
+                      <span className="text-[10px] font-medium text-[#55555E] border border-border rounded px-1.5 py-0.5">
                         Primary
                       </span>
                     )}
@@ -302,7 +302,7 @@ export function DriverContactsEditor({
                         disabled={busy}
                         onClick={() => void handleMakePrimary(c)}
                       >
-                        Make primary
+                        Make Primary
                       </button>
                     )}
                     <button

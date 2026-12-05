@@ -153,13 +153,14 @@ describe("fleet snapshot categories", () => {
     expectPartition(snapshot);
   });
 
-  it("wires the Overview donut and legend to the same slices, scaled to the total", () => {
+  it("keeps the slice helper and does not draw a second fleet chart on Overview", () => {
     const overview = readFileSync("src/components/admin/OverviewPanel.tsx", "utf8");
-    expect(overview).toContain("const fleetSlices = fleetSnapshotSlices(fleet)");
-    expect(overview).toContain("<SegmentedDonut total={total} segments={fleetSlices} />");
-    expect(overview).toContain("{fleetSlices.map((s) => (");
-    expect(overview).toContain("const denom = total > 0 ? total : 1");
-    expect(overview).toContain("(s.value / denom)");
+    const vehicles = readFileSync("src/components/admin/VehiclesPanel.tsx", "utf8");
+    expect(overview).toContain("summarizeFleetOccupancy");
+    expect(overview).not.toContain("<SegmentedDonut");
+    expect(overview).not.toContain('title="Fleet Snapshot"');
+    expect(vehicles).toContain('label="Available"');
+    expect(vehicles).toContain('label="Maintenance"');
     expect(overview).not.toContain('label: "Maintenance", value: maintOpen, color: "#FF3B30"');
   });
 });

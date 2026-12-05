@@ -774,8 +774,8 @@ try {
 
   await test("UI wiring: one dialog; separate insurance acknowledgement; Owner-only setting in Rental Terms; Title Case", async () => {
     const panel = readFileSync("src/components/admin/DriversPanel.tsx", "utf8");
-    // Overview and Rental share one Next Step card; its Activate Rental opens this same dialog.
-    assert.equal((panel.match(/<NextStepCard/g) ?? []).length, 2);
+    // The record keeps one Next Step card, on Overview. The title row is the next action. Rental does not repeat the card.
+    assert.equal((panel.match(/<NextStepCard/g) ?? []).length, 1);
     assert.match(panel, /else if \(t\.kind === "activate"\)/);
     assert.match(panel, /if \(!activateOpen\) setActivateOpen\(true\)/);
     assert.match(readFileSync("src/lib/next-step.ts", "utf8"), /A driver becomes Active only when a rental starts/);

@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Wrench, Plus, X, AlertTriangle, Clock, Gauge, Check } from "lucide-react";
 import { AdminTableScroll } from "./AdminTableScroll";
-import { StatusPill, EmptyState } from "./ui";
+import { StatusPill, EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 import { fmtDate } from "@/lib/date-format";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 
@@ -213,56 +213,55 @@ export function MaintenancePanel({
     <div className="space-y-6">
       <FleetServiceCenter autoOpenAdd={autoOpenAdd} />
 
-      {/* Status filter chips */}
-      <div className="admin-sticky-bar flex flex-wrap gap-2 text-xs pb-2">
-        {[
-          {
-            id: "all",
-            label: "All",
-            count: rows.length + downVehicles.length + dueVehicles.length,
-          },
-          { id: "down", label: "Down", count: downVehicles.length },
-          { id: "due", label: "Due", count: dueVehicles.length },
-          { id: "needs_odo", label: "Needs Odometer", count: needsOdoVehicles.length },
-          {
-            id: "scheduled",
-            label: "Scheduled",
-            count: rows.filter((r) => r.status === "scheduled").length,
-          },
-          {
-            id: "in_shop",
-            label: "In Shop",
-            count: rows.filter((r) => r.status === "in_progress").length,
-          },
-        ].map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setStatusFilter(s.id)}
-            className={`px-3 py-1.5 rounded-md border transition-colors ${
-              statusFilter === s.id
-                ? "bg-black text-white border-black"
-                : "bg-white border-[#EDEDF0] text-[#55555E] hover:border-[#D6D6DB]"
-            }`}
-          >
-            {s.label} <span className="opacity-70">({s.count})</span>
-          </button>
-        ))}
-        <div className="ml-auto">
-          <button
-            onClick={() => setBulkMode((b) => !b)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border transition-colors ${
-              bulkMode
-                ? "bg-black text-white border-black"
-                : "bg-white border-[#EDEDF0] text-[#55555E] hover:border-[#D6D6DB]"
-            }`}
-          >
-            <Gauge className="w-3.5 h-3.5" /> {bulkMode ? "Done" : "Log Odometer"}
-          </button>
-        </div>
+      <div className="admin-sticky-bar flex flex-wrap items-center gap-2 pb-2">
+        <SegmentedTabs label="Service Status">
+          {[
+            {
+              id: "all",
+              label: "All",
+              count: rows.length + downVehicles.length + dueVehicles.length,
+            },
+            { id: "down", label: "Down", count: downVehicles.length },
+            { id: "due", label: "Due", count: dueVehicles.length },
+            { id: "needs_odo", label: "Needs Odometer", count: needsOdoVehicles.length },
+            {
+              id: "scheduled",
+              label: "Scheduled",
+              count: rows.filter((r) => r.status === "scheduled").length,
+            },
+            {
+              id: "in_shop",
+              label: "In Shop",
+              count: rows.filter((r) => r.status === "in_progress").length,
+            },
+          ].map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === s.id}
+              onClick={() => setStatusFilter(s.id)}
+              className={segmentedTabClass(statusFilter === s.id)}
+            >
+              {s.label} <span className="tabular-nums text-[#9A9AA3]">({s.count})</span>
+            </button>
+          ))}
+        </SegmentedTabs>
+        <button
+          type="button"
+          onClick={() => setBulkMode((b) => !b)}
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium ${
+            bulkMode
+              ? "border-[#111114] bg-[#111114] text-white"
+              : "border-[#EDEDF0] bg-white text-[#55555E] hover:border-[#D6D6DB]"
+          }`}
+        >
+          <Gauge className="w-3.5 h-3.5" /> {bulkMode ? "Done" : "Log Odometer"}
+        </button>
       </div>
 
       {bulkMode && (
-        <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+        <div className="rounded-2xl border border-[#EDEDF0] bg-white">
           <header className="px-5 py-3 border-b border-[#EDEDF0] flex items-center gap-2">
             <Gauge className="w-4 h-4 text-[#111114]" />
             <div className="text-[13px] font-semibold text-[#111114]">Bulk Odometer Entry</div>
@@ -301,7 +300,7 @@ export function MaintenancePanel({
       )}
 
       {(statusFilter === "all" || statusFilter === "down") && downVehicles.length > 0 && (
-        <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+        <div className="rounded-2xl border border-[#EDEDF0] bg-white">
           <header className="px-5 py-3 border-b border-[#EDEDF0] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-[#D03020]" />
             <div className="text-[13px] font-semibold text-[#111114]">
@@ -326,7 +325,7 @@ export function MaintenancePanel({
       )}
 
       {(statusFilter === "all" || statusFilter === "due") && dueVehicles.length > 0 && (
-        <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+        <div className="rounded-2xl border border-[#EDEDF0] bg-white">
           <header className="px-5 py-3 border-b border-[#EDEDF0] flex items-center gap-2">
             <Clock className="w-4 h-4 text-[#C68A12]" />
             <div className="text-[13px] font-semibold text-[#111114]">
@@ -355,7 +354,7 @@ export function MaintenancePanel({
       )}
 
       {(statusFilter === "all" || statusFilter === "needs_odo") && needsOdoVehicles.length > 0 && (
-        <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+        <div className="rounded-2xl border border-[#EDEDF0] bg-white">
           <header className="px-5 py-3 border-b border-[#EDEDF0] flex items-center gap-2">
             <Gauge className="w-4 h-4 text-[#9A9AA3]" />
             <div className="text-[13px] font-semibold text-[#111114]">
@@ -398,7 +397,7 @@ export function MaintenancePanel({
         <div className="text-sm text-muted-foreground">{recordCount(filtered.length)}</div>
         <button
           onClick={() => setShowForm(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#D03020] text-white px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity duration-150"
+          className="inline-flex items-center gap-2 rounded-lg border border-[#EDEDF0] bg-white px-4 py-2 text-sm font-medium text-[#111114] hover:bg-[#FAFAFB]"
         >
           <Plus className="w-4 h-4" /> New Record
         </button>
@@ -413,7 +412,7 @@ export function MaintenancePanel({
           hint="Log a service item or odometer reading to start tracking vehicle upkeep."
         />
       ) : (
-        <AdminTableScroll className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+        <AdminTableScroll className="rounded-2xl border border-[#EDEDF0] bg-white">
           <table className="w-full table-fixed text-left text-sm" data-testid="service-records-table">
             <thead className="bg-[#FAFAFB] text-[11px] font-semibold text-[#55555E]">
               <tr>

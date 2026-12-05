@@ -38,7 +38,7 @@ describe("driver profile wiring", () => {
     expect(d).toContain('data-testid="profile-swap"');
     expect(d).toContain('data-testid="driver-swap-actions"');
     expect(n).toContain('data-testid="next-step-swap"');
-    expect(d.match(/onSwap=\{canSwap/g)?.length).toBe(2);
+    expect(d.match(/onSwap=\{canSwap/g)?.length).toBe(1);
   });
   test("Return stays the primary red; Swap is outline", () => {
     expect(n).toMatch(/onClick=\{onSwap\} className=\{secondary\}/);

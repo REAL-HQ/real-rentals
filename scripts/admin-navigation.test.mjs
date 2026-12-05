@@ -209,7 +209,7 @@ const view = () => page.evaluate(() => {
     h1: document.querySelector("h1")?.textContent?.trim() ?? "",
     drawer,
     driversList: !drawer && document.querySelectorAll("tbody tr").length > 0,
-    overview: /Pipeline, Fleet And Revenue At A Glance/.test(text),
+    overview: /Leads, Returns, And Unpaid Rent/.test(text),
     addDialog: /Add a vehicle/i.test(text),
     activeNav,
     url: location.pathname + location.search,

@@ -236,7 +236,7 @@ export function DriverAddressesEditor({ applicationId, primary, canEdit, onPrima
                   <span className="text-[12px] text-[#111114]">{formatAddress(row)}</span>
                   {row.label && <span className="text-[11px] text-muted-foreground truncate">{row.label}</span>}
                   {row.is_primary && (
-                    <span className="text-[10px] uppercase tracking-wide text-[#55555E] border border-border rounded px-1.5 py-0.5">
+                    <span className="text-[10px] font-medium text-[#55555E] border border-border rounded px-1.5 py-0.5">
                       Primary
                     </span>
                   )}
@@ -250,7 +250,7 @@ export function DriverAddressesEditor({ applicationId, primary, canEdit, onPrima
                         disabled={busy}
                         onClick={() => void handleMakePrimary(row)}
                       >
-                        Make primary
+                        Make Primary
                       </button>
                     )}
                     <button
