@@ -1,18 +1,26 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
+import { AppSelect } from "@/components/ui/app-select";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
   CHART_NOTE,
+  EARNED_EXCLUDES_NOTE,
   EARNINGS_BUCKETS,
   EXPENSES_HELP,
+  MONTH_LABELS,
   OUTLOOK_SERIES,
   REFUNDS_HELP,
   buildEarningsHub,
+  earningsAccountingWindow,
+  earningsPeriodWindow,
   earningsYearOptions,
   earningsYearWindow,
   formatEarnings,
   formatEarningsDate,
+  formatEarningsSpan,
+  headlineEarnedCents,
+  scopeEarningsTiles,
   type EarningsHub,
 } from "@/lib/earnings-hub";
 import { profitTone } from "@/lib/accounting-kpis";
@@ -32,33 +40,45 @@ export type EarningsKpis = {
 };
 
 /**
- * Turo-style Earnings hub header (Dolmar t980u, Dec 4 2026). Owner only and
- * read only. One year headline, one monthly stacked chart, a color key, and
- * the KPI row. Vehicle and Year here drive this header. Gross, Expenses, and
- * Net follow the page period. Projected Revenue and Overdue follow this year
- * and vehicle, the same Upcoming and Overdue series as the chart.
+ * Earnings hub header (Dolmar t980u, Dec 4 2026). Owner only and read only.
+ * Year, Month and Vehicle are controlled by Accounting. That same window is
+ * the page filter, so the headline, the five tiles and the sections below
+ * cover one period. The chart still draws every month of the year. The read
+ * here stays on the year so the bars have every month. Gross, Expenses and
+ * Net come from the page P&L for the shared window.
  */
 export function EarningsHubHeader({
   day,
   vehicles,
   kpis,
   kpisLoading,
+  year,
+  month,
+  vehicleId,
+  onYear,
+  onMonth,
+  onVehicle,
   onHistory,
   onPayments,
 }: {
   /** Eastern Time today, YYYY-MM-DD. */
   day: string;
   vehicles: VehicleComboboxVehicle[];
-  /** Page-period P&L totals. Null while that read has not arrived. */
+  /** Page-period P&L totals for the shared window. Null while that read has not arrived. */
   kpis: EarningsKpis | null;
   kpisLoading?: boolean;
+  year: number;
+  /** 1 through 12, or null for All Months. */
+  month: number | null;
+  vehicleId: string;
+  onYear: (year: number) => void;
+  onMonth: (month: number | null) => void;
+  onVehicle: (id: string) => void;
   onHistory: (year: number, vehicleId: string) => void;
   /** Opens Payments on the Overdue filter (plan step 2). */
   onPayments?: (filter: "overdue") => void;
 }) {
   const thisYear = Number(day.slice(0, 4));
-  const [year, setYear] = useState(thisYear);
-  const [vehicleId, setVehicleId] = useState("");
   const span = earningsYearWindow(year, day);
   const read = useOwnerPnlView({
     preset: "custom",
@@ -99,12 +119,15 @@ export function EarningsHubHeader({
       problem={problem}
       incomplete={incomplete}
       year={year}
+      month={month}
+      day={day}
       thisYear={thisYear}
       years={years}
       vehicleId={vehicleId}
       vehicles={vehicles}
-      onYear={setYear}
-      onVehicle={setVehicleId}
+      onYear={onYear}
+      onMonth={onMonth}
+      onVehicle={onVehicle}
       outlook={outlook}
       outlookFailed={outlookRead.failed}
       kpis={kpis}
@@ -121,11 +144,14 @@ export function EarningsHubView({
   problem,
   incomplete,
   year,
+  month,
+  day,
   thisYear,
   years,
   vehicleId,
   vehicles,
   onYear,
+  onMonth,
   onVehicle,
   outlook,
   outlookFailed,
@@ -139,11 +165,15 @@ export function EarningsHubView({
   problem: string | null;
   incomplete: boolean;
   year: number;
+  month: number | null;
+  /** Eastern Time today, YYYY-MM-DD. The period line is measured from this day. */
+  day: string;
   thisYear: number;
   years: number[];
   vehicleId: string;
   vehicles: VehicleComboboxVehicle[];
   onYear: (year: number) => void;
+  onMonth: (month: number | null) => void;
   onVehicle: (id: string) => void;
   outlook: Outlook | null;
   outlookFailed: boolean;
@@ -159,6 +189,23 @@ export function EarningsHubView({
       hub?.firstDate ? `Recorded Payments From ${formatEarningsDate(hub.firstDate)}` : "No Payments Yet",
       incomplete ? "Some Records Incomplete" : null,
     ].filter(Boolean).join(" · ");
+  const monthLabel = month != null ? MONTH_LABELS[month - 1] : null;
+  const earnedTitle = monthLabel ? `Earned In ${monthLabel} ${year}` : `Earned In ${year}`;
+  const logical = earningsPeriodWindow(year, month, day);
+  const shared = earningsAccountingWindow(logical, day);
+  const futureMonth = logical != null && shared == null;
+  const periodText = (shared ?? logical) ? formatEarningsSpan((shared ?? logical)!.from, (shared ?? logical)!.through) : "";
+  const periodKpis = futureMonth ? { revenueCents: 0, expensesCents: 0, profitCents: 0, refundsCents: 0 } : kpis;
+  const periodEarned = !futureMonth && periodKpis && periodKpis.revenueCents != null && periodKpis.refundsCents != null
+    ? periodKpis.revenueCents - periodKpis.refundsCents
+    : null;
+  const earnedCents = headlineEarnedCents({
+    month,
+    yearEarnedCents: hub?.earnedCents ?? 0,
+    monthCollectedCents: month != null ? hub?.months[month - 1]?.totalCents ?? 0 : 0,
+    periodEarnedCents: month != null ? periodEarned : null,
+  });
+  const showEarned = hub != null || (month != null && periodEarned != null) || futureMonth;
 
   return (
     <section className="rounded-xl border border-[#EDEDF0] bg-white p-5 sm:p-7 print:hidden" data-testid="earnings-hub" aria-label="Earnings">
@@ -166,17 +213,17 @@ export function EarningsHubView({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-[38px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#111114] sm:text-[46px]" data-testid="earnings-hub-total">
-              {hub ? formatEarnings(hub.earnedCents) : loading ? "\u00A0" : "$0"}
+              {showEarned ? formatEarnings(earnedCents) : loading ? "\u00A0" : "$0"}
             </span>
             <span className="inline-flex items-center gap-1.5 text-[18px] font-semibold text-[#55555E] sm:text-[20px]">
-              Earned In {year}
-              <HelpTip label={`Earned In ${year}`} help={`${CHART_NOTE} Refunds are already taken off this total.`} />
+              {earnedTitle}
+              <HelpTip label={earnedTitle} help={`${CHART_NOTE} Refunds are already taken off this total.`} />
             </span>
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto" data-testid="earnings-hub-filters">
-          <div className="min-w-0 flex-1 sm:w-[26rem] sm:flex-none">
+          <div className="w-full min-w-0 sm:w-[26rem] sm:flex-none">
             <VehicleCombobox
               vehicles={vehicles}
               value={vehicleId || null}
@@ -186,6 +233,21 @@ export function EarningsHubView({
               aria-label="Earnings Vehicle"
               triggerClassName="rounded-lg border-[#D6D6DB] bg-white text-[#111114] hover:bg-white"
             />
+          </div>
+          <div className="w-[9.5rem]">
+            <AppSelect
+              aria-label="Month"
+              data-testid="earnings-hub-month"
+              value={month == null ? "all" : String(month)}
+              onChange={(event) => {
+                const value = event.target.value;
+                onMonth(value === "all" || value === "" ? null : Number(value));
+              }}
+              className="h-9 w-full rounded-lg border-[#EDEDF0] px-3 text-sm shadow-none"
+            >
+              <option value="all">All Months</option>
+              {MONTH_LABELS.map((label, index) => <option key={label} value={String(index + 1)}>{label}</option>)}
+            </AppSelect>
           </div>
           <div className="w-28">
             <SearchableSelect
@@ -203,7 +265,13 @@ export function EarningsHubView({
       </div>
 
       <div className="mt-6" data-testid="earnings-hub-chart">
-        <EarningsChart hub={hub} year={year} outlook={outlook} />
+        <EarningsChart
+          hub={hub}
+          year={year}
+          outlook={outlook}
+          selectedMonth={month}
+          onSelectMonth={(next) => onMonth(next === month ? null : next)}
+        />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-center" data-testid="earnings-hub-legend">
@@ -222,8 +290,10 @@ export function EarningsHubView({
           <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-[#B4B4BC] bg-white" />} />
         ) : null}
       </div>
+      <p className="mt-2 text-center text-[12px] text-[#8A8A93]" data-testid="earnings-hub-earned-note">{EARNED_EXCLUDES_NOTE}</p>
 
-      <KpiRow kpis={kpis} loading={kpisLoading} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
+      <KpiRow kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
+      {periodText ? <p className="mt-3 text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
 
       <div className="mt-4 flex justify-end">
         <button
@@ -252,12 +322,14 @@ function LegendItem({ label, help, swatch }: { label: string; help: string; swat
 function KpiRow({
   kpis,
   loading,
+  month,
   outlook,
   outlookFailed,
   onPayments,
 }: {
   kpis: EarningsKpis | null;
   loading: boolean;
+  month: number | null;
   outlook: Outlook | null;
   outlookFailed: boolean;
   onPayments?: (filter: "overdue") => void;
@@ -267,10 +339,23 @@ function KpiRow({
     if (cents == null) return "-";
     return formatEarnings(cents, true);
   };
-  const projected = outlook ? outlook.upcomingCents : null;
-  const overdue = outlook ? outlook.overdueCents : null;
-  const upcomingHelp = OUTLOOK_SERIES.find((o) => o.id === "upcoming")!.help;
-  const overdueHelp = OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help;
+  const scoped = scopeEarningsTiles({
+    month,
+    grossCents: kpis?.revenueCents ?? null,
+    expensesCents: kpis?.expensesCents ?? null,
+    netCents: kpis?.profitCents ?? null,
+    upcomingByMonth: outlook?.upcomingByMonth ?? [],
+    overdueByMonth: outlook?.overdueByMonth ?? [],
+  });
+  const projected = outlook ? scoped.projectedCents : null;
+  const overdue = outlook ? scoped.overdueCents : null;
+  const periodWord = month == null ? "selected year" : "selected month";
+  const upcomingHelp = month == null
+    ? OUTLOOK_SERIES.find((o) => o.id === "upcoming")!.help
+    : "Rent scheduled in this month that is not collected yet. Not in Earned.";
+  const overdueHelp = month == null
+    ? OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help
+    : "Open balance that was due in this month and is still unpaid as of today. Not in Earned.";
   const netTone = kpis ? profitTone(kpis.profitCents) : "muted";
   const toneClass = netTone === "good" ? "text-[#16A34A]" : netTone === "bad" ? "text-[#D03020]" : "text-[#111114]";
   return (
@@ -278,13 +363,13 @@ function KpiRow({
       <KpiCard
         id="revenue"
         label="Gross Revenue"
-        help="Collected in the period chosen under Filters, before refunds. Verified Stripe charges plus recorded payments. Held funds are excluded."
-        value={loading ? null : money(kpis?.revenueCents ?? null, !loading && !kpis)}
+        help={`Collected in the ${periodWord}, before refunds. Verified Stripe charges plus recorded payments. Held funds are excluded.`}
+        value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
         detail={!loading && kpis && kpis.refundsCents ? `Refunds ${formatEarnings(kpis.refundsCents, true)}` : undefined}
       />
-      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(kpis?.expensesCents ?? null, !loading && !kpis)} loading={loading} />
-      <KpiCard id="profit" label="Net Profit" help="Gross revenue minus refunds and company expenses for the period chosen under Filters." value={loading ? null : money(kpis?.profitCents ?? null, !loading && !kpis)} loading={loading} valueClass={toneClass} />
+      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} />
+      <KpiCard id="profit" label="Net Profit" help={`Gross revenue minus refunds and company expenses for the ${periodWord}.`} value={loading ? null : money(scoped.netCents, !loading && !kpis)} loading={loading} valueClass={toneClass} />
       <KpiCard id="projected" label="Projected Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} />
       <KpiCard
         id="overdue"

@@ -87,12 +87,19 @@ export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
  */
 export type OutlookSeries = "upcoming" | "overdue";
 export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
-  { id: "upcoming", label: "Upcoming", color: "#C9C9CF", help: "Rent scheduled for later this year. Not collected yet and not in the total." },
-  { id: "overdue", label: "Overdue", color: "#EA580C", help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments." },
+  // Flat slate, not Other's #B4B4BC. The old #C9C9CF sat too close to that gray on the stack.
+  { id: "upcoming", label: "Upcoming", color: "#6B7C90", help: "Rent scheduled for later this year. Not collected yet and not in Earned." },
+  { id: "overdue", label: "Overdue", color: "#EA580C", help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments. Open balance as of today." },
 ];
 
 /** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
 export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
+
+/** Short line under the color key. Upcoming and Overdue sit on the bars and are not in Earned. */
+export const EARNED_EXCLUDES_NOTE = "Upcoming and Overdue are not in Earned.";
+
+/** Dimmed bars when one month is selected. Flat opacity, never a gradient. */
+export const CHART_DIM_OPACITY = 0.35;
 
 export const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
@@ -193,6 +200,163 @@ export function earningsYearWindow(year: number, today: string): { from: string;
   const end = `${year}-12-31`;
   if (from > today) return null;
   return { from, through: end < today ? end : today };
+}
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Last calendar day of a month, YYYY-MM-DD. Month is 1 through 12. */
+export function earningsMonthEnd(year: number, month: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
+}
+
+/**
+ * Days the Earnings hub period covers.
+ * All Months (month null): Jan 1 through today for the current year, or through Dec 31 for a past year.
+ * A month (1 through 12): the 1st through that month's last day, including a last day that is still ahead of today.
+ * Null for a future year, a bad date, or a month outside 1 through 12.
+ */
+export function earningsPeriodWindow(year: number, month: number | null, today: string): { from: string; through: string } | null {
+  if (month == null) return earningsYearWindow(year, today);
+  if (!YMD.test(today)) return null;
+  const from = `${year}-${String(month).padStart(2, "0")}-01`;
+  const through = earningsMonthEnd(year, month);
+  if (!through || !YMD.test(from) || `${year}-01-01` > today) return null;
+  return { from, through };
+}
+
+/**
+ * The same window, capped so Accounting can store it as a custom range.
+ * A custom through date after today is refused by resolvePnlRange, so an open
+ * month runs from the 1st through today. A finished month is unchanged.
+ * Null when the month has not started (its 1st is still after today).
+ */
+export function earningsAccountingWindow(window: { from: string; through: string } | null, today: string): { from: string; through: string } | null {
+  if (!window || !YMD.test(window.from) || !YMD.test(window.through) || !YMD.test(today)) return null;
+  if (window.from > window.through) return null;
+  if (window.from > today) return null;
+  return { from: window.from, through: window.through < today ? window.through : today };
+}
+
+/**
+ * Read a hub year and month back from a from/through pair.
+ * A year window (Jan 1 through Dec 31, or Jan 1 through today) is All Months.
+ * A calendar month (the 1st through its last day, or the 1st through today while today is still in that month) is that month.
+ * Anything else is null. The caller snaps that to All Months so the hub and the Filters cannot disagree.
+ * In January the year-to-date window and the January window are the same days, so the year wins.
+ */
+export function earningsSelectionFromRange(from: string, through: string, today: string): { year: number; month: number | null } | null {
+  if (!YMD.test(from) || !YMD.test(through) || !YMD.test(today) || from > through) return null;
+  const year = Number(from.slice(0, 4));
+  if (!Number.isInteger(year)) return null;
+  const yearWindow = earningsYearWindow(year, today);
+  if (yearWindow && from === yearWindow.from && through === yearWindow.through) return { year, month: null };
+  if (from === `${year}-01-01` && through === `${year}-12-31`) return { year, month: null };
+  if (from.slice(8) !== "01" || through.slice(0, 4) !== String(year)) return null;
+  const month = Number(from.slice(5, 7));
+  const last = earningsMonthEnd(year, month);
+  if (!last || from.slice(0, 7) !== last.slice(0, 7)) return null;
+  if (through === last) return { year, month };
+  if (through === today && today >= from && today <= last) return { year, month };
+  return null;
+}
+
+export type EarningsHubScope = { year: number; month: number | null; vehicleId: string };
+
+/**
+ * Hub Year, Month and Vehicle for the filters currently on the page.
+ * No period in the address (the accounting default) opens All Months of this year.
+ * A range that is one month or one year is that period. Any other range snaps to
+ * All Months of the year it starts in, and the page rewrites the filters to that
+ * window. That is the whole consistency rule: the hub can only show a year or a
+ * month, so the Filters period is always one of those after it is applied.
+ */
+export function adoptEarningsScope(input: {
+  today: string;
+  implicitDefault: boolean;
+  vehicleId: string;
+  from: string | null;
+  through: string | null;
+}): EarningsHubScope {
+  const thisYear = Number(input.today.slice(0, 4));
+  const vehicleId = input.vehicleId || "";
+  if (!Number.isInteger(thisYear)) return { year: 0, month: null, vehicleId };
+  if (input.implicitDefault) return { year: thisYear, month: null, vehicleId };
+  if (input.from && input.through) {
+    const selection = earningsSelectionFromRange(input.from, input.through, input.today);
+    if (selection) return { ...selection, vehicleId };
+    const startYear = Number(input.from.slice(0, 4));
+    const year = Number.isInteger(startYear) && startYear >= 2000 && startYear <= thisYear ? startYear : thisYear;
+    return { year, month: null, vehicleId };
+  }
+  return { year: thisYear, month: null, vehicleId };
+}
+
+/** "Jan 1 to Dec 6, 2026". One date when the window is a single day. The year is written once when both days share it. */
+export function formatEarningsSpan(from: string, through: string): string {
+  if (!YMD.test(from) || !YMD.test(through)) return "";
+  const end = formatEarningsDate(through);
+  if (from === through) return end;
+  if (from.slice(0, 4) === through.slice(0, 4)) {
+    const start = formatEarningsDate(from).replace(new RegExp(`, ${from.slice(0, 4)}$`), "");
+    return `${start} to ${end}`;
+  }
+  return `${formatEarningsDate(from)} to ${end}`;
+}
+
+/**
+ * Headline dollars. All Months uses the year earned (counted income minus refunds).
+ * A month uses the P&L earned for that month when the read has arrived, and that
+ * month's collected total until then. It never falls back to the year total.
+ */
+export function headlineEarnedCents(input: {
+  month: number | null;
+  yearEarnedCents: number;
+  monthCollectedCents: number;
+  periodEarnedCents: number | null;
+}): number {
+  if (input.month != null && input.periodEarnedCents != null && Number.isSafeInteger(input.periodEarnedCents)) return input.periodEarnedCents;
+  if (input.month != null) return input.monthCollectedCents;
+  return input.yearEarnedCents;
+}
+
+/** Opacity for one bar. No month selected: every bar is solid. A selected month stays solid and the others dim. */
+export function chartBarOpacity(selectedMonth: number | null, month: number): number {
+  if (selectedMonth == null) return 1;
+  return month === selectedMonth ? 1 : CHART_DIM_OPACITY;
+}
+
+/**
+ * The five tiles. Gross, Expenses and Net are the P&L figures for the shared
+ * window (the caller already scoped that read). Projected and Overdue come from
+ * outlookForYear: the year totals, or that month's column. Overdue is still the
+ * open balance as of today, split by the month it was due.
+ */
+export function scopeEarningsTiles(input: {
+  month: number | null;
+  grossCents: number | null;
+  expensesCents: number | null;
+  netCents: number | null;
+  upcomingByMonth: readonly number[];
+  overdueByMonth: readonly number[];
+}): {
+  grossCents: number | null;
+  expensesCents: number | null;
+  netCents: number | null;
+  projectedCents: number;
+  overdueCents: number;
+} {
+  const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+  const index = input.month == null ? -1 : input.month - 1;
+  const oneMonth = index >= 0 && index < 12 && index < input.upcomingByMonth.length && index < input.overdueByMonth.length;
+  return {
+    grossCents: input.grossCents,
+    expensesCents: input.expensesCents,
+    netCents: input.netCents,
+    projectedCents: oneMonth ? input.upcomingByMonth[index]! : sum(input.upcomingByMonth),
+    overdueCents: oneMonth ? input.overdueByMonth[index]! : sum(input.overdueByMonth),
+  };
 }
 
 /** Years in the Year dropdown, newest first: this year back to the first year with records. */

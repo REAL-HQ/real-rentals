@@ -1,9 +1,11 @@
 import { useMemo } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { EARNINGS_MONTH_SERIES, HoverBand, payloadMonthHasData } from "@/components/chart-hover";
 import {
   EARNINGS_BUCKETS,
+  MONTH_LABELS,
   OUTLOOK_SERIES,
+  chartBarOpacity,
   chartScale,
   formatAxis,
   formatEarnings,
@@ -22,8 +24,23 @@ export type EarningsChartOutlook = {
  * Monthly stacked bars for the Earnings overview. An all-zero month (every
  * series 0 or null, including Upcoming and Overdue) draws no tooltip and no
  * hover band. Any other month keeps the black tooltip and the gray band.
+ * A selected month stays solid and the other bars dim. Fills stay flat.
+ * Clicking a bar selects that month. Clicking it again clears the selection.
  */
-export function EarningsChart({ hub, year, outlook }: { hub: EarningsHub | null; year: number; outlook: EarningsChartOutlook }) {
+export function EarningsChart({
+  hub,
+  year,
+  outlook,
+  selectedMonth = null,
+  onSelectMonth,
+}: {
+  hub: EarningsHub | null;
+  year: number;
+  outlook: EarningsChartOutlook;
+  /** 1 through 12, or null for All Months. */
+  selectedMonth?: number | null;
+  onSelectMonth?: (month: number) => void;
+}) {
   const data = useMemo(() => (hub?.months ?? []).map((m, i) => ({
     label: m.label,
     month: m.month,
@@ -38,12 +55,19 @@ export function EarningsChart({ hub, year, outlook }: { hub: EarningsHub | null;
   const max = Math.max(0, ...data.map((d) => d.total + d.upcoming + d.overdue));
   const scale = chartScale(max);
   if (!hub) return <div className="h-[260px] rounded-lg bg-[#F7F7F8] sm:h-[300px]" aria-busy="true" />;
+  const pick = (month: number) => onSelectMonth?.(month);
   return (
-    <div className="h-[260px] w-full sm:h-[300px]">
+    <div className="h-[260px] w-full sm:h-[300px]" data-selected-month={selectedMonth ?? "all"}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
           <CartesianGrid vertical={false} stroke="#EDEDF0" />
-          <XAxis dataKey="label" interval={0} tickLine={false} axisLine={{ stroke: "#EDEDF0" }} tick={{ fontSize: 11, fill: "#55555E" }} />
+          <XAxis
+            dataKey="label"
+            interval={0}
+            tickLine={false}
+            axisLine={{ stroke: "#EDEDF0" }}
+            tick={(props: MonthTickProps) => <MonthTick {...props} selectedMonth={selectedMonth} onSelect={pick} />}
+          />
           <YAxis
             width={44}
             domain={[0, scale.maxCents]}
@@ -56,14 +80,54 @@ export function EarningsChart({ hub, year, outlook }: { hub: EarningsHub | null;
           <ChartTooltip cursor={<HoverBand series={EARNINGS_MONTH_SERIES} />} content={<MonthTip year={year} />} />
           {STACK.map((id) => {
             const bucket = EARNINGS_BUCKETS.find((b) => b.id === id)!;
-            return <Bar key={id} dataKey={id} stackId="earned" fill={bucket.color} name={bucket.label} isAnimationActive={false} maxBarSize={56} />;
+            return (
+              <Bar key={id} dataKey={id} stackId="earned" fill={bucket.color} name={bucket.label} isAnimationActive={false} maxBarSize={56} cursor="pointer" onClick={(bar) => selectBar(bar, pick)}>
+                {data.map((row, index) => (
+                  <Cell key={`${id}-${row.month}`} fill={bucket.color} fillOpacity={chartBarOpacity(selectedMonth, index + 1)} />
+                ))}
+              </Bar>
+            );
           })}
-          {OUTLOOK_SERIES.map((o, i) => (
-            <Bar key={o.id} dataKey={o.id} stackId="earned" fill={o.color} name={o.label} isAnimationActive={false} radius={i === OUTLOOK_SERIES.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={56} />
+          {OUTLOOK_SERIES.map((o, seriesIndex) => (
+            <Bar key={o.id} dataKey={o.id} stackId="earned" fill={o.color} name={o.label} isAnimationActive={false} radius={seriesIndex === OUTLOOK_SERIES.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={56} cursor="pointer" onClick={(bar) => selectBar(bar, pick)}>
+              {data.map((row, index) => (
+                <Cell key={`${o.id}-${row.month}`} fill={o.color} fillOpacity={chartBarOpacity(selectedMonth, index + 1)} />
+              ))}
+            </Bar>
           ))}
         </BarChart>
       </ResponsiveContainer>
     </div>
+  );
+}
+
+type BarClick = { payload?: { month?: string } };
+
+function selectBar(bar: BarClick, onSelect: (month: number) => void) {
+  const month = Number(String(bar?.payload?.month ?? "").slice(5, 7));
+  if (month >= 1 && month <= 12) onSelect(month);
+}
+
+type MonthTickProps = { x?: number; y?: number; payload?: { value?: string } };
+
+function MonthTick({ x = 0, y = 0, payload, selectedMonth, onSelect }: MonthTickProps & { selectedMonth: number | null; onSelect: (month: number) => void }) {
+  const label = String(payload?.value ?? "");
+  const month = MONTH_LABELS.indexOf(label as (typeof MONTH_LABELS)[number]) + 1;
+  const selected = month > 0 && month === selectedMonth;
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text
+        dy={14}
+        textAnchor="middle"
+        fill={selected ? "#111114" : "#55555E"}
+        fontSize={11}
+        fontWeight={selected ? 700 : 400}
+        style={{ cursor: "pointer" }}
+        onClick={() => { if (month > 0) onSelect(month); }}
+      >
+        {label}
+      </text>
+    </g>
   );
 }
 
@@ -74,13 +138,17 @@ function MonthTip({ active, payload, year }: { active?: boolean; payload?: { pay
   return (
     <div className="min-w-[190px] rounded-xl bg-[#111114] px-3.5 py-3 text-[12.5px] leading-[18px] text-white shadow-lg" data-testid="earnings-hub-tip">
       <div className="text-[11px] tracking-[0.08em] text-white/60">{String(row.label).toUpperCase()} {year}</div>
-      <div className="mb-2 mt-0.5 text-[20px] font-bold tabular-nums">{formatEarnings(Number(row.total))}</div>
+      <div className="mt-1 text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</div>
+      <div className="mb-2 text-[20px] font-bold tabular-nums">{formatEarnings(Number(row.total))}</div>
       {rows.map((b) => (
         <div key={b.id} className="flex justify-between gap-4"><span>{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
       ))}
-      {OUTLOOK_SERIES.filter((o) => Number(row[o.id]) > 0).map((o) => (
-        <div key={o.id} className="flex justify-between gap-4 text-white/70"><span>{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id]))}</b></div>
-      ))}
+      <div className="mt-2 border-t border-white/15 pt-2">
+        <div className="mb-1 text-[11px] text-white/50">Not Included</div>
+        {OUTLOOK_SERIES.map((o) => (
+          <div key={o.id} className="flex justify-between gap-4 text-white/70"><span>{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b></div>
+        ))}
+      </div>
     </div>
   );
 }
