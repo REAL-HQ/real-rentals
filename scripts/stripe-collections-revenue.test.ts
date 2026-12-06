@@ -48,10 +48,10 @@ describe("Revenue card Stripe Collected", () => {
     expect(consolidatedRevenue({ internalNonStripe: 0, report: report({ collectionsComplete: false }) }).amount).toBeNull();
     expect(consolidatedRevenue({ internalNonStripe: 0, report: report({ totals: [{ currency: "usd", gross: 1, refunds: 0, fees: null, net: null, successful: 1, failed: 0 }] }) }).amount).toBeNull();
   });
-  it("Overview does not mount a second revenue card; the shared check still opens Payments", () => {
+  it("Overview mounts the Revenue card with the shared Stripe check and Payments link", () => {
     const src = readFileSync(new URL("../src/components/admin/OverviewPanel.tsx", import.meta.url), "utf8");
-    expect(src).not.toContain("<RevenueCard");
-    expect(src).not.toContain("consolidated={canSeeCollections ? { internalNonStripe } : null}");
+    expect(src).toContain("<RevenueCard");
+    expect(src).toContain("consolidated={canSeeCollections ? { internalNonStripe } : null}");
     expect(src).toContain("function RevenueCard(");
     expect(src).not.toContain("Stripe Collected");
     expect(src).toContain('search: { tab: "payments" }');

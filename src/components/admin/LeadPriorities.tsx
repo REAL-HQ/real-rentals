@@ -16,7 +16,7 @@ import {
 import { ContactStatusCell } from "./ContactStatusCell";
 import { LeadFollowUpDraft } from "./LeadFollowUpDraft";
 import { LeadResponseReport } from "./LeadResponseReport";
-import { countLabel, EmptyState, ReadinessStatePill, SegmentedTabs, segmentedTabClass } from "./ui";
+import { ReadinessStatePill } from "./ui";
 import type { ReadinessByApplicant } from "@/lib/admin-overview";
 import { displayPersonName } from "@/lib/display-normalize";
 import { leadAvatarQuality } from "@/lib/lead-card";
@@ -32,7 +32,6 @@ export default function LeadPriorities({
   readiness = {},
   canSeeReadiness = false,
   tier = null,
-  onPrimaryLead,
 }: {
   isManager?: boolean;
   refreshKey?: number;
@@ -40,8 +39,6 @@ export default function LeadPriorities({
   canSeeReadiness?: boolean;
   /** Signed-in staff tier; decides which ⋮ menu options show (Delete is Owner-only). */
   tier?: StaffTier | null;
-  /** The first lead in the default list. Overview puts that open on the title row. */
-  onPrimaryLead?: (lead: { id: string; name: string } | null) => void;
 }) {
   const navigate = useNavigate();
   const load = useServerFn(getLeadPriorities);
@@ -95,20 +92,6 @@ export default function LeadPriorities({
     setRevision((r) => r + 1);
   };
 
-  useEffect(() => {
-    if (!onPrimaryLead) return;
-    if (loading) return;
-    const first = !error && result && filter === "all" && offset === 0 ? result.rows[0] : null;
-    onPrimaryLead(
-      first
-        ? {
-            id: first.id,
-            name: first.full_name ? displayPersonName(first.full_name) : "Unnamed Applicant",
-          }
-        : null,
-    );
-  }, [onPrimaryLead, loading, error, result, filter, offset]);
-
   const setLeadFilter = (next: LeadFilter) => {
     setFilter(next);
     setOffset(0);
@@ -118,14 +101,15 @@ export default function LeadPriorities({
   return (
     <section
       aria-labelledby="lead-priorities-title"
-      className="rounded-2xl border border-[#EDEDF0] bg-white p-4 text-card-foreground sm:p-5"
+      className="rounded-2xl border border-border bg-secondary p-4 text-card-foreground sm:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="lead-priorities-title" className="flex items-center gap-2 text-lg font-semibold">
-            <Flame aria-hidden="true" className="h-5 w-5 shrink-0 text-[#111114]" />
+            <Flame aria-hidden="true" className="h-5 w-5 shrink-0 text-destructive" />
             Lead Priorities
           </h2>
+          <p className="text-sm text-muted-foreground">Who needs attention and what to do next</p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <Button
@@ -167,23 +151,82 @@ export default function LeadPriorities({
       ) : (
         result && (
           <>
-            <SegmentedTabs label="Lead Filters" className="my-4">
+            <div className="my-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+              {(
+                [
+                  [
+                    "New Leads",
+                    result.counts.new,
+                    "new" as LeadFilter,
+                    "border-border bg-card hover:bg-secondary",
+                    "text-card-foreground",
+                  ],
+                  [
+                    "Incomplete",
+                    result.counts.incomplete,
+                    "incomplete" as LeadFilter,
+                    "border-border bg-card hover:bg-secondary",
+                    "text-card-foreground",
+                  ],
+                  [
+                    "Hot Leads",
+                    result.counts.hot,
+                    "interested" as LeadFilter,
+                    "border-border bg-card hover:bg-secondary",
+                    "text-card-foreground",
+                  ],
+                  [
+                    "Overdue",
+                    result.counts.overdue,
+                    "follow_up_due" as LeadFilter,
+                    "border-destructive/20 bg-destructive/10 hover:bg-destructive/15",
+                    "text-destructive",
+                  ],
+                ] as const
+              ).map(([label, value, next, cardTone, textTone]) => (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="outline"
+                  aria-pressed={filter === next}
+                  onClick={() => setLeadFilter(next)}
+                  className={`h-16 min-w-0 flex-col items-start justify-center gap-1 whitespace-normal rounded-lg px-3 py-2 text-left text-card-foreground shadow-none hover:text-foreground ${cardTone} ${
+                    filter === next ? "border-brand ring-1 ring-brand" : ""
+                  }`}
+                >
+                  <span className={`text-xs font-normal ${textTone}`}>{label}</span>
+                  <span className={`text-xl font-semibold leading-none tabular-nums ${textTone}`}>
+                    {value}
+                  </span>
+                </Button>
+              ))}
+            </div>
+
+            <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Lead Filters">
               {LEAD_FILTERS.map((key) => (
-                <button
+                <Button
                   key={key}
                   type="button"
+                  variant="outline"
+                  size="sm"
                   role="tab"
                   aria-selected={filter === key}
                   onClick={() => setLeadFilter(key)}
-                  className={segmentedTabClass(filter === key)}
+                  className={`h-8 rounded-lg px-3 text-xs font-medium shadow-none ${
+                    filter === key
+                      ? "border-brand bg-brand text-brand-foreground hover:bg-brand/90 hover:text-brand-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
                 >
                   {LEAD_FILTER_LABELS[key]}
-                </button>
+                </Button>
               ))}
-            </SegmentedTabs>
+            </div>
 
             {result.rows.length === 0 ? (
-              <EmptyState title="No Leads Need Attention" />
+              <p className="py-4 text-sm text-muted-foreground">
+                No leads need attention in this view.
+              </p>
             ) : (
               <ul className="mt-1 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {result.rows.map((lead) => {
@@ -259,7 +302,7 @@ export default function LeadPriorities({
               <span className="text-muted-foreground">
                 {result.total
                   ? `${offset + 1}–${offset + result.rows.length} of ${result.total}`
-                  : countLabel(0, "applicant")}
+                  : "0 applicants"}
               </span>
               {!expanded && result.total > LEAD_PREVIEW_LIMIT ? (
                 <Button

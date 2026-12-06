@@ -91,10 +91,12 @@ describe("Billed vs Collected bar heights match the axis (t861u)", () => {
     expect(src).toMatch(/<Bar\s+yAxisId="usd"\s+dataKey="billed"/);
     expect(src).toMatch(/<Line\s+yAxisId="usd"/);
     expect(src).not.toMatch(/stackId|ReferenceArea/);
-    expect(src).toContain('export const BILLED_FILL = "#8A8A93"');
-    expect(src).toContain('export const COLLECTED_STROKE = "#16A34A"');
+    expect(src).toContain('export const BILLED_FILL = "#D4D4DA"');
+    expect(src).toContain('stroke="#50C060"');
+    expect(src).toContain('fill: "#50C060"');
     expect(src).not.toContain("#C9C9CF");
-    expect(src).toContain("bg-[#111114]");
-    expect(src).toContain('radius={[3, 3, 0, 0]}');
+    expect(src).toContain('background: "#fff"');
+    expect(src).toContain("<Legend");
+    expect(src).toContain('radius={[4, 4, 0, 0]}');
   });
 });

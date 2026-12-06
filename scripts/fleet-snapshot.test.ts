@@ -153,12 +153,12 @@ describe("fleet snapshot categories", () => {
     expectPartition(snapshot);
   });
 
-  it("keeps the slice helper and does not draw a second fleet chart on Overview", () => {
+  it("keeps the slice helper and draws the Fleet Snapshot on Overview", () => {
     const overview = readFileSync("src/components/admin/OverviewPanel.tsx", "utf8");
     const vehicles = readFileSync("src/components/admin/VehiclesPanel.tsx", "utf8");
     expect(overview).toContain("summarizeFleetOccupancy");
-    expect(overview).not.toContain("<SegmentedDonut");
-    expect(overview).not.toContain('title="Fleet Snapshot"');
+    expect(overview).toContain("<SegmentedDonut");
+    expect(overview).toContain('title="Fleet Snapshot"');
     expect(vehicles).toContain('label="Available"');
     expect(vehicles).toContain('label="Maintenance"');
     expect(overview).not.toContain('label: "Maintenance", value: maintOpen, color: "#FF3B30"');

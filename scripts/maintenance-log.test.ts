@@ -80,7 +80,7 @@ ok(!liveServer.includes("MAINTENANCE_LOG_ENABLED"), "the live service writer doe
 ok(!livePanel.includes("MAINTENANCE_LOG_ENABLED"), "the live Service panel does not know this flag");
 ok(!liveIncidents.includes("MAINTENANCE_LOG_ENABLED"), "incident writes do not know this flag");
 ok(liveServer.includes("export async function recordServiceEvent"), "recordServiceEvent is still the service writer");
-ok(overview.includes("getFleetMaintenance") && overview.includes('search={{ tab: "maintenance" }}') && overview.includes('aria-label="Service"'), "the existing Service link stays");
+ok(overview.includes("getFleetMaintenance") && overview.includes('search={{ tab: "maintenance" }}') && overview.includes('eyebrow="Service"'), "the existing Service link stays");
 ok(overview.includes("{MAINTENANCE_LOG_ENABLED ? <MaintenanceDueTile /> : null}"), "the Maintenance Due tile is mounted only while the flag is on");
 ok(profile.includes("{MAINTENANCE_LOG_ENABLED ? <MaintenanceLogHistory vehicleId={vehicleId} /> : null}"), "per-vehicle history is mounted only while the flag is on");
 ok(profile.includes("<VehicleService vehicleId={vehicleId} />"), "the existing service tab stays");

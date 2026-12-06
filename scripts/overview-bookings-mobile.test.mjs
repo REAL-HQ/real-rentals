@@ -120,8 +120,8 @@ const pairs = [
     "application row at lg",
   ],
   [
-    "w-9 h-9 shrink-0 rounded-full bg-[#F4F4F6] grid place-items-center text-[12px] font-semibold text-[#55555E]",
-    "w-9 h-9 shrink-0 rounded-full bg-[#F4F4F6] grid place-items-center text-[12px] font-semibold text-[#55555E]",
+    "w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#F4F4F6] to-[#EDEDF0] grid place-items-center text-[12px] font-semibold text-[#55555E]",
+    "w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#F4F4F6] to-[#EDEDF0] grid place-items-center text-[12px] font-semibold text-[#55555E]",
     "application avatar at lg",
   ],
   ["min-w-0 flex-1", "min-w-0 flex-1", "application name block at lg"],
@@ -192,14 +192,14 @@ for (const cls of contents) {
 }
 
 check(overview.includes('className="max-lg:min-w-0 space-y-6"'), "the overview root can shrink inside the admin column");
-check(!overview.includes("grid-cols-1 items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)]"), "the fleet chart is not repeated on Overview");
+check(overview.includes("grid-cols-1 items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)]"), "the Fleet Snapshot keeps its chart and summary layout");
 check(overview.includes("getOverviewApplicants"), "overview still reads applicants through the server function");
 const summaryGrid = "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4";
 check(overview.includes(summaryGrid), "the summary cards stay a 1/2/4 column grid");
 const summaryBlock = overview.slice(overview.indexOf(summaryGrid), overview.indexOf("<LeadPriorities"));
-const cardOrder = ['tab: "payments", filter: "overdue"', 'tab: "maintenance"', 'tab: "drivers", filter: "active"', 'aria-label="Next Return"'].map((marker) => summaryBlock.indexOf(marker));
+const cardOrder = ["<RevenueCard", 'eyebrow="Collections"', 'eyebrow="Service"', 'eyebrow="Active Renters"'].map((marker) => summaryBlock.indexOf(marker));
 check(overview.indexOf("<OverviewToday") < overview.indexOf(summaryGrid) && overview.indexOf(summaryGrid) < overview.indexOf("<LeadPriorities"), "the summary cards sit above Lead Priorities");
-check(cardOrder.every((index) => index >= 0) && cardOrder.join() === [...cardOrder].sort((a, b) => a - b).join(), "the summary tiles are unpaid rent, service, active renters, then next return");
+check(cardOrder.every((index) => index >= 0) && cardOrder.join() === [...cardOrder].sort((a, b) => a - b).join(), "the summary cards are Revenue, Collections, Service, then Active Renters");
 
 // The Hot Prospects card moved off Overview in the Overview cleanup (094e0f67); its row classes are gone with it.
 check(!/>\s*Hot Prospects\s*</.test(overview), "overview no longer renders the Hot Prospects card");
