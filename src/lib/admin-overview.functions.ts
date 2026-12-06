@@ -22,6 +22,8 @@ import {
   READINESS_DOCUMENT_SELECT,
   READINESS_SCREENING_SELECT,
 } from "@/lib/readiness-index";
+import { leadTileCounts, leadToday } from "@/lib/lead-priorities";
+import { loadEligibleLeads } from "@/lib/lead-priorities.functions";
 
 /**
  * The two admin dashboard reads of `applications`, moved to the server.
@@ -54,15 +56,24 @@ export const getAdminNotifications = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const { data, error } = await supabaseAdmin
-      .from("applications")
-      .select(NOTIFICATION_SELECT)
-      .is("deleted_at", null)
-      .gte("created_at", since)
-      .order("created_at", { ascending: false })
-      .limit(15);
-    if (error) throw new Error(error.message);
-    if (!data) throw new Error("Notification data unavailable");
+    // The badge counts every applicant in the window. The old limit of 15
+    // hid the rest. Pages of 200 until the window is exhausted.
+    const data: RawRow[] = [];
+    const pageSize = 200;
+    for (let from = 0; from < 5000; from += pageSize) {
+      const page = await supabaseAdmin
+        .from("applications")
+        .select(NOTIFICATION_SELECT)
+        .is("deleted_at", null)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (page.error) throw new Error(page.error.message);
+      if (!page.data) throw new Error("Notification data unavailable");
+      const batch = page.data as unknown as RawRow[];
+      data.push(...batch);
+      if (batch.length < pageSize) break;
+    }
 
     // Staff-wide payment alerts (no driver/user/partner owner).
     const pay = await supabaseAdmin
@@ -83,7 +94,7 @@ export const getAdminNotifications = createServerFn({ method: "POST" })
     const payments = ((pay.data ?? []) as unknown as RawRow[])
       .map(projectPaymentAlert)
       .filter((r): r is NonNullable<typeof r> => r !== null);
-    return { rows: mergeAdminNotifications(apps, payments) };
+    return { rows: mergeAdminNotifications(apps, payments, apps.length + payments.length) };
   });
 
 export const getOverviewApplicants = createServerFn({ method: "POST" })
@@ -96,20 +107,8 @@ export const getOverviewApplicants = createServerFn({ method: "POST" })
     // One applicant read feeds both the list and the readiness verdict, as it
     // did in the browser. The readiness columns are selected but never
     // returned — they are consumed by buildReadinessIndex below.
-    const [newAppsQ, pendingAppsQ, appsQ] = await Promise.all([
-      // New = finished the wizard AND nobody has opened it. Status alone
-      // would keep counting work somebody already read and left alone.
-      supabaseAdmin
-        .from("applications")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "new")
-        .is("reviewed_at", null)
-        .is("deleted_at", null),
-      supabaseAdmin
-        .from("applications")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "partial")
-        .is("deleted_at", null),
+    // New Leads and Incomplete use the same tiles as Lead Priorities.
+    const [appsQ, eligible] = await Promise.all([
       supabaseAdmin
         .from("applications")
         .select(canSeeReadiness ? `${OVERVIEW_APPLICANT_SELECT},${READINESS_APPLICATION_SELECT}` : OVERVIEW_APPLICANT_SELECT)
@@ -117,15 +116,11 @@ export const getOverviewApplicants = createServerFn({ method: "POST" })
         .is("deleted_at", null)
         .order("created_at", { ascending: false })
         .limit(APPLICANT_WINDOW),
+      loadEligibleLeads(supabaseAdmin),
     ]);
-    for (const q of [newAppsQ, pendingAppsQ, appsQ]) {
-      if (q.error) throw new Error(q.error.message);
-    }
-
-    if (!Number.isSafeInteger(newAppsQ.count) || newAppsQ.count! < 0 ||
-        !Number.isSafeInteger(pendingAppsQ.count) || pendingAppsQ.count! < 0 || !appsQ.data) {
-      throw new Error("Application counts or data unavailable");
-    }
+    if (appsQ.error) throw new Error(appsQ.error.message);
+    if (!appsQ.data) throw new Error("Application counts or data unavailable");
+    const tiles = leadTileCounts(eligible, leadToday());
 
     // Cast: the generated client cannot type a select built from a shared
     // column list, so the shape is guaranteed by the *_SELECT constants
@@ -159,8 +154,8 @@ export const getOverviewApplicants = createServerFn({ method: "POST" })
     }
 
     return {
-      newApps: newAppsQ.count!,
-      pendingApps: pendingAppsQ.count!,
+      newApps: tiles.new,
+      pendingApps: tiles.incomplete,
       applicants,
       readiness,
       canSeeReadiness,

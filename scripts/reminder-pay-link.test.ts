@@ -47,7 +47,9 @@ describe("paying still goes through the guarded portal flow (source)", () => {
     expect(body).toContain("payRentalBalanceCore(data, context.userId");
     expect(body).toContain("refuseStaff: refuseStaffPortalWrite");
     expect(body).toContain("userDb: context.supabase");
-    expect(body).toContain("rentalBalance: rentalBalance");
+    // Posted rows still come from payment-collection rentalBalance; the ledger amount only adds blocks (D8).
+    expect(body).toContain("const posted = await rentalBalance(admin, rentalId);");
+    expect(body).toContain("ledgerCents: due");
     expect(body).toContain("collectRows: collectRows");
     expect(body).not.toMatch(/checkout\.sessions\.create|paymentLinks\.create/);
   });

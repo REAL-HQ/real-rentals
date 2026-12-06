@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
 // Vehicle Profile → Documents upload, as three visible steps.
 //
@@ -280,7 +281,7 @@ export function VehicleDocUploadDialog({
   const rawItems: any[] = batch?.items ?? [];
   const proposals: any[] = batch?.proposals ?? [];
   const vehicles: any[] = batch?.vehicles ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = etToday();
 
   /** Per file: is there anything pending for THIS vehicle, and has anything landed? */
   const items: (UploadItem & { raw: any })[] = useMemo(

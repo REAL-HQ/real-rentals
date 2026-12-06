@@ -3,6 +3,7 @@
 // these, so a receipt becomes exactly one service event, one linked expense
 // (one dollar counted once) and at most one mileage reading per evidence.
 import type { Actor } from "@/lib/roles.server";
+import { etToday } from "@/lib/money-rules";
 import { logAudit } from "@/lib/audit";
 import { netServiceCost, normalizeCategory, sumKnown, vendorKey } from "@/lib/maintenance-rules";
 import {
@@ -120,7 +121,7 @@ export async function recordServiceEvent(sb: any, actor: Actor, input: ServiceEv
   if (completed && net != null && net > 0) {
     await sb.from("vehicle_expenses").insert({
       vehicle_id: input.vehicleId, vendor_id: vendorId, category: "maintenance", description: title.slice(0, 200),
-      amount: net, incurred_on: input.performedOn ?? new Date().toISOString().slice(0, 10),
+      amount: net, incurred_on: input.performedOn ?? etToday(),
       payment_method: input.paymentMethod ?? null, reference: input.invoiceNumber ?? null,
       maintenance_record_id: rec.id, created_by: actor.userId,
     });

@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { AppSelect } from "@/components/ui/app-select";
 import { rowOpenProps, ROW_OPEN_CLASS, rowNav } from "@/lib/row-click";
@@ -497,7 +498,7 @@ function CompleteForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [performedOn, setPerformedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [performedOn, setPerformedOn] = useState(etToday());
   const [odometer, setOdometer] = useState(vehicle?.current_odometer?.toString() ?? "");
   const [cost, setCost] = useState("");
   const [vendorId, setVendorId] = useState("");

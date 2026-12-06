@@ -338,6 +338,19 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- three-dot actions
   const readLedger = useServerFn(listExpensePage);
+  // Tolls and tickets for the cards, same period and vehicle on every tab.
+  // The Expenses list used to be the only reader, so its Net was lower.
+  const tollScope = JSON.stringify({ from: days?.from ?? null, through: days?.through ?? null, vehicle: filters.vehicleId || "" });
+  const [tollRead, setTollRead] = useState<{ key: string; cents: number | null } | null>(null);
+  useEffect(() => {
+    if (source !== "owner_pnl") return;
+    let cancelled = false;
+    readLedger({ data: { from: days?.from ?? null, through: days?.through ?? null, vehicleId: filters.vehicleId || null, page: 1, pageSize: 1 } })
+      .then((page) => { if (!cancelled) setTollRead({ key: tollScope, cents: page?.tollsCents ?? null }); })
+      .catch(() => { if (!cancelled) setTollRead({ key: tollScope, cents: null }); });
+    return () => { cancelled = true; };
+  }, [source, tollScope, refreshKey, readLedger]);
+  const sharedTolls = tollRead && tollRead.key === tollScope ? tollRead.cents : undefined;
   const refresh = () => {
     setRefreshKey((n) => n + 1);
     window.dispatchEvent(new Event(EXPENSES_CHANGED_EVENT));
@@ -361,7 +374,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   };
   const exportCsv = async () => {
     try {
-      if (state.view === "overview" && owner.view) return downloadCsv(owner.view);
+      if (state.view === "overview" && owner.view) return downloadCsv(owner.view, sharedTolls);
       const out = await listRows();
       if (!out) return toast.error("Could Not Export.");
       downloadText(out.name, toCsv(out.rows));
@@ -431,9 +444,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // only, and only from the list read for the filters on screen. Fees are
   // already in the card. A filtered list total already includes both, so
   // neither is added a second time. Fixed stays off the list.
-  const ledgerForCards = ledgerTotal && ledgerTotal.key === ledgerKey ? ledgerTotal.page : null;
-  const cardKpis = scoped && ledgerView && scoped.basis === "owner_pnl" && !scoped.listScope
-    ? withLedgerTolls(scoped, ledgerForCards?.tollsCents)
+  const cardKpis = scoped && scoped.basis === "owner_pnl" && !scoped.listScope
+    ? withLedgerTolls(scoped, sharedTolls)
     : scoped;
   const cardStatus = kpiCardStatus({
     base: kpis,
@@ -476,7 +488,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         <EarningsHubHeader
           day={day}
           vehicles={vehicles as never}
-          kpis={hubAligned && owner.view ? ownerKpis(owner.view) : null}
+          kpis={hubAligned && owner.view ? withLedgerTolls(ownerKpis(owner.view), sharedTolls) : null}
           kpisLoading={hubAligned ? owner.loading && !owner.view : hubWindow != null}
           year={hubScope.year}
           month={hubScope.month}
@@ -526,7 +538,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       </>)}
 
       {state.view === "overview" && source === "owner_pnl" && (
-        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} />
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

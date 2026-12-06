@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
 import { rowOpenProps, ROW_OPEN_CLASS, rowNav } from "@/lib/row-click";
 import { useEffect, useRef, useState } from "react";
@@ -106,7 +107,7 @@ function PaperPanel({ applicationId }: { applicationId: string }) {
         if (!file) throw Error("Choose a PDF");
         const check = checkPaperPdf(new Uint8Array(await file.arrayBuffer()));
         if (!check.ok) throw Error(check.reason);
-        if (!validSignedOn(date || null, new Date().toISOString().slice(0, 10)))
+        if (!validSignedOn(date || null, etToday()))
           throw Error("Invalid signed date");
         if (n !== epoch.current) return;
         id = crypto.randomUUID();
@@ -209,7 +210,7 @@ function PaperPanel({ applicationId }: { applicationId: string }) {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            max={new Date().toISOString().slice(0, 10)}
+            max={etToday()}
           />
         </label>
         <label>

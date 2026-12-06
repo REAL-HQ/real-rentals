@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -25,7 +26,7 @@ import {
 } from "./modal";
 
 type Track = Awaited<ReturnType<typeof getVehicleMaintenanceTrack>>;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => etToday();
 const day = (value: string | null | undefined) =>
   value ? fmtDate(value.length === 10 ? `${value}T12:00:00` : value) : "Not Set";
 const mi = (value: number | null | undefined) =>

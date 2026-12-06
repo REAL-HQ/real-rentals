@@ -344,12 +344,13 @@ describe("owner directory reads", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const query = (table: string) => {
       calls.push(table);
-      if (calls.length === 8) release();
+      if (calls.length === 10) release();
       const builder = {
         select: () => builder,
         order: () => builder,
         limit: () => builder,
         gt: () => builder,
+        eq: () => builder,
         abortSignal: () => builder,
         then: (resolve: (value: { data: []; error: null }) => void, reject?: (error: unknown) => void) => gate.then(() => resolve({ data: [], error: null }), reject),
       };
@@ -362,7 +363,7 @@ describe("owner directory reads", () => {
     ]);
     expect(directory).not.toBeNull();
     expect(calls.slice().sort()).toEqual([
-      "applications", "maintenance_records", "payment_refunds", "payments", "rentals", "vehicle_expenses", "vehicle_finance", "vehicles",
+      "applications", "maintenance_records", "payment_refunds", "payments", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "vehicle_expenses", "vehicle_finance", "vehicles",
     ]);
     expect(calls.filter((table) => table === "payments")).toEqual(["payments"]);
   });

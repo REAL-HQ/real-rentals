@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createStripeClient, getStripeErrorMessage, type StripeEnv } from '@/lib/stripe.server';
 import { RENTAL_SUBSCRIPTION_COORDINATION_ENABLED } from '@/lib/record-rental-live-path';
 import { AUTOPAY_START_OFF_MESSAGE, RENTAL_AUTOPAY_START_ENABLED } from '@/lib/rental-autopay-flag';
+import { addDays, etToday } from '@/lib/money-rules';
 
 const previewInput = (d: unknown): { previewDriverId?: string } => {
   const id = (d as any)?.previewDriverId;
@@ -116,7 +117,7 @@ export const chargeCardOnRental = createServerFn({ method: 'POST' })
         // is this week's rent. Charging rent again would create a second debt that Pay Now (or a
         // later charge) also collects. Next week's rent is not blocked by an older unpaid week.
         if (data.reason === 'rent') {
-          const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+          const weekAgo = addDays(etToday(), -6);
           const thisWeek = (col: string, value: string) => supabaseAdmin.from('payments').select('id, amount, due_date')
             .eq(col, value).eq('type', 'rent').in('status', [...CLAIMABLE_STATUSES]).gte('due_date', weekAgo).limit(1);
           const [byRental, byDriver] = await Promise.all([
@@ -140,7 +141,7 @@ export const chargeCardOnRental = createServerFn({ method: 'POST' })
             reason: data.reason,
             // Owed until collectRows claims it for this attempt.
             status: 'current',
-            due_date: new Date().toISOString().slice(0, 10),
+            due_date: etToday(),
             notes: data.note ?? null,
           } as any)
           .select('id, status, amount, balance_due, attempt_count')
@@ -377,12 +378,17 @@ export const payRentalBalance = createServerFn({ method: 'POST' })
     const { payRentalBalanceCore } = await import('@/lib/pay-rental-balance.server');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { collectRows, rentalBalance } = await import('@/lib/payment-collection.server');
+    const { portalAmountDueCents } = await import('@/lib/driver-overview');
     const { refuseStaffPortalWrite } = await import('@/lib/driver-preview.server');
     return payRentalBalanceCore(data, context.userId, {
       refuseStaff: refuseStaffPortalWrite,
       userDb: context.supabase,
       admin: supabaseAdmin,
-      rentalBalance: rentalBalance as any,
+      rentalBalance: (async (admin: any, rentalId: string) => {
+        const posted = await rentalBalance(admin, rentalId);
+        const due = portalAmountDueCents(posted.cents, await ledgerOwedDollars(rentalId));
+        return { ...posted, ledgerCents: due };
+      }) as any,
       collectRows: collectRows as any,
       stripe: () => createStripeClient(data.environment),
       errorMessage: getStripeErrorMessage,
@@ -430,6 +436,30 @@ export const createRentalSetupSession = createServerFn({ method: 'POST' })
     }
   });
 
+/** Shared-ledger amount owed for one rental, in dollars. Null when the ledger cannot be read. */
+async function ledgerOwedDollars(rentalId: string): Promise<number | null> {
+  try {
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { loadDailyRentPlans } = await import('@/lib/daily-rent-plans.server');
+    const { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday, rentalLedger } = await import('@/lib/rental-ledger');
+    const [{ data: lr }, { data: lp }, plans] = await Promise.all([
+      (supabaseAdmin as any).from('rentals').select(LEDGER_RENTAL_COLUMNS).eq('id', rentalId).maybeSingle(),
+      (supabaseAdmin as any).from('payments').select(LEDGER_PAYMENT_COLUMNS).eq('rental_id', rentalId).limit(1000),
+      loadDailyRentPlans(supabaseAdmin),
+    ]);
+    if (!lr) return null;
+    const ledger = rentalLedger({
+      today: ledgerToday(),
+      rental: ledgerRentalFromRow(lr),
+      payments: ((lp ?? []) as any[]).map(ledgerPaymentFromRow),
+      dailyPlan: plans.get(rentalId) ?? null,
+    });
+    return ledger.owedNow;
+  } catch {
+    return null;
+  }
+}
+
 // ─── Driver Portal: get rental billing snapshot ───────────────────────────
 
 export type RentalBilling = {
@@ -462,9 +492,11 @@ export const getRentalBilling = createServerFn({ method: 'GET' })
     if (!rental) {
       return { rentalId: null, weeklyRate: 0, autopayActive: false, paymentStatus: 'current', card: null, nextChargeDate: null, outstandingCents: 0, processing: false };
     }
-    // Same computation as Pay Now collects (payRentalBalance), so the two always agree.
+    // Posted rows, plus the shared ledger (today's daily rent before a charge exists).
     const { rentalBalance } = await import('@/lib/payment-collection.server');
-    const { processing, cents: outstandingCents } = await rentalBalance(supabase, rental.id);
+    const { portalAmountDueCents } = await import('@/lib/driver-overview');
+    const { processing, cents: rowCents } = await rentalBalance(supabase, rental.id);
+    const outstandingCents = portalAmountDueCents(rowCents, await ledgerOwedDollars(rental.id));
     // The shared ledger (rental-ledger.ts, autopay-status.ts), the same Bookings, the
     // renter profile and Payments read: the daily rate while a daily plan is in force,
     // Autopay On, and Next Charge = when Stripe charges the card (never a Due date that

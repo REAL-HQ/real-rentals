@@ -8,6 +8,7 @@ import type { AgreementDetails } from "@/lib/agreement-prep";
 import { normalizeDisplayField, isStorableColor } from "@/lib/display-normalize";
 import { checkVin } from "@/lib/vin";
 import { extendsProfileName } from "@/lib/legal-name";
+import { etToday } from "@/lib/money-rules";
 
 export type AppliedFill = {
   table: "applications" | "vehicles";
@@ -127,7 +128,7 @@ export function recordFillsFromDetails(
   }
 
   const dob = clean(details.dob);
-  if (blank(app.dob) && isoOk(dob) && dob <= new Date().toISOString().slice(0, 10)) put("dob", dob);
+  if (blank(app.dob) && isoOk(dob) && dob <= etToday()) put("dob", dob);
 
   const weekly = money(details.weeklyRate);
   const vehicleWeekly = money(vehicle?.weekly_rate);

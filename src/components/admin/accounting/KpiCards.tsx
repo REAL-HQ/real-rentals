@@ -3,6 +3,7 @@ import { profitTone } from "@/lib/accounting-kpis";
 import type { KpiCardStatus, ScopedKpis } from "@/lib/accounting-kpi-scope";
 import { recordCount } from "@/lib/accounting-filters";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
+import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { HelpTip } from "./HelpTip";
 
 function money(cents: number | null): string {
@@ -25,11 +26,16 @@ export function kpiDetails(k: ScopedKpis | null, period: string): Record<"revenu
     expenses = [];
     if (k.operatingCents !== null) expenses.push(`Operating ${money(k.operatingCents)}`);
     if (k.tollsCents) expenses.push(`Tolls & Tickets ${money(k.tollsCents)}`);
-    if (k.fixedCents) expenses.push(k.reserveCents ? `Fixed ${money(k.fixedCents)} (Reserve ${money(k.reserveCents)})` : `Fixed ${money(k.fixedCents)}`);
+    if (k.fixedCents) expenses.push(`Fixed ${money(k.fixedCents)}`);
     if (k.feesCents) expenses.push(`Fees ${money(k.feesCents)}`);
     if (!expenses.length) expenses = [period];
   } else expenses = [k?.basis === "vehicle_pl" ? "Expenses And Maintenance" : period];
   const profit = k?.listScope ? ["Filtered Profit"] : k?.basis === "vehicle_pl" ? ["Excludes Fees, Refunds, Fixed"] : [period];
+  if (k && !k.listScope && k.reserveCents) {
+    profit.push(`Reserve Set-Aside ${money(k.reserveCents)}`);
+    const after = k.profitCents != null ? netAfterReserve(k.profitCents, k.reserveCents) : null;
+    if (after != null) profit.push(`Net After Reserve ${money(after)}`);
+  }
   const clean = (lines: string[]) => lines.filter(Boolean);
   return { revenue: clean(revenue), expenses: clean(expenses), profit: clean(profit) };
 }

@@ -71,10 +71,11 @@ function table(name) {
         : c.startsWith("=") ? (r[c.slice(1)] ?? null) === v
         : c.startsWith(">") ? String(r[c.slice(1)] ?? "") >= String(v)
         : c.startsWith("*") ? (r[c.slice(1)] ?? null) !== null
+        : c.startsWith("#") ? Array.isArray(v) && v.includes(r[c.slice(1)])
         : r[c] === v,
       ),
     );
-    return head
+    return head || st.missingCount
       ? { data: null, count: st.missingCount ? null : rows.length, error: null }
       : { data: rows.map((r) => ({ ...r })), count: rows.length, error: null };
   };
@@ -85,8 +86,10 @@ function table(name) {
     is: (c, v) => (filters.push(["=" + c, v]), api),
     not: (c, _op, _v) => (filters.push(["*" + c, null]), api),
     gte: (c, v) => (filters.push([">" + c, v]), api),
+    in: (c, values) => (filters.push(["#" + c, values]), api),
     order: () => api,
     limit: () => api,
+    range: () => api,
     then: (res, rej) => Promise.resolve(run()).then(res, rej),
   };
   return api;
@@ -124,7 +127,7 @@ const recent = new Date(Date.now() - 2 * 864e5).toISOString();
 /** A complete applications row, identity columns and all. */
 const ROW = {
   id: A1, full_name: "Dana Reyes", email: "dana@example.com", phone: "8135550142",
-  city: "Tampa", state: "FL", status: "reviewing", current_step: "part2",
+  city: "Tampa", state: "FL", status: "reviewing", contact_status: "documents", current_step: "part2",
   created_at: recent, reviewed_at: null, deleted_at: null,
   // Readiness inputs. These are the four columns 0030 deliberately withholds,
   // and the dashboard was shipping all four to every staff browser.
@@ -140,9 +143,9 @@ const ROW = {
   zip: "33602", card_last4: "4242", weekly_rent: 329, notes: "internal note",
   ai_score: 71, user_id: DRIVER,
 };
-const NEW_UNOPENED = { ...ROW, id: "a1000000-0000-4000-8000-000000000001", status: "new", reviewed_at: null };
-const NEW_OPENED = { ...ROW, id: "a1000000-0000-4000-8000-000000000002", status: "new", reviewed_at: recent };
-const PARTIAL = { ...ROW, id: "a1000000-0000-4000-8000-000000000003", status: "partial" };
+const NEW_UNOPENED = { ...ROW, id: "a1000000-0000-4000-8000-000000000001", status: "new", contact_status: "new", reviewed_at: null };
+const NEW_OPENED = { ...ROW, id: "a1000000-0000-4000-8000-000000000002", status: "new", contact_status: "documents", reviewed_at: recent };
+const PARTIAL = { ...ROW, id: "a1000000-0000-4000-8000-000000000003", status: "partial", contact_status: "new" };
 const DUPE = { ...ROW, id: "a1000000-0000-4000-8000-000000000004", status: "duplicate" };
 const GONE = { ...ROW, id: "a1000000-0000-4000-8000-000000000005", deleted_at: recent };
 
@@ -179,8 +182,8 @@ for (const [who, id] of [["an Owner", OWNER], ["a Manager", MANAGER]]) {
   reset();
   const res = await overview(id);
   ok(res.canSeeReadiness === true, `${who} is told readiness is included`);
-  ok(res.newApps === 1, `${who} sees 1 New — finished the wizard, nobody opened it`);
-  ok(res.pendingApps === 1, `${who} sees 1 Pending`);
+  ok(res.newApps === 1, `${who} sees 1 New Lead — the Lead Priorities New Leads tile`);
+  ok(res.pendingApps === 1, `${who} sees 1 Incomplete — the Lead Priorities Incomplete tile`);
   ok(res.applicants.length === 4, `${who} gets the window without the duplicate or the deleted applicant`);
   ok(!res.applicants.some((a) => a.id === DUPE.id), `  the duplicate is excluded`);
   ok(!res.applicants.some((a) => a.id === GONE.id), `  the soft-deleted applicant is excluded`);
@@ -213,7 +216,7 @@ reset();
   ok(res.applicants.length === 4, "a Coordinator's list is NOT empty");
   ok(res.canSeeReadiness === false, "a Coordinator is told readiness is withheld");
   ok(Object.keys(res.readiness).length === 0, "and no verdict is sent at all");
-  ok(res.newApps === 1 && res.pendingApps === 1, "the operational counts still arrive");
+  ok(res.newApps === 1 && res.pendingApps === 1, "the New Leads and Incomplete counts still arrive");
   const a = res.applicants.find((x) => x.id === A1);
   for (const f of ["id", "full_name", "status", "current_step", "created_at", "reviewed_at"])
     ok(Object.prototype.hasOwnProperty.call(a, f), `  a Coordinator still gets ${f}`);

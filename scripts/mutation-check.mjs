@@ -402,7 +402,7 @@ const MUTATIONS = [
     "export function projectNotification(row: RawRow): NotificationRow | null {\n  const id = str(row.id);\n  if (!id) return null;\n  return {",
     "export function projectNotification(row: RawRow): NotificationRow | null {\n  const id = str(row.id);\n  if (!id) return null;\n  return {\n    ...(row as object),", AREADS],
   ["a failed applicant read is raised, not rendered as zero", AOFN,
-    "    for (const q of [newAppsQ, pendingAppsQ, appsQ]) {\n      if (q.error) throw new Error(q.error.message);\n    }",
+    "    if (appsQ.error) throw new Error(appsQ.error.message);\n    if (!appsQ.data) throw new Error(\"Application counts or data unavailable\");",
     "", AREADS],
   ["a failed screening or document read is raised too", AOFN,
     "      for (const q of [screeningsQ, leadDocsQ]) {\n        if (q.error) throw new Error(q.error.message);\n        if (!q.data) throw new Error(\"Readiness evidence unavailable\");\n      }",

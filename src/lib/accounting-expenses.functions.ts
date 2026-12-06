@@ -200,14 +200,23 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
     }
   }
 
+  const paidBack = await scan(db, "renter_reimbursements", "id,vehicle_id,amount,paid_on", (query) => {
+    if (data.vehicleId) query = query.eq("vehicle_id", data.vehicleId);
+    if (data.from) query = query.gte("paid_on", data.from);
+    if (data.through) query = query.lte("paid_on", data.through);
+    return query;
+  }, "paid_on");
+
   const assembled = assembleLedger({
     expenses: expenses.rows,
     tolls: tolls.rows,
+    reimbursements: paidBack.rows,
     dedupeExpenses: [...dedupe.rows, ...linked],
     feeTxns,
     feeWindow,
     expensesCapped: expenses.capped,
     tollsCapped: tolls.capped || dedupe.capped,
+    reimbursementsCapped: paidBack.capped,
     filters: {
       from: data.from,
       through: data.through,

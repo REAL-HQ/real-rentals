@@ -58,8 +58,8 @@ function netIsPartial(month: OwnerPnlView["current"]): boolean {
   return !month.feesComplete && month.revenueComplete && month.expensesComplete && month.refundsComplete;
 }
 
-export function downloadCsv(view: OwnerPnlView) {
-  const blob = new Blob([ownerPnlViewCsv(view)], { type: "text/csv;charset=utf-8" });
+export function downloadCsv(view: OwnerPnlView, tollsCents?: number | null) {
+  const blob = new Blob([ownerPnlViewCsv(view, tollsCents)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -169,12 +169,15 @@ export function OwnerPnlReport({
   pnlView,
   q = "",
   vehicleText,
+  tollsCents,
 }: {
   view: OwnerPnlView;
   pnlView: PnlViewId;
   /** Accounting toolbar search: narrows the By Vehicle, By Category and renter tables, never the totals. */
   q?: string;
   vehicleText?: Map<string, string>;
+  /** Same toll and ticket cents the Earnings tiles subtract from Net. */
+  tollsCents?: number | null;
 }) {
   const [sort, setSort] = useState<CarSort>("netCents");
   const [sortDesc, setSortDesc] = useState(true);
@@ -182,7 +185,7 @@ export function OwnerPnlReport({
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
   const allTime = view.preset === "all_time";
-  const lines = useMemo(() => statementRows(view), [view]);
+  const lines = useMemo(() => statementRows({ ...view, tollsCents }), [view, tollsCents]);
   const sourceRows = useMemo(() => searchRows(view.current.sources, q, (r) => r.label), [view, q]);
   const attention = attentionItems({
     openCents: view.receivables.openCents,
@@ -380,10 +383,20 @@ function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
     children.set(row.parentId, list);
   }
   const ordered: StatementRow[] = [];
-  for (const row of sorted.rows) {
+  const append = (row: StatementRow) => {
     ordered.push(row);
-    for (const child of children.get(row.id) ?? []) ordered.push(child);
-  }
+    for (const child of children.get(row.id) ?? []) append(child);
+  };
+  for (const row of sorted.rows) append(row);
+  const depthOf = (row: StatementRow) => {
+    let depth = 0;
+    let parentId = row.parentId;
+    while (parentId) {
+      depth += 1;
+      parentId = rows.find((item) => item.id === parentId)?.parentId ?? null;
+    }
+    return depth;
+  };
   const hasZero = rows.some((row) => !row.always && rowIsZero(row));
   return (
     <section className="space-y-3" data-testid="pnl-statement">
@@ -412,9 +425,11 @@ function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
             {ordered.map((row) => {
               const shown = visible.has(row.id);
               const open = expanded.includes(row.id);
+              const depth = depthOf(row);
+              const pad = depth === 1 ? "pl-10" : depth >= 2 ? "pl-16" : "";
               return (
                 <tr key={row.id} className={`${shown ? "" : "pnl-fold hidden"} border-t border-[#EDEDF0]`} data-fold={shown ? undefined : "1"} data-testid={`pnl-line-${row.id}`}>
-                  <td className={`px-4 py-3 ${row.parentId ? "pl-10" : ""}`}>
+                  <td className={`px-4 py-3 ${pad}`}>
                     <span className="inline-flex items-center gap-1.5">
                       {parents.has(row.id) ? (
                         <button

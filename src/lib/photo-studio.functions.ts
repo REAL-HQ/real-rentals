@@ -12,9 +12,10 @@ import {
   type Original, type PhotoClass, type ShotSlot,
 } from "@/lib/photo-studio";
 import { retireLiveMarketingShots } from "@/lib/photo-studio-save";
+import { etToday } from "@/lib/money-rules";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => etToday();
 
 async function loadSettings(sb: any) {
   const { data } = await sb.from("app_settings").select("value").eq("key", PHOTO_STUDIO_KEY).maybeSingle();

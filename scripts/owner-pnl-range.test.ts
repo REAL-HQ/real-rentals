@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { monthWindow, type OwnerCharge, type OwnerPnlDirectory } from "../src/lib/owner-pnl";
+import { ownerKpis, withLedgerTolls } from "../src/lib/accounting-kpis";
 import { buildOwnerPnlView, ownerPnlViewCsv, resolvePnlRange, stripeReadWindow } from "../src/lib/owner-pnl-range";
 import { revenueReconciles } from "../src/lib/accounting-revenue";
 import type { OwnerFeeTxn } from "../src/lib/owner-pnl-fees";
@@ -137,6 +138,17 @@ describe("owner p&l ranges", () => {
     expect(csv).toContain("Avery Stone");
     expect(csv).toContain("All-Time Revenue");
     expect(csv).not.toContain("email");
+    const tolls = 250;
+    const adjusted = ownerPnlViewCsv(view!, tolls);
+    const tiles = withLedgerTolls(ownerKpis(view!), tolls);
+    const plainNet = csv.split("\n").find((line) => line.startsWith("Net,"))!.split(",");
+    const nextNet = adjusted.split("\n").find((line) => line.startsWith("Net,"))!.split(",");
+    expect(adjusted).toContain("Tolls & Tickets,2.50");
+    expect(csv).not.toContain("Tolls & Tickets");
+    expect(nextNet[1]).toBe((tiles.profitCents! / 100).toFixed(2));
+    expect(nextNet[2]).toBe(plainNet[2]);
+    expect(Number(nextNet[3])).toBe(Number(plainNet[3]) - tolls / 100);
+    expect(adjusted.split("\n").find((line) => line.startsWith("All-Time Net,"))).toBe(csv.split("\n").find((line) => line.startsWith("All-Time Net,")));
   });
 
   test("a period-scoped Stripe list matches the full list on this period and the one before it", () => {

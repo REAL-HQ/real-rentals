@@ -61,6 +61,16 @@ export function driverDocAttention(docs: readonly DriverDocRow[] | null | undefi
   return out;
 }
 
+/**
+ * What the portal Balance tile and Pay Now show. The shared ledger's amount
+ * owed (today's daily rent included, before a charge row exists) wins.
+ * Posted payment rows are the fallback when the ledger could not be read.
+ */
+export function portalAmountDueCents(rowCents: number, ledgerOwedDollars: number | null | undefined): number {
+  if (ledgerOwedDollars == null || !Number.isFinite(ledgerOwedDollars)) return Math.max(0, Math.round(rowCents));
+  return Math.max(0, Math.round(ledgerOwedDollars * 100));
+}
+
 export type DriverBalanceStatus = "Paid Up" | "Due Now" | "Past Due" | "Processing";
 
 export type DriverOverview = {
