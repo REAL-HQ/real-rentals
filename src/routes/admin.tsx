@@ -55,6 +55,7 @@ import {
 import { MessagesOverlay } from "@/components/admin/MessagesOverlay";
 import { DncProvider } from "@/components/admin/DncGuard";
 import { listConversations } from "@/lib/messages.functions";
+import { alertIsUnseen, shellUnread } from "@/lib/message-unread";
 import { getReservationDepositSettings } from "@/lib/reservations.functions";
 import { getAdminNotifications } from "@/lib/admin-overview.functions";
 import { INCIDENT_BOARD_ENABLED } from "@/lib/incident-board";
@@ -781,9 +782,11 @@ function Admin() {
     };
   }, [isAdmin, listConvs, loadNotifications]);
 
-  const unreadCount = notifs.filter(
-    (n) => new Date(n.created_at ?? 0).getTime() > notifSeenAt,
-  ).length;
+  const badges = shellUnread({
+    messageUnread: unreadMsgs,
+    alerts: notifs.map((n) => ({ createdAt: n.created_at })),
+    seenAt: notifSeenAt,
+  });
 
   function markNotifsSeen() {
     const now = Date.now();
@@ -990,23 +993,23 @@ function Admin() {
                 </DropdownMenu>
               )}
               <button
-                aria-label={`Messages${unreadMsgs > 0 ? ` (${unreadMsgs} unread)` : ""}`}
+                aria-label={`Messages${badges.messages > 0 ? ` (${badges.messages} unread)` : ""}`}
                 onClick={() => setMsg("inbox")}
                 className={shellIconButton}
               >
                 <MessageSquare className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
-                {unreadMsgs > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#111114] text-white text-[10px] font-semibold grid place-items-center">{unreadMsgs}</span>
+                {badges.messages > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#111114] text-white text-[10px] font-semibold grid place-items-center">{badges.messages}</span>
                 )}
               </button>
               <DropdownMenu onOpenChange={(o) => { if (o) markNotifsSeen(); }}>
                 <DropdownMenuTrigger
-                  aria-label="Notifications"
+                  aria-label={`Notifications${badges.bell > 0 ? ` (${badges.bell} unread)` : ""}`}
                   className={shellIconButton}
                 >
                   <Bell className={SHELL_ICON} strokeWidth={SHELL_ICON_STROKE} />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D03020] text-white text-[10px] font-semibold grid place-items-center">{unreadCount}</span>
+                  {badges.bell > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D03020] text-white text-[10px] font-semibold grid place-items-center">{badges.bell}</span>
                   )}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-80 p-0">
@@ -1015,14 +1018,27 @@ function Admin() {
                     <div className="text-[11px] text-[#9A9AA3]">Last 7 Days</div>
                   </div>
                   <div className="max-h-80 overflow-y-auto">
-                    {notifs.length === 0 && (
+                    {badges.messages > 0 && (
+                      <DropdownMenuItem
+                        onSelect={() => setMsg("inbox")}
+                        className="block px-3 py-2.5 rounded-none border-b border-[#F4F4F6]"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#111114]" />
+                          <div className="text-[13px] font-medium text-[#111114] truncate flex-1">Unread Messages</div>
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#111114] text-white text-[10px] font-semibold grid place-items-center">{badges.messages}</span>
+                        </div>
+                        <div className="text-[11px] text-[#55555E] mt-0.5">Open Inbox</div>
+                      </DropdownMenuItem>
+                    )}
+                    {notifs.length === 0 && badges.messages === 0 && (
                       <div className="px-3 py-8 text-center text-xs text-[#9A9AA3]" data-notifs-state={notifsFailed ? "failed" : "empty"}>
                         {notifsFailed ? "Could Not Load Activity" : "No Recent Activity"}
                       </div>
                     )}
                     {notifs.map((n) => {
                       const created = n.created_at ? new Date(n.created_at) : null;
-                      const isNew = created && created.getTime() > notifSeenAt;
+                      const isNew = alertIsUnseen(n.created_at, notifSeenAt);
                       return (
                         <DropdownMenuItem
                           key={n.id}

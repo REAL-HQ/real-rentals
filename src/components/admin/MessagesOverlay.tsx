@@ -23,6 +23,7 @@ import {
 import { channelLabelFor, ownerConversationKey, partnerIdFromKey } from "@/lib/owner-messages";
 import { LinkedVehicleCell } from "@/components/admin/VehicleCell";
 import { rentalContextLine } from "@/lib/inbox-rental-context";
+import { conversationHasUnread } from "@/lib/message-unread";
 
 /** One line under the thread header: the rental's vehicle (thumbnail, plate, VIN last 6), status, dates and rate. */
 export function RentalContextStrip({ rental }: { rental: RentalInfo }) {
@@ -210,9 +211,9 @@ export function MessagesOverlay({
 
   const shown = useMemo(() => {
     let l = convs ?? [];
-    if (filter === "unread") l = l.filter((c) => c.unread > 0);
-    if (filter === "attention") l = l.filter((c) => c.unread > 0 || c.lastDirection === "inbound");
-    if (chFilter === "reply") l = l.filter((c) => c.unread > 0 || c.lastDirection === "inbound");
+    if (filter === "unread") l = l.filter((c) => conversationHasUnread(c.unread));
+    if (filter === "attention") l = l.filter((c) => conversationHasUnread(c.unread) || c.lastDirection === "inbound");
+    if (chFilter === "reply") l = l.filter((c) => conversationHasUnread(c.unread) || c.lastDirection === "inbound");
     if (chFilter === "owners") l = l.filter((c) => c.kind === "owner");
     if (chFilter === "drivers") l = l.filter((c) => c.kind !== "owner");
     if (chFilter === "sms" || chFilter === "email") l = l.filter((c) => c.lastChannel === chFilter && c.lastKind !== "in_app");
@@ -313,8 +314,8 @@ export function MessagesOverlay({
           <h2 className="text-[17px] font-semibold text-[#111114] mr-auto">Messages</h2>
           <button aria-label="Search Conversations" title="Search" onClick={() => setSearchOpen((v) => !v)}
             className="w-9 h-9 grid place-items-center rounded-lg text-[#55555E] hover:bg-[#F4F4F6]"><Search className="w-[18px] h-[18px]" /></button>
-          <button aria-label="Mark All As Read" title="Mark All as Read" disabled={!convs?.some((c) => c.unread > 0)}
-            onClick={async () => { for (const c of convs ?? []) if (c.unread > 0) { const pid = partnerIdFromKey(c.applicationId); if (pid) await markOwnerRead({ data: { partnerId: pid } }); else await markRead({ data: { applicationId: c.applicationId } }); } void loadList(); }}
+          <button aria-label="Mark All As Read" title="Mark All as Read" disabled={!convs?.some((c) => conversationHasUnread(c.unread))}
+            onClick={async () => { for (const c of convs ?? []) if (conversationHasUnread(c.unread)) { const pid = partnerIdFromKey(c.applicationId); if (pid) await markOwnerRead({ data: { partnerId: pid } }); else await markRead({ data: { applicationId: c.applicationId } }); } void loadList(); }}
             className="w-9 h-9 grid place-items-center rounded-lg text-[#55555E] hover:bg-[#F4F4F6] disabled:text-[#C4C4CB] disabled:hover:bg-transparent"><CheckCheck className="w-[18px] h-[18px]" /></button>
           <button aria-label="New Message" title="New Message"
             onClick={() => { setComposing(true); setPeopleQ(""); onSelect(null); setMobile("thread"); }}
@@ -346,7 +347,7 @@ export function MessagesOverlay({
             {shown.map((c) => {
               const Icon = CH_ICON[c.lastChannel] ?? MessageSquare;
               const isOwner = c.kind === "owner";
-              const needsReply = c.unread > 0 || c.lastDirection === "inbound";
+              const needsReply = conversationHasUnread(c.unread) || c.lastDirection === "inbound";
               return (
                 <ChatConversationRow
                   key={c.applicationId}
@@ -354,7 +355,7 @@ export function MessagesOverlay({
                   name={c.name}
                   at={c.lastAt}
                   preview={c.lastBody}
-                  unread={c.unread > 0}
+                  unread={conversationHasUnread(c.unread)}
                   active={c.applicationId === applicationId}
                   badge={isOwner ? null : <DncBadge entry={dncLookup({ applicationId: c.applicationId })} />}
                   label={isOwner ? { text: "Owner", tone: "blue" } : needsReply ? { text: "Needs Reply", tone: "amber" } : null}
