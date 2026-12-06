@@ -24,6 +24,7 @@ import {
   type EarningsHub,
 } from "@/lib/earnings-hub";
 import { profitTone } from "@/lib/accounting-kpis";
+import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { SearchableSelect } from "./SearchableSelect";
 import { outlookForYear } from "@/lib/earnings-outlook";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
@@ -37,6 +38,7 @@ export type EarningsKpis = {
   expensesCents: number | null;
   profitCents: number | null;
   refundsCents: number | null;
+  reserveCents?: number | null;
 };
 
 /**
@@ -357,6 +359,7 @@ function KpiRow({
     ? OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help
     : "Open balance that was due in this month and is still unpaid as of today. Not in Earned.";
   const netTone = kpis ? profitTone(kpis.profitCents) : "muted";
+  const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
   const toneClass = netTone === "good" ? "text-[#16A34A]" : netTone === "bad" ? "text-[#D03020]" : "text-[#111114]";
   return (
     <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="earnings-kpis">
@@ -369,7 +372,18 @@ function KpiRow({
         detail={!loading && kpis && kpis.refundsCents ? `Refunds ${formatEarnings(kpis.refundsCents, true)}` : undefined}
       />
       <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} />
-      <KpiCard id="profit" label="Net Profit" help={`Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses.`} value={loading ? null : money(scoped.netCents, !loading && !kpis)} loading={loading} valueClass={toneClass} />
+      <KpiCard
+        id="profit"
+        label="Net Profit"
+        help={`Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.`}
+        value={loading ? null : money(scoped.netCents, !loading && !kpis)}
+        loading={loading}
+        valueClass={toneClass}
+        detail={!loading && kpis?.reserveCents ? [
+          `Reserve Set-Aside ${formatEarnings(kpis.reserveCents, true)}`,
+          afterReserve != null ? `Net After Reserve ${formatEarnings(afterReserve, true)}` : "",
+        ].filter(Boolean) : undefined}
+      />
       <KpiCard id="projected" label="Projected Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} />
       <KpiCard
         id="overdue"
@@ -401,7 +415,7 @@ function KpiCard({
   help: string;
   value: string | null;
   loading: boolean;
-  detail?: string;
+  detail?: string | string[];
   valueClass?: string;
   onOpen?: () => void;
   testId?: string;
@@ -419,7 +433,9 @@ function KpiCard({
       ) : (
         <div className={`mt-1.5 text-[22px] font-semibold tabular-nums ${valueClass}`}>{value}</div>
       )}
-      {detail ? <div className="mt-0.5 text-[12px] text-[#55555E]">{detail}</div> : null}
+      {Array.isArray(detail)
+        ? detail.map((line) => <div key={line} className="mt-0.5 text-[12px] text-[#55555E]">{line}</div>)
+        : detail ? <div className="mt-0.5 text-[12px] text-[#55555E]">{detail}</div> : null}
     </div>
   );
 }

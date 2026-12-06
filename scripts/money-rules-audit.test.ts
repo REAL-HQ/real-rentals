@@ -20,6 +20,8 @@ import { portalAmountDueCents } from "../src/lib/driver-overview";
 import { leadBucket, leadFilterBuckets, leadTileCounts, leadTileRows, type LeadRow } from "../src/lib/lead-priorities";
 import { readFileSync } from "node:fs";
 import { ownerKpis, withLedgerTolls } from "../src/lib/accounting-kpis";
+import { netAfterReserve, reserveSetAside } from "../src/lib/owner-pnl-fixed";
+import { statementRows } from "../src/lib/earnings-overview";
 import { reimbursementExpenses } from "../src/lib/renter-reimbursements";
 import { assembleLedger } from "../src/lib/accounting-expense-ledger";
 import { EXPENSES_HELP } from "../src/lib/earnings-hub";
@@ -233,6 +235,37 @@ describe("renter reimbursements are expenses", () => {
     expect(pnl).toContain("reimbursementExpenses");
     expect(tiles).toContain("reimbursementExpenses");
     expect(list).toContain("reimbursementExpenses");
+  });
+});
+
+describe("reserve set-aside", () => {
+  test("it is excluded from Expenses and from Net, and shown below Net", () => {
+    const line = { totalCents: 25000, reserveCents: 10000, commercialCents: 10000, renterCents: 3000, gpsCents: 2000, spareCents: 0 };
+    expect(reserveSetAside(line)).toEqual({ expenseCents: 15000, reserveCents: 10000 });
+    expect(netAfterReserve(44500, 10000)).toBe(34500);
+    const current = {
+      revenueCents: 80000, refundsCents: 0, expenseCents: 20000, feesCents: 500, netCents: 44500,
+      month: "2026-12", from: "2026-12-01", to: "2027-01-01", through: "2026-12-31",
+      unattributedRevenueCents: 0, depositsExcludedCents: 0, depositRefundsExcludedCents: 0,
+      revenueComplete: true, expensesComplete: true, refundsComplete: true, feesComplete: true,
+      expenses: [], sources: [], vehicles: [], unmatched: [], notes: [], coverage: "complete" as const,
+    };
+    const k = ownerKpis({ current, fixed: { current: line } } as never);
+    expect(k.expensesCents).toBe(35500);
+    expect(k.fixedCents).toBe(15000);
+    expect(k.reserveCents).toBe(10000);
+    expect(k.profitCents).toBe(44500);
+    const rows = statementRows({
+      current, previous: null, change: null, companyFeesCents: 500, priorCompanyFeesCents: null,
+      fixed: { since: "2026-11-01", current: line, previous: null },
+    });
+    expect(rows.find((row) => row.id === "fixed")?.current).toBe(15000);
+    expect(rows.find((row) => row.id === "net")).toMatchObject({ label: "Net", current: 44500 });
+    expect(rows.find((row) => row.id === "reserve")).toMatchObject({ label: "Reserve Set-Aside", current: 10000, parentId: null });
+    expect(rows.find((row) => row.id === "net_after_reserve")).toMatchObject({ label: "Net After Reserve", current: 34500 });
+    for (const file of ["src/lib/owner-pnl-range.ts", "src/lib/earnings-overview.ts", "src/lib/accounting-kpis.ts"]) {
+      expect(readFileSync(file, "utf8")).toContain("reserveSetAside");
+    }
   });
 });
 

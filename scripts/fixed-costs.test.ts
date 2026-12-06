@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { buildOwnerPnlView, ownerPnlViewCsv, resolvePnlRange } from "../src/lib/owner-pnl-range";
-import { fixedSegments } from "../src/lib/owner-pnl-fixed";
+import { fixedSegments, reserveSetAside } from "../src/lib/owner-pnl-fixed";
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import {
   ACCOUNTING_TAB_IDS,
@@ -538,24 +538,27 @@ describe("Fixed Costs on the Owner P&L", () => {
     expect(v.fixed!.current!.reserveCents).toBe(byCar("v1").reserveCents);
   });
 
-  test("net, cars, month by month and all-time subtract Fixed Costs; Expenses stay as recorded", () => {
+  test("net, cars, month by month and all-time subtract Fixed Costs; the reserve does not lower Net", () => {
     const plain = view({ fixed: null });
     const v = view();
-    const total = v.fixed!.current!.totalCents;
+    const line = v.fixed!.current!;
+    const operating = reserveSetAside(line).expenseCents;
+    expect(line.reserveCents).toBeGreaterThan(0);
     expect(plain.fixed ?? null).toBeNull();
     expect(v.current.expenseCents).toBe(plain.current.expenseCents);
-    expect(v.current.netCents).toBe(plain.current.netCents! - total);
+    expect(v.current.netCents).toBe(plain.current.netCents! - operating);
+    expect(v.current.netCents).toBe(plain.current.netCents! - line.totalCents + line.reserveCents);
     expect(v.previous!.netCents).toBe(plain.previous!.netCents);
-    expect(v.change!.fixedCents).toBe(total);
+    expect(v.change!.fixedCents).toBe(operating);
     expect(v.change!.netCents).toBe(v.current.netCents! - v.previous!.netCents!);
-    expect(v.cars.reduce((s, r) => s + (r.fixedCents ?? 0), 0)).toBe(total - v.fixed!.current!.spareCents);
+    expect(v.cars.reduce((s, r) => s + (r.fixedCents ?? 0), 0)).toBe(line.totalCents - line.spareCents - line.reserveCents);
     expect(v.cars.every((r) => r.netCents === (plain.cars.find((p) => p.id === r.id)!.netCents - (r.fixedCents ?? 0)))).toBe(true);
     const nov = v.trend.find((p) => p.month === "2026-11")!;
-    expect(nov.fixedCents).toBe(total);
-    expect(nov.netCents).toBe(plain.trend.find((p) => p.month === "2026-11")!.netCents! - total);
+    expect(nov.fixedCents).toBe(operating);
+    expect(nov.netCents).toBe(plain.trend.find((p) => p.month === "2026-11")!.netCents! - operating);
     expect(v.trend.find((p) => p.month === "2026-10")!.fixedCents).toBe(0);
-    expect(v.allTime.fixedCents).toBe(total);
-    expect(v.allTime.netCents).toBe(plain.allTime.netCents! - total);
+    expect(v.allTime.fixedCents).toBe(operating);
+    expect(v.allTime.netCents).toBe(plain.allTime.netCents! - operating);
   });
 
   test("months before the start date carry no Fixed Costs", () => {
@@ -593,7 +596,8 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("CSV carries the Fixed Costs lines only when they are on", () => {
     const csv = ownerPnlViewCsv(view());
-    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Insurance,", "GPS,", "Maintenance Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Insurance,", "GPS,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    expect(csv).not.toContain("Maintenance Reserve");
     expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
   });
 
@@ -609,13 +613,13 @@ describe("Fixed Costs on the Owner P&L", () => {
     });
     expect(Math.round(net.totals.cost * 100)).toBe(v.fixed!.current!.totalCents - v.fixed!.current!.spareCents);
     expect(Math.round(net.totals.overhead * 100)).toBe(v.fixed!.current!.spareCents);
-    expect(Math.round(net.totals.net! * 100)).toBe(v.cars.reduce((s, r) => s + r.netCents, 0));
+    expect(Math.round(net.totals.net! * 100) + v.fixed!.current!.reserveCents).toBe(v.cars.reduce((s, r) => s + r.netCents, 0));
   });
 
   test("the P&L panel shows the lines and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     const lines = readFileSync(new URL("../src/lib/earnings-overview.ts", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Insurance", "Maintenance Reserve"]) expect(lines).toContain(text);
+    for (const text of ["Commercial Insurance", "Renter Insurance", "Reserve Set-Aside"]) expect(lines).toContain(text);
     expect(panel).toContain('data-testid="pnl-statement"');
     expect(panel).not.toContain("Revenue Vs Expenses");
     // t918u: the range is one compact line on the Accounting summary line, built by compactRange.

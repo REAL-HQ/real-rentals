@@ -51,7 +51,12 @@ describe("statement rows", () => {
     }));
     expect(visibleStatementRows(rows, { showZeros: false, expandedIds: [] }).map((row) => row.id)).not.toContain("commercial");
     const open = visibleStatementRows(rows, { showZeros: false, expandedIds: ["fixed"] }).map((row) => row.label);
-    expect(open).toEqual(["Revenue", "Expenses", "Fixed Costs", "Commercial Insurance", "Renter Insurance", "GPS", "Maintenance Reserve", "Fees", "Net"]);
+    expect(open).toEqual(["Revenue", "Expenses", "Fixed Costs", "Commercial Insurance", "Renter Insurance", "GPS", "Fees", "Net", "Reserve Set-Aside", "Net After Reserve"]);
+    const reserve = rows.find((row) => row.id === "reserve");
+    const after = rows.find((row) => row.id === "net_after_reserve");
+    expect(reserve).toMatchObject({ label: "Reserve Set-Aside", current: 50, parentId: null });
+    expect(after).toMatchObject({ label: "Net After Reserve", current: 6950 });
+    expect(rows.find((row) => row.id === "fixed")?.current).toBe(350);
   });
 
   test("a filter that turns Fixed Costs off leaves those lines out", () => {

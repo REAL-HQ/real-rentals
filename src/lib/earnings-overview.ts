@@ -6,6 +6,7 @@
  */
 import { formatDateUs } from "@/lib/fixed-costs";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
+import { netAfterReserve, reserveSetAside } from "@/lib/owner-pnl-fixed";
 
 export type MoneyCell = number | string | null;
 
@@ -51,15 +52,16 @@ export type StatementInput = {
 
 const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 const FEES_HELP = "Stripe processing fees. A company cost, not split by car, so each car net is revenue minus refunds minus expenses.";
-const RESERVE_HELP = "A set-aside. It shrinks, down to $0, to keep each car at its net goal. Real repairs still show in Expenses.";
-const NET_HELP = "Gross revenue minus refunds, expenses, fixed costs and fees. Renter reimbursements are included in expenses.";
+const RESERVE_HELP = "A set-aside. It is not an expense and it does not lower Net. It shrinks, down to $0, to keep each car at its goal. Real repairs still show in Expenses.";
+const NET_AFTER_RESERVE_HELP = "Net minus the reserve set-aside. The set-aside is not an expense.";
+const NET_HELP = "Gross revenue minus refunds, expenses, fixed costs and fees. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.";
 const REVENUE_HELP = "Verified Stripe charges plus recorded payments, before refunds. Held funds are excluded.";
 
 /** Explanatory paragraphs that moved onto ? tips. Factual notes stay on the page. */
 const STANDING_NOTES = new Set([
   "Stripe fees are a company cost. They are not split by car, so each car net is revenue minus refunds minus expenses.",
   "All-time figures show only under All Time. The CSV keeps whole-company all-time columns, which ignore the filters.",
-  "The Maintenance Reserve is a set-aside. It shrinks, down to $0, to keep each car at its net goal, and real repairs still show in Expenses.",
+  "The reserve set-aside is not an expense and does not lower Net. It is shown below Net. Real repairs still show in Expenses.",
 ]);
 
 export function amountIsZero(value: MoneyCell): boolean {
@@ -103,11 +105,10 @@ export function statementRows(input: StatementInput): StatementRow[] {
       previous: prior ? pick(prior) : null,
       change: prior ? pick(cur) - pick(prior) : null,
     });
-    rows.push(line("fixed", "Fixed Costs", since, (l) => l.totalCents, null));
+    rows.push(line("fixed", "Fixed Costs", since, (l) => reserveSetAside(l).expenseCents, null));
     rows.push(line("commercial", "Commercial Insurance", "The fleet's commercial insurance, split across the cars.", (l) => l.commercialCents, "fixed"));
     rows.push(line("renter_insurance", "Renter Insurance", "Renter policy cost charged as a fixed cost.", (l) => l.renterCents, "fixed"));
     rows.push(line("gps", "GPS", "Tracker fees, spare trackers included. A recorded GPS bill is left out when Fixed Costs already charge one.", (l) => l.gpsCents, "fixed"));
-    rows.push(line("reserve", "Maintenance Reserve", RESERVE_HELP, (l) => l.reserveCents, "fixed"));
   }
   const feesChange = input.companyFeesCents === null || input.priorCompanyFeesCents === null ? null : input.companyFeesCents - input.priorCompanyFeesCents;
   rows.push({
@@ -130,6 +131,34 @@ export function statementRows(input: StatementInput): StatementRow[] {
     parentId: null,
     always: true,
   });
+  const reserveNow = fx?.current?.reserveCents ?? 0;
+  const reservePrev = fx?.previous?.reserveCents ?? 0;
+  if (fx?.current && (reserveNow !== 0 || reservePrev !== 0)) {
+    const netValue = rows[rows.length - 1]?.current;
+    const priorNet = rows[rows.length - 1]?.previous;
+    rows.push({
+      id: "reserve",
+      label: "Reserve Set-Aside",
+      help: RESERVE_HELP,
+      current: reserveNow,
+      previous: fx.previous ? reservePrev : null,
+      change: fx.previous ? reserveNow - reservePrev : null,
+      parentId: null,
+      always: false,
+    });
+    rows.push({
+      id: "net_after_reserve",
+      label: "Net After Reserve",
+      help: NET_AFTER_RESERVE_HELP,
+      current: typeof netValue === "number" ? netAfterReserve(netValue, reserveNow) : netValue,
+      previous: typeof priorNet === "number" ? netAfterReserve(priorNet, reservePrev) : priorNet,
+      change: typeof netValue === "number" && typeof priorNet === "number"
+        ? (netAfterReserve(netValue, reserveNow) ?? 0) - (netAfterReserve(priorNet, reservePrev) ?? 0)
+        : null,
+      parentId: null,
+      always: false,
+    });
+  }
   return rows;
 }
 
