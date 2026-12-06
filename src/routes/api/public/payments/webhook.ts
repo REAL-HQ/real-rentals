@@ -7,6 +7,7 @@ import { customerIdOf, formatUnmatchedWarn, stripeId } from '@/lib/stripe-unmatc
 import { holdIfHeld, type HeldNoticeInput } from '@/lib/held-payment-notices.server';
 import { failedInvoiceLink } from '@/lib/failed-payment-link';
 import { easternDateOf } from '@/lib/rent-reminders';
+import { etToday } from '@/lib/money-rules';
 import { dailyRateOf, invoiceBillDay, invoiceCadence, nextDailyDue, rentBellTitle, rentReasonFor } from '@/lib/daily-subscription';
 import { isRentLinkReason, rentPeriodOf } from '@/lib/one-off-payment';
 import { invoiceDayCovered, outOfBandFromInvoicePayments, outOfBandFromPayload } from '@/lib/invoice-out-of-band';
@@ -253,7 +254,7 @@ async function handleCheckoutCompleted(session: any, env: StripeEnv) {
 //    receipts/notifications only fire when a row actually changed.
 //  - DB write errors throw → 400 → Stripe retries, rather than being swallowed.
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => etToday();
 
 function must<T extends { error: any }>(res: T): T {
   if (res.error && res.error.code !== '23505') throw new Error(res.error.message);
@@ -503,7 +504,7 @@ function subscriptionIdOfInvoice(invoice: any): string | null {
 
 /** The date a weekly (or daily) invoice bills: the Eastern day Stripe created it. */
 function invoiceDueDay(invoice: any): string | null {
-  return invoice.created ? easternDateOf(Number(invoice.created)) : invoice.period_start ? new Date(invoice.period_start * 1000).toISOString().slice(0, 10) : dueDateOf(invoice);
+  return invoice.created ? easternDateOf(Number(invoice.created)) : invoice.period_start ? etToday(new Date(invoice.period_start * 1000)) : dueDateOf(invoice);
 }
 
 /**
@@ -812,7 +813,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     const rentalPatch = {
       ...(outOfBand ? {} : { payment_status: status === 'paid' ? 'current' : 'past_due' }),
       ...(status === 'paid' && invoice.period_end
-        ? { next_payment_due: new Date((invoice.period_end + 7 * 24 * 60 * 60) * 1000).toISOString().slice(0, 10) }
+        ? { next_payment_due: etToday(new Date((invoice.period_end + 7 * 24 * 60 * 60) * 1000)) }
         : {}),
     };
     if (Object.keys(rentalPatch).length) must(await admin.from('rentals').update(rentalPatch).eq('id', rental.id));

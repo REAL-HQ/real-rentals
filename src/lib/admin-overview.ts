@@ -236,9 +236,9 @@ export function isOverviewSafe(row: object): boolean {
 export type ReadinessByApplicant = Record<string, ReadinessResult>;
 
 export type OverviewApplicantsResult = {
-  /** Finished the wizard and nobody has opened it yet. */
+  /** New Leads, the same tile as Lead Priorities. */
   newApps: number;
-  /** Still mid-wizard. */
+  /** Incomplete applications, the same tile as Lead Priorities. */
   pendingApps: number;
   applicants: OverviewApplicantRow[];
   readiness: ReadinessByApplicant;

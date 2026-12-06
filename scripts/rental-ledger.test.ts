@@ -115,7 +115,7 @@ describe("fleet snapshot", () => {
     expect(snap.thisWeek.expected.byKind).toEqual({ rent: 1750, fee: 0, toll: 135.23, other: 100 });
   });
   test("no one is overdue today; covered rent rows are recognised with the daily plan", () => {
-    expect(snap.overdue).toEqual({ total: 0, renters: 0, rows: 0, oldestDaysLate: null });
+    expect(snap.overdue).toEqual({ total: 0, renters: 0, rows: 0, oldestDaysLate: null, lateFees: 0 });
     expect(coveredRentIds(ALL_PAYMENTS, PLANS).size).toBe(0);
   });
   test("every rental's due items add up to the card", () => {

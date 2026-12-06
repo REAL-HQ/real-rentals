@@ -1,4 +1,6 @@
 import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, collectedOn, etToday } from "@/lib/money-rules";
+import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
+import { supersededChargeIds } from "@/lib/superseded-charges";
 
 /**
  * Overview "Billed vs Collected" series.
@@ -26,6 +28,14 @@ export type WeekPoint = {
 };
 
 export type CollectedRow = {
+  id?: string | null;
+  rental_id?: string | null;
+  driver_id?: string | null;
+  due_date?: string | null;
+  balance_due?: number | string | null;
+  late_fees?: number | string | null;
+  reason?: string | null;
+  notes?: string | null;
   paid_date?: string | null;
   net_collected?: number | null;
   type?: string | null;
@@ -36,8 +46,18 @@ export type CollectedRow = {
 };
 
 export type BilledRow = {
+  id?: string | null;
+  rental_id?: string | null;
+  driver_id?: string | null;
   due_date?: string | null;
+  paid_date?: string | null;
   amount?: number | null;
+  balance_due?: number | string | null;
+  late_fees?: number | string | null;
+  net_collected?: number | string | null;
+  refunded_amount?: number | string | null;
+  reason?: string | null;
+  notes?: string | null;
   type?: string | null;
   status?: string | null;
 };
@@ -52,6 +72,22 @@ export const NOT_BILLED_STATUSES: ReadonlySet<string> = SHARED_NOT_BILLED;
 
 export function countsAsBilled(row: BilledRow): boolean {
   return !NOT_BILLED_STATUSES.has(String(row.status ?? "").trim().toLowerCase());
+}
+
+/** Amount billed: the row amount plus late fees, except a late_fee row whose amount already is the fee. */
+export function billedDollars(row: BilledRow): number {
+  const amount = Number(row.amount ?? 0);
+  const base = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  if (String(row.type ?? "").trim().toLowerCase() === "late_fee") return Math.round(base * 100) / 100;
+  const fees = Number(row.late_fees ?? 0);
+  const extra = Number.isFinite(fees) ? Math.max(0, fees) : 0;
+  return Math.round((base + extra) * 100) / 100;
+}
+
+/** Open rows a later payment already covered, same coverage the ledger uses. */
+export function coveredBilledIds(rows: readonly (BilledRow | CollectedRow)[]): Set<string> {
+  const payments = rows.map((row) => ledgerPaymentFromRow(row as Record<string, unknown>));
+  return new Set<string>([...coveredRentIds(payments), ...supersededChargeIds(payments)]);
 }
 
 export function isOverviewRevenueType(type: string | null | undefined): boolean {
@@ -131,14 +167,16 @@ export function buildWeeklyBilledCollected(input: {
     const idx = Math.floor((sundayOf(day) - start) / 7);
     if (idx >= 0 && idx < weeks) series[idx].collected += got.net;
   }
+  const covered = coveredBilledIds([...input.billed, ...input.collected]);
   for (const p of input.billed) {
     if (!p.due_date || !isOverviewRevenueType(p.type) || !countsAsBilled(p)) continue;
+    if (p.id && covered.has(String(p.id))) continue;
     // The in-progress week counts what has come due through today, so the
     // chart advances day by day instead of showing Saturday's bills on Monday.
     const day = toEtDay(p.due_date);
     if (day == null || day > today) continue;
     const idx = Math.floor((sundayOf(day) - start) / 7);
-    if (idx >= 0 && idx < weeks) series[idx].billed += Number(p.amount ?? 0);
+    if (idx >= 0 && idx < weeks) series[idx].billed += billedDollars(p);
   }
   return series;
 }

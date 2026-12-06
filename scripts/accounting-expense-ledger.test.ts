@@ -123,7 +123,7 @@ describe("union", () => {
     expect(bySource.stripe?.reference).toBe("txn_123456…cdef");
     expect(bySource.stripe?.amount).toBe(3.2);
     expect(bySource.stripe?.incurred_on).toBe(FROM);
-    expect(LEDGER_SOURCE_LABEL).toEqual({ manual: "Manual", toll: "Toll Charge", ticket: "Ticket", stripe: "Stripe" });
+    expect(LEDGER_SOURCE_LABEL).toEqual({ manual: "Manual", toll: "Toll Charge", ticket: "Ticket", stripe: "Stripe", reimbursement: "Reimbursement" });
     expect(window.gte).toBeGreaterThan(0);
   });
 

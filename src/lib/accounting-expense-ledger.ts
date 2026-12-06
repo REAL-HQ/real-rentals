@@ -22,6 +22,7 @@
 // sum of the rows is that figure for the selected period window.
 
 import { etYmd, spanWindow } from "./owner-pnl";
+import { reimbursementExpenses, type ReimbursementExpensePart, type ReimbursementMoneyRow } from "./renter-reimbursements";
 import { resolvePnlRange } from "./owner-pnl-range";
 import { stripeFeeCostCents, type OwnerFeeTxn } from "./owner-pnl-fees";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "./tolls-tickets-flag";
@@ -37,7 +38,7 @@ export const AGENCY_PAYMENT_NOTE = "Agency Payment Not Tracked";
  */
 export const TOLL_SOURCE_HREF = TOLLS_TICKETS_LEDGER_ENABLED ? "/admin?tab=tolls_tickets" : "/admin?tab=charges";
 
-export const LEDGER_SOURCES = ["manual", "toll", "ticket", "stripe"] as const;
+export const LEDGER_SOURCES = ["manual", "toll", "ticket", "stripe", "reimbursement"] as const;
 export type LedgerSource = (typeof LEDGER_SOURCES)[number];
 
 export const LEDGER_SOURCE_LABEL: Record<LedgerSource, string> = {
@@ -45,6 +46,7 @@ export const LEDGER_SOURCE_LABEL: Record<LedgerSource, string> = {
   toll: "Toll Charge",
   ticket: "Ticket",
   stripe: "Stripe",
+  reimbursement: "Reimbursement",
 };
 
 export const LEDGER_SOURCE_OPTIONS = LEDGER_SOURCES.map((value) => ({ value, label: LEDGER_SOURCE_LABEL[value] }));
@@ -352,6 +354,35 @@ function tollDraft(row: TollChargeInput): LedgerDraft | null {
   };
 }
 
+function reimbursementDraft(part: ReimbursementExpensePart): LedgerDraft {
+  return {
+    id: part.id,
+    source: "reimbursement",
+    sourceLabel: LEDGER_SOURCE_LABEL.reimbursement,
+    category: "reimbursement",
+    categoryLabel: "Renter Reimbursements",
+    description: "Renter Reimbursement",
+    amount: part.cents / 100,
+    incurred_on: part.paidOn,
+    vehicle_id: part.vehicleId || null,
+    vendor_id: null,
+    rental_id: null,
+    payment_method: null,
+    reference: null,
+    receipt_path: null,
+    receipt_name: null,
+    receipt_mime: null,
+    is_recurring: false,
+    notes: null,
+    created_at: part.paidOn,
+    editable: false,
+    href: "/admin?tab=accounting&view=expenses&sub=reimbursements",
+    stripeId: null,
+    statusNote: null,
+    agency: null,
+  };
+}
+
 function feeDraft(line: FeeLine): LedgerDraft | null {
   const incurred_on = etYmd(new Date(line.created * 1000));
   if (!incurred_on) return null;
@@ -416,12 +447,14 @@ function sumCents(rows: readonly LedgerDraft[], source?: LedgerSource | "tolls")
 export function assembleLedger(input: {
   expenses: readonly ManualExpenseInput[];
   tolls: readonly TollChargeInput[];
+  reimbursements?: readonly ReimbursementMoneyRow[];
   dedupeExpenses?: readonly DedupeExpense[];
   feeTxns: readonly OwnerFeeTxn[] | null;
   feeWindow: { gte: number; lt: number } | null;
   filters?: LedgerFilters;
   expensesCapped?: boolean;
   tollsCapped?: boolean;
+  reimbursementsCapped?: boolean;
 }): AssembledLedger {
   const filters = input.filters ?? {};
   const pool: DedupeExpense[] = [
@@ -458,9 +491,11 @@ export function assembleLedger(input: {
     }
   }
 
+  const paidBack = reimbursementExpenses(input.reimbursements ?? []);
+  const paidRows = paidBack.parts.map(reimbursementDraft);
   const manuals = input.expenses.map(manualDraft).filter((row): row is LedgerDraft => row !== null);
-  const rows = [...manuals, ...tolls, ...feeRows].filter((row) => matchesFilters(row, filters));
-  const complete = feesKnown && !input.expensesCapped && !input.tollsCapped;
+  const rows = [...manuals, ...tolls, ...feeRows, ...paidRows].filter((row) => matchesFilters(row, filters));
+  const complete = feesKnown && !input.expensesCapped && !input.tollsCapped && !input.reimbursementsCapped && paidBack.complete;
   return {
     rows,
     totalCents: complete ? sumCents(rows) : null,

@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -75,7 +76,7 @@ function DropZone({ onFiles, compact = false }: { onFiles: (files: File[]) => vo
 export function AddExpenseModal({ vehicles, vendors, onClose }: { vehicles: ExpenseVehicleOption[]; vendors: { id: string; name: string }[]; onClose: () => void }) {
   const save = useServerFn(createExpense);
   const findDupes = useServerFn(findExpenseDuplicates);
-  const today = useMemo(() => etYmd(new Date()) ?? new Date().toISOString().slice(0, 10), []);
+  const today = useMemo(() => etYmd(new Date()) ?? etToday(), []);
   const [drafts, setDrafts] = useState<ExpenseDraft[]>([]);
   // The existing bulk filer (documents only, VIN / plate / car number matching) stays reachable here.
   const [bulk, setBulk] = useState(false);

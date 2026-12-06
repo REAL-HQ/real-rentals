@@ -101,7 +101,7 @@ describe("Incidentals copy", () => {
     const series = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements");
     expect(series).toMatchObject({ label: "Incidentals", color: "#D03020", help: INCIDENTALS_HELP });
     expect(INCIDENTALS_HELP).toBe("Tolls, violations, damage, fuel and fees billed back to renters.");
-    expect(EXPENSES_HELP).toBe("Costs the company pays, like maintenance, repairs, reimbursements and insurance. Deducted from gross revenue.");
+    expect(EXPENSES_HELP).toBe("Costs the company pays, like maintenance, repairs, insurance, and renter reimbursements. Renter reimbursements are included. Deducted from gross revenue.");
     expect(earningsBucket("toll")).toBe("reimbursements");
     expect(earningsBucket("damage")).toBe("reimbursements");
     expect(earningsBucket("fee")).toBe("reimbursements");

@@ -11,6 +11,7 @@ import {
   RESERVATION_FEE_CREDIT_DAYS_KEY, reservationFeeCreditDays,
 } from "@/lib/rental-hold";
 import { creditExpired, creditExpiresAt as keptCreditExpiresAt, FORFEITED_FEE_CREDIT_DEFAULT_DAYS } from "@/lib/forfeited-fee-credit";
+import { etToday as etBusinessDay } from "@/lib/money-rules";
 
 type Admin = any;
 type Audit = (e: { action: string; summary: string; entityType?: string; entityId?: string; metadata?: Record<string, unknown> }) => Promise<void> | void;
@@ -248,7 +249,7 @@ export async function coverReservationFeeWithCredit(admin: Admin, input: { appli
   if (!credit) return { ok: false };
   const claim = await admin.from("renter_credits").update({ status: "applied", applied_to_payment_id: input.paymentId, applied_at: now.toISOString() }).eq("id", credit.id).eq("status", "available").select("id");
   if (claim.error || !(claim.data ?? []).length) return { ok: false };
-  const paidDate = now.toISOString().slice(0, 10);
+  const paidDate = etBusinessDay(now);
   const { data: row } = await admin.from("payments").select("id,notes").eq("id", input.paymentId).maybeSingle();
   const pay = await admin.from("payments").update({
     status: "paid", balance_due: 0, net_collected: 0, payment_method: "credit", paid_date: paidDate,

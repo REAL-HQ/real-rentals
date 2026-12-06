@@ -11,6 +11,8 @@ import {
   leadBucket,
   leadBucketSort,
   leadFilterBuckets,
+  leadTileCounts,
+  leadTileRows,
   projectLead,
   type LeadBucket,
   type LeadFilter,
@@ -19,6 +21,52 @@ import {
 } from "./lead-priorities";
 import { loadContactAuthorNames } from "@/lib/contact-author-names";
 import { CONTACT_STATUS_KEYS, contactChangedByFleet, matchContactStaffName } from "./contact-status";
+
+/** Active and partial applications that are not already renters. Shared with the Overview card. */
+export async function loadEligibleLeads(supabaseAdmin: any): Promise<LeadRow[]> {
+  const openContacts = CONTACT_STATUS_KEYS.filter((s) => s !== "unqualified" && s !== "declined");
+  const loadFailed = new Error("Lead priorities could not be loaded. Please retry.");
+  const renterIds = new Set<string>();
+  for (let from = 0; from < 20000; from += 1000) {
+    const rentals = await supabaseAdmin
+      .from("rentals")
+      .select("application_id")
+      .order("id", { ascending: true })
+      .range(from, from + 999);
+    if (rentals.error) throw new Error(rentals.error.message);
+    if (!rentals.data) throw loadFailed;
+    const batch = rentals.data as { application_id?: string | null }[];
+    for (const rental of batch) {
+      const id = String(rental.application_id ?? "").trim();
+      if (id) renterIds.add(id);
+    }
+    if (batch.length < 1000) break;
+  }
+  const loadApplications = async (statuses: readonly string[]): Promise<LeadRow[]> => {
+    const out: LeadRow[] = [];
+    for (let from = 0; from < 20000; from += 1000) {
+      const result = await supabaseAdmin
+        .from("applications")
+        .select(LEAD_SELECT)
+        .is("deleted_at", null)
+        .in("status", statuses as string[])
+        .in("contact_status", openContacts)
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (result.error) throw new Error(result.error.message);
+      if (!result.data) throw loadFailed;
+      const batch = result.data as unknown as LeadRow[];
+      out.push(...batch);
+      if (batch.length < 1000) break;
+    }
+    return out;
+  };
+  const rows = [
+    ...(await loadApplications(ACTIVE_LEAD_STATUSES)),
+    ...(await loadApplications(["partial"])),
+  ];
+  return rows.filter((row) => !renterIds.has(row.id));
+}
 
 export const getLeadPriorities = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -36,51 +84,9 @@ export const getLeadPriorities = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const today = leadToday();
     const filter = data.filter as LeadFilter;
-    const openContacts = CONTACT_STATUS_KEYS.filter((s) => s !== "unqualified" && s !== "declined");
-    const loadFailed = new Error("Lead priorities could not be loaded. Please retry.");
-
-    // Anyone with a rental, in any status, is a renter. They are not a lead.
-    const renterIds = new Set<string>();
-    for (let from = 0; from < 20000; from += 1000) {
-      const rentals = await supabaseAdmin
-        .from("rentals")
-        .select("application_id")
-        .order("id", { ascending: true })
-        .range(from, from + 999);
-      if (rentals.error) throw loadFailed;
-      const batch = (rentals.data ?? []) as { application_id?: string | null }[];
-      for (const rental of batch) {
-        const id = String(rental.application_id ?? "").trim();
-        if (id) renterIds.add(id);
-      }
-      if (batch.length < 1000) break;
-    }
-
-    const loadApplications = async (statuses: readonly string[]): Promise<LeadRow[]> => {
-      const out: LeadRow[] = [];
-      for (let from = 0; from < 20000; from += 1000) {
-        const result = await supabaseAdmin
-          .from("applications")
-          .select(LEAD_SELECT)
-          .is("deleted_at", null)
-          .in("status", statuses as string[])
-          .in("contact_status", openContacts)
-          .order("id", { ascending: true })
-          .range(from, from + 999);
-        if (result.error) throw loadFailed;
-        const batch = (result.data ?? []) as unknown as LeadRow[];
-        out.push(...batch);
-        if (batch.length < 1000) break;
-      }
-      return out;
-    };
-
     // Buckets are decided here so a follow-up older than the last contact can
     // move to the next business day. That date is not a stored column.
-    const eligible = [
-      ...(await loadApplications(ACTIVE_LEAD_STATUSES)),
-      ...(await loadApplications(["partial"])),
-    ].filter((row) => !renterIds.has(row.id));
+    const eligible = await loadEligibleLeads(supabaseAdmin);
     const grouped = new Map<LeadBucket, LeadRow[]>(LEAD_BUCKETS.map((bucket) => [bucket, []]));
     for (const row of eligible) {
       const bucket = leadBucket(row, today);
@@ -103,12 +109,7 @@ export const getLeadPriorities = createServerFn({ method: "POST" })
       };
     };
     for (const bucket of LEAD_BUCKETS) grouped.get(bucket)!.sort(compare(bucket));
-    const counts = {
-      overdue: grouped.get("overdue")!.length,
-      new: grouped.get("new")!.length,
-      hot: grouped.get("interested")!.length,
-      incomplete: grouped.get("incomplete")!.length,
-    };
+    const counts = leadTileCounts(eligible, today);
 
     const pageBuckets = leadFilterBuckets(filter);
     let total: number;
@@ -116,7 +117,7 @@ export const getLeadPriorities = createServerFn({ method: "POST" })
 
     if (filter === "interested") {
       // Interested filter includes overdue interested rows so recent interest surfaces.
-      const interested = eligible.filter((row) => row.contact_status === "interested").sort(compare("interested"));
+      const interested = leadTileRows(eligible, "hot", today).sort(compare("interested"));
       total = interested.length;
       if (total > 0 && data.offset >= total) throw new Error("Lead priorities changed. Please refresh.");
       const selected = interested.slice(data.offset, data.offset + data.limit);

@@ -34,6 +34,8 @@ export type OutlookEntry = {
   vehicleId: string | null;
   upcomingCents: number;
   overdueCents: number;
+  /** Set only when a remainder could not be attached to a real rental or vehicle. */
+  unassigned?: boolean;
 };
 
 export type EarningsOutlook = {
@@ -71,6 +73,16 @@ export function buildEarningsOutlook(input: {
 
   const active = input.rentalRows.filter((r) => String(r.status ?? "active").trim().toLowerCase() === "active");
   const vehicleOf = new Map<string, string | null>(input.rentalRows.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
+  // Payment's own vehicle, then the rental's vehicle (closed rentals included
+  // once their row is loaded). A missing both stays unassigned.
+  const vehicleFor = (p: LedgerPayment): string | null => {
+    if (p.vehicleId) return p.vehicleId;
+    if (p.rentalId) {
+      const fromRental = vehicleOf.get(p.rentalId);
+      if (fromRental) return fromRental;
+    }
+    return null;
+  };
   const payments = withoutSupersededCharges(input.payments);
   const byRental = new Map<string, LedgerPayment[]>();
   for (const p of payments) if (p.rentalId) (byRental.get(p.rentalId) ?? byRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
@@ -103,7 +115,7 @@ export function buildEarningsOutlook(input: {
   const rows = overdueRows(payments, covered);
   for (const p of rows) {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
-    add(monthOf(p.dueDate, thisMonth), p.rentalId ? vehicleOf.get(p.rentalId) ?? null : null, "overdueCents", cents(rowBalance(p)));
+    add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)));
   }
   for (const l of ledgers) {
     const vehicleId = vehicleOf.get(l.rentalId) ?? null;
@@ -112,7 +124,7 @@ export function buildEarningsOutlook(input: {
     const ledgerCents = cents(l.overdueNow);
     if (Math.max(rowsCents, ledgerCents) <= 0) continue;
     if (rowsCents >= ledgerCents) {
-      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleId, "overdueCents", cents(rowBalance(p)));
+      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", cents(rowBalance(p)));
       continue;
     }
     // The ledger knows more (rent past due before a row was written): its overdue charges, by due month.
@@ -132,16 +144,19 @@ export function buildEarningsOutlook(input: {
   const entries = [...map.values()].sort((a, b) => a.month.localeCompare(b.month) || String(a.vehicleId ?? "").localeCompare(String(b.vehicleId ?? "")));
   const upcomingCents = entries.reduce((s, e) => s + e.upcomingCents, 0);
   let overdueCents = entries.reduce((s, e) => s + e.overdueCents, 0);
-  // One number with Payments: settle any rounding gap against fleetOverdue on this month.
+  // One number with Payments. A rounding cent stays on the largest real
+  // overdue line (its rental, vehicle and due month). Only a gap with no
+  // line at all is marked Unassigned, and it stays on the current month
+  // instead of being silently parked on a blank vehicle.
   const target = cents(fleetOverdue(ledgers, input.payments, covered, today).total);
   if (target !== overdueCents) {
     const gap = target - overdueCents;
-    const e = entries.find((x) => x.month === thisMonth && x.vehicleId == null) ?? (() => {
-      const created = { month: thisMonth, vehicleId: null, upcomingCents: 0, overdueCents: 0 };
-      entries.push(created);
-      return created;
-    })();
-    e.overdueCents += gap;
+    const real = entries.filter((x) => x.overdueCents > 0);
+    if (real.length) {
+      real.sort((a, b) => b.overdueCents - a.overdueCents || a.month.localeCompare(b.month))[0]!.overdueCents += gap;
+    } else if (gap !== 0) {
+      entries.push({ month: thisMonth, vehicleId: null, upcomingCents: 0, overdueCents: gap, unassigned: true });
+    }
     overdueCents = target;
   }
   return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents };

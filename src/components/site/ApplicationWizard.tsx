@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { useFileDrop } from "@/components/use-file-drop";
 import { CheckboxInput } from "@/components/ui/checkbox-input";
 import { inspectFiles } from "@/components/FileUploader";
@@ -1135,7 +1136,7 @@ function RentalStep({ state, update, saving, onNext }: StepProps & { onNext: () 
   // they have picked a new date themselves.
   const [carriedDate] = useState(() => Boolean(state.pickup_date));
   const canNext = !!state.vehicle_size && !!state.pickup_date && !!state.expected_duration;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = etToday();
   const place = [state.city, state.state].filter(Boolean).join(", ");
 
   return (

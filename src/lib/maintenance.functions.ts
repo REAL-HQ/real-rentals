@@ -12,9 +12,10 @@ import {
 } from "@/lib/maintenance-rules";
 import { mergeSchedules, withHistory } from "@/lib/maintenance-schedule";
 import { scrubMoney } from "@/lib/service-transaction";
+import { etToday } from "@/lib/money-rules";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => etToday();
 const money = z.number().min(0).max(1_000_000).nullable().optional();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const COST_FIELDS = ["labor_cost", "parts_cost", "tax_amount", "other_cost", "total_cost", "warranty_covered", "vendor_credit", "company_share", "partner_share", "payment_status", "payment_method"];

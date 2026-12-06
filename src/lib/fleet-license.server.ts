@@ -34,6 +34,7 @@ import {
 import { FLEET_ACTOR_LABEL, LICENSE_READING_LABEL } from "@/lib/fleet-review";
 import { addressFromApplication, isLicenseAddressColumnMissing, normalizeAddress } from "@/lib/driver-addresses";
 import { cleanLicenseName, planNameFill, type LicenseName } from "@/lib/legal-name";
+import { etToday } from "@/lib/money-rules";
 
 type Admin = any;
 export const LICENSE_FIELDS = ["dob", "license_expiration", "license_number", "license_state"] as const;
@@ -62,7 +63,7 @@ export const maskNo = (v: string) => (v.length <= 4 ? "****" : `${"*".repeat(Mat
 
 export function validateReading(body: Record<string, any>, now: Date): { ok: true; values: Partial<Record<Field, string>>; confidence: number | null } | { ok: false; error: string } {
   const values: Partial<Record<Field, string>> = {};
-  const today = now.toISOString().slice(0, 10);
+  const today = etToday(now);
   if (body.dob != null && body.dob !== "") {
     const d = isoDate(body.dob);
     if (!d) return { ok: false, error: "dob must be a real date in YYYY-MM-DD." };

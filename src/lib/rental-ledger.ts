@@ -54,6 +54,8 @@ export type LedgerPayment = CategorizableRow & {
   createdAt?: string | null;
   stripeInvoiceId?: string | null;
   stripePaymentIntentId?: string | null;
+  /** payments.vehicle_id, when the row names the car it was charged against. */
+  vehicleId?: string | null;
 };
 
 export type LedgerRental = {
@@ -95,6 +97,7 @@ export function ledgerPaymentFromRow(p: Record<string, unknown>): LedgerPayment 
     createdAt: str(p.created_at),
     stripeInvoiceId: str(p.stripe_invoice_id),
     stripePaymentIntentId: str(p.stripe_payment_intent_id),
+    vehicleId: str(p.vehicle_id),
   };
 }
 
@@ -116,7 +119,7 @@ export function ledgerRentalFromRow(r: Record<string, unknown>): LedgerRental {
 
 /** Columns every ledger read selects from payments. */
 export const LEDGER_PAYMENT_COLUMNS =
-  "id,rental_id,driver_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id";
+  "id,rental_id,driver_id,vehicle_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id";
 /** Columns every ledger read selects from rentals. */
 export const LEDGER_RENTAL_COLUMNS =
   "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents";
@@ -212,6 +215,8 @@ export type RentalLedger = {
   charges: LedgerCharge[];
   owedNow: number;
   overdueNow: number;
+  /** Late fees already inside overdueNow. A display split, not an extra total. */
+  overdueLateFees: number;
   owedByKind: Record<ChargeKind, number>;
   overdueByKind: Record<ChargeKind, number>;
   /** Days past the oldest overdue rent (from rentStanding). 0 = current; null = no due date. */
@@ -425,6 +430,7 @@ export function rentalLedger(args: {
   }
   const owedNow = money(charges.reduce((s, c) => s + c.amount, 0));
   const overdueNow = money(charges.filter((c) => c.overdue).reduce((s, c) => s + c.amount, 0));
+  const overdueLateFees = money(charges.filter((c) => c.overdue && c.label === "Late Fee").reduce((s, c) => s + c.amount, 0));
 
   // The next rent not yet owed.
   const activePlan = activeDailyPlan(plan, today);
@@ -481,6 +487,7 @@ export function rentalLedger(args: {
     charges,
     owedNow,
     overdueNow,
+    overdueLateFees,
     owedByKind,
     overdueByKind,
     overdueDays: standing.overdueDays,
@@ -734,7 +741,24 @@ export function coveredRentIds(payments: readonly LedgerPayment[], plans?: Reado
   return out;
 }
 
-export type OverdueSummary = { total: number; renters: number; rows: number; oldestDaysLate: number | null };
+export type OverdueSummary = {
+  total: number;
+  renters: number;
+  rows: number;
+  oldestDaysLate: number | null;
+  /** Late fees already included in total. Production stores them inside balance_due. */
+  lateFees: number;
+};
+
+/** Late fees already inside a row balance. Zero when balance_due is unset, so they are not added twice. */
+export function lateFeesInsideBalance(p: LedgerPayment): number {
+  const late = Math.max(0, n(p.lateFees));
+  if (late <= 0) return 0;
+  const owed = rowBalance(p);
+  if (owed <= 0) return 0;
+  if (p.balanceDue == null || p.balanceDue === "") return 0;
+  return money(Math.min(late, owed));
+}
 
 /** Overdue rows that still owe (covered rent rows only when late fees are left). Reservation holds are never overdue. */
 export function overdueRows<T extends LedgerPayment>(payments: readonly T[], covered: ReadonlySet<string>): T[] {
@@ -765,6 +789,7 @@ export function summarizeOverdue(payments: readonly LedgerPayment[], covered: Re
     renters: new Set(list.map((p) => p.driverId ?? p.rentalId ?? p.id)).size,
     rows: list.length,
     oldestDaysLate: oldest,
+    lateFees: money(list.reduce((s, p) => s + lateFeesInsideBalance(p), 0)),
   };
 }
 
@@ -776,7 +801,7 @@ export function summarizeOverdue(payments: readonly LedgerPayment[], covered: Re
  * rentals that are not active count by their status, as before.
  */
 export function fleetOverdue(
-  ledgers: readonly Pick<RentalLedger, "rentalId" | "overdueNow" | "overdueDays">[],
+  ledgers: readonly Pick<RentalLedger, "rentalId" | "overdueNow" | "overdueDays" | "overdueLateFees">[],
   payments: readonly LedgerPayment[],
   covered: ReadonlySet<string>,
   today: string,
@@ -794,6 +819,7 @@ export function fleetOverdue(
   let renters = rest.renters;
   let count = rest.rows;
   let oldest = rest.oldestDaysLate;
+  let lateFees = rest.lateFees;
   for (const l of ledgers) {
     const mine = rowsByRental.get(l.rentalId) ?? [];
     const fromRows = summarizeOverdue(mine, covered, today);
@@ -804,8 +830,12 @@ export function fleetOverdue(
     count += Math.max(mine.length, 1);
     const days = Math.max(l.overdueDays ?? 0, fromRows.oldestDaysLate ?? 0);
     if (days > 0 && (oldest == null || days > oldest)) oldest = days;
+    // The winning side already includes its late fees. Take that side's fee
+    // slice, never both, and never more than the overdue total.
+    const feeSlice = l.overdueNow >= fromRows.total ? Math.max(l.overdueLateFees ?? 0, fromRows.lateFees) : fromRows.lateFees;
+    lateFees += Math.min(amount, feeSlice);
   }
-  return { total: money(total), renters, rows: count, oldestDaysLate: oldest };
+  return { total: money(total), renters, rows: count, oldestDaysLate: oldest, lateFees: money(lateFees) };
 }
 
 // ---------------------------------------------------------------------------
@@ -822,7 +852,7 @@ export function weekStartOf(dayYmd: string): string {
 
 export type LedgerRentalSummary = Pick<
   RentalLedger,
-  "rentalId" | "cadence" | "charges" | "owedNow" | "overdueNow" | "owedByKind" | "overdueByKind" | "overdueDays" | "nextRentDue" | "upcoming" | "nextDue" | "rentStatus" | "rentViaStripe" | "holds" | "inCollections" | "autopay" | "nextCharge" | "dailyRate"
+  "rentalId" | "cadence" | "charges" | "owedNow" | "overdueNow" | "overdueLateFees" | "owedByKind" | "overdueByKind" | "overdueDays" | "nextRentDue" | "upcoming" | "nextDue" | "rentStatus" | "rentViaStripe" | "holds" | "inCollections" | "autopay" | "nextCharge" | "dailyRate"
 >;
 
 export type LedgerSnapshot = {

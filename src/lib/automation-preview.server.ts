@@ -4,14 +4,15 @@
 // placeholder so no resume token is minted. Sample data only — never a
 // real renter's details.
 import { previewCapture, PREVIEW_LINK } from "@/lib/automation-controls.server";
+import { addDays, etToday } from "@/lib/money-rules";
 
 const SAMPLE_APP = "00000000-0000-4000-8000-000000000000";
 const TO = "renter@example.com";
 
 export async function renderAutomationPreview(id: string): Promise<{ subject: string; html: string } | { subject: null; html: null; reason: string }> {
   const m = await import("@/lib/email.server");
-  const today = new Date().toISOString().slice(0, 10);
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const today = etToday();
+  const tomorrow = addDays(today, 1);
   const runs: Record<string, () => Promise<unknown>> = {
     step1_thank_you: async () => {
       const { sendStepOneThankYouEmail } = await import("@/lib/step-one-email.server");

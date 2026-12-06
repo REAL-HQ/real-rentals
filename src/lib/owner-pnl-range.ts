@@ -1,4 +1,5 @@
 import { isReservationRow, paymentCategory, paymentCategoryLabel } from "@/lib/payment-category";
+import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { excludeCoveredExpenses, makeFixedCalculator, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
@@ -627,6 +628,10 @@ function narrowDirectory(directory: OwnerPnlDirectory, filter: PnlFilter): Owner
     rentals,
     payments,
     refunds: directory.refunds.filter((refund) => refund.paymentIds.every((id) => paymentIds.has(id))),
+    reimbursements: (directory.reimbursements ?? []).filter((row) => {
+      const vehicle = String(row.vehicleId ?? row.vehicle_id ?? "");
+      return !!vehicle && vehicleIds.has(vehicle);
+    }),
     expenses: directory.expenses.filter((expense) => !!expense.vehicleId && vehicleIds.has(expense.vehicleId)),
     maintenance: directory.maintenance.filter((record) => !!record.vehicleId && vehicleIds.has(record.vehicleId)),
     vehicles: (directory.vehicles ?? []).filter((vehicle) => !filter.vehicleId || vehicle.id === filter.vehicleId),
@@ -636,7 +641,7 @@ function narrowDirectory(directory: OwnerPnlDirectory, filter: PnlFilter): Owner
 function chargesFor(charges: OwnerCharge[], directory: OwnerPnlDirectory, filter: PnlFilter): OwnerCharge[] {
   if (!filter.vehicleId && !filter.driverId) return charges;
   return charges.filter((charge) => {
-    const decision = decideCharge(charge, directory.payments, directory.rentals);
+    const decision = decideCharge(charge, directory.payments, directory.rentals, directory.swaps ?? []);
     if (decision.kind !== "vehicle") return false;
     if (filter.vehicleId && decision.vehicleId !== filter.vehicleId) return false;
     if (filter.driverId && driverOfCharge(charge, directory) !== filter.driverId) return false;
@@ -652,7 +657,7 @@ function driverOf(payment: OwnerPaymentLink, directory: OwnerPnlDirectory): stri
 }
 
 function driverOfCharge(charge: OwnerCharge, directory: OwnerPnlDirectory): string | null {
-  const decision = decideCharge(charge, directory.payments, directory.rentals);
+  const decision = decideCharge(charge, directory.payments, directory.rentals, directory.swaps ?? []);
   return renterOfCharge(charge, directory, decision.kind === "vehicle" ? decision.vehicleId : null);
 }
 
@@ -700,7 +705,7 @@ export function revenueRows(
         reference = payment.paymentIntentId || payment.invoiceId || payment.id;
       }
     }
-    const category = line.status === "deposit" ? "held" : payment ? paymentCategory(payment) : "rent";
+    const category = line.status === "deposit" ? "held" : payment ? (isOneDayRentFee(payment) ? "rent" : paymentCategory(payment)) : "rent";
     const refunded = payment ? decimalSourceCents(payment.refundedAmount ?? null) ?? 0 : 0;
     return {
       id: `${line.kind}:${line.id}`,
@@ -716,7 +721,7 @@ export function revenueRows(
       driverId,
       renterName: driverId ? names.get(driverId) ?? null : null,
       category,
-      categoryLabel: line.status === "deposit" ? "Held Funds" : payment ? paymentCategoryLabel(payment) : "Rent",
+      categoryLabel: line.status === "deposit" ? "Held Funds" : payment ? (isOneDayRentFee(payment) ? "Rent" : paymentCategoryLabel(payment)) : "Rent",
       reference,
       status: line.status,
       statusLabel: REVENUE_STATUS_LABEL[line.status],
@@ -744,7 +749,7 @@ function renterRevenue(
   for (const charge of charges) {
     if (!charge.succeeded || charge.currency !== "usd" || charge.created < window.gte || charge.created >= window.lt) continue;
     if (allow && !allow.has("stripe")) continue;
-    const decision = decideCharge(charge, directory.payments, directory.rentals);
+    const decision = decideCharge(charge, directory.payments, directory.rentals, directory.swaps ?? []);
     if (decision.kind !== "vehicle") continue;
     add(driverOfCharge(charge, directory), charge.amountCents);
   }
@@ -787,7 +792,7 @@ function unattributedRows(
   for (const charge of charges) {
     if (!charge.succeeded || charge.currency !== "usd" || charge.created < window.gte || charge.created >= window.lt) continue;
     if (allow && !allow.has("stripe")) continue;
-    const decision = decideCharge(charge, directory.payments, directory.rentals);
+    const decision = decideCharge(charge, directory.payments, directory.rentals, directory.swaps ?? []);
     if (decision.kind !== "unattributed") continue;
     const date = etYmd(new Date(charge.created * 1000));
     if (!date) continue;

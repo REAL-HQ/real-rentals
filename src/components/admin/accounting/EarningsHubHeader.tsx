@@ -369,7 +369,7 @@ function KpiRow({
         detail={!loading && kpis && kpis.refundsCents ? `Refunds ${formatEarnings(kpis.refundsCents, true)}` : undefined}
       />
       <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} />
-      <KpiCard id="profit" label="Net Profit" help={`Gross revenue minus refunds and company expenses for the ${periodWord}.`} value={loading ? null : money(scoped.netCents, !loading && !kpis)} loading={loading} valueClass={toneClass} />
+      <KpiCard id="profit" label="Net Profit" help={`Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses.`} value={loading ? null : money(scoped.netCents, !loading && !kpis)} loading={loading} valueClass={toneClass} />
       <KpiCard id="projected" label="Projected Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} />
       <KpiCard
         id="overdue"

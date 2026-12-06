@@ -3,6 +3,7 @@ import { dedupeLinkedMaintenance, type LinkedMaintenance } from "./accounting-ov
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
+import { reimbursementExpenses, type ReimbursementMoneyRow } from "@/lib/renter-reimbursements";
 import { logAudit, diffFields } from "@/lib/audit";
 
 // Vehicle expenses, receipts and per-vehicle P&L.
@@ -316,6 +317,54 @@ export type VehiclePL = {
   utilization: number | null;
 };
 
+/** Overview tiles use these totals. A failed read leaves the RPC figures, which omit reimbursements. */
+async function addReimbursementExpenses(db: any, rows: VehiclePL[], from: string | null, to: string | null): Promise<VehiclePL[]> {
+  const paid: ReimbursementMoneyRow[] = [];
+  for (let start = 0; start < 20000; start += 1000) {
+    const { data, error } = await db.from("renter_reimbursements").select("id,vehicle_id,amount,paid_on").order("id", { ascending: true }).range(start, start + 999);
+    if (error || !data) {
+      console.error("[expenses] reimbursement read failed", error?.message ?? "no rows");
+      return rows;
+    }
+    paid.push(...(data as ReimbursementMoneyRow[]));
+    if (data.length < 1000) break;
+    if (start + 1000 >= 20000) return rows;
+  }
+  const all = reimbursementExpenses(paid, { from, through: to });
+  if (!all.complete) return rows;
+  const next = rows.map((row) => {
+    const cents = all.parts.filter((part) => part.vehicleId === row.vehicle_id).reduce((sum, part) => sum + part.cents, 0);
+    if (!cents) return row;
+    const dollars = cents / 100;
+    return {
+      ...row,
+      expenses: Math.round((row.expenses + dollars) * 100) / 100,
+      net: Math.round((row.net - dollars) * 100) / 100,
+    };
+  });
+  const listed = new Set(rows.map((row) => row.vehicle_id));
+  const loose = all.parts.filter((part) => !part.vehicleId || !listed.has(part.vehicleId)).reduce((sum, part) => sum + part.cents, 0);
+  if (loose) {
+    const dollars = loose / 100;
+    next.push({
+      vehicle_id: "",
+      year: null,
+      make: null,
+      model: null,
+      license_plate: null,
+      status: null,
+      label: "Company",
+      revenue: 0,
+      expenses: dollars,
+      maintenance: 0,
+      net: -dollars,
+      days_on_rent: 0,
+      utilization: null,
+    });
+  }
+  return next;
+}
+
 /** Maintenance records that have a linked vehicle_expense. Null when the read fails (the caller keeps vehicle_pl as is). */
 async function readLinkedMaintenance<T>(db: any, use: (records: LinkedMaintenance[]) => T): Promise<T | null> {
   const ids = new Set<string>();
@@ -386,7 +435,8 @@ export const getVehiclePL = createServerFn({ method: "POST" })
 
     // vehicle_pl counts a maintenance record AND its linked expense; take the
     // linked records back out of Maintenance (display only, read only, t873u).
-    const out = (await readLinkedMaintenance(supabaseAdmin, (r) => dedupeLinkedMaintenance(raw, r, data.from ?? null, data.to ?? null).rows)) ?? raw;
+    const deduped = (await readLinkedMaintenance(supabaseAdmin, (r) => dedupeLinkedMaintenance(raw, r, data.from ?? null, data.to ?? null).rows)) ?? raw;
+    const out = await addReimbursementExpenses(supabaseAdmin, deduped, data.from ?? null, data.to ?? null);
 
     const totals = out.reduce(
       (acc, r) => ({
