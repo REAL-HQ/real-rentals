@@ -58,6 +58,7 @@ import { DRIVER_DOC_EXPIRY_CARD_ENABLED } from "@/lib/driver-doc-expiry";
 import { DRIVER_AGREEMENT_VIEW_ENABLED } from "@/lib/driver-agreement-view";
 import { DriverStaffPhotos } from "@/components/portal/DriverStaffPhotos";
 import { RentalCarPhoto } from "@/components/portal/RentalCarPhoto";
+import { THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { VehicleCell } from "@/components/admin/VehicleCell";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
 import { getDriverStaffPhotos, openDriverStaffPhoto } from "@/lib/driver-staff-photos.functions";
@@ -1258,10 +1259,10 @@ function CheckoutSignOffCard() {
                 href={m.url ?? "#"}
                 target="_blank"
                 rel="noreferrer"
-                className="block overflow-hidden rounded-lg border border-border"
+                className={`${THUMBNAIL_TILE_CLASS} block border border-border`}
               >
                 {m.media_type === "video" ? (
-                  <div className="h-20 w-full bg-soft flex items-center justify-center text-[11px] text-muted-foreground">
+                  <div className="absolute inset-0 flex items-center justify-center bg-muted text-[11px] text-muted-foreground">
                     Video
                   </div>
                 ) : (
@@ -1269,7 +1270,7 @@ function CheckoutSignOffCard() {
                     src={m.url ?? ""}
                     alt={m.angle ?? "condition"}
                     loading="lazy"
-                    className="h-20 w-full object-cover"
+                    className={`absolute inset-0 ${THUMBNAIL_IMAGE_CLASS}`}
                   />
                 )}
               </a>
@@ -1496,13 +1497,13 @@ function PicturesView() {
                 href={p.url}
                 target="_blank"
                 rel="noreferrer"
-                className="group block overflow-hidden rounded-xl border border-border"
+                className={`${THUMBNAIL_TILE_CLASS} group block border border-border`}
               >
                 <img
                   src={p.url}
                   alt={p.label}
                   loading="lazy"
-                  className="h-40 w-full object-cover transition-transform group-hover:scale-[1.03]"
+                  className={`absolute inset-0 ${THUMBNAIL_IMAGE_CLASS} transition-transform group-hover:scale-[1.03]`}
                 />
                 <div className="px-3 py-2 text-xs text-muted-foreground truncate">{p.label}</div>
               </a>

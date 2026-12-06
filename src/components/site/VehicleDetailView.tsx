@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { galleryFallbackUrl } from "@/lib/gallery-photo";
 import { representativePhoto } from "@/lib/marketing-fleet";
+import { Thumbnail, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import {
   PUBLIC_VEHICLE_DETAIL_COLUMNS,
   presentPublicVehicle,
@@ -95,7 +96,7 @@ export function VehicleDetailView({ id }: { id: string }) {
 
         <div className="mt-2 overflow-hidden rounded-2xl bg-soft">
           {photo ? (
-            <img src={photo.src} alt={photo.alt} className="aspect-[4/3] w-full object-cover" />
+            <img src={photo.src} alt={photo.alt} className={`${THUMBNAIL_TILE_CLASS} object-cover`} />
           ) : (
             <GalleryFallback id={vehicle.id} alt={vehicle.heading} />
           )}
@@ -112,7 +113,7 @@ export function VehicleDetailView({ id }: { id: string }) {
                 onClick={() => setPhotoIndex(index)}
                 className={`min-h-11 min-w-11 shrink-0 overflow-hidden rounded-lg border ${index === photoIndex ? "border-foreground" : "border-transparent"}`}
               >
-                <img src={item.src} alt="" className="h-11 w-16 object-cover" />
+                <Thumbnail src={item.src} alt="" size="sm" />
               </button>
             ))}
           </div>
@@ -172,13 +173,13 @@ export function VehicleDetailView({ id }: { id: string }) {
 function GalleryFallback({ id, alt }: { id: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
-    return <img src={representativePhoto(null)} alt={`${alt}, representative sedan`} className="aspect-[4/3] w-full object-cover" />;
+    return <img src={representativePhoto(null)} alt={`${alt}, representative sedan`} className={`${THUMBNAIL_TILE_CLASS} object-cover`} />;
   }
   return (
     <img
       src={galleryFallbackUrl(id)}
       alt={alt}
-      className="aspect-[4/3] w-full object-cover"
+      className={`${THUMBNAIL_TILE_CLASS} object-cover`}
       onError={() => setFailed(true)}
     />
   );

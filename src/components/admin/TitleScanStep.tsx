@@ -6,6 +6,7 @@ import { Camera, Loader2, AlertTriangle, ArrowRight, FileText } from "lucide-rea
 import { FileUploader } from "@/components/FileUploader";
 import { scanVehicleTitle, type TitleScanResult } from "@/lib/vehicle-title-scan.functions";
 import { MicroLabel } from "./ui";
+import { THUMBNAIL_FRAME_CLASS } from "@/components/Thumbnail";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
 
 // Photograph the title, check what was read, then fill the form.
@@ -145,7 +146,7 @@ export function TitleScanStep({ onUse }: { onUse: (prefill: Record<string, strin
               <img
                 src={preview}
                 alt=""
-                className="w-28 h-28 object-cover rounded-lg border border-[#EDEDF0] shrink-0"
+                className={`${THUMBNAIL_FRAME_CLASS} w-28 border border-[#EDEDF0] object-cover`}
               />
             )}
             <div className="min-w-0 flex-1">

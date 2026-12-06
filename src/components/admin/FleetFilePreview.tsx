@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { canThumb, lightboxShouldRequest, previewKind, typeLabel, type PreviewState, type PreviewStore } from "@/lib/fleet-file-preview";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 
 type Item = { id: string; document_id?: string | null; mime_type?: string | null; file_name?: string | null; size_bytes?: number | null };
 
@@ -31,7 +32,7 @@ export function FleetFileThumb({ item, store, onOpen }: { item: Item; store: Pre
   const name = item.file_name ?? "file";
   let inner;
   if (!item.document_id) inner = <span className="text-[10px] font-semibold text-[#55555E]">{typeLabel(kind, name)}</span>;
-  else if (thumb && p?.state === "ready") inner = <img src={p.url} alt="" className="h-full w-full object-cover" />;
+  else if (thumb && p?.state === "ready") inner = <img src={p.url} alt="" className={THUMBNAIL_IMAGE_CLASS} />;
   else if (thumb && (!p || p.state === "loading")) inner = <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-[#9A9AA3]" />;
   else if (p?.state === "restricted") inner = <span className="text-[10px] font-semibold text-[#55555E]">Restricted</span>;
   else if (thumb && p?.state === "error") inner = <span className="text-[10px] font-semibold text-[#B45309]">No Preview</span>;
@@ -45,7 +46,7 @@ export function FleetFileThumb({ item, store, onOpen }: { item: Item; store: Pre
       disabled={!item.document_id}
       onClick={onOpen}
       aria-label={`Preview ${name}`}
-      className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#EDEDF0] bg-[#EEF2FF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-default"
+      className={`${THUMBNAIL_FRAME_CLASS} flex w-14 items-center justify-center border border-[#EDEDF0] bg-[#EEF2FF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-default`}
     >
       {inner}
     </button>

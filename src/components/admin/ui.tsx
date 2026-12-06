@@ -20,6 +20,7 @@ import { fmtDate as formatDate } from "@/lib/date-format";
 import type { EvidenceTone } from "@/lib/checklist-evidence";
 import { REQUIRED_DOC_TYPES } from "@/components/admin/types";
 import { Button } from "@/components/ui/button";
+import { SegmentedGauge } from "@/components/SegmentedGauge";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
 
 // ---- Design tokens (shared across admin) --------------------------------
@@ -521,12 +522,10 @@ export function LifecycleRail({
             <div className="text-[12px] text-destructive mt-0.5 truncate">Blocker: {blocker}</div>
           )}
         </div>
-        <div className="text-right shrink-0">
-          <div className="text-[22px] font-semibold text-foreground tabular-nums leading-none">
-            {percent ?? 0}%
-          </div>
+        <div className="shrink-0">
+          <SegmentedGauge value={percent ?? 0} label="Completion Rate" size="sm" />
           {upcoming && (
-            <div className="text-[11px] text-muted-foreground mt-1">Next: {upcoming.label}</div>
+            <div className="mt-1 text-center text-[11px] text-muted-foreground">Next: {upcoming.label}</div>
           )}
         </div>
       </div>

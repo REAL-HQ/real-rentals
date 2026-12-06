@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getVehicleCards, type VehicleCardData } from "@/lib/vehicle-cards.functions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isVehicleUuid, linkedVehicleDisplay, vehicleCardsFromResponse, vehicleCellParts, type VehicleCellInput } from "@/lib/vehicle-cell";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
 
 const vehicleLink =
@@ -34,7 +35,7 @@ export function VehicleCell({
   vehicle: VehicleCellInput | null | undefined;
   vehicleId?: string | null;
   thumbnailPath?: string | null;
-  /** Accepted so existing callers compile. Every Vehicle column uses the same 64×40 pill. */
+  /** Accepted so existing callers compile. Every Vehicle column uses the same 4:3 rounded thumbnail. */
   size?: "sm" | "md" | "lg";
   /** Already-resolved image. Used when the caller cannot download the staff bucket (the owner portal). */
   photoUrl?: string | null;
@@ -63,15 +64,15 @@ export function VehicleCell({
     setOpen(false);
     void navigate({ to: "/admin", search: { tab: "vehicles", id: vehicleId } as never });
   };
-  // Reference cell: 64×40 pill, fully rounded ends. `size` does not change the look.
-  const frame = "h-10 w-16 shrink-0 overflow-hidden rounded-full bg-[#F1F1F4]";
+  // Shared 4:3 rounded rectangle. `size` does not change the look.
+  const frame = `${THUMBNAIL_FRAME_CLASS} w-16`;
   const showUrl = Boolean(photoUrl) && !photoFailed;
   const thumb = showUrl ? (
-    <img src={photoUrl!} alt="" className="h-full w-full object-cover" onError={() => setPhotoFailed(true)} />
+    <img src={photoUrl!} alt="" className={THUMBNAIL_IMAGE_CLASS} onError={() => setPhotoFailed(true)} />
   ) : photo ? (
     photo
   ) : (
-    <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="h-full w-full object-cover" />
+    <VehicleStaffPhoto path={thumbnailPath} name={p.title} className={THUMBNAIL_IMAGE_CLASS} />
   );
   const canOpen = Boolean((showUrl || thumbnailPath) && !photo);
   return (

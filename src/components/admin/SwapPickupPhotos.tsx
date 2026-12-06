@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { FileUploader } from "@/components/FileUploader";
+import { THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -143,7 +144,7 @@ export function SwapPickupPhotos({
           vehicleId={vehicleId}
           label={label}
           onEnlarge={setEnlarged}
-          className="h-10 w-14 rounded-md"
+          className="w-14"
         />
         <div className="min-w-0 text-[12px]">
           <div className="font-medium text-[#111114]">New Vehicle</div>
@@ -175,7 +176,7 @@ export function SwapPickupPhotos({
                       <button
                         type="button"
                         data-testid="swap-pickup-photo"
-                        className="block w-full overflow-hidden rounded-md border border-[#EDEDF0] bg-white"
+                        className={`${THUMBNAIL_TILE_CLASS} block border border-[#EDEDF0] bg-white`}
                         aria-label={`Enlarge Pickup Photo ${name}`}
                         title="Click To Enlarge"
                         onClick={() => setEnlarged({ url: photo.url!, label: name })}
@@ -184,7 +185,7 @@ export function SwapPickupPhotos({
                           src={photo.url}
                           alt={name}
                           loading="lazy"
-                          className="h-20 w-full object-cover"
+                          className={THUMBNAIL_IMAGE_CLASS}
                         />
                       </button>
                     ) : photo.url && heic ? (

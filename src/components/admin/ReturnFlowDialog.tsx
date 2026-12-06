@@ -326,7 +326,7 @@ export function ReturnFlowDialog({
           >
             <VehiclePickerPhoto
               vehicleId={balance.vehicleId}
-              className="h-12 w-16 rounded-md"
+              className="w-16"
               iconClassName="h-5 w-5"
               label={balance.vehicleIdentity.title}
             />

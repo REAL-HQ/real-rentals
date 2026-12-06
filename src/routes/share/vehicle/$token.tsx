@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getSharedVehiclePackage } from "@/lib/vehicle-share.functions";
 import { fmtDateTime } from "@/lib/date-format";
 import { VEHICLE_SHARE_TOKEN_RE } from "@/lib/vehicle-share";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 
 const TOKEN = VEHICLE_SHARE_TOKEN_RE;
 
@@ -72,7 +73,7 @@ function SharedVehiclePage() {
               src={`/share/vehicle-photo/${token}/${id}`}
               alt={`${pkg.title} photo ${index + 1}`}
               loading={index < 2 ? "eager" : "lazy"}
-              className="aspect-[4/3] w-full rounded-2xl border border-border bg-card object-cover shadow-sm"
+              className={`${THUMBNAIL_TILE_CLASS} border border-border bg-card object-cover`}
             />
           ))}
         </section>

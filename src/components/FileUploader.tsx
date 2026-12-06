@@ -3,6 +3,7 @@ import { Camera, CheckCircle2, FileText, Loader2, RotateCcw, Upload, X, AlertCir
 import { toast } from "sonner";
 import { useFileDrop } from "./use-file-drop";
 import { acceptsFile } from "@/components/FileDropBridge";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 
 /**
  * FileUploader — the ONE upload control for the app (see src/components/UPLOADS.md).
@@ -156,10 +157,14 @@ function Thumb({ file, large = false }: { file: File; large?: boolean }) {
     setFailed(false);
     return () => URL.revokeObjectURL(u);
   }, [file]);
-  const size = large ? "aspect-[4/3] w-full" : "h-10 w-10";
-  return url && !failed
-    ? <img src={url} alt="" onError={() => setFailed(true)} className={`${size} shrink-0 rounded object-cover`} />
-    : <span className={`flex ${size} shrink-0 items-center justify-center rounded bg-muted`}><FileText className="h-5 w-5 text-muted-foreground" /></span>;
+  const frame = large ? `${THUMBNAIL_FRAME_CLASS} w-full` : `${THUMBNAIL_FRAME_CLASS} w-10`;
+  return (
+    <span className={`${frame} flex items-center justify-center`}>
+      {url && !failed
+        ? <img src={url} alt="" onError={() => setFailed(true)} className={THUMBNAIL_IMAGE_CLASS} />
+        : <FileText className="h-5 w-5 text-muted-foreground" />}
+    </span>
+  );
 }
 
 /** File rows with preview, size, status, progress, Retry and Remove. */

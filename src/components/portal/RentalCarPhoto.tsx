@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { portalVehiclePhotoCandidates } from "@/lib/portal-vehicle-photo";
+import { THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 
 /**
  * Compact car placeholder, drawn inline. No network request, so it can never
@@ -7,7 +8,7 @@ import { portalVehiclePhotoCandidates } from "@/lib/portal-vehicle-photo";
  */
 export function CarPlaceholder() {
   return (
-    <div data-testid="rental-car-placeholder" className="flex h-32 items-center justify-center bg-soft">
+    <div data-testid="rental-car-placeholder" className={`${THUMBNAIL_TILE_CLASS} flex items-center justify-center`}>
       <svg
         data-testid="rental-car-placeholder-art"
         role="img"
@@ -51,7 +52,7 @@ export function RentalCarPhoto({
   }, [src]);
   if (!src) return <CarPlaceholder />;
   return (
-    <div className="aspect-[16/9] bg-soft relative">
+    <div className={THUMBNAIL_TILE_CLASS}>
       <img
         key={src}
         ref={img}
@@ -60,7 +61,7 @@ export function RentalCarPhoto({
         data-testid="rental-car-photo"
         onError={next}
         onLoad={(e) => { if (!e.currentTarget.naturalWidth) next(); }}
-        className="absolute inset-0 h-full w-full object-cover"
+        className={`absolute inset-0 ${THUMBNAIL_IMAGE_CLASS}`}
       />
     </div>
   );

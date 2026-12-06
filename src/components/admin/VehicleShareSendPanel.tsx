@@ -12,6 +12,7 @@ import {
   type VehicleShareOptions,
 } from "@/lib/vehicle-share.functions";
 import { loadStaffPhoto } from "@/lib/photoUrl";
+import { THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { fmtDateTime } from "@/lib/date-format";
 import { VehicleShareMessageEditor } from "./VehicleShareMessageEditor";
 
@@ -215,8 +216,8 @@ function SharePhoto({ photo, selectable, selected, onToggle }: {
     return () => { live = false; };
   }, [nearby, photo.storage_path]);
   const content = <>
-    <div ref={frame} className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-soft">
-      {url ? <img src={url} alt={photo.file_name || "Vehicle photo"} className="h-full w-full object-cover" /> : failed ? <div className="grid h-full place-items-center px-2 text-center text-[11px] text-muted-foreground">Photo Unavailable</div> : <div className="grid h-full place-items-center">{nearby && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}</div>}
+    <div ref={frame} className={THUMBNAIL_TILE_CLASS}>
+      {url ? <img src={url} alt={photo.file_name || "Vehicle photo"} className={THUMBNAIL_IMAGE_CLASS} /> : failed ? <div className="grid h-full place-items-center px-2 text-center text-[11px] text-muted-foreground">Photo Unavailable</div> : <div className="grid h-full place-items-center">{nearby && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}</div>}
       {selected && <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-brand text-brand-foreground"><Check className="h-4 w-4" /></span>}
     </div>
     <span className="mt-1.5 block truncate text-left text-[11px] text-muted-foreground">{photo.kind === "ai_enhanced" ? "AI Enhanced · " : ""}{photo.file_name || (photo.kind === "original" ? "Original" : "Approved Retouch")}{photo.published ? " · On Website" : ""}</span>

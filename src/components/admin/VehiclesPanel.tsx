@@ -25,6 +25,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { VehicleStaffPhoto } from "./VehicleStaffPhoto";
 import { VehicleCell } from "./VehicleCell";
+import { SegmentedGauge } from "@/components/SegmentedGauge";
 import { listVehicleMedia, type VehicleMedia } from "@/lib/vehicle-media.functions";
 import { VehicleProfile } from "./VehicleProfile";
 import { VehiclesCalendar } from "./VehiclesCalendar";
@@ -517,11 +518,9 @@ function FleetVehicles({
           active={statusFilter === "maintenance"}
           onClick={() => setList({ status: "maintenance" })}
         />
-        <VehicleStatCard
-          label="Utilization"
-          value={stats?.utilizationPct == null ? "—" : `${stats.utilizationPct}%`}
-          hint="Of unarchived"
-        />
+        <div className="flex min-w-0 items-center justify-center rounded-2xl border border-[#EDEDF0] bg-white px-3 py-3 shadow-sm" data-testid="vehicle-utilization" title="Rented vehicles out of unarchived vehicles">
+          <SegmentedGauge value={stats?.utilizationPct ?? null} label="Utilization" size="sm" />
+        </div>
       </div>
       <AdminToolbar compact
         search={

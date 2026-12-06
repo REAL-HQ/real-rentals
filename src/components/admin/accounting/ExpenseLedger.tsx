@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Paperclip, Pencil, Trash2 } from "lucide-react";
+import { THUMBNAIL_FRAME_CLASS } from "@/components/Thumbnail";
 import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "../AdminTableScroll";
 import { SortableColumnHeader } from "../SortableColumnHeader";
@@ -190,7 +191,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                       <td className={TD}>
                         {r.receipt_url ? (
                           <span className="inline-flex items-center gap-1.5 text-[12px] text-[#111114]" data-testid="expense-receipt-chip">
-                            {isImageReceipt(r.receipt_mime, r.receipt_name) ? <img src={r.receipt_url} alt="" className="h-8 w-8 rounded border border-[#EDEDF0] object-cover" loading="lazy" /> : <Paperclip className="h-3.5 w-3.5" />}
+                            {isImageReceipt(r.receipt_mime, r.receipt_name) ? <img src={r.receipt_url} alt="" className={`${THUMBNAIL_FRAME_CLASS} w-10 border border-[#EDEDF0] object-cover`} loading="lazy" /> : <Paperclip className="h-3.5 w-3.5" />}
                             Receipt
                           </span>
                         ) : <span className="text-[12px] text-[#8A8A93]">None</span>}

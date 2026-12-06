@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { Thumbnail, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import {
   listPartnerSubmissions,
   getSubmissionDocumentUrl,
@@ -93,7 +94,7 @@ function SubmissionCard({ s, legacy, onChanged, startListing = false }: { s: Sta
       </div>
       {s.photos.length > 0 && (
         <div className="mt-3 flex gap-2 overflow-x-auto">
-          {s.photos.map((p) => p.url ? <a key={p.path} href={p.url} target="_blank" rel="noopener noreferrer"><img src={p.url} alt="" className="h-20 w-28 rounded object-cover bg-white" /></a> : null)}
+          {s.photos.map((p) => p.url ? <a key={p.path} href={p.url} target="_blank" rel="noopener noreferrer"><Thumbnail src={p.url} alt="" size="md" className="bg-white" /></a> : null)}
         </div>
       )}
       {listing && <ListDialog s={s} onClose={() => setListing(false)} onDone={() => { setListing(false); onChanged(); }} />}
@@ -150,7 +151,7 @@ function ListDialog({ s, onClose, onDone }: { s: StaffSubmission; onClose: () =>
                 <label key={p.path} className={`relative block rounded overflow-hidden border-2 ${picked.has(p.path) ? "border-real-red" : "border-transparent"}`}>
                   <input type="checkbox" className="absolute left-1 top-1 h-[18px] w-[18px]" checked={picked.has(p.path)}
                     onChange={(e) => setPicked((cur) => { const n = new Set(cur); if (e.target.checked) n.add(p.path); else n.delete(p.path); return n; })} />
-                  {p.url ? <img src={p.url} alt="" className="h-16 w-full object-cover" /> : <div className="h-16 bg-soft" />}
+                  {p.url ? <img src={p.url} alt="" className={`${THUMBNAIL_TILE_CLASS} object-cover`} /> : <div className={THUMBNAIL_TILE_CLASS} />}
                 </label>
               ))}
             </div>

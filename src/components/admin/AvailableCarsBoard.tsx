@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "./ui";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { assignCarFromBoard, listAssignableDrivers, listAvailableCars } from "@/lib/available-cars.functions";
 import { SLOT_LABELS } from "@/lib/photo-studio";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
@@ -52,7 +53,7 @@ export function AvailableCarsBoard({ canAssign }: { canAssign: boolean }) {
               <div className="grid grid-cols-2 gap-px bg-muted">
                 {c.photos.slice(0, 4).map((p) => (
                   <div key={p.slot} className="relative bg-white">
-                    <img src={p.url ?? ""} alt={SLOT_LABELS[p.slot]} className="w-full aspect-[4/3] object-cover" />
+                    <img src={p.url ?? ""} alt={SLOT_LABELS[p.slot]} className={`${THUMBNAIL_TILE_CLASS} object-cover`} />
                   </div>
                 ))}
                 {c.photos.length === 0 && <div className="col-span-2 aspect-[8/3] grid place-items-center text-xs text-muted-foreground">No approved photos yet</div>}

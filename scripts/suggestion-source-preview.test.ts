@@ -93,7 +93,7 @@ describe("signed URL cache", () => {
 });
 
 describe("thumbnail markup", () => {
-  test("a resolved image is a 64px cover thumbnail", () => {
+  test("a resolved image is the shared 4:3 cover thumbnail", () => {
     const html = renderToStaticMarkup(h(SourceDocThumb, {
       fileName: "title-8.jpg",
       mimeType: "image/jpeg",
@@ -103,7 +103,7 @@ describe("thumbnail markup", () => {
       presetUrl: "/fixtures/title-8.jpg",
       onOpen() {},
     }));
-    expect(html).toContain("h-16");
+    expect(html).toContain("aspect-[4/3]");
     expect(html).toContain("w-16");
     expect(html).toContain("rounded-lg");
     expect(html).toContain("object-cover");

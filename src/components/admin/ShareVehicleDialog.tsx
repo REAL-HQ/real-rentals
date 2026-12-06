@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { X, Loader2, Copy, Printer, Check, ShieldCheck } from "lucide-react";
 import { getVehicleShare, type VehicleShare } from "@/lib/vehicles.functions";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { MicroLabel } from "./ui";
 import { fmtDate } from "@/lib/date-format";
 import { VehicleShareSendPanel } from "./VehicleShareSendPanel";
@@ -177,7 +178,7 @@ export function ShareVehicleDialog({
                           key={i}
                           src={url}
                           alt=""
-                          className="w-full aspect-[4/3] object-cover rounded-lg bg-[#F4F4F6]"
+                          className={`${THUMBNAIL_TILE_CLASS} object-cover bg-[#F4F4F6]`}
                         />
                       ) : null;
                     })}

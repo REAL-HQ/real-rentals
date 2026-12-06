@@ -8,6 +8,7 @@ import { Sparkles, X, FileText, AlertTriangle, ZoomIn, ZoomOut } from "lucide-re
 import { getVehicleSuggestions, applyImportDecisions } from "@/lib/fleet-inbox.functions";
 import { previewKind } from "@/lib/fleet-file-preview";
 import { loadStaffPhoto } from "@/lib/photoUrl";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 import { sourcePageNumber } from "@/lib/suggestion-source-file";
 import { loadStaffVehicleDocUrl } from "@/lib/vehicle-doc-url";
 import { SourceDocThumb, SourcePdfPage } from "@/components/admin/SourceDocThumb";
@@ -71,12 +72,12 @@ function EvidencePhoto({ path, onOpen, onPreview }: { path: string; onOpen: (url
         onPreview?.();
         onOpen(url);
       }}
-      className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[#EDEDF0] bg-[#F4F4F6]"
+      className={`${THUMBNAIL_FRAME_CLASS} w-16 border border-[#EDEDF0]`}
       aria-label="View The Photograph This Was Read From"
       aria-busy={url === undefined}
     >
       {url === undefined && <span className="absolute inset-0 animate-pulse bg-[#F2F2F4]" aria-hidden />}
-      {url && !broken && <img src={url} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />}
+      {url && !broken && <img src={url} alt="" className={THUMBNAIL_IMAGE_CLASS} onError={() => setBroken(true)} />}
       {(url === null || broken) && (
         <span className="absolute inset-0 grid place-items-center text-[#55555E]">
           <FileText className="h-5 w-5" />
