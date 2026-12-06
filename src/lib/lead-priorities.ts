@@ -208,6 +208,8 @@ export function projectLead(raw: LeadRow, bucket: LeadBucket) {
     effective_follow_up_on: effectiveFollowUpOn(raw),
     contact_status_at: raw.contact_status_at,
     contact_status_by: raw.contact_status_by,
+    /** Staff full name for the Latest Note. Null until the list resolves it, and always null for FLEET. */
+    contact_author_name: null as string | null,
     bucket,
     priority,
     reason,

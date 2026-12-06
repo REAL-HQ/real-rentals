@@ -7,14 +7,19 @@ import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
 import {
   FLEET_CONTACT_LABEL,
   CONTACT_STATUS_KEYS,
+  contactHistoryAuthor,
   contactStatusBlockers,
   contactStatusLabel,
   contactStatusPatch,
   normalizeContactStatus,
   readContactStatus,
+  type ContactNameRecord,
   type ContactStatusKey,
   type ContactStatusState,
 } from "@/lib/contact-status";
+import { loadContactAuthorNames } from "@/lib/contact-author-names";
+
+export { loadContactAuthorNames };
 
 /**
  * Setting a Contact Status, server-side.
@@ -158,6 +163,11 @@ export type ContactStatusEvent = {
   at: string;
   /** The staff member's email, "FLEET" for FLEET's automated entries, or null when the entry predates one. */
   actor: string | null;
+  /**
+   * Name to show: the staff member's full name, the mailbox fallback, or "FLEET".
+   * Resolved here, after the staff check, so the browser does not guess from the mailbox.
+   */
+  author: string;
   /** True when FLEET (the automation) made this change. */
   byFleet: boolean;
   from: ContactStatusKey | null;
@@ -181,23 +191,25 @@ export const getContactStatusHistory = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: rows } = await supabaseAdmin
       .from("audit_log")
-      .select("created_at,actor_email,metadata")
+      .select("created_at,actor_user_id,actor_email,metadata")
       .eq("entity_type", "application")
       .eq("entity_id", data.applicationId)
       .eq("action", "contact_status.set")
       .order("created_at", { ascending: false })
       .limit(200);
-    type LogRow = { created_at: unknown; actor_email: unknown; metadata: unknown };
-    return ((rows ?? []) as unknown as LogRow[]).map((r) => {
+    type LogRow = { created_at: unknown; actor_user_id: unknown; actor_email: unknown; metadata: unknown };
+    const drafts = ((rows ?? []) as unknown as LogRow[]).map((r) => {
       // metadata is jsonb: whatever was written. Read it as unknown and check
       // each value rather than trusting a shape.
       const m = (r.metadata ?? {}) as Record<string, unknown>;
       const side = (k: "from" | "to") => (m[k] ?? {}) as Record<string, unknown>;
       const to = side("to");
       const byFleet = m.decided_by === FLEET_ACTOR_LABEL || r.actor_email === FLEET_ACTOR_LABEL;
+      const actorUserId = typeof r.actor_user_id === "string" ? r.actor_user_id : null;
       return {
         at: String(r.created_at),
         byFleet,
+        actorUserId,
         actor: byFleet ? FLEET_CONTACT_LABEL : r.actor_email ? String(r.actor_email) : null,
         from: normalizeContactStatus(side("from").status),
         to: normalizeContactStatus(to.status),
@@ -205,4 +217,18 @@ export const getContactStatusHistory = createServerFn({ method: "POST" })
         followUpOn: typeof to.follow_up_on === "string" ? to.follow_up_on : null,
       };
     });
+    let names: ContactNameRecord[] = [];
+    try {
+      names = await loadContactAuthorNames(
+        supabaseAdmin,
+        context.supabase ?? supabaseAdmin,
+        drafts.map((row) => row.actorUserId),
+      );
+    } catch {
+      names = [];
+    }
+    return drafts.map(({ actorUserId, ...event }) => ({
+      ...event,
+      author: contactHistoryAuthor(event.actor, event.byFleet, names, actorUserId),
+    }));
   });

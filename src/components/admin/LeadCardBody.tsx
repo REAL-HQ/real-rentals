@@ -9,7 +9,7 @@ import {
   leadVisibleNextStep,
   type LeadAvatarQuality,
 } from "@/lib/lead-card";
-import { contactAuthorLabel } from "@/lib/contact-status";
+import { contactAuthorLabel, contactHistoryAuthor } from "@/lib/contact-status";
 import type { PriorityLead } from "@/lib/lead-priorities";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +41,8 @@ export function LeadCardBody({
   > & {
     /** Who set the Latest Note: FLEET's fixed id reads as "FLEET". Optional so older callers keep working. */
     contact_status_by?: string | null;
+    /** Staff full name for that Latest Note, already resolved. FLEET still wins over this. */
+    contact_author_name?: string | null;
     effective_follow_up_on?: string | null;
     contacted_at?: string | null;
   };
@@ -65,7 +67,8 @@ export function LeadCardBody({
   const urgency = leadUrgency(lead, today);
   const next = leadVisibleNextStep(lead.bucket);
   const note = lead.contact_status_note?.trim() || "";
-  const noteAuthor = contactAuthorLabel(lead.contact_status_by);
+  const named = lead.contact_author_name?.trim() || "";
+  const noteAuthor = contactAuthorLabel(lead.contact_status_by) ?? (named ? contactHistoryAuthor(named) : null);
   const activity = leadActivity(lead);
   const activityTitle = activity.when
     ? `${activity.label} · ${activity.when.long}`
