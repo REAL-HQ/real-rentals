@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { etToday } from "@/lib/money-rules";
 import {
   checkPaperPdf,
   sha256Hex,
@@ -72,7 +73,7 @@ export async function uploadVerified(
 ): Promise<Result> {
   assertOwnerManager(actor.role);
   const d = uploadInput.parse(raw);
-  if (!validSignedOn(d.signedOn, new Date().toISOString().slice(0, 10)))
+  if (!validSignedOn(d.signedOn, etToday()))
     throw Error("Invalid signed date");
   const bytes = Uint8Array.from(atob(d.base64), (c) => c.charCodeAt(0));
   const check = checkPaperPdf(bytes);

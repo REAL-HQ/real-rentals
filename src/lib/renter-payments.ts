@@ -7,6 +7,7 @@
  */
 
 import { easternDateOf } from "@/lib/rent-reminders";
+import { etToday } from "@/lib/money-rules";
 
 export type PaymentReceiptFields = {
   stripe_invoice_id: string | null;
@@ -346,7 +347,7 @@ export function paidDateOf(invoice: any, fields: PaymentReceiptFields = extractP
 
 export function dueDateOf(invoice: any): string {
   if (invoice?.created) return easternDateOf(Number(invoice.created));
-  if (invoice?.period_start) return new Date(Number(invoice.period_start) * 1000).toISOString().slice(0, 10);
+  if (invoice?.period_start) return etToday(new Date(Number(invoice.period_start) * 1000));
   return easternDateOf(Math.floor(Date.now() / 1000));
 }
 

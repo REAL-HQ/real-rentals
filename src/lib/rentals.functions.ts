@@ -1,5 +1,6 @@
 import { RECORD_RENTAL_CONTRACT_ENABLED } from "./record-rental-contract";
 import { rentalEndPastCap, RENTAL_END_PAST_CAP_ERROR } from "@/lib/agreement-dates";
+import { etToday } from "@/lib/money-rules";
 import { END_RENTAL_SAFE_V1_ENABLED } from "./record-rental-live-path";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -243,7 +244,7 @@ export async function evaluateReadiness(
         });
       }
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = etToday();
       if (v.registration_expires_on && v.registration_expires_on < today) {
         warnings.push("Vehicle registration is expired.");
       }
@@ -739,7 +740,7 @@ export const endRental = createServerFn({ method: "POST" })
     if (rental.stripe_subscription_id || rental.autopay_active)
       return { ok: false as const, error: "This rental still has a weekly Stripe subscription, so ending it now would keep charging the driver. Cancel the subscription in the Stripe Dashboard (the app clears it once Stripe confirms), then end the rental. Record the return inspection now if the car is back." };
 
-    const endDate = data.endDate ?? new Date().toISOString().slice(0, 10);
+    const endDate = data.endDate ?? etToday();
 
     const mileageError = (error: { message?: string }) => {
       const m = String(error.message);

@@ -22,6 +22,7 @@ import {
   type CollectionsPlanRental,
 } from "@/lib/collections-plan";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
+import { addDays as addEtDays, etToday } from "@/lib/money-rules";
 
 export const Route = createFileRoute("/api/public/cron/ops-reminders")({
   server: {
@@ -61,8 +62,8 @@ async function handle(request: Request): Promise<Response> {
   const on = (key: string) => isAutomationOn(controls.value, key);
 
   const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
-  const tomorrowStr = addDays(today, 1);
+  const todayStr = etToday(today);
+  const tomorrowStr = addEtDays(todayStr, 1);
   const since = new Date(today.getTime() - 6 * 24 * 3600 * 1000).toISOString(); // license / agreement reminders: 1 per 6 days
 
   let pastDue = 0;
@@ -316,7 +317,7 @@ async function handle(request: Request): Promise<Response> {
   }
 
   // ---- 2. License expiring within 30 days -----------------------------------
-  const in30 = new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+  const in30 = addEtDays(todayStr, 30);
   const { data: expiring } = await supabaseAdmin
     .from("applications")
     .select("id,full_name,email,user_id,license_expiration,status")
@@ -435,7 +436,7 @@ async function handle(request: Request): Promise<Response> {
   }
 
   // ---- 5. Expiring driver documents (ops digest) ---------------------------
-  const docHorizon = new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+  const docHorizon = addEtDays(todayStr, 30);
   const { data: expiringDocs } = await supabaseAdmin
     .from("documents")
     .select("id,category,label,expires_at,driver_id")

@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -61,7 +62,7 @@ const HANDOFF_TYPE: Record<Handoff, string> = {
   checkin: "return",
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => etToday();
 
 export function BookingActions({
   d,

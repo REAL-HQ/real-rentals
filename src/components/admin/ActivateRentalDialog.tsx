@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { maxRentalEndIso } from "@/lib/agreement-dates";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, inputCls } from "./modal";
@@ -78,7 +79,7 @@ export function ActivateRentalDialog({
 
   const [weeklyRate, setWeeklyRate] = useState("");
   const [deposit, setDeposit] = useState("");
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(etToday());
   const [endDate, setEndDate] = useState("");
   const [depositHeld, setDepositHeld] = useState(false);
   const [pickupMiles, setPickupMiles] = useState("");

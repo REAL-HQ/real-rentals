@@ -4,7 +4,7 @@ export type PayDeps = {
   refuseStaff: (userId: string) => Promise<void>;
   userDb: any;
   admin: any;
-  rentalBalance: (admin: any, rentalId: string) => Promise<{ processing: boolean; rows: any[]; cents: number }>;
+  rentalBalance: (admin: any, rentalId: string) => Promise<{ processing: boolean; rows: any[]; cents: number; ledgerCents?: number }>;
   collectRows: (admin: any, stripe: any, rows: any[], opts: any) => Promise<{ paymentIntentId: string } | { error: string; outcome?: string }>;
   stripe: () => any;
   errorMessage: (e: unknown) => string;
@@ -29,12 +29,19 @@ export async function payRentalBalanceCore(
     if (!rental || rental.driver_id !== userId) throw new Error('Rental not found');
     if (!rental.stripe_customer_id || !rental.stripe_payment_method_id) throw new Error('No card on file');
     // Same computation as the portal's balance (getRentalBilling).
-    const { processing, rows, cents } = await d.rentalBalance(d.admin, data.rentalId);
+    const posted = await d.rentalBalance(d.admin, data.rentalId);
+    const { processing, rows, cents } = posted;
+    const shown = typeof posted.ledgerCents === "number" ? posted.ledgerCents : cents;
     // A payment still Processing blocks a new one; collectRows enforces this atomically too.
     if (processing)
       return { error: 'A payment is still being confirmed by Stripe. Please don\'t pay again; your balance updates once it is confirmed.' };
-    if (!rows.length) return { error: 'Nothing is owed on this rental.' };
-    if (cents !== Math.round(data.amountCents)) return { error: 'Your balance changed. Refresh and try again.' };
+    if (!rows.length) {
+      if (shown > 0 && Math.round(data.amountCents) === shown)
+        return { error: 'This amount is due, but it is not a posted charge yet, so it cannot be paid from here.' };
+      return { error: 'Nothing is owed on this rental.' };
+    }
+    if (shown !== Math.round(data.amountCents)) return { error: 'Your balance changed. Refresh and try again.' };
+    if (cents !== shown) return { error: 'Part of this balance is not a posted charge yet. Refresh and try again.' };
     let chargeMetadata: Record<string, string> = {};
     if (typeof d.admin?.from === "function") {
       try {

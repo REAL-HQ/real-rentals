@@ -6,6 +6,7 @@
  */
 import { formatDateUs } from "@/lib/fixed-costs";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
+import { ledgerTollCents, netAfterReserve, netWithLedgerTolls, reserveSetAside } from "@/lib/owner-pnl-fixed";
 
 export type MoneyCell = number | string | null;
 
@@ -47,19 +48,23 @@ export type StatementInput = {
   companyFeesCents: number | null;
   priorCompanyFeesCents: number | null;
   fixed?: { since: string; current: FixedPick | null; previous: FixedPick | null } | null;
+  /** Toll and ticket bills for this period, from the same ledger read as the Earnings tiles. */
+  tollsCents?: number | null;
 };
 
 const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 const FEES_HELP = "Stripe processing fees. A company cost, not split by car, so each car net is revenue minus refunds minus expenses.";
-const RESERVE_HELP = "A set-aside. It shrinks, down to $0, to keep each car at its net goal. Real repairs still show in Expenses.";
-const NET_HELP = "Gross revenue minus refunds, expenses, fixed costs and fees.";
+const RESERVE_HELP = "A set-aside. It is not an expense and it does not lower Net. It shrinks, down to $0, to keep each car at its goal. Real repairs still show in Expenses.";
+const NET_AFTER_RESERVE_HELP = "Net minus the reserve set-aside. The set-aside is not an expense.";
+const NET_HELP = "Gross revenue minus refunds, expenses, tolls and tickets, fixed costs and fees. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.";
+const TOLLS_HELP = "Toll and ticket bills for this period. They lower Net on this statement and on the Earnings tiles.";
 const REVENUE_HELP = "Verified Stripe charges plus recorded payments, before refunds. Held funds are excluded.";
 
 /** Explanatory paragraphs that moved onto ? tips. Factual notes stay on the page. */
 const STANDING_NOTES = new Set([
   "Stripe fees are a company cost. They are not split by car, so each car net is revenue minus refunds minus expenses.",
   "All-time figures show only under All Time. The CSV keeps whole-company all-time columns, which ignore the filters.",
-  "The Maintenance Reserve is a set-aside. It shrinks, down to $0, to keep each car at its net goal, and real repairs still show in Expenses.",
+  "The reserve set-aside is not an expense and does not lower Net. It is shown below Net. Real repairs still show in Expenses.",
 ]);
 
 export function amountIsZero(value: MoneyCell): boolean {
@@ -75,8 +80,9 @@ function netIsPartial(month: MonthBits): boolean {
 }
 
 /**
- * P&L lines in statement order. Fixed cost parts sit under Fixed Costs.
- * A filter that turns Fixed Costs off leaves those lines out, same as before.
+ * P&L lines in statement order. Fixed Costs sits under Expenses, and its
+ * parts sit under Fixed Costs. A filter that turns Fixed Costs off leaves
+ * those lines out, same as before.
  */
 export function statementRows(input: StatementInput): StatementRow[] {
   const prev = input.previous;
@@ -86,6 +92,19 @@ export function statementRows(input: StatementInput): StatementRow[] {
     { id: "refunds", label: "Refunds", help: REFUNDS_HELP, current: input.current.refundsCents, previous: prev?.refundsCents ?? null, change: change?.refundsCents ?? null, parentId: null, always: false },
     { id: "expenses", label: "Expenses", help: EXPENSES_HELP, current: input.current.expenseCents, previous: prev?.expenseCents ?? null, change: change?.expenseCents ?? null, parentId: null, always: true },
   ];
+  const tolls = ledgerTollCents(input.tollsCents);
+  if (tolls !== 0) {
+    rows.push({
+      id: "tolls",
+      label: "Tolls & Tickets",
+      help: TOLLS_HELP,
+      current: tolls,
+      previous: null,
+      change: null,
+      parentId: null,
+      always: false,
+    });
+  }
   const fx = input.fixed?.current ? input.fixed : null;
   if (fx?.current) {
     const cur = fx.current;
@@ -103,11 +122,10 @@ export function statementRows(input: StatementInput): StatementRow[] {
       previous: prior ? pick(prior) : null,
       change: prior ? pick(cur) - pick(prior) : null,
     });
-    rows.push(line("fixed", "Fixed Costs", since, (l) => l.totalCents, null));
+    rows.push(line("fixed", "Fixed Costs", since, (l) => reserveSetAside(l).expenseCents, "expenses"));
     rows.push(line("commercial", "Commercial Insurance", "The fleet's commercial insurance, split across the cars.", (l) => l.commercialCents, "fixed"));
     rows.push(line("renter_insurance", "Renter Insurance", "Renter policy cost charged as a fixed cost.", (l) => l.renterCents, "fixed"));
     rows.push(line("gps", "GPS", "Tracker fees, spare trackers included. A recorded GPS bill is left out when Fixed Costs already charge one.", (l) => l.gpsCents, "fixed"));
-    rows.push(line("reserve", "Maintenance Reserve", RESERVE_HELP, (l) => l.reserveCents, "fixed"));
   }
   const feesChange = input.companyFeesCents === null || input.priorCompanyFeesCents === null ? null : input.companyFeesCents - input.priorCompanyFeesCents;
   rows.push({
@@ -120,24 +138,66 @@ export function statementRows(input: StatementInput): StatementRow[] {
     parentId: null,
     always: false,
   });
+  const currentNet: MoneyCell = netIsPartial(input.current) ? "Partial" : netWithLedgerTolls(input.current.netCents, tolls);
+  const previousNet: MoneyCell = prev ? (netIsPartial(prev) ? "Partial" : prev.netCents) : null;
+  const netChange = typeof currentNet === "number" && typeof previousNet === "number"
+    ? (Number.isSafeInteger(currentNet - previousNet) ? currentNet - previousNet : null)
+    : (change?.netCents ?? null);
   rows.push({
     id: "net",
     label: "Net",
     help: NET_HELP,
-    current: netIsPartial(input.current) ? "Partial" : input.current.netCents,
-    previous: prev ? (netIsPartial(prev) ? "Partial" : prev.netCents) : null,
-    change: change?.netCents ?? null,
+    current: currentNet,
+    previous: previousNet,
+    change: netChange,
     parentId: null,
     always: true,
   });
+  const reserveNow = fx?.current?.reserveCents ?? 0;
+  const reservePrev = fx?.previous?.reserveCents ?? 0;
+  if (fx?.current && (reserveNow !== 0 || reservePrev !== 0)) {
+    const netValue = rows[rows.length - 1]?.current;
+    const priorNet = rows[rows.length - 1]?.previous;
+    rows.push({
+      id: "reserve",
+      label: "Reserve Set-Aside",
+      help: RESERVE_HELP,
+      current: reserveNow,
+      previous: fx.previous ? reservePrev : null,
+      change: fx.previous ? reserveNow - reservePrev : null,
+      parentId: null,
+      always: false,
+    });
+    rows.push({
+      id: "net_after_reserve",
+      label: "Net After Reserve",
+      help: NET_AFTER_RESERVE_HELP,
+      current: typeof netValue === "number" ? netAfterReserve(netValue, reserveNow) : netValue,
+      previous: typeof priorNet === "number" ? netAfterReserve(priorNet, reservePrev) : priorNet,
+      change: typeof netValue === "number" && typeof priorNet === "number"
+        ? (netAfterReserve(netValue, reserveNow) ?? 0) - (netAfterReserve(priorNet, reservePrev) ?? 0)
+        : null,
+      parentId: null,
+      always: false,
+    });
+  }
   return rows;
 }
 
-/** Hide $0 lines, and keep fixed-cost parts tucked under Fixed Costs until it is opened. */
+/** Hide $0 lines. A row stays hidden until every parent above it is open. */
 export function visibleStatementRows(rows: readonly StatementRow[], opts: { showZeros: boolean; expandedIds: readonly string[] }): StatementRow[] {
   const expanded = new Set(opts.expandedIds);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const tucked = (row: StatementRow) => {
+    let parentId = row.parentId;
+    while (parentId) {
+      if (!expanded.has(parentId)) return true;
+      parentId = byId.get(parentId)?.parentId ?? null;
+    }
+    return false;
+  };
   return rows.filter((row) => {
-    if (row.parentId && !expanded.has(row.parentId)) return false;
+    if (tucked(row)) return false;
     if (opts.showZeros || row.always) return true;
     return !rowIsZero(row);
   });

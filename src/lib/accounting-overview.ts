@@ -3,6 +3,7 @@
 // (bounded by fleet size), so search filters those rows; totals, cards and the
 // P&L statement are never filtered by search.
 import { cleanSearch, vehicleWordsMatch } from "./accounting-expense-query";
+import { etDay } from "@/lib/money-rules";
 
 export type VehicleSearchSource = {
   id: string; unit_number?: string | null; year?: number | null; make?: string | null; model?: string | null;
@@ -46,7 +47,7 @@ export type LinkedMaintenance = { id: string; vehicle_id: string | null; company
 
 /** The same day vehicle_pl places a maintenance record on: performed_on, else completed_at, else created_at. */
 export function maintenanceDay(m: Pick<LinkedMaintenance, "performed_on" | "completed_at" | "created_at">): string | null {
-  return (m.performed_on ?? m.completed_at ?? m.created_at ?? "").slice(0, 10) || null;
+  return etDay(m.performed_on) ?? etDay(m.completed_at) ?? etDay(m.created_at);
 }
 
 /**

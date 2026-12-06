@@ -43,6 +43,13 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
     ? await supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", otherRentals).eq("status", "paid").limit(PAGE)
     : { data: [], error: null };
   if (paidOnOthers.error) throw new Error(paidOnOthers.error.message);
+  // Closed (and any non-active) rentals that still have overdue rows. The
+  // vehicle map needs their vehicle_id; they are not treated as active.
+  const closedRentals = otherRentals.length
+    ? await supabaseAdmin.from("rentals").select(LEDGER_RENTAL_COLUMNS).in("id", otherRentals).limit(PAGE)
+    : { data: [], error: null };
+  if (closedRentals.error) throw new Error(closedRentals.error.message);
+  for (const row of (closedRentals.data ?? []) as unknown as Record<string, unknown>[]) rentalRows.push(row);
 
   const byId = new Map<string, LedgerPayment>();
   for (const res of [onActive, overdueOpen, paidInRange, paidOnOthers]) {

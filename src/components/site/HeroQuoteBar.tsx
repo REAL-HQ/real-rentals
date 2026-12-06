@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
 import { PhoneLink } from "./PhoneLink";
 import { ReactNode, useEffect, useMemo, useState } from "react";
@@ -26,7 +27,7 @@ export function HeroQuoteBar({
   );
   const [city, setCity] = useState(presetCitySlug ?? "");
   const [pickup, setPickup] = useState("");
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = useMemo(() => etToday(), []);
 
   useEffect(() => {
     (async () => {

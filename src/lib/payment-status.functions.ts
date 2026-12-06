@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requiredTier, targetStatus, type PaymentStatusAction } from "@/lib/payment-status-rules";
+import { etToday } from "@/lib/money-rules";
 
 // Staff status changes on a payment row: Change Status (between open statuses), Mark as Paid,
 // Waive and Void. Rules live in payment-status-rules.ts. Each change needs a reason, applies only
@@ -51,7 +52,7 @@ export const changePaymentStatus = createServerFn({ method: "POST" })
     if (row.status !== data.expectedStatus)
       return { error: "This charge changed since the list loaded, so nothing was changed. Reload Payments and check it." };
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = etToday();
     const label = { set_open_status: `Status ${row.status} → ${to}`, mark_paid: `Marked paid (${data.method})`, waive: "Waived", void: "Voided" }[action];
     const patch: Record<string, unknown> = {
       status: to,

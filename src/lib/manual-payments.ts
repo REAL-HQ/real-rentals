@@ -3,6 +3,8 @@
 // The database stays the authority once applied; this module drives the gated
 // preview UI and its tests. Nothing here writes data.
 
+import { etToday } from "@/lib/money-rules";
+
 export const MANUAL_PAYMENTS_LIVE = false; // flips only after the DB foundation is approved + applied
 export const PENDING_HOURS = 48;
 
@@ -44,7 +46,7 @@ export type Input = { method: Method; amount: number; receivedOn: string; refere
 export function validateRecord(i: Input, charge: Charge, all: Collection[], role: Role, now: Date): string | null {
   if (!canRecord(role)) return "Not allowed to record payments";
   if (!(i.amount > 0)) return "Enter an amount above $0";
-  if (i.receivedOn > now.toISOString().slice(0, 10)) return "Date received cannot be in the future";
+  if (i.receivedOn > etToday(now)) return "Date received cannot be in the future";
   const ref = normRef(i.reference);
   if (["cash_app", "venmo", "zelle", "bank_transfer", "money_order"].includes(i.method) && !i.hasReceipt && !ref) return "Add a receipt or a transaction reference";
   if (i.method === "check" && !i.hasReceipt) return "Add a check image or deposit confirmation";

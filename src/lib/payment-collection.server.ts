@@ -16,6 +16,7 @@
 // number), and no update ever moves a row out of 'paid' except a refund.
 
 import { getStripeErrorMessage, type createStripeClient } from "@/lib/stripe.server";
+import { etToday } from "@/lib/money-rules";
 
 type Stripe = ReturnType<typeof createStripeClient>;
 
@@ -38,7 +39,7 @@ export const REASON_TO_TYPE: Record<string, string> = {
   other: "other",
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => etToday();
 
 /**
  * Stripe idempotency key for one attempt on a set of rows. One row keeps the readable form; a set

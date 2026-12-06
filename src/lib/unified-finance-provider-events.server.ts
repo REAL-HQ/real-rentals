@@ -1,4 +1,5 @@
 import type { createStripeClient } from './stripe.server';
+import { etToday } from '@/lib/money-rules';
 import type { ProviderRow, SourceActor, SourceScope } from './unified-finance-source-contracts';
 import { requireSourceActor } from './unified-finance-source-contracts';
 
@@ -22,7 +23,7 @@ export type ProviderEvidence = {
 const ref = (v: unknown): string | null => typeof v === 'string' && v ? v : v && typeof v === 'object' && 'id' in v ? ref(v.id) : null;
 const cents = (v: unknown): v is number => Number.isSafeInteger(v);
 const currency = (v: unknown): string | null => typeof v === 'string' && /^[a-z]{3}$/.test(v) ? v.toUpperCase() : null;
-const date = (v: number) => Number.isSafeInteger(v) && v > 0 ? new Date(v * 1000).toISOString().slice(0,10) : null;
+const date = (v: number) => Number.isSafeInteger(v) && v > 0 ? etToday(new Date(v * 1000)) : null;
 
 export async function readFinanceProviderEvents(gateway: FinanceEventGateway, authorize: () => Promise<SourceActor>, scope: SourceScope,
   window: { gte: number; lt: number }, options: { maxPages?: number; signal?: AbortSignal } = {}): Promise<ProviderEvidence> {

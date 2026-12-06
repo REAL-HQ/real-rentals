@@ -6,7 +6,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   CHART_DIM_OPACITY,
-  EARNED_EXCLUDES_NOTE,
   EARNINGS_BUCKETS,
   OUTLOOK_SERIES,
   adoptEarningsScope,
@@ -208,7 +207,6 @@ describe("year and month tile scope", () => {
     expect(upcoming.color).toBe("#6B7C90");
     expect(other.color).not.toBe(upcoming.color);
     expect(upcoming.color.startsWith("#")).toBe(true);
-    expect(EARNED_EXCLUDES_NOTE).toBe("Upcoming and Overdue are not in Earned.");
   });
 });
 
@@ -270,7 +268,7 @@ describe("header source", () => {
     expect(chart).toContain("fillOpacity");
     expect(chart).not.toMatch(/gradient|linearGradient/i);
     expect(src).toContain("earnings-hub-period");
-    expect(src).toContain("earnings-hub-earned-note");
+    expect(src).not.toContain("earnings-hub-earned-note");
   });
   test("legend is centered as a group, with each item centered", () => {
     expect(src).toMatch(/data-testid="earnings-hub-legend"/);

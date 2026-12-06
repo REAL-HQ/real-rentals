@@ -29,6 +29,8 @@ import {
 } from "@/lib/fleet-summary";
 import { BilledCollectedChart, COLLECTED_STROKE } from "./BilledCollectedChart";
 import { buildWeeklyBilledCollected, OVERVIEW_REVENUE_TYPES } from "@/lib/overview-weekly-revenue";
+import { coveredRentIds, fleetOverdue, ledgerPaymentFromRow } from "@/lib/rental-ledger";
+import { etToday } from "@/lib/money-rules";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
 import { useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
@@ -171,6 +173,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const [rawOverdueCount, setOverdueCount] = useState(0);
   const [rawOverdueRenters, setOverdueRenters] = useState(0);
   const [rawOverdueAmt, setOverdueAmt] = useState(0);
+  const [rawLateFees, setLateFees] = useState(0);
   // Collections card reads the shared ledger snapshot (rental-ledger.ts), the same numbers as
   // Payments > Overdue Now: covered weeks and daily plans honored, Reservation Fee holds left out.
   // The raw read above stays as the fallback while the snapshot loads or for tiers without it.
@@ -180,6 +183,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const overdueAmt = ledgerSnap.data ? ledgerSnap.data.overdue.total : rawOverdueAmt;
   const overdueCount = ledgerSnap.data ? ledgerSnap.data.overdue.rows : rawOverdueCount;
   const overdueRenters = ledgerSnap.data ? ledgerSnap.data.overdue.renters : rawOverdueRenters;
+  const lateFees = ledgerSnap.data ? ledgerSnap.data.overdue.lateFees : rawLateFees;
   // A payment change on any page (ledger-refresh.ts) reloads every Overview read.
   const ledgerVersion = useLedgerVersion();
   const [activeRentalCount, setActiveRentalCount] = useState<number | null>(null);
@@ -292,17 +296,17 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
         // and is deliberately absent.
         supabase
           .from("payments")
-          .select("amount, balance_due, driver_id, type, reason, notes, status")
+          .select("id, rental_id, amount, balance_due, late_fees, driver_id, type, reason, notes, status, due_date, paid_date, net_collected, refunded_amount")
           .in("status", [...COLLECTIONS_WATCH_STATUSES]),
         supabase
           .from("payments")
-          .select("net_collected, paid_date, type, status, amount, refunded_amount")
+          .select("id, rental_id, driver_id, net_collected, paid_date, due_date, type, status, amount, balance_due, late_fees, refunded_amount, reason, notes")
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", d84),
         supabase
           .from("payments")
-          .select("amount, due_date, type, status, reason, notes")
+          .select("id, rental_id, driver_id, amount, balance_due, late_fees, due_date, paid_date, type, status, reason, notes, net_collected, refunded_amount")
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("due_date", d84),
         supabase
@@ -310,7 +314,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           .select("end_date")
           .eq("status", "active")
           .not("end_date", "is", null)
-          .gte("end_date", new Date().toISOString().slice(0, 10))
+          .gte("end_date", etToday(now))
           .order("end_date", { ascending: true })
           .limit(1),
         supabase
@@ -356,15 +360,24 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
         // it.
         setAppsFailed(true);
       }
-      // Outstanding = balance still due (falls back to the billed amount). The
-      // collections query has no net_collected, so summing it was always $0.
-      const sumOutstanding = (rows?: any[] | null) =>
-        (rows ?? []).reduce((a, r) => a + (Number(r.balance_due ?? 0) || Number(r.amount ?? 0)), 0);
-      // An unpaid Reservation Fee is a pending hold, not Past Due and not Billed.
+      // Fallback until the shared snapshot loads. Same fleetOverdue rule as
+      // Payments and Earnings: balance_due of 0 stays 0, covered weeks drop out.
       const overdueRows = ((overdueQ.data ?? []) as any[]).filter((row) => !isUnpaidReservationFee(row));
-      setOverdueAmt(sumOutstanding(overdueRows));
-      setOverdueCount(overdueRows.length);
-      setOverdueRenters(new Set(overdueRows.map((r) => r.driver_id).filter(Boolean)).size);
+      const coverRows = [...overdueRows, ...((pay12wQ.data ?? []) as any[])];
+      const seen = new Set<string>();
+      const unique = coverRows.filter((row) => {
+        const id = row?.id ? String(row.id) : "";
+        if (!id) return true;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      const payments = unique.map((row) => ledgerPaymentFromRow(row));
+      const summary = fleetOverdue([], payments, coveredRentIds(payments), etToday(now));
+      setOverdueAmt(summary.total);
+      setOverdueCount(summary.rows);
+      setOverdueRenters(summary.renters);
+      setLateFees(summary.lateFees);
 
 
       // 12-week weekly buckets — same revenue types as the Revenue card
@@ -601,8 +614,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
             appsFailed
               ? "Counts Unavailable"
               : [
-                  newApps !== null && newApps > 0 ? `${newApps} New` : null,
-                  pendingApps !== null && pendingApps > 0 ? `${pendingApps} Pending` : null,
+                  newApps !== null && newApps > 0 ? `${newApps} New Leads` : null,
+                  pendingApps !== null && pendingApps > 0 ? `${pendingApps} Incomplete` : null,
                 ]
                   .filter(Boolean)
                   .join(" · ") || "Newest first"
@@ -689,12 +702,12 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           )}
         </SectionCard>
 
-      <BilledCollectedSection weekly={weekly} overdueAmt={overdueAmt} />
+      <BilledCollectedSection weekly={weekly} overdueAmt={overdueAmt} lateFees={lateFees} />
     </div>
   );
 }
 
-function BilledCollectedSection({ weekly, overdueAmt }: { weekly: WeekPoint[]; overdueAmt: number }) {
+function BilledCollectedSection({ weekly, overdueAmt, lateFees }: { weekly: WeekPoint[]; overdueAmt: number; lateFees: number }) {
   const totBilled = weekly.reduce((sum, week) => sum + week.billed, 0);
   const totCollected = weekly.reduce((sum, week) => sum + week.collected, 0);
   const collectionRate = totBilled > 0 ? Math.round((totCollected / totBilled) * 100) : null;
@@ -724,6 +737,7 @@ function BilledCollectedSection({ weekly, overdueAmt }: { weekly: WeekPoint[]; o
           <span>Collected <b className="font-semibold tabular-nums" style={{ color: COLLECTED_STROKE }}>{usd(totCollected)}</b></span>
           <span className={overdueAmt > 0 ? "text-[#D03020]" : "text-[#9A9AA3]"}>
             Past Due <b className="font-semibold tabular-nums">{usd(overdueAmt)}</b>
+            {lateFees > 0 ? <span className="tabular-nums">, incl. {usd(lateFees)} Late Fees</span> : null}
           </span>
         </div>
       </div>

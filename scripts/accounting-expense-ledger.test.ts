@@ -123,7 +123,7 @@ describe("union", () => {
     expect(bySource.stripe?.reference).toBe("txn_123456…cdef");
     expect(bySource.stripe?.amount).toBe(3.2);
     expect(bySource.stripe?.incurred_on).toBe(FROM);
-    expect(LEDGER_SOURCE_LABEL).toEqual({ manual: "Manual", toll: "Toll Charge", ticket: "Ticket", stripe: "Stripe" });
+    expect(LEDGER_SOURCE_LABEL).toEqual({ manual: "Manual", toll: "Toll Charge", ticket: "Ticket", stripe: "Stripe", reimbursement: "Reimbursement" });
     expect(window.gte).toBeGreaterThan(0);
   });
 
@@ -331,7 +331,7 @@ describe("totals and the expenses card", () => {
     expect(lines.expenses).toEqual([
       "Operating $40.00",
       "Tolls & Tickets $6.50",
-      "Fixed $5.00 (Reserve $1.00)",
+      "Fixed $5.00",
       "Fees $3.20",
     ]);
   });
@@ -353,7 +353,9 @@ describe("totals and the expenses card", () => {
     } as never);
     expect(k.tollsCents).toBe(0);
     expect(k.profitCents).toBe(5_200);
-    expect(k.expensesCents).toBe(4_800);
+    expect(k.reserveCents).toBe(100);
+    expect(k.fixedCents).toBe(400);
+    expect(k.expensesCents).toBe(4_700);
   });
 
   test("fixed costs and the reserve are not ledger rows", () => {

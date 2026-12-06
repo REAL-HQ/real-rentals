@@ -142,7 +142,7 @@ console.log("\n================= a Manager, with applications refused in the bro
   const body = await page.locator("body").innerText();
   ok(/Dana Reyes/.test(body), "the recent applicants render");
   ok(/Marcus Hall/.test(body), "  both of them");
-  ok(/1 New/.test(body) && /1 Pending/.test(body), "the New and Pending counts render");
+  ok(/1 New Leads/.test(body) && /1 Incomplete/.test(body), "the New Leads and Incomplete counts render");
   ok(!/Counts Unavailable/.test(body), "  and are not reported unavailable");
   ok(!/Could Not Load Applications/.test(body), "the list does not claim it failed");
   ok(await page.locator('option[value="readiness"]').count() > 0, "the Readiness sort is offered");
@@ -160,7 +160,7 @@ console.log("\n================= a Coordinator");
   const { ctx, page, errors } = await open("coordinator");
   const body = await page.locator("body").innerText();
   ok(/Dana Reyes/.test(body), "a Coordinator still sees the recent applicants");
-  ok(/1 New/.test(body) && /1 Pending/.test(body), "and the operational counts");
+  ok(/1 New Leads/.test(body) && /1 Incomplete/.test(body), "and the operational counts");
   // Readiness badges on Lead Priorities cards are manager-only; Coordinators still see the queue.
   ok(/Lead Priorities/.test(body), "a Coordinator still sees Lead Priorities");
   ok(await page.locator('option[value="readiness"]').count() === 0,

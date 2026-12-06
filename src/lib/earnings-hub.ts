@@ -13,7 +13,7 @@
 export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other";
 
 /** Company costs only. Not the red chart series (that series is Incidentals). */
-export const EXPENSES_HELP = "Costs the company pays, like maintenance, repairs, reimbursements and insurance. Deducted from gross revenue.";
+export const EXPENSES_HELP = "Costs the company pays, like maintenance, repairs, insurance, and renter reimbursements. Renter reimbursements are included. Deducted from gross revenue.";
 
 /** Toll, damage, and fee payments billed back to renters. The red chart series. */
 export const INCIDENTALS_HELP = "Tolls, violations, damage, fuel and fees billed back to renters.";
@@ -95,13 +95,26 @@ export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color:
 /** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
 export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
 
-/** Short line under the color key. Upcoming and Overdue sit on the bars and are not in Earned. */
-export const EARNED_EXCLUDES_NOTE = "Upcoming and Overdue are not in Earned.";
-
 /** Dimmed bars when one month is selected. Flat opacity, never a gradient. */
 export const CHART_DIM_OPACITY = 0.35;
 
 export const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/**
+ * A stored type "fee" that is actually one-day (or weekly) rent paid by a
+ * Payment Link. Identified only by the rent reasons the linker writes
+ * (daily_50, daily_rent, weekly_rent, pickup_balance, rent) or the
+ * descriptions "Rent for YYYY-MM-DD" and "daily rent". A bare fee, a toll,
+ * or a cleaning link stays Incidentals.
+ */
+const RENT_FEE_REASONS = new Set(["rent", "daily_50", "daily_rent", "weekly_rent", "pickup_balance"]);
+export function isOneDayRentFee(row: { type?: unknown; reason?: unknown }): boolean {
+  if (String(row.type ?? "").trim().toLowerCase() !== "fee") return false;
+  const reason = String(row.reason ?? "").trim().toLowerCase();
+  if (RENT_FEE_REASONS.has(reason)) return true;
+  if (reason === "daily rent") return true;
+  return /^rent for \d{4}-\d{2}-\d{2}$/.test(reason);
+}
 
 /** Payment category (lib/payment-category.ts) to chart bucket. */
 export function earningsBucket(category: string | null | undefined): EarningsBucket {

@@ -1,7 +1,8 @@
 // Renter reimbursements: money paid BACK to a renter (lost revenue while their
 // car was down, a cost they covered for us, an overpayment). Client-safe:
-// labels and the one validation rule shared by the form and the server.
-// Not rent, not a vehicle expense. Nothing here sends anything.
+// labels, the one validation rule, and the one expense total. They are a
+// company expense. Earnings Overview, the P&L, the Expenses tab, the Overview
+// tiles and Owner P&L all add reimbursementExpenses. Nothing here sends anything.
 
 export const REIMBURSEMENT_METHODS = [
   { value: "zelle", label: "Zelle" },
@@ -64,6 +65,56 @@ export function parseReimbursementAmount(raw: number | string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const n = Math.round(Number(text) * 100) / 100;
   return n > 0 && n <= 100000 ? n : null;
+}
+
+export type ReimbursementMoneyRow = {
+  id?: string | null;
+  amount: number | string | null;
+  paidOn?: string | null;
+  paid_on?: string | null;
+  vehicleId?: string | null;
+  vehicle_id?: string | null;
+};
+
+export type ReimbursementExpensePart = {
+  id: string;
+  vehicleId: string;
+  paidOn: string;
+  cents: number;
+};
+
+/**
+ * Renter reimbursements that count as company expenses for a period.
+ * `from` is inclusive. `before` is exclusive (a month window). `through` is
+ * inclusive (a ledger or vehicle P&L end date). A vehicle filter keeps one car.
+ * An unreadable amount is left out and complete is false, so a total is not
+ * shown as finished when a row cannot be added.
+ */
+export function reimbursementExpenses(
+  rows: readonly ReimbursementMoneyRow[],
+  opts?: { from?: string | null; before?: string | null; through?: string | null; vehicleId?: string | null },
+): { cents: number; complete: boolean; parts: ReimbursementExpensePart[] } {
+  const parts: ReimbursementExpensePart[] = [];
+  let cents = 0;
+  let complete = true;
+  rows.forEach((row, index) => {
+    const paidOn = String(row.paidOn ?? row.paid_on ?? "").slice(0, 10);
+    const vehicleId = String(row.vehicleId ?? row.vehicle_id ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) { complete = false; return; }
+    if (opts?.from && paidOn < opts.from) return;
+    if (opts?.before && paidOn >= opts.before) return;
+    if (opts?.through && paidOn > opts.through) return;
+    if (opts?.vehicleId && vehicleId !== opts.vehicleId) return;
+    const text = typeof row.amount === "number" ? String(row.amount) : String(row.amount ?? "").trim().replace(/[$,\s]/g, "");
+    if (!/^\d+(\.\d{1,2})?$/.test(text)) { complete = false; return; }
+    const part = Math.round(Number(text) * 100);
+    if (!Number.isSafeInteger(part) || part < 0) { complete = false; return; }
+    const next = cents + part;
+    if (!Number.isSafeInteger(next)) { complete = false; return; }
+    cents = next;
+    parts.push({ id: String(row.id ?? `reimbursement-${index}`), vehicleId, paidOn, cents: part });
+  });
+  return { cents, complete, parts };
 }
 
 /** The single rule for a new reimbursement. Returns the first problem in plain words. */
