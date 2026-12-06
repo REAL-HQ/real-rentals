@@ -8,6 +8,7 @@ import {
   type RoleAudience,
 } from "@/lib/condition-photos";
 import { fmtDateTime } from "@/lib/date-format";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 
 /** Loose shape so admin lists and portal rows can share this grid. */
 export type ConditionPhotoItem = {
@@ -193,8 +194,8 @@ function PhotoTile({
           HEIC Photo
         </button>
       ) : url ? (
-        <button type="button" onClick={open} className="block w-full">
-          <img src={url} alt={alt} className="h-24 w-full object-cover" />
+        <button type="button" onClick={open} className={`${THUMBNAIL_FRAME_CLASS} block w-full`}>
+          <img src={url} alt={alt} className={THUMBNAIL_IMAGE_CLASS} />
         </button>
       ) : (
         <div className="h-24 w-full grid place-items-center text-[11px] text-[#9A9AA3]">Unavailable</div>

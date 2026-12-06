@@ -245,8 +245,8 @@ function CityPage() {
           <div className="mt-10 grid gap-6 md:grid-cols-3">
             {vehicleTypes.map((vehicle, index) => (
               <FadeUp key={vehicle.name} delay={index * 60}>
-                <div className="overflow-hidden border border-border bg-white">
-                  <div className="flex aspect-[4/3] items-center justify-center bg-soft">
+                <div className="overflow-hidden rounded-lg border border-border bg-white">
+                  <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-soft">
                     {vehicle.image ? (
                       <img src={vehicle.image} alt={`${vehicle.name} representative rental type`} className="h-full w-full object-cover" loading="lazy" />
                     ) : (

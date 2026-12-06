@@ -24,6 +24,7 @@ import { getMyPartnerInbox } from "@/lib/partner-inbox.functions";
 import { startPartnerVehicle, finishPartnerIntake } from "@/lib/partner-intake.functions";
 import { PARTNER_STRIPE_CONNECT_ENABLED, intakeFileProblem, type PartnerPortalVehicle } from "@/lib/partner-portal";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { PhoneInput } from "@/components/ui/phone-input";
 import {
   EMPTY_FILES, EMPTY_VEHICLE, Field, PartnerVehicleFields, Select, US_STATES, filesPayload, validateVehicle, vehiclePayload,
@@ -572,7 +573,7 @@ function SubmissionRow({ s }: { s: PartnerPortalData["submissions"][number] }) {
   const label = s.status === "approved" ? "Approved" : s.status === "declined" ? "Not Accepted" : "Under Review";
   return (
     <div className="rounded-lg border border-border bg-white p-3 flex items-center gap-3 text-sm">
-      <div className="h-12 w-16 rounded bg-soft overflow-hidden shrink-0">{photo ? <img src={photo} alt={s.label} className="h-full w-full object-cover" /> : null}</div>
+      <div className={`${THUMBNAIL_FRAME_CLASS} w-16`}>{photo ? <img src={photo} alt={s.label} className={THUMBNAIL_IMAGE_CLASS} /> : null}</div>
       <div className="flex-1 min-w-0">
         <div className="font-medium truncate">{s.label}</div>
         <div className="text-xs text-muted-foreground">{s.vin ? `VIN …${vinLast6(s.vin)} · ` : ""}Submitted {fmtDate(s.createdAt)} · {s.photoCount} photo{s.photoCount === 1 ? "" : "s"}{s.hasRegistration ? " · Registration on file" : ""}</div>
@@ -587,7 +588,7 @@ function VehicleCard({ v }: { v: PartnerPortalVehicle }) {
   const active = v.rentals.find((r) => r.active);
   return (
     <div className="rounded-xl bg-soft overflow-hidden" data-testid="partner-vehicle-card">
-      {photo && <div className="aspect-[16/9] bg-white"><img src={photo} alt={v.label} className="w-full h-full object-cover" /></div>}
+      {photo && <img src={photo} alt={v.label} className={`${THUMBNAIL_TILE_CLASS} object-cover bg-white`} />}
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="font-medium">{v.label}</div>

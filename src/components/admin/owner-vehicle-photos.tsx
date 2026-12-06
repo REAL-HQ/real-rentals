@@ -6,6 +6,7 @@ import {
   type TouchEvent as ReactTouchEvent,
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Private owner-vehicle-photos objects are read with a one-hour signed URL. */
@@ -61,7 +62,7 @@ export function OwnerVehiclePhotoThumb({
     return (
       <div
         data-testid="owner-photo-empty"
-        className="grid h-14 w-20 shrink-0 place-items-center rounded-md border border-[#EDEDF0] bg-[#F4F4F6] px-1 text-center text-[10px] font-medium leading-tight text-[#55555E]"
+        className={`${THUMBNAIL_FRAME_CLASS} grid w-20 place-items-center border border-[#EDEDF0] px-1 text-center text-[10px] font-medium leading-tight text-[#55555E]`}
       >
         No Photo
       </div>
@@ -70,9 +71,9 @@ export function OwnerVehiclePhotoThumb({
   return (
     <div
       data-testid="owner-photo-thumb"
-      className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-[#EDEDF0] bg-[#F4F4F6]"
+      className={`${THUMBNAIL_FRAME_CLASS} w-20 border border-[#EDEDF0]`}
     >
-      {url ? <img src={url} alt="Vehicle" className="h-full w-full object-cover" /> : null}
+      {url ? <img src={url} alt="Vehicle" className={THUMBNAIL_IMAGE_CLASS} /> : null}
     </div>
   );
 }
@@ -129,10 +130,10 @@ function OwnerVehiclePhotoButton({
       type="button"
       onClick={onOpen}
       aria-label={`Open Photo ${index + 1}`}
-      className="aspect-square overflow-hidden rounded-md border border-[#EDEDF0] bg-[#F4F4F6]"
+      className={`${THUMBNAIL_TILE_CLASS} border border-[#EDEDF0]`}
     >
       {url ? (
-        <img src={url} alt={`Vehicle ${index + 1}`} className="h-full w-full object-cover" />
+        <img src={url} alt={`Vehicle ${index + 1}`} className={THUMBNAIL_IMAGE_CLASS} />
       ) : null}
     </button>
   );

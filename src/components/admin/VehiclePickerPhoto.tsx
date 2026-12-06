@@ -4,13 +4,15 @@ import { Car } from "lucide-react";
 import { listVehicleMedia } from "@/lib/vehicle-media.functions";
 import { loadStaffPhoto } from "@/lib/photoUrl";
 import { vehiclePickerThumbnailPath } from "./vehicle-picker-thumbnail";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
+import { cn } from "@/lib/utils";
 
 /** Staff-chosen confirmed car thumbnail for one vehicle; refreshes when the profile changes. */
 export type EnlargedPhoto = { url: string; label: string };
 
 export function VehiclePickerPhoto({
   vehicleId,
-  className = "h-9 w-12 rounded-md",
+  className = "w-12",
   iconClassName = "h-4 w-4",
   onEnlarge,
   label = "Vehicle",
@@ -42,7 +44,7 @@ export function VehiclePickerPhoto({
     return () => { live = false; };
   }, [vehicleId, loadMedia, tick]);
   const hasPhoto = photo?.vehicleId === vehicleId;
-  const frame = `grid shrink-0 place-items-center overflow-hidden border border-border bg-muted text-muted-foreground ${className}`;
+  const frame = cn(THUMBNAIL_FRAME_CLASS, "grid place-items-center border border-border text-muted-foreground", className);
   if (hasPhoto && onEnlarge) {
     const swallow = (e: SyntheticEvent) => e.stopPropagation();
     return <button
@@ -56,10 +58,10 @@ export function VehiclePickerPhoto({
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEnlarge({ url: photo!.url, label }); }}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onEnlarge({ url: photo!.url, label }); } }}
     >
-      <img src={photo!.url} alt={`${label} Thumbnail`} loading="lazy" className="h-full w-full object-cover" />
+      <img src={photo!.url} alt={`${label} Thumbnail`} loading="lazy" className={THUMBNAIL_IMAGE_CLASS} />
     </button>;
   }
   return <span className={frame}>
-    {hasPhoto ? <img src={photo!.url} alt="Car Photo" loading="lazy" className="h-full w-full object-cover" /> : <Car aria-label="No Confirmed Car Photo" className={iconClassName} />}
+    {hasPhoto ? <img src={photo!.url} alt="Car Photo" loading="lazy" className={THUMBNAIL_IMAGE_CLASS} /> : <Car aria-label="No Confirmed Car Photo" className={iconClassName} />}
   </span>;
 }

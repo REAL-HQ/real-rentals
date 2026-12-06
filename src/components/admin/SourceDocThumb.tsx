@@ -3,6 +3,7 @@ import { FileText } from "lucide-react";
 import { previewKind } from "@/lib/fleet-file-preview";
 import { sourcePageNumber } from "@/lib/suggestion-source-file";
 import { loadStaffVehicleDocUrl } from "@/lib/vehicle-doc-url";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 
 const pdfDocs = new Map<string, Promise<any>>();
 
@@ -162,11 +163,11 @@ export function SourceDocThumb({
         if (url === undefined) return;
         onOpen(url);
       }}
-      className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[#EDEDF0] bg-[#F4F4F6]"
+      className={`${THUMBNAIL_FRAME_CLASS} w-16 border border-[#EDEDF0]`}
     >
       {url === undefined && <span className="absolute inset-0 animate-pulse bg-[#F2F2F4]" aria-hidden />}
       {showImage && (
-        <img src={url!} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+        <img src={url!} alt="" className={THUMBNAIL_IMAGE_CLASS} onError={() => setBroken(true)} />
       )}
       {showPdf && <SourcePdfPage url={url!} page={page} mode="thumb" onFail={() => setBroken(true)} />}
       {url !== undefined && !showImage && !showPdf && (

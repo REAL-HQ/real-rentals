@@ -13,6 +13,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { VehicleSpecGrid, fuelKind } from "@/components/site/VehicleSpecGrid";
 import { PUBLIC_AVAILABILITY_ENABLED, publicAvailability } from "@/lib/public-availability";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 
 const INCLUDED = [
   { lead: "No Deposit.", rest: "" },
@@ -343,7 +344,7 @@ function ListingGallery({
 
   return (
     <div
-      className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-soft outline-none"
+      className={`${THUMBNAIL_TILE_CLASS} outline-none`}
       tabIndex={hasGallery ? 0 : undefined}
       role={hasGallery ? "region" : undefined}
       aria-label={hasGallery ? "Vehicle Photos" : undefined}

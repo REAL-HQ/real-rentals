@@ -2,6 +2,7 @@ import type * as React from "react";
 import type { ClaimsResult } from "@/lib/vehicle-claims.functions";
 import { CLAIM_STATUS_LABEL, type ClaimStatus } from "@/lib/vehicle-claims";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+import { Thumbnail } from "@/components/Thumbnail";
 
 type Claim = ClaimsResult["claims"][number];
 export const claimMoney = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
@@ -47,7 +48,7 @@ export function ClaimsList({ claims, vehicleById, onEdit, renderPhoto }: {
             </div>
             {c.notes ? <p className="mt-2 whitespace-pre-wrap text-[12.5px] text-[#55555E]">{c.notes}</p> : null}
             {c.photoUrls.length ? (
-              <div className="mt-2 flex flex-wrap gap-2">{c.photoUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt={`Claim Photo ${i + 1}`} className="h-14 w-20 rounded object-cover" loading="lazy" /></a>)}</div>
+              <div className="mt-2 flex flex-wrap gap-2">{c.photoUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer"><Thumbnail src={u} alt={`Claim Photo ${i + 1}`} size="sm" loading="lazy" /></a>)}</div>
             ) : null}
             {c.decidedOn || c.paidOn || c.closedOn ? (
               <div className="mt-2 text-[11.5px] text-muted-foreground">{[c.decidedOn && `Decided ${claimDate(c.decidedOn)}`, c.paidOn && `Paid ${claimDate(c.paidOn)}`, c.closedOn && `Closed ${claimDate(c.closedOn)}`].filter(Boolean).join(" · ")}</div>

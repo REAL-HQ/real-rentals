@@ -52,6 +52,7 @@ import { VehicleDocuments } from "./VehicleDocuments";
 import { ApplyTemplateDialog } from "./ApplyTemplateDialog";
 import { VehiclePhotos } from "./VehiclePhotos";
 import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
+import { SegmentedGauge } from "@/components/SegmentedGauge";
 import { VehicleService } from "./VehicleService";
 import { MaintenanceLogHistory } from "./MaintenanceLog";
 import { MAINTENANCE_LOG_ENABLED } from "@/lib/maintenance-log-flag";
@@ -216,7 +217,7 @@ export function VehicleProfile({
           <div className="flex flex-wrap sm:flex-nowrap items-start gap-x-4 gap-y-3">
             <VehiclePickerPhoto
               vehicleId={vehicleId}
-              className="h-12 w-16 sm:h-16 sm:w-24 rounded-lg"
+              className="w-16 sm:w-24"
               iconClassName="w-5 h-5"
             />
 
@@ -1648,10 +1649,11 @@ function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReview
       </div>
 
       <div className="mt-4 pt-3 border-t border-[#EDEDF0]">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedGauge value={pct} label="Profile Complete" size="sm" />
           <div className="min-w-0 flex-1">
             <Head>Fleet Profile — Recommended</Head>
-            <div className="text-[12px] text-[#77777F]"><span className="font-semibold text-[#111114]">{pct}%</span> complete · never blocks renting</div>
+            <div className="text-[12px] text-[#77777F]">Never blocks renting</div>
           </div>
           <button onClick={() => setSetupOpen((o) => !o)} className="shrink-0 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[#E4E4E8] bg-white hover:bg-[#F4F4F6]">{setupOpen ? "Hide Setup" : "View Setup"}</button>
         </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
@@ -566,9 +567,9 @@ export function ApplicantDocuments({
                             onClick={() => openList(sectionFiles, index, meta.label)}
                             className="flex w-full items-start gap-2 text-left"
                           >
-                            <span className="relative block h-14 w-20 shrink-0 overflow-hidden rounded-md border border-[#EDEDF0] bg-[#FAFAFB]">
+                            <span className={`${THUMBNAIL_FRAME_CLASS} block w-20 border border-[#EDEDF0]`}>
                               {d.url && isImageDoc(d) ? (
-                                <img src={d.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                                <img src={d.url} alt="" className={`absolute inset-0 ${THUMBNAIL_IMAGE_CLASS}`} />
                               ) : d.url && isPdfDoc(d) ? (
                                 <PdfThumbnail url={d.url} label={fileName} />
                               ) : (

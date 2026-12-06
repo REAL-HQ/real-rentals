@@ -2,6 +2,7 @@ import { vehicleSortText } from "@/lib/admin-table-sort";
 import { useTableSort } from "@/lib/use-table-sort";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
+import { THUMBNAIL_FRAME_CLASS } from "@/components/Thumbnail";
 import { etToday, monthRange as monthRange_, previousMonthRange } from "@/lib/money-rules";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { searchCars, sortVehiclePl, type VehiclePlSort } from "@/lib/accounting-overview";
@@ -561,7 +562,7 @@ export function Ledger({
                         className="inline-flex items-center gap-1.5 text-xs text-[#D03020] underline"
                       >
                         {isImageReceipt(r.receipt_mime, r.receipt_name) ? (
-                          <img src={r.receipt_url} alt="" className="h-8 w-8 rounded border border-border object-cover" loading="lazy" />
+                          <img src={r.receipt_url} alt="" className={`${THUMBNAIL_FRAME_CLASS} w-10 border border-border object-cover`} loading="lazy" />
                         ) : (
                           <Paperclip className="w-3.5 h-3.5" />
                         )}

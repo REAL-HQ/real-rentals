@@ -3,6 +3,7 @@ import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useMemo, useState } from "react";
 import { LinkedVehicleCell } from "./VehicleCell";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useViewAsServerFn } from "@/components/portal/view-as-context";
@@ -850,7 +851,7 @@ export function ConditionUploader({
                 href={m.url ?? "#"}
                 target="_blank"
                 rel="noreferrer"
-                className="group block overflow-hidden rounded-xl border border-[#EDEDF0]"
+                className="group block"
               >
                 {m.media_type === "video" && m.url ? (
                   <video src={m.url} controls preload="metadata" className="h-28 w-full bg-black object-contain" />
@@ -867,7 +868,7 @@ export function ConditionUploader({
                     src={m.url ?? ""}
                     alt={m.angle ?? "condition photo"}
                     loading="lazy"
-                    className="h-28 w-full object-cover transition-transform group-hover:scale-[1.03]"
+                    className={`${THUMBNAIL_TILE_CLASS} border border-[#EDEDF0] object-cover transition-transform group-hover:scale-[1.03]`}
                   />
                 )}
                 <div className="px-2 py-1.5 text-[11px] text-muted-foreground truncate">

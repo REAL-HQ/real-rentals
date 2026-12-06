@@ -8,6 +8,7 @@ import { OWNER_LEGEND, nextPayoutTimeline, ownerEarningsYear, type OwnerLegendId
 import type { PartnerFinancials } from "@/lib/partner-portal.functions";
 import type { PartnerPortalVehicle } from "@/lib/partner-portal";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
+import { Thumbnail } from "@/components/Thumbnail";
 import { vinLast6 } from "@/lib/vehicle-label";
 
 /**
@@ -124,7 +125,7 @@ export function OwnerEarningsHeader({ fin, vehicles, today }: { fin: PartnerFina
 }
 
 function Thumb({ src }: { src: string | null }) {
-  return src ? <img src={src} alt="" className="h-6 w-9 shrink-0 rounded object-cover" /> : <span className="h-6 w-9 shrink-0 rounded bg-[#EDEDF0]" />;
+  return src ? <Thumbnail src={src} alt="" size="xs" className="w-9" /> : <Thumbnail size="xs" className="w-9 bg-[#EDEDF0]" />;
 }
 
 function Legend({ label, help, color, value }: { label: string; help: string; color: string; value: string }) {

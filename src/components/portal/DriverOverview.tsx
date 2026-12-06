@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CalendarDays, Car, CreditCard, Wallet } from "lucide-react";
 import { EmptyNote, FeedRow, OverviewSection, SummaryCard } from "@/components/portal/OverviewCards";
+import { Thumbnail } from "@/components/Thumbnail";
 import type { DriverOverview } from "@/lib/driver-overview";
 import type { DriverDashboard } from "@/lib/portal.functions";
 import { portalDate } from "@/lib/portal-topbar";
@@ -8,15 +9,15 @@ import { fmtDate } from "@/lib/date-format";
 
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-/** Small rounded vehicle photo that falls back to the published listing photo, then to an icon. */
+/** Shared rounded vehicle photo that falls back to the published listing photo, then to an icon. */
 function VehicleThumb({ photo, fallback }: { photo: string | null; fallback: string | null }) {
   const [src, setSrc] = useState(photo ?? fallback);
   if (!src) return <Car className="w-4 h-4" strokeWidth={1.75} />;
   return (
-    <img
+    <Thumbnail
       src={src}
       alt=""
-      className="h-9 w-12 rounded-lg object-cover"
+      size="sm"
       onError={() => setSrc((cur) => (cur !== fallback && fallback ? fallback : null))}
     />
   );

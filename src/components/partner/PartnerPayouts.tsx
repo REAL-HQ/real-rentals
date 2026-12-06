@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatVehicleIdentityLine, vinLast6 } from "@/lib/vehicle-label";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
+import { Thumbnail } from "@/components/Thumbnail";
 import {
   expensesInPeriod,
   feeLabel,
@@ -287,9 +288,7 @@ function PayoutDrawer({
                 const last6 = vinLast6(e.vin ?? v?.vin);
                 return (
                   <li key={e.vehicleId} className="rounded-lg border border-border bg-soft p-3 flex items-center gap-3" data-testid="partner-payout-vehicle">
-                    <div className="h-12 w-16 rounded bg-white overflow-hidden shrink-0">
-                      {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : null}
-                    </div>
+                    <Thumbnail src={photo} alt="" size="sm" className="bg-white" />
                     <div className="min-w-0 flex-1">
                       <div className="font-medium truncate">{e.label}</div>
                       <div className="text-xs text-muted-foreground">

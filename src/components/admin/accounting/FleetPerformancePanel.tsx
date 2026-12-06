@@ -11,6 +11,7 @@ import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
 import { useTableSort } from "@/lib/use-table-sort";
 import { SortableColumnHeader } from "../SortableColumnHeader";
 import { VehicleCell } from "../VehicleCell";
+import { SegmentedGauge } from "@/components/SegmentedGauge";
 import { SegmentPills } from "./AccountingToolbar";
 
 const COLS: { id: PerformanceSort; label: string; help: string }[] = [
@@ -84,10 +85,16 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="performance-fleet">
             {fleetCards.map((c) => (
-              <div key={c.label} className="rounded-xl border border-border bg-white px-4 py-3">
-                <div className="text-[12px] text-muted-foreground">{c.label}</div>
-                <div className="mt-1 text-[22px] font-semibold tabular-nums">{c.value}</div>
-              </div>
+              c.label === "Utilization" ? (
+                <div key={c.label} className="flex items-center justify-center rounded-xl border border-border bg-white px-4 py-3">
+                  <SegmentedGauge value={d.fleet.utilizationPct} label="Utilization" size="sm" />
+                </div>
+              ) : (
+                <div key={c.label} className="rounded-xl border border-border bg-white px-4 py-3">
+                  <div className="text-[12px] text-muted-foreground">{c.label}</div>
+                  <div className="mt-1 text-[22px] font-semibold tabular-nums">{c.value}</div>
+                </div>
+              )
             ))}
           </div>
           {rows.length === 0 ? <p className="rounded-xl border border-border bg-white p-6 text-center text-sm text-[#55555E]">No Vehicles Yet</p> : (

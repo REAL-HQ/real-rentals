@@ -8,6 +8,7 @@ import { representativePhoto, type PublicVehicleCardModel } from "@/lib/marketin
 import { inventoryCardModel, type PublicVehicle } from "@/lib/public-vehicle-card";
 import { VehicleSpecGrid, fuelDisplay } from "@/components/site/VehicleSpecGrid";
 import { VEHICLE_DETAIL_PAGE_ENABLED } from "@/lib/vehicle-detail";
+import { THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 
 /**
  * One merchandising card.
@@ -43,7 +44,7 @@ export function VehicleCard({ model }: { model: PublicVehicleCardModel }) {
 
   const body = (
     <>
-      <div className="relative overflow-hidden rounded-xl bg-white aspect-[4/3] flex items-center justify-center">
+      <div className={`${THUMBNAIL_TILE_CLASS} flex items-center justify-center bg-white`}>
         {model.kind === "inventory" && (
           <span
             className={`absolute top-2 right-2 z-10 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${fuelMeta.cls}`}
@@ -69,7 +70,7 @@ export function VehicleCard({ model }: { model: PublicVehicleCardModel }) {
                 ? `${model.title} — ${model.subtitle}`
                 : model.title
           }
-          className="car-img w-full h-full object-cover"
+          className={`car-img ${THUMBNAIL_IMAGE_CLASS}`}
           loading="lazy"
           onError={() => setImageFailed(true)}
           // The page is server rendered, so an image can finish failing

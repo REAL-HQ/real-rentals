@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
+import { Thumbnail, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import type { MyCarCard as MyCarCardData } from "@/lib/my-car-card";
 
 /**
@@ -31,10 +32,8 @@ export function MyCarCard({
   const photo = resolvePhotoUrl(data.photo);
 
   return (
-    <section className="rounded-2xl border border-border bg-white overflow-hidden">
-      <div className="aspect-[16/9] bg-soft">
-        {photo ? <img src={photo} alt={name || "Your car"} className="h-full w-full object-cover" /> : null}
-      </div>
+    <section className="rounded-2xl border border-border bg-white p-4">
+      {photo ? <Thumbnail src={photo} alt={name || "Your car"} size="full" /> : <span className={THUMBNAIL_TILE_CLASS} />}
       <div className="p-5">
         <h2 className="text-sm font-semibold">My Car</h2>
         {name ? <p className="mt-2 text-xl font-semibold">{name}</p> : null}

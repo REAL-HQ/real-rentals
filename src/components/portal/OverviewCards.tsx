@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 export type CardTint = "white" | "green" | "yellow" | "red";
 
-const flat = "border-[#EDEDF0] bg-white hover:border-[#D6D6DB]";
+const flat = "border-border bg-card hover:border-[#D6D6DB]";
 const TINT: Record<CardTint, { box: string; icon: string }> = {
   white: { box: flat, icon: "text-[#55555E]" },
   green: { box: flat, icon: "text-[#55555E]" },
@@ -32,7 +32,7 @@ export function SummaryCard({
   iconSlot,
 }: {
   icon: LucideIcon;
-  /** Replaces the icon inside the round badge (a vehicle thumbnail). */
+  /** Replaces the round icon (a vehicle thumbnail keeps its own rounded rectangle). */
   iconSlot?: ReactNode;
   label: string;
   value: ReactNode;
@@ -49,9 +49,9 @@ export function SummaryCard({
     <div data-testid={testId} className={`relative min-w-0 rounded-2xl border px-5 py-4 text-foreground transition-colors ${t.box}`}>
       <div className="flex items-center justify-between gap-2">
         {iconSlot ? (
-          <div className="h-9 shrink-0 overflow-hidden rounded-lg bg-[#F4F4F6] grid place-items-center">{iconSlot}</div>
+          <div className="shrink-0">{iconSlot}</div>
         ) : (
-          <div className={`h-9 w-9 rounded-full grid place-items-center bg-[#F4F4F6] shrink-0 ${t.icon}`}>
+          <div className={`h-9 w-9 rounded-full grid place-items-center bg-muted shrink-0 ${t.icon}`}>
             <Icon className="w-4 h-4" strokeWidth={1.75} />
           </div>
         )}
@@ -76,7 +76,7 @@ export function SummaryCard({
         )}
       </div>
       <div className="mt-1 text-[22px] font-semibold tracking-tight tabular-nums leading-tight break-words">{value}</div>
-      {sub != null && sub !== "" && <div className="mt-1 text-[11px] text-[#55555E] min-h-[1rem]">{sub}</div>}
+      {sub != null && sub !== "" && <div className="mt-1 text-[11px] text-muted-foreground min-h-[1rem]">{sub}</div>}
     </div>
   );
 }

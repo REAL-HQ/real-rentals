@@ -135,12 +135,17 @@ describe("shared cell is used in every list", () => {
     expect(src("components/admin/accounting/RevenueLedger.tsx")).toContain("No Vehicle");
     expect(src("components/admin/accounting/labels.ts")).toContain('label: "No Vehicle"');
   });
-  test("the shared cell is the reference pill: 64 by 40, regular title, muted plate and VIN", () => {
+  test("the shared cell is the 4:3 rounded thumbnail, regular title, muted plate and VIN", () => {
     const cell = src("components/admin/VehicleCell.tsx");
-    expect(cell).toContain("h-10 w-16 shrink-0 overflow-hidden rounded-full");
+    const thumb = src("components/Thumbnail.tsx");
+    expect(cell).toContain("THUMBNAIL_FRAME_CLASS");
+    expect(cell).toContain("THUMBNAIL_IMAGE_CLASS");
+    expect(thumb).toContain("aspect-[4/3]");
+    expect(thumb).toContain("rounded-lg");
+    expect(thumb).toContain("object-cover");
+    expect(cell).not.toContain("rounded-full");
     expect(cell).toContain('text-[16px] font-normal leading-tight text-[#111114]');
     expect(cell).toContain('text-[13px] leading-tight text-[#8A8A93]');
-    expect(cell).toContain("object-cover");
     expect(cell).not.toContain("h-8 w-11");
     expect(cell).not.toContain("font-medium leading-tight");
   });

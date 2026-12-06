@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2, MapPin, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { FileUploader } from "@/components/FileUploader";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import {
   listTripTargets,
   listTripMedia,
@@ -252,7 +253,7 @@ function Grid({
             </a>
           ) : m.url ? (
             <a href={m.url} target="_blank" rel="noreferrer">
-              <img src={m.url} alt={m.file_name ?? "Photo"} className="h-32 w-full object-cover" />
+              <img src={m.url} alt={m.file_name ?? "Photo"} className={`${THUMBNAIL_TILE_CLASS} object-cover`} />
             </a>
           ) : (
             <div className="h-32 grid place-items-center text-[11px] text-[#9A9AA3]">

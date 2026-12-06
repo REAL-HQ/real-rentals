@@ -1,4 +1,5 @@
 import { notifyVehicleSaved } from "@/lib/vehicle-saved-event";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 import { VehicleBodyTypeSelect } from "./VehicleBodyTypeSelect";
 import { setUnsaved } from "@/lib/unsaved-changes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1037,7 +1038,7 @@ function PhotoSummary({ profile, onOpen }: { profile: Profile; onOpen: () => voi
       onClick={onOpen}
       className="w-full mt-2 flex items-center gap-3 rounded-xl border border-[#EDEDF0] px-3.5 py-3 text-left hover:border-[#D03020] hover:bg-[rgba(208,48,32,0.02)] transition-colors"
     >
-      <div className="h-10 w-14 shrink-0 rounded-md bg-[#F4F4F6] overflow-hidden grid place-items-center">
+      <div className={`${THUMBNAIL_FRAME_CLASS} w-14 grid place-items-center bg-[#F4F4F6]`}>
         {lead ? <LeadThumb path={lead} /> : <Images className="w-4 h-4 text-[#C4C4CB]" />}
       </div>
       <div className="min-w-0 flex-1">
@@ -1068,7 +1069,7 @@ function LeadThumb({ path }: { path: string }) {
     };
   }, [path]);
   return url ? (
-    <img src={url} alt="" className="h-full w-full object-cover" />
+    <img src={url} alt="" className={THUMBNAIL_IMAGE_CLASS} />
   ) : (
     <Images className="w-4 h-4 text-[#C4C4CB]" />
   );

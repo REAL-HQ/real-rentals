@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PHOTO_THUMBNAIL_GRID_CLASS } from "@/components/photo-thumbnail-grid";
+import { THUMBNAIL_IMAGE_CLASS, THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { VehicleCell } from "@/components/admin/VehicleCell";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import type {
@@ -55,9 +56,9 @@ function PhotoTile({
   const caption = [angleLabel(photo.angle), when ? `${photo.timeLabel} ${when}` : null]
     .filter(Boolean)
     .join(" · ");
-  const frame = "block overflow-hidden rounded-xl border border-border";
+  const frame = `${THUMBNAIL_TILE_CLASS} block border border-border`;
   const body = !url ? (
-    <div className="flex h-28 items-center justify-center bg-soft px-2 text-center text-[11px] text-muted-foreground">
+    <div className="absolute inset-0 flex items-center justify-center bg-muted px-2 text-center text-[11px] text-muted-foreground">
       {waiting ? "Loading Photo" : "On File"}
     </div>
   ) : (
@@ -65,7 +66,7 @@ function PhotoTile({
       src={url}
       alt={caption || "Condition photo"}
       loading="lazy"
-      className="h-28 w-full object-cover"
+      className={`absolute inset-0 ${THUMBNAIL_IMAGE_CLASS}`}
     />
   );
   return (

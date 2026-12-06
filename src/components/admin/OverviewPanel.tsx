@@ -25,7 +25,8 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { BilledCollectedChart } from "./BilledCollectedChart";
-import { PageHeader, SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
+import { SegmentedGauge } from "@/components/SegmentedGauge";
+import { PageHeader, SectionCard, StatusPill, ReadinessStatePill } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { compareReadiness, type ReadinessResult } from "@/lib/readiness";
 import {
@@ -705,19 +706,11 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                   </li>
                 ))}
               </ul>
-              <div className="mt-4">
-                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 lg:flex-nowrap lg:gap-x-0 lg:gap-y-0">
-                  <MicroLabel className="min-w-0 lg:min-w-[auto]">Utilization {utilPct === null ? "—" : `${utilPct}%`} (Of Rentable)</MicroLabel>
-                  <span className="shrink-0 text-[11px] text-[#9A9AA3] tabular-nums lg:shrink">
-                    {rented} of {rentable} rentable
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-[#EDEDF0] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{ width: `${utilPct ?? 0}%`, background: "#4CD964" }}
-                  />
-                </div>
+              <div className="mt-4 flex flex-wrap items-center gap-4">
+                <SegmentedGauge value={utilPct} label="Utilization" size="sm" />
+                <span className="text-[12px] text-muted-foreground tabular-nums">
+                  {rented} Of {rentable} Rentable
+                </span>
               </div>
             </div>
           </div>
@@ -899,7 +892,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
             subtitle={
               collectionRate == null
                 ? "Last 12 Weeks · Rent / Fees · Multi-Method Collected"
-                : `Last 12 Weeks · ${collectionRate}% Collection Rate · Multi-Method${worst ? ` · Worst Week ${shortDate(worst.iso)}` : ""}`
+                : `Last 12 Weeks · Multi-Method${worst ? ` · Worst Week ${shortDate(worst.iso)}` : ""}`
             }
             right={
               <div className="flex max-w-[11rem] flex-wrap justify-end max-lg:gap-x-3 max-lg:gap-y-0.5 sm:max-w-none lg:max-w-none lg:flex-nowrap lg:items-baseline lg:justify-start lg:gap-3">
@@ -921,6 +914,11 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
               </div>
             }
           >
+            {collectionRate != null && (
+              <div className="mb-4 flex justify-center sm:justify-start">
+                <SegmentedGauge value={collectionRate} label="Collection Rate" size="sm" />
+              </div>
+            )}
             <BilledCollectedChart weekly={weekly} />
           </SectionCard>
         );

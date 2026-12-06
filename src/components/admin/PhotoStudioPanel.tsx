@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SectionCard, MicroLabel, EmptyState } from "./ui";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { listStudioMedia, setOriginalPhotoClass } from "@/lib/photo-studio-media.functions";
 import { generateMarketingShots, getPhotoStudioStatus, reviewMarketingShot, setCarMarketingPublished } from "@/lib/photo-studio.functions";
 import { SHOT_SLOTS, SLOT_LABELS, carSetStatus, marketingShotNote, type PhotoClass, type ShotSlot } from "@/lib/photo-studio";
@@ -116,7 +117,7 @@ function MarketingShotCard({
       <TooltipProvider delayDuration={200}>
         {shot ? (
           <>
-            <img src={shot.url} alt={label} className="w-full aspect-[4/3] object-cover rounded" />
+            <img src={shot.url} alt={label} className={`${THUMBNAIL_TILE_CLASS} object-cover`} />
             <p className="mt-1 text-[11px] leading-snug text-[#55555E]">{shot.note}</p>
             <ShotActionRow>
               <ShotStatusIcon status={shot.status} />
@@ -293,7 +294,7 @@ export function PhotoStudioPanel({ vehicleId, canEdit }: { vehicleId: string; ca
             {originals.map((o: any) => (
               <div key={o.id} className="block">
                 <a href={o.url ?? "#"} target="_blank" rel="noreferrer">
-                  <img src={o.url ?? ""} alt={o.photo_class ?? "original"} className="w-full aspect-square object-cover rounded" />
+                  <img src={o.url ?? ""} alt={o.photo_class ?? "original"} className={`${THUMBNAIL_TILE_CLASS} object-cover`} />
                 </a>
                 {classAvailable ? (
                   canEdit

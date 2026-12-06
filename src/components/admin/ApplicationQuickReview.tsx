@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import { getApplicationQuickReview } from "@/lib/application-quick-review.functions";
 import type { QuickReview, QuickReviewDocument } from "@/lib/application-quick-review";
 import { quickReviewDocumentLink } from "@/lib/vault-signed-url";
+import { THUMBNAIL_FRAME_CLASS, THUMBNAIL_IMAGE_CLASS } from "@/components/Thumbnail";
 
 /**
  * Read-only. A live signed URL is the one adminListDriverDocuments already
@@ -96,9 +97,9 @@ function ApplicationQuickReviewPanel({
                 <li key={doc.id} className="min-w-0">
                   {link.href ? (
                     <a href={link.href} target="_blank" rel="noopener noreferrer" className="block">
-                      <span className="relative block aspect-[16/10] rounded-lg border border-[#EDEDF0] bg-[#FAFAFB] overflow-hidden">
+                      <span className={`${THUMBNAIL_FRAME_CLASS} block w-full border border-[#EDEDF0]`}>
                         {image ? (
-                          <img src={link.href} alt={doc.label} className="absolute inset-0 w-full h-full object-cover" />
+                          <img src={link.href} alt={doc.label} className={`absolute inset-0 ${THUMBNAIL_IMAGE_CLASS}`} />
                         ) : (
                           <span className="absolute inset-0 grid place-items-center text-[#9A9AA3]">
                             <FileText className="w-6 h-6" />
@@ -107,7 +108,7 @@ function ApplicationQuickReviewPanel({
                       </span>
                     </a>
                   ) : (
-                    <span className="relative block aspect-[16/10] rounded-lg border border-[#EDEDF0] bg-[#FAFAFB] overflow-hidden">
+                    <span className={`${THUMBNAIL_FRAME_CLASS} block w-full border border-[#EDEDF0]`}>
                       <span className="absolute inset-0 grid place-items-center text-[#9A9AA3]">
                         <FileText className="w-6 h-6" />
                       </span>

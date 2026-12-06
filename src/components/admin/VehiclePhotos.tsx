@@ -2,6 +2,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { THUMBNAIL_TILE_CLASS } from "@/components/Thumbnail";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -787,7 +788,7 @@ function PhotoTile({
     <div
       className={`rounded-xl border overflow-hidden bg-white ${m.published ? "border-[#EDEDF0]" : "border-dashed border-[#DCDCE2]"}`}
     >
-      <div className="relative aspect-[4/3] bg-[#F4F4F6]">
+      <div className={`${THUMBNAIL_TILE_CLASS} bg-[#F4F4F6]`}>
         {url ? (
           <button type="button" onClick={onView} aria-label={`View Full Size${m.caption ? `: ${m.caption}` : ""}`} className="w-full h-full block cursor-zoom-in">
             <img
