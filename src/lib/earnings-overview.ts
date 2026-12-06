@@ -6,7 +6,7 @@
  */
 import { formatDateUs } from "@/lib/fixed-costs";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
-import { netAfterReserve, reserveSetAside } from "@/lib/owner-pnl-fixed";
+import { ledgerTollCents, netAfterReserve, netWithLedgerTolls, reserveSetAside } from "@/lib/owner-pnl-fixed";
 
 export type MoneyCell = number | string | null;
 
@@ -48,13 +48,16 @@ export type StatementInput = {
   companyFeesCents: number | null;
   priorCompanyFeesCents: number | null;
   fixed?: { since: string; current: FixedPick | null; previous: FixedPick | null } | null;
+  /** Toll and ticket bills for this period, from the same ledger read as the Earnings tiles. */
+  tollsCents?: number | null;
 };
 
 const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 const FEES_HELP = "Stripe processing fees. A company cost, not split by car, so each car net is revenue minus refunds minus expenses.";
 const RESERVE_HELP = "A set-aside. It is not an expense and it does not lower Net. It shrinks, down to $0, to keep each car at its goal. Real repairs still show in Expenses.";
 const NET_AFTER_RESERVE_HELP = "Net minus the reserve set-aside. The set-aside is not an expense.";
-const NET_HELP = "Gross revenue minus refunds, expenses, fixed costs and fees. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.";
+const NET_HELP = "Gross revenue minus refunds, expenses, tolls and tickets, fixed costs and fees. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.";
+const TOLLS_HELP = "Toll and ticket bills for this period. They lower Net on this statement and on the Earnings tiles.";
 const REVENUE_HELP = "Verified Stripe charges plus recorded payments, before refunds. Held funds are excluded.";
 
 /** Explanatory paragraphs that moved onto ? tips. Factual notes stay on the page. */
@@ -88,6 +91,19 @@ export function statementRows(input: StatementInput): StatementRow[] {
     { id: "refunds", label: "Refunds", help: REFUNDS_HELP, current: input.current.refundsCents, previous: prev?.refundsCents ?? null, change: change?.refundsCents ?? null, parentId: null, always: false },
     { id: "expenses", label: "Expenses", help: EXPENSES_HELP, current: input.current.expenseCents, previous: prev?.expenseCents ?? null, change: change?.expenseCents ?? null, parentId: null, always: true },
   ];
+  const tolls = ledgerTollCents(input.tollsCents);
+  if (tolls !== 0) {
+    rows.push({
+      id: "tolls",
+      label: "Tolls & Tickets",
+      help: TOLLS_HELP,
+      current: tolls,
+      previous: null,
+      change: null,
+      parentId: null,
+      always: false,
+    });
+  }
   const fx = input.fixed?.current ? input.fixed : null;
   if (fx?.current) {
     const cur = fx.current;
@@ -121,13 +137,18 @@ export function statementRows(input: StatementInput): StatementRow[] {
     parentId: null,
     always: false,
   });
+  const currentNet: MoneyCell = netIsPartial(input.current) ? "Partial" : netWithLedgerTolls(input.current.netCents, tolls);
+  const previousNet: MoneyCell = prev ? (netIsPartial(prev) ? "Partial" : prev.netCents) : null;
+  const netChange = typeof currentNet === "number" && typeof previousNet === "number"
+    ? (Number.isSafeInteger(currentNet - previousNet) ? currentNet - previousNet : null)
+    : (change?.netCents ?? null);
   rows.push({
     id: "net",
     label: "Net",
     help: NET_HELP,
-    current: netIsPartial(input.current) ? "Partial" : input.current.netCents,
-    previous: prev ? (netIsPartial(prev) ? "Partial" : prev.netCents) : null,
-    change: change?.netCents ?? null,
+    current: currentNet,
+    previous: previousNet,
+    change: netChange,
     parentId: null,
     always: true,
   });
