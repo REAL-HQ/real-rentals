@@ -50,6 +50,24 @@ export type FixedLineCents = {
 
 export const ZERO_FIXED_LINE: FixedLineCents = { commercialCents: 0, renterCents: 0, gpsCents: 0, spareCents: 0, reserveCents: 0, totalCents: 0 };
 
+/**
+ * The reserve is a set-aside, not a company expense. `expenseCents` is the
+ * part of a fixed-cost line that belongs in Expenses and lowers Net.
+ * `reserveCents` is shown on its own, below Net, and is not subtracted there.
+ */
+export function reserveSetAside(line: Pick<FixedLineCents, "totalCents" | "reserveCents"> | null | undefined): { expenseCents: number; reserveCents: number } {
+  const reserveCents = line?.reserveCents ?? 0;
+  const totalCents = line?.totalCents ?? 0;
+  return { reserveCents, expenseCents: totalCents - reserveCents };
+}
+
+/** Net minus the set-aside. A secondary figure. Net itself is unchanged. */
+export function netAfterReserve(netCents: number | null, reserveCents: number): number | null {
+  if (netCents === null || !Number.isSafeInteger(reserveCents)) return null;
+  const value = netCents - reserveCents;
+  return Number.isSafeInteger(value) ? value : null;
+}
+
 export function addFixedLines(a: FixedLineCents, b: FixedLineCents): FixedLineCents {
   return {
     commercialCents: a.commercialCents + b.commercialCents,

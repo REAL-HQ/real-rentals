@@ -25,8 +25,8 @@ function ownerBase(): AccountingKpis {
 }
 
 const SCREENSHOT: AccountingKpis = {
-  basis: "owner_pnl", revenueCents: 666023, refundsCents: 0, operatingCents: 158394, fixedCents: 182229, reserveCents: 30000,
-  feesCents: 22118, expensesCents: 362741, profitCents: 303282,
+  basis: "owner_pnl", revenueCents: 666023, refundsCents: 0, operatingCents: 158394, fixedCents: 152229, reserveCents: 30000,
+  feesCents: 22118, expensesCents: 332741, profitCents: 333282,
 };
 
 describe("default cards are unchanged", () => {
@@ -46,15 +46,16 @@ describe("default cards are unchanged", () => {
     expect(listOnlyScope(EMPTY_FILTERS, filtersFor(rstate, "owner_pnl"), kpiFilterKeys(rstate, "owner_pnl"), "")).toBe(false);
   });
   test("no list total yet, or a capped total (null): P&L figures, no list scope", () => {
-    expect(scopedKpis(SCREENSHOT, null, true)!.expensesCents).toBe(362741);
+    expect(scopedKpis(SCREENSHOT, null, true)!.expensesCents).toBe(332741);
     expect(scopedKpis(SCREENSHOT, { kind: "expenses", cents: null, count: 900 }, true)!.listScope).toBeNull();
     expect(scopedKpis(null, null, true)).toBeNull();
   });
   test("screenshot totals: $6,660.23 / $3,627.41 / $3,032.82 and the full Expenses breakdown", () => {
     const out = scopedKpis(SCREENSHOT, null, false)!;
-    expect([out.revenueCents, out.expensesCents, out.profitCents]).toEqual([666023, 362741, 303282]);
+    expect([out.revenueCents, out.expensesCents, out.profitCents]).toEqual([666023, 332741, 333282]);
     const d = kpiDetails(out, "This Month · Actuals Through Nov 30, 2026");
-    expect(d.expenses).toEqual(["Operating $1,583.94", "Fixed $1,822.29 (Reserve $300.00)", "Fees $221.18"]);
+    expect(d.expenses).toEqual(["Operating $1,583.94", "Fixed $1,522.29", "Fees $221.18"]);
+    expect(d.profit).toEqual(["This Month · Actuals Through Nov 30, 2026", "Reserve Set-Aside $300.00", "Net After Reserve $3,032.82"]);
     expect(d.revenue).toEqual(["This Month · Actuals Through Nov 30, 2026"]);
     for (const lines of Object.values(d)) for (const line of lines) expect(line).not.toContain("—");
   });
@@ -74,12 +75,12 @@ describe("filtered totals follow the list", () => {
     expect(kpiDetails(out, "This Month")).toEqual({ revenue: ["This Month"], expenses: ["Filtered Expenses", "2 Expenses"], profit: ["Filtered Profit"] });
   });
   test("Revenue search or status: Revenue is the counted total of the filtered lines; refunds left out", () => {
-    const base = { ...SCREENSHOT, refundsCents: 5000, profitCents: 666023 - 5000 - 362741 };
+    const base = { ...SCREENSHOT, refundsCents: 5000, profitCents: 666023 - 5000 - 332741 };
     const out = scopedKpis(base, { kind: "revenue", cents: 75000, count: 3 }, true)!;
     expect(out.revenueCents).toBe(75000);
     expect(out.refundsCents).toBe(0);
-    expect(out.expensesCents).toBe(362741);
-    expect(out.profitCents).toBe(75000 - 362741);
+    expect(out.expensesCents).toBe(332741);
+    expect(out.profitCents).toBe(75000 - 332741);
     expect(kpisReconcile(out)).toBe(true);
     expect(kpiDetails(out, "This Month").revenue).toEqual(["Filtered Revenue", "3 Payments"]);
   });
@@ -187,12 +188,12 @@ describe("data that arrives after the first render (cards load fix)", () => {
     expect(r2.status).toBe("loading");
     const r3 = render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section: "expenses", tagged: { key: K, totals: ledger }, key: K });
     expect(r3.status).toBe("ready");
-    expect([r3.kpis!.revenueCents, r3.kpis!.expensesCents, r3.kpis!.profitCents]).toEqual([666023, 362741, 303282]);
+    expect([r3.kpis!.revenueCents, r3.kpis!.expensesCents, r3.kpis!.profitCents]).toEqual([666023, 332741, 333282]);
   });
   test("P&L first, table later: ready as soon as the P&L is in", () => {
     const r = render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section: "expenses", tagged: null, key: K });
     expect(r.status).toBe("ready");
-    expect(r.kpis!.expensesCents).toBe(362741);
+    expect(r.kpis!.expensesCents).toBe(332741);
   });
   test("Revenue, Reimbursements, Fixed and Overview behave the same when the P&L is late", () => {
     for (const section of ["revenue", "reimbursements", null] as const) {
@@ -217,7 +218,7 @@ describe("data that arrives after the first render (cards load fix)", () => {
     const repair: ListTotals = { kind: "expenses", cents: 107250, count: 5 };
     const r = render({ base: SCREENSHOT, baseLoading: false, listOnly: false, section: "expenses", tagged: { key: "repair", totals: repair }, key: K });
     expect(r.status).toBe("ready");
-    expect(r.kpis!.expensesCents).toBe(362741);
+    expect(r.kpis!.expensesCents).toBe(332741);
     expect(r.kpis!.listScope).toBeNull();
   });
   test("a total from another section is ignored", () => {

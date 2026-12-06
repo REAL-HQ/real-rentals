@@ -3,6 +3,7 @@
 // report renders, for the same period and filters. The Expenses ledger is the
 // one place that adds toll and ticket bills, through withLedgerTolls.
 import type { OwnerPnlView } from "./owner-pnl-range";
+import { reserveSetAside } from "./owner-pnl-fixed";
 
 export type AccountingKpis = {
   basis: "owner_pnl" | "vehicle_pl";
@@ -11,7 +12,7 @@ export type AccountingKpis = {
   refundsCents: number | null;
   /** Operating expenses from the ledger (and maintenance on vehicle_pl), cents. */
   operatingCents: number | null;
-  /** Fixed Costs charged in this period, maintenance reserve included. 0 when off. */
+  /** Fixed Costs charged in this period, reserve set-aside excluded. 0 when off. */
   fixedCents: number;
   reserveCents: number;
   /** Stripe processing fees charged in this net. 0 when a filter keeps them out. */
@@ -31,7 +32,8 @@ export type AccountingKpis = {
 export function ownerKpis(view: Pick<OwnerPnlView, "current" | "fixed">): AccountingKpis {
   const c = view.current;
   const fixed = view.fixed?.current ?? null;
-  const fixedCents = fixed?.totalCents ?? 0;
+  const split = reserveSetAside(fixed);
+  const fixedCents = split.expenseCents;
   const feesCents = c.feesCents;
   const expensesCents = c.expenseCents !== null && feesCents !== null ? c.expenseCents + fixedCents + feesCents : null;
   return {
@@ -40,7 +42,7 @@ export function ownerKpis(view: Pick<OwnerPnlView, "current" | "fixed">): Accoun
     refundsCents: c.refundsCents,
     operatingCents: c.expenseCents,
     fixedCents,
-    reserveCents: fixed?.reserveCents ?? 0,
+    reserveCents: split.reserveCents,
     feesCents,
     expensesCents,
     profitCents: c.netCents,
