@@ -29,9 +29,10 @@ describe("Overview summary card placement", () => {
     expect(followup).toBeLessThan(conversion);
     expect(conversion).toBeLessThan(chip);
     expect(chip).toBeLessThan(recent);
+    expect(recent).toBeLessThan(mustIndex(overview, "<BilledCollectedChart"));
     expect(overview.split(GRID)).toHaveLength(2);
     expect(overview).not.toContain('title="Fleet Snapshot"');
-    expect(overview).not.toContain("<BilledCollectedChart");
+    expect(overview).toContain('aria-label="Billed Vs Collected"');
     expect(overview).not.toContain("<RevenueCard");
   });
 

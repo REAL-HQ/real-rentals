@@ -27,6 +27,7 @@ import {
   type FleetSummary,
   type FleetStatusMismatch,
 } from "@/lib/fleet-summary";
+import { BilledCollectedChart, COLLECTED_STROKE } from "./BilledCollectedChart";
 import { buildWeeklyBilledCollected, OVERVIEW_REVENUE_TYPES } from "@/lib/overview-weekly-revenue";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
 import { useLedgerVersion } from "@/lib/ledger-refresh";
@@ -542,8 +543,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
 
       {OVERVIEW_TODAY_ENABLED && canSeeCollections && <OverviewToday />}
 
-      {/* One number each. Revenue and the weekly chart live on Earnings.
-          Fleet status lives on Vehicles. */}
+      {/* One number each. Revenue lives on Earnings. Fleet status lives on Vehicles.
+          The 12-week billed and collected chart stays on this page. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Link to="/admin" search={{ tab: "payments", filter: "overdue" }} aria-label="Unpaid Rent — Open Payments" className="block min-w-0">
           <KpiTile value={usd(overdueAmt)} label={overdueAmt > 0 ? `Unpaid Rent · ${unpaidLabel}` : "Unpaid Rent"} />
@@ -688,7 +689,52 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           )}
         </SectionCard>
 
+      <BilledCollectedSection weekly={weekly} overdueAmt={overdueAmt} />
     </div>
+  );
+}
+
+function BilledCollectedSection({ weekly, overdueAmt }: { weekly: WeekPoint[]; overdueAmt: number }) {
+  const totBilled = weekly.reduce((sum, week) => sum + week.billed, 0);
+  const totCollected = weekly.reduce((sum, week) => sum + week.collected, 0);
+  const collectionRate = totBilled > 0 ? Math.round((totCollected / totBilled) * 100) : null;
+  const hasActivity = totBilled > 0 || totCollected > 0;
+  let worst: WeekPoint | null = null;
+  let worstGap = 0;
+  for (const week of weekly) {
+    if (week.current) continue;
+    const gap = week.billed - week.collected;
+    if (week.billed > 0 && gap > worstGap) {
+      worstGap = gap;
+      worst = week;
+    }
+  }
+  const subtitle = collectionRate == null
+    ? "Last 12 Weeks · Rent And Fees · Multi-Method Collected"
+    : `Last 12 Weeks · ${collectionRate}% Collection Rate · Multi-Method${worst ? ` · Worst Week ${shortDate(worst.iso)}` : ""}`;
+  return (
+    <section className="rounded-xl border border-[#EDEDF0] bg-white p-5 sm:p-7" data-testid="billed-collected" aria-label="Billed Vs Collected">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[18px] font-semibold leading-tight text-[#111114] sm:text-[20px]">Billed Vs Collected</h2>
+          <p className="mt-1 text-[13px] text-[#55555E]">{subtitle}</p>
+        </div>
+        <div className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[#55555E] sm:w-auto sm:justify-end">
+          <span>Billed <b className="font-semibold tabular-nums text-[#111114]">{usd(totBilled)}</b></span>
+          <span>Collected <b className="font-semibold tabular-nums" style={{ color: COLLECTED_STROKE }}>{usd(totCollected)}</b></span>
+          <span className={overdueAmt > 0 ? "text-[#D03020]" : "text-[#9A9AA3]"}>
+            Past Due <b className="font-semibold tabular-nums">{usd(overdueAmt)}</b>
+          </span>
+        </div>
+      </div>
+      <div className="mt-6">
+        {hasActivity ? (
+          <BilledCollectedChart weekly={weekly} />
+        ) : (
+          <p className="py-8 text-center text-[13px] text-[#55555E]">No Payment Activity Yet</p>
+        )}
+      </div>
+    </section>
   );
 }
 
