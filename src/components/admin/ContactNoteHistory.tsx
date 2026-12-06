@@ -94,11 +94,6 @@ export function ContactNotePanel({
     };
   }, [open, applicationId, loadHistory, tick]);
 
-  const latest = history?.[0];
-  const headerAt = latest?.at ?? state.changedAt;
-  const headerAuthor = latest
-    ? contactHistoryAuthor(latest.actor, latest.byFleet)
-    : contactAuthorLabel(state.changedBy);
   const form = contactStatusForm(state.status);
   const canAddNote = allowAddNote && form.note !== "off";
   async function addNote() {
@@ -135,6 +130,50 @@ export function ContactNotePanel({
     }
   }
 
+  return (
+    <ContactNoteDetails
+      state={state}
+      history={history}
+      canAddNote={canAddNote}
+      note={note}
+      saving={saving}
+      onNote={setNote}
+      onSave={() => void addNote()}
+    />
+  );
+}
+
+/** The name on a history row: the server's full name, else the mailbox fallback. */
+export function contactNoteAuthor(event: Pick<ContactStatusEvent, "actor" | "author" | "byFleet">): string {
+  const given = event.author?.trim();
+  if (given) return given;
+  return contactHistoryAuthor(event.actor, event.byFleet);
+}
+
+/**
+ * The notes column of the Contact Status and Application Status popovers.
+ * Presentational: the panel above owns loading and saving.
+ */
+export function ContactNoteDetails({
+  state,
+  history,
+  canAddNote,
+  note,
+  saving,
+  onNote,
+  onSave,
+}: {
+  state: ContactStatusState;
+  history: ContactStatusEvent[] | null;
+  canAddNote: boolean;
+  note: string;
+  saving: boolean;
+  onNote: (value: string) => void;
+  onSave: () => void;
+}) {
+  const latest = history?.[0];
+  const headerAt = latest?.at ?? state.changedAt;
+  const headerAuthor = latest ? contactNoteAuthor(latest) : contactAuthorLabel(state.changedBy);
   return (
     <div
       className="min-w-0 flex-1 border-t border-border px-3 py-2 sm:border-l sm:border-t-0"
@@ -180,7 +219,7 @@ export function ContactNotePanel({
         ) : (
           <ul className="mt-1 max-h-56 overflow-y-auto divide-y divide-border">
             {history.map((event, i) => {
-              const author = contactHistoryAuthor(event.actor, event.byFleet);
+              const author = contactNoteAuthor(event);
               const when = event.at ? fmtActivityStamp(event.at) : "";
               const status = event.to ? contactStatusLabel(event.to) : null;
               return (
@@ -208,7 +247,7 @@ export function ContactNotePanel({
             <span className="text-[11px] font-medium text-muted-foreground">Add A Note</span>
             <Textarea
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => onNote(e.target.value)}
               rows={2}
               maxLength={1000}
               className="mt-1 text-[13px]"
@@ -219,7 +258,7 @@ export function ContactNotePanel({
             type="button"
             data-contact-add-note-save
             disabled={saving || !note.trim()}
-            onClick={() => void addNote()}
+            onClick={onSave}
             className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-black px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-50"
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

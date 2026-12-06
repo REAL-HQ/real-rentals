@@ -17,7 +17,8 @@ import {
   type LeadRow,
   type LeadPrioritiesResult,
 } from "./lead-priorities";
-import { CONTACT_STATUS_KEYS } from "./contact-status";
+import { loadContactAuthorNames } from "@/lib/contact-author-names";
+import { CONTACT_STATUS_KEYS, contactChangedByFleet, matchContactStaffName } from "./contact-status";
 
 export const getLeadPriorities = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -150,6 +151,25 @@ export const getLeadPriorities = createServerFn({ method: "POST" })
       const { normEmail } = await import("@/lib/email-suppression");
       const bad = await badEmailsFor(supabaseAdmin, rows.map((r) => r.email));
       rows = rows.map((r) => (r.email && bad.has(normEmail(r.email)) ? { ...r, email_bad: true } : r));
+    }
+
+    // Same staff names the Contact Status popover shows on Latest Note.
+    // Skipped when nobody on the page is a staff actor, so an empty board
+    // does not read the schedule or the accounts.
+    const authorIds = rows
+      .map((row) => row.contact_status_by)
+      .filter((id): id is string => typeof id === "string" && !contactChangedByFleet(id));
+    if (authorIds.length) {
+      try {
+        const names = await loadContactAuthorNames(supabaseAdmin, context.supabase, authorIds);
+        rows = rows.map((row) => {
+          if (!row.contact_status_by || contactChangedByFleet(row.contact_status_by)) return row;
+          const name = matchContactStaffName(names, row.contact_status_by, null);
+          return name ? { ...row, contact_author_name: name } : row;
+        });
+      } catch {
+        // The card still shows the note. Opening it loads the name with the history.
+      }
     }
 
     return {

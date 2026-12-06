@@ -14,6 +14,7 @@
  * server (contact-status.functions.ts).
  */
 import { DANGER_BADGE } from "./badge-tone";
+import { titleCaseName } from "./legal-name";
 
 /** Stored value -> the label staff read. Title Case, one word where possible. */
 export const CONTACT_STATUSES = [
@@ -355,18 +356,114 @@ export function readContactStatus(row: unknown): { supported: boolean; state: Co
 }
 
 
-/** A short name for a history row: "FLEET", "Rosa", or the stored email. */
-export function contactHistoryAuthor(actor: string | null | undefined, byFleet = false): string {
-  if (byFleet) return FLEET_CONTACT_LABEL;
-  const raw = String(actor ?? "").trim();
-  if (!raw) return "Staff";
-  if (/^fleet(\s*\(automated\))?$/i.test(raw)) return FLEET_CONTACT_LABEL;
+/**
+ * A staff display name the history can match.
+ * `userId` is the auth account. `email` is that account's mailbox.
+ * `staffKey` is the team schedule key (often the mailbox before the @).
+ */
+export type ContactNameRecord = {
+  userId?: string | null;
+  email?: string | null;
+  staffKey?: string | null;
+  name: string;
+};
+
+function cleanName(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function compactName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function actorEmail(raw: string): string | null {
+  const value = raw.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+$/.test(value) ? value : null;
+}
+
+/** Account full name, else first and last. Empty when the account has neither. */
+export function staffNameFromMetadata(meta: Record<string, unknown> | null | undefined): string | null {
+  const row = meta ?? {};
+  const full = cleanName(row.full_name ?? row.name ?? row.display_name);
+  if (full) return full;
+  const joined = [cleanName(row.first_name ?? row.given_name), cleanName(row.last_name ?? row.family_name)]
+    .filter(Boolean)
+    .join(" ");
+  return joined || null;
+}
+
+function titleStaffName(name: string): string | null {
+  const cleaned = name.trim().replace(/\s+/g, " ");
+  if (!cleaned || cleaned.includes("@")) return null;
+  return titleCaseName(cleaned) || null;
+}
+
+/**
+ * Staff full name for a history row.
+ * The account matched by user id wins. The mailbox is next: the account email,
+ * then the team schedule key, then a schedule display name that is the same
+ * mailbox with the punctuation removed (dolmarcross → Dolmar Cross).
+ */
+export function matchContactStaffName(
+  names: readonly ContactNameRecord[],
+  userId?: string | null,
+  email?: string | null,
+): string | null {
+  const id = cleanName(userId);
+  if (id) {
+    const hit = names.find((row) => cleanName(row.userId) === id && cleanName(row.name));
+    const titled = hit ? titleStaffName(hit.name) : null;
+    if (titled) return titled;
+  }
+  const mail = email ? actorEmail(email) : null;
+  if (!mail) return null;
+  const local = mail.split("@")[0] ?? "";
+  const byEmail = names.find((row) => cleanName(row.email).toLowerCase() === mail && cleanName(row.name));
+  const emailName = byEmail ? titleStaffName(byEmail.name) : null;
+  if (emailName) return emailName;
+  const byKey = names.find((row) => cleanName(row.staffKey).toLowerCase() === local && cleanName(row.name));
+  const keyName = byKey ? titleStaffName(byKey.name) : null;
+  if (keyName) return keyName;
+  const folded = compactName(local);
+  if (folded.length >= 3) {
+    const byFold = names.find((row) => cleanName(row.name) && compactName(row.name) === folded);
+    const foldName = byFold ? titleStaffName(byFold.name) : null;
+    if (foldName) return foldName;
+  }
+  return null;
+}
+
+/** Mailbox label used only when no staff name is on file. "Rosa", "Dolmarcross". */
+function mailboxLabel(raw: string): string {
   const local = raw.includes("@") ? raw.slice(0, raw.indexOf("@")) : raw;
   const parts = local.split(/[._-]+/).filter(Boolean);
   if (parts.length >= 1 && parts.every((part) => /^[A-Za-z]+$/.test(part))) {
     return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ");
   }
+  if (!raw.includes("@")) {
+    const titled = titleStaffName(raw);
+    if (titled) return titled;
+  }
   return raw;
+}
+
+/**
+ * Who wrote a note: "FLEET", the staff member's full name, the mailbox label, or "Staff".
+ * A profile name is Title Case. FLEET is never rewritten.
+ */
+export function contactHistoryAuthor(
+  actor: string | null | undefined,
+  byFleet = false,
+  names: readonly ContactNameRecord[] = [],
+  userId?: string | null,
+): string {
+  if (byFleet) return FLEET_CONTACT_LABEL;
+  const raw = cleanName(actor);
+  if (/^fleet(\s*\(automated\))?$/i.test(raw)) return FLEET_CONTACT_LABEL;
+  const matched = matchContactStaffName(names, userId, actorEmail(raw));
+  if (matched) return matched;
+  if (!raw) return "Staff";
+  return mailboxLabel(raw);
 }
 
 /** "Latest Note · Dec 1, 2026 · 2:47 PM ET · Rosa" when those parts exist. */
