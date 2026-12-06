@@ -23,6 +23,7 @@ import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.
 import type { PartnerInbox } from "@/lib/partner-inbox";
 import { partnerSections } from "@/lib/partner-portal";
 import { DEMO_SONATA_SUBMISSION_ID, DEMO_VEHICLE_PHOTOS } from "@/lib/demo-vehicle-photos";
+import { driverBalanceSummary, type DriverBalanceSummary } from "@/lib/driver-balance";
 
 type MyAgreements = Awaited<ReturnType<typeof getMyAgreements>>;
 
@@ -125,9 +126,44 @@ const DEMO_AGREEMENT_BODY = [
   "Reservation Fee: $50.00",
 ].join("\n");
 
+/**
+ * Sample home balance. A settled row (balance 0) and a zeroed failed fee stay
+ * out. The late fee and toll are open. The Reservation Fee credit is 10 days old.
+ */
+function demoBalance(now: Date): DriverBalanceSummary {
+  const today = demoDay(now, 0);
+  return driverBalanceSummary({
+    today,
+    now,
+    rental: {
+      id: DEMO_IDS.rental,
+      status: "active",
+      startDate: demoDay(now, -42),
+      weeklyRate: 375,
+      nextPaymentDue: demoDay(now, 3),
+    },
+    payments: [
+      { id: "00000000-0000-4000-8000-0000000d0801", rentalId: DEMO_IDS.rental, type: "rent", status: "paid", amount: 375, balanceDue: 0, dueDate: demoDay(now, -7), paidDate: demoDay(now, -7) },
+      { id: "00000000-0000-4000-8000-0000000d0802", rentalId: DEMO_IDS.rental, type: "fee", status: "failed", amount: 40, balanceDue: 0, dueDate: demoDay(now, -2) },
+      { id: "00000000-0000-4000-8000-0000000d0803", rentalId: DEMO_IDS.rental, type: "late_fee", status: "unpaid", amount: 25, balanceDue: 25, dueDate: demoDay(now, -1) },
+      { id: "00000000-0000-4000-8000-0000000d0804", rentalId: DEMO_IDS.rental, type: "toll", status: "unpaid", amount: 18, balanceDue: 18, dueDate: demoDay(now, -3) },
+    ],
+    credits: [
+      {
+        id: "00000000-0000-4000-8000-0000000d0805",
+        amount: 50,
+        status: "available",
+        paidAt: at(now, -10),
+        reason: "Reservation Fee",
+      },
+    ],
+  });
+}
+
 export function buildDemoPortal(now: Date = new Date()): DemoPortal {
   const start = demoDay(now, -42);
   const nextDue = demoDay(now, 3);
+  const balance = demoBalance(now);
   const vehicle: DriverDashboard["vehicle"] = {
     id: DEMO_IDS.vehicle,
     year: 2022,
@@ -166,6 +202,7 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
         status: "active",
         weeks_rented: 6,
       },
+      balance,
       vehicle,
       payments: [0, 1, 2, 3].map((i) => ({
         id: `00000000-0000-4000-8000-0000000e${String(i).padStart(4, "0")}`,
