@@ -68,6 +68,24 @@ export function netAfterReserve(netCents: number | null, reserveCents: number): 
   return Number.isSafeInteger(value) ? value : null;
 }
 
+/**
+ * Toll and ticket cents that change Net. A missing, unsafe, or zero read
+ * leaves Net as the Owner P&L computed it. Tiles, the statement, and the
+ * owner statement CSV all use this gate.
+ */
+export function ledgerTollCents(tollsCents: number | null | undefined): number {
+  if (tollsCents == null || !Number.isSafeInteger(tollsCents) || tollsCents === 0) return 0;
+  return tollsCents;
+}
+
+/** Owner P&L net minus the toll and ticket bills for the same period. */
+export function netWithLedgerTolls(netCents: number | null, tollsCents: number | null | undefined): number | null {
+  const tolls = ledgerTollCents(tollsCents);
+  if (netCents === null || tolls === 0) return netCents;
+  const value = netCents - tolls;
+  return Number.isSafeInteger(value) ? value : null;
+}
+
 export function addFixedLines(a: FixedLineCents, b: FixedLineCents): FixedLineCents {
   return {
     commercialCents: a.commercialCents + b.commercialCents,

@@ -1,9 +1,9 @@
 // The three Accounting cards (Revenue, Expenses, Profit). ONE calculation for
 // the whole page (t870u): the cards read the same Owner P&L result the Overview
-// report renders, for the same period and filters. The Expenses ledger is the
-// one place that adds toll and ticket bills, through withLedgerTolls.
+// report renders, for the same period and filters. Toll and ticket bills are
+// added through withLedgerTolls, and the statement uses that same toll figure.
 import type { OwnerPnlView } from "./owner-pnl-range";
-import { reserveSetAside } from "./owner-pnl-fixed";
+import { ledgerTollCents, netWithLedgerTolls, reserveSetAside } from "./owner-pnl-fixed";
 
 export type AccountingKpis = {
   basis: "owner_pnl" | "vehicle_pl";
@@ -22,8 +22,8 @@ export type AccountingKpis = {
   /** revenue - refunds - expenses. The P&L net, never recomputed differently. */
   profitCents: number | null;
   /**
-   * Toll and ticket bills added on the admin Earnings Expenses ledger.
-   * Owner P&L and owner statements leave this at 0: they do not read toll_charges.
+   * Toll and ticket bills for this period. The Earnings tiles, the Owner P&L
+   * statement, and the owner statement CSV all subtract this same figure from Net.
    */
   tollsCents?: number;
 };
@@ -51,19 +51,20 @@ export function ownerKpis(view: Pick<OwnerPnlView, "current" | "fixed">): Accoun
 }
 
 /**
- * Expenses ledger card only. Adds toll and ticket bills the list is showing.
- * Fees stay the P&L Fees figure already inside expensesCents, so they are not
- * added again. Fixed costs stay on the card and off the list. Overview and
- * owner statements keep ownerKpis and never call this.
+ * Adds toll and ticket bills the ledger is showing. Fees stay the P&L Fees
+ * figure already inside expensesCents, so they are not added again. Fixed
+ * costs stay on the card and off the list. The Owner P&L statement uses
+ * netWithLedgerTolls with this same toll figure.
  */
 export function withLedgerTolls<T extends AccountingKpis>(kpis: T, tollsCents: number | null | undefined): T {
-  if (tollsCents == null || !Number.isSafeInteger(tollsCents) || tollsCents === 0) return { ...kpis, tollsCents: kpis.tollsCents ?? 0 };
+  const tolls = ledgerTollCents(tollsCents);
+  if (tolls === 0) return { ...kpis, tollsCents: kpis.tollsCents ?? 0 };
   if (kpis.expensesCents == null || kpis.profitCents == null) return { ...kpis, tollsCents: 0 };
   return {
     ...kpis,
-    tollsCents,
-    expensesCents: kpis.expensesCents + tollsCents,
-    profitCents: kpis.profitCents - tollsCents,
+    tollsCents: tolls,
+    expensesCents: kpis.expensesCents + tolls,
+    profitCents: netWithLedgerTolls(kpis.profitCents, tolls),
   };
 }
 

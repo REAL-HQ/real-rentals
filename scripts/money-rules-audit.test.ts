@@ -20,7 +20,7 @@ import { portalAmountDueCents } from "../src/lib/driver-overview";
 import { leadBucket, leadFilterBuckets, leadTileCounts, leadTileRows, type LeadRow } from "../src/lib/lead-priorities";
 import { readFileSync } from "node:fs";
 import { ownerKpis, withLedgerTolls } from "../src/lib/accounting-kpis";
-import { netAfterReserve, reserveSetAside } from "../src/lib/owner-pnl-fixed";
+import { netAfterReserve, netWithLedgerTolls, reserveSetAside } from "../src/lib/owner-pnl-fixed";
 import { statementRows } from "../src/lib/earnings-overview";
 import { reimbursementExpenses } from "../src/lib/renter-reimbursements";
 import { assembleLedger } from "../src/lib/accounting-expense-ledger";
@@ -289,5 +289,43 @@ describe("earnings net and tolls", () => {
     const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
     expect(panel).toContain("withLedgerTolls(ownerKpis(owner.view), sharedTolls)");
     expect(panel).toContain("withLedgerTolls(scoped, sharedTolls)");
+    expect(panel).toContain("tollsCents={sharedTolls}");
+    expect(panel).toContain("downloadCsv(owner.view, sharedTolls)");
+  });
+
+  test("the Owner P&L statement uses the same toll adjustment as the tiles", () => {
+    const current = {
+      revenueCents: 20000, refundsCents: 0, expenseCents: 4000, feesCents: 500, netCents: 14000,
+      month: "2026-12", from: "2026-12-01", to: "2027-01-01", through: "2026-12-06",
+      unattributedRevenueCents: 0, depositsExcludedCents: 0, depositRefundsExcludedCents: 0,
+      revenueComplete: true, expensesComplete: true, refundsComplete: true, feesComplete: true,
+      expenses: [], sources: [], vehicles: [], unmatched: [], notes: [], coverage: "complete" as const,
+    };
+    const line = { totalCents: 2500, reserveCents: 1000, commercialCents: 800, renterCents: 400, gpsCents: 300, spareCents: 0 };
+    const priorLine = { ...line, reserveCents: 0, totalCents: 1500 };
+    const tiles = withLedgerTolls(ownerKpis({ current, fixed: { current: line } } as never), 250);
+    const rows = statementRows({
+      current,
+      previous: { ...current, revenueCents: 10000, netCents: 5000 },
+      change: { revenueCents: 10000, refundsCents: 0, expenseCents: 0, netCents: 9000 },
+      companyFeesCents: 500,
+      priorCompanyFeesCents: 200,
+      fixed: { since: "2026-11-01", current: line, previous: priorLine },
+      tollsCents: 250,
+    });
+    expect(rows.find((row) => row.id === "tolls")).toMatchObject({ label: "Tolls & Tickets", current: 250 });
+    expect(rows.find((row) => row.id === "expenses")?.current).toBe(4000);
+    expect(rows.find((row) => row.id === "net")?.current).toBe(tiles.profitCents);
+    expect(rows.find((row) => row.id === "net")?.current).toBe(13750);
+    expect(rows.find((row) => row.id === "net_after_reserve")?.current).toBe(netAfterReserve(tiles.profitCents, tiles.reserveCents));
+    expect(rows.find((row) => row.id === "net_after_reserve")?.current).toBe(12750);
+    expect(netWithLedgerTolls(14000, null)).toBe(14000);
+    expect(netWithLedgerTolls(14000, 0)).toBe(14000);
+    const untouched = statementRows({
+      current, previous: null, change: null, companyFeesCents: 500, priorCompanyFeesCents: null,
+      fixed: { since: "2026-11-01", current: line, previous: null },
+    });
+    expect(untouched.find((row) => row.id === "net")?.current).toBe(14000);
+    expect(untouched.find((row) => row.id === "tolls")).toBeUndefined();
   });
 });

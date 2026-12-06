@@ -58,8 +58,8 @@ function netIsPartial(month: OwnerPnlView["current"]): boolean {
   return !month.feesComplete && month.revenueComplete && month.expensesComplete && month.refundsComplete;
 }
 
-export function downloadCsv(view: OwnerPnlView) {
-  const blob = new Blob([ownerPnlViewCsv(view)], { type: "text/csv;charset=utf-8" });
+export function downloadCsv(view: OwnerPnlView, tollsCents?: number | null) {
+  const blob = new Blob([ownerPnlViewCsv(view, tollsCents)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -169,12 +169,15 @@ export function OwnerPnlReport({
   pnlView,
   q = "",
   vehicleText,
+  tollsCents,
 }: {
   view: OwnerPnlView;
   pnlView: PnlViewId;
   /** Accounting toolbar search: narrows the By Vehicle, By Category and renter tables, never the totals. */
   q?: string;
   vehicleText?: Map<string, string>;
+  /** Same toll and ticket cents the Earnings tiles subtract from Net. */
+  tollsCents?: number | null;
 }) {
   const [sort, setSort] = useState<CarSort>("netCents");
   const [sortDesc, setSortDesc] = useState(true);
@@ -182,7 +185,7 @@ export function OwnerPnlReport({
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
   const allTime = view.preset === "all_time";
-  const lines = useMemo(() => statementRows(view), [view]);
+  const lines = useMemo(() => statementRows({ ...view, tollsCents }), [view, tollsCents]);
   const sourceRows = useMemo(() => searchRows(view.current.sources, q, (r) => r.label), [view, q]);
   const attention = attentionItems({
     openCents: view.receivables.openCents,

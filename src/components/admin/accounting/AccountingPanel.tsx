@@ -374,7 +374,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   };
   const exportCsv = async () => {
     try {
-      if (state.view === "overview" && owner.view) return downloadCsv(owner.view);
+      if (state.view === "overview" && owner.view) return downloadCsv(owner.view, sharedTolls);
       const out = await listRows();
       if (!out) return toast.error("Could Not Export.");
       downloadText(out.name, toCsv(out.rows));
@@ -538,7 +538,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       </>)}
 
       {state.view === "overview" && source === "owner_pnl" && (
-        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} />
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

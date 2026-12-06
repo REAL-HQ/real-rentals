@@ -2,7 +2,7 @@ import { isReservationRow, paymentCategory, paymentCategoryLabel } from "@/lib/p
 import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
-import { excludeCoveredExpenses, makeFixedCalculator, netAfterReserve, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
+import { excludeCoveredExpenses, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
 import { validFinanceDate } from "@/lib/unified-finance";
@@ -543,7 +543,8 @@ export function buildOwnerPnlView(input: {
   };
 }
 
-export function ownerPnlViewCsv(view: OwnerPnlView): string {
+export function ownerPnlViewCsv(view: OwnerPnlView, tollsCents?: number | null): string {
+  const tolls = ledgerTollCents(tollsCents);
   const fx = view.fixed ?? null;
   const fxCell = (line: FixedLineCents | null, pick: (l: FixedLineCents) => number) => (line ? centsText(pick(line)) : "");
   const fxRows = (): string[][] => {
@@ -575,12 +576,13 @@ export function ownerPnlViewCsv(view: OwnerPnlView): string {
     ["Revenue", centsText(view.current.revenueCents), centsText(view.previous?.revenueCents ?? null), centsText(view.change?.revenueCents ?? null)],
     ["Refunds", centsText(view.current.refundsCents), centsText(view.previous?.refundsCents ?? null), centsText(view.change?.refundsCents ?? null)],
     ["Expenses", centsText(view.current.expenseCents), centsText(view.previous?.expenseCents ?? null), centsText(view.change?.expenseCents ?? null)],
+    ...(tolls ? [["Tolls & Tickets", centsText(tolls), "", ""]] : []),
     ["Fees", view.companyFeesCents === null ? "Unavailable" : centsText(view.companyFeesCents), view.priorCompanyFeesCents === null ? "" : centsText(view.priorCompanyFeesCents), view.companyFeesCents === null || view.priorCompanyFeesCents === null ? "" : centsText(view.companyFeesCents - view.priorCompanyFeesCents)],
     ...fxRows(),
-    ["Net", netText(view.current), view.previous ? netText(view.previous) : "", centsText(view.change?.netCents ?? null)],
+    ["Net", netText(view.current, tolls), view.previous ? netText(view.previous) : "", centsText(statementNetChange(view, tolls))],
     ...(fx ? [
       ["Reserve Set-Aside", fxCell(fx.current, (l) => l.reserveCents), fxCell(fx.previous, (l) => l.reserveCents), fx.current && fx.previous ? centsText(fx.current.reserveCents - fx.previous.reserveCents) : ""],
-      ["Net After Reserve", centsText(netAfterReserve(view.current.netCents, fx.current?.reserveCents ?? 0)), view.previous ? centsText(netAfterReserve(view.previous.netCents, fx.previous?.reserveCents ?? 0)) : "", ""],
+      ["Net After Reserve", centsText(netAfterReserve(netWithLedgerTolls(view.current.netCents, tolls), fx.current?.reserveCents ?? 0)), view.previous ? centsText(netAfterReserve(view.previous.netCents, fx.previous?.reserveCents ?? 0)) : "", ""],
     ] : []),
     [],
     ["Source", "This Range"],
@@ -1012,9 +1014,24 @@ function centsText(cents: number | null): string {
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-function netText(month: OwnerPnlMonth): string {
-  if (!month.feesComplete && month.revenueComplete && month.expensesComplete && month.refundsComplete) return "Partial";
-  return centsText(month.netCents);
+function monthIsPartial(month: OwnerPnlMonth): boolean {
+  return !month.feesComplete && month.revenueComplete && month.expensesComplete && month.refundsComplete;
+}
+
+function netText(month: OwnerPnlMonth, tollsCents?: number | null): string {
+  if (monthIsPartial(month)) return "Partial";
+  return centsText(netWithLedgerTolls(month.netCents, tollsCents));
+}
+
+/** This period's net, after tolls, minus the prior period. Prior tolls are not in the owner read. */
+function statementNetChange(view: OwnerPnlView, tolls: number): number | null {
+  const current = monthIsPartial(view.current) ? null : netWithLedgerTolls(view.current.netCents, tolls);
+  const previous = view.previous && !monthIsPartial(view.previous) ? view.previous.netCents : null;
+  if (typeof current === "number" && typeof previous === "number") {
+    const value = current - previous;
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  return view.change?.netCents ?? null;
 }
 
 function csvField(value: string): string {
