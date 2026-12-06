@@ -13,7 +13,7 @@ import { LOGIN_ROLES, LOGIN_ROLE_MISSING, parseLoginRole, type LoginRoleId } fro
 import { readLoginRolePreference, rememberLoginRole } from "@/lib/login-role-preference";
 
 /**
- * Unified sign-in for Driver, Owner and Admin. The main-site Login button
+ * Unified sign-in for Driver, Owner and Team / Admin. The main-site Login button
  * lands here. Accounts come from approval, invite or Reserved, never from
  * this page.
  *
@@ -134,7 +134,7 @@ function LoginPage() {
 
   function needRole(): LoginRoleId | null {
     if (!role) {
-      setErr("Choose whether you're signing in as a Driver, Owner or Admin.");
+      setErr("Choose whether you're signing in as a Driver, Owner or Team / Admin.");
       return null;
     }
     return role;
@@ -214,7 +214,7 @@ function LoginPage() {
         <AppSelect
           className="mt-2 w-full min-h-11 bg-white text-base"
           value={role}
-          placeholder="Choose Driver, Owner Or Admin"
+          placeholder="Choose Driver, Owner Or Team / Admin"
           aria-label="Sign In As"
           data-testid="login-role-select"
           onChange={(e) => {

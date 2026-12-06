@@ -173,7 +173,7 @@ describe("source: sign-up is closed until approval, and Login uses a role picker
     const roles = read("src/lib/login-roles.ts");
     expect(roles).toContain('label: "Driver"');
     expect(roles).toContain('label: "Owner"');
-    expect(roles).toContain('label: "Admin"');
+    expect(roles).toContain('label: "Team / Admin"');
     expect(login).not.toContain("Choose the area you're signing in to, then enter your email and password.");
   });
 
