@@ -383,10 +383,20 @@ function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
     children.set(row.parentId, list);
   }
   const ordered: StatementRow[] = [];
-  for (const row of sorted.rows) {
+  const append = (row: StatementRow) => {
     ordered.push(row);
-    for (const child of children.get(row.id) ?? []) ordered.push(child);
-  }
+    for (const child of children.get(row.id) ?? []) append(child);
+  };
+  for (const row of sorted.rows) append(row);
+  const depthOf = (row: StatementRow) => {
+    let depth = 0;
+    let parentId = row.parentId;
+    while (parentId) {
+      depth += 1;
+      parentId = rows.find((item) => item.id === parentId)?.parentId ?? null;
+    }
+    return depth;
+  };
   const hasZero = rows.some((row) => !row.always && rowIsZero(row));
   return (
     <section className="space-y-3" data-testid="pnl-statement">
@@ -415,9 +425,11 @@ function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
             {ordered.map((row) => {
               const shown = visible.has(row.id);
               const open = expanded.includes(row.id);
+              const depth = depthOf(row);
+              const pad = depth === 1 ? "pl-10" : depth >= 2 ? "pl-16" : "";
               return (
                 <tr key={row.id} className={`${shown ? "" : "pnl-fold hidden"} border-t border-[#EDEDF0]`} data-fold={shown ? undefined : "1"} data-testid={`pnl-line-${row.id}`}>
-                  <td className={`px-4 py-3 ${row.parentId ? "pl-10" : ""}`}>
+                  <td className={`px-4 py-3 ${pad}`}>
                     <span className="inline-flex items-center gap-1.5">
                       {parents.has(row.id) ? (
                         <button

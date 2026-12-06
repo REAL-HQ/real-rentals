@@ -80,8 +80,9 @@ function netIsPartial(month: MonthBits): boolean {
 }
 
 /**
- * P&L lines in statement order. Fixed cost parts sit under Fixed Costs.
- * A filter that turns Fixed Costs off leaves those lines out, same as before.
+ * P&L lines in statement order. Fixed Costs sits under Expenses, and its
+ * parts sit under Fixed Costs. A filter that turns Fixed Costs off leaves
+ * those lines out, same as before.
  */
 export function statementRows(input: StatementInput): StatementRow[] {
   const prev = input.previous;
@@ -121,7 +122,7 @@ export function statementRows(input: StatementInput): StatementRow[] {
       previous: prior ? pick(prior) : null,
       change: prior ? pick(cur) - pick(prior) : null,
     });
-    rows.push(line("fixed", "Fixed Costs", since, (l) => reserveSetAside(l).expenseCents, null));
+    rows.push(line("fixed", "Fixed Costs", since, (l) => reserveSetAside(l).expenseCents, "expenses"));
     rows.push(line("commercial", "Commercial Insurance", "The fleet's commercial insurance, split across the cars.", (l) => l.commercialCents, "fixed"));
     rows.push(line("renter_insurance", "Renter Insurance", "Renter policy cost charged as a fixed cost.", (l) => l.renterCents, "fixed"));
     rows.push(line("gps", "GPS", "Tracker fees, spare trackers included. A recorded GPS bill is left out when Fixed Costs already charge one.", (l) => l.gpsCents, "fixed"));
@@ -183,11 +184,20 @@ export function statementRows(input: StatementInput): StatementRow[] {
   return rows;
 }
 
-/** Hide $0 lines, and keep fixed-cost parts tucked under Fixed Costs until it is opened. */
+/** Hide $0 lines. A row stays hidden until every parent above it is open. */
 export function visibleStatementRows(rows: readonly StatementRow[], opts: { showZeros: boolean; expandedIds: readonly string[] }): StatementRow[] {
   const expanded = new Set(opts.expandedIds);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const tucked = (row: StatementRow) => {
+    let parentId = row.parentId;
+    while (parentId) {
+      if (!expanded.has(parentId)) return true;
+      parentId = byId.get(parentId)?.parentId ?? null;
+    }
+    return false;
+  };
   return rows.filter((row) => {
-    if (row.parentId && !expanded.has(row.parentId)) return false;
+    if (tucked(row)) return false;
     if (opts.showZeros || row.always) return true;
     return !rowIsZero(row);
   });
