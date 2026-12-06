@@ -25,6 +25,7 @@ import { Route as OwnersRouteImport } from './routes/owners'
 import { Route as PartnerRouteImport } from './routes/partner'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RenewRouteImport } from './routes/renew'
 import { Route as ReservationFeeRouteImport } from './routes/reservation-fee'
 import { Route as SetPasswordRouteImport } from './routes/set-password'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -173,6 +174,11 @@ const PortalRoute = PortalRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RenewRoute = RenewRouteImport.update({
+  id: '/renew',
+  path: '/renew',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReservationFeeRoute = ReservationFeeRouteImport.update({
@@ -580,6 +586,7 @@ export interface FileRoutesByFullPath {
   '/partner': typeof PartnerRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
+  '/renew': typeof RenewRoute
   '/reservation-fee': typeof ReservationFeeRoute
   '/set-password': typeof SetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -667,6 +674,7 @@ export interface FileRoutesByTo {
   '/partner': typeof PartnerRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
+  '/renew': typeof RenewRoute
   '/reservation-fee': typeof ReservationFeeRoute
   '/set-password': typeof SetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -755,6 +763,7 @@ export interface FileRoutesById {
   '/partner': typeof PartnerRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
+  '/renew': typeof RenewRoute
   '/reservation-fee': typeof ReservationFeeRoute
   '/set-password': typeof SetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -844,6 +853,7 @@ export interface FileRouteTypes {
     | '/partner'
     | '/portal'
     | '/privacy'
+    | '/renew'
     | '/reservation-fee'
     | '/set-password'
     | '/sitemap.xml'
@@ -931,6 +941,7 @@ export interface FileRouteTypes {
     | '/partner'
     | '/portal'
     | '/privacy'
+    | '/renew'
     | '/reservation-fee'
     | '/set-password'
     | '/sitemap.xml'
@@ -1018,6 +1029,7 @@ export interface FileRouteTypes {
     | '/partner'
     | '/portal'
     | '/privacy'
+    | '/renew'
     | '/reservation-fee'
     | '/set-password'
     | '/sitemap.xml'
@@ -1106,6 +1118,7 @@ export interface RootRouteChildren {
   PartnerRoute: typeof PartnerRoute
   PortalRoute: typeof PortalRoute
   PrivacyRoute: typeof PrivacyRoute
+  RenewRoute: typeof RenewRoute
   ReservationFeeRoute: typeof ReservationFeeRoute
   SetPasswordRoute: typeof SetPasswordRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -1289,6 +1302,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/renew': {
+      id: '/renew'
+      path: '/renew'
+      fullPath: '/renew'
+      preLoaderRoute: typeof RenewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reservation-fee': {
@@ -1794,6 +1814,7 @@ const rootRouteChildren: RootRouteChildren = {
   PartnerRoute: PartnerRoute,
   PortalRoute: PortalRoute,
   PrivacyRoute: PrivacyRoute,
+  RenewRoute: RenewRoute,
   ReservationFeeRoute: ReservationFeeRoute,
   SetPasswordRoute: SetPasswordRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

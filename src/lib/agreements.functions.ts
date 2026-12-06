@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { agreementInCurrentRental, type AgreementScopeRow } from "@/lib/returning-renter";
 import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
@@ -1518,8 +1519,14 @@ export async function amendmentSendCheck(
 }
 
 /**
- * Is there already an agreement this applicant can act on?
- * Used to keep approval from sending a second copy on every status change.
+ * Is there already an agreement this applicant can act on, for the current
+ * (or new) rental?
+ * Used to keep approval, Move Forward and FLEET from sending a second copy.
+ *
+ * Per rental (Dolmar, Dec 6 2026): a returning renter's signed agreement from
+ * a past rental is history, not "already out". An agreement tied to a closed
+ * rental, or created before the latest New Rental (returning-renter.ts), does
+ * not count. If the scope cannot be read, every agreement counts, as before.
  */
 export async function hasOpenOrSignedAgreement(
   admin: any,
@@ -1527,13 +1534,17 @@ export async function hasOpenOrSignedAgreement(
 ): Promise<boolean> {
   const { data } = await admin
     .from("agreements")
-    .select("id,metadata")
+    .select("id,metadata,rental_id,created_at")
     .eq("application_id", applicationId)
     .in("status", ["sent", "viewed", "signed"])
-    .limit(20);
+    .limit(50);
   // First To Pay: a Car Taken agreement (someone else paid first) is not one
   // they can act on, so staff and FLEET can send an updated one for another car.
-  return ((data ?? []) as { metadata?: { car_taken?: unknown } | null }[]).some((a) => !a?.metadata?.car_taken);
+  const live = ((data ?? []) as AgreementScopeRow[]).filter((a) => !a?.metadata?.car_taken);
+  if (!live.length) return false;
+  const { currentRentalScope } = await import("@/lib/returning-renter.server");
+  const scope = await currentRentalScope(admin, applicationId);
+  return live.some((a) => agreementInCurrentRental(a, scope));
 }
 
 export const sendAgreement = createServerFn({ method: "POST" })
