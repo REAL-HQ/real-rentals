@@ -5,7 +5,6 @@ import { AppSelect } from "@/components/ui/app-select";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
   CHART_NOTE,
-  EARNED_EXCLUDES_NOTE,
   EARNINGS_BUCKETS,
   EXPENSES_HELP,
   MONTH_LABELS,
@@ -292,7 +291,6 @@ export function EarningsHubView({
           <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-[#B4B4BC] bg-white" />} />
         ) : null}
       </div>
-      <p className="mt-2 text-center text-[12px] text-[#8A8A93]" data-testid="earnings-hub-earned-note">{EARNED_EXCLUDES_NOTE}</p>
 
       <KpiRow kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
       {periodText ? <p className="mt-3 text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
