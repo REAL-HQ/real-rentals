@@ -52,7 +52,7 @@ export type StatementInput = {
 const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 const FEES_HELP = "Stripe processing fees. A company cost, not split by car, so each car net is revenue minus refunds minus expenses.";
 const RESERVE_HELP = "A set-aside. It shrinks, down to $0, to keep each car at its net goal. Real repairs still show in Expenses.";
-const NET_HELP = "Gross revenue minus refunds, expenses, fixed costs and fees.";
+const NET_HELP = "Gross revenue minus refunds, expenses, fixed costs and fees. Renter reimbursements are included in expenses.";
 const REVENUE_HELP = "Verified Stripe charges plus recorded payments, before refunds. Held funds are excluded.";
 
 /** Explanatory paragraphs that moved onto ? tips. Factual notes stay on the page. */

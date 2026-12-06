@@ -12,7 +12,7 @@
  */
 import { collectedOn } from "@/lib/money-rules";
 import { paymentCategory } from "@/lib/payment-category";
-import { EARNINGS_BUCKETS, earningsBucket, type EarningsBucketCents } from "@/lib/earnings-hub";
+import { EARNINGS_BUCKETS, earningsBucket, isOneDayRentFee, type EarningsBucketCents } from "@/lib/earnings-hub";
 
 export type RangeRow = {
   status?: unknown; type?: unknown; reason?: unknown; notes?: unknown;
@@ -36,7 +36,7 @@ export function earningsInRange(rows: readonly RangeRow[], from: string, through
   for (const row of rows) {
     const got = collectedOn(row);
     if (!got || got.day < from || got.day > through) continue;
-    const category = paymentCategory(row);
+    const category = isOneDayRentFee(row) ? "rent" : paymentCategory(row);
     if (category === "deposit") continue;
     const cents = Math.round(got.net * 100);
     buckets[earningsBucket(category)] += cents;

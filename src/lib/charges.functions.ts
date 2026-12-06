@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { parseTollStatement, normalizePlate } from "@/lib/toll-import";
 import { fmtDate } from "@/lib/date-format";
+import { addDays, etToday } from "@/lib/money-rules";
 import { isMissingColumnError } from "@/lib/db-errors";
 import {
   businessToday,
@@ -660,7 +661,7 @@ export const rebillCharges = createServerFn({ method: "POST" })
       byDriver.set(c.application_id, list);
     }
 
-    const due = data.dueDate ?? new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const due = data.dueDate ?? addDays(etToday(), 7);
 
     for (const [applicationId, list] of byDriver) {
       const total = list.reduce(

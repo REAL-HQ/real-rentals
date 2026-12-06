@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SortableColumnHeader } from "./SortableColumnHeader";
@@ -253,7 +254,7 @@ function History({ c }: { c: Collection }) {
 function RecordDialog({ charge, title, onClose, onSubmit }: { charge: Charge; title: string; onClose: () => void; onSubmit: (i: { method: Method; amount: number; receivedOn: string; reference?: string; hasReceipt: boolean; cashRecipient?: string; notes?: string }) => void }) {
   const [method, setMethod] = useState<Method>("zelle");
   const [amount, setAmount] = useState("");
-  const [receivedOn, setReceivedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [receivedOn, setReceivedOn] = useState(etToday());
   const [reference, setReference] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [cashRecipient, setCashRecipient] = useState("");

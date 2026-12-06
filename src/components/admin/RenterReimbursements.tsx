@@ -29,8 +29,8 @@ import {
   type RenterReimbursement,
 } from "@/lib/renter-reimbursements.functions";
 
-// Expenses → Renter Reimbursements. Money paid back to a renter, kept apart
-// from vehicle costs so it is clear who was paid and why. Manager-only.
+// Expenses → Renter Reimbursements. Money paid back to a renter. These rows
+// are a company expense, included in Expenses and Net. Manager-only.
 
 function money2(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -42,8 +42,8 @@ export type ReimbursementFilters = { vehicleId?: string; renterId?: string; meth
 
 /**
  * Accounting > Expenses > Reimbursements (t870u/t871u). Money paid back to a
- * renter, kept apart from vehicle costs and never copied into the expense
- * ledger. Add Reimbursement lives in the global Add menu (t874u), so this list
+ * renter. The amount is included in Expenses and Net. This list is the
+ * record. Add Reimbursement lives in the global Add menu (t874u), so this list
  * has no header or button of its own. Rows open the details modal.
  */
 const EMPTY_ROWS: RenterReimbursement[] = [];

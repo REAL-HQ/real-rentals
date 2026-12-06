@@ -7,6 +7,7 @@ import {
   BILLING_PM_UPDATE_LINK_OFF,
 } from "./billing-controls-flag";
 import { publicAppUrl } from "@/lib/public-app-url";
+import { etToday } from "@/lib/money-rules";
 import {
   DRIVER_EMAIL_MISSING,
   LIVE_STRIPE_REFUSED,
@@ -356,9 +357,9 @@ function refId(value: unknown): string | null {
 
 function invoiceDue(invoice: Record<string, unknown>): string {
   const due = invoice.due_date;
-  if (typeof due === "number" && Number.isSafeInteger(due)) return new Date(due * 1000).toISOString().slice(0, 10);
+  if (typeof due === "number" && Number.isSafeInteger(due)) return etToday(new Date(due * 1000));
   const period = invoice.period_end;
-  if (typeof period === "number" && Number.isSafeInteger(period)) return new Date(period * 1000).toISOString().slice(0, 10);
+  if (typeof period === "number" && Number.isSafeInteger(period)) return etToday(new Date(period * 1000));
   return "";
 }
 

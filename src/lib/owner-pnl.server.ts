@@ -81,12 +81,12 @@ export async function loadOwnerPnlDirectory(
   supabase: SupabaseClient<Database>,
   signal?: AbortSignal,
 ): Promise<OwnerPnlDirectory | null> {
-  // One ordered page walk per table, all eight at once. A second full walk
+  // One ordered page walk per table, all ten at once. A second full walk
   // cannot be a snapshot: each PostgREST page is its own request, so the two
   // walks can already tear, and a mismatch only fails the whole P&L for a
   // write that a refresh reads again. The single walk still rejects a short
   // page, a page over the cap, and an id that is missing or out of order.
-  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance] = await Promise.all([
+  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance, swaps, reimbursementRows] = await Promise.all([
     readPages(async (cursor) => {
       let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
@@ -106,7 +106,7 @@ export async function loadOwnerPnlDirectory(
       return query;
     }, signal),
     readPages(async (cursor) => {
-      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,due_date,refunded_amount,refunded_at,paid_date,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,due_date,refunded_amount,refunded_at,paid_date,net_collected,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
@@ -134,8 +134,30 @@ export async function loadOwnerPnlDirectory(
       if (signal) query = query.abortSignal(signal);
       return query;
     })(),
+    // Completed swaps only. A missing table leaves the list empty so a payment
+    // falls through to the rental's current vehicle.
+    (async (): Promise<NonNullable<OwnerPnlDirectory["swaps"]>> => {
+      try {
+        const swapRes = await supabase.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,status").eq("status", "completed").limit(OWNER_DIRECTORY_PAGE);
+        if (swapRes.error || !swapRes.data) return [];
+        return swapRes.data.map((row) => ({
+          rentalId: row.rental_id,
+          fromVehicleId: row.from_vehicle_id,
+          toVehicleId: row.to_vehicle_id,
+          completedAt: row.completed_at,
+        }));
+      } catch {
+        return [];
+      }
+    })(),
+    readPages(async (cursor) => {
+      let query = supabase.from("renter_reimbursements").select("id,vehicle_id,amount,paid_on").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
   ]);
-  if (!expenses || !maintenance || !rentals || !payments || !refunds || !vehicles || !applications) return null;
+  if (!expenses || !maintenance || !rentals || !payments || !refunds || !vehicles || !applications || !reimbursementRows) return null;
   const purchases = finance.error || !finance.data
     ? []
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
@@ -160,7 +182,7 @@ export async function loadOwnerPnlDirectory(
       paymentMethod: row.payment_method, amount: row.amount, balanceDue: row.balance_due, dueDate: row.due_date,
       refundedAmount: row.refunded_amount, refundedAt: row.refunded_at, paidDate: row.paid_date,
       paymentIntentId: row.stripe_payment_intent_id, invoiceId: row.stripe_invoice_id, subscriptionId: row.stripe_subscription_id,
-      reason: row.reason, notes: row.notes,
+      reason: row.reason, notes: row.notes, netCollected: row.net_collected,
     })),
     vehicles: vehicles.map((row) => ({
       id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin,
@@ -170,6 +192,13 @@ export async function loadOwnerPnlDirectory(
     })),
     people,
     purchases,
+    swaps,
+    reimbursements: reimbursementRows.map((row) => ({
+      id: row.id,
+      vehicleId: row.vehicle_id,
+      amount: row.amount,
+      paidOn: row.paid_on,
+    })),
     applications: applications.map((row) => ({ id: row.id, userId: row.user_id })),
   };
 }

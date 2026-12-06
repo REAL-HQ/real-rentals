@@ -1,3 +1,4 @@
+import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
 import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -24,7 +25,7 @@ type Data = Awaited<ReturnType<typeof getVehicleService>>;
 const mi = (n: unknown) => (n == null || n === "" ? "—" : `${Number(n).toLocaleString("en-US")} mi`);
 const usd = (n: unknown) => (n == null || n === "" ? "—" : Number(n).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 const d = (s: string | null | undefined) => (s ? fmtDate(s.length === 10 ? s + "T12:00:00" : s) : "Date Unknown");
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => etToday();
 const TONE: Record<string, string> = {
   overdue: "bg-brand/10 text-brand", due: "bg-brand/10 text-brand", due_soon: "bg-warning/15 text-warning-foreground",
   ok: "bg-success/10 text-success", unknown: "bg-muted text-muted-foreground",

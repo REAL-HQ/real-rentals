@@ -265,6 +265,7 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
         Vehicle Basis. Excludes Owner-Only Items: Stripe Fees, Refunds And Fixed Costs.
         Revenue counts money actually paid (rent, fees, tolls and Reservation Fees) for each vehicle. Held funds are excluded, since they are held rather than earned.
         Maintenance counts the company's share only, and service already recorded as a linked expense is counted once, under Expenses.
+        Renter reimbursements are included in Expenses and in Profit.
       </p>
     </div>
   );
@@ -635,7 +636,7 @@ export function ExpenseForm({
   const [category, setCategory] = useState(expense?.category ?? "maintenance");
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
-  const [incurredOn, setIncurredOn] = useState(() => expense?.incurred_on ?? new Date().toISOString().slice(0, 10));
+  const [incurredOn, setIncurredOn] = useState(() => expense?.incurred_on ?? etToday());
   const [reference, setReference] = useState(expense?.reference ?? "");
   const [paymentMethod, setPaymentMethod] = useState(expense?.payment_method ?? "");
   const [notes, setNotes] = useState(expense?.notes ?? "");

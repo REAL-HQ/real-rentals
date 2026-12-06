@@ -119,6 +119,34 @@ export function overdueAge(due: string, today: string): string | null {
     ? `${days} ${days === 1 ? "day" : "days"} overdue`
     : null;
 }
+export type LeadTile = "new" | "incomplete" | "hot" | "overdue";
+
+/**
+ * The rows one Lead Priorities tile lists. Hot Leads is every interested
+ * lead, including overdue and partial. Overdue is the Follow-up Due list
+ * (overdue and due today). New Leads and Incomplete are those buckets.
+ */
+export function matchesLeadTile(row: LeadRow, tile: LeadTile, today: string): boolean {
+  if (tile === "hot") return row.contact_status === "interested";
+  const bucket = leadBucket(row, today);
+  if (tile === "new") return bucket === "new";
+  if (tile === "incomplete") return bucket === "incomplete";
+  return bucket === "overdue" || bucket === "today";
+}
+
+export function leadTileRows(rows: readonly LeadRow[], tile: LeadTile, today: string): LeadRow[] {
+  return rows.filter((row) => matchesLeadTile(row, tile, today));
+}
+
+export function leadTileCounts(rows: readonly LeadRow[], today: string): { new: number; incomplete: number; hot: number; overdue: number } {
+  return {
+    new: leadTileRows(rows, "new", today).length,
+    incomplete: leadTileRows(rows, "incomplete", today).length,
+    hot: leadTileRows(rows, "hot", today).length,
+    overdue: leadTileRows(rows, "overdue", today).length,
+  };
+}
+
 export function leadBucket(row: LeadRow, today: string): LeadBucket | null {
   if (row.contact_status === "unqualified" || row.contact_status === "declined") return null;
   if (row.status === "partial") return "incomplete";
