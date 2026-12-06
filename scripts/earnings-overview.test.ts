@@ -41,7 +41,7 @@ describe("statement rows", () => {
     expect(withZeros).toContain("refunds");
   });
 
-  test("fixed cost parts stay under Fixed Costs until it is opened", () => {
+  test("Expenses starts closed, and Fixed Costs opens only after Expenses does", () => {
     const rows = statementRows(input({
       fixed: {
         since: "2026-01-01",
@@ -49,14 +49,26 @@ describe("statement rows", () => {
         previous: null,
       },
     }));
-    expect(visibleStatementRows(rows, { showZeros: false, expandedIds: [] }).map((row) => row.id)).not.toContain("commercial");
-    const open = visibleStatementRows(rows, { showZeros: false, expandedIds: ["fixed"] }).map((row) => row.label);
+    expect(rows.find((row) => row.id === "expenses")?.current).toBe(2000);
+    expect(rows.find((row) => row.id === "fixed")).toMatchObject({ parentId: "expenses", current: 350 });
+    expect(rows.find((row) => row.id === "fees")?.parentId).toBeNull();
+    const closed = visibleStatementRows(rows, { showZeros: false, expandedIds: [] }).map((row) => row.id);
+    expect(closed).toContain("expenses");
+    expect(closed).not.toContain("fixed");
+    expect(closed).not.toContain("commercial");
+    const expensesOpen = visibleStatementRows(rows, { showZeros: false, expandedIds: ["expenses"] }).map((row) => row.id);
+    expect(expensesOpen).toContain("fixed");
+    expect(expensesOpen).not.toContain("commercial");
+    expect(expensesOpen).not.toContain("gps");
+    const onlyFixed = visibleStatementRows(rows, { showZeros: false, expandedIds: ["fixed"] }).map((row) => row.id);
+    expect(onlyFixed).not.toContain("fixed");
+    expect(onlyFixed).not.toContain("commercial");
+    const open = visibleStatementRows(rows, { showZeros: false, expandedIds: ["expenses", "fixed"] }).map((row) => row.label);
     expect(open).toEqual(["Revenue", "Expenses", "Fixed Costs", "Commercial Insurance", "Renter Insurance", "GPS", "Fees", "Net", "Reserve Set-Aside", "Net After Reserve"]);
     const reserve = rows.find((row) => row.id === "reserve");
     const after = rows.find((row) => row.id === "net_after_reserve");
     expect(reserve).toMatchObject({ label: "Reserve Set-Aside", current: 50, parentId: null });
     expect(after).toMatchObject({ label: "Net After Reserve", current: 6950 });
-    expect(rows.find((row) => row.id === "fixed")?.current).toBe(350);
   });
 
   test("a filter that turns Fixed Costs off leaves those lines out", () => {
