@@ -220,6 +220,10 @@ describe("Renewal link consent logging", () => {
     expect(a.summary).toBe(`Applicant gave the Insurance Authorization (${IC.INSURANCE_CONSENT_VERSION})`);
     expect(a.metadata).toEqual({ version: "2026-11-13.v1", text: IC.INSURANCE_CONSENT_TEXT, source: "website_renewal", step: "renewal" });
     expect(Object.keys(a.metadata).sort()).toEqual(["source", "step", "text", "version"]);
+    const form = readFileSync("src/components/site/RenewalForm.tsx", "utf8");
+    expect(form).toContain("{RENEWAL_INSURANCE_CONSENT_LABEL}");
+    expect(form).toContain('"I have read and agree to the Insurance Authorization above."');
+    expect(IC.INSURANCE_CONSENT_TEXT.startsWith(IC.INSURANCE_CONSENT_LABEL)).toBe(true);
     const app = db.state.applications[0];
     expect(app.address).toBe("2 New Ave");
     expect(app.state).toBe("FL");
