@@ -5,16 +5,28 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  CHART_DIM_OPACITY,
+  EARNED_EXCLUDES_NOTE,
   EARNINGS_BUCKETS,
+  OUTLOOK_SERIES,
+  adoptEarningsScope,
   buildEarningsHub,
+  chartBarOpacity,
   chartScale,
+  earningsAccountingWindow,
   earningsBucket,
   earningsHistorySearch,
+  earningsMonthEnd,
+  earningsPeriodWindow,
+  earningsSelectionFromRange,
   earningsYearOptions,
   earningsYearWindow,
   formatAxis,
   formatEarnings,
   formatEarningsDate,
+  formatEarningsSpan,
+  headlineEarnedCents,
+  scopeEarningsTiles,
   type EarningsHubLine,
 } from "../src/lib/earnings-hub";
 
@@ -109,6 +121,97 @@ describe("buildEarningsHub", () => {
   });
 });
 
+describe("period window", () => {
+  const today = "2026-12-06";
+  test("a year runs through today, a past year through Dec 31", () => {
+    expect(earningsPeriodWindow(2026, null, today)).toEqual({ from: "2026-01-01", through: "2026-12-06" });
+    expect(earningsPeriodWindow(2025, null, today)).toEqual({ from: "2025-01-01", through: "2025-12-31" });
+    expect(earningsPeriodWindow(2027, null, today)).toBeNull();
+    expect(earningsYearWindow(2026, today)).toEqual(earningsPeriodWindow(2026, null, today));
+  });
+  test("a month runs from the 1st through its last day, including a last day still ahead", () => {
+    expect(earningsMonthEnd(2026, 11)).toBe("2026-11-30");
+    expect(earningsMonthEnd(2024, 2)).toBe("2024-02-29");
+    expect(earningsMonthEnd(2026, 2)).toBe("2026-02-28");
+    expect(earningsPeriodWindow(2026, 11, today)).toEqual({ from: "2026-11-01", through: "2026-11-30" });
+    expect(earningsPeriodWindow(2026, 12, today)).toEqual({ from: "2026-12-01", through: "2026-12-31" });
+    expect(earningsPeriodWindow(2025, 2, today)).toEqual({ from: "2025-02-01", through: "2025-02-28" });
+    expect(earningsPeriodWindow(2026, 0, today)).toBeNull();
+    expect(earningsPeriodWindow(2026, 13, today)).toBeNull();
+    expect(earningsPeriodWindow(2027, 3, today)).toBeNull();
+  });
+  test("the accounting window caps an open month at today and keeps a finished month", () => {
+    expect(earningsAccountingWindow(earningsPeriodWindow(2026, 12, today), today)).toEqual({ from: "2026-12-01", through: "2026-12-06" });
+    expect(earningsAccountingWindow(earningsPeriodWindow(2026, 11, today), today)).toEqual({ from: "2026-11-01", through: "2026-11-30" });
+    expect(earningsAccountingWindow(earningsPeriodWindow(2026, null, today), today)).toEqual({ from: "2026-01-01", through: "2026-12-06" });
+    expect(earningsAccountingWindow(earningsPeriodWindow(2026, 7, "2026-06-15"), "2026-06-15")).toBeNull();
+  });
+  test("a range reads back as a year or a month, and anything else does not", () => {
+    expect(earningsSelectionFromRange("2026-01-01", "2026-12-06", today)).toEqual({ year: 2026, month: null });
+    expect(earningsSelectionFromRange("2025-01-01", "2025-12-31", today)).toEqual({ year: 2025, month: null });
+    expect(earningsSelectionFromRange("2026-01-01", "2026-12-31", today)).toEqual({ year: 2026, month: null });
+    expect(earningsSelectionFromRange("2026-11-01", "2026-11-30", today)).toEqual({ year: 2026, month: 11 });
+    expect(earningsSelectionFromRange("2026-12-01", "2026-12-31", today)).toEqual({ year: 2026, month: 12 });
+    expect(earningsSelectionFromRange("2026-12-01", "2026-12-06", today)).toEqual({ year: 2026, month: 12 });
+    expect(earningsSelectionFromRange("2026-11-01", "2026-11-15", today)).toBeNull();
+    expect(earningsSelectionFromRange("2026-01-01", "2026-01-15", today)).toBeNull();
+  });
+  test("the untouched default is All Months, and a period that is not a month or a year snaps there", () => {
+    expect(adoptEarningsScope({ today, implicitDefault: true, vehicleId: "car-a", from: "2026-12-01", through: "2026-12-31" })).toEqual({ year: 2026, month: null, vehicleId: "car-a" });
+    expect(adoptEarningsScope({ today, implicitDefault: false, vehicleId: "", from: "2026-12-01", through: "2026-12-31" })).toEqual({ year: 2026, month: 12, vehicleId: "" });
+    expect(adoptEarningsScope({ today, implicitDefault: false, vehicleId: "car-b", from: "2026-11-01", through: "2026-11-30" })).toEqual({ year: 2026, month: 11, vehicleId: "car-b" });
+    expect(adoptEarningsScope({ today, implicitDefault: false, vehicleId: "", from: "2026-11-30", through: "2026-12-06" })).toEqual({ year: 2026, month: null, vehicleId: "" });
+    expect(adoptEarningsScope({ today, implicitDefault: false, vehicleId: "", from: null, through: null })).toEqual({ year: 2026, month: null, vehicleId: "" });
+  });
+  test("the period line names the first and last day once", () => {
+    expect(formatEarningsSpan("2026-01-01", "2026-12-06")).toBe("Jan 1 to Dec 6, 2026");
+    expect(formatEarningsSpan("2026-11-01", "2026-11-30")).toBe("Nov 1 to Nov 30, 2026");
+    expect(formatEarningsSpan("2025-01-01", "2026-12-06")).toBe("Jan 1, 2025 to Dec 6, 2026");
+  });
+});
+
+describe("year and month tile scope", () => {
+  const upcomingByMonth = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40_000, 180_000];
+  const overdueByMonth = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 55_000, 0];
+  const yearTiles = { grossCents: 1_085_400, expensesCents: 210_000, netCents: 875_400, upcomingByMonth, overdueByMonth };
+  test("All Months uses the year totals for every tile", () => {
+    expect(scopeEarningsTiles({ month: null, ...yearTiles })).toEqual({
+      grossCents: 1_085_400,
+      expensesCents: 210_000,
+      netCents: 875_400,
+      projectedCents: 220_000,
+      overdueCents: 55_000,
+    });
+  });
+  test("a month uses that month's upcoming and overdue, not the year", () => {
+    const nov = scopeEarningsTiles({ month: 11, grossCents: 666_000, expensesCents: 48_000, netCents: 618_000, upcomingByMonth, overdueByMonth });
+    expect(nov).toEqual({ grossCents: 666_000, expensesCents: 48_000, netCents: 618_000, projectedCents: 40_000, overdueCents: 55_000 });
+    expect(nov.projectedCents).not.toBe(220_000);
+    expect(nov.overdueCents).not.toBe(0);
+    const dec = scopeEarningsTiles({ month: 12, grossCents: 174_400, expensesCents: 20_000, netCents: 154_400, upcomingByMonth, overdueByMonth });
+    expect(dec.projectedCents).toBe(180_000);
+    expect(dec.overdueCents).toBe(0);
+  });
+  test("the headline follows the month and does not fall back to the year", () => {
+    expect(headlineEarnedCents({ month: null, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: 999 })).toBe(1_085_400);
+    expect(headlineEarnedCents({ month: 11, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: 660_000 })).toBe(660_000);
+    expect(headlineEarnedCents({ month: 11, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: null })).toBe(666_000);
+  });
+  test("a selected month stays solid and the other bars dim, with no gradient", () => {
+    expect(chartBarOpacity(null, 11)).toBe(1);
+    expect(chartBarOpacity(11, 11)).toBe(1);
+    expect(chartBarOpacity(11, 10)).toBe(CHART_DIM_OPACITY);
+    expect(CHART_DIM_OPACITY).toBeLessThan(1);
+    const other = EARNINGS_BUCKETS.find((b) => b.id === "other")!;
+    const upcoming = OUTLOOK_SERIES.find((o) => o.id === "upcoming")!;
+    expect(other.color).toBe("#B4B4BC");
+    expect(upcoming.color).toBe("#6B7C90");
+    expect(other.color).not.toBe(upcoming.color);
+    expect(upcoming.color.startsWith("#")).toBe(true);
+    expect(EARNED_EXCLUDES_NOTE).toBe("Upcoming and Overdue are not in Earned.");
+  });
+});
+
 describe("year window and options", () => {
   test("this year runs through today, earlier years through Dec 31", () => {
     expect(earningsYearWindow(2026, "2026-12-04")).toEqual({ from: "2026-01-01", through: "2026-12-04" });
@@ -145,13 +248,29 @@ describe("header source", () => {
   const src = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
   const panel = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
   test("Owner only, Overview only", () => {
-    expect(panel).toMatch(/state\.view === "overview" && source === "owner_pnl" && tierAllows\(tier, "owner"\) && \(\s*<EarningsHubHeader/);
+    expect(panel).toMatch(/const ownerOverview = state\.view === "overview" && source === "owner_pnl" && tierAllows\(tier, "owner"\)/);
+    expect(panel).toMatch(/\{ownerOverview && \(\s*<EarningsHubHeader/);
+    expect(panel).toContain("adoptEarningsScope");
+    expect(panel).toContain("earningsAccountingWindow");
   });
   test("uses the shared helper and white dropdowns, no native select", () => {
     expect(src).toContain("buildEarningsHub");
     expect(src).toContain("VehicleCombobox");
     expect(src).toContain("SearchableSelect");
+    expect(src).toContain("AppSelect");
+    expect(src).toContain("All Months");
+    expect(src).toContain("earnings-hub-month");
     expect(src).not.toMatch(/<select\b/);
+  });
+  test("the tooltip total is Collected, and a selected month only changes opacity", () => {
+    const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
+    expect(chart).toContain("Collected");
+    expect(chart).toContain("Not Included");
+    expect(chart).toContain("chartBarOpacity");
+    expect(chart).toContain("fillOpacity");
+    expect(chart).not.toMatch(/gradient|linearGradient/i);
+    expect(src).toContain("earnings-hub-period");
+    expect(src).toContain("earnings-hub-earned-note");
   });
   test("legend is centered as a group, with each item centered", () => {
     expect(src).toMatch(/data-testid="earnings-hub-legend"/);

@@ -50,7 +50,7 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader } from "./EarningsHubHeader";
-import { earningsHistorySearch, historyByRentalRows } from "@/lib/earnings-hub";
+import { adoptEarningsScope, earningsAccountingWindow, earningsHistorySearch, earningsPeriodWindow, historyByRentalRows, type EarningsHubScope } from "@/lib/earnings-hub";
 import { selectRevenue } from "@/lib/accounting-revenue";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
@@ -143,6 +143,47 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const go = useCallback((patch: Record<string, string | undefined>, replace = false) => {
     void navigate({ to: "/admin", search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace } as never);
   }, [navigate]);
+  const ownerOverview = state.view === "overview" && source === "owner_pnl" && tierAllows(tier, "owner");
+  // Year, Month and Vehicle for the Earnings hub. The page filters are rewritten
+  // to this window so the headline, tiles, chart and the sections below agree.
+  const [hubScope, setHubScope] = useState<EarningsHubScope>(() => ({ year: Number(day.slice(0, 4)) || 0, month: null, vehicleId: "" }));
+  const [hubReady, setHubReady] = useState(false);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const dayRef = useRef(day);
+  dayRef.current = day;
+  const dayNowRef = useRef(dayNow);
+  dayNowRef.current = dayNow;
+  useEffect(() => {
+    if (!ownerOverview) {
+      setHubReady(false);
+      return;
+    }
+    const current = filtersRef.current;
+    const raw = searchRef.current;
+    const days = periodDays(current, dayNowRef.current);
+    setHubScope(adoptEarningsScope({
+      today: dayRef.current,
+      implicitDefault: !raw.period && !raw.from && !raw.through,
+      vehicleId: current.vehicleId,
+      from: days?.from ?? null,
+      through: days?.through ?? null,
+    }));
+    setHubReady(true);
+  }, [ownerOverview]);
+  useEffect(() => {
+    if (!ownerOverview || !hubReady) return;
+    const logical = earningsPeriodWindow(hubScope.year, hubScope.month, day);
+    const shared = earningsAccountingWindow(logical, day);
+    if (!shared) return;
+    const current = filtersRef.current;
+    if (current.period === "custom" && current.from === shared.from && current.through === shared.through && current.vehicleId === hubScope.vehicleId) return;
+    const next = { ...current, period: "custom" as const, from: shared.from, through: shared.through, vehicleId: hubScope.vehicleId };
+    filtersRef.current = next;
+    go({ ...accountingFilterSearch(next), page: undefined }, true);
+  }, [ownerOverview, hubReady, hubScope, day, go]);
   const resetListState = { page: undefined, sort: undefined, dir: undefined, status: undefined };
 
   // ---- the ONE financial read for cards + Overview (owner) or vehicle P&L (manager)
@@ -161,6 +202,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
   const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
+  // Tiles stay on the hub's window only. Until the page filters match it, the
+  // previous period's P&L is hidden so a month click cannot flash the year.
+  const hubWindow = earningsAccountingWindow(earningsPeriodWindow(hubScope.year, hubScope.month, day), day);
+  const hubAligned = !!hubWindow && filters.period === "custom" && filters.from === hubWindow.from && filters.through === hubWindow.through && filters.vehicleId === hubScope.vehicleId;
 
   // ---- list results, for the summary line and Previous / Next
   const [ledgerPage, setLedgerPage] = useState<ExpensePage | null>(null);
@@ -195,6 +240,28 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   useEffect(() => { if (filtersOpen) setDraft(filters); }, [filtersOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const apply = (next: AccountingFilters) => {
     const fixed = next.period === "custom" && (!next.from || !next.through) ? { ...next, period: filters.period, from: filters.from, through: filters.through } : next;
+    if (ownerOverview) {
+      // The hub can show a year or one month. A Filters period that is neither
+      // is snapped to All Months of the year it starts in, then written back
+      // as that custom window so the popover and the hub stay on the same days.
+      const days = periodDays(fixed, dayNow);
+      const scope = adoptEarningsScope({
+        today: day,
+        implicitDefault: false,
+        vehicleId: fixed.vehicleId,
+        from: days?.from ?? null,
+        through: days?.through ?? null,
+      });
+      const shared = earningsAccountingWindow(earningsPeriodWindow(scope.year, scope.month, day), day);
+      const applied = shared
+        ? { ...fixed, period: "custom" as const, from: shared.from, through: shared.through, vehicleId: scope.vehicleId }
+        : { ...fixed, vehicleId: scope.vehicleId };
+      filtersRef.current = applied;
+      setHubScope(scope);
+      go({ ...accountingFilterSearch(applied), page: undefined });
+      setFiltersOpen(false);
+      return;
+    }
     go({ ...accountingFilterSearch(fixed), page: undefined });
     setFiltersOpen(false);
   };
@@ -404,13 +471,19 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   return (
     <div className="accounting min-w-0 space-y-4" data-testid="accounting-panel">
       <HeaderTabs views={views} value={state.view} onChange={setView} />
-      {/* Earnings hub header (Dolmar t980u, Dec 4 2026): Owner only, read only, its own Vehicle and Year. Everything below is unchanged. */}
-      {state.view === "overview" && source === "owner_pnl" && tierAllows(tier, "owner") && (
+      {/* Earnings hub: Owner only. Year, Month and Vehicle write the page filters. */}
+      {ownerOverview && (
         <EarningsHubHeader
           day={day}
           vehicles={vehicles as never}
-          kpis={owner.view ? ownerKpis(owner.view) : null}
-          kpisLoading={owner.loading && !owner.view}
+          kpis={hubAligned && owner.view ? ownerKpis(owner.view) : null}
+          kpisLoading={hubAligned ? owner.loading && !owner.view : hubWindow != null}
+          year={hubScope.year}
+          month={hubScope.month}
+          vehicleId={hubScope.vehicleId}
+          onYear={(year) => setHubScope((current) => ({ ...current, year }))}
+          onMonth={(month) => setHubScope((current) => ({ ...current, month }))}
+          onVehicle={(vehicleId) => setHubScope((current) => ({ ...current, vehicleId }))}
           onHistory={(year, vehicleId) => go(earningsHistorySearch(year, day, vehicleId))}
           onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "payments", filter } } as never)}
         />
