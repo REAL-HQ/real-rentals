@@ -95,9 +95,6 @@ export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color:
 /** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
 export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
 
-/** Short line under the color key. Upcoming and Overdue sit on the bars and are not in Earned. */
-export const EARNED_EXCLUDES_NOTE = "Upcoming and Overdue are not in Earned.";
-
 /** Dimmed bars when one month is selected. Flat opacity, never a gradient. */
 export const CHART_DIM_OPACITY = 0.35;
 
