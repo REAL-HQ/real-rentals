@@ -302,6 +302,7 @@ import type { BlacklistEntry } from "@/lib/blacklist";
 import { BlacklistCard, BlacklistedBadge } from "@/components/admin/BlacklistCard";
 import { DncBadge, useDnc } from "@/components/admin/DncGuard";
 import { DncCard, openDncDialog } from "@/components/admin/DncControls";
+import { NewRentalCard } from "@/components/admin/NewRentalCard";
 import { MOVE_TO_DNC_LABEL, REMOVE_FROM_DNC_LABEL } from "@/lib/dnc";
 import { AdditionalDriversSection } from "@/components/admin/AdditionalDriversSection";
 import { AddDriverRequestsSection } from "@/components/admin/AddDriverRequests";
@@ -3264,6 +3265,7 @@ function DriverDetail({
                     onOpenDocuments={() => setTab("documents")}
                   />
                 ) : null}
+                <NewRentalCard applicationId={driver.id} isManager={isManager || isOwner} onStarted={() => onSaved({ status: "approved", vehicle_id: null, weekly_rent: null, deposit_amount: null, contract_start_date: null, contract_end_date: null } as Partial<Application>)} />
                 <NextStepCard
                   onReturn={RETURN_FLOW_ENABLED ? () => setReturnFlowOpen(true) : undefined}
                   onSwap={canSwap ? () => setSwapOpen(true) : undefined}
