@@ -15,6 +15,14 @@ export const INSURANCE_CONSENT_VERSION = "2026-11-13.v1";
 export const INSURANCE_CONSENT_LABEL =
   "I have read and agree to the Insurance Authorization below.";
 
+/**
+ * What the checkbox shows. The checkbox sits under the items on /apply and
+ * /renew, so it says "above". Display only: the stored evidence below keeps
+ * INSURANCE_CONSENT_LABEL ("below") so version 2026-11-13.v1 is unchanged.
+ */
+export const INSURANCE_CONSENT_CHECKBOX_LABEL =
+  "I have read and agree to the Insurance Authorization above.";
+
 export const INSURANCE_CONSENT_ITEMS: readonly { title: string; text: string }[] = [
   {
     title: "Quotes",

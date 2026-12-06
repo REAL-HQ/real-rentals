@@ -3,14 +3,7 @@ import { FileUploader, type UploadFn } from "@/components/FileUploader";
 import { AppSelect } from "@/components/ui/app-select";
 import { CheckboxInput } from "@/components/ui/checkbox-input";
 import { SmsConsentField } from "@/components/site/SmsConsentField";
-import { INSURANCE_CONSENT_ITEMS } from "@/lib/insurance-consent";
-
-/**
- * The checkbox sits under the text here, so the visible label says "above".
- * The logged evidence (INSURANCE_CONSENT_TEXT and VERSION) is unchanged and
- * identical to /apply; the server never stores browser text.
- */
-export const RENEWAL_INSURANCE_CONSENT_LABEL = "I have read and agree to the Insurance Authorization above.";
+import { INSURANCE_CONSENT_CHECKBOX_LABEL, INSURANCE_CONSENT_ITEMS } from "@/lib/insurance-consent";
 import { US_STATES } from "@/lib/us-states";
 
 export type RenewalFormValue = {
@@ -100,7 +93,7 @@ export function RenewalForm({
         </ol>
         <label className="mt-4 flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg border border-border bg-white p-3">
           <CheckboxInput checked={value.insuranceConsent} onChange={(e) => set({ insuranceConsent: e.target.checked })} boxClassName="mt-px" />
-          <span className="text-sm font-medium text-foreground">{RENEWAL_INSURANCE_CONSENT_LABEL}</span>
+          <span className="text-sm font-medium text-foreground">{INSURANCE_CONSENT_CHECKBOX_LABEL}</span>
         </label>
       </section>
 

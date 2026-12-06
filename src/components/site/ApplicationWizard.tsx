@@ -32,7 +32,7 @@ import { getApplicationForWizard, updateApplicationStep } from "@/lib/applicatio
 import { saveApplicantAdditionalDrivers } from "@/lib/additional-drivers.functions";
 import { AdditionalDriversQuestion } from "@/components/site/AdditionalDriversQuestion";
 import type { AdditionalDriverInput } from "@/lib/additional-drivers";
-import { INSURANCE_CONSENT_ITEMS, INSURANCE_CONSENT_LABEL } from "@/lib/insurance-consent";
+import { INSURANCE_CONSENT_CHECKBOX_LABEL, INSURANCE_CONSENT_ITEMS } from "@/lib/insurance-consent";
 import { uploadApplicantFile, UploadTooLarge } from "@/lib/applicant-upload";
 import { clearResumeToken } from "@/lib/resume-token";
 import { forgetDeviceDraft, rememberDeviceDraft } from "@/lib/device-draft";
@@ -1377,7 +1377,7 @@ function DrivingStep({
               boxClassName="mt-px"
               aria-describedby="insurance-consent-required"
             />
-            <span className="text-sm font-medium text-foreground">{INSURANCE_CONSENT_LABEL}</span>
+            <span className="text-sm font-medium text-foreground">{INSURANCE_CONSENT_CHECKBOX_LABEL}</span>
           </label>
           {!insuranceConsent && (
             <p id="insurance-consent-required" className="mt-2 text-[12px] text-muted-foreground">
