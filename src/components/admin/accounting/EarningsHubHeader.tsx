@@ -382,7 +382,7 @@ function KpiRow({
           afterReserve != null ? `Net After Reserve ${formatEarnings(afterReserve, true)}` : "",
         ].filter(Boolean) : undefined}
       />
-      <KpiCard id="projected" label="Projected Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} />
+      <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} valueClass={projected && projected > 0 ? "text-[#CA8A04]" : "text-[#111114]"} />
       <KpiCard
         id="overdue"
         label="Overdue"
