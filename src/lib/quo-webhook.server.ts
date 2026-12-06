@@ -142,6 +142,14 @@ export async function handleQuoWebhook(request: Request, deps: Deps = {}): Promi
       toE164,
     });
     if (r.paused?.length) console.log("[sms-quo] staff text: bots paused", { count: r.paused.length, why: r.why });
+    // After the pause classifier has read the send log. Writes the reply into
+    // the thread only. A failure still answers 200.
+    try {
+      const { recordDeliveredQuoReply } = await import("@/lib/quo-read.server");
+      await recordDeliveredQuoReply(admin, event, line);
+    } catch {
+      console.error("[sms-quo] reply was not saved for unread");
+    }
     return ok();
   }
 

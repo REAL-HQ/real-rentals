@@ -1,3 +1,4 @@
+import { conversationUnreadCount, unreadRowFromMessage } from "@/lib/message-unread";
 import { ownerConversationKey } from "@/lib/owner-messages";
 import type { OwnerConversationSummary } from "@/lib/owner-messages.functions";
 
@@ -36,7 +37,7 @@ export async function listOwnerConversationsFor(sb: any): Promise<OwnerConversat
       lastKind: latest.kind ?? null,
       lastDirection: String(latest.direction ?? "outbound"),
       lastAt: String(latest.created_at),
-      unread: items.filter((m) => m.direction === "inbound" && !m.read).length,
+      unread: conversationUnreadCount(items.map(unreadRowFromMessage)),
     };
   });
 }

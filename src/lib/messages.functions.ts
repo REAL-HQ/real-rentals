@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireStaff } from "@/lib/roles.server";
 import { smsSkipMessage } from "@/lib/sms-messages";
+import { conversationUnreadCount, sumUnread, unreadRowFromMessage } from "@/lib/message-unread";
 
 // Unified, channel-aware staff inbox. A conversation belongs to a PERSON
 // (an application row); each message carries its own channel. Sending goes
@@ -156,7 +157,7 @@ export const listConversations = createServerFn({ method: "POST" })
     const sb = await admin();
     const { data: rows, error } = await sb
       .from("messages")
-      .select("application_id, body, channel, kind, direction, read, created_at")
+      .select("application_id, body, channel, kind, direction, read, delivery_state, to_address, created_at")
       .not("application_id", "is", null)
       .order("created_at", { ascending: false })
       .limit(2000);
@@ -167,18 +168,27 @@ export const listConversations = createServerFn({ method: "POST" })
       arr.push(r);
       by.set(r.application_id as string, arr);
     }
+    // Quo replies the team already sent (stored, or a bounded read of Quo's
+    // outgoing messages) join the thread before the unread count. A failure
+    // leaves today's rows in place.
+    try {
+      const { syncQuoRepliesForUnread } = await import("@/lib/quo-read.server");
+      await syncQuoRepliesForUnread(sb, by);
+    } catch {
+      console.error("[messages] quo read sync skipped");
+    }
     const ids = [...by.keys()];
     const names: Record<string, { name: string; status: string | null }> = {};
     if (ids.length) {
       const { data: apps } = await sb.from("applications").select("id, full_name, email, status").in("id", ids);
       for (const a of apps ?? []) names[a.id] = { name: a.full_name || a.email || "Unnamed", status: a.status };
     }
-    let unread = 0;
+    const parts: number[] = [];
     const conversations: ConversationSummary[] = ids.map((id) => {
       const items = by.get(id)!;
       const latest = items[0];
-      const u = items.filter((m) => m.direction === "inbound" && !m.read).length;
-      unread += u;
+      const u = conversationUnreadCount(items.map(unreadRowFromMessage));
+      parts.push(u);
       return {
         applicationId: id,
         name: names[id]?.name ?? "Unknown person",
@@ -197,7 +207,7 @@ export const listConversations = createServerFn({ method: "POST" })
     if (tierAllows(actor.tier, "manager")) {
       const { listOwnerConversationsFor } = await import("@/lib/owner-messages.server");
       for (const o of await listOwnerConversationsFor(sb)) {
-        unread += o.unread;
+        parts.push(o.unread);
         conversations.push({
           applicationId: o.key,
           name: o.name,
@@ -214,7 +224,7 @@ export const listConversations = createServerFn({ method: "POST" })
       }
       conversations.sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
     }
-    return { conversations, unread };
+    return { conversations, unread: sumUnread(parts) };
   });
 
 export const getConversation = createServerFn({ method: "POST" })
