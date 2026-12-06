@@ -144,11 +144,12 @@ describe("Expense Details", () => {
     expect(ledger).toContain("e.stopPropagation(); onEdit(r, offset + i);");
     expect(ledger).toMatch(/e\.stopPropagation\(\);[^\n]*Delete|onDelete|remove\(r\)/);
   });
-  test("reimbursements use the same modal and stay out of the expense ledger", () => {
+  test("reimbursements use the same modal and count in the expense ledger (D3)", () => {
     expect(reimb).toContain("<NavHeader");
     expect(reimb).toContain("<ReceiptViewer");
     expect(reimb).toContain("useArrowNav(true, prev, next)");
-    expect(fns).not.toContain("renter_reimbursements");
+    expect(fns).toContain("renter_reimbursements");
+    expect(fns).toContain("reimbursements: paidBack.rows");
   });
   test("short labels", () => {
     for (const label of ["Add Expense", "Add Receipt", "Edit Expense", "Save", "Cancel", "Previous", "Next"]) expect(add + details).toContain(label);
