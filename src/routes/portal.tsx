@@ -128,6 +128,7 @@ import { PortalTopBar } from "@/components/portal/PortalTopBar";
 import { DriverOverviewPage } from "@/components/portal/DriverOverview";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { driverAlerts, driverOverview, driverSearchItems, type DriverDocRow } from "@/lib/driver-overview";
+import { buildDemoPortal } from "@/lib/driver-view-as-demo";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { fmtDate } from "@/lib/date-format";
 import { buildRoadsideIssue, ROADSIDE_TYPES } from "@/lib/driver-issues";
@@ -145,8 +146,19 @@ export const Route = createFileRoute("/portal")({
   head: () => ({
     meta: [{ title: "Driver Portal — REAL RENTALS" }, { name: "robots", content: "noindex" }],
   }),
-  component: Portal,
+  component: PortalRoute,
 });
+
+/** Dev-only home preview (`/portal?fixture=1`). Vite drops the branch from production. */
+function PortalRoute() {
+  const [fixture, setFixture] = useState(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    if (new URLSearchParams(window.location.search).get("fixture") === "1") setFixture(true);
+  }, []);
+  if (fixture) return <DevBalanceFixture />;
+  return <Portal />;
+}
 
 const TABS = [
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
@@ -426,7 +438,8 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
   const { dash, overview, docRows, alerts } = useDriverOverviewData();
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   const owes = overview ? overview.balance.status === "Due Now" || overview.balance.status === "Past Due" : false;
-  const canPay = Boolean(overview && owes && overview.balance.amount >= 0.5);
+  const summaryDue = (dash?.balance?.balanceDueNow ?? 0) >= 0.5;
+  const canPay = Boolean(overview && overview.balance.status !== "Processing" && (summaryDue || (owes && overview.balance.amount >= 0.5)));
   const navButtons = (onPick?: () => void) => (
     <>
       {/* Settings lives in the profile menu at the top right. */}
@@ -2062,6 +2075,7 @@ function DashboardView({
         loading={overviewData.loading}
         payments={payments}
         weeksRented={rental ? { weeks: rental.weeks_rented, since: rental.start_date } : null}
+        balance={data.balance}
         onNavigate={(t) => onNavigate(t as Tab)}
       />
       {MY_CAR_CARD_ENABLED ? <MyCarGate onNavigate={onNavigate} /> : null}
@@ -2108,6 +2122,38 @@ function DashboardView({
       ) : null}
 
       <MyRentalsCard />
+    </div>
+  );
+}
+
+/** Sample home for screenshots. No network. Pay Now and View Activity open Payments. */
+function DevBalanceFixture() {
+  const demo = useMemo(() => buildDemoPortal(new Date()), []);
+  const overview = useMemo(
+    () => driverOverview(demo.dashboard, demo.billing, demo.vault.documents as DriverDocRow[]),
+    [demo],
+  );
+  const [tab, setTab] = useState<"dashboard" | "payments">("dashboard");
+  const rental = demo.dashboard.rental;
+  return (
+    <div className="min-h-screen bg-white" data-testid="driver-balance-fixture">
+      <div className={`border-b border-[#EDEDF0] bg-white ${shellSpace.page}`}>
+        <PageHeader title={tab === "payments" ? "Payments" : "Overview"} />
+      </div>
+      <div className={shellSpace.page}>
+        {tab === "payments" ? (
+          <p className="text-sm text-[#55555E]" data-testid="fixture-payments">Payments</p>
+        ) : (
+          <DriverOverviewPage
+            overview={overview}
+            loading={false}
+            payments={demo.dashboard.payments}
+            weeksRented={rental ? { weeks: rental.weeks_rented, since: rental.start_date } : null}
+            balance={demo.dashboard.balance}
+            onNavigate={(next) => setTab(next === "payments" ? "payments" : "dashboard")}
+          />
+        )}
+      </div>
     </div>
   );
 }

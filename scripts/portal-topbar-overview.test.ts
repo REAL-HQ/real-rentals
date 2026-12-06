@@ -228,14 +228,17 @@ describe("source guards", () => {
     expect(portal).toContain('queryKey: ["driver-billing"]');
   });
 
-  test("Overview cards are My Vehicle, Next Payment, Balance, then Weeks Rented, in one desktop row", () => {
+  test("Overview leads with the balance card, then My Vehicle and Weeks Rented", () => {
     const overview = read("src/components/portal/DriverOverview.tsx");
-    expect(overview).toContain('grid-cols-1 sm:grid-cols-2 xl:grid-cols-4');
+    expect(overview.indexOf("<DriverBalanceCard")).toBeGreaterThan(0);
+    expect(overview.indexOf("<DriverBalanceCard")).toBeLessThan(overview.indexOf('testId="driver-card-vehicle"'));
     const ids = [...overview.matchAll(/testId="(driver-card-[^"]+)"/g)].map((m) => m[1]);
     expect(ids).toEqual(["driver-card-vehicle", "driver-card-next", "driver-card-due", "driver-card-weeks"]);
+    expect(overview).toContain("xl:grid-cols-4");
     expect(overview).not.toContain("driver-card-autopay");
     expect(overview).not.toContain("driver-card-documents");
     expect(overview).toContain('testId="driver-overview-documents"');
+    expect(overview).toContain('onNavigate("payments")');
   });
 
   test("the driver portal shows no Autopay or Next Charge copy", () => {

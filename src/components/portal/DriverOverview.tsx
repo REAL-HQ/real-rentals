@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { CalendarDays, Car, CreditCard, Wallet } from "lucide-react";
 import { EmptyNote, FeedRow, OverviewSection, SummaryCard } from "@/components/portal/OverviewCards";
+import { DriverBalanceCard } from "@/components/portal/DriverBalanceCard";
+import type { DriverBalanceSummary } from "@/lib/driver-balance";
 import type { DriverOverview } from "@/lib/driver-overview";
 import type { DriverDashboard } from "@/lib/portal.functions";
 import { portalDate } from "@/lib/portal-topbar";
@@ -23,15 +25,17 @@ function VehicleThumb({ photo, fallback }: { photo: string | null; fallback: str
 }
 
 /**
- * Driver portal Overview: My Vehicle, Next Payment, Balance and Weeks Rented,
- * then recent payments and documents. Notifications live only in the top bar
- * bell. Only the driver's own data.
+ * Driver portal Overview. The balance card leads when the shared ledger
+ * summary is present. My Vehicle and Weeks Rented stay beside it. Recent
+ * payments and documents follow. Notifications live only in the top bar bell.
  */
-export function DriverOverviewPage({ overview, loading, payments, weeksRented, onNavigate }: {
+export function DriverOverviewPage({ overview, loading, payments, weeksRented, balance, onNavigate }: {
   overview: DriverOverview | null;
   loading: boolean;
   payments: DriverDashboard["payments"];
   weeksRented?: { weeks: number; since: string | null } | null;
+  /** Shared ledger summary. When present it replaces the Next Payment and Balance tiles. */
+  balance?: DriverBalanceSummary | null;
   onNavigate: (tab: string) => void;
 }) {
   const o = overview;
@@ -39,11 +43,20 @@ export function DriverOverviewPage({ overview, loading, payments, weeksRented, o
   const docs = o?.documents ?? [];
   const owes = o ? o.balance.status === "Due Now" || o.balance.status === "Past Due" : false;
   const canPay = Boolean(o && owes && o.balance.amount >= 0.5);
+  const cardCanPay = Boolean(balance && balance.balanceDueNow >= 0.5 && o?.balance.status !== "Processing");
 
   return (
     <div className="space-y-6" data-testid="driver-overview">
+      {balance && (
+        <DriverBalanceCard
+          summary={balance}
+          canPay={cardCanPay}
+          onPay={() => onNavigate("payments")}
+          onActivity={() => onNavigate("payments")}
+        />
+      )}
       {o?.hasRental && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${balance ? "" : "xl:grid-cols-4"}`}>
           <SummaryCard
             testId="driver-card-vehicle"
             icon={Car}
@@ -53,30 +66,34 @@ export function DriverOverviewPage({ overview, loading, payments, weeksRented, o
             sub={o.vehicle ? [o.vehicle.plate, o.vehicle.last6].filter(Boolean).join(" · ") || "Plate Coming Soon" : ""}
             onView={() => onNavigate("vehicle")}
           />
-          <SummaryCard
-            testId="driver-card-next"
-            icon={CreditCard}
-            label="Next Payment"
-            value={o.nextPayment.amount != null ? usd(o.nextPayment.amount) : dash}
-            sub={o.nextPayment.date ? `Due ${o.nextPayment.dateLabel}` : o.nextPayment.dateLabel}
-            onView={() => onNavigate("payments")}
-          />
-          <SummaryCard
-            testId="driver-card-due"
-            icon={Wallet}
-            tint={!o ? "white" : o.balance.status === "Past Due" ? "red" : owes ? "yellow" : "green"}
-            label={o.balance.label}
-            value={usd(o.balance.amount)}
-            sub={
-              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>{o.balance.status}</span>
-                {canPay && (
-                  <button type="button" onClick={() => onNavigate("payments")} className="rounded-full bg-[#D03020] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#B5281A]">Pay Now</button>
-                )}
-              </span>
-            }
-            onView={() => onNavigate("payments")}
-          />
+          {!balance && (
+            <SummaryCard
+              testId="driver-card-next"
+              icon={CreditCard}
+              label="Next Payment"
+              value={o.nextPayment.amount != null ? usd(o.nextPayment.amount) : dash}
+              sub={o.nextPayment.date ? `Due ${o.nextPayment.dateLabel}` : o.nextPayment.dateLabel}
+              onView={() => onNavigate("payments")}
+            />
+          )}
+          {!balance && (
+            <SummaryCard
+              testId="driver-card-due"
+              icon={Wallet}
+              tint={!o ? "white" : o.balance.status === "Past Due" ? "red" : owes ? "yellow" : "green"}
+              label={o.balance.label}
+              value={usd(o.balance.amount)}
+              sub={
+                <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{o.balance.status}</span>
+                  {canPay && (
+                    <button type="button" onClick={() => onNavigate("payments")} className="rounded-full bg-[#D03020] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#B5281A]">Pay Now</button>
+                  )}
+                </span>
+              }
+              onView={() => onNavigate("payments")}
+            />
+          )}
           <SummaryCard
             testId="driver-card-weeks"
             icon={CalendarDays}

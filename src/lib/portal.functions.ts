@@ -6,6 +6,7 @@ import { listStoredDriverDocuments, type VaultDocument } from "@/lib/documents.f
 import { portalRecentPayments } from "@/lib/portal-recent-payments";
 import { choosePortalListingPhotoUrl, choosePortalVehiclePhoto } from "@/lib/portal-vehicle-photo";
 import { vehicleListThumbnailKey } from "@/lib/vehicle-thumbnail";
+import type { BalanceCreditInput, DriverBalanceSummary } from "@/lib/driver-balance";
 
 /** Reads may name a driver for staff read-only preview; verified server-side in portalScope. */
 const previewInput = (d: unknown): { previewDriverId?: string } => {
@@ -42,6 +43,8 @@ export type DriverDashboard = {
     status: string;
     weeks_rented: number;
   } | null;
+  /** Shared ledger balance for the home card. Null when there is no rental or the ledger could not be read. */
+  balance: DriverBalanceSummary | null;
   vehicle: {
     id: string;
     year: number | null;
@@ -320,6 +323,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
     // driver_id), read as the service role and scoped to that one rental id, so
     // the portal shows the same next due date and amount as Bookings and Payments.
     let ledgerDue: { next_due: { date: string; amount: number } | null; owed_now: number | null } = { next_due: null, owed_now: null };
+    let balance: DriverBalanceSummary | null = null;
     if (rental?.id) {
       try {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -331,13 +335,21 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
           loadDailyRentPlans(supabaseAdmin),
         ]);
         if (lr) {
-          const ledger = rentalLedger({
-            today: ledgerToday(),
-            rental: ledgerRentalFromRow(lr),
-            payments: ((lp ?? []) as any[]).map(ledgerPaymentFromRow),
-            dailyPlan: plans.get(rental.id) ?? null,
-          });
+          const today = ledgerToday();
+          const rentalRow = ledgerRentalFromRow(lr);
+          const payments = ((lp ?? []) as any[]).map(ledgerPaymentFromRow);
+          const dailyPlan = plans.get(rental.id) ?? null;
+          const ledger = rentalLedger({ today, rental: rentalRow, payments, dailyPlan });
           ledgerDue = { next_due: ledger.nextDue, owed_now: ledger.owedNow };
+          const { driverBalanceSummary, mergeBalanceCredits } = await import("@/lib/driver-balance");
+          const stored = await readStoredCredits(supabaseAdmin, appIds);
+          balance = driverBalanceSummary({
+            today,
+            rental: rentalRow,
+            payments,
+            dailyPlan,
+            credits: mergeBalanceCredits(stored, payments),
+          });
         }
       } catch {
         // Fall back to the rental's own date and weekly rate.
@@ -377,6 +389,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
             weeks_rented: weeks,
           }
         : null,
+      balance,
       vehicle,
       // Void rows were replaced or closed by another row (PR 648): never listed to the renter.
       payments: portalRecentPayments(paymentsRes.data ?? []).map((p: any) => ({
@@ -391,6 +404,30 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
       shops: (shops ?? []) as any,
     };
   });
+
+/** Available renter credits for this driver's own applications. A missing table reads as none. */
+async function readStoredCredits(admin: { from: (table: string) => any }, appIds: string[]): Promise<BalanceCreditInput[]> {
+  if (!appIds.length) return [];
+  try {
+    const res = await admin
+      .from("renter_credits")
+      .select("id,source_payment_id,amount,status,expires_at,created_at,reason")
+      .in("application_id", appIds)
+      .limit(20);
+    if (res?.error || !Array.isArray(res?.data)) return [];
+    return res.data.map((row: Record<string, unknown>) => ({
+      id: row.id == null ? null : String(row.id),
+      sourcePaymentId: row.source_payment_id == null ? null : String(row.source_payment_id),
+      amount: row.amount as number | string | null,
+      status: (row.status as string | null) ?? null,
+      expiresAt: row.expires_at == null ? null : String(row.expires_at),
+      createdAt: row.created_at == null ? null : String(row.created_at),
+      reason: (row.reason as string | null) ?? null,
+    }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * The signed-in driver's own next payment, for the read-only portal banner.
