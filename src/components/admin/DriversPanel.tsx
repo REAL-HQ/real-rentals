@@ -244,6 +244,8 @@ import {
   SectionCard,
   MicroLabel,
   EmptyState,
+  SegmentedTabs,
+  segmentedTabClass,
 } from "./ui";
 import {
   computeReadiness,
@@ -1415,8 +1417,10 @@ setDocCounts(requiredDocCounts(rows));
     <button
       key={s}
       type="button"
+      role="tab"
+      aria-selected={filter === s}
       onClick={() => setFilter(s)}
-      className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md ${filter === s ? "bg-black text-white" : "bg-white border border-border"}`}
+      className={segmentedTabClass(filter === s)}
     >
       {filterLabelWithCount(s)}
     </button>
@@ -1486,7 +1490,7 @@ setDocCounts(requiredDocCounts(rows));
       )}
       <div className="admin-sticky-bar mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs">
         <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1">
-          {filterButtons}
+          <SegmentedTabs label="Driver Status">{filterButtons}</SegmentedTabs>
           {hiddenFilter ? (
             <button
               type="button"
@@ -3002,7 +3006,7 @@ function DriverDetail({
           <BotTextPauseBanner applicationId={driver.id} />
           <InsuranceReminderBanner applicationId={driver.id} canClose={isManager || isOwner} isOwner={isOwner} />
           {/* Identity: its own box, with the record tabs directly below it */}
-          <div className="rounded-xl border border-[#EDEDF0] bg-white p-4 shadow-[0_1px_2px_rgba(17,17,20,0.05)]">
+          <div className="rounded-xl border border-[#EDEDF0] bg-white p-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:flex max-lg:flex-wrap">
 
             <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -3233,13 +3237,13 @@ function DriverDetail({
           {/* Primary record navigation: below identity and lifecycle progress */}
           <div className="mt-3 overflow-x-auto [scrollbar-width:none]">
 
-            <TabsList className="h-auto bg-transparent p-0 gap-2 rounded-none flex w-max">
+            <TabsList className="flex h-auto w-max gap-1 rounded-none border-b border-[#EDEDF0] bg-transparent p-0">
               {tabs.map(([value, label]) => (
                 <TabsTrigger
                   key={value}
                   value={value}
                   id={`tab-${value}`}
-                  className="rounded-lg border border-[#E4E4E9] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#55555E] shadow-none transition-colors hover:border-[#C9C9D2] hover:text-[#111114] data-[state=active]:border-[#111114] data-[state=active]:bg-[#111114] data-[state=active]:text-white data-[state=active]:shadow-none"
+                  className="min-h-11 shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-4 text-sm text-[#55555E] shadow-none data-[state=active]:border-[#111114] data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-[#111114] data-[state=active]:shadow-none"
                 >
                   {label}
                 </TabsTrigger>
@@ -3474,26 +3478,6 @@ function DriverDetail({
               </TabsContent>
 
               <TabsContent value="rental" className="mt-0">
-                <div className="mb-4"><NextStepCard
-                  onReturn={RETURN_FLOW_ENABLED ? () => setReturnFlowOpen(true) : undefined}
-                  onSwap={canSwap ? () => setSwapOpen(true) : undefined}
-                  model={next}
-                  readiness={rentalTabReadiness}
-                  renderEvidence={renderChecklistEvidence}
-                  evidence={evidencePresentation}
-                  reservationPaymentStatus={reservationDepositStatus}
-                  reservationFeeAmount={reservationFeeAmount}
-                  reservationFeeDue={reservationFeeDue}
-                  termsConfirmed={termsConfirmedRow}
-                  onRun={runTarget}
-                  onActivate={() => runTarget({ kind: "activate" })}
-                  onReserve={() => runTarget({ kind: "reserve" })}
-                  onBookPickup={() => setBookPickupOpen(true)}
-                  onSendPickupLink={() => setPickupLinkOpen(true)}
-                  canReserve={canReserve && !hasReservation}
-                  canEditCallNotes={Boolean(screening?.interview_completed_at)}
-                  onRetry={() => setReadinessNonce((n) => n + 1)}
-                /></div>
                 <button className={btnSecondary} disabled={!RECORD_RENTAL_CONTRACT_ENABLED} onClick={()=>setRecordOpen(true)}>Record Rental — Pending Acceptance</button>
                 {activeRentalId ? <button className={btnSecondary} disabled={!RECORD_RENTAL_CONTRACT_ENABLED} onClick={()=>setRecordCloseOpen(true)}>Close Recorded Rental — Pending Acceptance</button> : null}
                 <div id="profile-vehicle" className="scroll-mt-48">

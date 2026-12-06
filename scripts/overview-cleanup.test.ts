@@ -119,15 +119,17 @@ describe("Overview wiring", () => {
     expect(cardCopy).toContain("Last contact");
   });
 
-  it("puts Revenue, Collections, Service, then Active Renters above Lead Priorities", () => {
+  it("puts unpaid rent, service, active renters, then next return above Lead Priorities", () => {
     const overview = readFileSync("src/components/admin/OverviewPanel.tsx", "utf8");
     const grid = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4';
     expect(overview.indexOf("<OverviewToday")).toBeLessThan(overview.indexOf(grid));
     expect(overview.indexOf(grid)).toBeLessThan(overview.indexOf("<LeadPriorities"));
     const block = overview.slice(overview.indexOf(grid), overview.indexOf("<LeadPriorities"));
-    const order = ["<RevenueCard", 'eyebrow="Collections"', 'eyebrow="Service"', 'eyebrow="Active Renters"']
+    const order = ['tab: "payments", filter: "overdue"', 'tab: "maintenance"', 'tab: "drivers", filter: "active"', 'aria-label="Next Return"']
       .map((marker) => block.indexOf(marker));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(overview).not.toContain("<RevenueCard");
+    expect(overview).not.toContain('title="Fleet Snapshot"');
   });
 });

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { CalendarCheck, Loader2, MoreHorizontal } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
-import { EmptyState } from "./ui";
+import { EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { VehicleCell } from "./VehicleCell";
 import { SortableColumnHeader } from "./SortableColumnHeader";
@@ -291,10 +291,10 @@ export function ReservationsPanel({
   const filterEmpty = shown.length === 0 && shownAwaiting.length === 0;
 
   return (
-    <div className="space-y-4" data-testid="reservations-panel">
+    <div className="space-y-6" data-testid="reservations-panel">
       <div className="admin-sticky-bar flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Reservation Fee">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <SegmentedTabs label="Reservation Fee">
             {([
               { id: "all" as const, label: "All" },
               { id: "unpaid" as const, label: `Fee Unpaid (${feeUnpaidCount})` },
@@ -302,21 +302,18 @@ export function ReservationsPanel({
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={feeFilter === item.id}
                 onClick={() => setFeeFilter(item.id)}
                 data-testid={item.id === "unpaid" ? "fee-unpaid-filter" : "fee-all-filter"}
-                className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                  feeFilter === item.id
-                    ? "border-[#D03020] bg-[#D03020] text-white"
-                    : "border-[#EDEDF0] bg-white text-[#55555E] hover:border-[#D6D6DB]"
-                }`}
+                className={segmentedTabClass(feeFilter === item.id)}
               >
                 {item.label}
               </button>
             ))}
-          </div>
-          <p className="text-sm text-[#55555E]">
-            Vehicles held for a renter before pickup.
-            {feeOn ? " Reservation Fee (applied to week 1)." : " Reservation Fee Off."}
+          </SegmentedTabs>
+          <p className="text-[13px] text-[#55555E]">
+            {feeOn ? "Reservation Fee On" : "Reservation Fee Off"}
           </p>
         </div>
         <div className="flex items-center gap-3">

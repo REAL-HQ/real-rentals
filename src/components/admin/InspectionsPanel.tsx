@@ -22,7 +22,7 @@ import {
   Car,
   Printer,
 } from "lucide-react";
-import { StatusPill, EmptyState, MicroLabel } from "./ui";
+import { StatusPill, EmptyState, MicroLabel, countLabel } from "./ui";
 import { FileUploader } from "@/components/FileUploader";
 import {
   startInspection,
@@ -147,7 +147,7 @@ export function InspectionsPanel() {
   return (
     <div className="space-y-4">
       <div className="admin-sticky-bar flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">{rows.length} inspection(s)</span>
+        <span className="text-sm text-muted-foreground">{countLabel(rows.length, "Inspection")}</span>
         <button
           onClick={() => setStarting(true)}
           className="inline-flex items-center gap-2 rounded-lg bg-[#D03020] text-white px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity duration-150"
@@ -165,7 +165,7 @@ export function InspectionsPanel() {
           hint="Run a pre-delivery checklist before a vehicle goes out, and a return checklist when it comes back."
         />
       ) : (
-        <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm overflow-hidden">
+        <div className="rounded-2xl border border-[#EDEDF0] bg-white  overflow-hidden">
           <ul className="divide-y divide-[#EDEDF0]">
             {rows.map((r) => (
               <li key={r.id} className={`p-4 flex items-center justify-between gap-3 ${ROW_OPEN_CLASS}`} {...rowOpenProps(() => setOpenId(r.id))}>
@@ -474,7 +474,7 @@ export function InspectionRunner({
         <ArrowLeft className="w-4 h-4" /> All Inspections
       </button>
 
-      <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm p-4">
+      <div className="rounded-2xl border border-[#EDEDF0] bg-white  p-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <div className="flex items-center gap-2">
@@ -575,7 +575,7 @@ export function InspectionRunner({
       {grouped.map(([section, items]) => (
         <div
           key={section}
-          className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm overflow-hidden"
+          className="rounded-2xl border border-[#EDEDF0] bg-white  overflow-hidden"
         >
           <div className="px-4 py-2.5 border-b border-[#EDEDF0] bg-[#FAFAFB]">
             <h3 className="text-xs font-semibold tracking-wide text-[#55555E]">
@@ -634,7 +634,7 @@ export function InspectionRunner({
 
       {data.inspection_type === "pre_delivery" && readOnly ? (
         <div
-          className={`rounded-2xl border bg-white shadow-sm p-4 ${
+          className={`rounded-2xl border bg-white  p-4 ${
             data.driver_signed_at ? "border-[#CDE7D6]" : "border-[#F0DCBB]"
           }`}
         >
@@ -797,7 +797,7 @@ export function ConditionUploader({
   ];
 
   return (
-    <div className="rounded-2xl border border-[#EDEDF0] bg-white shadow-sm p-4">
+    <div className="rounded-2xl border border-[#EDEDF0] bg-white  p-4">
       <h3 className="font-semibold text-sm">{title}</h3>
       <p className="mt-1 text-xs text-muted-foreground">
         {hint ??

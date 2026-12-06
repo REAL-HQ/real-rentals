@@ -41,7 +41,6 @@ describe("shared cell is used in every list", () => {
     ["DriverIssuesPanel", "components/admin/DriverIssuesPanel.tsx"],
     ["FleetServiceCenter", "components/admin/FleetServiceCenter.tsx"],
     ["FleetInboxPanel", "components/admin/FleetInboxPanel.tsx"],
-    ["OverviewPanel", "components/admin/OverviewPanel.tsx"],
     ["ChargesPanel", "components/admin/ChargesPanel.tsx"],
     ["IncidentsPanel", "components/admin/IncidentsPanel.tsx"],
     ["FleetAvailability", "components/admin/FleetAvailability.tsx"],

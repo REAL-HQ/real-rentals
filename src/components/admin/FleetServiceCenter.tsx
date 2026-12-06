@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { Loader2, Plus, AlertTriangle, Clock } from "lucide-react";
 import { getFleetMaintenance } from "@/lib/maintenance.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { SectionCard } from "./ui";
+import { SectionCard, SegmentedTabs, segmentedTabClass } from "./ui";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, Field } from "./modal";
 import { VehicleService } from "./VehicleService";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "./VehicleCombobox";
@@ -36,13 +36,13 @@ export function FleetServiceCenter({ autoOpenAdd = false }: { autoOpenAdd?: bool
         icon={view === "attention" ? <AlertTriangle className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
         right={<ModalButton variant="primary" className="h-9" onClick={() => setPicking(true)}><Plus className="h-4 w-4" /> Add Service</ModalButton>}
       >
-        <div className="mb-3 flex gap-1.5">
+        <SegmentedTabs label="Maintenance Window" className="mb-3">
           {(["attention", "upcoming"] as const).map((k) => (
-            <button key={k} onClick={() => setView(k)} className={`h-8 rounded-full px-3 text-[13px] ${view === k ? "bg-foreground text-background" : "bg-muted text-muted-foreground"}`}>
+            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={segmentedTabClass(view === k)}>
               {k === "attention" ? "Needs Attention" : "Upcoming"}{data ? ` (${data[k].length})` : ""}
             </button>
           ))}
-        </div>
+        </SegmentedTabs>
         {!data ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : rows.length === 0 ? (
           <div className="text-[13px] text-muted-foreground">{view === "attention" ? "All clear — nothing overdue, due or open." : "Nothing coming due soon."}</div>
         ) : (

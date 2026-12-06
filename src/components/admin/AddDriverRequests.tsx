@@ -33,6 +33,7 @@ import {
   ModalShell,
   inputCls,
 } from "./modal";
+import { EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 
 type Row = Awaited<ReturnType<typeof listAddDriverRequests>>[number];
 
@@ -82,27 +83,22 @@ export function AddDriverRequestsPanel() {
   const [view, setView] = useState<"open" | "all">("open");
   const { rows, error, refresh } = useRequests({ open: view === "open" });
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[18px] font-semibold text-[#111114]">Add Driver</h2>
-          <p className="text-[13px] text-[#55555E]">
-            Renters asking to add a driver at the same address. Start the insurance step once paid,
-            then record Approved with the insurance card, or Denied with a note.
-          </p>
-        </div>
-        <div className="flex gap-1 rounded-lg bg-[#F4F4F6] p-1">
+    <div className="space-y-6">
+      <div className="flex justify-end">
+        <SegmentedTabs label="Add Driver Queue">
           {(["open", "all"] as const).map((v) => (
             <button
               key={v}
               type="button"
+              role="tab"
+              aria-selected={view === v}
               onClick={() => setView(v)}
-              className={`rounded-md px-3 py-1.5 text-[13px] font-medium ${view === v ? "bg-white shadow-sm" : "text-[#55555E]"}`}
+              className={segmentedTabClass(view === v)}
             >
               {v === "open" ? "Open" : "All"}
             </button>
           ))}
-        </div>
+        </SegmentedTabs>
       </div>
       <AddDriverRequestList rows={rows} error={error} onChanged={refresh} linkToProfile />
     </div>
@@ -137,11 +133,7 @@ function AddDriverRequestList({
   if (error) return <p className="text-[13px] text-[#B42318]">{error}</p>;
   if (!rows) return <p className="text-[13px] text-[#55555E]">Loading…</p>;
   if (!rows.length)
-    return (
-      <p className="rounded-xl border border-dashed border-border p-4 text-[13px] text-[#55555E]">
-        No Add Driver requests.
-      </p>
-    );
+    return <EmptyState title="No Add Driver Requests" />;
   return (
     <ul className="divide-y divide-border rounded-xl border border-border bg-white">
       {rows.map((r) => (

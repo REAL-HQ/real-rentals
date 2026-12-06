@@ -4,6 +4,7 @@ import { ActiveRentalsPanel } from "./ActiveRentalsPanel";
 import { BookingsPanel } from "./BookingsPanel";
 import { ReservationsPanel } from "./ReservationsPanel";
 import { BOOKINGS_VIEWS, parseBookingsView, type BookingsView } from "@/lib/bookings-workspace";
+import { UnderlineTabs, underlineTabClass } from "./ui";
 
 export { BOOKINGS_VIEWS, parseBookingsView } from "@/lib/bookings-workspace";
 
@@ -62,8 +63,8 @@ export function BookingsWorkspace({
   };
 
   return (
-    <div className="space-y-4" data-testid="bookings-workspace">
-      <div className="admin-sticky-bar flex flex-wrap items-end gap-5 border-b border-border">
+    <div className="space-y-6" data-testid="bookings-workspace">
+      <UnderlineTabs label="Booking Status" className="admin-sticky-bar">
         {BOOKINGS_VIEWS.map((item) => {
           if (item.id === "active" && !canViewBoard) return null;
           if (item.id === "reserved" && !canManageReservations && !canViewBoard) return null;
@@ -73,20 +74,16 @@ export function BookingsWorkspace({
               type="button"
               onClick={() => setView(item.id)}
               aria-pressed={effective === item.id}
-              className={`-mb-px border-b-2 px-0.5 pb-2 text-sm font-semibold transition-colors ${
-                effective === item.id
-                  ? "border-[#D03020] text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
+              className={underlineTabClass(effective === item.id)}
             >
               {item.label}
               {tabCount(item.id) != null && (
-                <span className="ml-1.5 font-medium tabular-nums text-muted-foreground">{tabCount(item.id)}</span>
+                <span className="ml-1.5 font-medium tabular-nums text-[#9A9AA3]">{tabCount(item.id)}</span>
               )}
             </button>
           );
         })}
-      </div>
+      </UnderlineTabs>
 
       {effective === "reserved" ? (
         <ReservationsPanel canManage={canManageReservations} focusRentalId={openId} />

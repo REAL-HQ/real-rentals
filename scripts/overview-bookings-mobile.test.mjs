@@ -115,21 +115,6 @@ const details = readFileSync("src/components/admin/BookingDetails.tsx", "utf8");
 const pairs = [
   ["space-y-6", "max-lg:min-w-0 space-y-6", "overview root at lg"],
   [
-    "grid grid-cols-[auto_1fr] gap-6 items-center",
-    "grid grid-cols-1 items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-6 lg:grid-cols-[auto_1fr]",
-    "fleet chart grid at lg",
-  ],
-  ["text-[#111114] flex-1", "min-w-0 flex-1 text-[#111114] lg:min-w-[auto]", "fleet legend label at lg"],
-  ["tabular-nums font-medium text-[#111114]", "shrink-0 tabular-nums font-medium text-[#111114] lg:shrink", "fleet legend value at lg"],
-  ["tabular-nums text-[11px] text-[#9A9AA3] w-9 text-right", "w-9 shrink-0 text-right text-[11px] tabular-nums text-[#9A9AA3] lg:shrink", "fleet legend percent at lg"],
-  [
-    "flex items-baseline justify-between mb-1",
-    "mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 lg:flex-nowrap lg:gap-x-0 lg:gap-y-0",
-    "utilization row at lg",
-  ],
-  ["", "min-w-0 lg:min-w-[auto]", "utilization label at lg"],
-  ["text-[11px] text-[#9A9AA3] tabular-nums", "shrink-0 text-[11px] text-[#9A9AA3] tabular-nums lg:shrink", "utilization count at lg"],
-  [
     "flex items-center gap-3 px-5 py-3 border-b border-[#F4F4F6] last:border-0 hover:bg-[#FAFAFB] transition-colors",
     "flex flex-wrap items-center max-lg:gap-x-3 max-lg:gap-y-2 border-b border-[#F4F4F6] px-4 py-3 last:border-0 transition-colors hover:bg-[#FAFAFB] sm:px-5 lg:flex-nowrap lg:gap-3",
     "application row at lg",
@@ -147,27 +132,6 @@ const pairs = [
   ],
   ["h-1.5 w-1.5 rounded-full bg-[#D03020] shrink-0", "h-1.5 w-1.5 shrink-0 rounded-full bg-[#D03020]", "unread dot at lg"],
   ["text-[11px] text-[#9A9AA3] mt-0.5 truncate", "mt-0.5 truncate text-[11px] text-[#9A9AA3]", "application time at lg"],
-  [
-    "flex items-baseline gap-3",
-    "flex max-w-[11rem] flex-wrap justify-end max-lg:gap-x-3 max-lg:gap-y-0.5 sm:max-w-none lg:max-w-none lg:flex-nowrap lg:items-baseline lg:justify-start lg:gap-3",
-    "billed figures at lg",
-  ],
-  [
-    "rounded-xl border border-[#EDEDF0] bg-white px-3 py-2.5",
-    "min-w-0 rounded-xl border border-[#EDEDF0] bg-white px-2 py-2.5 sm:px-3 lg:min-w-[auto] lg:px-3",
-    "overview stat card at lg",
-  ],
-  [
-    "text-[10px] tracking-[0.12em] font-semibold text-[#9A9AA3]",
-    "text-[9px] font-semibold leading-tight tracking-normal text-[#9A9AA3] sm:text-[10px] sm:tracking-[0.12em] lg:text-[10px] lg:leading-normal lg:tracking-[0.12em]",
-    "overview stat label at lg",
-  ],
-  [
-    "mt-1 text-[18px] font-semibold tabular-nums leading-none",
-    "mt-1 break-words text-[16px] font-semibold tabular-nums leading-tight sm:text-[18px] lg:break-normal lg:text-[18px] lg:leading-none",
-    "overview stat value at lg",
-  ],
-  ["relative shrink-0", "relative mx-auto shrink-0 sm:mx-0", "fleet donut at lg"],
   [
     "admin-sticky-bar flex flex-col lg:flex-row lg:items-center gap-3 mb-4 pb-2",
     "admin-sticky-bar mb-4 flex flex-col gap-2 pb-2 lg:flex-row lg:items-center lg:gap-3",
@@ -228,14 +192,14 @@ for (const cls of contents) {
 }
 
 check(overview.includes('className="max-lg:min-w-0 space-y-6"'), "the overview root can shrink inside the admin column");
-check(overview.includes("grid-cols-1 items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)]"), "the fleet chart stacks under the donut on a phone");
+check(!overview.includes("grid-cols-1 items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)]"), "the fleet chart is not repeated on Overview");
 check(overview.includes("getOverviewApplicants"), "overview still reads applicants through the server function");
 const summaryGrid = "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4";
 check(overview.includes(summaryGrid), "the summary cards stay a 1/2/4 column grid");
 const summaryBlock = overview.slice(overview.indexOf(summaryGrid), overview.indexOf("<LeadPriorities"));
-const cardOrder = ["<RevenueCard", 'eyebrow="Collections"', 'eyebrow="Service"', 'eyebrow="Active Renters"'].map((marker) => summaryBlock.indexOf(marker));
+const cardOrder = ['tab: "payments", filter: "overdue"', 'tab: "maintenance"', 'tab: "drivers", filter: "active"', 'aria-label="Next Return"'].map((marker) => summaryBlock.indexOf(marker));
 check(overview.indexOf("<OverviewToday") < overview.indexOf(summaryGrid) && overview.indexOf(summaryGrid) < overview.indexOf("<LeadPriorities"), "the summary cards sit above Lead Priorities");
-check(cardOrder.every((index) => index >= 0) && cardOrder.join() === [...cardOrder].sort((a, b) => a - b).join(), "the summary cards are Revenue, Collections, Service, then Active Renters");
+check(cardOrder.every((index) => index >= 0) && cardOrder.join() === [...cardOrder].sort((a, b) => a - b).join(), "the summary tiles are unpaid rent, service, active renters, then next return");
 
 // The Hot Prospects card moved off Overview in the Overview cleanup (094e0f67); its row classes are gone with it.
 check(!/>\s*Hot Prospects\s*</.test(overview), "overview no longer renders the Hot Prospects card");

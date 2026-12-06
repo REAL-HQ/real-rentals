@@ -5,7 +5,7 @@ import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarCheck, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
-import { EmptyState } from "./ui";
+import { EmptyState, SegmentedTabs, countLabel as countNoun, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { VehicleCell } from "./VehicleCell";
 import { SortableColumnHeader } from "./SortableColumnHeader";
@@ -168,27 +168,25 @@ export function ActiveRentalsPanel({
   });
 
   return (
-    <div className="space-y-4" data-testid="active-rentals">
+    <div className="space-y-6" data-testid="active-rentals">
       <div className="admin-sticky-bar flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+        <SegmentedTabs label="Active Rentals">
           {FILTERS.map((item) => (
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={filter === item.id}
               onClick={() => setFilter(item.id)}
-              className={`rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
-                filter === item.id
-                  ? "border-[#D03020] bg-[#D03020] text-white"
-                  : "border-[#EDEDF0] text-[#55555E] hover:border-[#D6D6DB]"
-              }`}
+              className={segmentedTabClass(filter === item.id)}
             >
               {item.label}
             </button>
           ))}
-        </div>
+        </SegmentedTabs>
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">
-            {visible.length} Active Rental{visible.length === 1 ? "" : "s"}
+            {countNoun(visible.length, "Active Rental")}
           </span>
           <RentalLengthSort value={lengthOrder} onChange={setLengthOrder} owesCount={owesCount} />
         </div>

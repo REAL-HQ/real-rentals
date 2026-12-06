@@ -48,13 +48,15 @@ describe("Revenue card Stripe Collected", () => {
     expect(consolidatedRevenue({ internalNonStripe: 0, report: report({ collectionsComplete: false }) }).amount).toBeNull();
     expect(consolidatedRevenue({ internalNonStripe: 0, report: report({ totals: [{ currency: "usd", gross: 1, refunds: 0, fees: null, net: null, successful: 1, failed: 0 }] }) }).amount).toBeNull();
   });
-  it("Stripe request mounts only for Owner/Manager; no second money line; card opens Payments", () => {
+  it("Overview does not mount a second revenue card; the shared check still opens Payments", () => {
     const src = readFileSync(new URL("../src/components/admin/OverviewPanel.tsx", import.meta.url), "utf8");
-    expect(src).toContain("consolidated={canSeeCollections ? { internalNonStripe } : null}");
+    expect(src).not.toContain("<RevenueCard");
+    expect(src).not.toContain("consolidated={canSeeCollections ? { internalNonStripe } : null}");
+    expect(src).toContain("function RevenueCard(");
     expect(src).not.toContain("Stripe Collected");
     expect(src).toContain('search: { tab: "payments" }');
     expect(readFileSync(new URL("../src/lib/revenue-state.ts", import.meta.url), "utf8")).toContain("(!row.stripe_payment_intent_id && !row.stripe_invoice_id) || settledOutsideStripe(row)");
-    expect(src).toMatch(/\.from\("payments"\)\s*\.select\("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status", \{ count: "exact" \}\)/);
+    expect(src).toContain('.from("payments")\n          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date", { count: "exact" })');
     expect(src).toContain("Possible Double Collection / Refund Owed");
   });
 });

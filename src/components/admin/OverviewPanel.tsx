@@ -1,4 +1,3 @@
-import { LinkedVehicleCell } from "./VehicleCell";
 import { AppSelect } from "@/components/ui/app-select";
 import { paymentOverlap } from "@/lib/payment-overlap";
 import { createRevenueBoundary, paymentRevenue, type RevenueSession } from "@/lib/revenue-state";
@@ -8,25 +7,17 @@ import LeadPriorities from "./LeadPriorities";
 import OverviewToday from "./OverviewToday";
 import { BookingFollowupSlot } from "./BookingFollowupSlot";
 import { BookingConversion } from "./BookingConversion";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { displayPersonName } from "@/lib/display-normalize";
 import {
-  Car,
-  CreditCard,
-  Wrench,
   ArrowUpRight,
   Plus,
-  CheckCircle2,
-  Users,
   ChevronDown,
-  TrendingUp,
   Receipt,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { BilledCollectedChart } from "./BilledCollectedChart";
-import { PageHeader, SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
-import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { EmptyState, FlatCard, KpiTile, PageHeader, SectionCard, StatusPill, ReadinessStatePill } from "./ui";
 import { compareReadiness, type ReadinessResult } from "@/lib/readiness";
 import {
   summarizeFleet,
@@ -36,6 +27,7 @@ import {
   type FleetSummary,
   type FleetStatusMismatch,
 } from "@/lib/fleet-summary";
+import { BilledCollectedChart, COLLECTED_STROKE } from "./BilledCollectedChart";
 import { buildWeeklyBilledCollected, OVERVIEW_REVENUE_TYPES } from "@/lib/overview-weekly-revenue";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
 import { useLedgerVersion } from "@/lib/ledger-refresh";
@@ -204,6 +196,10 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
     setOpsRefreshKey((n) => n + 1);
   }, [etDayNow]);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const [primaryLead, setPrimaryLead] = useState<{ id: string; name: string } | null>(null);
+  const onPrimaryLead = useCallback((lead: { id: string; name: string } | null) => {
+    setPrimaryLead(lead);
+  }, []);
   const [weekly, setWeekly] = useState<WeekPoint[]>([]);
   const [rangeKey, setRangeKey] = useState<RangeKey>("last_7");
   const [customRange, setCustomRange] = useState<Partial<DayRange>>({});
@@ -517,129 +513,74 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
     }
   }, [recentApps, appSort, readinessIndex]);
 
+  const serviceLabel = [
+    svc.overdue > 0 ? `${svc.overdue} Overdue` : null,
+    svc.due > 0 ? `${svc.due} Due` : null,
+    svc.open > 0 ? `${svc.open} Open` : null,
+    svc.conflict > 0 ? `${svc.conflict} To Review` : null,
+    svc.dueSoon > 0 ? `${svc.dueSoon} Due Soon` : null,
+  ].filter(Boolean).join(" · ") || "Nothing Due";
+  const unpaidLabel = overdueAmt > 0
+    ? `${overdueRenters} Past Due · ${overdueCount} Open`
+    : "Nothing Past Due";
+
   return (
     <div className="max-lg:min-w-0 space-y-6">
-      {/* Heading — the floating Weekly Revenue metric that sat here has moved
-          into the Revenue card, where it has a range and a comparison. */}
-      <PageHeader title="Overview" description="Pipeline, Fleet And Revenue At A Glance" />
+      <PageHeader
+        title="Overview"
+        description="Leads, Returns, And Unpaid Rent"
+        actions={primaryLead ? (
+          <Link
+            to="/admin"
+            search={{ tab: "drivers", id: primaryLead.id }}
+            aria-label={`Next Lead ${primaryLead.name}`}
+            className="inline-flex h-9 items-center rounded-lg bg-[#D03020] px-3 text-[13px] font-semibold text-white hover:bg-[#B5281A]"
+          >
+            Next Lead
+          </Link>
+        ) : undefined}
+      />
 
       {OVERVIEW_TODAY_ENABLED && canSeeCollections && <OverviewToday />}
 
-      {/* Four cards sit above Lead Priorities so the health check is first.
-          Order: Revenue, Collections, Service, then Active Renters. */}
+      {/* One number each. Revenue lives on Earnings. Fleet status lives on Vehicles.
+          The 12-week billed and collected chart stays on this page. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <RevenueCard
-          amount={revenue}
-          split={revenueSplit}
-          delta={revenueDelta}
-          loading={revenueLoading}
-          failed={revenueFailed}
-          onRetry={() => setRevenueRetryKey((k) => k + 1)}
-          range={range}
-          compare={compare}
-          rangeKey={rangeKey}
-          onRangeKey={setRangeKey}
-          custom={customRange}
-          onCustom={setCustomRange}
-          consolidated={canSeeCollections ? { internalNonStripe } : null}
-          overlapOwed={overlapOwed}
-          projected={projected}
-          projectedLoading={projectedLoading}
-          expanded={summaryExpanded}
-          onExpand={() => setSummaryExpanded((value) => !value)}
-        />
-
-        <ActionCard
-          icon={overdueAmt > 0 ? CreditCard : CheckCircle2}
-          eyebrow="Collections"
-          title={overdueAmt > 0 ? `${usd(overdueAmt)} Due` : "All Current"}
-          hint={
-            overdueAmt > 0
-              ? `${overdueRenters || overdueCount} ${overdueRenters === 1 ? "renter" : "renters"} past due`
-              : "$0 outstanding"
-          }
-          href="/admin"
-          search={{ tab: "payments", filter: "overdue" }}
-          control="view"
-          surface="yellow"
-          tint={overdueAmt > 0 ? "red" : undefined}
-          badge={overdueAmt > 0 ? overdueCount : undefined}
-          expanded={summaryExpanded}
-          onExpand={() => setSummaryExpanded((value) => !value)}
-          details={<>
-            <SummaryDetailRow label="Past Due Renters" value={overdueRenters} />
-            <SummaryDetailRow label="Open Charges" value={overdueCount} />
-            <SummaryDetailRow label="Outstanding" value={usd(overdueAmt)} />
-          </>}
-        />
-
-        <ActionCard
-          icon={serviceAttention > 0 || svc.dueSoon > 0 ? Wrench : CheckCircle2}
-          eyebrow="Service"
-          title={
-            svc.overdue > 0 ? `${svc.overdue} Overdue`
-            : svc.due > 0 ? `${svc.due} Due`
-            : svc.open + svc.conflict > 0 ? `${svc.open + svc.conflict} Need Attention`
-            : svc.dueSoon > 0 ? `${svc.dueSoon} Due Soon`
-            : "All Clear"
-          }
-          hint={
-            [
-              svc.overdue > 0 && svc.due > 0 ? `${svc.due} due` : null,
-              svc.open > 0 && (svc.overdue > 0 || svc.due > 0) ? `${svc.open} open` : null,
-              svc.conflict > 0 && (svc.overdue > 0 || svc.due > 0) ? `${svc.conflict} mileage to review` : null,
-              svc.dueSoon > 0 && serviceAttention > 0 ? `${svc.dueSoon} due soon` : null,
-            ].filter(Boolean).join(" · ") || (serviceAttention + svc.dueSoon === 0 ? "0 due" : "View Service")
-          }
-          href="/admin"
-          search={{ tab: "maintenance" }}
-          control="view"
-          surface="red"
-          tint={svc.overdue > 0 ? "red" : svc.due + svc.open + svc.conflict > 0 ? "amber" : undefined}
-          badge={serviceAttention > 0 ? serviceAttention : undefined}
-          expanded={summaryExpanded}
-          onExpand={() => setSummaryExpanded((value) => !value)}
-          details={servicePreview?.length ? (
-            <div className="space-y-2">
-              {servicePreview.map((row) => (
-                <Button key={row.vehicle.id} asChild variant="link" className="h-auto w-full justify-start p-0 text-left whitespace-normal text-foreground hover:text-destructive">
-                  <Link to="/admin" search={{ tab: "vehicles", id: row.vehicle.id }}>
-                    <Car className="shrink-0 text-destructive" />
-                    <span className="min-w-0 flex-1">
-                      <LinkedVehicleCell vehicleId={row.vehicle.id} size="sm" fallback={{ unitNumber: row.vehicle.unit_number }} />
-                      <span className="block text-[10px] font-normal text-muted-foreground">
-                        {row.vehicle.status === "maintenance" ? <VehicleStatusBadge status="maintenance" /> : row.item}
-                        {row.vehicle.status === "maintenance" ? null : ` · ${row.due.state === "due_soon" ? "Due Soon" : row.due.state === "overdue" ? "Overdue" : row.due.state === "due" ? "Due" : row.due.state === "conflict" ? "Needs Review" : "Open"}`}
-                      </span>
-                    </span>
-                    <ArrowUpRight className="shrink-0 text-muted-foreground" />
-                  </Link>
-                </Button>
-              ))}
-            </div>
-          ) : <p className="text-[11px] text-muted-foreground">{serviceFailed ? "Service Details Unavailable" : servicePreview === null ? "Loading Service Details…" : "No Vehicles Need Service"}</p>}
-        />
-
-        <ActionCard
-          icon={Users}
-          eyebrow="Active Renters"
-          title={activeRentalCount === null ? "—" : String(activeRentalCount)}
-          hint={activeRentalCount === 0 ? ACTIVE_RENTER_COPY.emptyHint : ACTIVE_RENTER_COPY.hint}
-          href="/admin"
-          search={{ tab: "drivers", filter: "active" }}
-          control="view"
-          expanded={summaryExpanded}
-          onExpand={() => setSummaryExpanded((value) => !value)}
-          details={
-            <ActiveRentersDetails
-              summary={renterSummary}
-              failed={renterSummaryFailed}
-              canOpenBoard={canSeeCollections}
-            />
-          }
-        />
+        <Link to="/admin" search={{ tab: "payments", filter: "overdue" }} aria-label="Unpaid Rent — Open Payments" className="block min-w-0">
+          <KpiTile value={usd(overdueAmt)} label={overdueAmt > 0 ? `Unpaid Rent · ${unpaidLabel}` : "Unpaid Rent"} />
+        </Link>
+        <Link to="/admin" search={{ tab: "maintenance" }} aria-label="Service" className="block min-w-0">
+          <KpiTile value={String(serviceAttention + svc.dueSoon)} label={serviceLabel === "Nothing Due" ? "Service" : `Service · ${serviceLabel}`} />
+        </Link>
+        <Link to="/admin" search={{ tab: "drivers", filter: "active" }} aria-label="Active Renters" className="block min-w-0">
+          <KpiTile
+            value={activeRentalCount === null ? "—" : String(activeRentalCount)}
+            label={activeRentalCount === 0 ? ACTIVE_RENTER_COPY.emptyHint : ACTIVE_RENTER_COPY.hint}
+          />
+        </Link>
+        <Link to="/admin" search={{ tab: "bookings" }} aria-label="Next Return" className="block min-w-0">
+          <KpiTile value={shortDate(nextReturn)} label="Next Return" />
+        </Link>
         {MAINTENANCE_LOG_ENABLED ? <MaintenanceDueTile /> : null}
       </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+        <Link to="/admin" search={{ tab: "bookings" }} className="inline-flex items-center gap-1 text-[#55555E] hover:text-[#D03020]">
+          Open Active <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+        {fleetMismatches.length > 0 ? (
+          <Link to="/admin" search={{ tab: "vehicles" }} className="text-[#8A5A00]">
+            {fleetMismatches.length} vehicle {fleetMismatches.length === 1 ? "status does" : "statuses do"} not match active rentals
+          </Link>
+        ) : null}
+      </div>
+
+      <FlatCard>
+        <ActiveRentersDetails
+          summary={renterSummary}
+          failed={renterSummaryFailed}
+          canOpenBoard={canSeeCollections}
+        />
+      </FlatCard>
 
       <LeadPriorities
         isManager={canSeeCollections}
@@ -647,118 +588,15 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
         refreshKey={opsRefreshKey}
         readiness={readiness}
         canSeeReadiness={canSeeReadiness}
+        onPrimaryLead={onPrimaryLead}
       />
       <BookingFollowupSlot />
       <BookingConversion canView={canSeeCollections} />
 
       {canSeeCollections ? <DocumentsExpiringChip /> : null}
 
-      {/* Fleet snapshot + Applications queue */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <SectionCard
-          className="lg:col-span-3"
-          title="Fleet Snapshot"
-          subtitle={
-            fleetMismatches.length
-              ? `Utilization From Active Rentals · ${fleetMismatches.length} status ${fleetMismatches.length === 1 ? "mismatch" : "mismatches"}`
-              : "Utilization From Active Rentals"
-          }
-          right={
-            <div className="flex items-center gap-3">
-              {opsUpdatedAt && (
-                <span className="text-[11px] text-[#9A9AA3]">
-                  Updated {opsUpdatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setOpsRefreshKey((n) => n + 1)}
-                className="text-[12px] text-[#55555E] hover:text-[#D03020]"
-              >
-                Refresh
-              </button>
-              <Link
-                to="/admin"
-                search={{ tab: "vehicles" }}
-                className="inline-flex items-center gap-1 text-[12px] text-[#55555E] hover:text-[#D03020]"
-              >
-                Open Fleet <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          }
-        >
-          <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-6 lg:grid-cols-[auto_1fr]">
-            <SegmentedDonut total={total} segments={fleetSlices} />
-            <div>
-              <ul className="space-y-1.5">
-                {fleetSlices.map((s) => (
-                  <li key={s.key} className="flex items-center gap-2 text-[13px]">
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ background: s.color }}
-                    />
-                    <span className="min-w-0 flex-1 text-[#111114] lg:min-w-[auto]">{s.label}</span>
-                    <span className="shrink-0 tabular-nums font-medium text-[#111114] lg:shrink">{s.value}</span>
-                    <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-[#9A9AA3] lg:shrink">
-                      {pctOf(s.value)}%
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-4">
-                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 lg:flex-nowrap lg:gap-x-0 lg:gap-y-0">
-                  <MicroLabel className="min-w-0 lg:min-w-[auto]">Utilization {utilPct === null ? "—" : `${utilPct}%`} (Of Rentable)</MicroLabel>
-                  <span className="shrink-0 text-[11px] text-[#9A9AA3] tabular-nums lg:shrink">
-                    {rented} of {rentable} rentable
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-[#EDEDF0] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{ width: `${utilPct ?? 0}%`, background: "#4CD964" }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="mt-5 pt-5 border-t border-[#EDEDF0]">
-            <div className="grid grid-cols-3 gap-2">
-              <OpStat label="Available Now" value={String(vehiclesAvail)} />
-              <OpStat
-                label="Active Rentals"
-                value={activeRentalCount === null ? "—" : String(activeRentalCount)}
-              />
-              <OpStat label="Next Return" value={shortDate(nextReturn)} />
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <Link
-                to="/admin"
-                search={{ tab: "bookings" }}
-                className="inline-flex items-center gap-1 text-[12px] text-[#55555E] hover:text-[#D03020]"
-              >
-                Open Active <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-              {fleetMismatches.length > 0 && (
-                <span className="text-[11px] text-[#8A5A00]">
-                  {fleetMismatches.length} vehicle {fleetMismatches.length === 1 ? "status does" : "statuses do"} not match active rentals
-                </span>
-              )}
-            </div>
-          </div>
-        </SectionCard>
-
-        <SectionCard
-          className="lg:col-span-2"
-          title={
-            <span className="inline-flex items-center gap-2">
-              Recent Applications
-              {newApps !== null && newApps > 0 && (
-                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#D03020] text-white text-[10px] font-semibold">
-                  {newApps}
-                </span>
-              )}
-            </span>
-          }
+          title="Recent Applications"
           subtitle={
             appsFailed
               ? "Counts Unavailable"
@@ -794,11 +632,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           }
         >
           {recentApps.length === 0 ? (
-            <div
-              className="px-5 py-10 text-center text-[13px] text-[#9A9AA3]"
-              data-applicants-state={appsFailed ? "failed" : "empty"}
-            >
-              {appsFailed ? "Could Not Load Applications." : "No Applications Yet."}
+            <div data-applicants-state={appsFailed ? "failed" : "empty"}>
+              <EmptyState title={appsFailed ? "Could Not Load Applications." : "No Applications Yet."} />
             </div>
           ) : (
             <ul>
@@ -853,79 +688,53 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
             </ul>
           )}
         </SectionCard>
-      </div>
 
-      {/* Billed vs Collected — full width */}
-      {(() => {
-        const totBilled = weekly.reduce((a, w) => a + w.billed, 0);
-        const totCollected = weekly.reduce((a, w) => a + w.collected, 0);
-        const collectionRate = totBilled > 0 ? Math.round((totCollected / totBilled) * 100) : null;
-        const hasActivity = totBilled > 0 || totCollected > 0;
-
-        // A flat $0 chart 240px tall says nothing and takes the space of the
-        // thing that would. Until money moves, say so in one line.
-        if (!hasActivity) {
-          return (
-            <SectionCard title="Billed Vs Collected">
-              <div className="py-6 text-center">
-                <div className="mx-auto h-9 w-9 rounded-full bg-[#F4F4F6] grid place-items-center text-[#9A9AA3]">
-                  <TrendingUp className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <div className="mt-3 text-[13px] font-medium text-[#111114]">
-                  No Payment Activity Yet
-                </div>
-                <p className="mt-1 text-[12px] text-[#9A9AA3] max-w-[380px] mx-auto leading-relaxed">
-                  Revenue and collections will appear here after your first rental begins.
-                </p>
-              </div>
-            </SectionCard>
-          );
-        }
-        // Worst week = biggest shortfall (billed - collected) among weeks with billing.
-        let worst: WeekPoint | null = null;
-        let worstGap = 0;
-        for (const w of weekly) {
-          // The in-progress week is still being collected; it cannot be the worst.
-          if (w.current) continue;
-          const gap = w.billed - w.collected;
-          if (w.billed > 0 && gap > worstGap) {
-            worstGap = gap;
-            worst = w;
-          }
-        }
-        return (
-          <SectionCard
-            title="Billed Vs Collected"
-            subtitle={
-              collectionRate == null
-                ? "Last 12 Weeks · Rent / Fees · Multi-Method Collected"
-                : `Last 12 Weeks · ${collectionRate}% Collection Rate · Multi-Method${worst ? ` · Worst Week ${shortDate(worst.iso)}` : ""}`
-            }
-            right={
-              <div className="flex max-w-[11rem] flex-wrap justify-end max-lg:gap-x-3 max-lg:gap-y-0.5 sm:max-w-none lg:max-w-none lg:flex-nowrap lg:items-baseline lg:justify-start lg:gap-3">
-                <span className="text-[11px] text-[#55555E]">
-                  Billed{" "}
-                  <span className="tabular-nums font-medium text-[#111114]">{usd(totBilled)}</span>
-                </span>
-                <span className="text-[11px] text-[#55555E]">
-                  Collected{" "}
-                  <span className="tabular-nums font-medium text-[#0F8A4B]">
-                    {usd(totCollected)}
-                  </span>
-                </span>
-                <span
-                  className={`text-[11px] ${overdueAmt > 0 ? "text-[#CC0000]" : "text-[#9A9AA3]"}`}
-                >
-                  Past Due <span className="tabular-nums font-medium">{usd(overdueAmt)}</span>
-                </span>
-              </div>
-            }
-          >
-            <BilledCollectedChart weekly={weekly} />
-          </SectionCard>
-        );
-      })()}
+      <BilledCollectedSection weekly={weekly} overdueAmt={overdueAmt} />
     </div>
+  );
+}
+
+function BilledCollectedSection({ weekly, overdueAmt }: { weekly: WeekPoint[]; overdueAmt: number }) {
+  const totBilled = weekly.reduce((sum, week) => sum + week.billed, 0);
+  const totCollected = weekly.reduce((sum, week) => sum + week.collected, 0);
+  const collectionRate = totBilled > 0 ? Math.round((totCollected / totBilled) * 100) : null;
+  const hasActivity = totBilled > 0 || totCollected > 0;
+  let worst: WeekPoint | null = null;
+  let worstGap = 0;
+  for (const week of weekly) {
+    if (week.current) continue;
+    const gap = week.billed - week.collected;
+    if (week.billed > 0 && gap > worstGap) {
+      worstGap = gap;
+      worst = week;
+    }
+  }
+  const subtitle = collectionRate == null
+    ? "Last 12 Weeks · Rent And Fees · Multi-Method Collected"
+    : `Last 12 Weeks · ${collectionRate}% Collection Rate · Multi-Method${worst ? ` · Worst Week ${shortDate(worst.iso)}` : ""}`;
+  return (
+    <section className="rounded-xl border border-[#EDEDF0] bg-white p-5 sm:p-7" data-testid="billed-collected" aria-label="Billed Vs Collected">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[18px] font-semibold leading-tight text-[#111114] sm:text-[20px]">Billed Vs Collected</h2>
+          <p className="mt-1 text-[13px] text-[#55555E]">{subtitle}</p>
+        </div>
+        <div className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[#55555E] sm:w-auto sm:justify-end">
+          <span>Billed <b className="font-semibold tabular-nums text-[#111114]">{usd(totBilled)}</b></span>
+          <span>Collected <b className="font-semibold tabular-nums" style={{ color: COLLECTED_STROKE }}>{usd(totCollected)}</b></span>
+          <span className={overdueAmt > 0 ? "text-[#D03020]" : "text-[#9A9AA3]"}>
+            Past Due <b className="font-semibold tabular-nums">{usd(overdueAmt)}</b>
+          </span>
+        </div>
+      </div>
+      <div className="mt-6">
+        {hasActivity ? (
+          <BilledCollectedChart weekly={weekly} />
+        ) : (
+          <p className="py-8 text-center text-[13px] text-[#55555E]">No Payment Activity Yet</p>
+        )}
+      </div>
+    </section>
   );
 }
 
