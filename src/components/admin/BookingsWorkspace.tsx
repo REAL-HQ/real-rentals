@@ -45,7 +45,7 @@ export function BookingsWorkspace({
     const filters = { ...listState };
     delete filters.phase;
     void navigate({
-      to: "/admin",
+      to: "/admin", resetScroll: false,
       search: {
         tab: "bookings",
         view: next === "active" ? undefined : next,

@@ -259,7 +259,7 @@ export function BookingsPanel({
   const setList = useCallback(
     (over: Partial<ListState>) =>
       void navigate({
-        to: "/admin",
+        to: "/admin", resetScroll: false,
         search: listSearch({ page: "1", ...over }) as never,
         replace: true,
       }),
@@ -268,7 +268,7 @@ export function BookingsPanel({
   const setViewing = useCallback(
     (id: string | null) =>
       void navigate({
-        to: "/admin",
+        to: "/admin", resetScroll: false,
         search: (id ? { ...listSearch(), id } : listSearch()) as never,
       }),
     [navigate, listSearch],

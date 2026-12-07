@@ -330,11 +330,11 @@ function FleetVehicles({
     [q, statusFilter, bodyFilter, partnerFilter, sort, page, listState.view, readyFilter],
   );
   const setList = useCallback(
-    (over: Partial<ListState>) => void navigate({ to: "/admin", search: listSearch({ page: "1", ...over }) as any, replace: true }),
+    (over: Partial<ListState>) => void navigate({ to: "/admin", resetScroll: false, search: listSearch({ page: "1", ...over }) as any, replace: true }),
     [navigate, listSearch],
   );
   const setViewing = useCallback(
-    (id: string | null) => void navigate({ to: "/admin", search: (id ? { ...listSearch(), id } : listSearch()) as any }),
+    (id: string | null) => void navigate({ to: "/admin", resetScroll: false, search: (id ? { ...listSearch(), id } : listSearch()) as any }),
     [navigate, listSearch],
   );
 
@@ -342,7 +342,7 @@ function FleetVehicles({
   const setAdding = useCallback(
     (next: boolean) => {
       setAddingLocal(next);
-      if (!next) void navigate({ to: "/admin", search: listSearch() as any, replace: true });
+      if (!next) void navigate({ to: "/admin", resetScroll: false, search: listSearch() as any, replace: true });
     },
     [navigate, listSearch],
   );
@@ -421,7 +421,7 @@ function FleetVehicles({
   function chooseView(next: "list" | "cards" | "due" | "calendar") {
     try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* ignore */ }
     setStoredView(next);
-    void navigate({ to: "/admin", search: listSearch({ view: next }) as any, replace: true });
+    void navigate({ to: "/admin", resetScroll: false, search: listSearch({ view: next }) as any, replace: true });
   }
 
   const topSearch = externalSearch.trim();

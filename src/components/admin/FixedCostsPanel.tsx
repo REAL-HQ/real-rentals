@@ -200,7 +200,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   useEffect(() => { setSectionState(resolveFixedCostSection(urlSearch?.section)); }, [urlSearch?.section]);
   const setSection = useCallback((id: FixedCostSection) => {
     setSectionState(id);
-    void navigate({ to: "/admin", search: (prev: Record<string, unknown>) => ({ ...prev, section: id === "vehicles" ? undefined : id }), replace: true } as never);
+    void navigate({ to: "/admin", resetScroll: false, search: (prev: Record<string, unknown>) => ({ ...prev, section: id === "vehicles" ? undefined : id }), replace: true } as never);
   }, [navigate]);
   const [ownQuery, setQuery] = useState("");
   const query = sharedQuery ?? ownQuery;

@@ -444,7 +444,7 @@ export function DriversPanel({
   const openId = initialOpenId ?? null;
   const stalledOn = STALLED_APPLICATIONS_ENABLED === true && canManageWaitlist;
   const setOpenId = useCallback((id: string | null) => {
-    void navigate({ to: "/admin", search: (prev) => ({ ...prev, tab: "drivers", id: id ?? undefined, recordTab: undefined, ...(prev.filter === "waitlist" ? { filter: undefined } : {}) }) });
+    void navigate({ to: "/admin", resetScroll: false, search: (prev) => ({ ...prev, tab: "drivers", id: id ?? undefined, recordTab: undefined, ...(prev.filter === "waitlist" ? { filter: undefined } : {}) }) });
   }, [navigate]);
   const [localFilter, setLocalFilter] = useAdminSearchState<string>("filter", "all");
   /*

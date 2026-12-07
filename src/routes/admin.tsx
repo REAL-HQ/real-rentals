@@ -606,7 +606,7 @@ function Admin() {
         if (search.page) next.page = search.page;
         if (search.vehicle) next.vehicle = search.vehicle;
       }
-      void navigate({ to: "/admin", search: next, replace: true });
+      void navigate({ to: "/admin", resetScroll: false, search: next, replace: true });
       return;
     }
     // Issues is the third Service toggle. ?tab=maintenance&view=issues lands on it too.
@@ -615,7 +615,7 @@ function Admin() {
       if (search.filter) next.filter = search.filter;
       if (search.issue) next.issue = search.issue;
       if (search.msg) next.msg = search.msg;
-      void navigate({ to: "/admin", search: next, replace: true });
+      void navigate({ to: "/admin", resetScroll: false, search: next, replace: true });
       return;
     }
     // Old Settings section ids (Photo Enhancement, Photo Reading, eSign, Agreement Templates).
@@ -636,7 +636,7 @@ function Admin() {
       ACCOUNTING_PARAMS.every((key) => owned[key] === search[key]) &&
       owned.msg === search.msg;
     if (same) return;
-    void navigate({ to: "/admin", search: owned, replace: true });
+    void navigate({ to: "/admin", resetScroll: false, search: owned, replace: true });
   }, [tab, search, navigate, urlTab]);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const listConvs = useServerFn(listConversations);
@@ -645,7 +645,7 @@ function Admin() {
   const msgApp = search.msg && search.msg !== "inbox" ? search.msg : null;
   const setMsg = useCallback(
     (value: string | null) =>
-      void navigate({ to: "/admin", search: (prev: AdminSearch) => ({ ...prev, msg: value ?? undefined }), replace: true }),
+      void navigate({ to: "/admin", resetScroll: false, search: (prev: AdminSearch) => ({ ...prev, msg: value ?? undefined }), replace: true }),
     [navigate],
   );
   // Contextual "Message" actions anywhere in the back office open the overlay

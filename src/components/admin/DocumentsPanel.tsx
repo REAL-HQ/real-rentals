@@ -117,7 +117,7 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
     if (preview) return;
     const view: DocumentsView = next === "templates" ? "templates" : "sent";
     void navigate({
-      to: "/admin",
+      to: "/admin", resetScroll: false,
       search: (prev: Record<string, unknown>) => ({ ...prev, tab: "documents", view }),
       replace: true,
     } as never);
@@ -129,7 +129,7 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
       .then(({ data }) => setOwners((data as OwnerOption[] | null) ?? []));
     if (presetPartner && rawView !== "templates") {
       void navigate({
-        to: "/admin",
+        to: "/admin", resetScroll: false,
         search: (prev: Record<string, unknown>) => ({ ...prev, tab: "documents", view: "templates" }),
         replace: true,
       } as never);
@@ -140,7 +140,7 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
   useEffect(() => {
     if (preview || !rawView || rawView === "sent" || rawView === "templates") return;
     void navigate({
-      to: "/admin",
+      to: "/admin", resetScroll: false,
       search: (prev: Record<string, unknown>) => ({ ...prev, tab: "documents", view: "sent" }),
       replace: true,
     } as never);

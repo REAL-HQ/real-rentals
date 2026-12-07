@@ -141,7 +141,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const vehicleText = useMemo(() => vehicleTextMap(vehicles as never), [vehicles]);
 
   const go = useCallback((patch: Record<string, string | undefined>, replace = false) => {
-    void navigate({ to: "/admin", search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace } as never);
+    void navigate({ to: "/admin", resetScroll: false, search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace } as never);
   }, [navigate]);
   const ownerOverview = state.view === "overview" && source === "owner_pnl" && tierAllows(tier, "owner");
   // Year, Month and Vehicle for the Earnings hub. The page filters are rewritten

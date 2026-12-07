@@ -462,7 +462,7 @@ export function PaymentsPanel({
   const activeTab = quickTabForFilter(statusFilter);
   // Change filter and reset sort together so neither URL update overwrites the other.
   const selectTab = (tab: PaymentQuickTab) => {
-    void navigate({ to: "/admin", search: (prev) => ({ ...prev, filter: tab === "all" ? undefined : statusFilterForTab(tab), sort: undefined }), replace: true });
+    void navigate({ to: "/admin", resetScroll: false, search: (prev) => ({ ...prev, filter: tab === "all" ? undefined : statusFilterForTab(tab), sort: undefined }), replace: true });
   };
 
   return (
