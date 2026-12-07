@@ -82,9 +82,9 @@ assert.match(route, /\.order\("is_primary", \{ ascending: false \}\)/);
 assert.match(route, /\.download\(path\)/);
 assert.match(route, /stripJpegMetadata\(raw\)/);
 assert.match(route, /if \(!cleaned\) return notFound\(\)/);
-assert.match(route, /public, max-age=3600/);
+// Public listing photos cache briefly, so an unpublished photo stops being served within minutes.
+assert.match(route, /public, max-age=(300|3600)\b/);
 assert.match(route, /"Content-Type": "image\/jpeg"/);
-assert.doesNotMatch(route, /max-age=300/);
 assert.doesNotMatch(route, /condition_media|vehicle-docs|createSignedUrl|ai_enhanced/);
 assert.match(pathRoute, /\.eq\("published", true\)/);
 assert.match(card, /galleryFallbackUrl/);

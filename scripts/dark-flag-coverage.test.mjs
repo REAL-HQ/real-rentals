@@ -34,7 +34,6 @@ const PROVEN_BEFORE_AUTH = new Set([
 const GATE_BEFORE_AUTH = new Set([
   "agreement-pending-signatures.functions.ts",
   "overview-today.functions.ts",
-  "portal-payment-history.functions.ts",
   "application-resume-reminders.functions.ts",
 ]);
 
@@ -55,6 +54,9 @@ const MIXED_LIVE = new Set([
   // Return is live. RETURN_CHECKLIST_ENABLED only gates saving the optional
   // checklist tables; completeReturn still ends the rental through end_rental_tx.
   "return-flow.functions.ts",
+  // Partner Portal is live. PARTNER_STRIPE_CONNECT_ENABLED is the first statement
+  // of startMyPayoutSetup and refreshMyPayoutSetup only, before any Stripe call.
+  "partner-portal.functions.ts",
 ]);
 
 // Modules whose flag check is the first statement in the handler: auth runs
