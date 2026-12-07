@@ -139,6 +139,8 @@ import {
   useDriverScreening,
 } from "./DriverScreening";
 import { RenterPolicyStatusCard } from "./RenterPolicyStatusCard";
+import { InsuranceDecisionCard } from "./InsuranceDecision";
+import { isInsuranceDeclinedDetail } from "@/lib/insurance-decision";
 import {
   Select,
   SelectContent,
@@ -2387,6 +2389,10 @@ function DriverDetail({
     } finally { setEvidenceSaving(false); }
   }
   const evidencePresentation: EvidencePresentationMap | undefined = CHECKLIST_EVIDENCE_ENABLED && isManager ? Object.fromEntries((rentalTabReadiness?.requirements ?? []).flatMap((r) => {
+    // Insurance Declined (audited decision): a deliberate choice, shown as settled with no check-off control.
+    if ((r.key === "insurance_verified" || r.key === "insurance_quote") && r.met === true && isInsuranceDeclinedDetail(r.detail)) {
+      return [[r.key, { tone: "green", label: r.detail ?? "Declined", fields: [] }]];
+    }
     const presentation = requirementEvidence(r.key, evidenceItems);
     if (!presentation) {
       if (r.key === "interview") return [[r.key, {
@@ -3324,6 +3330,9 @@ function DriverDetail({
                 />
                 <div className="mt-4">
                   <RenterPolicyStatusCard applicationId={driver.id} canDecide={isManager} />
+                </div>
+                <div className="mt-4">
+                  <InsuranceDecisionCard applicationId={driver.id} driverName={driver.full_name ?? null} canDecide={isManager} onChanged={readinessChanged} />
                 </div>
                 </div>
                 {isManager ? <BackgroundReportsCard applicationId={driver.id} canAdd={isManager} /> : null}

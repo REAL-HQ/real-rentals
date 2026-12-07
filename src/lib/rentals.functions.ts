@@ -146,7 +146,11 @@ export async function evaluateReadiness(
     settingPresent: setting.present,
     settingReadable: setting.readable,
   };
+  // Insurance Declined (renter or company decision, audited). A failed read
+  // returns none, so the insurance rows keep asking.
+  const insuranceDecision = await (await import("@/lib/insurance-decision.server")).loadInsuranceDecision(admin, applicationId);
   const facts: DriverReadinessFacts = {
+    insuranceDecision: insuranceDecision ? { decidedBy: insuranceDecision.decidedBy } : null,
     status: (app.status as string | null) ?? null,
     agreements: (agreements ?? []) as DriverReadinessFacts["agreements"],
     documents: docs,
@@ -255,7 +259,7 @@ export async function evaluateReadiness(
     }
   }
 
-  if (app.insurance_status === "none" || app.insurance_status === "expired") {
+  if (!insuranceDecision && (app.insurance_status === "none" || app.insurance_status === "expired")) {
     warnings.push("No renter policy is recorded yet. Set it up after the contract is signed; it does not block this rental.");
   }
   if (!app.sms_consent) warnings.push("No SMS consent — they will only get email updates.");
@@ -266,6 +270,7 @@ export async function evaluateReadiness(
     warnings,
     requirements: activationRequirements(facts),
     insurance,
+    insuranceDecision: insuranceDecision ? { decidedBy: insuranceDecision.decidedBy } : null,
     vehicleId: vehicleId ?? null,
     suggestedWeeklyRate: await (async () => {
       const { weeklyRateForApplication } = await import("@/lib/agreement-weekly.server");
@@ -845,6 +850,15 @@ export function activationTxBlocker(msg: string): ActivationBlocker | null {
     return { code: "write_busy_retry", message: "Another approval was being saved at the same moment. Nothing was changed — try Activate Rental again." };
   if (msg.includes("vehicle_busy"))
     return { code: "vehicle_busy", message: "That vehicle was just activated on another rental. Pick a different one." };
+  // One holding rental per car (rentals_one_holding_per_vehicle_idx). With the
+  // start-in-place database update (proposed/start-reservation-in-place-v1.sql)
+  // the renter's own reservation becomes the rental, so "vehicle_held" means
+  // somebody else holds the car. Without it, the old insert is refused by the
+  // index name and nothing was changed.
+  if (msg.includes("vehicle_held"))
+    return { code: "vehicle_busy", message: "That vehicle is held by another reservation or is On Hold. Resume or release that reservation first. Nothing was changed." };
+  if (msg.includes("rentals_one_holding_per_vehicle_idx"))
+    return { code: "vehicle_busy", message: "This car is held by a reservation. To start this renter's own reservation as the rental, the Start Reservation In Place database update must be applied first. Nothing was changed, and no rental or charge was created." };
   if (msg.includes("already_active"))
     return { code: "already_active", message: "This driver already has an active rental." };
   if (msg.includes("account_conflict"))

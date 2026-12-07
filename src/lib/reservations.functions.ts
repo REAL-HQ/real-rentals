@@ -265,10 +265,17 @@ export const listReservations = createServerFn({ method: "GET" })
       }),
     );
     const attached = attachUnpaidReservationFees(mapped, feePayments);
+    // Insurance Declined (audited decision): shown instead of "Waiting On Insurance Card".
+    const { loadInsuranceDecisions } = await import("@/lib/insurance-decision.server");
+    const { insuranceDeclinedLabel } = await import("@/lib/insurance-decision");
+    const decisions = await loadInsuranceDecisions(supabaseAdmin, appIds);
     return {
       settings,
       reservationFeeOn,
-      rows: attached.reservations,
+      rows: attached.reservations.map((row) => {
+        const decision = row.applicationId ? decisions.get(row.applicationId) : undefined;
+        return decision ? { ...row, insuranceDeclined: insuranceDeclinedLabel(decision) } : row;
+      }),
       awaitingFees: await nameAwaitingFees(supabaseAdmin, attached.awaiting, appBy),
     };
   });

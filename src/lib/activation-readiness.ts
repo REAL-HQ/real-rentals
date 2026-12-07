@@ -20,6 +20,7 @@
 //                 completing gig-platform registration).
 
 import { REQUIRED_VAULT_CATEGORIES, requirementCategory } from "@/lib/required-docs";
+import { insuranceDeclinedDetail } from "@/lib/insurance-decision";
 
 /** Same-tab presentation refresh after a committed readiness-related change. */
 export const ACTIVATION_READINESS_REFRESH_EVENT = "rr:activation-readiness-refresh";
@@ -105,6 +106,9 @@ export type ActivationRequirement = {
 
 export type InsuranceStatus = "verified" | "unverified" | "missing" | "expired";
 
+/** The recorded Insurance Declined decision (insurance-decision.ts), when one is in force. */
+export type InsuranceDecisionFact = { decidedBy: "renter" | "company" } | null;
+
 export type InsuranceReadiness = {
   status: InsuranceStatus;
   /** The Owner setting as read (missing or unreadable reads false). */
@@ -121,6 +125,8 @@ export type ActivationReadiness = {
   requirements: ActivationRequirement[];
   /** Insurance verification state and whether the Owner exception applies. */
   insurance: InsuranceReadiness;
+  /** A recorded "Insurance Declined" decision: the insurance steps are settled, never verified. */
+  insuranceDecision?: InsuranceDecisionFact;
   vehicleId: string | null;
   suggestedWeeklyRate: number | null;
   suggestedDeposit: number | null;
@@ -334,6 +340,8 @@ export type DriverReadinessFacts = {
   evidence?: Partial<Record<"license_front" | "license_back" | "agreement" | "income" | "insurance_quote" | "screening", "collected" | "not_collected">>;
   /** Pickup and Active come only from a real running rental, never a checkmark. */
   rentalActive?: boolean;
+  /** A recorded "Insurance Declined" decision settles the insurance rows. It never verifies insurance. */
+  insuranceDecision?: InsuranceDecisionFact;
 };
 
 export type FileCheck = "file" | "staff_confirmed" | "not_collected" | "missing";
@@ -406,6 +414,9 @@ export function activationRequirements(f: DriverReadinessFacts): ActivationRequi
   // screening) is the screening outcome. Before approval it still needs the
   // screening file and a check-off. Shown as "Approved", never as a pass.
   const screeningByApproval = isApproved && !checkedFile("screening");
+  // Insurance Declined (renter or company decision, audited): the insurance
+  // rows read as a deliberate choice, not as missing. Nothing is verified.
+  const declined = f.insuranceDecision ? insuranceDeclinedDetail(f.insuranceDecision) : null;
   return [
     {
       key: "interview",
@@ -436,18 +447,18 @@ export function activationRequirements(f: DriverReadinessFacts): ActivationRequi
     },
     {
       key: "insurance_verified",
-      label: "Insurance Verified",
-      met: ins.status === "verified",
+      label: declined && ins.status !== "verified" ? `Insurance: ${declined}` : "Insurance Verified",
+      met: ins.status === "verified" || !!declined,
       enforcement: "advisory",
-      detail: insuranceStatusLabel(ins.status),
+      detail: declined && ins.status !== "verified" ? declined : insuranceStatusLabel(ins.status),
     },
     {
       key: "insurance_quote",
       label: "Insurance Quote",
-      met: quoteOnFile,
+      met: quoteOnFile || !!declined,
       enforcement: "advisory",
       // Shown inline only while unmet; the profile row shows Applied / Not Applied itself.
-      ...(quoteOnFile ? {} : { detail: quoteApplied ? "Upload The Quote When It Arrives" : "Mark Applied Once Insurance Is Applied For" }),
+      ...(quoteOnFile ? {} : declined ? { detail: declined } : { detail: quoteApplied ? "Upload The Quote When It Arrives" : "Mark Applied Once Insurance Is Applied For" }),
     },
     {
       key: "screening",
@@ -480,10 +491,11 @@ export function activationRequirements(f: DriverReadinessFacts): ActivationRequi
     {
       key: "insurance_document",
       label: "Insurance Card On File",
-      met: f.documents.some(
+      met: !!declined || f.documents.some(
         (d) => d.category === "insurance" && d.is_current === true && d.review_status !== "rejected",
       ),
       enforcement: "advisory",
+      ...(declined ? { detail: declined } : {}),
     },
     // No integration verifies a driver with Uber, Lyft or any platform, so this
     // is never shown as met. Drivers may rent before gig-platform registration.

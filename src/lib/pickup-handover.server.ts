@@ -18,6 +18,12 @@ import { tableMissing } from "@/lib/fleet-api.server";
 import { tierAllows, type StaffTier } from "@/lib/roles";
 
 type Admin = any;
+/**
+ * A reservation the checklist can start: Reserved, or a Pending Reservation
+ * (Reservation Fee paid, no insurance card). Insurance never blocks a pickup,
+ * so a renter who declined insurance is handed over from the pending row.
+ */
+export const HANDOVER_OPEN_STATUSES: readonly string[] = ["reserved", "pending_reservation"];
 export type HandoverActor = { userId: string; email: string | null; role: string; tier: StaffTier };
 
 export type HandoverDeps = {
@@ -94,9 +100,9 @@ function gatesFor(state: Awaited<ReturnType<typeof loadState>>, r: any, blockers
 export async function loadHandover(admin: Admin, actor: HandoverActor, rentalId: string, deps: Pick<HandoverDeps, "readiness">): Promise<HandoverView | { error: string }> {
   const r = await loadRental(admin, rentalId);
   if (!r || !r.application_id || !r.vehicle_id) return { error: "Reservation not found." };
-  if (!["reserved", "active"].includes(String(r.status))) return { error: "This reservation is no longer open." };
+  if (![...HANDOVER_OPEN_STATUSES, "active"].includes(String(r.status))) return { error: "This reservation is no longer open." };
   const state = await loadState(admin, r);
-  const readiness = r.status === "reserved" ? await deps.readiness(admin, r.application_id, r.vehicle_id) : { blockers: [] };
+  const readiness = HANDOVER_OPEN_STATUSES.includes(String(r.status)) ? await deps.readiness(admin, r.application_id, r.vehicle_id) : { blockers: [] };
   const d = readReservationDetails(r.reservation_note);
   const v = state.vehicle;
   return {
@@ -146,7 +152,7 @@ export async function submitHandover(admin: Admin, actor: HandoverActor, input: 
   if (input.renterAgreed !== true) return { ok: false, error: "The renter must confirm the checklist before signing." };
   const r = await loadRental(admin, input.rentalId);
   if (!r || !r.application_id || !r.vehicle_id) return { ok: false, error: "Reservation not found." };
-  if (r.status !== "reserved") return { ok: false, error: "This reservation is no longer open." };
+  if (!HANDOVER_OPEN_STATUSES.includes(String(r.status))) return { ok: false, error: "This reservation is no longer open." };
   const state = await loadState(admin, r);
   if (!state.tableReady) return { ok: false, error: "The pickup checklist needs its database update first. Nothing was saved." };
   if (state.handover?.completed_at) return { ok: false, error: "This pickup checklist was already completed." };

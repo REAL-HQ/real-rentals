@@ -119,6 +119,8 @@ export type ReservationRow = {
   feeDueDate?: string | null;
   /** Payment created_at for the unpaid fee, used as the 24-hour hold clock. */
   feeHoldStartedAt?: string | null;
+  /** "Insurance: Declined (Renter)" when that decision is on record (insurance-decision.ts). */
+  insuranceDeclined?: string | null;
 };
 
 /**

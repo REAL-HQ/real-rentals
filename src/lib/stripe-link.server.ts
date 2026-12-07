@@ -208,7 +208,18 @@ export async function importPaidInvoices(
   const existing = await admin.from("payments").select("id, stripe_invoice_id, rental_id, driver_id").in("stripe_invoice_id", invoices.map((i) => i.id));
   if (existing.error) throw new Error(existing.error.message);
   const byInvoice = new Map<string, any>((existing.data ?? []).map((r: any) => [r.stripe_invoice_id, r]));
+  // An invoice staff already tied to a payment from the Unmatched queue is
+  // recorded: importing it again would count the same money twice. A failed
+  // read (table not installed) changes nothing here.
+  const settled = new Set<string>();
+  try {
+    const queued = await admin.from("unmatched_stripe_payments").select("stripe_invoice_id, status, payment_id").in("stripe_invoice_id", invoices.map((i) => i.id));
+    for (const q of (queued?.error ? [] : (queued?.data ?? [])) as any[]) {
+      if (q.stripe_invoice_id && q.status === "assigned" && q.payment_id) settled.add(q.stripe_invoice_id);
+    }
+  } catch { /* nothing known */ }
   for (const inv of invoices) {
+    if (settled.has(inv.id)) { skipped++; continue; }
     const row = byInvoice.get(inv.id);
     if (row) {
       const sameRenter = row.driver_id == null || row.driver_id === rental.application_id;

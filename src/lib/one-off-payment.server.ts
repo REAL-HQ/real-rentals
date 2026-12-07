@@ -16,6 +16,7 @@ import {
   oneOffIdentity,
   oneOffRowType,
   pickRental,
+  pickRentalByOwnStripeId,
   rentWeekFor,
   supersedingRental,
   unmatchedBody,
@@ -40,7 +41,7 @@ const RENTAL_COLS = "id, application_id, vehicle_id, status, stripe_customer_id,
 // settles their lines, so a one-off link never voids or re-dates them here.
 const OPEN_RENT = ["failed", "overdue", "past_due", "late", "unpaid", "current"];
 
-type MatchBy = "metadata" | "lead" | "customer" | "email" | "phone" | "name" | "plate" | "staff";
+type MatchBy = "metadata" | "lead" | "subscription" | "customer" | "email" | "phone" | "name" | "plate" | "staff";
 
 function must<T extends { error: any }>(res: T): T {
   if (res?.error && res.error.code !== "23505") throw new Error(res.error.message);
@@ -115,14 +116,28 @@ async function matchRental(admin: Admin, id: OneOffIdentity): Promise<{ rental: 
     if (pick.rental) return { rental: pick.rental, by: "lead", ambiguous: false };
     if (pick.ambiguous) return { rental: null, by: null, ambiguous: true };
   }
+  // The subscription stored on a rental names that rental exactly (unique
+  // index), whether it is active or still a reservation.
+  if (id.subscriptionId) {
+    const candidates = await rows<RentalCandidate>(admin.from("rentals").select(RENTAL_COLS).eq("stripe_subscription_id", id.subscriptionId));
+    const pick = pickRentalByOwnStripeId(candidates);
+    if (pick.rental) return { rental: pick.rental, by: "subscription", ambiguous: false };
+    if (pick.ambiguous) return { rental: null, by: null, ambiguous: true };
+  }
   if (id.customerIds.length) {
     const candidates: RentalCandidate[] = [];
-    candidates.push(...await rows<RentalCandidate>(admin.from("rentals").select(RENTAL_COLS).in("stripe_customer_id", id.customerIds)));
+    const own = await rows<RentalCandidate>(admin.from("rentals").select(RENTAL_COLS).in("stripe_customer_id", id.customerIds));
+    candidates.push(...own);
     const apps = await rows<{ id: string }>(admin.from("applications").select("id").in("stripe_customer_id", id.customerIds));
     if (apps.length) candidates.push(...await rows<RentalCandidate>(admin.from("rentals").select(RENTAL_COLS).in("application_id", apps.map((a) => a.id))));
     const pick = pickRental(candidates, { explicit: false });
     if (pick.rental) return { rental: pick.rental, by: "customer", ambiguous: false };
     if (pick.ambiguous) return { rental: null, by: null, ambiguous: true };
+    // No active rental: a reservation whose own row carries this Stripe
+    // customer (a pickup payment from a new Stripe customer) is the match.
+    const reserved = pickRentalByOwnStripeId(own);
+    if (reserved.rental) return { rental: reserved.rental, by: "customer", ambiguous: false };
+    if (reserved.ambiguous) return { rental: null, by: null, ambiguous: true };
   }
   for (const email of id.emails) {
     const apps = await rows<{ id: string }>(admin.from("applications").select("id").ilike("email", exactILike(email)));
@@ -271,7 +286,8 @@ export async function insertMatchedOneOff(
   const r = rental;
   const amount = id.amountCents / 100;
   const day = id.paidAt ? easternDateOf(id.paidAt) : easternDateOf(Math.floor(Date.now() / 1000));
-  const rowType = oneOffRowType(id.reason, { activeRental: r.status === "active" });
+  // A subscription invoice bills rent, including the first one paid before pickup.
+  const rowType = oneOffRowType(id.reason, { activeRental: r.status === "active" || !!id.subscriptionId });
   let dueOn = day;
   let openRows: OpenRentRow[] = [];
   let onDailyPlan = false;
@@ -451,6 +467,7 @@ export async function recordInvoiceWithoutRental(admin: Admin, invoice: any): Pr
     paidAt: Number(invoice.status_transitions?.paid_at ?? invoice.created) || null, purpose: null, reason: null, receiptUrl: null, paymentMethod: null,
   };
   id.invoiceId = invoiceId;
+  id.subscriptionId = stripeId(invoice.subscription) ?? stripeId(invoice.parent?.subscription_details?.subscription);
   if (!id.paymentMethod) id.paymentMethod = invoicePaymentMethod(invoice);
   if (!id.renterName && typeof invoice.customer_name === "string") id.renterName = invoice.customer_name.trim() || null;
   if (id.amountCents <= 0) return { recorded: false };

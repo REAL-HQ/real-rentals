@@ -50,6 +50,8 @@ export type OneOffIdentity = {
   billingNames: string[];
   /** Set when the source is an invoice with no separate payment-intent id yet. */
   invoiceId?: string | null;
+  /** The subscription an invoice bills, when it has one. Matched against rentals.stripe_subscription_id. */
+  subscriptionId?: string | null;
   amountCents: number;
   currency: string;
   /** Unix seconds the charge was created (falls back to the intent). */
@@ -373,6 +375,30 @@ export function pickRental(candidates: RentalCandidate[], opts: { explicit: bool
   const rows = [...byId.values()];
   if (rows.length === 1) return { rental: rows[0], ambiguous: false };
   return { rental: null, ambiguous: rows.length > 1 };
+}
+
+/** A reservation that has not started yet but already carries the renter's own Stripe ids. */
+export const PRE_START_RENTAL_STATUSES: readonly string[] = ["pending_reservation", "reserved"];
+
+/**
+ * A rental that names this exact Stripe customer or subscription on its own
+ * row. Exactly one active rental wins. With no active rental, exactly one
+ * reservation (Pending Reservation or Reserved) is the match, so a pickup
+ * payment from a new Stripe customer lands on the reservation it paid for
+ * instead of the unmatched queue. Anything else is no match or ambiguous.
+ * Only for ids stored on the rental itself; email, phone and name matches
+ * still count active rentals only (pickRental).
+ */
+export function pickRentalByOwnStripeId(candidates: RentalCandidate[]): { rental: RentalCandidate | null; ambiguous: boolean } {
+  const byId = new Map<string, RentalCandidate>();
+  for (const c of candidates) byId.set(c.id, c);
+  const rows = [...byId.values()];
+  const active = rows.filter((c) => c.status === "active");
+  if (active.length === 1) return { rental: active[0] ?? null, ambiguous: false };
+  if (active.length > 1) return { rental: null, ambiguous: true };
+  const pre = rows.filter((c) => PRE_START_RENTAL_STATUSES.includes(String(c.status ?? "")));
+  if (pre.length === 1) return { rental: pre[0] ?? null, ambiguous: false };
+  return { rental: null, ambiguous: pre.length > 1 };
 }
 
 /** Escape LIKE wildcards so an email is matched exactly (case-insensitive). */

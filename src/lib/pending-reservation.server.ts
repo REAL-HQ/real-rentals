@@ -115,7 +115,11 @@ async function alertPendingOnce(admin: Admin, rentalId: string, who: string | nu
     .limit(1);
   if (!prior?.error && ((prior?.data ?? []) as any[]).length) return;
   const name = String(who ?? "").trim() || "A lead";
-  try {
+  // Insurance Declined is on record: nobody is waiting on an insurance card,
+  // so the "waiting on the insurance card" email is not sent.
+  const { loadInsuranceDecision } = await import("@/lib/insurance-decision.server");
+  const declined = !!(await loadInsuranceDecision(admin, applicationId));
+  if (!declined) try {
     // Read the inbox from this client. A missing or unreadable row sends
     // nothing: the alert is optional, and a guessed address is not used.
     const settings = await admin.from("app_settings").select("value").eq("key", "notifications").maybeSingle();
@@ -141,7 +145,7 @@ async function alertPendingOnce(admin: Admin, rentalId: string, who: string | nu
     summary: `Pending Reservation opened for ${name} after the Reservation Fee was paid`,
     entityType: "rental",
     entityId: rentalId,
-    metadata: { application_id: applicationId },
+    metadata: { application_id: applicationId, ...(declined ? { insurance_declined: true } : {}) },
   });
 }
 

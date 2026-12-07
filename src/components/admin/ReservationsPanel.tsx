@@ -31,6 +31,7 @@ import {
 import { ReserveCarDialog } from "./ReserveCarDialog";
 import { SwitchReservationVehicleDialog } from "./SwitchReservationVehicleDialog";
 import { OnHoldBadge, PutOnHoldDialog, ResumeHoldDialog } from "./OnHoldDialogs";
+import { InsuranceDeclineDialog } from "./InsuranceDecision";
 import { RenterCreditsCard } from "./RenterCreditsCard";
 import { convertReservationFeeToCredit } from "@/lib/rental-hold.functions";
 import { isOnHoldStatus } from "@/lib/rental-hold";
@@ -187,6 +188,7 @@ export function ReservationsPanel({
   const releaseFee = useServerFn(releaseUnpaidReservationFee);
   const toCredit = useServerFn(convertReservationFeeToCredit);
   const [holdRow, setHoldRow] = useState<ReservationRow | null>(null);
+  const [insuranceRow, setInsuranceRow] = useState<ReservationRow | null>(null);
   const [resumeRow, setResumeRow] = useState<ReservationRow | null>(null);
   const [rows, setRows] = useState<ReservationRow[]>(previewRows ?? []);
   const [awaitingFees, setAwaitingFees] = useState<AwaitingReservationFee[]>(previewAwaitingFees ?? []);
@@ -378,8 +380,10 @@ export function ReservationsPanel({
                       {isPendingReservationStatus(row.status) ? (
                         <span className="mt-0.5 flex flex-col items-start gap-0.5" data-reservation-status="pending_reservation">
                           <span className="inline-flex rounded-full bg-[#FFF4CC] px-2 py-0.5 text-[11px] font-medium text-[#7A5B00]">{PENDING_RESERVATION_LABEL}</span>
-                          <span className="text-[11px] text-[#7A5B00]">{WAITING_ON_INSURANCE_CARD}</span>
+                          <span className="text-[11px] text-[#7A5B00]" data-insurance-declined={row.insuranceDeclined ? "true" : undefined}>{row.insuranceDeclined ?? WAITING_ON_INSURANCE_CARD}</span>
                         </span>
+                      ) : row.insuranceDeclined ? (
+                        <span className="mt-0.5 block text-[11px] text-[#55555E]" data-insurance-declined="true">{row.insuranceDeclined}</span>
                       ) : null}
                       {row.bookedBy === "renter" ? (
                         <span
@@ -465,6 +469,12 @@ export function ReservationsPanel({
                               {!isOnHoldStatus(row.status) && !isPendingReservationStatus(row.status) && <DropdownMenuItem onSelect={() => setSwitchRow(row)}>Switch Vehicle</DropdownMenuItem>}
                               {row.feeAmount != null && row.applicationId ? (
                                 <DropdownMenuItem onSelect={() => setReleaseFeeTarget({ applicationId: row.applicationId!, driverName: row.driverName })}>Release</DropdownMenuItem>
+                              ) : null}
+                              {row.pickupTime && !isOnHoldStatus(row.status) ? (
+                                <DropdownMenuItem onSelect={() => void navigate({ to: "/pickup/$rentalId", params: { rentalId: row.id } })}>Pickup Checklist</DropdownMenuItem>
+                              ) : null}
+                              {row.applicationId && !row.insuranceDeclined ? (
+                                <DropdownMenuItem onSelect={() => setInsuranceRow(row)}>Insurance Declined</DropdownMenuItem>
                               ) : null}
                               <DropdownMenuItem onSelect={() => void onCancel(row)}>Cancel Reservation</DropdownMenuItem>
                             </DropdownMenuContent>
@@ -559,6 +569,16 @@ export function ReservationsPanel({
         canManage={canManage}
         rentals={rows.map((r) => ({ id: r.id, applicationId: r.applicationId, label: r.vehicleLabel ?? "Reservation" }))}
       />
+      {insuranceRow?.applicationId ? (
+        <InsuranceDeclineDialog
+          open
+          onOpenChange={(v) => !v && setInsuranceRow(null)}
+          applicationId={insuranceRow.applicationId}
+          rentalId={insuranceRow.id}
+          driverName={insuranceRow.driverName}
+          onSaved={() => { setInsuranceRow(null); refresh(); }}
+        />
+      ) : null}
       {holdRow ? (
         <PutOnHoldDialog open={!!holdRow} onOpenChange={(v) => !v && setHoldRow(null)} rentalId={holdRow.id} driverName={holdRow.driverName} onSaved={refresh} />
       ) : null}
