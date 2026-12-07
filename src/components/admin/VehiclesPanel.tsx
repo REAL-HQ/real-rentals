@@ -683,7 +683,7 @@ function FleetVehicles({
               )}
               {result.readinessPartial && (
                 <span
-                  className="whitespace-nowrap text-xs text-[#8A6410]"
+                  className="whitespace-nowrap text-xs text-[#946800]"
                   title="Only the first 2,000 vehicles were graded."
                 >
                   Counted On The First 2,000 Vehicles

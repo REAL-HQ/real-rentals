@@ -72,7 +72,7 @@ export function AvailableCarsBoard({ canAssign }: { canAssign: boolean }) {
                     {canAssign && !c.assigned && <Button size="sm" onClick={() => openAssign(c)}>Assign</Button>}
                   </div>
                 </div>
-                {c.setStatus !== "approved" && <div className="text-[11px] text-amber-700">Photos: {c.setStatus}{c.missingExterior.length ? ` · missing ${c.missingExterior.map((s) => SLOT_LABELS[s]).join(", ")}` : ""}</div>}
+                {c.setStatus !== "approved" && <div className="text-[11px] text-[#946800]">Photos: {c.setStatus}{c.missingExterior.length ? ` · missing ${c.missingExterior.map((s) => SLOT_LABELS[s]).join(", ")}` : ""}</div>}
               </div>
             </div>
           ))}

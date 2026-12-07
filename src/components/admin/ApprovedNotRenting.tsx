@@ -120,7 +120,7 @@ function DocLabel({ label }: { label: string }) {
     label === "Unknown"
       ? "text-[#9A9AA3]"
       : label.includes("Overdue") || label === "Expires Today"
-        ? "text-rose-700"
+        ? "text-[#D70015]"
         : "text-foreground";
   return <span className={tone}>{label}</span>;
 }

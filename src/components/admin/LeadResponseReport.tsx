@@ -63,7 +63,7 @@ function LeadResponseReportBody() {
           Loading Response Times
         </p>
       ) : error ? (
-        <p role="alert" className="py-4 text-sm text-red-700">
+        <p role="alert" className="py-4 text-sm text-[#D70015]">
           The Response Report Could Not Be Loaded.
         </p>
       ) : report && report.sources.length === 0 ? (

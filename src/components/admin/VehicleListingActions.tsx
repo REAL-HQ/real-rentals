@@ -28,7 +28,7 @@ export function VehicleListingActions({
   onRelist: () => void;
   layout: "title" | "row";
 }) {
-  const relistClass = "inline-flex items-center rounded-md bg-[#1C8F57] px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-50";
+  const relistClass = "inline-flex items-center rounded-md bg-[#1F7F36] px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-50";
   const unlistClass = "inline-flex items-center rounded-md bg-[#E6E6EA] px-3 py-1.5 text-[12px] font-medium text-[#3F3F46]";
 
   if (layout === "title") {

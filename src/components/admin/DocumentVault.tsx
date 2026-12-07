@@ -205,7 +205,7 @@ export function DocumentVault({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[13px] font-medium text-[#111114]">{title}</span>
                     {doc ? (
-                      <span className="inline-flex items-center rounded-full border border-[#BFE3CC] bg-[#EAF6EE] px-2 py-0.5 text-[10.5px] font-semibold text-[#1F8A4C]">
+                      <span className="inline-flex items-center rounded-full border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] px-2 py-0.5 text-[10.5px] font-semibold text-[#1F7F36]">
                         {multi ? (active.length === 1 ? "1 File" : `${active.length} Files`) : "Latest"}
                       </span>
                     ) : null}
@@ -216,7 +216,7 @@ export function DocumentVault({
                     ) : null}
                     {mode === "admin" && doc && doc.uploaded_by_role === "email" ? (
                       <span
-                        className="inline-flex items-center rounded-full border border-[#D6E4F5] bg-[#EEF4FB] px-2 py-0.5 text-[10.5px] font-semibold text-[#2B5C99]"
+                        className="inline-flex items-center rounded-full border border-[rgba(0,122,255,0.30)] bg-[rgba(0,122,255,0.12)] px-2 py-0.5 text-[10.5px] font-semibold text-[#0062CC]"
                         title="Saved automatically from an emailed card. Not reviewed."
                       >
                         From Email
@@ -226,8 +226,8 @@ export function DocumentVault({
                       <span
                         className={`inline-flex items-center gap-1 text-[10.5px] font-semibold rounded-full px-2 py-0.5 border ${
                           tone === "expired"
-                            ? "bg-[#FDECEA] text-[#B3261E] border-[#F6CFCA]"
-                            : "bg-[#FFF8E5] text-[#8A6A00] border-[#F6E7B8]"
+                            ? "bg-[rgba(255,59,48,0.10)] text-[#D70015] border-[rgba(255,59,48,0.30)]"
+                            : "bg-[rgba(255,204,51,0.20)] text-[#946800] border-[rgba(255,204,51,0.40)]"
                         }`}
                       >
                         <AlertTriangle className="w-3 h-3" />{" "}
@@ -304,7 +304,7 @@ export function DocumentVault({
                           toast.error(err instanceof Error ? err.message : "Could not delete");
                         }
                       }}
-                      className="p-1.5 rounded-md hover:bg-[#FDECEA] text-[#B3261E]"
+                      className="p-1.5 rounded-md hover:bg-[rgba(255,59,48,0.10)] text-[#D70015]"
                       title="Delete"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

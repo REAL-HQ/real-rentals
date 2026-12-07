@@ -471,7 +471,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                         {car.rentSource === "monthly" ? (
                           car.listedWeeklyRate != null ? <span className="block whitespace-nowrap text-[11px] text-[#55555E]" data-testid="fixed-cost-rent-weekly" title={money(car.listedWeeklyRate)}>{wholeDollars(car.listedWeeklyRate)}{C.perWeek}</span> : null
                         ) : car.rentSource === "weekly" && car.weeklyRate != null ? (
-                          <span className="block whitespace-nowrap text-[11px] text-[#8A6A00]" data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}</span>
+                          <span className="block whitespace-nowrap text-[11px] text-[#946800]" data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}</span>
                         ) : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : money(car.gps)}</td>

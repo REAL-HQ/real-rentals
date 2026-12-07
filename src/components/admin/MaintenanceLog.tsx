@@ -13,13 +13,13 @@ import { DANGER_BADGE } from "@/lib/badge-tone";
 
 const BADGE_CLASS: Record<LogAttention, string> = {
   overdue: DANGER_BADGE,
-  due_soon: "bg-[rgba(240,192,64,0.16)] text-[#8A6410]",
+  due_soon: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
 };
 
 const STATE_CLASS: Record<LogItem["state"], string> = {
   overdue: BADGE_CLASS.overdue,
   due_soon: BADGE_CLASS.due_soon,
-  ok: "bg-[rgba(32,160,96,0.10)] text-[#13613B]",
+  ok: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
   unknown: "bg-[#F1F1F4] text-[#55555E]",
 };
 
@@ -108,7 +108,7 @@ function MaintenanceDueTileLive() {
       : overdue + dueSoon === 0
         ? "0 due"
         : "View Vehicles";
-  const tint = overdue > 0 ? "border-[#CC0000]/40 hover:border-[#CC0000]" : dueSoon > 0 ? "border-[#B77900]/40 hover:border-[#B77900]" : "border-[#EDEDF0] hover:border-[#D03020]";
+  const tint = overdue > 0 ? "border-[#D70015]/40 hover:border-[#D70015]" : dueSoon > 0 ? "border-[#946800]/40 hover:border-[#946800]" : "border-[#EDEDF0] hover:border-[#D03020]";
 
   return (
     <Link

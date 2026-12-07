@@ -62,7 +62,7 @@ export function SendDocumentForm({
               hint="The original file is stored unchanged. 20 MB maximum."
             />
             {fallbackNote ? (
-              <div className="rounded-lg border border-[#F6E7B8] bg-[#FFF8E5] p-3 text-[13px] text-[#6B5300]">{fallbackNote}</div>
+              <div className="rounded-lg border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] p-3 text-[13px] text-[#6B5300]">{fallbackNote}</div>
             ) : null}
             {pdfBytes && !fallbackNote ? (
               <div className="space-y-3">
@@ -74,7 +74,7 @@ export function SendDocumentForm({
                       role="tab"
                       aria-selected={tool === t}
                       onClick={() => onTool(t)}
-                      className={`min-h-11 rounded-lg border px-3 text-[13px] font-semibold ${tool === t ? "border-[#D03020] bg-[#FFF3F1] text-[#D03020]" : "border-[#E6E6EA] bg-white text-[#28282E]"}`}
+                      className={`min-h-11 rounded-lg border px-3 text-[13px] font-semibold ${tool === t ? "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D03020]" : "border-[#E6E6EA] bg-white text-[#28282E]"}`}
                     >
                       {t === "signature" ? "Place Signature" : t === "date" ? "Place Date" : "Place Printed Name"}
                     </button>
@@ -110,7 +110,7 @@ export function SendDocumentForm({
             fallbackNote={fallbackNote}
           />
         )}
-        {error ? <p className="text-[13px] text-[#8A1F12]">{error}</p> : null}
+        {error ? <p className="text-[13px] text-[#D70015]">{error}</p> : null}
       </ModalBody>
       <ModalFooter>
         {step === "confirm" ? <ModalButton onClick={onBack}>Back</ModalButton> : <ModalButton onClick={onClose}>Cancel</ModalButton>}

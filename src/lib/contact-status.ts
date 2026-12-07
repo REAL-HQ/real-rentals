@@ -85,15 +85,15 @@ export function normalizeContactStatus(raw: unknown): ContactStatusKey | null {
  */
 export const CONTACT_STATUS_TONE: Record<ContactStatusKey, string> = {
   new: "bg-[#F4F4F6] text-[#5B5B66]",
-  attempted: "bg-sky-100 text-sky-800",
-  voicemail: "bg-sky-100 text-sky-800",
-  contacted: "bg-blue-100 text-blue-800",
-  interested: "bg-emerald-100 text-emerald-800",
-  follow_up: "bg-amber-100 text-amber-800",
-  documents: "bg-violet-100 text-violet-800",
+  attempted: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  voicemail: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  contacted: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  interested: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  follow_up: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
+  documents: "bg-[rgba(142,142,147,0.14)] text-[#636366]",
   unqualified: DANGER_BADGE,
   declined: DANGER_BADGE,
-  unresponsive: "bg-gray-200 text-gray-700",
+  unresponsive: "bg-[rgba(142,142,147,0.14)] text-[#636366]",
 };
 
 export type FieldRule = "off" | "optional" | "required";

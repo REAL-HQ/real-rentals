@@ -114,13 +114,13 @@ function ApplicationQuickReviewPanel({
                     </span>
                   )}
                   {link.showExpired ? (
-                    <button type="button" onClick={onOpenDocuments} className="mt-1.5 text-left text-[11px] font-medium text-[#8A1F12]">
+                    <button type="button" onClick={onOpenDocuments} className="mt-1.5 text-left text-[11px] font-medium text-[#D70015]">
                       Link Expired, Open In Documents
                     </button>
                   ) : null}
                   <div className="mt-1.5 text-[12px] font-medium text-[#111114] leading-tight">{doc.label}</div>
                   {doc.fileName ? <div className="text-[11px] text-[#9A9AA3] truncate">{doc.fileName}</div> : null}
-                  {doc.expiryLabel ? <div className="text-[11px] text-[#8A6A00]">{doc.expiryLabel}</div> : null}
+                  {doc.expiryLabel ? <div className="text-[11px] text-[#946800]">{doc.expiryLabel}</div> : null}
                 </li>
               );
             })}

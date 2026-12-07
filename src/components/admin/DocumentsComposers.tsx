@@ -245,12 +245,12 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
       <div className="mt-2 space-y-3">
         <FileUploader accept="application/pdf,.pdf" maxBytes={PAPER_MAX_BYTES} maxFiles={1} value={file ? [file] : []} onChange={(files) => { void choose(files[0] ?? null); }} title="Upload PDF" hint="The original file is stored unchanged. 20 MB maximum." />
         <label className="block"><span className={label}>Document Title</span><input className={`mt-1 ${input}`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Release Form" /></label>
-        {encrypted && <p className="rounded-lg border border-[#F6E7B8] bg-[#FFF8E5] p-3 text-[13px] text-[#6B5300]">This PDF is encrypted. A signature page is added after signing, and the original file is kept unchanged.</p>}
+        {encrypted && <p className="rounded-lg border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] p-3 text-[13px] text-[#6B5300]">This PDF is encrypted. A signature page is added after signing, and the original file is kept unchanged.</p>}
         {bytes && !encrypted && (
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
               {TOOLS.map((t) => (
-                <button key={t} type="button" onClick={() => setTool(t)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${tool === t ? "border-[#D03020] bg-[#FFF3F1] text-[#D03020]" : "border-[#E6E6EA] bg-white text-[#28282E]"}`}>
+                <button key={t} type="button" onClick={() => setTool(t)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${tool === t ? "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D03020]" : "border-[#E6E6EA] bg-white text-[#28282E]"}`}>
                   {t === "signature" ? "Place Signature" : t === "date" ? "Place Date" : "Place Printed Name"}
                 </button>
               ))}
@@ -301,11 +301,11 @@ function fmtDay(ts: string | null): string {
 }
 
 const TONE: Record<string, string> = {
-  Signed: "bg-[#E8F5EE] text-[#127A3E]",
+  Signed: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
   Voided: "bg-[#F4F4F6] text-[#55555E]",
-  Viewed: "bg-[#EAF1FF] text-[#1D4ED8]",
-  Expired: "bg-[#FDECEA] text-[#8A1F12]",
-  Sent: "bg-[#FFF5E5] text-[#9A5B00]",
+  Viewed: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  Expired: "bg-[rgba(255,59,48,0.10)] text-[#D70015]",
+  Sent: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
   Draft: "bg-[#F4F4F6] text-[#55555E]",
 };
 

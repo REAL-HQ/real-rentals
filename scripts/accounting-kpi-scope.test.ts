@@ -164,7 +164,7 @@ describe("Revenue Vs Expenses chart removed", () => {
     expect(pnl).toContain('data-testid="pnl-statement"');
   });
   test("the KPI card amounts keep their strong green and red", () => {
-    expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('const TONE = { good: "text-[#16A34A]", bad: "text-[#D03020]", muted: "text-[#55555E]" } as const;');
+    expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('const TONE = { good: { color: STATUS_TEXT.green }, bad: { color: STATUS_TEXT.red }, muted: { color: "#55555E" } } as const;');
   });
 });
 

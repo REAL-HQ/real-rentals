@@ -51,7 +51,7 @@ type Res = {
 };
 
 function EditedTag() {
-  return <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-950">Edited</span>;
+  return <span className="rounded bg-[rgba(255,204,51,0.20)] px-1.5 py-0.5 text-[10px] font-medium text-[#946800]">Edited</span>;
 }
 
 function Section({ title, children, open = true, badge }: { title: string; children: React.ReactNode; open?: boolean; badge?: number }) {
@@ -531,7 +531,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
               <input aria-label="Price Change Note" className={input} value={prep.priceNote ?? ""} onChange={(e) => setPrep((p) => ({ ...p, priceNote: e.target.value }))} />
             </label>
           ) : null}
-          {m._driver_fee_note ? <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-950" role="status">{m._driver_fee_note}</p> : null}
+          {m._driver_fee_note ? <p className="rounded-md border border-[#FFCC33] bg-[rgba(255,204,51,0.20)] px-2 py-1.5 text-[11px] text-[#946800]" role="status">{m._driver_fee_note}</p> : null}
           <p className="text-[11px] text-muted-foreground">Balance Due At Pickup is the first payment less the Reservation Fee. Amount Due Each Payment includes the Weekly Rate, each approved Additional Driver, and the Damage Waiver when it is accepted.</p>
         </Section>
       )}

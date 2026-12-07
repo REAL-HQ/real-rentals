@@ -17,6 +17,8 @@ import { fmtDate } from "@/lib/date-format";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { DANGER_BADGE } from "@/lib/badge-tone";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+
 
 // Team management.
 //
@@ -28,9 +30,9 @@ import { DANGER_BADGE } from "@/lib/badge-tone";
 
 const ROLE_TONE: Record<string, string> = {
   admin: DANGER_BADGE,
-  team: "bg-[rgba(37,99,235,0.08)] text-[#2563EB]",
-  coordinator: "bg-[rgba(22,163,74,0.08)] text-[#16A34A]",
+  team: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
 };
+const COORDINATOR_STYLE = { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green };
 
 export function TeamPanel() {
   const load = useServerFn(listTeam);
@@ -103,7 +105,7 @@ export function TeamPanel() {
       <div className="grid gap-3 sm:grid-cols-3">
         {ASSIGNABLE_ROLES.map((r) => (
           <div key={r.value} className="rounded-xl border border-border p-4">
-            <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${ROLE_TONE[r.value]}`}>
+            <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${ROLE_TONE[r.value] ?? ""}`} style={r.value === "coordinator" ? COORDINATOR_STYLE : undefined}>
               {r.label}
             </span>
             <p className="text-xs text-muted-foreground mt-2 leading-relaxed">{r.blurb}</p>
@@ -145,7 +147,7 @@ export function TeamPanel() {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${ROLE_TONE[m.role] ?? ""}`}>
+                          <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${ROLE_TONE[m.role] ?? ""}`} style={m.role === "coordinator" ? COORDINATOR_STYLE : undefined}>
                             {m.role_label}
                           </span>
                         </td>
@@ -324,7 +326,7 @@ function InviteForm({
         </div>
 
         {chosen?.value === "admin" && (
-          <p className="flex items-start gap-2 text-xs text-[#B45309] bg-[rgba(245,158,11,0.08)] rounded-lg p-3">
+          <p className="flex items-start gap-2 text-xs text-[#946800] bg-[rgba(255,204,51,0.20)] rounded-lg p-3">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />
             An Admin can invite and remove anybody, including you.
           </p>

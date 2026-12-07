@@ -91,9 +91,9 @@ describe("Billed vs Collected bar heights match the axis (t861u)", () => {
     expect(src).toMatch(/<Bar\s+yAxisId="usd"\s+dataKey="billed"/);
     expect(src).toMatch(/<Line\s+yAxisId="usd"/);
     expect(src).not.toMatch(/stackId|ReferenceArea/);
-    expect(src).toContain('export const BILLED_FILL = "#D4D4DA"');
-    expect(src).toContain('stroke="#50C060"');
-    expect(src).toContain('fill: "#50C060"');
+    expect(src).toContain('export const BILLED_FILL = STATUS_COLORS.grayLight');
+    expect(src).toContain('stroke={STATUS_COLORS.green}');
+    expect(src).toContain('fill: STATUS_COLORS.green');
     expect(src).not.toContain("#C9C9CF");
     expect(src).toContain('background: "#fff"');
     expect(src).toContain("<Legend");

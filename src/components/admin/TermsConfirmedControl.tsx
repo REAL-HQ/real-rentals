@@ -177,7 +177,7 @@ export function TermsConfirmedControl({
             <p className="mt-1 text-[11px] text-[#9A9AA3]">The agreement FLEET sends uses these. To pick Every 4 Weeks, another payment method or Damage Waiver Accepted, use Prepare Agreement instead.</p>
           </div>
           {outstanding.length ? (
-            <p className="text-[12px] text-[#9A5B00]" data-testid="move-forward-blockers">Still Needed: {outstanding.map((b) => b.label).join(", ")}</p>
+            <p className="text-[12px] text-[#946800]" data-testid="move-forward-blockers">Still Needed: {outstanding.map((b) => b.label).join(", ")}</p>
           ) : null}
           {error ? <p role="alert" className="text-[12px] text-destructive">{error}</p> : null}
           <DialogFooter>

@@ -94,6 +94,7 @@ import { serviceSummaryPreview, type ServiceSummaryRow } from "./overview-summar
 import { ActiveRentersDetails } from "./ActiveRentersDetails";
 import { getOverviewActiveRenters } from "@/lib/overview-active-renters.functions";
 import { ACTIVE_RENTER_COPY, type ActiveRentersSummary } from "@/lib/overview-active-renters";
+import { STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
 
 type WeekPoint = import("@/lib/overview-weekly-revenue").WeekPoint;
 
@@ -731,7 +732,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                 <div className="h-1.5 w-full rounded-full bg-[#EDEDF0] overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all"
-                    style={{ width: `${utilPct ?? 0}%`, background: "#4CD964" }}
+                    style={{ width: `${utilPct ?? 0}%`, background: STATUS_COLORS.green }}
                   />
                 </div>
               </div>
@@ -755,7 +756,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                 Open Active <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
               {fleetMismatches.length > 0 && (
-                <span className="text-[11px] text-[#8A5A00]">
+                <span className="text-[11px] text-[#946800]">
                   {fleetMismatches.length} vehicle {fleetMismatches.length === 1 ? "status does" : "statuses do"} not match active rentals
                 </span>
               )}
@@ -825,11 +826,11 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                 const progress = wizardProgress(a.status, a.current_step);
                 const unread = a.status === "new" && !a.reviewed_at;
                 return (
-                  <li key={a.id}>
+                  <li key={a.id} className="border-b border-[#EDEDF0] last:border-b-0">
                     <Link
                       to="/admin"
                       search={{ tab: "drivers", id: a.id }}
-                      className="flex flex-wrap items-center max-lg:gap-x-3 max-lg:gap-y-2 border-b border-[#F4F4F6] px-4 py-3 last:border-0 transition-colors hover:bg-[#FAFAFB] sm:px-5 lg:flex-nowrap lg:gap-3"
+                      className="flex flex-wrap items-center max-lg:gap-x-3 max-lg:gap-y-2 px-4 py-3 transition-colors hover:bg-[#FAFAFB] sm:px-5 lg:flex-nowrap lg:gap-3"
                     >
                       <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1 lg:contents">
                         <div className="w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#F4F4F6] to-[#EDEDF0] grid place-items-center text-[12px] font-semibold text-[#55555E]">
@@ -925,12 +926,13 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                 </span>
                 <span className="text-[11px] text-[#55555E]">
                   Collected{" "}
-                  <span className="tabular-nums font-medium text-[#0F8A4B]">
+                  <span className="tabular-nums font-medium" style={{ color: STATUS_TEXT.green }}>
                     {usd(totCollected)}
                   </span>
                 </span>
                 <span
-                  className={`text-[11px] ${overdueAmt > 0 ? "text-[#CC0000]" : "text-[#9A9AA3]"}`}
+                  className="text-[11px]"
+                  style={{ color: overdueAmt > 0 ? STATUS_TEXT.red : "#9A9AA3" }}
                 >
                   Past Due <span className="tabular-nums font-medium">{usd(overdueAmt)}</span>
                   {lateFees > 0 ? <span className="tabular-nums">, incl. {usd(lateFees)} Late Fees</span> : null}
@@ -1034,13 +1036,13 @@ function ActionCard({
       : surface === "red"
         ? "border-destructive/30 hover:border-destructive"
         : tint === "red"
-          ? "border-[#CC0000]/40 hover:border-[#CC0000]"
+          ? "border-[#D70015]/40 hover:border-[#D70015]"
           : tint === "amber"
-            ? "border-[#B77900]/40 hover:border-[#B77900]"
+            ? "border-[#946800]/40 hover:border-[#946800]"
             : "border-[#EDEDF0] hover:border-[#D03020]";
   const surfaceBg = surface === "yellow" ? "bg-warning-soft" : surface === "red" ? "bg-danger-soft" : "bg-card";
   const iconTone = surface === "yellow" ? "text-warning-foreground" : surface === "red" ? "text-destructive" : "text-[#55555E]";
-  const badgeBg = surface === "red" || tint !== "amber" ? "bg-destructive text-destructive-foreground" : "bg-[#B77900] text-white";
+  const badgeBg = surface === "red" || tint !== "amber" ? "bg-destructive text-destructive-foreground" : "bg-[#946800] text-white";
 
   return (
     <div
@@ -1213,7 +1215,7 @@ export function RevenueCard({
       </div>
       {bucketLine ? <div className="mt-1 text-[11px] text-[#55555E] truncate" data-testid="revenue-buckets">{bucketLine}</div> : null}
       {overlapOwed != null && overlapOwed > 0 && (
-        <div className="mt-1 text-[11px] text-[#8A5A00]">
+        <div className="mt-1 text-[11px] text-[#946800]">
           Possible Double Collection / Refund Owed · {usd(overlapOwed)}
         </div>
       )}
@@ -1222,7 +1224,7 @@ export function RevenueCard({
         {delta != null ? (
           <>
             <span className="mx-1 text-[#C7C7CC]">·</span>
-            <span className={`font-medium ${delta >= 0 ? "text-[#0F8A4B]" : "text-[#CC0000]"}`}>
+            <span className="font-medium" style={{ color: delta >= 0 ? STATUS_TEXT.green : STATUS_TEXT.red }}>
               {delta >= 0 ? "+" : ""}
               {delta}%
             </span>
@@ -1346,7 +1348,8 @@ function OpStat({ label, value, tone }: { label: string; value: string; tone?: "
         {label}
       </div>
       <div
-        className={`mt-1 break-words text-[16px] font-semibold tabular-nums leading-tight sm:text-[18px] lg:break-normal lg:text-[18px] lg:leading-none ${tone === "red" ? "text-[#CC0000]" : "text-[#111114]"}`}
+        className="mt-1 break-words text-[16px] font-semibold tabular-nums leading-tight sm:text-[18px] lg:break-normal lg:text-[18px] lg:leading-none"
+        style={{ color: tone === "red" ? STATUS_TEXT.red : "#111114" }}
       >
         {value}
       </div>

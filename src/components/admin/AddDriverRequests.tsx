@@ -34,6 +34,7 @@ import {
   inputCls,
 } from "./modal";
 import { EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 type Row = Awaited<ReturnType<typeof listAddDriverRequests>>[number];
 
@@ -42,18 +43,19 @@ const btn =
 const solid =
   "h-8 rounded-lg bg-[#111114] px-2.5 text-[12px] font-semibold text-white hover:bg-[#2A2A30] disabled:opacity-50";
 
-const TONE: Record<AddDriverStatus, string> = {
-  requested: "bg-[#F4F4F6] text-[#111114]",
-  paid: "bg-[#FFF4E5] text-[#8A4B00]",
-  insurance_pending: "bg-[#EAF2FF] text-[#1D4ED8]",
-  approved: "bg-[#E8F7EE] text-[#166534]",
-  denied: "bg-[#FDECEC] text-[#B42318]",
+const TONE: Record<AddDriverStatus, { backgroundColor: string; color: string }> = {
+  requested: { backgroundColor: "#F4F4F6", color: "#111114" },
+  paid: { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green },
+  insurance_pending: { backgroundColor: STATUS_TINT.blue, color: STATUS_TEXT.blue },
+  approved: { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green },
+  denied: { backgroundColor: STATUS_TINT.red, color: STATUS_TEXT.red },
 };
 
 export function AddDriverStatusBadge({ status }: { status: AddDriverStatus }) {
   return (
     <span
-      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE[status]}`}
+      className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium"
+      style={TONE[status]}
     >
       {ADD_DRIVER_STATUS_LABEL[status]}
     </span>
@@ -130,7 +132,7 @@ function AddDriverRequestList({
   linkToProfile?: boolean;
 }) {
   const navigate = useNavigate();
-  if (error) return <p className="text-[13px] text-[#B42318]">{error}</p>;
+  if (error) return <p className="text-[13px] text-[#D70015]">{error}</p>;
   if (!rows) return <p className="text-[13px] text-[#55555E]">Loading…</p>;
   if (!rows.length)
     return <EmptyState title="No Add Driver Requests" />;
@@ -440,7 +442,7 @@ function DenyDialog({
         </Field>
         {paid ? (
           <>
-            <p className="rounded-lg bg-[#FFF4E5] p-3 text-[13px] text-[#8A4B00]">
+            <p className="rounded-lg bg-[rgba(255,204,51,0.20)] p-3 text-[13px] text-[#946800]">
               The first $100/Week was paid. Denying does not refund it. Refund it in Payments if needed, and
               note it here.
             </p>

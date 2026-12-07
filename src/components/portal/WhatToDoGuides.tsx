@@ -114,7 +114,7 @@ export function WhatToDoGuides({ phone }: { phone: { tel: string; display: strin
                               aria-hidden
                               className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
                                 checked
-                                  ? "border-[#1E7A32] bg-[#1E7A32] text-white"
+                                  ? "border-[#1F7F36] bg-[#1F7F36] text-white"
                                   : "border-[#B8B8C0] bg-white"
                               }`}
                             >

@@ -7,10 +7,10 @@ type Claim = ClaimsResult["claims"][number];
 export const claimMoney = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
 export const claimDate = (v: string | null) => (v ? formatEarningsDate(v) : "None");
 export const CLAIM_TONE: Record<ClaimStatus, string> = {
-  open: "border-[#FBD5B5] bg-[#FFF4EA] text-[#B45309]",
-  in_review: "border-[#C7D7FE] bg-[#EEF2FF] text-[#3730A3]",
-  approved: "border-[#BBE5C8] bg-[#ECF8F0] text-[#1E7B3C]",
-  paid: "border-[#BBE5C8] bg-[#1E7B3C] text-white",
+  open: "border-[#FBD5B5] bg-[#FFF4EA] text-[#946800]",
+  in_review: "border-[#C7D7FE] bg-[rgba(0,122,255,0.12)] text-[#3730A3]",
+  approved: "border-[#BBE5C8] bg-[#ECF8F0] text-[#1F7F36]",
+  paid: "border-[#BBE5C8] bg-[#1F7F36] text-white",
   closed: "border-[#E4E4E8] bg-[#F6F6F8] text-[#55555E]",
 };
 

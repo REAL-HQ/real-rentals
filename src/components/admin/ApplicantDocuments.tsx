@@ -101,10 +101,10 @@ function sectionStatus(files: readonly VaultDocument[]): Status {
 }
 
 const STATUS_STYLE: Record<Status, { label: string; cls: string }> = {
-  verified: { label: "Verified", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  verified: { label: "Verified", cls: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36] border-[rgba(76,217,100,0.30)]" },
   rejected: { label: "Needs Replacement", cls: DANGER_BADGE_BORDERED },
-  expired: { label: "Expired", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  uploaded: { label: "Uploaded", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+  expired: { label: "Expired", cls: "bg-[rgba(255,204,51,0.20)] text-[#946800] border-[rgba(255,204,51,0.40)]" },
+  uploaded: { label: "Uploaded", cls: "bg-[rgba(0,122,255,0.12)] text-[#0062CC] border-[rgba(0,122,255,0.30)]" },
   // Not red. A document nobody has sent yet is an outstanding task, not a fault.
   missing: { label: "Not Received", cls: "bg-[#F4F4F6] text-[#55555E] border-[#EDEDF0]" },
 };
@@ -468,9 +468,9 @@ export function ApplicantDocuments({
           const multi = isMultiFileCategory(key);
           const cardSt = multi ? sectionStatus(sectionFiles) : st;
           const style = summaryCard
-            ? { label: "Submitted", cls: "bg-sky-50 text-sky-700 border-sky-200" }
+            ? { label: "Submitted", cls: "bg-[rgba(0,122,255,0.12)] text-[#0062CC] border-[rgba(0,122,255,0.30)]" }
             : systemSigned && st === "uploaded"
-              ? { label: "E-Signed", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+              ? { label: "E-Signed", cls: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36] border-[rgba(76,217,100,0.30)]" }
               : STATUS_STYLE[cardSt];
           const badgeText =
             (key === "gig_profile" && cardSt === "verified" ? "Staff Reviewed" : style.label) +
@@ -586,7 +586,7 @@ export function ApplicantDocuments({
                               {who ? <span className="block text-[11px] text-[#55555E]">Uploaded By {who}</span> : null}
                               {fmtSize(d.size_bytes) ? <span className="block text-[11px] text-[#9A9AA3]">{fmtSize(d.size_bytes)}</span> : null}
                               {d.review_note ? <span className="block pt-0.5 text-[11px] text-[#D03020]">{d.review_note}</span> : null}
-                              {!d.url ? <span className="mt-1 block rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">File Missing From Storage</span> : null}
+                              {!d.url ? <span className="mt-1 block rounded bg-[#FF3B30] px-1.5 py-0.5 text-[10px] text-white">File Missing From Storage</span> : null}
                             </span>
                           </button>
                           {meta.expiring && (
@@ -607,7 +607,7 @@ export function ApplicantDocuments({
                               <button
                                 onClick={() => void decide(d, "verified")}
                                 disabled={fworking}
-                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-md bg-[#4CD964] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#1F7F36] disabled:opacity-50"
                               >
                                 <ShieldCheck className="w-3 h-3" /> Verify
                               </button>
@@ -625,7 +625,7 @@ export function ApplicantDocuments({
                               <button
                                 onClick={() => void decide(d, "rejected")}
                                 disabled={fworking}
-                                className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-md border border-[rgba(255,59,48,0.30)] px-2 py-1 text-[11px] font-medium text-[#D70015] hover:bg-[rgba(255,59,48,0.10)] disabled:opacity-50"
                               >
                                 <AlertTriangle className="w-3 h-3" /> Needs New
                               </button>

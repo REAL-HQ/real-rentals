@@ -21,8 +21,8 @@ const STATE_LABEL: Record<NextStepState, string> = {
 };
 
 const STATE_TONE: Record<NextStepState, string> = {
-  done: "bg-emerald-100 text-emerald-800",
-  needed: "bg-amber-100 text-amber-900",
+  done: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  needed: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
   unknown: "bg-[#F4F4F6] text-[#5B5B66]",
 };
 

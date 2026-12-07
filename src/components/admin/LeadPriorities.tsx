@@ -179,8 +179,8 @@ export default function LeadPriorities({
                     "Overdue",
                     result.counts.overdue,
                     "follow_up_due" as LeadFilter,
-                    "border-destructive/20 bg-destructive/10 hover:bg-destructive/15",
-                    "text-destructive",
+                    "border-[#FF9500]/30 bg-[rgba(255,149,0,0.14)] hover:bg-[rgba(255,149,0,0.20)]",
+                    "text-[#C93400]",
                   ],
                 ] as const
               ).map(([label, value, next, cardTone, textTone]) => (

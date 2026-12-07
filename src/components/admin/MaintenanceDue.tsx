@@ -15,8 +15,8 @@ import { DANGER_BADGE } from "@/lib/badge-tone";
 
 const BADGE_CLASS: Record<DueBadge, string> = {
   overdue: DANGER_BADGE,
-  due_14: "bg-[rgba(240,192,64,0.16)] text-[#8A6410]",
-  ok: "bg-[rgba(32,160,96,0.10)] text-[#13613B]",
+  due_14: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
+  ok: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
   unknown: "bg-[#F1F1F4] text-[#55555E]",
 };
 

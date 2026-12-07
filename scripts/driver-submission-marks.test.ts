@@ -75,7 +75,7 @@ describe("Drivers list wiring", () => {
 
   test("the yellow badge keeps its icon, colors and copy", () => {
     expect(DUPLICATE_BADGE_CLASS).toBe(
-      "inline-flex shrink-0 items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200",
+      "inline-flex shrink-0 items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-[rgba(255,204,51,0.20)] text-[#946800] hover:bg-[#FFCC33]",
     );
     expect(marks).toContain("<Copy className=\"w-3 h-3\" />");
     expect(marks).toContain("title={marks.duplicate.tooltip}");

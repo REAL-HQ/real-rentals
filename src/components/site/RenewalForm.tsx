@@ -72,7 +72,7 @@ export function RenewalForm({
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-foreground">License</h2>
         <p className="text-sm text-muted-foreground">A clear photo of the front of your driver's license.</p>
-        {licenseName || licenseOnFile ? <p className="text-sm text-green-700">Photo Received</p> : null}
+        {licenseName || licenseOnFile ? <p className="text-sm text-[#1F7F36]">Photo Received</p> : null}
         <FileUploader upload={uploadLicense} autoStart accept="image/*,application/pdf" camera multiple={false} maxFiles={1} disabled={busy} variant="inline" title={licenseName || licenseOnFile ? "Replace Photo" : "Add Photo"} />
       </section>
 
@@ -100,7 +100,7 @@ export function RenewalForm({
       <SmsConsentField checked={value.smsConsent} onChange={(v) => set({ smsConsent: v })} />
 
       {errors.length ? (
-        <ul className="list-disc space-y-1 pl-5 text-sm text-red-700" role="alert">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-[#D70015]" role="alert">
           {errors.map((e) => (
             <li key={e}>{e}</li>
           ))}

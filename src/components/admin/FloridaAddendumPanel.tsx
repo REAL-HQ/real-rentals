@@ -75,8 +75,8 @@ export function FloridaAddendumPanel({ applicationId }: { applicationId: string 
             <span
               className={
                 signed
-                  ? "rounded-md border border-[#CDEFD6] bg-[#E9F9EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#1E7A32]"
-                  : "rounded-md border border-[#F6E7B8] bg-[#FFF8E5] px-1.5 py-0.5 text-[10px] font-semibold text-[#8A6A00]"
+                  ? "rounded-md border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] px-1.5 py-0.5 text-[10px] font-semibold text-[#1F7F36]"
+                  : "rounded-md border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] px-1.5 py-0.5 text-[10px] font-semibold text-[#946800]"
               }
               data-testid="florida-addendum-state"
             >
@@ -112,7 +112,7 @@ export function FloridaAddendumPanel({ applicationId }: { applicationId: string 
       {res && (
         <div className="space-y-2 border-t border-[#EDEDF0] px-4 py-3 text-[12px]">
           {!res.approvedForRenters && (
-            <p className="rounded-md border border-[#F6E7B8] bg-[#FFF8E5] px-3 py-2 text-[#8A6A00]">
+            <p className="rounded-md border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] px-3 py-2 text-[#946800]">
               Not Approved For Renters. This preview is for Owner and attorney review only. Do not
               give it to a renter.
             </p>
@@ -124,7 +124,7 @@ export function FloridaAddendumPanel({ applicationId }: { applicationId: string 
             </span>
           </p>
           {res.blockers.length > 0 && (
-            <div className="rounded-md border border-[#F3C2BC] bg-[#FDF3F2] px-3 py-2 text-[#8A1F12]">
+            <div className="rounded-md border border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)] px-3 py-2 text-[#D70015]">
               <p className="font-semibold">Missing Before This Addendum Can Be Used:</p>
               {res.blockers.map((b) => (
                 <p key={b.field}>- {b.label}</p>

@@ -135,11 +135,12 @@ describe("Payments / Charges / Bookings wiring", () => {
     expect(rentals).toContain("<OverdueStatus days={row.overdueDays} due={row.nextPaymentDue} today={today} />");
     expect(rentals).toContain('label="Status"');
     expect(overdue).toContain('data-testid="overdue-due-pill"');
-    expect(overdue).toContain("bg-[#FFF4D6]");
+    expect(overdue).toContain("STATUS_TINT.yellow");
+    expect(overdue).toContain("STATUS_TEXT.yellow");
     expect(rentals).not.toContain("overdueLabel(");
     expect(overdue).toContain('data-testid="overdue-current-pill"');
-    expect(overdue).toContain("rgba(80,192,96,0.08)");
-    expect(overdue).toContain("#50C060");
+    expect(overdue).toContain("STATUS_TINT.green");
+    expect(overdue).toContain("STATUS_TEXT.green");
     expect(overdue).toContain("rounded-full");
     expect(overdue).toContain("px-2 py-0.5 text-[11px] font-semibold");
     expect(overdue).toContain("DANGER_BADGE");

@@ -46,7 +46,7 @@ function HoldCountdown({ startedAt }: { startedAt?: string | null }) {
   const label = holdTimeLeftLabel(startedAt);
   if (!label) return null;
   return (
-    <span className="mt-1 block text-[11px] font-medium text-[#8A6A00]" data-testid="reservation-hold-countdown">
+    <span className="mt-1 block text-[11px] font-medium text-[#946800]" data-testid="reservation-hold-countdown">
       {label}
     </span>
   );
@@ -385,7 +385,7 @@ export function ReservationsPanel({
                         <span
                           data-booked-by="renter"
                           title="The renter picked this pickup time on the Payment Received page"
-                          className="mt-0.5 inline-flex rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-medium text-[#3D4BB8]"
+                          className="mt-0.5 inline-flex rounded-full bg-[rgba(0,122,255,0.12)] px-2 py-0.5 text-[11px] font-medium text-[#3D4BB8]"
                         >
                           Renter-Booked
                         </span>
@@ -417,7 +417,7 @@ export function ReservationsPanel({
                         data-fee-label={fee}
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                           fee === "Unpaid"
-                            ? "bg-[#FFF4D6] text-[#8A6A00]"
+                            ? "bg-[rgba(255,204,51,0.20)] text-[#946800]"
                             : fee === "Paid"
                               ? "bg-[#E7F6EC] text-[#1B6B3A]"
                               : "bg-[#F1F1F4] text-[#55555E]"
@@ -491,7 +491,7 @@ export function ReservationsPanel({
                     <td className="px-2 py-2 align-middle text-[#55555E]">—</td>
                     <td className="px-2 py-2 align-middle text-[#55555E]">—</td>
                     <td className="px-2 py-2 align-middle">
-                      <span className="inline-flex rounded-full bg-[#FFF4D6] px-2 py-0.5 text-xs font-medium text-[#8A6A00]">Unpaid</span>
+                      <span className="inline-flex rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-xs font-medium text-[#946800]">Unpaid</span>
                       {line ? <span className="mt-1 block text-[11px] text-[#55555E]" data-testid="reservation-fee-unpaid">{line}</span> : null}
                       <HoldCountdown startedAt={fee.holdStartedAt} />
                     </td>

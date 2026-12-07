@@ -62,9 +62,9 @@ export function SafeAutofillPanel() {
           <span className="text-[12px] text-[#55555E]">Used Today: {data.usedToday} / {s.daily_cap}</span>
         </div>
         {s.paused_reason && (
-          <div className="rounded-md bg-[#FFF4E5] p-3 text-[12px] text-[#8A4B00] flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-md bg-[rgba(255,204,51,0.20)] p-3 text-[12px] text-[#946800] flex flex-wrap items-center justify-between gap-2">
             <span>{s.paused_reason}</span>
-            <button disabled={busy} onClick={() => update(s.enabled, true)} className="rounded-md border border-[#8A4B00]/30 px-2.5 py-1 font-medium">Resume</button>
+            <button disabled={busy} onClick={() => update(s.enabled, true)} className="rounded-md border border-[#946800]/30 px-2.5 py-1 font-medium">Resume</button>
           </div>
         )}
       </div>

@@ -58,7 +58,7 @@ function openPdf(base64: string, fileName?: string) {
 
 export function StatusBadge({ status, archiveStatus }: { status: string; archiveStatus?: string | null }) {
   const text = ownerStatusLabel(status, archiveStatus);
-  const tone = text.startsWith("Signed") ? "bg-[#E8F5EE] text-[#127A3E]" : text === "Voided" ? "bg-[#F4F4F6] text-[#55555E]" : text === "Viewed" ? "bg-[#EAF1FF] text-[#1D4ED8]" : "bg-[#FFF5E5] text-[#9A5B00]";
+  const tone = text.startsWith("Signed") ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]" : text === "Voided" ? "bg-[#F4F4F6] text-[#55555E]" : text === "Viewed" ? "bg-[rgba(0,122,255,0.12)] text-[#0062CC]" : "bg-[rgba(255,204,51,0.20)] text-[#946800]";
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{text}</span>;
 }
 

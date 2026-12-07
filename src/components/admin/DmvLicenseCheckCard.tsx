@@ -22,9 +22,9 @@ const secondary =
   "inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#D6D6DB] bg-white px-4 text-sm font-medium text-[#111114] hover:bg-[#FAFAFB] disabled:opacity-50";
 
 const TONE: Record<string, string> = {
-  ok: "bg-emerald-100 text-emerald-800",
-  bad: "bg-rose-100 text-rose-800",
-  warn: "bg-amber-100 text-amber-800",
+  ok: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  bad: "bg-[rgba(255,59,48,0.10)] text-[#D70015]",
+  warn: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
   none: "bg-[#F1F1F4] text-[#55555E]",
 };
 
@@ -146,7 +146,7 @@ export function DmvLicenseCheckCard({ applicationId, licenseState, onLogged }: {
               Note
               <textarea className={input} rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What The DMV Site Showed (For Example, Valid, Expires 2029)" />
             </label>
-            {blockers.length && (status || note) ? <p className="text-[12px] text-rose-700">{blockers[0]}</p> : null}
+            {blockers.length && (status || note) ? <p className="text-[12px] text-[#D70015]">{blockers[0]}</p> : null}
           </div>
           <DialogFooter>
             <button type="button" className={secondary} onClick={() => setOpen(false)}>

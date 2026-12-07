@@ -86,7 +86,7 @@ function BillingControlsForm() {
         Rental
         <input value={rentalId} onChange={(event) => setRentalId(event.target.value)} className="mt-1 block h-8 w-full rounded-md border border-border bg-white px-2 text-sm" />
       </label>
-      {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="mt-3 text-sm text-[#D70015]">{error}</p> : null}
       {notice ? <p role="status" className="mt-3 text-sm">{notice}</p> : null}
       {BILLING_PM_UPDATE_LINK_ENABLED ? (
         <div className="mt-4">

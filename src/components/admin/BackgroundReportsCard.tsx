@@ -46,9 +46,9 @@ const secondary =
 const small =
   "inline-flex h-7 items-center justify-center gap-1 rounded-md border border-[#D6D6DB] bg-white px-2.5 text-[12px] font-medium text-[#111114] hover:bg-[#FAFAFB]";
 const TONE: Record<string, string> = {
-  red: "bg-[#FDECEA] text-[#B42318]",
-  yellow: "bg-[#FEF6E7] text-[#B54708]",
-  green: "bg-[#E9F7EF] text-[#067647]",
+  red: "bg-[rgba(255,59,48,0.10)] text-[#D70015]",
+  yellow: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
+  green: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
   gray: "bg-[#F2F2F5] text-[#55555E]",
 };
 const CRIMINAL_OPTIONS: Record<CriminalResult, string> = { not_detected: "Not Detected", detected: "Detected", unavailable: "Not Available" };
@@ -91,7 +91,7 @@ export function BackgroundReportsCard({ applicationId, canAdd }: { applicationId
       {state.loading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : state.error ? (
-        <div className="text-sm text-[#B42318]">{state.error}</div>
+        <div className="text-sm text-[#D70015]">{state.error}</div>
       ) : !state.installed ? (
         <div className="text-sm text-muted-foreground">Background Reports Are Not Turned On Yet. Report Files Can Still Go Under Documents → Screening.</div>
       ) : state.reports.length === 0 ? (
@@ -358,7 +358,7 @@ function ReportDialog({ applicationId, existing, onClose, onSaved }: { applicati
           <label className="block"><span className="text-[12px] font-medium">Note (Optional)</span>
             <input className={input} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
           </label>
-          {blockers.length ? <ul className="text-[12px] text-[#B54708]">{blockers.map((b) => <li key={b}>{b}</li>)}</ul> : null}
+          {blockers.length ? <ul className="text-[12px] text-[#946800]">{blockers.map((b) => <li key={b}>{b}</li>)}</ul> : null}
         </div>
         <DialogFooter>
           <button type="button" className={secondary} onClick={onClose} disabled={busy}>Cancel</button>

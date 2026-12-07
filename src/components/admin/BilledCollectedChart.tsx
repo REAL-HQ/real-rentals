@@ -10,6 +10,7 @@ import {
   Legend,
 } from "recharts";
 import { fmtDate } from "@/lib/date-format";
+import { STATUS_COLORS } from "@/lib/status-colors";
 import { axisDollars, billedCollectedScale, seriesLabel, type WeekPoint } from "@/lib/overview-weekly-revenue";
 
 function usd(n: number) {
@@ -18,7 +19,7 @@ function usd(n: number) {
 const shortDate = (iso: string) => fmtDate(iso);
 
 /** Bar fill, also used for the Billed legend dot. Dark enough to read on white. */
-export const BILLED_FILL = "#D4D4DA";
+export const BILLED_FILL = STATUS_COLORS.grayLight;
 
 /**
  * Billed bars and the Collected line share ONE y-axis (yAxisId "usd") that
@@ -82,9 +83,9 @@ export function BilledCollectedChart({ weekly }: { weekly: WeekPoint[] }) {
             type="linear"
             dataKey="collected"
             name="Collected"
-            stroke="#50C060"
+            stroke={STATUS_COLORS.green}
             strokeWidth={2.5}
-            dot={{ r: 2.5, fill: "#50C060", strokeWidth: 0 }}
+            dot={{ r: 2.5, fill: STATUS_COLORS.green, strokeWidth: 0 }}
             isAnimationActive={false}
           />
         </ComposedChart>

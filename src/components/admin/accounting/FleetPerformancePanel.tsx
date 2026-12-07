@@ -12,6 +12,7 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { SortableColumnHeader } from "../SortableColumnHeader";
 import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
+import { STATUS_COLORS } from "@/lib/status-colors";
 
 const COLS: { id: PerformanceSort; label: string; help: string }[] = [
   { id: "utilizationPct", label: "Utilization", help: "Days rented out of the days in the period." },
@@ -116,7 +117,7 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           <div className="ml-auto flex w-28 items-center justify-end gap-2">
-                            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[#F1F1F4]"><span className="block h-full rounded-full bg-[#16A34A]" style={{ width: `${Math.min(100, r.utilizationPct)}%` }} /></span>
+                            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[#F1F1F4]"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, r.utilizationPct)}%`, backgroundColor: STATUS_COLORS.green }} /></span>
                             {r.utilizationPct}%
                           </div>
                         </td>

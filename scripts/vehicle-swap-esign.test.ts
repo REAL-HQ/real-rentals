@@ -398,7 +398,7 @@ describe("New Vehicle Insurance (Optional since Nov 21, Dolmar t549u/t550u)", ()
     const ui = readFileSync("src/components/admin/BookingVehicleHistory.tsx", "utf8");
     expect(ui).not.toMatch(/satisfied|Override As Owner|Required Before Handover/);
     expect(ui).toMatch(/const ready = swap\.status === "signed" && miles/);
-    expect(ui).toMatch(/bg-amber-50 text-amber-800/);
+    expect(ui).toMatch(/bg-\[rgba\(255,204,51,0\.20\)\] text-\[#946800\]/);
     expect(ui).toContain("Upload New Vehicle Insurance");
     expect(lib.SWAP_INSURANCE_MISSING_REMINDER).toBe("No Insurance Card Uploaded For The New Vehicle");
     expect(lib.SWAP_INSURANCE_CHECK_LABEL).toBe("New Vehicle Insurance (Optional)");

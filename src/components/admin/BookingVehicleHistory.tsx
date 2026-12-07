@@ -561,7 +561,7 @@ function SwapInsurancePanel({ swap }: { swap: { id: string; to_vehicle_id: strin
         {st && (
           <span
             data-testid="swap-insurance-status"
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.uploaded ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.uploaded ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]" : "bg-[rgba(255,204,51,0.20)] text-[#946800]"}`}
           >
             {st.uploaded ? SWAP_INSURANCE_UPLOADED_LABEL : SWAP_INSURANCE_MISSING_REMINDER}
           </span>

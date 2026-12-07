@@ -677,7 +677,7 @@ function LinkLoginRow({ partner, onLinked }: { partner: Partner & { user_id?: st
     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
       <span className="text-muted-foreground">Owner login:</span>
       {linked ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] text-[#127A3E] px-2 py-0.5 text-[11px] font-medium">Linked ✓</span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(76,217,100,0.14)] text-[#1F7F36] px-2 py-0.5 text-[11px] font-medium">Linked ✓</span>
       ) : (
         <>
           <input

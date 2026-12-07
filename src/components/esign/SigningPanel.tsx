@@ -102,7 +102,7 @@ function MarkPicker({ kind, text, onAdopt }: { kind: "signature" | "initials"; t
       <div className="grid grid-cols-2 gap-2" role="tablist">
         {(["typed", "drawn"] as const).map((m) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-            className={`min-h-11 rounded-lg border text-[14px] font-semibold ${mode === m ? "border-[#D03020] bg-[#FFF3F1] text-[#D03020]" : "border-[#DEDEE3] text-[#55555E]"}`}>
+            className={`min-h-11 rounded-lg border text-[14px] font-semibold ${mode === m ? "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D03020]" : "border-[#DEDEE3] text-[#55555E]"}`}>
             {m === "typed" ? `Type ${noun}` : `Draw ${noun}`}
           </button>
         ))}
@@ -173,7 +173,7 @@ export function SigningPanel({ body, defaultName, companySigner, busy, error, on
       <section className={card}>
         <h2 className={h2}>2. Adopt Your Signature</h2>
         {sig ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#CDEFD6] bg-[#F4FBF5] px-4 py-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[rgba(76,217,100,0.30)] bg-[#F4FBF5] px-4 py-3">
             <MarkView mark={sig} height={48} />
             <button type="button" onClick={() => setSig(null)} className="min-h-11 px-3 text-[14px] font-semibold text-[#D03020]">Change</button>
           </div>
@@ -186,7 +186,7 @@ export function SigningPanel({ body, defaultName, companySigner, busy, error, on
       {document ? null : <section className={card}>
         <h2 className={h2}>3. Adopt Your Initials</h2>
         {ini ? (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[#CDEFD6] bg-[#F4FBF5] px-4 py-3">
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[rgba(76,217,100,0.30)] bg-[#F4FBF5] px-4 py-3">
             <MarkView mark={ini} height={40} />
             <button type="button" onClick={() => { setIni(null); setAcks(rows.map(() => false)); }} className="min-h-11 px-3 text-[14px] font-semibold text-[#D03020]">Change</button>
           </div>
@@ -208,10 +208,10 @@ export function SigningPanel({ body, defaultName, companySigner, busy, error, on
           <p className="mt-1 text-[13px] text-[#55555E]">Read each statement and tap Initial to confirm it. {ini ? (left ? `${left} remaining.` : "All initialed.") : "Adopt your initials first."}</p>
           <ol className="mt-3 space-y-2">
             {rows.map((t, i) => (
-              <li key={i} className={`flex items-start gap-3 rounded-lg border p-3 ${acks[i] ? "border-[#CDEFD6] bg-[#F4FBF5]" : "border-[#EDEDF0]"}`}>
+              <li key={i} className={`flex items-start gap-3 rounded-lg border p-3 ${acks[i] ? "border-[rgba(76,217,100,0.30)] bg-[#F4FBF5]" : "border-[#EDEDF0]"}`}>
                 <button type="button" disabled={!ini} aria-pressed={acks[i]} aria-label={`Initial acknowledgment ${i + 1}`}
                   onClick={() => setAcks((a) => a.map((v, j) => (j === i ? !v : v)))}
-                  className={`flex min-h-12 w-24 shrink-0 items-center justify-center rounded-lg border text-[13px] font-semibold ${acks[i] ? "border-[#1E7A32] bg-white" : "border-[#D03020] text-[#D03020]"} disabled:opacity-40`}>
+                  className={`flex min-h-12 w-24 shrink-0 items-center justify-center rounded-lg border text-[13px] font-semibold ${acks[i] ? "border-[#1F7F36] bg-white" : "border-[#D03020] text-[#D03020]"} disabled:opacity-40`}>
                   {acks[i] && ini ? <MarkView mark={ini} height={30} /> : "Initial"}
                 </button>
                 <span className="text-[13.5px] leading-5 text-[#28282E]">{i + 1}. {t}</span>

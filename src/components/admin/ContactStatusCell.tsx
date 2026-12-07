@@ -252,7 +252,7 @@ export function ContactStatusCell({
             )}
 
             {blockers.length > 0 && (
-              <div className="mt-2 text-[11px] text-rose-700">
+              <div className="mt-2 text-[11px] text-[#D70015]">
                 {blockers.map((b) => b.why).join(" ")}
               </div>
             )}

@@ -291,7 +291,7 @@ export function ActiveRentalsPanel({
                       ) : null}
                       {row.autopay ? (
                         <span
-                          className="block whitespace-nowrap text-[11px] font-medium text-emerald-700"
+                          className="block whitespace-nowrap text-[11px] font-medium text-[#1F7F36]"
                           data-testid="autopay-indicator"
                           title={row.nextCharge ? `Next Charge ${formatChargeDate(row.nextCharge)}` : undefined}
                         >

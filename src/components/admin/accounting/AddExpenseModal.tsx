@@ -31,6 +31,7 @@ import { BulkReceiptUpload } from "../BulkReceiptUpload";
 import { ExpenseFields } from "./ExpenseFields";
 import { ReceiptViewer } from "./ReceiptViewer";
 import { money } from "./labels";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 let seq = 0;
 const newKey = () => `d${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -232,7 +233,7 @@ export function AddExpenseModal({ vehicles, vendors, onClose }: { vehicles: Expe
                 <div className="flex gap-1.5 overflow-x-auto pb-1" data-testid="draft-strip">
                   {drafts.map((d, i) => (
                     <button key={d.key} type="button" onClick={() => goTo(i)} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${i === active ? "border-[#111114] bg-[#111114] text-white" : "border-[#EDEDF0] bg-white text-[#111114]"}`} data-testid="draft-chip">
-                      {d.state === "saved" ? <CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" /> : d.state === "reading" || d.state === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                      {d.state === "saved" ? <CheckCircle2 className="h-3.5 w-3.5" style={{ color: STATUS_TEXT.green }} /> : d.state === "reading" || d.state === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
                       <span className="max-w-[9rem] truncate">{d.fileName ?? "No Receipt"}</span>
                     </button>
                   ))}
@@ -252,7 +253,7 @@ export function AddExpenseModal({ vehicles, vendors, onClose }: { vehicles: Expe
               <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 {current?.state === "saved" ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 text-center" data-testid="draft-saved">
-                    <CheckCircle2 className="h-8 w-8 text-[#16A34A]" />
+                    <CheckCircle2 className="h-8 w-8" style={{ color: STATUS_TEXT.green }} />
                     <p className="text-[14px] font-medium">Saved</p>
                   </div>
                 ) : current ? (

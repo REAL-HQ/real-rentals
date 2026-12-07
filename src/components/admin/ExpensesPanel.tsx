@@ -50,6 +50,7 @@ import {
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT, formatVehicleLabel } from "@/lib/vehicle-label";
 import { EXPENSES_CHANGED_EVENT, EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, notifyExpensesChanged } from "@/lib/expenses-changed-event";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 // Expenses and per-vehicle P&L.
 //
@@ -240,9 +241,8 @@ export function ProfitAndLoss({ data, q = "", vehicleText, sort = "profit", dir 
                   {money2(r.maintenance)}
                 </td>
                 <td
-                  className={`px-4 py-3 text-right tabular-nums font-semibold ${
-                    r.net >= 0 ? "text-[#16A34A]" : "text-[#D03020]"
-                  }`}
+                  className="px-4 py-3 text-right tabular-nums font-semibold"
+                  style={{ color: r.net >= 0 ? STATUS_TEXT.green : STATUS_TEXT.red }}
                 >
                   {money2(r.net)}
                 </td>

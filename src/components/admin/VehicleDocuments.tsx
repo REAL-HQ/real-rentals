@@ -286,7 +286,7 @@ function DocRow({
   return (
     <div
       className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 flex-wrap ${
-        lapsed ? "border-[#D03020] bg-[rgba(208,48,32,0.03)]" : soon ? "border-[#F59E0B]" : "border-border"
+        lapsed ? "border-[#D03020] bg-[rgba(208,48,32,0.03)]" : soon ? "border-[#FFCC33]" : "border-border"
       }`}
     >
       <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -303,7 +303,7 @@ function DocRow({
                     expired {fmtDate(doc.expires_at)}
                   </span>
                 ) : (
-                  <span className={soon ? "text-[#B45309] font-medium" : ""}>
+                  <span className={soon ? "text-[#946800] font-medium" : ""}>
                     expires {fmtDate(doc.expires_at)}
                     {soon ? ` (${days}d)` : ""}
                   </span>
@@ -313,7 +313,7 @@ function DocRow({
           </p>
         ) : evidence ? (
           <p className="text-xs text-muted-foreground truncate">
-            <span className="font-medium text-[#1E7B3C]">On file</span> · from Fleet Inbox · {evidence.file_name ?? "linked document"}
+            <span className="font-medium text-[#1F7F36]">On file</span> · from Fleet Inbox · {evidence.file_name ?? "linked document"}
             {(evidence.relatedVehicles ?? 1) > 1 ? ` · shared with ${(evidence.relatedVehicles ?? 1) - 1} other vehicle${(evidence.relatedVehicles ?? 1) > 2 ? "s" : ""}` : ""}
             {expiresAt && (
               <>
@@ -321,7 +321,7 @@ function DocRow({
                 {lapsed ? (
                   <span className="text-[#D03020] font-medium">expired {fmtDate(expiresAt)}</span>
                 ) : (
-                  <span className={soon ? "text-[#B45309] font-medium" : ""}>
+                  <span className={soon ? "text-[#946800] font-medium" : ""}>
                     expires {fmtDate(expiresAt)}
                     {soon ? ` (${days}d)` : ""}
                   </span>

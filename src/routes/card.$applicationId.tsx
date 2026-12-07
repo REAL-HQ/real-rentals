@@ -104,7 +104,7 @@ function CardOnFilePage() {
     return (
       <div className="min-h-screen grid place-items-center bg-soft px-4">
         <div className="max-w-md w-full bg-white border border-border rounded-2xl p-8 text-center">
-          <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 grid place-items-center mx-auto mb-4 text-2xl">✓</div>
+          <div className="w-12 h-12 rounded-full bg-[rgba(76,217,100,0.14)] text-[#1F7F36] grid place-items-center mx-auto mb-4 text-2xl">✓</div>
           <h1 className="text-xl font-semibold">Card Saved</h1>
           <p className="text-sm text-muted-foreground mt-2">
             Your card is securely on file. Our team will be in touch to finalize your reservation. You won't be charged now.

@@ -59,9 +59,9 @@ describe("earningsBucket", () => {
     const rent = EARNINGS_BUCKETS.find((b) => b.id === "rent")!;
     const res = EARNINGS_BUCKETS.find((b) => b.id === "reservation")!;
     const inc = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!;
-    expect(rent).toMatchObject({ label: "Rent", color: "#16A34A" });
-    expect(res).toMatchObject({ label: "Reservations", color: "#6B7C90" });
-    expect(inc).toMatchObject({ label: "Incidentals", color: "#D03020", help: "Tolls, violations, damage, fuel and fees billed back to renters." });
+    expect(rent).toMatchObject({ label: "Rent", color: "#4CD964" });
+    expect(res).toMatchObject({ label: "Reservations", color: "#8E8E93" });
+    expect(inc).toMatchObject({ label: "Incidentals", color: "#FF3B30", help: "Tolls, violations, damage, fuel and fees billed back to renters." });
     expect(new Set([rent.color, res.color, inc.color]).size).toBe(3);
     expect(res.help).toContain("Reservations");
     expect(inc.help.toLowerCase()).not.toContain("passed to renters");
@@ -203,8 +203,8 @@ describe("year and month tile scope", () => {
     expect(CHART_DIM_OPACITY).toBeLessThan(1);
     const other = EARNINGS_BUCKETS.find((b) => b.id === "other")!;
     const upcoming = OUTLOOK_SERIES.find((o) => o.id === "upcoming")!;
-    expect(other.color).toBe("#B4B4BC");
-    expect(upcoming.color).toBe("#FACC15");
+    expect(other.color).toBe("#C7C7CC");
+    expect(upcoming.color).toBe("#FFCC33");
     expect(other.color).not.toBe(upcoming.color);
     expect(upcoming.color.startsWith("#")).toBe(true);
   });

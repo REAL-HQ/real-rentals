@@ -7,6 +7,7 @@ import {
 import { DANGER_BADGE } from "@/lib/badge-tone";
 import type { SortDir } from "@/lib/admin-table-sort";
 import { SortableColumnHeader } from "./SortableColumnHeader";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 const LABELS: Record<string, string> = {
   expired: "Expired",
@@ -18,14 +19,13 @@ const LABELS: Record<string, string> = {
   unread: "Not In This Read",
 };
 
-const TONES: Record<string, string> = {
-  expired: DANGER_BADGE,
-  expiring: "bg-amber-100 text-amber-800",
-  ok: "bg-emerald-100 text-emerald-800",
-  unknown: "bg-[#F2F2F4] text-[#55555E]",
-  pending: "bg-[#F2F2F4] text-[#55555E]",
-  failed: "bg-[#F2F2F4] text-[#55555E]",
-  unread: "bg-[#F2F2F4] text-[#55555E]",
+const TONES: Record<string, { backgroundColor: string; color: string }> = {
+  expiring: { backgroundColor: STATUS_TINT.yellow, color: STATUS_TEXT.yellow },
+  ok: { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green },
+  unknown: { backgroundColor: "#F2F2F4", color: "#55555E" },
+  pending: { backgroundColor: "#F2F2F4", color: "#55555E" },
+  failed: { backgroundColor: "#F2F2F4", color: "#55555E" },
+  unread: { backgroundColor: "#F2F2F4", color: "#55555E" },
 };
 
 export function documentStatusLabel(status: string, separateLabel?: string | null): string {
@@ -68,7 +68,8 @@ export function DriverDocExpiryCell({
   return (
     <span
       data-documents-status={status}
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${tone}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${status === "expired" ? DANGER_BADGE : ""}`}
+      style={tone}
     >
       {label}
     </span>

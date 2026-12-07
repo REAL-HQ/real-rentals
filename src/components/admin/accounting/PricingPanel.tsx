@@ -10,9 +10,9 @@ import { VehicleCell } from "../VehicleCell";
 
 const money = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
 const TONE: Record<PricingSignal, string> = {
-  raise: "border-[#BBE5C8] bg-[#ECF8F0] text-[#1E7B3C]",
+  raise: "border-[#BBE5C8] bg-[#ECF8F0] text-[#1F7F36]",
   hold: "border-[#E4E4E8] bg-[#F6F6F8] text-[#55555E]",
-  lower: "border-[#FBD5B5] bg-[#FFF4EA] text-[#B45309]",
+  lower: "border-[#FBD5B5] bg-[#FFF4EA] text-[#946800]",
   no_rate: "border-[#E4E4E8] bg-white text-[#8A8A93]",
 };
 

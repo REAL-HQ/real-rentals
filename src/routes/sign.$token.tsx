@@ -12,6 +12,7 @@ import { ReservationFeeNextStep } from "@/components/esign/ReservationFeeNextSte
 import { StandaloneDocumentView } from "@/components/esign/StandaloneDocumentView";
 import type { ReservationFeeSigningStep } from "@/lib/reservation-fee";
 import { signSessionId } from "@/lib/agreement-opens";
+import { STATUS_COLORS } from "@/lib/status-colors";
 
 export const Route = createFileRoute("/sign/$token")({
   head: () => ({
@@ -149,7 +150,7 @@ function SignPage() {
           </div>
         ) : done ? (
           <div className="rounded-xl border border-[#EDEDF0] bg-white p-8 text-center">
-            <CheckCircle2 className="w-10 h-10 text-[#4CD964] mx-auto" />
+            <CheckCircle2 className="w-10 h-10 mx-auto" style={{ color: STATUS_COLORS.green }} />
             <h1 className="mt-3 text-xl font-semibold text-[#111114]">{awaitingOthers ? "Your Signature Is Saved" : agreement?.source === "standalone" ? "Document Signed" : "Agreement Signed"}</h1>
             {awaitingOthers ? (
               <p className="mt-2 text-sm text-[#55555E]">The agreement is signed once every driver has signed. The reservation fee comes after that, and insurance is added after the fee is paid.</p>

@@ -1,3 +1,5 @@
+import { STATUS_COLORS } from "@/lib/status-colors";
+
 /**
  * The single definition of fleet counts on the Overview. Every card reads
  * from this so "In Fleet" and "Total Vehicles" can never disagree again.
@@ -87,12 +89,12 @@ export type FleetStatusMismatch = {
  * Other uses the same gray as Available. For Sale is blue, and it is not
  * counted as Available.
  */
-const FLEET_SNAPSHOT_GREEN = "#4CD964";
-const FLEET_SNAPSHOT_YELLOW = "#FFCC33";
-const FLEET_SNAPSHOT_PENDING_YELLOW = "#FFE566";
-const FLEET_SNAPSHOT_GRAY = "#C7C7CC";
-const FLEET_SNAPSHOT_RED = "#FF3B30";
-const FLEET_SNAPSHOT_BLUE = "#007AFF";
+const FLEET_SNAPSHOT_GREEN = STATUS_COLORS.green;
+const FLEET_SNAPSHOT_YELLOW = STATUS_COLORS.yellow;
+const FLEET_SNAPSHOT_PENDING_YELLOW = STATUS_COLORS.yellowSoft;
+const FLEET_SNAPSHOT_GRAY = STATUS_COLORS.grayLight;
+const FLEET_SNAPSHOT_RED = STATUS_COLORS.red;
+const FLEET_SNAPSHOT_BLUE = STATUS_COLORS.blue;
 
 export const FLEET_SNAPSHOT_COLORS = {
   rented: FLEET_SNAPSHOT_GREEN,

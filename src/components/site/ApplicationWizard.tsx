@@ -1034,7 +1034,7 @@ function SavedIndicator({
   if (!savedAt) return null;
   return (
     <div role="status" aria-live="polite" className={`${base} text-muted-foreground`}>
-      <Check className="h-3 w-3 text-emerald-600" strokeWidth={3} /> Saved
+      <Check className="h-3 w-3 text-[#1F7F36]" strokeWidth={3} /> Saved
     </div>
   );
 }
@@ -1710,7 +1710,7 @@ function DriverProfile({
         <div
           role="status"
           data-profile-all-set
-          className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-[13px] leading-relaxed text-emerald-900"
+          className="mb-4 rounded-2xl border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] p-4 text-[13px] leading-relaxed text-[#1F7F36]"
         >
           <div className="text-[15px] font-semibold">{PROFILE_ALL_SET_HEADING}</div>
           <p className="mt-1">{PROFILE_ALL_SET_BODY}</p>
@@ -1733,7 +1733,7 @@ function DriverProfile({
                 className="w-full flex items-center gap-3 p-4 text-left hover:bg-soft/60 transition"
               >
                 <span
-                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${s.done ? "bg-emerald-50 text-emerald-700" : "bg-soft text-muted-foreground"}`}
+                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${s.done ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]" : "bg-soft text-muted-foreground"}`}
                 >
                   {s.done ? <Check className="h-5 w-5" strokeWidth={3} /> : s.icon}
                 </span>
@@ -2010,7 +2010,7 @@ function UploadSaveAlert({ busy, onRetry }: { busy: boolean; onRetry: () => void
   return (
     <div
       role="alert"
-      className="flex items-start justify-between gap-3 rounded-lg border border-real-red/30 bg-red-50 px-3 py-2"
+      className="flex items-start justify-between gap-3 rounded-lg border border-real-red/30 bg-[rgba(255,59,48,0.10)] px-3 py-2"
     >
       <span className="text-[12px] leading-relaxed text-real-red">{UPLOAD_SAVE_FAILED_MESSAGE}</span>
       <button
@@ -2279,15 +2279,15 @@ function MultiFileUpload({
       <p role="status" className="mt-2 text-xs text-muted-foreground">{off ? "Upload Unavailable While Disabled Or Busy." : over ? (replacing ? "Release To Replace One File" : "Release To Add Files") : replacing ? "Drop One Replacement File Here Or Use The Chooser." : "Drop Screenshots Here Or Use The File Chooser. Up To Ten Total."}</p>
       {dropIssues.length > 0 && <ul role="alert" className="mt-2 text-xs text-destructive">{dropIssues.map((message, i) => <li key={i}>{message}</li>)}</ul>}
       {replacing && (
-        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-[#FFF8E5] border border-[#F6E7B8] px-3 py-2">
-          <span className="text-[12px] text-[#8A6A00] truncate">
+        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-[rgba(255,204,51,0.20)] border border-[rgba(255,204,51,0.40)] px-3 py-2">
+          <span className="text-[12px] text-[#946800] truncate">
             Replacing {replacing.name}
           </span>
           <button
             type="button"
             disabled={off}
             onClick={() => setReplacing(null)}
-            className="shrink-0 text-[12px] font-semibold text-[#8A6A00] underline"
+            className="shrink-0 text-[12px] font-semibold text-[#946800] underline"
           >
             Cancel
           </button>

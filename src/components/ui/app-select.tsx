@@ -93,7 +93,7 @@ export function AppSelect({ children, value, defaultValue, placeholder = "Select
         onInvalid={(event) => { event.preventDefault(); setInvalid(true); trigger.current?.focus(); onInvalid?.(event); }}>
         {flat.map((item, i) => <option key={i} value={item.value} disabled={item.disabled}>{text(item.label)}</option>)}
       </select>
-      {invalid ? <span id={errorId} role="alert" className="block text-xs text-red-700">Select An Option.</span> : null}
+      {invalid ? <span id={errorId} role="alert" className="block text-xs text-[#D70015]">Select An Option.</span> : null}
     </>
   );
 }

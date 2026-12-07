@@ -42,7 +42,7 @@ export function SourceBadge({
             className={`inline-flex items-center justify-center w-5 h-5 rounded-full border ${
               isGoogle
                 ? "bg-white border-[#e5e7eb]"
-                : "bg-emerald-50 border-emerald-100 text-emerald-700"
+                : "bg-[rgba(76,217,100,0.14)] border-[rgba(76,217,100,0.30)] text-[#1F7F36]"
             } ${className}`}
           >
             {isGoogle ? <GoogleGlyph className="w-3 h-3" /> : <Sprout className="w-3 h-3" />}

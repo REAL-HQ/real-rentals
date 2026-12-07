@@ -14,6 +14,7 @@ import { RenterCell } from "./RenterAvatar";
 import { Pager, SortTh, TableCard, TD, TH, toCsv } from "./TableBits";
 import { listFilterKey } from "./ExpenseLedger";
 import type { ColumnVisibility } from "./columns";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 export type RevenueParams = {
   preset: PnlPreset;
@@ -46,11 +47,11 @@ function request(p: RevenueParams, page: number, pageSize: number) {
   };
 }
 
-const STATUS_TONE: Record<string, string> = {
-  counted: "bg-[rgba(22,163,74,0.08)] text-[#16A34A]",
-  unattributed: "bg-[#F0F0F2] text-[#55555E]",
-  deposit: "bg-[#F0F0F2] text-[#55555E]",
-  unmatched: "bg-[rgba(208,48,32,0.08)] text-[#D03020]",
+const STATUS_TONE: Record<string, { backgroundColor: string; color: string }> = {
+  counted: { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green },
+  unattributed: { backgroundColor: "#F0F0F2", color: "#55555E" },
+  deposit: { backgroundColor: "#F0F0F2", color: "#55555E" },
+  unmatched: { backgroundColor: STATUS_TINT.red, color: STATUS_TEXT.red },
 };
 
 /**
@@ -149,7 +150,7 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
                     {show("amount") && <td className={`${TD} text-right font-medium tabular-nums`}>{moneyCents(row.amountCents)}</td>}
                     {show("fees") && <td className={`${TD} text-right tabular-nums text-[#55555E]`}>{moneyCents(row.feesCents)}</td>}
                     {show("net") && <td className={`${TD} text-right tabular-nums`}>{moneyCents(row.netCents)}</td>}
-                    {show("status") && <td className={TD}><span className={`rounded-full px-2 py-0.5 text-[12px] font-medium ${STATUS_TONE[row.status] ?? ""}`}>{row.statusLabel}</span>{row.refundedCents ? <span className="block text-[11px] text-[#55555E]">Refunded {moneyCents(row.refundedCents)}</span> : null}</td>}
+                    {show("status") && <td className={TD}><span className="rounded-full px-2 py-0.5 text-[12px] font-medium" style={STATUS_TONE[row.status]}>{row.statusLabel}</span>{row.refundedCents ? <span className="block text-[11px] text-[#55555E]">Refunded {moneyCents(row.refundedCents)}</span> : null}</td>}
                   </tr>
                 ))}
               </tbody>

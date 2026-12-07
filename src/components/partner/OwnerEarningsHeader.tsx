@@ -9,6 +9,7 @@ import type { PartnerFinancials } from "@/lib/partner-portal.functions";
 import type { PartnerPortalVehicle } from "@/lib/partner-portal";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
 import { vinLast6 } from "@/lib/vehicle-label";
+import { STATUS_COLORS } from "@/lib/status-colors";
 
 /**
  * Owner portal Earnings header (plan step 5, Dolmar t985u, Dec 4 2026): the
@@ -82,7 +83,7 @@ export function OwnerEarningsHeader({ fin, vehicles, today }: { fin: PartnerFina
                   return <DefaultTooltipContent {...props} />;
                 }}
               />
-              <Bar dataKey="shareCents" name="Rent Share" fill="#16A34A" radius={[3, 3, 0, 0]} isAnimationActive={false} maxBarSize={56} />
+              <Bar dataKey="shareCents" name="Rent Share" fill={STATUS_COLORS.green} radius={[3, 3, 0, 0]} isAnimationActive={false} maxBarSize={56} />
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -107,7 +108,7 @@ export function OwnerEarningsHeader({ fin, vehicles, today }: { fin: PartnerFina
             <ol className="mt-3 flex items-center gap-2" aria-label="Payout Status">
               {next.steps.map((s, i) => (
                 <li key={s.label} className="flex flex-1 items-center gap-2">
-                  <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold ${s.done ? "bg-[#16A34A] text-white" : s.current ? "bg-[#111114] text-white" : "bg-[#EDEDF0] text-[#8A8A93]"}`}>{i + 1}</span>
+                  <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold ${s.done ? "text-white" : s.current ? "bg-[#111114] text-white" : "bg-[#EDEDF0] text-[#8A8A93]"}`} style={s.done ? { backgroundColor: STATUS_COLORS.green } : undefined}>{i + 1}</span>
                   <span className={`text-[12.5px] ${s.current ? "font-semibold text-[#111114]" : "text-[#55555E]"}`}>{s.label}</span>
                   {i < next.steps.length - 1 ? <span className="h-px flex-1 bg-[#EDEDF0]" /> : null}
                 </li>

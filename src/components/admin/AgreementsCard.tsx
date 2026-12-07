@@ -30,13 +30,13 @@ import { AgreementOpensBadge } from "./AgreementOpensBadge";
 
 const CH: Record<string, string> = { sent: "Sent", failed: "Failed", not_attempted: "Not Attempted" };
 const chTone = (v: string) =>
-  v === "sent" ? "text-[#1E7A32]" : v === "failed" ? "text-[#8A1F12] font-semibold" : "text-[#77777F]";
+  v === "sent" ? "text-[#1F7F36]" : v === "failed" ? "text-[#D70015] font-semibold" : "text-[#77777F]";
 
 function toneFor(status: string) {
-  if (status === "signed") return "bg-[#E9F9EC] text-[#1E7A32] border-[#CDEFD6]";
+  if (status === "signed") return "bg-[rgba(76,217,100,0.14)] text-[#1F7F36] border-[rgba(76,217,100,0.30)]";
   if (status === "voided") return "bg-[#F4F4F6] text-[#77777F] border-[#E6E6EA]";
-  if (status === "viewed") return "bg-[#FFF8E5] text-[#8A6A00] border-[#F6E7B8]";
-  return "bg-[#EEF3FF] text-[#2B4FA0] border-[#DAE3FA]";
+  if (status === "viewed") return "bg-[rgba(255,204,51,0.20)] text-[#946800] border-[rgba(255,204,51,0.40)]";
+  return "bg-[rgba(0,122,255,0.12)] text-[#0062CC] border-[rgba(0,122,255,0.30)]";
 }
 
 type Blocker = { field: string; label: string; why: string; fix?: { tab: "payments" | "rental" } | { vehicleId: string } };
@@ -295,23 +295,23 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
             </div>
 
             {t && !t.versioningActive ? (
-              <div className="px-4 py-2 text-[11.5px] text-[#8A6A00] bg-[#FFF8E5] border-b border-[#F6E7B8]">
+              <div className="px-4 py-2 text-[11.5px] text-[#946800] bg-[rgba(255,204,51,0.20)] border-b border-[rgba(255,204,51,0.40)]">
                 This wording is Draft v1 and has not been approved by the Admin or reviewed by a lawyer. Template approval isn't switched on yet.
               </div>
             ) : null}
 
             {preview.blockers.length > 0 ? (
-              <div className="m-4 rounded-lg border border-[#F3C2BC] bg-[#FDF3F2] p-4">
-                <div className="text-[12px] font-semibold text-[#8A1F12]">This agreement cannot be sent yet</div>
+              <div className="m-4 rounded-lg border border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)] p-4">
+                <div className="text-[12px] font-semibold text-[#D70015]">This agreement cannot be sent yet</div>
                 <ul className="mt-2 space-y-2">
                   {preview.blockers.map((b, i) => (
-                    <li key={b.field + i} className="text-[12px] text-[#6B2A20]">
+                    <li key={b.field + i} className="text-[12px] text-[#D70015]">
                       <span className="font-semibold">{b.label}.</span> {b.why}
                       {fixLink(b)}
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2.5 text-[11.5px] text-[#8A6A00]">Correct the details, then press Regenerate.</p>
+                <p className="mt-2.5 text-[11.5px] text-[#946800]">Correct the details, then press Regenerate.</p>
               </div>
             ) : null}
             {(preview.notes?.length ?? 0) > 0 ? (
@@ -326,7 +326,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
               </div>
             ) : null}
             {preview.sendRefusal ? (
-              <div className="m-4 rounded-lg border border-[#F3C2BC] bg-[#FDF3F2] p-3 text-[12px] text-[#8A1F12]">{preview.sendRefusal}</div>
+              <div className="m-4 rounded-lg border border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)] p-3 text-[12px] text-[#D70015]">{preview.sendRefusal}</div>
             ) : null}
 
             {preview.pdfBase64 ? (
@@ -338,7 +338,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
         ) : null}
 
         {preview && (preview.companyMissing?.length ?? 0) > 0 ? (
-          <div className="rounded-lg border border-[#F2D7A6] bg-[#FFF8EC] px-4 py-3 text-[12px] text-[#6B4A12] space-y-1.5" data-testid="company-warning">
+          <div className="rounded-lg border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] px-4 py-3 text-[12px] text-[#946800] space-y-1.5" data-testid="company-warning">
             <p className="font-semibold">Company Details Incomplete</p>
             <p>Missing in Settings → Company: {preview.companyMissing!.join(", ")}.</p>
             {preview.companyFallback?.length ? <p>Fallback values in this agreement: {preview.companyFallback.map((f) => `${f.field.replace("company_", "")} "${f.value}"`).join(", ")}.</p> : null}
@@ -364,18 +364,18 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
         {loading ? (
           <p className="text-[13px] text-[#55555E]">Loading agreements…</p>
         ) : loadError ? (
-          <div className="rounded-lg border border-[#F3C2BC] bg-[#FDF3F2] p-4">
-            <div className="text-[12px] font-semibold text-[#8A1F12]">
+          <div className="rounded-lg border border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)] p-4">
+            <div className="text-[12px] font-semibold text-[#D70015]">
               Couldn't load this applicant's agreements
             </div>
-            <p className="mt-1 text-[12px] text-[#6B2A20]">{loadError}</p>
+            <p className="mt-1 text-[12px] text-[#D70015]">{loadError}</p>
             <button
               onClick={() => {
                 setLoading(true);
                 setLoadError(null);
                 void refresh();
               }}
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#F3C2BC] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#8A1F12]"
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-[rgba(255,59,48,0.30)] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#D70015]"
             >
               Try Again
             </button>
@@ -409,7 +409,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
                         : `Created ${fmtDateTime(a.created_at)}`}
                   </div>
                   {a.status === "signed" && a.archive_status !== "archived" ? (
-                    <div className="mt-1 text-[11.5px] font-medium text-[#8A1F12]">
+                    <div className="mt-1 text-[11.5px] font-medium text-[#D70015]">
                       {a.archive_status === "failed"
                         ? "Signed, but the PDF copy failed to save."
                         : "Signed — saving the PDF copy…"}
@@ -422,7 +422,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
                     </div>
                   ) : null}
                   {!a.signed_at && a.status !== "voided" && a.email_status !== "sent" && a.sms_status !== "sent" ? (
-                    <div className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#8A1F12]">
+                    <div className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#D70015]">
                       <AlertTriangle className="w-3.5 h-3.5" /> Signing link wasn't delivered
                     </div>
                   ) : null}
@@ -439,7 +439,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
                   {a.timeline?.length ? (
                     <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10.5px] text-[#77777F]">
                       {a.timeline.map((t, i) => (
-                        <span key={i} title={fmtDateTime(t.at)} className={/failed/i.test(t.label) ? "text-[#8A1F12]" : ""}>
+                        <span key={i} title={fmtDateTime(t.at)} className={/failed/i.test(t.label) ? "text-[#D70015]" : ""}>
                           {i ? "→ " : ""}{t.label}
                         </span>
                       ))}
@@ -488,7 +488,7 @@ export function AgreementsCard({ applicationId, onOpenTab, applicationStatus, re
                           toast.error(e?.message || "Retry failed");
                         }
                       }}
-                      className="text-[11px] font-semibold text-[#8A1F12] border border-[#F3C2BC] rounded-md px-2 py-1"
+                      className="text-[11px] font-semibold text-[#D70015] border border-[rgba(255,59,48,0.30)] rounded-md px-2 py-1"
                     >
                       Retry Save
                     </button>

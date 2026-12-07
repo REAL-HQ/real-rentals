@@ -1,4 +1,5 @@
 import { notifyVehicleSaved } from "@/lib/vehicle-saved-event";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 import { VehicleBodyTypeSelect } from "./VehicleBodyTypeSelect";
 import { AdditionalDriverBadgeSlot, AdditionalDriversSection } from "./AdditionalDriversSection";
 import { AddDriverRequestsSection } from "./AddDriverRequests";
@@ -311,7 +312,7 @@ export function VehicleProfile({
                   style={
                     a.days < 0
                       ? { ...DANGER_BADGE_STYLE }
-                      : { backgroundColor: "rgba(240,192,64,0.08)", color: "#C68A12" }
+                      : { backgroundColor: STATUS_TINT.yellow, color: STATUS_TEXT.yellow }
                   }
                 >
                   <AlertTriangle className="w-3 h-3" />
@@ -650,7 +651,7 @@ function Overview({
             <Row label="Revenue" value={money(p.financials.revenue)} />
             <Row label="Expenses" value={money(p.financials.expenses)} />
             <Row label="Maintenance" value={money(p.financials.maintenance)} />
-            <Row label="Net" value={<span className={p.financials.net >= 0 ? "text-[#1E7B3C] font-medium" : "text-[#D03020] font-medium"}>{money(p.financials.net)}</span>} />
+            <Row label="Net" value={<span className={p.financials.net >= 0 ? "text-[#1F7F36] font-medium" : "text-[#D03020] font-medium"}>{money(p.financials.net)}</span>} />
             <Row label="Days On Rent" value={p.financials.days_on_rent || null} />
           </SectionCard>
         )}
@@ -1506,9 +1507,9 @@ function FinanceDrawer({
  * the same ReadinessCheck[] without changing this component.
  */
 const CHECK_STYLE: Record<ReadinessCheck["status"], { dot: string; text: string; label: string }> = {
-  ready: { dot: "bg-[#1E7B3C]", text: "text-[#1E7B3C]", label: "Ready" },
-  attention: { dot: "bg-[#D97706]", text: "text-[#B45309]", label: "Needs Attention" },
-  not_ready: { dot: "bg-[#D03020]", text: "text-[#B42318]", label: "Not Ready" },
+  ready: { dot: "bg-[#1F7F36]", text: "text-[#1F7F36]", label: "Ready" },
+  attention: { dot: "bg-[#D97706]", text: "text-[#946800]", label: "Needs Attention" },
+  not_ready: { dot: "bg-[#D03020]", text: "text-[#D70015]", label: "Not Ready" },
   info: { dot: "bg-[#9A9AA3]", text: "text-[#55555E]", label: "Info" },
 };
 function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReviewDetails }: { p: Profile; onEdit: (s: VehicleSection | "finance") => void; onOpenTab: (t: Tab) => void; pendingDetails?: number; onReviewDetails?: () => void }) {
@@ -1607,7 +1608,7 @@ function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReview
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-[13px] font-medium text-[#111114]">Minimum to Make Available</span>
-              <span className={`text-[12px] font-semibold ${meetsMinimum ? "text-[#1E7B3C]" : "text-[#B42318]"}`}>{meetsMinimum ? "Met" : "Not Met"}</span>
+              <span className={`text-[12px] font-semibold ${meetsMinimum ? "text-[#1F7F36]" : "text-[#D70015]"}`}>{meetsMinimum ? "Met" : "Not Met"}</span>
             </div>
             <div className="text-[12px] text-[#77777F]">
               {meetsMinimum
@@ -1644,7 +1645,7 @@ function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReview
       <div className="mt-4 pt-3 border-t border-[#EDEDF0]">
         <Head>Listing Only — Does Not Affect Rental Eligibility</Head>
         <ul><Row c={photo} /></ul>
-        <div className="text-[12px] text-[#77777F]">Public Listing: <span className={`font-semibold ${band === "listed" ? "text-[#1E7B3C]" : band === "unlisted" ? "text-[#55555E]" : "text-[#B45309]"}`}>{READINESS_LABEL[band]}</span></div>
+        <div className="text-[12px] text-[#77777F]">Public Listing: <span className={`font-semibold ${band === "listed" ? "text-[#1F7F36]" : band === "unlisted" ? "text-[#55555E]" : "text-[#946800]"}`}>{READINESS_LABEL[band]}</span></div>
       </div>
 
       <div className="mt-4 pt-3 border-t border-[#EDEDF0]">
@@ -1659,7 +1660,7 @@ function ReadinessChecklist({ p, onEdit, onOpenTab, pendingDetails = 0, onReview
           <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
             {profile.map((i) => (
               <li key={i.key} className="flex items-center gap-2 text-[13px]">
-                <span className={`grid place-items-center h-4 w-4 rounded-full text-[10px] ${i.done ? "bg-[#E7F6EC] text-[#1E7B3C]" : "border border-[#C4C4CB] text-transparent"}`}>✓</span>
+                <span className={`grid place-items-center h-4 w-4 rounded-full text-[10px] ${i.done ? "bg-[#E7F6EC] text-[#1F7F36]" : "border border-[#C4C4CB] text-transparent"}`}>✓</span>
                 <span className={i.done ? "text-[#111114]" : "text-[#55555E]"}>{i.label}</span>
               </li>
             ))}

@@ -527,9 +527,9 @@ function monthLabel(m: string) {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  rented: "bg-green-100 text-green-800",
-  listed: "bg-blue-50 text-blue-800",
-  preparing: "bg-amber-50 text-amber-800",
+  rented: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  listed: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  preparing: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
   in_service: "bg-muted text-muted-foreground",
   inactive: "bg-muted text-muted-foreground",
 };
@@ -577,7 +577,7 @@ function SubmissionRow({ s }: { s: PartnerPortalData["submissions"][number] }) {
         <div className="font-medium truncate">{s.label}</div>
         <div className="text-xs text-muted-foreground">{s.vin ? `VIN …${vinLast6(s.vin)} · ` : ""}Submitted {fmtDate(s.createdAt)} · {s.photoCount} photo{s.photoCount === 1 ? "" : "s"}{s.hasRegistration ? " · Registration on file" : ""}</div>
       </div>
-      <span className={`rounded-md px-2 py-0.5 text-[11px] ${s.status === "approved" ? "bg-green-100 text-green-800" : s.status === "declined" ? "bg-muted text-muted-foreground" : "bg-amber-50 text-amber-800"}`}>{label}</span>
+      <span className={`rounded-md px-2 py-0.5 text-[11px] ${s.status === "approved" ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]" : s.status === "declined" ? "bg-muted text-muted-foreground" : "bg-[rgba(255,204,51,0.20)] text-[#946800]"}`}>{label}</span>
     </div>
   );
 }
@@ -972,7 +972,7 @@ function BankTab({ data }: { data: PartnerPortalData }) {
         <p className="mt-2 text-muted-foreground">Payouts go straight to your bank account. Bank details are entered on a secure page hosted by Stripe, our payments provider. Real Rentals never sees or stores your account or routing number.</p>
       </div>
       {data.partner.payoutsEnabled ? (
-        <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-sm text-green-900">Bank account connected. Payouts are on.</div>
+        <div className="rounded-xl border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] p-5 text-sm text-[#1F7F36]">Bank account connected. Payouts are on.</div>
       ) : PARTNER_STRIPE_CONNECT_ENABLED ? (
         <button type="button" onClick={go} disabled={busy} className="rounded-lg bg-real-red px-6 py-3 text-sm font-medium text-white disabled:opacity-60">
           {busy ? "Opening…" : data.partner.payoutSetupStarted ? "Finish Bank Setup" : "Add Bank Account"}

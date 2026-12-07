@@ -1,3 +1,5 @@
+import { STATUS_COLORS } from "@/lib/status-colors";
+
 /**
  * Earnings hub header money math (Dolmar t980u, Dec 4 2026). The one place
  * that turns Owner P&L income lines into the year headline, the monthly
@@ -19,11 +21,11 @@ export const EXPENSES_HELP = "Costs the company pays, like maintenance, repairs,
 export const INCIDENTALS_HELP = "Tolls, violations, damage, fuel and fees billed back to renters.";
 
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
-  // Colors: site success green, flat slate gray #6B7C90 for Reservations (distinct from Other's #B4B4BC), and the site's red (Dolmar t981u).
-  { id: "rent", label: "Rent", color: "#16A34A", help: "Rent collected in this period, including daily plan days." },
-  { id: "reservation", label: "Reservations", color: "#6B7C90", help: "Reservations collected. Each one is credited to the first week of rent." },
-  { id: "reimbursements", label: "Incidentals", color: "#D03020", help: INCIDENTALS_HELP },
-  { id: "other", label: "Other", color: "#B4B4BC", help: "Late fees and other charges paid by renters." },
+  // Shared palette: Rent green, Reservations gray, Incidentals red, Other light gray.
+  { id: "rent", label: "Rent", color: STATUS_COLORS.green, help: "Rent collected in this period, including daily plan days." },
+  { id: "reservation", label: "Reservations", color: STATUS_COLORS.gray, help: "Reservations collected. Each one is credited to the first week of rent." },
+  { id: "reimbursements", label: "Incidentals", color: STATUS_COLORS.red, help: INCIDENTALS_HELP },
+  { id: "other", label: "Other", color: STATUS_COLORS.grayLight, help: "Late fees and other charges paid by renters." },
 ];
 
 /**
@@ -87,9 +89,9 @@ export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
  */
 export type OutlookSeries = "upcoming" | "overdue";
 export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
-  // Upcoming is yellow #FACC15; Overdue stays the site's orange.
-  { id: "upcoming", label: "Upcoming", color: "#FACC15", help: "Rent scheduled for later this year. Not collected yet and not in Earned." },
-  { id: "overdue", label: "Overdue", color: "#EA580C", help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments. Open balance as of today." },
+  // Shared palette: Upcoming yellow; Overdue is the app's only orange.
+  { id: "upcoming", label: "Upcoming", color: STATUS_COLORS.yellow, help: "Rent scheduled for later this year. Not collected yet and not in Earned." },
+  { id: "overdue", label: "Overdue", color: STATUS_COLORS.orange, help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments. Open balance as of today." },
 ];
 
 /** The note under the legend (plan upgrade 6): why the chart is not a tax total. */

@@ -77,7 +77,7 @@ export function AgreementViewerDialog({
           </div>
         </div>
         {error ? (
-          <p className="p-6 text-center text-[13px] text-[#8A1F12]" role="alert">{error}</p>
+          <p className="p-6 text-center text-[13px] text-[#D70015]" role="alert">{error}</p>
         ) : payload ? (
           <AgreementPdfViewer base64={payload.base64} />
         ) : (

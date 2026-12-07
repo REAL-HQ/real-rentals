@@ -104,7 +104,7 @@ export function DocumentCapture({
             <p className="text-[13px] text-[#55555E] mt-0.5">{hint}</p>
           </div>
           {done && (
-            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 px-2 py-1 text-[11px] font-semibold">
+            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[rgba(76,217,100,0.14)] text-[#1F7F36] px-2 py-1 text-[11px] font-semibold">
               <Check className="w-3 h-3" strokeWidth={3} /> Uploaded
             </span>
           )}

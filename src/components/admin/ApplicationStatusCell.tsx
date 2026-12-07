@@ -61,7 +61,7 @@ export function ApplicationStatusCell({
         ) : held ? (
           <span
             title={`Underlying stage: ${status ?? "—"}${holdPosition ? ` · Waitlist #${holdPosition}` : ""}`}
-            className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800"
+            className="inline-flex items-center gap-1 rounded-full bg-[rgba(142,142,147,0.14)] px-2 py-0.5 text-[11px] font-medium text-[#636366]"
           >
             {holdPosition ? `Waitlist #${holdPosition}` : "Waitlist"}
             <ChevronDown className="h-3 w-3 shrink-0" />
@@ -72,7 +72,7 @@ export function ApplicationStatusCell({
           ) : status === "active" && !hasOpenRental ? (
             <span
               title="Marked Active, but no active rental exists. Status unchanged pending review."
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+              className="inline-flex items-center gap-1 rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-[11px] font-medium text-[#946800]"
             >
               Marked Active, No Rental
               <ChevronDown className="h-3 w-3 shrink-0" />

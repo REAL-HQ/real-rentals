@@ -47,7 +47,7 @@ export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => v
             {f === "open" ? "Needs Review" : f[0].toUpperCase() + f.slice(1)}
           </button>
         ))}
-        {data.schema === "legacy" && <span className="text-[11px] text-amber-700">Owner Portal database update not installed. Listing is unavailable until it is.</span>}
+        {data.schema === "legacy" && <span className="text-[11px] text-[#946800]">Owner Portal database update not installed. Listing is unavailable until it is.</span>}
       </div>
       <div className="space-y-3">
         {rows.map((s, i) => <SubmissionCard key={s.id} s={s} legacy={data.schema === "legacy"} startListing={Boolean(preview?.listingOpen && i === 0)} onChanged={() => { if (!preview) void q.refetch(); onChanged?.(); }} />)}

@@ -7,13 +7,14 @@
  * months or payouts gets zeros and empty states, never example figures.
  */
 import { MONTH_LABELS, formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+import { STATUS_COLORS } from "@/lib/status-colors";
 import type { PartnerMonth } from "@/lib/partner-portal";
 
 export type OwnerLegendId = "share" | "fee" | "expenses" | "paid";
 export const OWNER_LEGEND: readonly { id: OwnerLegendId; label: string; color: string; help: string }[] = [
-  { id: "share", label: "Rent Share", color: "#16A34A", help: "Your share of rent collected, after our fee." },
-  { id: "fee", label: "Fee", color: "#B4B4BC", help: "Our management fee on rent collected, per your agreement." },
-  { id: "expenses", label: "Expenses", color: "#D03020", help: "Your share of costs on your vehicles, per your agreement." },
+  { id: "share", label: "Rent Share", color: STATUS_COLORS.green, help: "Your share of rent collected, after our fee." },
+  { id: "fee", label: "Fee", color: STATUS_COLORS.grayLight, help: "Our management fee on rent collected, per your agreement." },
+  { id: "expenses", label: "Expenses", color: STATUS_COLORS.red, help: "Your share of costs on your vehicles, per your agreement." },
   { id: "paid", label: "Paid Out", color: "#111114", help: "Payouts already sent to your bank this year." },
 ];
 

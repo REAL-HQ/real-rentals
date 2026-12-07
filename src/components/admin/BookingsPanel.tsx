@@ -136,7 +136,7 @@ function CancelledCreditNote({ credit, now }: { credit: CancelledRentalCredit; n
       </span>
       {state === "available" ? (
         <span
-          className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${urgent ? "bg-[#FFF4D6] text-[#8A6A00]" : "bg-[#F4F4F6] text-[#55555E]"}`}
+          className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${urgent ? "bg-[rgba(255,204,51,0.20)] text-[#946800]" : "bg-[#F4F4F6] text-[#55555E]"}`}
           data-testid="credit-countdown"
         >
           {creditCountdownLabel(credit.expiresAt, now)}
@@ -163,7 +163,7 @@ function CancelledCreditCell({
   if (credit) return <CancelledCreditNote credit={credit} now={now} />;
   if (undecided) {
     return (
-      <span className="block text-[11px] font-medium leading-snug text-[#8A6A00]" data-testid="fee-kept-undecided">
+      <span className="block text-[11px] font-medium leading-snug text-[#946800]" data-testid="fee-kept-undecided">
         Fee Kept, Credit Not Decided
       </span>
     );

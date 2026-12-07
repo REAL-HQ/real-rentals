@@ -49,17 +49,17 @@ export function BlacklistMatchAlert({ applicationId, canClear, onOpenApplication
     }
   }
   return (
-    <div role="alert" data-blacklist-match-alert className="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+    <div role="alert" data-blacklist-match-alert className="mb-3 rounded-xl border border-[#FF3B30] bg-[rgba(255,59,48,0.10)] px-4 py-3 text-sm text-[#D70015]">
       <div className="mb-1 flex items-center gap-2 font-semibold">
-        <ShieldAlert className="h-4 w-4 text-rose-700" aria-hidden />
+        <ShieldAlert className="h-4 w-4 text-[#D70015]" aria-hidden />
         {applicationId ? "Blacklist Match" : `${rows.length} Blacklist ${rows.length === 1 ? "Match Needs" : "Matches Need"} Review`}
       </div>
-      <p className="mb-2 text-xs text-rose-800">Never Auto-Approved. Staff Can Still Talk To Them; An Admin Decides Whether It Is The Same Person.</p>
+      <p className="mb-2 text-xs text-[#D70015]">Never Auto-Approved. Staff Can Still Talk To Them; An Admin Decides Whether It Is The Same Person.</p>
       <ul className="space-y-1.5">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-2">
             {!applicationId ? (
-              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-medium text-rose-800">{SOURCE_LABEL[r.sourceTable]}</span>
+              <span className="rounded-full bg-[rgba(255,59,48,0.10)] px-2 py-0.5 text-[11px] font-medium text-[#D70015]">{SOURCE_LABEL[r.sourceTable]}</span>
             ) : null}
             <span className="min-w-0 flex-1">
               Matches <strong>{r.matchedName ?? "A Blacklisted Renter"}</strong> On {r.matchedKinds.map(identifierKindLabel).join(", ")}

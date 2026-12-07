@@ -29,13 +29,14 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { SortableColumnHeader } from "../SortableColumnHeader";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { RenterAvatar } from "./RenterAvatar";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-const STATUS_TONE: Record<WeekItemStatus, string> = {
-  paid: "bg-[rgba(22,163,74,0.08)] text-[#16A34A]",
-  due: "bg-[#F0F0F2] text-[#55555E]",
-  overdue: "bg-[rgba(208,48,32,0.08)] text-[#D03020]",
+const STATUS_TONE: Record<WeekItemStatus, { backgroundColor: string; color: string }> = {
+  paid: { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green },
+  due: { backgroundColor: "#F0F0F2", color: "#55555E" },
+  overdue: { backgroundColor: STATUS_TINT.orange, color: STATUS_TEXT.orange },
 };
 
 /** Flat solid chip. No gradient and no side border: the words carry the meaning. */
@@ -272,14 +273,14 @@ export function WeekCalendarView({
         <>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="week-calendar-totals">
             {([
-              ["Projected", cal?.totals.projected, "", cal ? `${cal.totals.renters} ${cal.totals.renters === 1 ? "Renter" : "Renters"}` : ""],
-              ["Collected", cal?.totals.collected, "text-[#16A34A]", "Money In"],
-              ["Remaining", cal?.totals.remaining, cal && cal.totals.remaining > 0 ? "text-[#D03020]" : "", "Not Paid Yet"],
+              ["Projected", cal?.totals.projected, {}, cal ? `${cal.totals.renters} ${cal.totals.renters === 1 ? "Renter" : "Renters"}` : ""],
+              ["Collected", cal?.totals.collected, { color: STATUS_TEXT.green }, "Money In"],
+              ["Remaining", cal?.totals.remaining, { color: cal && cal.totals.remaining > 0 ? STATUS_TEXT.red : "#111114" }, "Not Paid Yet"],
             ] as const).map(([label, value, tone, hint]) => (
               <div key={label} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[#FAFAFB] px-3 py-2 sm:block" data-testid={`week-total-${label.toLowerCase()}`}>
                 <div className="text-[11px] font-medium text-[#55555E]">{label}</div>
                 {cal ? (
-                  <div className={`truncate text-[18px] font-semibold tabular-nums ${tone}`}>{usd(value ?? 0)}</div>
+                  <div className="truncate text-[18px] font-semibold tabular-nums" style={tone}>{usd(value ?? 0)}</div>
                 ) : (
                   <div aria-busy="true" className="mt-1 h-6 w-20 animate-pulse rounded-md bg-[#F0F0F2]" />
                 )}
@@ -391,7 +392,7 @@ function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
       </div>
       <div className="mt-1.5 truncate text-[16px] font-semibold tabular-nums text-[#111114]" data-testid="week-day-projected">{usd(day.projected)}</div>
       <div className="text-[10px] text-[#8A8A93]">Projected</div>
-      <div className={`mt-1 break-words text-[12px] font-medium leading-tight tabular-nums ${day.collected > 0 ? "text-[#16A34A]" : "text-[#55555E]"}`} data-testid="week-day-collected">
+      <div className="mt-1 break-words text-[12px] font-medium leading-tight tabular-nums" style={{ color: day.collected > 0 ? STATUS_TEXT.green : "#55555E" }} data-testid="week-day-collected">
         {collectedLine}
       </div>
       <div className="mt-0.5 text-[11px] text-[#55555E]" data-testid="week-day-renters">
@@ -510,7 +511,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                   {renderVehicle(r.vehicleId)}
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#55555E]">
                     <span>{s.label}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`}>{WEEK_ITEM_STATUS_LABEL[s.status]}</span>
+                    <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]}>{WEEK_ITEM_STATUS_LABEL[s.status]}</span>
                     <span>{s.autopay ? "Autopay" : "Manual"}</span>
                   </div>
                   <AppliedTimings applied={s.applied} />
@@ -542,7 +543,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{s.label}</td>
                       <td className={`${tdAmount} font-medium`}>{usd(s.amount)}</td>
-                      <td className={tdStatus}><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[s.status]}`} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
+                      <td className={tdStatus}><span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
                       <td className={`${td} whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
                       <td className={`${td} whitespace-nowrap`}><AppliedTimings applied={s.applied} /></td>
                     </tr>
@@ -573,7 +574,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                 <li key={c.key} className="space-y-1.5 px-3 py-2.5 text-[13px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span>
-                    <span className="font-semibold tabular-nums text-[#16A34A]">{usd(c.amount)}</span>
+                    <span className="font-semibold tabular-nums" style={{ color: STATUS_TEXT.green }}>{usd(c.amount)}</span>
                   </div>
                   {renderVehicle(r.vehicleId)}
                   <div className="text-[12px] text-[#55555E]">{c.label}</div>
@@ -604,7 +605,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{c.label}</td>
                       <td className={`${td} whitespace-nowrap`}><ReceivedTiming item={c} /></td>
-                      <td className={`${tdAmount} font-medium text-[#16A34A]`}>{usd(c.amount)}</td>
+                      <td className={`${tdAmount} font-medium`} style={{ color: STATUS_TEXT.green }}>{usd(c.amount)}</td>
                     </tr>
                   );
                 })}

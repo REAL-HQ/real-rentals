@@ -27,13 +27,13 @@ export function CollectionsCard({ applicationId, canSee }: { applicationId: stri
   const open = items.filter((i) => isOpenCollectionStatus(i.status));
   if (open.length === 0) return null;
   return (
-    <section data-testid="collections-card" className="rounded-xl border border-rose-200 bg-rose-50 p-4">
+    <section data-testid="collections-card" className="rounded-xl border border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)] p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Scale className="h-4 w-4 text-rose-800" />
-        <h3 className="text-sm font-semibold text-rose-900">Collections</h3>
-        <span className="ml-auto text-sm font-semibold tabular-nums text-[#D03020]" data-testid="collections-card-total">{usd(collectionsTotal(open))}</span>
+        <Scale className="h-4 w-4 text-[#D70015]" />
+        <h3 className="text-sm font-semibold text-[#D70015]">Collections</h3>
+        <span className="ml-auto text-sm font-semibold tabular-nums text-[#D70015]" data-testid="collections-card-total">{usd(collectionsTotal(open))}</span>
       </div>
-      <p className="mt-1 text-xs text-rose-900/80">Owed after the rental ended. Not part of Overdue, and never texted or emailed automatically.</p>
+      <p className="mt-1 text-xs text-[#D70015]/80">Owed after the rental ended. Not part of Overdue, and never texted or emailed automatically.</p>
       <ul className="mt-2 space-y-1">
         {open.map((i) => (
           <li key={i.id} className="flex items-center gap-2 text-[12px]">

@@ -11,6 +11,7 @@ import { cleanEmailList, isValidEmail } from "@/lib/email-list";
 import { Switch } from "@/components/ui/switch";
 import { useUnsavedGuard } from "@/lib/unsaved-changes";
 import { useBlocker } from "@tanstack/react-router";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 type SettingsMap = Record<string, any>;
 
@@ -206,9 +207,9 @@ function SectionForm({ sec, saved, framed, onSaved }: {
           {state === "saving" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {state === "saving" ? "Saving…" : state === "error" ? "Retry Save" : "Save Changes"}
         </button>
-        {dirty && state !== "saving" && state !== "error" && <span className="text-xs text-[#B45309]">Unsaved Changes</span>}
-        {!dirty && state === "saved" && <span className="inline-flex items-center gap-1 text-xs text-[#16A34A]"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
-        {state === "error" && <span className="text-xs text-[#D03020]">{error}</span>}
+        {dirty && state !== "saving" && state !== "error" && <span className="text-xs text-[#946800]">Unsaved Changes</span>}
+        {!dirty && state === "saved" && <span className="inline-flex items-center gap-1 text-xs" style={{ color: STATUS_TEXT.green }}><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
+        {state === "error" && <span className="text-xs" style={{ color: STATUS_TEXT.red }}>{error}</span>}
         {dirty && state !== "saving" && <button type="button" className="text-xs text-muted-foreground underline" onClick={() => { setDraft({ ...saved }); setState("idle"); setError(null); }}>Discard</button>}
       </div>
     </div>
@@ -304,7 +305,7 @@ function EmailDeliveryStatus() {
         <p className="text-xs text-muted-foreground">Checking delivery…</p>
       ) : error ? (
         <div className="flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-[#946800] shrink-0 mt-0.5" />
           <div className="text-xs">
             <p className="font-medium">Could not check delivery status.</p>
             <p className="text-muted-foreground mt-0.5 break-words">{error}</p>
@@ -313,7 +314,7 @@ function EmailDeliveryStatus() {
       ) : diag ? (
         <div className="flex items-start gap-2">
           {diag.providerConfigured ? (
-            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: STATUS_TEXT.green }} />
           ) : (
             <AlertTriangle className="w-4 h-4 text-[#D03020] shrink-0 mt-0.5" />
           )}
@@ -374,7 +375,7 @@ function EmailDeliveryStatus() {
           ) : delivery.state === "accepted" ? (
             <span>Accepted by the provider — awaiting delivery confirmation.</span>
           ) : delivery.state === "delivered" ? (
-            <span className="text-[#16A34A] font-medium">Delivered.</span>
+            <span className="font-medium" style={{ color: STATUS_TEXT.green }}>Delivered.</span>
           ) : delivery.state === "bounced" ? (
             <span className="text-[#D03020] font-medium">Bounced{delivery.providerReason ? `: ${delivery.providerReason}` : "."}</span>
           ) : delivery.state === "complained" ? (

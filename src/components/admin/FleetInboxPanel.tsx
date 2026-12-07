@@ -462,7 +462,7 @@ function BatchView({ batchId, onBack, isManager }: { batchId: string; onBack: ()
         <section className="rounded-xl border border-[#EDEDF0] bg-white p-4 space-y-1">
           <div className="text-[13px] font-semibold mb-1">Last apply</div>
           {results.map((r) => (
-            <div key={r.proposalId} className={`text-xs ${r.ok ? "text-emerald-700" : "text-[#D03020]"}`}>
+            <div key={r.proposalId} className={`text-xs ${r.ok ? "text-[#1F7F36]" : "text-[#D70015]"}`}>
               {r.ok ? <CheckCircle2 className="w-3.5 h-3.5 inline mr-1" /> : <AlertTriangle className="w-3.5 h-3.5 inline mr-1" />}
               {(props.find((p) => p.id === r.proposalId)?.vin ?? "Entry")} — {r.message}
             </div>

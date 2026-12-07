@@ -5,13 +5,14 @@ import { recordCount } from "@/lib/accounting-filters";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { HelpTip } from "./HelpTip";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 function money(cents: number | null): string {
   if (cents === null) return "-";
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
-const TONE = { good: "text-[#16A34A]", bad: "text-[#D03020]", muted: "text-[#55555E]" } as const;
+const TONE = { good: { color: STATUS_TEXT.green }, bad: { color: STATUS_TEXT.red }, muted: { color: "#55555E" } } as const;
 
 /** Card subtext lines. Short lines that stack (one per part), never one long truncated line. */
 export function kpiDetails(k: ScopedKpis | null, period: string): Record<"revenue" | "expenses" | "profit", string[]> {
@@ -81,7 +82,7 @@ export function KpiCards({ kpis, status, period, filtered, onClear, onRetry }: {
               </div>
               {status === "ready" ? (
                 <>
-                  <div className={`mt-2 truncate text-[26px] font-semibold tabular-nums ${TONE[card.tone]}`}>{money(card.value)}</div>
+                  <div className="mt-2 truncate text-[26px] font-semibold tabular-nums" style={TONE[card.tone]}>{money(card.value)}</div>
                   <div className="mt-0.5 space-y-0.5 text-[12px] leading-[18px] text-[#55555E]" data-testid={`accounting-kpi-detail-${card.id}`}>
                     {details[card.id].map((line, i) => (
                       <div key={i} className="whitespace-normal break-words">{line}</div>

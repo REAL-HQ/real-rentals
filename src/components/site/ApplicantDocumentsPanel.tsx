@@ -83,7 +83,7 @@ export function ApplicantDocumentsPanel({ token }: { token: string }) {
           Upload a missing document, add more files to any section, or replace one, like a clearer photo of your driver's license. Your driver portal opens once your rental is paid at pickup.
         </p>
         {failed ? (
-          <p className="mt-6 text-sm text-red-700 text-center">This Link Has Expired. Request A New One From The Sign-In Page.</p>
+          <p className="mt-6 text-sm text-[#D70015] text-center">This Link Has Expired. Request A New One From The Sign-In Page.</p>
         ) : !rows ? (
           <p className="mt-6 text-sm text-muted-foreground text-center">Loading Your Documents…</p>
         ) : (
@@ -126,7 +126,7 @@ export function ApplicantDocumentsPanel({ token }: { token: string }) {
           </ul>
         )}
         {message ? (
-          <p role="status" className={`mt-4 text-sm ${message.ok ? "text-emerald-700" : "text-red-700"}`}>{message.text}</p>
+          <p role="status" className={`mt-4 text-sm ${message.ok ? "text-[#1F7F36]" : "text-[#D70015]"}`}>{message.text}</p>
         ) : null}
       </div>
     </div>

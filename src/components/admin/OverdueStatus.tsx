@@ -1,11 +1,13 @@
 import { dueBadge, etDateISO, overdueLabel } from "@/lib/active-rentals";
 import { DANGER_BADGE } from "@/lib/badge-tone";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+
 
 /**
- * Status column on Active Rentals. Overdue stays the solid red pill.
- * Due today is a flat amber pill. A future due date stays the green Current pill.
+ * Status column on Active Rentals. Overdue keeps the deliberate DANGER_BADGE.
+ * Due today is a flat yellow pill. A future due date stays the green Current pill.
  */
-const GREEN = { backgroundColor: "rgba(80,192,96,0.08)", color: "#50C060" };
+const GREEN = { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green };
 
 export function OverdueStatus({
   days,
@@ -34,7 +36,8 @@ export function OverdueStatus({
     return (
       <span
         data-testid="overdue-due-pill"
-        className="inline-flex items-center rounded-full bg-[#FFF4D6] px-2 py-0.5 text-[11px] font-semibold text-[#8A6A00]"
+        className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
+        style={{ backgroundColor: STATUS_TINT.yellow, color: STATUS_TEXT.yellow }}
       >
         Due
       </span>

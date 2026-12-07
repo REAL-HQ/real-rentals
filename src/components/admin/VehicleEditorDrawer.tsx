@@ -1,4 +1,5 @@
 import { notifyVehicleSaved } from "@/lib/vehicle-saved-event";
+import { STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
 import { VehicleBodyTypeSelect } from "./VehicleBodyTypeSelect";
 import { setUnsaved } from "@/lib/unsaved-changes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -343,8 +344,8 @@ export function VehicleEditorDrawer({
             <h2 className="text-[15px] font-semibold text-[#111114] truncate">Edit Vehicle</h2>
             <p className="text-[12px] text-[#9A9AA3] truncate">
               {[profile.unitLabel, formatVehicleIdentityLine(profile.vehicle ?? {})].filter(Boolean).join(" · ")}
-              {hasChanges && <span className="ml-2 text-[#C68A12]">· Unsaved changes</span>}
-              {!hasChanges && justSaved && <span className="ml-2 text-[#3E9A4C]">· Saved</span>}
+              {hasChanges && <span className="ml-2" style={{ color: STATUS_TEXT.yellow }}>· Unsaved changes</span>}
+              {!hasChanges && justSaved && <span className="ml-2" style={{ color: STATUS_TEXT.green }}>· Saved</span>}
             </p>
           </div>
           <button
@@ -374,7 +375,7 @@ export function VehicleEditorDrawer({
               >
                 <g.icon className="w-3.5 h-3.5" strokeWidth={1.75} />
                 {g.label}
-                {marked && <span className="h-1.5 w-1.5 rounded-full bg-[#C68A12]" />}
+                {marked && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: STATUS_COLORS.yellow }} />}
               </button>
             );
           })}
@@ -961,11 +962,11 @@ export function VehicleEditorDrawer({
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…
               </span>
             ) : justSaved && !hasChanges ? (
-              <span className="inline-flex items-center gap-1.5 text-[#3E9A4C]">
+              <span className="inline-flex items-center gap-1.5" style={{ color: STATUS_TEXT.green }}>
                 <Check className="w-3.5 h-3.5" /> Saved
               </span>
             ) : hasChanges ? (
-              <span className="text-[#C68A12]">Unsaved changes</span>
+              <span style={{ color: STATUS_TEXT.yellow }}>Unsaved changes</span>
             ) : (
               <span className="text-[#9A9AA3]">No changes</span>
             )}

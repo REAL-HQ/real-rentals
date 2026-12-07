@@ -64,7 +64,7 @@ export function WaitlistTagsDialog({
       />
       <ModalBody className="space-y-5">
         {!storageAvailable ? (
-          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <p role="status" className="rounded-lg border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] px-3 py-2 text-sm text-[#946800]">
             Tag storage is not connected yet. You can review the editor, but saving is disabled and no changes will be made.
           </p>
         ) : null}

@@ -52,7 +52,7 @@ function PaymentHistoryCardLive({ previewDriverId }: { previewDriverId?: string 
     amount: { kind: "number", firstDir: "desc", get: (charge) => paymentById.get(charge.id)?.collectedCents ?? charge.amountCents },
   });
 
-  if (error) return <p className="text-sm text-red-700">Payment History Could Not Be Loaded</p>;
+  if (error) return <p className="text-sm text-[#D70015]">Payment History Could Not Be Loaded</p>;
   if (!history) return <p className="text-sm text-muted-foreground">Loading Payment History</p>;
 
   async function download(payment: HistoryPayment) {
@@ -84,7 +84,7 @@ function PaymentHistoryCardLive({ previewDriverId }: { previewDriverId?: string 
         </span>
       </p>
       {history.truncated ? <p className="mt-2 text-sm text-muted-foreground">Some Charges Were Not Loaded.</p> : null}
-      {downloadError ? <p className="mt-2 text-sm text-red-700">Invoice PDF Could Not Be Created.</p> : null}
+      {downloadError ? <p className="mt-2 text-sm text-[#D70015]">Invoice PDF Could Not Be Created.</p> : null}
 
       {history.charges.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">No Payment History On File.</p>

@@ -25,6 +25,8 @@ import {
 import { MicroLabel, EmptyState } from "./ui";
 import { FileUploader } from "@/components/FileUploader";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+
 
 // Bringing a fleet in from a spreadsheet.
 //
@@ -297,7 +299,7 @@ function VerdictTable({ rows, emptyLabel }: { rows: RowVerdict[]; emptyLabel: st
             <div className="text-[13px] text-[#111114] truncate">{r.label}</div>
             {r.reason && <div className="text-[11px] text-[#55555E] mt-0.5">{r.reason}</div>}
             {r.warnings.map((w, i) => (
-              <div key={i} className="text-[11px] text-[#C68A12] mt-0.5">
+              <div key={i} className="text-[11px] text-[#946800] mt-0.5">
                 {w}
               </div>
             ))}
@@ -306,7 +308,7 @@ function VerdictTable({ rows, emptyLabel }: { rows: RowVerdict[]; emptyLabel: st
             className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium "
             style={
               r.action === "create"
-                ? { backgroundColor: "rgba(80,192,96,0.10)", color: "#3E9A4C" }
+                ? { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green }
                 : r.action === "skip"
                   ? { backgroundColor: "rgba(85,85,94,0.08)", color: "#55555E" }
                   : { ...DANGER_BADGE_STYLE }
@@ -331,7 +333,7 @@ function Chip({
 }) {
   const s =
     tone === "green"
-      ? { backgroundColor: "rgba(80,192,96,0.10)", color: "#3E9A4C" }
+      ? { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green }
       : tone === "red"
         ? { ...DANGER_BADGE_STYLE }
         : { backgroundColor: "rgba(85,85,94,0.08)", color: "#55555E" };

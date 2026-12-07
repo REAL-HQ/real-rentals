@@ -430,7 +430,7 @@ export function VehicleDocUploadDialog({
                   n === step
                     ? "font-semibold text-[#111114]"
                     : n < step
-                      ? "text-[#1E7B3C]"
+                      ? "text-[#1F7F36]"
                       : "text-[#9A9AA3]"
                 }
               >
@@ -531,7 +531,7 @@ export function VehicleDocUploadDialog({
         )}
 
         {stalled && (
-          <p className="flex items-start gap-1.5 rounded-xl border border-[#F59E0B] bg-[#FFFBEB] p-3 text-[12px] text-[#8A4B00]">
+          <p className="flex items-start gap-1.5 rounded-xl border border-[#FFCC33] bg-[rgba(255,204,51,0.20)] p-3 text-[12px] text-[#946800]">
             <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>
               Reading is taking longer than usual. The file is saved and linked to this vehicle —
@@ -580,9 +580,9 @@ export function VehicleDocUploadDialog({
                         <Loader2 className="w-3.5 h-3.5 animate-spin" /> {fs.label}
                       </span>
                     ) : fs.failed ? (
-                      <span className="text-[#B3261E]">{fs.label} · Could Not Read</span>
+                      <span className="text-[#D70015]">{fs.label} · Could Not Read</span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[#1E7B3C]">
+                      <span className="inline-flex items-center gap-1 text-[#1F7F36]">
                         <Check className="w-3.5 h-3.5" /> {fs.label}
                       </span>
                     )}
@@ -593,23 +593,23 @@ export function VehicleDocUploadDialog({
                     )}
                   </div>
                   {fs.note && (
-                    <p className={fs.failed ? "text-[#B3261E]" : "text-[#55555E]"}>{fs.note}</p>
+                    <p className={fs.failed ? "text-[#D70015]" : "text-[#55555E]"}>{fs.note}</p>
                   )}
                   {mismatch && (
-                    <p className="flex items-center gap-1 text-[#8A4B00]">
+                    <p className="flex items-center gap-1 text-[#946800]">
                       <AlertTriangle className="w-3.5 h-3.5" /> You chose {type?.label}, but this
                       looks like {docClassLabel(i.docClass)}. It is filed as{" "}
                       {docClassLabel(i.docClass)}.
                     </p>
                   )}
                   {expired.length > 0 && (
-                    <p className="flex items-center gap-1 text-[#B3261E]">
+                    <p className="flex items-center gap-1 text-[#D70015]">
                       <AlertTriangle className="w-3.5 h-3.5" /> Expired document — dated{" "}
                       {fmtDate(expired[0])}.
                     </p>
                   )}
                   {vinMismatch && (
-                    <p className="flex items-center gap-1 text-[#B3261E]">
+                    <p className="flex items-center gap-1 text-[#D70015]">
                       <AlertTriangle className="w-3.5 h-3.5" /> Some details differ from this
                       vehicle&apos;s record — see Conflicts below. Nothing was changed.
                     </p>

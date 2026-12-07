@@ -34,9 +34,9 @@ import {
 const MAX_MB = 15;
 
 const STATUS_STYLE: Record<DriverDocStatus, string> = {
-  Current: "border-[#BFE3CC] bg-[#EAF6EE] text-[#1F8A4C]",
-  Expiring: "border-[#F6E7B8] bg-[#FFF8E5] text-[#8A6A00]",
-  Expired: "border-[#F6CFCA] bg-[#FDECEA] text-[#B3261E]",
+  Current: "border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  Expiring: "border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] text-[#946800]",
+  Expired: "border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)] text-[#D70015]",
   Missing: "border-[#E6E6EA] bg-[#F4F4F6] text-[#55555E]",
 };
 
@@ -318,7 +318,7 @@ function DriverDocumentModal({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-[13px] font-medium text-[#111114]">{file.label || file.file_name || "Document"}</span>
                       {isLatest ? (
-                        <span className="rounded-full border border-[#BFE3CC] bg-[#EAF6EE] px-2 py-0.5 text-[10.5px] font-semibold text-[#1F8A4C]">Latest</span>
+                        <span className="rounded-full border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] px-2 py-0.5 text-[10.5px] font-semibold text-[#1F7F36]">Latest</span>
                       ) : (
                         <span className="rounded-full border border-[#E6E6EA] bg-[#F4F4F6] px-2 py-0.5 text-[10.5px] font-semibold text-[#55555E]">
                           {file.is_current ? "Earlier" : "Previous"}

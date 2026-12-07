@@ -8,9 +8,9 @@ import {
 } from "@/lib/standalone-doc";
 
 const TONE: Record<StandaloneFieldType, string> = {
-  signature: "border-[#D03020] bg-[#FFF3F1] text-[#8A1F12]",
-  date: "border-[#2B4FA0] bg-[#EEF3FF] text-[#2B4FA0]",
-  name: "border-[#1E7A32] bg-[#E9F9EC] text-[#1E7A32]",
+  signature: "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D70015]",
+  date: "border-[#0062CC] bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  name: "border-[#1F7F36] bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
 };
 
 /**
@@ -126,7 +126,7 @@ export function PdfFieldPages({
 
   return (
     <div>
-      {err ? <p className="p-3 text-[12px] text-[#8A1F12]">{err}</p> : null}
+      {err ? <p className="p-3 text-[12px] text-[#D70015]">{err}</p> : null}
       {!pages && !err && bytes ? <p className="p-3 text-[12px] text-[#77777F]">Rendering pages…</p> : null}
       <div ref={host} className="space-y-4" data-testid="document-pages" />
     </div>

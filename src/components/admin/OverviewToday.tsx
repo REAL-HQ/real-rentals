@@ -7,6 +7,7 @@ import { displayPersonName } from "@/lib/display-normalize";
 import { getOverviewToday } from "@/lib/overview-today.functions";
 import { OVERVIEW_TODAY_ENABLED, recordedAmount } from "@/lib/overview-today-flag";
 import type { OverviewTodayResult, OverviewTodaySection } from "@/lib/overview-today";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 function showDetail(detail: string): string {
   const withDate = detail.replace(/\d{4}-\d{2}-\d{2}/g, (iso) => fmtDate(iso) || iso).replaceAll("_", " ");
@@ -77,7 +78,7 @@ export default function OverviewToday() {
     return (
       <section aria-label="Today" className="rounded-2xl border border-[#EDEDF0] bg-white p-4">
         <h2 className="text-[15px] font-semibold text-[#111114]">Today</h2>
-        <p className="mt-1 text-[13px] text-[#CC0000]">Today Could Not Be Loaded</p>
+        <p className="mt-1 text-[13px]" style={{ color: STATUS_TEXT.red }}>Today Could Not Be Loaded</p>
       </section>
     );
   }

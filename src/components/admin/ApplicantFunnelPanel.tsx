@@ -58,7 +58,7 @@ export function ApplicantFunnelPanel() {
 
       {isLoading ? <p className="text-[13px] text-[#55555E]">Loading the funnel.</p> : null}
       {error ? (
-        <p className="text-[13px] text-[#8A1F12]">{error instanceof Error ? error.message : "Could not load the funnel."}</p>
+        <p className="text-[13px] text-[#D70015]">{error instanceof Error ? error.message : "Could not load the funnel."}</p>
       ) : null}
 
       {data ? (

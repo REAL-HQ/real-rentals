@@ -134,14 +134,14 @@ export function BlacklistCard({
   return (
     <section
       data-testid="blacklist-card"
-      className={`rounded-xl border p-4 ${active ? "border-rose-200 bg-rose-50" : "border-[#EDEDF0] bg-white"}`}
+      className={`rounded-xl border p-4 ${active ? "border-[rgba(255,59,48,0.30)] bg-[rgba(255,59,48,0.10)]" : "border-[#EDEDF0] bg-white"}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <ShieldAlert className={`h-4 w-4 ${active ? "text-rose-800" : "text-[#9A9AA3]"}`} />
+        <ShieldAlert className={`h-4 w-4 ${active ? "text-[#D70015]" : "text-[#9A9AA3]"}`} />
         <h3 className="text-[13px] font-semibold text-[#111114]">Blacklist And Warnings</h3>
         {active ? <BlacklistedBadge title={active.reasonLabel} /> : null}
         {!active && liveStrikes.length ? (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+          <span className="rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-[11px] font-medium text-[#946800]">
             {liveStrikes.length} Warning{liveStrikes.length === 1 ? "" : "s"}
           </span>
         ) : null}
@@ -231,7 +231,7 @@ export function BlacklistCard({
       )}
 
       {profile.matches.length ? (
-        <p className="mt-2 text-[12px] font-medium text-rose-800" data-testid="blacklist-matches">
+        <p className="mt-2 text-[12px] font-medium text-[#D70015]" data-testid="blacklist-matches">
           Matches A Blacklisted Renter On:{" "}
           {[...new Set(profile.matches.flatMap((m) => m.kinds))].map(identifierKindLabel).join(", ")}. Never
           auto-approved; an Owner or Admin must confirm it is not the same person.
@@ -256,7 +256,7 @@ export function BlacklistCard({
         </ul>
       ) : null}
       {eligibleKinds.length && !active ? (
-        <p className="mt-2 text-[12px] font-medium text-amber-800">
+        <p className="mt-2 text-[12px] font-medium text-[#946800]">
           Second Strike Reached: {eligibleKinds.map((k) => k.label).join(", ")}. Eligible For Blacklist.
         </p>
       ) : null}

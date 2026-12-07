@@ -54,7 +54,7 @@ function LeadFollowUpDraftBody({ applicationId }: { applicationId: string }) {
     return <p className="mt-3 text-xs text-muted-foreground">Loading Draft…</p>;
   }
   if (state === "error") {
-    return <p className="mt-3 text-xs text-red-700">The Draft Could Not Be Loaded.</p>;
+    return <p className="mt-3 text-xs text-[#D70015]">The Draft Could Not Be Loaded.</p>;
   }
   if (state === "empty" || !draft) return null;
 

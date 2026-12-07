@@ -1222,7 +1222,7 @@ function CheckoutSignOffCard() {
           </p>
         </div>
         {signed ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-1 text-xs font-medium">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(76,217,100,0.14)] text-[#1F7F36] px-2.5 py-1 text-xs font-medium">
             <CheckCircle2 className="w-3.5 h-3.5" /> Signed
           </span>
         ) : (
@@ -1246,9 +1246,9 @@ function CheckoutSignOffCard() {
       </dl>
 
       {failed.length > 0 ? (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-          <div className="text-sm font-semibold text-amber-900">Noted before you took the car</div>
-          <ul className="mt-1 space-y-0.5 text-sm text-amber-900/90">
+        <div className="mt-4 rounded-xl border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] p-3">
+          <div className="text-sm font-semibold text-[#946800]">Noted before you took the car</div>
+          <ul className="mt-1 space-y-0.5 text-sm text-[#946800]/90">
             {failed.map((i) => (
               <li key={i.label}>
                 • {i.label}
@@ -1763,10 +1763,10 @@ function IssuesViewInner() {
                   <span
                     className={`text-[10px] tracking-wider px-2 py-0.5 rounded-full ${
                       i.status === "resolved"
-                        ? "bg-emerald-100 text-emerald-800"
+                        ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]"
                         : i.status === "open"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-gray-100 text-gray-700"
+                          ? "bg-[rgba(255,204,51,0.20)] text-[#946800]"
+                          : "bg-[rgba(142,142,147,0.14)] text-[#636366]"
                     }`}
                   >
                     {formatStatusLabel(i.status)}
@@ -1879,8 +1879,8 @@ function ReferralsView() {
                   <span
                     className={`text-[10px] tracking-wider px-2 py-0.5 rounded-full ${
                       r.status === "paid"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-gray-100 text-gray-700"
+                        ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]"
+                        : "bg-[rgba(142,142,147,0.14)] text-[#636366]"
                     }`}
                   >
                     {formatStatusLabel(r.status)}
@@ -2056,7 +2056,7 @@ function DashboardView({
         <div
           role="status"
           data-testid="driver-maintenance-announcement"
-          className="flex w-full items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          className="flex w-full items-start gap-3 rounded-xl border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] p-4 text-sm text-[#946800]"
         >
           <Wrench className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0">
@@ -2430,12 +2430,12 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
             </div>
           </div>
           {billing.paymentStatus === "past_due" && (
-            <div className="mt-4 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm p-3">
+            <div className="mt-4 rounded-lg bg-[rgba(255,59,48,0.10)] border border-[rgba(255,59,48,0.30)] text-[#D70015] text-sm p-3">
               Your rent payment is past due. Update your card or pay the balance below.
             </div>
           )}
           {billing.processing && (
-            <div className="mt-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-sm p-3">
+            <div className="mt-4 rounded-lg bg-[rgba(255,204,51,0.20)] border border-[rgba(255,204,51,0.40)] text-[#946800] text-sm p-3">
               A payment is being confirmed by the card processor. Please don't pay again; your balance updates once it is confirmed.
             </div>
           )}
@@ -2482,12 +2482,12 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
                     <span
                       className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${
                         p.status === "paid"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]"
                           : ["failed", "unpaid", "overdue", "past_due", "late", "collections"].includes(String(p.status))
                             ? DANGER_BADGE
                             : p.status === "pending"
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-gray-100 text-gray-700"
+                              ? "bg-[rgba(255,204,51,0.20)] text-[#946800]"
+                              : "bg-[rgba(142,142,147,0.14)] text-[#636366]"
                       }`}
                     >
                       {formatStatusLabel(p.status)}

@@ -212,10 +212,10 @@ export function ChatListHeader({ title = "Messages", searchOpen, onToggleSearch,
 
 export type ChatLabelTone = "amber" | "red" | "green" | "blue" | "neutral";
 const TONE: Record<ChatLabelTone, string> = {
-  amber: "bg-[#FFF4E0] text-[#9A5B00]",
-  red: "bg-[#FDECEC] text-[#B42318]",
-  green: "bg-[#E8F7EE] text-[#1E7B45]",
-  blue: "bg-[#EAF2FF] text-[#2459C4]",
+  amber: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
+  red: "bg-[rgba(255,59,48,0.10)] text-[#D70015]",
+  green: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  blue: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
   neutral: "bg-[#F4F4F6] text-[#55555E]",
 };
 

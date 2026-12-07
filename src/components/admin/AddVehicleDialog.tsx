@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/app-select";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 import { useCallback, useEffect, useState } from "react";
 import { useVehicleDefaultPrefill } from "./useVehicleDefaults";
 import { bodyTypeLabel, DEFAULT_FIELD_LABELS } from "@/lib/vehicle-defaults";
@@ -143,9 +144,9 @@ function DocumentsStep({
   const [added, setAdded] = useState(false);
   return (
     <div className="p-6 space-y-4">
-      <div className="rounded-lg bg-[rgba(32,160,96,0.08)] px-3.5 py-2.5 flex items-start gap-2">
-        <Check className="w-3.5 h-3.5 text-[#1C8F57] shrink-0 mt-0.5" />
-        <p className="text-[12px] text-[#13613B] leading-relaxed">
+      <div className="rounded-lg px-3.5 py-2.5 flex items-start gap-2" style={{ backgroundColor: STATUS_TINT.green }}>
+        <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: STATUS_TEXT.green }} />
+        <p className="text-[12px] leading-relaxed" style={{ color: STATUS_TEXT.green }}>
           <span className="font-medium">{label} is saved.</span> Adding the registration, insurance
           card or title now is optional — these are what the expiry warnings and the readiness
           checklist read. You can add them any time from the vehicle&apos;s Paperwork tab.
@@ -383,9 +384,9 @@ function ManualForm({
   return (
     <form onSubmit={submit} className="p-6 space-y-5">
       {prefill && (
-        <div className="rounded-lg bg-[rgba(240,192,64,0.08)] px-3.5 py-2.5 flex items-start gap-2">
-          <AlertTriangle className="w-3.5 h-3.5 text-[#C68A12] shrink-0 mt-0.5" />
-          <p className="text-[12px] text-[#8A6410] leading-relaxed">
+        <div className="rounded-lg px-3.5 py-2.5 flex items-start gap-2" style={{ backgroundColor: STATUS_TINT.yellow }}>
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: STATUS_TEXT.yellow }} />
+          <p className="text-[12px] leading-relaxed" style={{ color: STATUS_TEXT.yellow }}>
             These came off the document you photographed. Read them against the paper in front of you
             before saving — a transcription is not a verification.
           </p>

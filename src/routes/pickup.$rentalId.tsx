@@ -74,7 +74,7 @@ function PickupPage() {
   }
 
   if (!view) {
-    return <main className="mx-auto max-w-md p-4">{error ? <p className="text-sm text-red-700">{error} <Link to="/admin" className="underline">Back Office</Link></p> : <Loader2 className="h-5 w-5 animate-spin" />}</main>;
+    return <main className="mx-auto max-w-md p-4">{error ? <p className="text-sm text-[#D70015]">{error} <Link to="/admin" className="underline">Back Office</Link></p> : <Loader2 className="h-5 w-5 animate-spin" />}</main>;
   }
   const done = !!view.saved?.completedAt;
   const odoOk = /^\d{1,7}$/.test(odometer);
@@ -90,7 +90,7 @@ function PickupPage() {
       <section className="space-y-1 rounded-lg border p-3">
         {view.gates.map((g) => (
           <div key={g.key} className="flex items-center gap-2 text-sm">
-            {g.met ? <CheckCircle2 className="h-4 w-4 text-green-600" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
+            {g.met ? <CheckCircle2 className="h-4 w-4 text-[#1F7F36]" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
             <span>{g.label}</span>
           </div>
         ))}
@@ -103,7 +103,7 @@ function PickupPage() {
         </p>
       </section>
 
-      {!view.tableReady && <p className="text-sm text-red-700">The pickup checklist needs its database update before it can be saved.</p>}
+      {!view.tableReady && <p className="text-sm text-[#D70015]">The pickup checklist needs its database update before it can be saved.</p>}
 
       {done ? (
         <section className="rounded-lg border p-3 text-sm">
@@ -116,7 +116,7 @@ function PickupPage() {
         <>
           <section className="space-y-2">
             <h2 className="font-medium">1. Photo of the renter holding their license</h2>
-            {view.licensePhoto ? <p className="text-sm text-green-700">Photo saved.</p> : null}
+            {view.licensePhoto ? <p className="text-sm text-[#1F7F36]">Photo saved.</p> : null}
             <FileUploader upload={uploadLicensePhoto} autoStart accept="image/*" camera multiple={false} maxFiles={1} disabled={busy} variant="inline" title={view.licensePhoto ? "Retake Photo" : "Take Photo"} />
           </section>
           <section className="space-y-2">
@@ -145,7 +145,7 @@ function PickupPage() {
           </Button>
         </>
       )}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-[#D70015]">{error}</p>}
     </main>
   );
 }

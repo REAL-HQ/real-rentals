@@ -8,6 +8,7 @@ import { PAYMENT_METHODS } from "@/lib/agreement-prep";
 import { sendUpdatedAgreement } from "@/lib/rental-amendment.functions";
 import { AMENDMENT_RATE_MAX, AMENDMENT_RATE_MIN } from "@/lib/rental-amendment";
 import { useDnc } from "@/components/admin/DncGuard";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 const CONSENT_CHANNELS = [
   { value: "sms", label: "Text Message" },
@@ -182,13 +183,13 @@ export function UpdatedAgreementDialog({
           </div>
         </fieldset>
         {outOfBounds && (
-          <label className="flex items-start gap-2 text-[12px] text-[#C68A12]">
+          <label className="flex items-start gap-2 text-[12px]" style={{ color: STATUS_TEXT.yellow }}>
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 h-4 w-4" data-testid="amend-bounds-ack" />
             ${valid ? newRate : ""}/week is outside the usual ${AMENDMENT_RATE_MIN}–${AMENDMENT_RATE_MAX}. I confirm this rate is intended.
           </label>
         )}
         {error && (
-          <p className="rounded-lg bg-[rgba(208,48,32,0.06)] px-3 py-2 text-[12px] text-[#D03020]" data-testid="amend-error">
+          <p className="rounded-lg px-3 py-2 text-[12px]" style={{ backgroundColor: STATUS_TINT.red, color: STATUS_TEXT.red }} data-testid="amend-error">
             {error}
           </p>
         )}

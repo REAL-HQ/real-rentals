@@ -101,7 +101,7 @@ function CityCard({ card, onWaitlist }: { card: LocationCard; onWaitlist: () => 
       <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
       <div className="absolute top-3 right-3">
         {isLive ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-green-500/95 text-white text-[10px] font-semibold px-2 py-1 backdrop-blur">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(76,217,100,0.14)]0/95 text-white text-[10px] font-semibold px-2 py-1 backdrop-blur">
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> Live
           </span>
         ) : (

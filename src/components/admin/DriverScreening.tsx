@@ -276,7 +276,7 @@ export function InterviewTab({
                     onClick={() => toggleApp(a)}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
                       on
-                        ? "border-real-red bg-red-50 text-red-800"
+                        ? "border-real-red bg-[rgba(255,59,48,0.10)] text-[#D70015]"
                         : "border-border bg-white hover:bg-soft"
                     }`}
                   >
@@ -466,7 +466,7 @@ export function InterviewTab({
             </Row>
           )}
           {s.has_personal_insurance === false && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <div className="flex items-start gap-2 rounded-md border border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] px-3 py-2 text-sm text-[#946800]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               Driver Must Obtain A Policy Before Vehicle Release.
             </div>
@@ -686,7 +686,7 @@ export function InsuranceVerificationCard({
         <PhoneCall className="h-4 w-4 text-muted-foreground" />
         <div className="text-sm font-semibold">Insurance Verification Call</div>
         {screening?.insurance_verified && (
-          <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+          <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] px-2 py-0.5 text-[10px] font-semibold text-[#1F7F36]">
             <CheckCircle2 className="h-3 w-3" /> Verified
           </span>
         )}

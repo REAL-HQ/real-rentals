@@ -44,7 +44,7 @@ describe("For Sale status", () => {
     const tones = read("src/components/ui/badge.tsx");
     expect(badge).toContain('key === "for_sale" ? "sale"');
     expect(badge).toContain('key === "for_sale" ? "For Sale"');
-    expect(tones).toContain('sale: "border-[#007AFF]/30 bg-[#E8F3FF] text-[#007AFF]"');
+    expect(tones).toContain('sale: { backgroundColor: STATUS_TINT.blue, color: STATUS_TEXT.blue, borderColor: STATUS_COLORS.blue }');
 
     const snapshot = summarizeFleet([
       { status: "available" },

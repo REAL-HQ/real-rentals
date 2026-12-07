@@ -7,6 +7,7 @@ import { requestEmailSignup } from "@/lib/auth-signup.functions";
 import { Logo } from "@/components/site/Logo";
 import { toast } from "sonner";
 import { ShieldCheck, AlertTriangle, Loader2, Eye, EyeOff } from "lucide-react";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 // Accepting a back-office invitation.
 //
@@ -104,7 +105,7 @@ function InvitePage() {
 
         {phase === "done" && (
           <div className="text-center">
-            <ShieldCheck className="w-10 h-10 text-[#16A34A] mx-auto" strokeWidth={1.75} />
+            <ShieldCheck className="w-10 h-10 mx-auto" style={{ color: STATUS_TEXT.green }} strokeWidth={1.75} />
             <h1 className="text-2xl font-semibold mt-4">You're In</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               You now have <strong>{roleLabel}</strong> access to the REAL RENTALS back office.

@@ -17,7 +17,7 @@ export function RenterPaymentBanner({
     <div
       data-renter-payment-banner={model.tone}
       className={`rounded-xl border px-4 py-3 text-sm ${
-        pastDue ? "border-amber-200 bg-amber-50 text-amber-950" : "border-border bg-[#FAFAFB] text-[#111114]"
+        pastDue ? "border-[rgba(255,204,51,0.40)] bg-[rgba(255,204,51,0.20)] text-[#946800]" : "border-border bg-[#FAFAFB] text-[#111114]"
       }`}
     >
       {pastDue ? (

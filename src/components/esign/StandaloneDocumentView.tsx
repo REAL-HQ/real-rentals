@@ -38,7 +38,7 @@ export function StandaloneDocumentView({ source }: { source: SourcePdfClient }) 
           ))}
         </ul>
       ) : null}
-      {err ? <p className="p-3 text-[13px] text-[#8A1F12]">{err} Ask the team to resend the link.</p> : null}
+      {err ? <p className="p-3 text-[13px] text-[#D70015]">{err} Ask the team to resend the link.</p> : null}
       <PdfFieldPages bytes={bytes} fields={source.fallback ? [] : source.fields} />
     </div>
   );

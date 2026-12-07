@@ -400,7 +400,7 @@ describe("re-entry alerts", () => {
   test("the admin shows a red alert with matched fields and matched person", () => {
     const ui = readFileSync(new URL("../src/components/admin/BlacklistMatchAlert.tsx", import.meta.url), "utf8");
     expect(ui).toMatch(/role="alert"/);
-    expect(ui).toMatch(/bg-rose-50/);
+    expect(ui).toMatch(/bg-\[rgba\(255,59,48,0\.10\)\]/);
     expect(ui).toMatch(/matchedName/);
     expect(ui).toMatch(/matchedKinds\.map\(identifierKindLabel\)/);
     const panel = readFileSync(new URL("../src/components/admin/DriversPanel.tsx", import.meta.url), "utf8");

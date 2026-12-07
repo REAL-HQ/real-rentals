@@ -34,8 +34,8 @@ export function FleetFileThumb({ item, store, onOpen }: { item: Item; store: Pre
   else if (thumb && p?.state === "ready") inner = <img src={p.url} alt="" className="h-full w-full object-cover" />;
   else if (thumb && (!p || p.state === "loading")) inner = <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-[#9A9AA3]" />;
   else if (p?.state === "restricted") inner = <span className="text-[10px] font-semibold text-[#55555E]">Restricted</span>;
-  else if (thumb && p?.state === "error") inner = <span className="text-[10px] font-semibold text-[#B45309]">No Preview</span>;
-  else inner = <span className="text-[11px] font-bold text-[#1D4ED8]">{typeLabel(kind, name)}</span>;
+  else if (thumb && p?.state === "error") inner = <span className="text-[10px] font-semibold text-[#946800]">No Preview</span>;
+  else inner = <span className="text-[11px] font-bold text-[#0062CC]">{typeLabel(kind, name)}</span>;
   return (
     <button
       ref={ref}
@@ -45,7 +45,7 @@ export function FleetFileThumb({ item, store, onOpen }: { item: Item; store: Pre
       disabled={!item.document_id}
       onClick={onOpen}
       aria-label={`Preview ${name}`}
-      className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#EDEDF0] bg-[#EEF2FF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-default"
+      className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#EDEDF0] bg-[rgba(0,122,255,0.12)] focus:outline-none focus:ring-2 focus:ring-[#0062CC] disabled:cursor-default"
     >
       {inner}
     </button>
@@ -107,7 +107,7 @@ export function FleetFileLightbox({
             )}
           </div>
           {it?.document_id && p?.state !== "restricted" && (
-            <button type="button" onClick={() => openOriginal(it.document_id!)} className="inline-flex min-h-[36px] items-center gap-1 rounded-md px-3 text-xs font-medium text-[#1D4ED8] hover:underline">
+            <button type="button" onClick={() => openOriginal(it.document_id!)} className="inline-flex min-h-[36px] items-center gap-1 rounded-md px-3 text-xs font-medium text-[#0062CC] hover:underline">
               <ExternalLink className="h-3.5 w-3.5" /> Open Original
             </button>
           )}

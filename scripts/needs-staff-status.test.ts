@@ -31,13 +31,13 @@ describe("one red badge", () => {
     expect(CONTACT_STATUS_TONE.declined).toBe(DANGER_BADGE);
     expect(DANGER_BADGE).toBe("bg-rose-100 text-rose-800");
   });
-  test("StatusPill red tone uses the same colours as rose-100 / rose-800", () => {
+  test("StatusPill red tone uses the shared status red; the danger badge stays separate", () => {
     expect(toneFor("declined")).toBe("red");
     expect(toneFor("failed")).toBe("red");
     expect(toneFor("overdue")).toBe("red");
     expect(DANGER_BADGE_STYLE).toEqual({ backgroundColor: "#ffe4e6", color: "#9f1239" });
     const ui = readFileSync("src/components/admin/ui.tsx", "utf8");
-    expect(ui).toContain("red: { bg: DANGER_BADGE_STYLE.backgroundColor");
+    expect(ui).toContain("red: { bg: STATUS_TINT.red, fg: STATUS_TEXT.red, ring: STATUS_COLORS.red }");
   });
   test("Drivers list has no Needs Staff pill beside the name", () => {
     const src = readFileSync("src/components/admin/DriversPanel.tsx", "utf8");

@@ -28,7 +28,7 @@ export function FinancialDocumentReview({ d, isManager, openFile }: { d: any; is
             return (
               <div className="flex gap-2 text-xs">
                 <span className="w-28 shrink-0 text-[#9A9AA3]">{label}</span>
-                <span className={`min-w-0 break-words ${low ? "text-[#B45309]" : "text-[#111114]"}`}>{val}{low ? " (Hard To Read)" : ""}</span>
+                <span className={`min-w-0 break-words ${low ? "text-[#946800]" : "text-[#111114]"}`}>{val}{low ? " (Hard To Read)" : ""}</span>
               </div>
             );
           };
@@ -56,14 +56,14 @@ export function FinancialDocumentReview({ d, isManager, openFile }: { d: any; is
                 {row("Account", f.accountLast4 ? `Ending ${f.accountLast4}` : null)}
               </div>
               {r && r.duplicates.length > 0 && (
-                <div className="rounded-lg bg-[#FEF3F2] px-3 py-2 text-xs text-[#B42318] space-y-1">
+                <div className="rounded-lg bg-[rgba(255,59,48,0.10)] px-3 py-2 text-xs text-[#D70015] space-y-1">
                   {r.duplicates.map((x, k) => (
                     <div key={k} className="flex gap-1.5"><Copy className="w-3.5 h-3.5 shrink-0 mt-px" /><span><b>{x.strength === "certain" ? "Duplicate" : x.strength === "likely" ? "Likely Duplicate" : "Possible Duplicate"}</b> Of {x.target.type === "expense" ? x.target.label : nameOf(x.target.id)} — {x.reason}</span></div>
                   ))}
                 </div>
               )}
               {r && r.correspondences.length > 0 && (
-                <div className="rounded-lg bg-[#F0F7FF] px-3 py-2 text-xs text-[#1D4ED8] space-y-1">
+                <div className="rounded-lg bg-[rgba(0,122,255,0.12)] px-3 py-2 text-xs text-[#0062CC] space-y-1">
                   {r.correspondences.map((x, k) => (
                     <div key={k} className="flex gap-1.5"><Link2 className="w-3.5 h-3.5 shrink-0 mt-px" /><span><b>{x.relation === "partially_pays" ? "Partial Payment For" : x.relation === "same_expense" ? "Already Recorded As" : x.relation === "paid_by" ? "Paid By" : "Pays"}</b> {x.target.type === "fleet_document" ? nameOf(x.target.id) : x.target.label} — {x.reason}</span></div>
                   ))}
@@ -78,7 +78,7 @@ export function FinancialDocumentReview({ d, isManager, openFile }: { d: any; is
                 </div>
               )}
               {r && r.uncertainties.length > 0 && (
-                <div className="text-xs text-[#B45309] space-y-0.5">
+                <div className="text-xs text-[#946800] space-y-0.5">
                   {r.uncertainties.map((u, k) => <div key={k} className="flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" /><span>{u}</span></div>)}
                 </div>
               )}

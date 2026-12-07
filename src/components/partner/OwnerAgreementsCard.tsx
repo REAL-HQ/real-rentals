@@ -40,7 +40,7 @@ export function OwnerAgreementsCard({ preview: previewProp = false }: { preview?
               </div>
               {r.status === "signed" ? (
                 <>
-                  <span className="rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[11px] font-medium text-[#127A3E]">Signed</span>
+                  <span className="rounded-full bg-[rgba(76,217,100,0.14)] px-2 py-0.5 text-[11px] font-medium text-[#1F7F36]">Signed</span>
                   {r.archived && (
                     <button type="button" className="rounded-md border border-border bg-white px-3 py-1.5 text-xs" onClick={async () => {
                       try {

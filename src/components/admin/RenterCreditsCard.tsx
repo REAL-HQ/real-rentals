@@ -85,7 +85,7 @@ export function RenterCreditsCard({
                 {c.driverName ?? "Renter"} · ${c.amount.toFixed(2)} · {state}
                 {state === "Available" ? (
                   <span
-                    className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${urgent ? "bg-[#FFF4D6] text-[#8A6A00]" : "bg-[#F4F4F6] text-[#55555E]"}`}
+                    className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${urgent ? "bg-[rgba(255,204,51,0.20)] text-[#946800]" : "bg-[#F4F4F6] text-[#55555E]"}`}
                     data-testid="credit-countdown"
                   >
                     {creditCountdownLabel(c.expiresAt, clock)}

@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MoreVertical, ChevronDown, Check, ListFilter } from "lucide-react";
+import { STATUS_TEXT } from "@/lib/status-colors";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
@@ -720,7 +721,7 @@ export function PaymentsPanel({
                     </Select>
                     )}
                     {cover.note ? (
-                      <span className="mt-0.5 block text-[11px] font-medium text-[#50C060]" data-testid="payment-covered-note">{cover.note}</span>
+                      <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
                     ) : null}
                   </td>
                   <td className="px-3 text-[13px]">{paymentMethodLabel(p.payment_method, p)}</td>

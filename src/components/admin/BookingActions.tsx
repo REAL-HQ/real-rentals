@@ -1,4 +1,5 @@
 import { etToday } from "@/lib/money-rules";
+import { STATUS_TEXT } from "@/lib/status-colors";
 import { AppSelect } from "@/components/ui/app-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -437,7 +438,7 @@ function EndRentalDialog({
             ))}
           </div>
           {failedCheckIn && destination === "available" && (
-            <p className="mt-1.5 flex items-start gap-1.5 text-[12px] text-[#C68A12]">
+            <p className="mt-1.5 flex items-start gap-1.5 text-[12px]" style={{ color: STATUS_TEXT.yellow }}>
               <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
               The check-in inspection failed. A car cannot be taken off the road while its rental is
               open, so send it to maintenance here.
@@ -446,7 +447,7 @@ function EndRentalDialog({
         </div>
 
         {!mileage.replace(/[^\d]/g, "") && (
-          <p className="flex items-start gap-1.5 text-[12px] text-[#C68A12]">
+          <p className="flex items-start gap-1.5 text-[12px]" style={{ color: STATUS_TEXT.yellow }}>
             <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
             No return mileage. The rental will close without one, and mileage is append-only — it
             can only be added later as a new reading.

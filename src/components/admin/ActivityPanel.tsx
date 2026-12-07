@@ -28,7 +28,7 @@ const ACTION_GROUPS = [
 
 function actionTone(action: string): string {
   if (action.endsWith(".deleted") || action.endsWith(".revoked")) return "text-[#D03020]";
-  if (action.startsWith("role.") || action.startsWith("invite.")) return "text-[#2563EB]";
+  if (action.startsWith("role.") || action.startsWith("invite.")) return "text-[#0062CC]";
   return "text-muted-foreground";
 }
 
@@ -68,9 +68,9 @@ export function ActivityPanel() {
   return (
     <div className="space-y-6">
       {expiring.length > 0 && (
-        <section className="rounded-xl border border-[#F59E0B] overflow-hidden">
+        <section className="rounded-xl border border-[#FFCC33] overflow-hidden">
           <div className="bg-[rgba(245,158,11,0.08)] px-4 py-2.5 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-[#B45309]" />
+            <AlertTriangle className="w-4 h-4 text-[#946800]" />
             <span className="text-sm font-medium">
               {overdue.length > 0 && (
                 <span className="text-[#D03020]">{overdue.length} already expired</span>
@@ -86,7 +86,7 @@ export function ActivityPanel() {
                   <span className="text-sm font-medium">{e.label}</span>
                   <span className="text-sm text-muted-foreground"> — {e.what}</span>
                 </div>
-                <span className={`text-sm tabular-nums ${e.days < 0 ? "text-[#D03020] font-medium" : "text-[#B45309]"}`}>
+                <span className={`text-sm tabular-nums ${e.days < 0 ? "text-[#D03020] font-medium" : "text-[#946800]"}`}>
                   {e.days < 0
                     ? `expired ${Math.abs(e.days)}d ago`
                     : e.days === 0

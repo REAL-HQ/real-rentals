@@ -314,6 +314,7 @@ import { CONTACT_PEOPLE_FIELDS, CONTACT_PEOPLE_LABELS } from "@/lib/application-
 import { formatUsPhoneInput } from "@/lib/us-phone";
 import { listExpiringRenterDocuments, type ExpiringRenterDocuments } from "@/lib/document-expiry.functions";
 import type { ExpiryScope } from "@/lib/document-expiry";
+import { STATUS_COLORS, STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 const DEPOSIT_STATUSES = ["not_paid", "partially_paid", "paid", "refunded"] as const;
 const PAYMENT_STATUSES = ["current", "late", "past_due", "collections"] as const;
@@ -321,13 +322,13 @@ const CHECK_STATUSES = ["pending", "passed", "failed"] as const;
 const CHECK_STATUS_LABELS = { pending: "Pending", passed: "Passed", failed: "Failed" } as const;
 
 const statusBadge: Record<string, string> = {
-  new: "bg-blue-100 text-blue-800",
-  reviewing: "bg-amber-100 text-amber-800",
-  approved: "bg-emerald-100 text-emerald-800",
-  active: "bg-green-100 text-green-800",
-  suspended: "bg-orange-100 text-orange-800",
+  new: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
+  reviewing: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
+  approved: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  active: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  suspended: "bg-[rgba(255,59,48,0.10)] text-[#D70015]",
   declined: DANGER_BADGE,
-  closed: "bg-gray-200 text-gray-700",
+  closed: "bg-[rgba(142,142,147,0.14)] text-[#636366]",
 };
 
 /**
@@ -1692,9 +1693,9 @@ setDocCounts(requiredDocCounts(rows));
                 const respondedMs = createdMs && contactedMs ? contactedMs - createdMs : null;
                 const waitColor =
                   waitingMs < 15 * 60_000
-                    ? "bg-emerald-100 text-emerald-800"
+                    ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]"
                     : waitingMs < 60 * 60_000
-                      ? "bg-amber-100 text-amber-800"
+                      ? "bg-[rgba(255,204,51,0.20)] text-[#946800]"
                       : DANGER_BADGE;
                 const statusDisplay = driverStatusDisplay(a.status, needsStaff.get(a.id), blacklisted.get(a.id));
                 const rows = [
@@ -3034,7 +3035,7 @@ function DriverDetail({
                   <DncBadge entry={dncEntry} />
                   <StatusPill status={driver.status} />
                   {driver.gclid && (
-                    <span className="text-[10px] font-semibold tracking-[0.04em] text-[#C68A12] bg-[rgba(240,192,64,0.08)] rounded px-1.5 py-0.5">
+                    <span className="text-[10px] font-semibold tracking-[0.04em] text-[#946800] bg-[rgba(255,204,51,0.20)] rounded px-1.5 py-0.5">
                       Google Ads
                     </span>
                   )}
@@ -3838,7 +3839,8 @@ function ReqRow({ ok, label }: { ok: boolean; label: string }) {
       }`}
     >
       <span
-        className={`h-4 w-4 rounded-full grid place-items-center ${ok ? "bg-[#50C060] text-white" : "bg-[#F4F4F6] text-[#9A9AA3]"}`}
+        className={`h-4 w-4 rounded-full grid place-items-center ${ok ? "text-white" : "bg-[#F4F4F6] text-[#9A9AA3]"}`}
+        style={ok ? { backgroundColor: STATUS_COLORS.green } : undefined}
       >
         {ok ? (
           <Check className="w-2.5 h-2.5" strokeWidth={3} />
@@ -3933,7 +3935,7 @@ function StatCard({
       </div>
       {hint && (
         <div
-          className={`mt-1 text-[11px] ${hintTone === "good" ? "text-emerald-700" : "text-amber-700"}`}
+          className={`mt-1 text-[11px] ${hintTone === "good" ? "text-[#1F7F36]" : "text-[#946800]"}`}
         >
           {hint}
         </div>
@@ -3955,7 +3957,7 @@ function SidebarStat({
   tone?: "good" | "warn";
   muted?: boolean;
 }) {
-  const toneCls = tone === "good" ? "text-emerald-700" : tone === "warn" ? "text-amber-700" : "";
+  const toneCls = tone === "good" ? "text-[#1F7F36]" : tone === "warn" ? "text-[#946800]" : "";
   return (
     <div className="flex items-center justify-between gap-3">
       <dt className="inline-flex items-center gap-2 text-xs text-muted-foreground">
@@ -4001,7 +4003,7 @@ function AISnapshotCard({ driver }: { driver: Application }) {
     tier === "hot"
       ? "bg-[#D03020] text-white"
       : tier === "warm"
-        ? "bg-[#C68A12] text-white"
+        ? "bg-[#FFCC33] text-[#111114]"
         : tier === "cold"
           ? "bg-[#55555E] text-white"
           : "bg-[#F4F4F6] text-[#55555E]";
@@ -4704,7 +4706,7 @@ function AutopayActions({ driver }: { driver: any }) {
       onClick={toggle}
       disabled={busy}
       className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-soft disabled:opacity-50 ${
-        active ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-border bg-white"
+        active ? "border-[#4CD964] bg-[rgba(76,217,100,0.14)] text-[#1F7F36]" : "border-border bg-white"
       }`}
     >
       <Wallet className="w-3.5 h-3.5" />
@@ -4739,14 +4741,14 @@ function CardOnFileCard({
         {hasCard ? (
           <Badge
             variant="secondary"
-            className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px]"
+            className="bg-[rgba(76,217,100,0.14)] text-[#1F7F36] hover:bg-[rgba(76,217,100,0.14)] text-[10px]"
           >
             Saved
           </Badge>
         ) : (
           <Badge
             variant="secondary"
-            className="bg-gray-100 text-gray-700 hover:bg-gray-100 text-[10px]"
+            className="bg-[rgba(142,142,147,0.14)] text-[#636366] hover:bg-[rgba(142,142,147,0.14)] text-[10px]"
           >
             Not On File
           </Badge>

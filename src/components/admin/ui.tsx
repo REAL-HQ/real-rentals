@@ -21,11 +21,13 @@ import type { EvidenceTone } from "@/lib/checklist-evidence";
 import { REQUIRED_DOC_TYPES } from "@/components/admin/types";
 import { Button } from "@/components/ui/button";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
+import { STATUS_COLORS, STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 // ---- Design tokens (shared across admin) --------------------------------
 // Canvas #FAFAFB · Card #FFFFFF · Border #EDEDF0 · Ink #111114 · Sub #55555E
-// Muted #9A9AA3 · Accent #D03020 · Semantic: green #50C060 · amber #C68A12
-// · red #D03020 · neutral gray. Type: DM Sans. Micro-label 10px Title Case
+// Muted #9A9AA3 · Accent #D03020 · Semantic: green #4CD964 / text #1F7F36
+// · amber #FFCC33 / text #946800 · red #FF3B30 / text #D70015 · neutral gray.
+// Type: DM Sans. Micro-label 10px Title Case
 // tracking-[0.12em] #9A9AA3 semibold. Icons Lucide 18px stroke 1.75.
 
 const SMALL_WORDS = new Set(["and", "or", "of", "to", "in", "on", "at", "by"]);
@@ -99,9 +101,9 @@ const flatSurface = "rounded-2xl border border-[#EDEDF0] bg-white";
 type Tone = "green" | "amber" | "red" | "neutral";
 
 const TONE: Record<Tone, { bg: string; fg: string; ring: string }> = {
-  green: { bg: "rgba(80,192,96,0.08)", fg: "#50C060", ring: "#50C060" },
-  amber: { bg: "rgba(240,192,64,0.08)", fg: "#C68A12", ring: "#C68A12" },
-  red: { bg: DANGER_BADGE_STYLE.backgroundColor, fg: DANGER_BADGE_STYLE.color, ring: "#D03020" },
+  green: { bg: STATUS_TINT.green, fg: STATUS_TEXT.green, ring: STATUS_COLORS.green },
+  amber: { bg: STATUS_TINT.yellow, fg: STATUS_TEXT.yellow, ring: STATUS_COLORS.yellow },
+  red: { bg: STATUS_TINT.red, fg: STATUS_TEXT.red, ring: STATUS_COLORS.red },
   neutral: { bg: "rgba(85,85,94,0.08)", fg: "#55555E", ring: "#9A9AA3" },
 };
 
@@ -420,7 +422,7 @@ export function MetricCard({
         {hasDelta && (
           <span
             className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${
-              urgent ? "text-white/90" : positive ? "text-[#50C060]" : "text-[#D03020]"
+              urgent ? "text-white/90" : positive ? "text-success" : "text-[#D70015]"
             }`}
           >
             {positive ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
@@ -875,7 +877,7 @@ export function ReadinessSummary({
             <ul className="space-y-1.5">
               {result.positives.map((f) => (
                 <li key={f.key} className="flex items-start gap-2 text-[12px] text-[#111114]">
-                  <Check className="w-3.5 h-3.5 mt-0.5 text-[#50C060] shrink-0" strokeWidth={2.5} />
+                  <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: STATUS_TEXT.green }} strokeWidth={2.5} />
                   <span className="min-w-0">
                     {f.detail}
                     {f.evidence && (
@@ -984,7 +986,7 @@ export function Timeline({
               {!last && (
                 <span
                   className="absolute left-[11px] top-6 bottom-0 w-px"
-                  style={{ backgroundColor: done ? "#50C060" : "#EDEDF0" }}
+                  style={{ backgroundColor: done ? STATUS_COLORS.green : "#EDEDF0" }}
                 />
               )}
               <span
@@ -995,7 +997,7 @@ export function Timeline({
                       ? "border-[#D03020] bg-white"
                       : "border-[#EDEDF0] bg-white"
                 }`}
-                style={done ? { backgroundColor: "#50C060" } : undefined}
+                style={done ? { backgroundColor: STATUS_COLORS.green } : undefined}
               >
                 {done ? (
                   <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />

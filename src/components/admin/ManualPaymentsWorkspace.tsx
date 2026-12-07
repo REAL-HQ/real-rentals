@@ -86,7 +86,7 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
     <ModalShell onClose={onClose} size="workspace" label="Manual Payments">
       <ModalHeader title="Manual Payments" subtitle="Record, verify, reject and reverse payments received outside card checkout." onClose={onClose} />
       <ModalBody>
-        <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div role="status" className="mb-4 rounded-xl border border-[#FFCC33] bg-[rgba(255,204,51,0.20)] p-3 text-sm text-[#946800]">
           <b>{MANUAL_PAYMENTS_LIVE ? "Live" : "Practice Mode — Nothing Is Saved."}</b>{" "}
           Manual payments are not active yet; they wait on the database foundation approval. Actions here stay on this screen,
           never change real charges, never charge a card and disappear when you close this window.
@@ -135,7 +135,7 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
                   <div className="shrink-0 text-lg font-semibold">${c.amount.toFixed(2)}</div>
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
-                  <dt className="text-muted-foreground">Status</dt><dd className={c.status === "expired" ? "font-medium text-amber-700" : ""}>{STATUS_LABEL[c.status]}</dd>
+                  <dt className="text-muted-foreground">Status</dt><dd className={c.status === "expired" ? "font-medium text-[#946800]" : ""}>{STATUS_LABEL[c.status]}</dd>
                   <dt className="text-muted-foreground">Deadline</dt><dd>{c.status === "pending" ? `${fmtDateTime(c.expiresAt)} · ${timeLeft(c.expiresAt, now)}` : "—"}</dd>
                   <dt className="text-muted-foreground">Recorded By</dt><dd>{c.recordedBy}</dd>
                   <dt className="text-muted-foreground">Reference</dt><dd className="break-all">{c.reference ?? "—"}</dd>
@@ -170,7 +170,7 @@ export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
                 <td className="p-2">{c.recordedBy}</td>
                 <td className="p-2">{c.status === "pending" ? fmtDateTime(c.expiresAt) : "—"}</td>
                 <td className="p-2">{c.status === "pending" ? timeLeft(c.expiresAt, now) : "—"}</td>
-                <td className="p-2"><span className={c.status === "expired" ? "font-medium text-amber-700" : ""}>{STATUS_LABEL[c.status]}</span></td>
+                <td className="p-2"><span className={c.status === "expired" ? "font-medium text-[#946800]" : ""}>{STATUS_LABEL[c.status]}</span></td>
                 <td className="p-2 text-right space-x-1 whitespace-nowrap">{actions(c)}                </td>
               </tr>
             ))}

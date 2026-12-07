@@ -15,7 +15,7 @@ export function OnHoldBadge({ reason }: { reason?: string | null }) {
       data-testid="on-hold-badge"
       data-rental-status="on_hold"
       title={reason ?? "On Hold"}
-      className="inline-flex rounded-full bg-[#FFF4D6] px-2 py-0.5 text-[11px] font-semibold text-[#8A6A00]"
+      className="inline-flex rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-[11px] font-semibold text-[#946800]"
     >
       On Hold
     </span>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { STATUS_TEXT } from "@/lib/status-colors";
 import { AppSelect } from "@/components/ui/app-select";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, X, AlertTriangle } from "lucide-react";
@@ -625,7 +626,7 @@ export function ReturnFlowDialog({
             <>
               {(balance?.stripeSubscriptionId || balance?.autopayActive) && subDone === "none" ? (
                 <>
-                  <p className="flex items-start gap-1.5 text-[13px] text-[#C68A12]">
+                  <p className="flex items-start gap-1.5 text-[13px]" style={{ color: STATUS_TEXT.yellow }}>
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />A weekly Stripe subscription is still on. Cancel it before completing.
                   </p>
                   <div className="flex gap-2">

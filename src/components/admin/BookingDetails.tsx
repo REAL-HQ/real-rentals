@@ -28,6 +28,7 @@ import { CloseoutPreview } from "@/components/admin/CloseoutPreview";
 import { CLOSEOUT_PREVIEW_ENABLED, showsCloseoutPreview } from "@/lib/closeout-preview-flag";
 import { listConditionMedia } from "@/lib/inspections.functions";
 import { ConditionPhotoSections, type ConditionPhotoItem } from "@/components/ConditionPhotoSections";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 import { listAuditLog, type AuditRow } from "@/lib/team.functions";
 import { AgreementViewerDialog } from "@/components/admin/AgreementViewerDialog";
 import { SectionCard, MicroLabel, StatusPill, EmptyState, paymentStatusTone } from "./ui";
@@ -353,7 +354,7 @@ function Overview({
               <ul className="text-[12px] text-[#55555E] space-y-0.5">
                 {d.unavailable.map((u) => (
                   <li key={u} className="flex items-start gap-1.5">
-                    <AlertTriangle className="w-3 h-3 text-[#C68A12] mt-0.5 shrink-0" /> {u}
+                    <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" style={{ color: STATUS_TEXT.yellow }} /> {u}
                   </li>
                 ))}
               </ul>
@@ -615,7 +616,7 @@ function Inspections({ d }: { d: BookingDetail }) {
                     {titleCase(i.status) ?? "—"}
                   </StatusPill>
                   {i.driverSignedAt && (
-                    <span className="rounded-full bg-[rgba(32,160,96,0.10)] px-2 py-0.5 text-[10px] text-[#13613B]">
+                    <span className="rounded-full px-2 py-0.5 text-[10px]" style={{ backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green }}>
                       Driver Signed
                     </span>
                   )}
@@ -714,7 +715,7 @@ export function Agreements({ d }: { d: BookingDetail }) {
                   </StatusPill>
                   <AgreementOpensBadge opens={a.opens} status={a.status} />
                   {a.archiveStatus && a.archiveStatus !== "archived" && (
-                    <span className="rounded-full bg-[rgba(240,192,64,0.14)] px-2 py-0.5 text-[10px] text-[#8A6410]">
+                    <span className="rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-[10px] text-[#946800]">
                       PDF {titleCase(a.archiveStatus)}
                     </span>
                   )}
@@ -878,7 +879,7 @@ function Money({ d }: { d: BookingDetail }) {
                       {statusLabel}
                     </StatusPill>
                     {cover.note ? (
-                      <span className="mt-0.5 block text-[11px] font-medium text-[#50C060]" data-testid="payment-covered-note">{cover.note}</span>
+                      <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
                     ) : null}
                   </td>
                 </tr>

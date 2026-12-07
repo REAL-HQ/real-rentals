@@ -131,7 +131,7 @@ function MonthTick({ x = 0, y = 0, payload, selectedMonth, onSelect }: MonthTick
   );
 }
 
-function MonthTip({ active, payload, year }: { active?: boolean; payload?: { payload: Record<string, number | string> }[]; year: number }) {
+export function MonthTip({ active, payload, year }: { active?: boolean; payload?: { payload: Record<string, number | string> }[]; year: number }) {
   if (!active || !payloadMonthHasData(payload, EARNINGS_MONTH_SERIES)) return null;
   const row = payload![0]!.payload;
   const rows = EARNINGS_BUCKETS.filter((b) => b.id !== "other" || Number(row.other) !== 0);
@@ -141,12 +141,12 @@ function MonthTip({ active, payload, year }: { active?: boolean; payload?: { pay
       <div className="mt-1 text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</div>
       <div className="mb-2 text-[20px] font-bold tabular-nums">{formatEarnings(Number(row.total))}</div>
       {rows.map((b) => (
-        <div key={b.id} className="flex justify-between gap-4"><span>{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
+        <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: b.color }} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
       ))}
       <div className="mt-2 border-t border-white/15 pt-2">
         <div className="mb-1 text-[11px] text-white/50">Not Included</div>
         {OUTLOOK_SERIES.map((o) => (
-          <div key={o.id} className="flex justify-between gap-4 text-white/70"><span>{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b></div>
+          <div key={o.id} className="flex justify-between gap-4 text-white/70"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b></div>
         ))}
       </div>
     </div>

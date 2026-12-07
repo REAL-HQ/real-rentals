@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/app-select";
+import { STATUS_TEXT } from "@/lib/status-colors";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -455,7 +456,7 @@ export function VehiclePhotos({ vehicleId, canEdit }: { vehicleId: string; canEd
                 site" and nothing said what to do about it, or that Listing
                 Ready depends on it. */}
             {publishedCount === 0 && (
-              <p className="mb-3 flex items-start gap-1.5 rounded-xl border border-[#F59E0B] bg-[#FFFBEB] p-3 text-[12px] text-[#8A4B00]">
+              <p className="mb-3 flex items-start gap-1.5 rounded-xl border border-[#FFCC33] bg-[rgba(255,204,51,0.20)] p-3 text-[12px] text-[#946800]">
                 <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                 <span>
                   No photos are on the website yet, so this vehicle cannot be Listing Ready.
@@ -516,7 +517,7 @@ export function VehiclePhotos({ vehicleId, canEdit }: { vehicleId: string; canEd
                 </div>
 
                 {readingStatus?.refusal && (
-                  <p className="mt-2 text-[11px] text-[#8A4B00]">
+                  <p className="mt-2 text-[11px] text-[#946800]">
                     {readingStatus.refusal}
                     {!readingStatus.enabled && (
                       <>
@@ -540,7 +541,7 @@ export function VehiclePhotos({ vehicleId, canEdit }: { vehicleId: string; canEd
                   <ul className="mt-2 space-y-0.5 text-[11px] text-[#55555E]">
                     {Object.entries(readState).map(([id, st]) => (
                       <li key={id} className="flex items-center gap-1.5">
-                        {st === "error" ? <Info className="w-3 h-3 text-[#D03020]" /> : st === "reading" || st === "sending" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3 text-[#15803D]" />}
+                        {st === "error" ? <Info className="w-3 h-3 text-[#D03020]" /> : st === "reading" || st === "sending" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3 text-[#1F7F36]" />}
                         <span className="truncate">{byId.get(id)?.file_name ?? "Photo"} — {st}</span>
                       </li>
                     ))}
@@ -1006,11 +1007,12 @@ function IconBtn({
       disabled={disabled}
       className={`rounded-md p-1.5 transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
         active
-          ? "text-[#C68A12]"
+          ? ""
           : danger
             ? "text-[#9A9AA3] hover:text-[#D03020] hover:bg-[#FAFAFB]"
             : "text-[#55555E] hover:text-[#111114] hover:bg-[#F4F4F6]"
       }`}
+      style={active ? { color: STATUS_TEXT.yellow } : undefined}
     >
       {children}
     </button>

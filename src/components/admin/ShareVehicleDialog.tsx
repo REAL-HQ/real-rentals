@@ -7,6 +7,7 @@ import { resolvePhotoUrl } from "@/lib/photoUrl";
 import { MicroLabel } from "./ui";
 import { fmtDate } from "@/lib/date-format";
 import { VehicleShareSendPanel } from "./VehicleShareSendPanel";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 // Hand someone the details on a car without retyping them.
 //
@@ -220,7 +221,7 @@ export function ShareVehicleDialog({
         {tab === "summary" && (
         <footer className="flex items-center gap-2 border-t border-[#EDEDF0] px-5 py-3.5 print:hidden">
           <div className="flex items-center gap-1.5 text-[11px] text-[#9A9AA3] flex-1 min-w-0">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#50C060]" />
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: STATUS_TEXT.green }} />
             <span className="truncate">Recorded in Activity as shared.</span>
           </div>
           <button
@@ -229,7 +230,7 @@ export function ShareVehicleDialog({
             className="inline-flex items-center gap-1.5 rounded-md border border-[#EDEDF0] px-3.5 py-2 text-[13px] text-[#111114] hover:bg-[#FAFAFB] transition-colors disabled:opacity-50"
           >
             {copied ? (
-              <Check className="w-3.5 h-3.5 text-[#50C060]" />
+              <Check className="w-3.5 h-3.5" style={{ color: STATUS_TEXT.green }} />
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}

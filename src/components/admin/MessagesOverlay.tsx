@@ -506,7 +506,7 @@ export function MessagesOverlay({
                     </div>
                   </div>
                   {channel === "sms" && body.length > 0 && (
-                    <p className={`mt-1.5 text-[11px] ${body.length > 1600 ? "text-[#B42318]" : "text-[#9A9AA3]"}`}>{body.length} characters · {body.length <= 160 ? 1 : Math.ceil(body.length / 153)} text segment{body.length > 160 ? "s" : ""}{body.length > 1600 ? " · Limit is 1600" : ""}</p>
+                    <p className={`mt-1.5 text-[11px] ${body.length > 1600 ? "text-[#D70015]" : "text-[#9A9AA3]"}`}>{body.length} characters · {body.length <= 160 ? 1 : Math.ceil(body.length / 153)} text segment{body.length > 160 ? "s" : ""}{body.length > 1600 ? " · Limit is 1600" : ""}</p>
                   )}
                   {channel === "sms" && chAvail?.available && person.smsNote && <p className="mt-1.5 text-[10px] text-[#9A9AA3]" data-testid="sms-sender-note">{person.smsNote}</p>}
                   {!person.sms_channel.available && person.sms_channel.reason && channel === "email" && (

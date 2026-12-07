@@ -1,4 +1,5 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
 import { ArrowRight } from "lucide-react";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { AppSelect } from "@/components/ui/app-select";
@@ -288,7 +289,7 @@ export function EarningsHubView({
           );
         })}
         {hub && hub.refundsCents > 0 ? (
-          <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-[#B4B4BC] bg-white" />} />
+          <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border bg-white" style={{ borderColor: STATUS_COLORS.grayLight }} />} />
         ) : null}
       </div>
 
@@ -358,7 +359,7 @@ function KpiRow({
     : "Open balance that was due in this month and is still unpaid as of today. Not in Earned.";
   const netTone = kpis ? profitTone(kpis.profitCents) : "muted";
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
-  const toneClass = netTone === "good" ? "text-[#16A34A]" : netTone === "bad" ? "text-[#D03020]" : "text-[#111114]";
+  const toneStyle: CSSProperties = netTone === "good" ? { color: STATUS_TEXT.green } : netTone === "bad" ? { color: STATUS_TEXT.red } : { color: "#111114" };
   return (
     <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="earnings-kpis">
       <KpiCard
@@ -376,20 +377,20 @@ function KpiRow({
         help={`Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.`}
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
-        valueClass={toneClass}
+        valueStyle={toneStyle}
         detail={!loading && kpis?.reserveCents ? [
           `Reserve Set-Aside ${formatEarnings(kpis.reserveCents, true)}`,
           afterReserve != null ? `Net After Reserve ${formatEarnings(afterReserve, true)}` : "",
         ].filter(Boolean) : undefined}
       />
-      <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} valueClass={projected && projected > 0 ? "text-[#CA8A04]" : "text-[#111114]"} />
+      <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} valueStyle={{ color: projected && projected > 0 ? STATUS_TEXT.yellow : "#111114" }} />
       <KpiCard
         id="overdue"
         label="Overdue"
         help={overdueHelp}
         value={money(overdue, outlookFailed && overdue == null)}
         loading={false}
-        valueClass={overdue && overdue > 0 ? "text-[#EA580C]" : "text-[#111114]"}
+        valueStyle={{ color: overdue && overdue > 0 ? STATUS_TEXT.orange : "#111114" }}
         onOpen={onPayments && overdue ? () => onPayments("overdue") : undefined}
         testId="earnings-hub-overdue"
       />
@@ -404,7 +405,7 @@ function KpiCard({
   value,
   loading,
   detail,
-  valueClass = "text-[#111114]",
+  valueStyle,
   onOpen,
   testId,
 }: {
@@ -414,7 +415,7 @@ function KpiCard({
   value: string | null;
   loading: boolean;
   detail?: string | string[];
-  valueClass?: string;
+  valueStyle?: CSSProperties;
   onOpen?: () => void;
   testId?: string;
 }) {
@@ -427,9 +428,9 @@ function KpiCard({
       {loading ? (
         <div className="mt-2 h-7 w-24 animate-pulse rounded-md bg-[#EDEDF0]" aria-busy="true" />
       ) : onOpen ? (
-        <button type="button" onClick={onOpen} className={`mt-1.5 text-left text-[22px] font-semibold tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114] ${valueClass}`} aria-label={`Open ${label} On Payments`}>{value}</button>
+        <button type="button" onClick={onOpen} style={valueStyle} className="mt-1.5 text-left text-[22px] font-semibold tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
       ) : (
-        <div className={`mt-1.5 text-[22px] font-semibold tabular-nums ${valueClass}`}>{value}</div>
+        <div className="mt-1.5 text-[22px] font-semibold tabular-nums" style={valueStyle}>{value}</div>
       )}
       {Array.isArray(detail)
         ? detail.map((line) => <div key={line} className="mt-0.5 text-[12px] text-[#55555E]">{line}</div>)

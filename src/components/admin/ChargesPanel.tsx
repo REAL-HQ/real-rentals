@@ -1,4 +1,5 @@
 import { VehicleOrLabel } from "./VehicleCell";
+import { STATUS_COLORS } from "@/lib/status-colors";
 import { chargeTypeLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useMemo, useState } from "react";
@@ -318,9 +319,9 @@ export function ChargesPanel() {
                           Imported
                         </span>
                       ) : null}
-                      {flags.overdue ? <SolidPill label="Overdue" bg="#D03020" fg="#FFFFFF" /> : null}
+                      {flags.overdue ? <SolidPill label="Overdue" bg={STATUS_COLORS.orange} fg="#FFFFFF" /> : null}
                       {flags.agencyDueSoon ? (
-                        <SolidPill label="Agency Due Soon" bg="#C68A12" fg="#FFFFFF" />
+                        <SolidPill label="Agency Due Soon" bg={STATUS_COLORS.yellow} fg="#111114" />
                       ) : null}
                       {r.escalation === "affidavit_filed" ? (
                         <SolidPill label="Affidavit Filed" bg="#55555E" fg="#FFFFFF" />

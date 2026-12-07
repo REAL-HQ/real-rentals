@@ -458,7 +458,7 @@ export function WaitlistPanel({
             </AppSelect>
             <span className="ml-auto text-xs text-muted-foreground">Showing {visibleEntries.length} Of {entries.length}</span>
             {!tagsAvailable ? (
-              <p className="w-full text-xs text-amber-700">Tag storage is not connected yet. City display is available; no tags have been changed.</p>
+              <p className="w-full text-xs text-[#946800]">Tag storage is not connected yet. City display is available; no tags have been changed.</p>
             ) : null}
           </div>
           <AdminTableScroll>

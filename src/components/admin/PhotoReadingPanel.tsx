@@ -77,7 +77,7 @@ export function PhotoReadingPanel() {
           tick before it is saved to the vehicle. Uploading photos never reads anything; someone has
           to ask.
         </p>
-        <p className="text-[12px] text-[#8A4B00] leading-relaxed">
+        <p className="text-[12px] text-[#946800] leading-relaxed">
           Unlike Photo Enhancement, this one costs money. Each photograph is read by the same
           document reader Fleet Inbox uses, at roughly a cent or less per photo. The daily limit
           below is enforced on the server before any reading is queued.
@@ -114,9 +114,9 @@ export function PhotoReadingPanel() {
       </div>
 
       {data.pausedReason && (
-        <div className="rounded-xl border border-[#F59E0B] bg-[#FFFBEB] p-5 space-y-2">
-          <h3 className="text-[14px] font-semibold text-[#8A4B00]">Paused</h3>
-          <p className="text-[13px] text-[#8A4B00]">
+        <div className="rounded-xl border border-[#FFCC33] bg-[rgba(255,204,51,0.20)] p-5 space-y-2">
+          <h3 className="text-[14px] font-semibold text-[#946800]">Paused</h3>
+          <p className="text-[13px] text-[#946800]">
             {data.pausedReason}
             {data.pausedAt ? ` · ${fmtDateTime(data.pausedAt)}` : ""}
           </p>

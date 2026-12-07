@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/app-select";
+import { STATUS_TEXT } from "@/lib/status-colors";
 import { useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { useEffect, useState } from "react";
@@ -327,7 +328,7 @@ export function MaintenancePanel({
       {(statusFilter === "all" || statusFilter === "due") && dueVehicles.length > 0 && (
         <div className="rounded-2xl border border-[#EDEDF0] bg-white">
           <header className="px-5 py-3 border-b border-[#EDEDF0] flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#C68A12]" />
+            <Clock className="w-4 h-4" style={{ color: STATUS_TEXT.yellow }} />
             <div className="text-[13px] font-semibold text-[#111114]">
               Due ({dueVehicles.length})
             </div>

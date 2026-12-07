@@ -7,6 +7,7 @@ import { FileUploader } from "@/components/FileUploader";
 import { scanVehicleTitle, type TitleScanResult } from "@/lib/vehicle-title-scan.functions";
 import { MicroLabel } from "./ui";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
+import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 
 // Photograph the title, check what was read, then fill the form.
 //
@@ -55,8 +56,8 @@ const TO_FORM: Record<string, string> = {
 };
 
 const CONF: Record<string, { label: string; bg: string; fg: string }> = {
-  high: { label: "Clear", bg: "rgba(80,192,96,0.10)", fg: "#3E9A4C" },
-  medium: { label: "Check", bg: "rgba(240,192,64,0.12)", fg: "#C68A12" },
+  high: { label: "Clear", bg: STATUS_TINT.green, fg: STATUS_TEXT.green },
+  medium: { label: "Check", bg: STATUS_TINT.yellow, fg: STATUS_TEXT.yellow },
   low: { label: "Unclear", bg: DANGER_BADGE_STYLE.backgroundColor, fg: DANGER_BADGE_STYLE.color },
 };
 
@@ -161,9 +162,9 @@ export function TitleScanStep({ onUse }: { onUse: (prefill: Record<string, strin
           </div>
 
           {!!result.warnings.length && (
-            <ul className="rounded-lg bg-[rgba(240,192,64,0.08)] px-3.5 py-2.5 space-y-1">
+            <ul className="rounded-lg px-3.5 py-2.5 space-y-1" style={{ backgroundColor: STATUS_TINT.yellow }}>
               {result.warnings.map((w, i) => (
-                <li key={i} className="flex items-start gap-2 text-[12px] text-[#8A6410]">
+                <li key={i} className="flex items-start gap-2 text-[12px]" style={{ color: STATUS_TEXT.yellow }}>
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   {w}
                 </li>
