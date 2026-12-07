@@ -209,6 +209,10 @@ export type ActiveRentalRow = {
   documentsExpiring: boolean | null;
   /** Dollars this driver has paid us to date across all rentals (driver-revenue.ts). Null when it could not be read. Absent in older previews. */
   driverRevenue?: number | null;
+  /** Dollars paid on this rental alone, swaps included (renter-history.ts). Equals driverRevenue for a first rental. */
+  rentalRevenue?: number | null;
+  /** Returning ("2nd Rental") and swapped tags for this rental. Absent for a first rental with no swap. */
+  renterTags?: import("./renter-history").RenterTags | null;
 };
 
 function paymentRank(payment: PaymentFact): string {

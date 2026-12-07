@@ -140,6 +140,9 @@ import {
 } from "./DriverScreening";
 import { RenterPolicyStatusCard } from "./RenterPolicyStatusCard";
 import { InsuranceDecisionCard } from "./InsuranceDecision";
+import { RenterTags } from "./RenterTags";
+import { listRenterTags } from "@/lib/renter-history.functions";
+import type { RenterTags as RenterTagInfo } from "@/lib/renter-history";
 import { isInsuranceDeclinedDetail } from "@/lib/insurance-decision";
 import {
   Select,
@@ -621,6 +624,17 @@ export function DriversPanel({
   const [cancelledBookingIds, setCancelledBookingIds] = useState<Set<string>>(new Set(previewBookingOutcomes?.cancelled ?? []));
   const [bookingReadFailed, setBookingReadFailed] = useState(false);
   const loadActiveSets = useServerFn(listDriverActiveSets);
+  // Returning ("2nd Rental") and swapped tags; re-read with the rental sets. A failed read shows no tags.
+  const loadRenterTags = useServerFn(listRenterTags);
+  const [renterTags, setRenterTags] = useState<Record<string, RenterTagInfo>>({});
+  useEffect(() => {
+    if (previewBookingOutcomes) return;
+    let cancelled = false;
+    loadRenterTags()
+      .then((r) => { if (!cancelled) setRenterTags(r.tags); })
+      .catch(() => { if (!cancelled) setRenterTags({}); });
+    return () => { cancelled = true; };
+  }, [loadRenterTags, activationRefresh, previewBookingOutcomes]);
   const refreshActiveRenters = useCallback(() => {
     const current = readVersions.begin("active-rentals");
     loadActiveSets()
@@ -1673,6 +1687,7 @@ setDocCounts(requiredDocCounts(rows));
                         campaign={a.utm_campaign}
                         className="shrink-0"
                       />
+                      <RenterTags tags={renterTags[a.id]} />
                       <DncBadge
                         entry={dncLookup({ applicationId: a.id, phone: a.phone, email: a.email })}
                         className="shrink-0"
@@ -2084,6 +2099,16 @@ function DriverDetail({
   const [contactHistoryOn, setContactHistoryOn] = useState(false);
   const [legacyNotesDirty, setLegacyNotesDirty] = useState(false);
   const loadStatusHistory = useServerFn(getApplicationStatusHistory);
+  const loadProfileRenterTags = useServerFn(listRenterTags);
+  const [profileRenterTags, setProfileRenterTags] = useState<RenterTagInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setProfileRenterTags(null);
+    loadProfileRenterTags()
+      .then((r) => { if (!cancelled) setProfileRenterTags(r.tags[driver.id] ?? null); })
+      .catch(() => { if (!cancelled) setProfileRenterTags(null); });
+    return () => { cancelled = true; };
+  }, [loadProfileRenterTags, driver.id]);
   const [statusEvents, setStatusEvents] = useState<ApplicationStatusEvent[]>([]);
   useEffect(() => {
     let cancelled = false;
@@ -3003,6 +3028,7 @@ function DriverDetail({
                       Google Ads
                     </span>
                   )}
+                  <RenterTags tags={profileRenterTags} />
                   {(driver.resubmission_count ?? 0) > 0 && (
                     <span className="text-[10px] font-semibold text-[#55555E] bg-[#F4F4F6] rounded px-1.5 py-0.5">
                       Merged {driver.resubmission_count} Duplicate

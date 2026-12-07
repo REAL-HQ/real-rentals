@@ -13,6 +13,8 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
 import { ROW_MENU_COLUMN } from "./open-column";
 import { formatRevenue } from "@/lib/driver-revenue";
+import { lifetimeLine, totalWeeksLine } from "@/lib/renter-history";
+import { RenterTags } from "./RenterTags";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -162,7 +164,7 @@ export function ActiveRentalsPanel({
     vehicle: { kind: "text", get: (row) => vehicleSortText({ label: row.vehicleLabel, vinLast6: row.vehicleVinLast6, unitNumber: row.vehicleUnit }) },
     started: { kind: "date", get: (row) => row.startDate },
     rate: { kind: "number", get: (row) => (row.cadence === "daily" && row.dailyRate ? row.dailyRate : row.weeklyRate), firstDir: "desc" },
-    revenue: { kind: "number", get: (row) => row.driverRevenue, firstDir: "desc" },
+    revenue: { kind: "number", get: (row) => row.rentalRevenue ?? row.driverRevenue, firstDir: "desc" },
     due: { kind: "date", get: (row) => row.nextPaymentDue },
     status: { kind: "status", get: (row) => rentalStatusText(row, today) },
   });
@@ -249,6 +251,7 @@ export function ActiveRentalsPanel({
                   >
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
                       <span className="block truncate">{row.driverName}</span>
+                      {row.renterTags ? <RenterTags tags={row.renterTags} className="mt-0.5 flex-wrap" /> : null}
                     </td>
                     <td className="px-2 py-2 align-middle text-[#111114]">
                       <VehicleCell
@@ -260,6 +263,9 @@ export function ActiveRentalsPanel({
                     <td className="px-2 py-2 align-middle">
                       <span className="block whitespace-nowrap">{formatBoardDate(row.startDate)}</span>
                       <span className="block text-xs text-muted-foreground">{weeksInLabel(row.weeksIn)}</span>
+                      {row.renterTags && totalWeeksLine(row.renterTags) ? (
+                        <span className="block whitespace-nowrap text-[11px] text-muted-foreground" data-testid="total-weeks-line">{totalWeeksLine(row.renterTags)}</span>
+                      ) : null}
                     </td>
                     <td className="px-2 py-2 align-middle whitespace-nowrap" data-testid="rate-cell">
                       {row.cadence === "daily" && row.dailyRate ? (
@@ -270,7 +276,10 @@ export function ActiveRentalsPanel({
                     </td>
                     {showRevenue ? (
                       <td className="px-2 py-2 align-middle whitespace-nowrap tabular-nums" data-testid="revenue-cell">
-                        {formatRevenue(row.driverRevenue)}
+                        {formatRevenue(row.rentalRevenue === undefined ? row.driverRevenue : row.rentalRevenue)}
+                        {lifetimeLine(row.rentalRevenue, row.driverRevenue) ? (
+                          <span className="block text-[11px] font-normal text-muted-foreground" data-testid="lifetime-revenue-line">{lifetimeLine(row.rentalRevenue, row.driverRevenue)}</span>
+                        ) : null}
                       </td>
                     ) : null}
                     <td className="px-2 py-2 align-middle">

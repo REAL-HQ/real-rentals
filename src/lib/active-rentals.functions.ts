@@ -260,6 +260,11 @@ export const listActiveRentals = createServerFn({ method: "POST" })
     // manager-only already. A failed read is null, shown as a dash.
     const { loadDriverRevenue } = await import("@/lib/driver-revenue.server");
     const revenue = await loadDriverRevenue(supabaseAdmin, applicationIds);
+    // Returning and swapped renters (renter-history.ts): this rental's dollars on
+    // top, lifetime under it. A failed read leaves the row as it was before.
+    const { loadRenterHistory } = await import("@/lib/renter-history.server");
+    const { hasRenterTag } = await import("@/lib/renter-history");
+    const history = await loadRenterHistory(supabaseAdmin, { today, money: revenue.ok, applicationIds, lifetime: revenue.ok ? revenue.totals : null });
 
     const thumbnailFor = chooseVehicleThumbnailPaths(
       (media.data ?? []) as VehicleThumbnailMedia[],
@@ -270,7 +275,15 @@ export const listActiveRentals = createServerFn({ method: "POST" })
       rows: rows.map((row) => ({
         ...row,
         thumbnailPath: row.vehicleId ? thumbnailFor.get(row.vehicleId) ?? null : null,
-        driverRevenue: revenue.ok && row.applicationId ? revenue.totals[row.applicationId] ?? 0 : null,
+        ...(() => {
+          const lifetime = revenue.ok && row.applicationId ? revenue.totals[row.applicationId] ?? 0 : null;
+          const tags = history.byRental[row.id];
+          return {
+            driverRevenue: lifetime,
+            rentalRevenue: lifetime == null ? null : typeof tags?.rentalRevenue === "number" ? tags.rentalRevenue : lifetime,
+            renterTags: hasRenterTag(tags) ? tags ?? null : null,
+          };
+        })(),
       })),
       today,
       paymentsLoaded: paymentsRead.ok,
