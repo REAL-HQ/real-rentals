@@ -273,11 +273,11 @@ export function WeekCalendarView({
         <>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="week-calendar-totals">
             {([
-              ["Projected", cal?.totals.projected, {}, cal ? `${cal.totals.renters} ${cal.totals.renters === 1 ? "Renter" : "Renters"}` : ""],
-              ["Collected", cal?.totals.collected, { color: STATUS_TEXT.green }, "Money In"],
-              ["Remaining", cal?.totals.remaining, { color: cal && cal.totals.remaining > 0 ? STATUS_TEXT.red : "#111114" }, "Not Paid Yet"],
-            ] as const).map(([label, value, tone, hint]) => (
-              <div key={label} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[#FAFAFB] px-3 py-2 sm:block" data-testid={`week-total-${label.toLowerCase()}`}>
+              [`${span === "month" ? "Month" : span === "day" ? "Day" : "Week"} Total`, "week-total-projected", cal?.totals.projected, {}, cal ? `${cal.totals.renters} ${cal.totals.renters === 1 ? "Renter" : "Renters"}` : ""],
+              ["Collected", "week-total-collected", cal?.totals.collected, { color: STATUS_TEXT.green }, "Money In"],
+              ["Remaining", "week-total-remaining", cal?.totals.remaining, { color: cal && cal.totals.remaining > 0 ? STATUS_TEXT.red : "#111114" }, "Not Paid Yet"],
+            ] as const).map(([label, testid, value, tone, hint]) => (
+              <div key={label} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[#FAFAFB] px-3 py-2 sm:block" data-testid={testid}>
                 <div className="text-[11px] font-medium text-[#55555E]">{label}</div>
                 {cal ? (
                   <div className="truncate text-[18px] font-semibold tabular-nums" style={tone}>{usd(value ?? 0)}</div>
@@ -373,7 +373,10 @@ function MonthGrid({ days, onOpen }: { days: WeekDay[] | null; onOpen: (date: st
 }
 
 function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
-  const border = day.isToday ? "border-[#D03020] ring-1 ring-[#D03020]" : "border-[#EDEDF0] hover:border-[#C8C8CE]";
+  // Inset ring only: the outline stays inside the card box, so the scroll
+  // container's clipping and the neighboring tiles can never cut it off, and
+  // the card keeps the same size as every other day card.
+  const border = day.isToday ? "border-[#D03020] ring-1 ring-inset ring-[#D03020]" : "border-[#EDEDF0] hover:border-[#C8C8CE]";
   const label = `${weekdayShort(day.date)} ${fmtDate(day.date)}`;
   const timings = cardTimings(day);
   const collectedLine = day.collected > 0 || day.isPast || day.isToday ? `${usd(day.collected)} of ${usd(day.projected)}` : "Upcoming";
@@ -382,7 +385,7 @@ function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       className={`flex min-w-0 flex-col rounded-xl border bg-white px-3 py-2.5 text-left transition-colors ${border}`}
-      aria-label={`${label}: Projected ${usd(day.projected)}, Collected ${usd(day.collected)}`}
+      aria-label={`${label}: Upcoming ${usd(day.projected)}, Collected ${usd(day.collected)}`}
       data-testid={`week-day-${day.date}`}
       data-today={day.isToday ? "true" : undefined}
     >
@@ -391,7 +394,7 @@ function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
         <span className="whitespace-nowrap text-[11px] text-[#8A8A93]">{monthDay(day.date)}</span>
       </div>
       <div className="mt-1.5 truncate text-[16px] font-semibold tabular-nums text-[#111114]" data-testid="week-day-projected">{usd(day.projected)}</div>
-      <div className="text-[10px] text-[#8A8A93]">Projected</div>
+      <div className="text-[10px] text-[#8A8A93]">Upcoming</div>
       <div className="mt-1 break-words text-[12px] font-medium leading-tight tabular-nums" style={{ color: day.collected > 0 ? STATUS_TEXT.green : "#55555E" }} data-testid="week-day-collected">
         {collectedLine}
       </div>
@@ -437,7 +440,7 @@ function ReceivedTiming({ item }: { item: WeekCollectedItem }) {
 
 function DayModal({ day, rentals, payers, renderVehicle, renderRenter }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter> } & Required<Renderers>) {
   const title = `${weekdayShort(day.date)}, ${fmtDate(day.date)}`;
-  const summary = `Projected ${usd(day.projected)} · Collected ${usd(day.collected)} · ${day.renters} ${day.renters === 1 ? "Renter" : "Renters"}`;
+  const summary = `Upcoming ${usd(day.projected)} · Collected ${usd(day.collected)} · ${day.renters} ${day.renters === 1 ? "Renter" : "Renters"}`;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
       <DialogHeader className="shrink-0 space-y-1 border-b border-[#EDEDF0] bg-white px-5 py-4 text-left sm:text-left">

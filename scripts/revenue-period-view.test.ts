@@ -196,4 +196,26 @@ describe("Month, Week, and Day views", () => {
       expect(html.includes("week-day-drawer")).toBe(false);
     }
   });
+
+  test("the first summary card names the period total and the day cards say Upcoming", () => {
+    const week = view("week", "2026-12-03");
+    expect(week).toContain(">Week Total<");
+    expect(week).toContain('data-testid="week-total-projected"');
+    expect(week.includes(">Projected<")).toBe(false);
+    expect(week).toContain(">Upcoming<");
+    expect(week).toContain("Upcoming $");
+
+    const month = view("month", "2026-12-03");
+    expect(month).toContain(">Month Total<");
+    expect(month.includes(">Projected<")).toBe(false);
+
+    const day = view("day", "2026-12-03");
+    expect(day).toContain(">Day Total<");
+    expect(day.includes(">Projected<")).toBe(false);
+
+    // The Today outline stays inside the card box so nothing can clip it.
+    const src = readFileSync(new URL("../src/components/admin/accounting/WeekCalendar.tsx", import.meta.url), "utf8");
+    expect(src).toContain("ring-1 ring-inset ring-[#D03020]");
+    expect(src.includes('"border-[#D03020] ring-1 ring-[#D03020]"')).toBe(false);
+  });
 });
