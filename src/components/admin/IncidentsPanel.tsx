@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { VehicleOrLabel } from "./VehicleCell";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
@@ -56,8 +57,10 @@ export function IncidentsPanel({ seedIssueId = null, embedded = false }: { seedI
   const [vehicles, setVehicles] = useState<VehicleLite[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("all");
-  const [remainingOnly, setRemainingOnly] = useState(false);
+  const [filter, setFilter] = useAdminSearchState<string>("istatus", "all");
+  const [remParam, setRemParam] = useAdminSearchState<"" | "1">("rem", "", ["", "1"]);
+  const remainingOnly = remParam === "1";
+  const setRemainingOnly = (on: boolean | ((v: boolean) => boolean)) => setRemParam((typeof on === "function" ? on(remainingOnly) : on) ? "1" : "");
   const [prepRows, setPrepRows] = useState<IncidentChargePrepRow[]>([]);
   const [prepTruncated, setPrepTruncated] = useState(false);
   const [prepError, setPrepError] = useState(false);

@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Eye } from "lucide-react";
 import { storeExperience } from "@/lib/experience";
@@ -144,11 +145,17 @@ export function PartnersPanel({
   const [partners, setPartners] = useState<Partner[]>(preview?.partners ?? []);
   const [legacyOwners, setLegacyOwners] = useState<FleetOwner[]>(preview?.owners ?? []);
   const [legacyInvestors, setLegacyInvestors] = useState<InvestorLead[]>(preview?.investors ?? []);
-  const [openOwnerId, setOpenOwnerId] = useState<string | null>(preview?.expandedOwnerId ?? null);
+  const [openParam, setOpenParam] = useAdminSearchState<string>("open", "");
+  const [previewOpen, setPreviewOpen] = useState<string | null>(preview?.expandedOwnerId ?? null);
+  const openOwnerId = preview ? previewOpen : openParam || null;
+  const setOpenOwnerId = (id: string | null) => (preview ? setPreviewOpen(id) : setOpenParam(id ?? ""));
   const [menuOwnerId, setMenuOwnerId] = useState<string | null>(preview?.menuOwnerId ?? null);
   const [deleteOwner, setDeleteOwner] = useState<FleetOwner | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [filter, setFilter] = useState<string>(preview?.filter ?? "all");
+  const [filterParam, setFilterParam] = useAdminSearchState<string>("filter", "all");
+  const [previewFilter, setPreviewFilter] = useState<string>(preview?.filter ?? "all");
+  const filter = preview ? previewFilter : filterParam;
+  const setFilter = (next: string) => (preview ? setPreviewFilter(next) : setFilterParam(next));
   const [showAdd, setShowAdd] = useState(preview?.showAdd ?? false);
   const [ownerAgreements, setOwnerAgreements] = useState<OwnerAgreementRow[]>([]);
   const listAgreementsFn = useServerFn(listOwnerAgreementsFn);
@@ -374,7 +381,7 @@ export function PartnersPanel({
               open={openOwnerId === o.id}
               menuOpen={menuOwnerId === o.id}
               photoUrls={preview?.photoUrls}
-              onToggle={() => setOpenOwnerId((current) => current === o.id ? null : o.id)}
+              onToggle={() => setOpenOwnerId(openOwnerId === o.id ? null : o.id)}
               onConvert={() => convertOwner(o)}
               onMenuOpenChange={(next) => setMenuOwnerId(next ? o.id : null)}
               onDelete={() => {

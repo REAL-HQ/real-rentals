@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useState } from "react";
@@ -27,7 +28,7 @@ const FILTERS = [
 export function DriverIssuesPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const fetchList = useServerFn(listDriverIssues);
   const saveStatus = useServerFn(updateDriverIssueStatus);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("open");
+  const [filter, setFilter] = useAdminSearchState<(typeof FILTERS)[number]["id"]>("dfilter", "open", FILTERS.map((f) => f.id));
   const [rows, setRows] = useState<DriverIssueRow[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);

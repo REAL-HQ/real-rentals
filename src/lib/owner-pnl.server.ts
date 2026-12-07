@@ -86,7 +86,7 @@ export async function loadOwnerPnlDirectory(
   // walks can already tear, and a mismatch only fails the whole P&L for a
   // write that a refresh reads again. The single walk still rejects a short
   // page, a page over the cap, and an id that is missing or out of order.
-  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance, swaps, reimbursementRows] = await Promise.all([
+  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance, swaps, reimbursementRows, dailyPlans] = await Promise.all([
     readPages(async (cursor) => {
       let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
@@ -156,15 +156,15 @@ export async function loadOwnerPnlDirectory(
       if (signal) query = query.abortSignal(signal);
       return query;
     }, signal),
+    // Daily rent plans, for the shared covered-rent rule. A read failure leaves this
+    // empty, so rent standing falls back to weekly (unchanged fallback).
+    import("@/lib/daily-rent-plans.server").then(({ loadDailyRentPlans }) => loadDailyRentPlans(supabase)),
   ]);
   if (!expenses || !maintenance || !rentals || !payments || !refunds || !vehicles || !applications || !reimbursementRows) return null;
   const purchases = finance.error || !finance.data
     ? []
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
   const people = peopleFrom(applications, rentals);
-  // Read failure leaves this empty, so rent standing falls back to weekly (unchanged fallback).
-  const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
-  const dailyPlans = await loadDailyRentPlans(supabase);
   return {
     dailyPlans,
     expenses: expenses.map((row) => ({

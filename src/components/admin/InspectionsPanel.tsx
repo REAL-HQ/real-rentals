@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { enumDisplayLabel } from "@/lib/ui-display-labels";
 import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { AppSelect } from "@/components/ui/app-select";
@@ -85,7 +86,10 @@ export function InspectionsPanel() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The open inspection (a saved record) survives refresh; the start form never does.
+  const [openParam, setOpenParam] = useAdminSearchState<string>("inspection", "");
+  const openId = openParam || null;
+  const setOpenId = (id: string | null) => setOpenParam(id ?? "");
   /** Opened once per arrival, so closing the dialog does not reopen it. */
   const [autoOpened, setAutoOpened] = useState(false);
 

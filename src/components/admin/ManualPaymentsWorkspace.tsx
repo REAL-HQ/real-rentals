@@ -21,15 +21,19 @@ import {
 const ACTORS: Record<Role, string> = { owner: "Admin", manager: "Manager A", coordinator: "Coordinator", driver: "Driver" };
 type Dialog = null | { kind: "record"; chargeId: string } | { kind: "verify" | "reject" | "reverse" | "extend" | "reconcile"; id: string };
 
-export function ManualPaymentsWorkspace({ payments, driverMap, onClose }: {
+export function ManualPaymentsWorkspace({ payments, driverMap, onClose, tab: tabProp, onTab }: {
   payments: Payment[]; driverMap: Record<string, Application>; onClose: () => void;
+  /** Selected view, owned by the caller (the URL) so a refresh keeps it. */
+  tab?: "open" | "pending" | "history"; onTab?: (tab: "open" | "pending" | "history") => void;
 }) {
   const [role, setRole] = useState<Role>("manager");
   const [actor, setActor] = useState("Manager A");
   const [colls, setColls] = useState<Collection[]>([]);
   const [verified, setVerified] = useState<Record<string, number>>({}); // practice-only balance reductions
   const [dlg, setDlg] = useState<Dialog>(null);
-  const [tab, setTab] = useState<"open" | "pending" | "history">("open");
+  const [localTab, setLocalTab] = useState<"open" | "pending" | "history">("open");
+  const tab = tabProp ?? localTab;
+  const setTab = (next: "open" | "pending" | "history") => (onTab ? onTab(next) : setLocalTab(next));
   const now = new Date();
 
   useEffect(() => { const t = setInterval(() => setColls((c) => sweepExpired(c, new Date())), 30_000); return () => clearInterval(t); }, []);

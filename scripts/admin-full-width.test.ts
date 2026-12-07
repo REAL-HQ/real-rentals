@@ -9,7 +9,7 @@ const settings = read("src/components/admin/SettingsPanel.tsx");
 
 describe("back-office pages fill the width beside the sidebar", () => {
   test("admin main has no max-width cap or centering", () => {
-    const main = /<main data-admin-main className="([^"]*)"/.exec(admin)![1];
+    const main = /<main data-admin-main className=\{?[`"]([^`"]*)[`"]/.exec(admin)![1];
     expect(main).not.toMatch(/max-w-|mx-auto|container/);
     expect(main).toContain("flex-1 min-w-0");
   });

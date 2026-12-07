@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -28,7 +29,7 @@ export function ClaimsPanel() {
   const q = useQuery({ queryKey: ["vehicle-claims"], queryFn: () => list(), staleTime: 30_000 });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState<"all" | ClaimStatus>("all");
+  const [filter, setFilter] = useAdminSearchState<"all" | ClaimStatus>("cfilter", "all");
   const d = q.data;
   const byId = new Map((d?.vehicles ?? []).map((v) => [v.id, v]));
   const claims = (d?.claims ?? []).filter((c) => filter === "all" || c.status === filter);

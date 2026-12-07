@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { AppSelect } from "@/components/ui/app-select";
 import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { useEffect, useState } from "react";
@@ -34,7 +35,9 @@ export function IncidentBoard() {
   const create = useServerFn(createIncidentBoard);
   const saveStatus = useServerFn(setIncidentBoardStatus);
   const [rows, setRows] = useState<IncidentBoardRow[]>([]);
-  const [claimsVisible, setClaimsVisible] = useState(false);
+  const [claimsParam, setClaimsParam] = useAdminSearchState<"" | "1">("claims", "", ["", "1"]);
+  const claimsVisible = claimsParam === "1";
+  const setClaimsVisible = (on: boolean | ((v: boolean) => boolean)) => setClaimsParam((typeof on === "function" ? on(claimsVisible) : on) ? "1" : "");
   const [recoveryInstalled, setRecoveryInstalled] = useState<boolean | null>(null);
   const [vehicleTotals, setVehicleTotals] = useState<IncidentClaimTotal[] | null>(null);
   const [driverTotals, setDriverTotals] = useState<IncidentClaimTotal[] | null>(null);
@@ -44,7 +47,10 @@ export function IncidentBoard() {
   const [labelsReason, setLabelsReason] = useState<string | null>(null);
   const [openTruncated, setOpenTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The open saved incident survives refresh; the Log Incident form never does.
+  const [selParam, setSelParam] = useAdminSearchState<string>("sel", "");
+  const openId = selParam || null;
+  const setOpenId = (id: string | null | ((cur: string | null) => string | null)) => setSelParam((typeof id === "function" ? id(openId) : id) ?? "");
   const [logging, setLogging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [vehicles, setVehicles] = useState<VehicleChoice[]>([]);

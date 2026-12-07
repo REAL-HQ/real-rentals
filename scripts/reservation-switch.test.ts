@@ -178,7 +178,7 @@ describe("wiring", () => {
   });
   it("menu item (managers only) and booking action (reserved only) are present", () => {
     assert.match(panel, /Switch Vehicle<\/DropdownMenuItem>/);
-    assert.match(panel, /canManage \? \(\s*<DropdownMenu>/);
+    assert.match(panel, /canManage \? \([\s\S]{0,200}?<DropdownMenu>/);
     assert.match(actions, /d\.canManage && reserved/);
     assert.match(actions, /label="Switch Vehicle"/);
   });

@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearch as useRouterSearch } from "@tanstack/react-router";
@@ -108,7 +109,7 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
   const [template, setTemplate] = useState<string | null>(presetPartner ? "owner_agreement" : null);
   const [owners, setOwners] = useState<OwnerOption[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
-  const [sentType, setSentType] = useState("all");
+  const [sentType, setSentType] = useAdminSearchState<string>("stype", "all");
   const reload = () => setReloadKey((k) => k + 1);
   const rawView = typeof search?.view === "string" ? search.view : undefined;
 

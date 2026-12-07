@@ -492,7 +492,11 @@ export function DriversPanel({
   const loadExpiring = useServerFn(listExpiringRenterDocuments);
   const [expiringDocs, setExpiringDocs] = useState<ExpiringRenterDocuments | null>(null);
   const [expiringFailed, setExpiringFailed] = useState(false);
-  const [expiringScope, setExpiringScope] = useState<ExpiryScope>("approved");
+  // Scope picked by staff lives in the URL; until one is picked, the server's default applies.
+  const [expiryParam, setExpiryParam] = useAdminSearchState<"" | ExpiryScope>("expiry", "", ["", "renting", "approved"]);
+  const [defaultExpiryScope, setDefaultExpiryScope] = useState<ExpiryScope>("approved");
+  const expiringScope: ExpiryScope = expiryParam || defaultExpiryScope;
+  const setExpiringScope = setExpiryParam as (scope: ExpiryScope) => void;
   useEffect(() => {
     if (!canManageWaitlist) return;
     let live = true;
@@ -500,7 +504,7 @@ export function DriversPanel({
       .then((result) => {
         if (!live) return;
         setExpiringDocs(result);
-        setExpiringScope(result.defaultScope);
+        setDefaultExpiryScope(result.defaultScope);
         setExpiringFailed(false);
       })
       .catch(() => {
@@ -1202,7 +1206,9 @@ setDocCounts(requiredDocCounts(rows));
   // Owner-only, through the Owner-checked deletion functions (driver-deletion.functions.ts).
   // No raw deletes from the browser: they cascaded agreements and documents.
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [showDeleted, setShowDeleted] = useState(false);
+  const [deletedParam, setDeletedParam] = useAdminSearchState<"" | "1">("deleted", "", ["", "1"]);
+  const showDeleted = deletedParam === "1";
+  const setShowDeleted = (open: boolean) => setDeletedParam(open ? "1" : "");
   function remove(id: string) {
     if (!isOwner) return void toast.error("Only the Admin can delete drivers. Set the status to Closed instead.");
     setDeleting(id);

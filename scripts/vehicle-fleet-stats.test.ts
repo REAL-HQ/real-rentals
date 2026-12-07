@@ -120,7 +120,7 @@ describe("Vehicles and Drivers wiring", () => {
   it("sends Active Renters to Drivers with filter=active, which the list honors from the URL", () => {
     expect(overview).toContain('search={{ tab: "drivers", filter: "active" }}');
     expect(drivers).toContain('urlFilter === "active"');
-    expect(drivers).toContain('filter: "active"');
-    expect(drivers).toContain("to: \"/admin\", search: { tab: \"drivers\", filter: \"active\" }");
+    // The Drivers chip writes the same ?filter= key the link uses (useAdminSearchState("filter")).
+    expect(drivers).toContain('useAdminSearchState<string>("filter", "all")');
   });
 });

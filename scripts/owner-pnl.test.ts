@@ -363,6 +363,7 @@ describe("owner directory reads", () => {
     ]);
     expect(directory).not.toBeNull();
     expect(calls.slice().sort()).toEqual([
+      "app_settings",
       "applications", "maintenance_records", "payment_refunds", "payments", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "vehicle_expenses", "vehicle_finance", "vehicles",
     ]);
     expect(calls.filter((table) => table === "payments")).toEqual(["payments"]);

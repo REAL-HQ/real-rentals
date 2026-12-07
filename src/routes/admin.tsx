@@ -162,6 +162,18 @@ type AdminSearch = {
   docs?: string;
   deleted?: string;
   inspection?: string;
+  /** Saved navigation only (never form input): Drivers expiry scope, Manual Payments view, Documents sent type, Partners open row and submissions filter, Issues filters and the open record. */
+  expiry?: string;
+  manual?: string;
+  stype?: string;
+  open?: string;
+  subs?: string;
+  istatus?: string;
+  rem?: string;
+  dfilter?: string;
+  cfilter?: string;
+  sel?: string;
+  claims?: string;
   /** Accounting reporting period and filters, shared by every Accounting view. */
   period?: string;
   /** Revenue strip on Accounting > Revenue: month or day. Week is the default and is omitted. */
@@ -226,6 +238,17 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   docs: ["drivers"],
   deleted: ["drivers"],
   inspection: ["inspections"],
+  expiry: ["drivers"],
+  manual: ["payments"],
+  stype: ["documents"],
+  open: ["partners"],
+  subs: ["partners"],
+  istatus: ["issues"],
+  rem: ["issues"],
+  dfilter: ["issues"],
+  cfilter: ["issues"],
+  sel: ["issues"],
+  claims: ["issues"],
   // Payments is the only list that takes a filter from a link today.
   filter: ["payments", "drivers", "issues", "vendors", "maintenance", "partners", "documents"],
   // A creation flow opened from "+ Create".
@@ -259,6 +282,9 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   dir: ["accounting"],
 };
 
+/** Per-panel navigation keys (see AdminSearch). */
+const NAV_PARAMS = ["expiry", "manual", "stype", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
+
 /** Search keys only Accounting reads. */
 const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
@@ -271,7 +297,7 @@ export function rootSearch(tab: string): AdminSearch {
 function ownedSearch(tab: string, search: AdminSearch): AdminSearch {
   const out: AdminSearch = { tab };
   if (search.msg) out.msg = search.msg;
-  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...ACCOUNTING_PARAMS] as const) {
+  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) {
     const value = search[key];
     if (value !== undefined && PARAM_OWNER[key].includes(tab)) {
       // TypeScript cannot see that the key and value agree; they do.
@@ -314,7 +340,7 @@ export const Route = createFileRoute("/admin")({
     if (raw.add === "1" || raw.add === 1 || raw.add === true) out.add = "1";
     if (str(raw.section)) out.section = str(raw.section);
     if (typeof raw.q === "number") out.q = String(raw.q);
-    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
+    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
     if (out.span !== "month" && out.span !== "day") delete out.span;

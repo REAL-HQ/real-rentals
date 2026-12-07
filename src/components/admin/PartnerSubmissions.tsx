@@ -1,3 +1,4 @@
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -27,7 +28,7 @@ import { AppSelect } from "@/components/ui/app-select";
 export function PartnerSubmissions({ onChanged, preview }: { onChanged?: () => void; preview?: { submissions: StaffSubmission[]; schema: "v2" | "legacy"; listingOpen?: boolean } }) {
   const list = useServerFn(listPartnerSubmissions);
   const q = useQuery({ queryKey: ["admin", "partner-submissions"], queryFn: () => list(), enabled: !preview });
-  const [filter, setFilter] = useState<"open" | "approved" | "declined" | "all">("open");
+  const [filter, setFilter] = useAdminSearchState<"open" | "approved" | "declined" | "all">("subs", "open", ["open", "approved", "declined", "all"]);
   const data = preview ?? q.data;
   if (!preview && q.isLoading) return <p className="text-sm text-muted-foreground">Loading submissions…</p>;
   if (!data) return <p className="text-sm text-real-red">{(q.error as Error)?.message ?? "Could not load submissions."}</p>;
