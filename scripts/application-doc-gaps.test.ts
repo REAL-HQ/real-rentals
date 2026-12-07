@@ -455,7 +455,7 @@ describe("application document gaps read", () => {
     writeFileSync(`${out}/stub/supabase.js`, readFileSync("scripts/fake-supabase.src.mjs", "utf8"));
     writeFileSync(
       `${out}/stub/react-start.js`,
-      `export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\nexport const createMiddleware = () => ({ server: (fn) => fn });\n`,
+      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\nexport const createMiddleware = () => ({ server: (fn) => fn });\n`,
     );
     writeFileSync(`${out}/stub/auth-middleware.js`, `export const requireSupabaseAuth = {};`);
     const alias = [

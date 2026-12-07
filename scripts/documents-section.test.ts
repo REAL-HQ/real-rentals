@@ -110,7 +110,7 @@ describe("wiring", () => {
     expect(panel).toContain('view: "templates"');
     expect(panel).toContain('view === "sent"');
     const admin = readFileSync("src/routes/admin.tsx", "utf8");
-    expect(admin).toContain('view: ["vehicles", "bookings", "accounting", "documents"]');
+    expect(admin).toMatch(/view: \["vehicles", "bookings", "accounting", "documents"[^\]]*\]/);
     expect(admin).toContain('id="documents-header-actions"');
     expect(admin).toContain("description={workspace.description ? (workspace.description) : undefined}");
   });

@@ -8,7 +8,7 @@ mkdirSync(`${OUT}/stub`, { recursive: true });
 const write = (name, body) => writeFileSync(`${OUT}/stub/${name}.js`, body);
 
 write("react-start", `
-export const createServerFn = () => {
+export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => {
   const api = { middleware: () => api, inputValidator: (v) => (api._v = v, api), handler: (fn) => (args) => fn({ ...args, data: api._v?.parse ? api._v.parse(args.data) : args.data }) };
   return api;
 };

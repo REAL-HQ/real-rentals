@@ -456,7 +456,7 @@ test("count-checked pages, failed reads, and the second application batch", asyn
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     path.join(dir, "react-start.mjs"),
-    `export const createServerFn = () => {
+    `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => {
       const api = { middleware: () => api, handler: (fn) => fn };
       return api;
     };

@@ -33,7 +33,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/stub`, { recursive: true });
 
 writeFileSync(`${OUT}/stub/react-start.js`, `
-export const createServerFn = () => { const a = { middleware: () => a, inputValidator: (v) => (a._v = v, a), handler: (f) => Object.assign(f, { _v: a._v }) }; return a; };
+export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const a = { middleware: () => a, inputValidator: (v) => (a._v = v, a), handler: (f) => Object.assign(f, { _v: a._v }) }; return a; };
 `);
 writeFileSync(`${OUT}/stub/auth-middleware.js`, `export const requireSupabaseAuth = {};`);
 writeFileSync(`${OUT}/stub/roles.server.js`, `

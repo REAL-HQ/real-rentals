@@ -114,7 +114,7 @@ function fakeStripe() {
 }
 
 const STUBS = {
-  "@tanstack/react-start": `export const createServerFn = () => { const api = { middleware: () => api, inputValidator: (v) => { api._v = v; return api; }, handler: (fn) => (arg = {}) => fn({ ...arg, data: api._v ? api._v(arg.data) : arg.data }) }; return api; };`,
+  "@tanstack/react-start": `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, inputValidator: (v) => { api._v = v; return api; }, handler: (fn) => (arg = {}) => fn({ ...arg, data: api._v ? api._v(arg.data) : arg.data }) }; return api; };`,
   "@tanstack/react-start/server": `export const getRequest = () => ({ headers: new Map() });`,
   "@tanstack/react-router": `export const createFileRoute = () => (o) => o;`,
   "@supabase/supabase-js": `export const createClient = () => { throw new Error("no hosted client in tests"); };`,

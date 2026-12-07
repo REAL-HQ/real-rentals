@@ -46,7 +46,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/stub`, { recursive: true });
 writeFileSync(`${OUT}/stub/supabase.js`, readFileSync("scripts/fake-supabase.src.mjs", "utf8"));
 writeFileSync(`${OUT}/stub/react-start.js`, `
-export const createServerFn = () => {
+export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => {
   const api = { middleware: () => api, inputValidator: (v) => (api._v = v, api), handler: (fn) => Object.assign(fn, { _validate: api._v }) };
   return api;
 };

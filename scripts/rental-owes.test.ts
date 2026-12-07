@@ -27,7 +27,8 @@ describe("reported owes", () => {
     expect(reported.rent_owed).toBe(standing.rentOwed);
     expect(reported.overdue_days).toBe(standing.overdueDays);
     expect(reported.total_owed).toBe(100);
-    expect(reported.overdue_owed).toBe(100);
+    // Nov 20 is 1 day late ($50 overdue). Today's Nov 21 day is owed but not overdue yet.
+    expect(reported.overdue_owed).toBe(50);
     const fact = (due: string): PaymentFact => ({
       rentalId: "r1", status: "paid", paidDate: due, dueDate: due, createdAt: due, stripeInvoiceId: null, stripePaymentIntentId: "pi_" + due,
       type: "rent", amount: 50,

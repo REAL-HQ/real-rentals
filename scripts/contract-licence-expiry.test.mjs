@@ -61,7 +61,7 @@ if (!PROBE) {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(`${OUT}/base`, { recursive: true });
   writeFileSync(`${OUT}/stub-start.js`, `
-export const createServerFn = () => {
+export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => {
   const api = { middleware: () => api, inputValidator: (v) => (api._v = v, api), handler: (fn) => Object.assign(fn, { _validate: api._v }) };
   return api;
 };

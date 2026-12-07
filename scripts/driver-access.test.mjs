@@ -276,15 +276,15 @@ ok(
 console.log("\nthe portal shows only what is true yet");
 
 ok(
-  /const RENTAL_TABS = new Set<Tab>\(\["vehicle", "maintenance", "pictures"\]\)/.test(portal),
-  "the rental-only tabs are named explicitly",
+  /const RENTAL_TABS = new Set<Tab>\(\["vehicle", "maintenance"\]\)/.test(portal),
+  "the rental-only tabs are named explicitly (Photos is open before pickup for pre-rental pickup photos)",
 );
 ok(
   /hasRental \|\| !RENTAL_TABS\.has\(t\.id\)/.test(portal),
   "they are filtered out until a rental exists",
 );
 ok(
-  /\{visibleTabs\.map/.test(portal) && !/\{TABS\.map/.test(portal),
+  /tabs=\{visibleTabs\}/.test(portal) && !/\{TABS\.map/.test(portal) && !/tabs=\{TABS\}/.test(portal),
   "both the sidebar and the mobile pills use the filtered list",
 );
 ok(

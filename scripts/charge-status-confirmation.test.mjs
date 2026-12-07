@@ -26,7 +26,7 @@ async function test(name, fn) {
 }
 
 const STUBS = {
-  "@tanstack/react-start": `export const createServerFn = () => { const api = { middleware: () => api, inputValidator: (v) => { api._v = v; return api; }, handler: (fn) => (arg = {}) => fn({ ...arg, data: api._v ? api._v(arg.data) : arg.data }) }; return api; };`,
+  "@tanstack/react-start": `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, inputValidator: (v) => { api._v = v; return api; }, handler: (fn) => (arg = {}) => fn({ ...arg, data: api._v ? api._v(arg.data) : arg.data }) }; return api; };`,
   "@/integrations/supabase/auth-middleware": `export const requireSupabaseAuth = {};`,
   "@tanstack/react-start/server": `export const getRequest = () => ({ headers: new Map() });`,
   "@/integrations/supabase/client.server": `export const supabaseAdmin = new Proxy({}, { get: (_t, k) => globalThis.__fake[k] });`,
@@ -86,6 +86,9 @@ function install(piBehaviour) {
   globalThis.__fake = fakeDb({
     rentals: [{ id: RENTAL, application_id: "app-1", vehicle_id: "veh-1", stripe_customer_id: "cus_1", stripe_payment_method_id: "pm_1" }],
     payments: [],
+    // Required Stripe charge metadata (stripe-charge-metadata.ts): renter name and plate.
+    applications: [{ id: "app-1", full_name: "Dana Rivers" }],
+    vehicles: [{ id: "veh-1", license_plate: "ABC1234" }],
     user_roles: [{ user_id: OWNER, role: "admin" }, { user_id: MANAGER, role: "team" }],
   });
   const calls = [];

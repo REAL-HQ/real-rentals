@@ -35,7 +35,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/stub`, { recursive: true });
 
 writeFileSync(`${OUT}/stub/react-start.js`, `
-export const createServerFn = () => {
+export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => {
   const api = { middleware: () => api, inputValidator: (v) => (api._v = v, api), handler: (fn) => Object.assign(fn, { _validate: api._v }) };
   return api;
 };
@@ -201,7 +201,7 @@ for (const kind of ["title", "purchase", "lien_release"]) {
     const r = await register(kind);
     ok(r.ok === false, `${tier} cannot add ${kind}`);
     ok(S.rows.length === 0, `  and no ${kind} row was written`);
-    ok(typeof r.error === "string" && /Owner/.test(r.error), `  the refusal says why (${r.error ?? "no message"})`);
+    ok(typeof r.error === "string" && /Owner|Admin/.test(r.error), `  the refusal says why (${r.error ?? "no message"})`);
   }
   reset(); as("owner");
   ok((await register(kind)).ok === true, `the Owner can add ${kind}`);
@@ -229,7 +229,7 @@ for (const [col, kind] of [["kind", "title"], ["category", "title"], ["kind", "p
   ok(r.ok === false, `a Manager cannot delete a ${kind} identified by ${col}`);
   ok(S.rows.length === 1, "  the row survives");
   ok(S.removed.length === 0, "  and the file is still in storage");
-  ok(/Owner/.test(r.error ?? ""), `  the refusal says why (${r.error ?? "no message"})`);
+  ok(/Owner|Admin/.test(r.error ?? ""), `  the refusal says why (${r.error ?? "no message"})`);
   ok(!S.entries.some((e) => e.action === "vehicle_doc.deleted"), "  nothing is logged as deleted");
 }
 {

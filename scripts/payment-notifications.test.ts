@@ -42,8 +42,10 @@ describe("wiring", () => {
   const cron = readFileSync("src/routes/api/public/cron/ops-reminders.ts", "utf8");
   const hook = readFileSync("src/routes/api/public/payments/webhook.ts", "utf8");
   const overview = readFileSync("src/components/admin/OverviewPanel.tsx", "utf8");
-  it("cron sends day-before + team past-due alert", () => {
-    expect(cron).toContain("sendPaymentDueTomorrowEmail");
+  it("cron sends the team past-due alert; Rent Reminders own the renter day-before notice", () => {
+    // Renter Due Tomorrow moved to rent-reminders.server.ts (stage due_tomorrow), so it is never sent twice.
+    expect(cron).not.toContain("sendPaymentDueTomorrowEmail");
+    expect(readFileSync("src/lib/rent-reminders.server.ts", "utf8")).toContain('"due_tomorrow"');
     expect(cron).toContain("sendTeamPaymentAlertEmail");
     expect(cron).not.toMatch(/recentlyNotified\(supabaseAdmin, app.id, "past_due"/);
   });
