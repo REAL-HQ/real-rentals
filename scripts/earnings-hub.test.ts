@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { STATUS_TEXT } from "../src/lib/status-colors";
 import {
   CHART_DIM_OPACITY,
   EARNINGS_BUCKETS,
@@ -269,6 +270,11 @@ describe("header source", () => {
     expect(chart).not.toMatch(/gradient|linearGradient/i);
     expect(src).toContain("earnings-hub-period");
     expect(src).not.toContain("earnings-hub-earned-note");
+  });
+  test("the Expenses amount uses the shared red text color", () => {
+    const card = src.match(/<KpiCard id="expenses"[^\n]*/)?.[0] ?? "";
+    expect(card).toContain("valueStyle={{ color: STATUS_TEXT.red }}");
+    expect(STATUS_TEXT.red).toBe("#D70015");
   });
   test("legend is centered as a group, with each item centered", () => {
     expect(src).toMatch(/data-testid="earnings-hub-legend"/);

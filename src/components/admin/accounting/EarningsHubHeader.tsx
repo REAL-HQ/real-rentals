@@ -370,7 +370,7 @@ function KpiRow({
         loading={loading}
         detail={!loading && kpis && kpis.refundsCents ? `Refunds ${formatEarnings(kpis.refundsCents, true)}` : undefined}
       />
-      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} />
+      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} valueStyle={{ color: STATUS_TEXT.red }} />
       <KpiCard
         id="profit"
         label="Net Profit"
