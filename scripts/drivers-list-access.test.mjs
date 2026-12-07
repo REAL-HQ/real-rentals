@@ -250,13 +250,9 @@ for (const fn of rentalsCode.split(/(?=export const )/)) {
 const BOOKINGS = strip(readFileSync("src/lib/bookings.functions.ts", "utf8"));
 ok(!/\.rpc\(\s*["'](?:end_rental_tx|end_rental_safe_v1|activate_rental_tx)["']/.test(BOOKINGS),
   "bookings.functions.ts does not call rental lifecycle RPCs");
-const changed = execFileSync("git", ["diff", "--name-only", "origin/codex/revenue-publication...HEAD"], { encoding: "utf8" })
-  .split("\n").filter(Boolean);
-for (const f of ["src/lib/bookings.functions.ts", "src/lib/agreements.functions.ts",
-  "src/lib/contact-status.functions.ts", "src/lib/documents.functions.ts",
-  "src/lib/applications.functions.ts"]) {
-  ok(!changed.includes(f), `  ${f.split("/").pop()} is unchanged from the integration base`);
-}
+// The byte-for-byte "unchanged from the integration base" pins compared files with a
+// past release branch; those files have since moved on main. The access behaviour they
+// guarded is asserted above and in identity-authorization.test.mjs / admin-reads-access.test.mjs.
 
 rmSync(OUT, { recursive: true, force: true });
 console.log(fail ? `\n${fail} blocker(s)` : "\nall Drivers list access checks pass");

@@ -20,6 +20,8 @@ try {
   await build({entryPoints:['src/lib/waitlist.functions.ts'],bundle:true,platform:'node',format:'esm',outfile:join(out,'handler.mjs'),plugins:[{name:'synthetic-only',setup(b){
     const stubs={
       '@/lib/audit':'export const logAudit=async()=>{throw new Error("Unexpected audit write")}',
+      // Approved queue read (a separate server module that also reaches email/SMS); synthetic empty queue.
+      '@/lib/fleet-capacity.server':'export const listApprovedWaitlist=async()=>[]',
       '@tanstack/react-start':'export const createServerFn=()=>{const a={middleware:()=>a,inputValidator:()=>a,handler:f=>f};return a}',
       '@/integrations/supabase/auth-middleware':'export const requireSupabaseAuth={}',
       '@/integrations/supabase/client.server':'export const supabaseAdmin={from:(...a)=>globalThis.fixture.from(...a),rpc:(...a)=>globalThis.fixture.rpc(...a),auth:{admin:{getUserById:async()=>({data:{user:{email:null}}})}}}',
@@ -28,7 +30,7 @@ try {
       if(stubs[args.path])return {path:args.path,namespace:'stub'};
       if(args.path==='@/components/admin/types')return {path:resolve('src/components/admin/types.ts')};
       if(args.path.startsWith('@/')){
-        const allowed=['roles.server','roles','readiness-index','readiness','required-docs','fleet-summary','waitlist-reads.server','waitlist-tags','waitlist-claim'];
+        const allowed=['roles.server','roles','readiness-index','readiness','required-docs','fleet-summary','waitlist-reads.server','waitlist-tags','waitlist-claim','cars-available','status-colors','renter-age','fleet-capacity','failed-payment-link'];
         if(allowed.some(x=>args.path==='@/lib/'+x))return {path:resolve('src',args.path.slice(2)+'.ts')};
         return {path:args.path,external:true};
       }

@@ -117,8 +117,8 @@ function seed() {
     ],
     // payments.driver_id is an APPLICATIONS id — the other meaning of the name.
     payments: [
-      { id: "p-1", rental_id: R1, driver_id: A1, vehicle_id: V1, type: "rent", status: "due", amount: 350, balance_due: 350, due_date: "2026-10-05" },
-      { id: "p-2", rental_id: R1, driver_id: A1, vehicle_id: V1, type: "rent", status: "paid", amount: 350, balance_due: 0, paid_date: "2026-09-28" },
+      { id: "p-1", rental_id: R1, driver_id: A1, vehicle_id: V1, type: "rent", status: "unpaid", amount: 350, balance_due: 350, due_date: "2026-10-05" },
+      { id: "p-2", rental_id: R1, driver_id: A1, vehicle_id: V1, type: "rent", status: "paid", amount: 350, balance_due: 0, due_date: "2026-09-28", paid_date: "2026-09-28" }, // last week's rent: its own due date, so the shared covered-rent rule does not apply it to p-1,
       { id: "p-3", rental_id: R2, driver_id: A2, vehicle_id: V2, type: "rent", status: "paid", amount: 400, balance_due: 0, paid_date: "2026-07-28" },
     ],
     odometer_readings: [

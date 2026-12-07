@@ -387,10 +387,10 @@ console.log("\nthe Drivers list keeps the two columns separate");
 const PANEL = readFileSync("src/components/admin/DriversPanel.tsx", "utf8");
 // The column heading is one word — "Contact" — while the popover, tooltip and
 // filter keep spelling out "Contact Status".
-ok(/<th[^>]*>\s*Contact\s*<\/th>/.test(PANEL), "there is a Contact column, one word, in Title Case");
+ok(/<th[^>]*>\s*Contact\s*<\/th>/.test(PANEL) || /<SortableColumnHeader label="Contact"/.test(PANEL), "there is a Contact column, one word, in Title Case");
 ok(/>\s*Status\s*</.test(PANEL), "  beside the existing application Status column");
 ok(/contactFilter/.test(PANEL) && /data-contact-filter/.test(PANEL), "and a Contact Status filter of its own");
-ok(/useState<string>\("all"\);\s*\n/.test(PANEL) && PANEL.includes("const [contactFilter"),
+ok(/const \[contactFilter, setContactFilter\] = useAdminSearchState<string>\("contact", "all"\)/.test(PANEL) && /const \[localFilter, setLocalFilter\]/.test(PANEL),
   "  held separately from the application filter, so staff can use both at once");
 ok(!/update\([^)]*contact_status/.test(PANEL),
   "the lifecycle writer is never handed a contact status");

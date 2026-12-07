@@ -264,7 +264,12 @@ ok(/data-testid="agreement-pdf-withheld"/.test(code),
   "and a Coordinator is told why, rather than finding a control missing");
 
 const agBlock = code.slice(code.indexOf("function Agreements("), code.indexOf("function Money("));
-ok(agBlock.includes("getAgreementPdf"), "the tab still uses the existing getAgreementPdf reader");
+const VIEWER = readFileSync("src/components/admin/AgreementViewerDialog.tsx", "utf8");
+ok(agBlock.includes("<AgreementViewerDialog") && /useServerFn\(getAgreementPdf\)/.test(VIEWER),
+  "the tab opens the viewer, which still uses the existing getAgreementPdf reader");
+for (const forbidden of ["requireManager", "requireStaff", "getActor", "tierAllows", "user_roles", "supabaseAdmin"]) {
+  ok(!VIEWER.includes(forbidden), `and the viewer adds no authorization of its own: no ${forbidden}`);
+}
 for (const forbidden of ["requireManager", "requireStaff", "getActor", "tierAllows", "user_roles", "supabaseAdmin"]) {
   ok(!agBlock.includes(forbidden),
     `and adds no authorization of its own: no ${forbidden}`);
@@ -279,7 +284,7 @@ for (const kept of ["a.status", "a.sentAt", "a.signedAt", "a.voidedAt", "a.archi
 console.log("\\nand the booking read still serves agreement metadata to a Coordinator");
 const BOOKFN = readFileSync("src/lib/bookings.functions.ts", "utf8");
 ok(/\.from\("agreements"\)/.test(BOOKFN), "getBooking reads the agreements rows itself");
-ok(/"id,title,status,sent_at,signed_at,voided_at,archive_status,document_id"/.test(BOOKFN),
+ok(/"id,title,status,sent_at,signed_at,voided_at,archive_status,document_id(,rental_id|,application_id|,vehicle_id)*"/.test(BOOKFN),
   "with metadata columns only — no body, no merge_data, no token, no signer IP");
 for (const forbidden of ["body", "merge_data", "token_hash", "signer_ip", "signer_user_agent", "sha256"]) {
   ok(!new RegExp(`agreements[\\s\\S]{0,200}${forbidden}`).test(BOOKFN),
@@ -299,10 +304,8 @@ console.log("\\nno competing agreement authorization, and the identity gates are
  * identity endpoints carry the REVIEWED Manager gates rather than any scheme
  * invented alongside them. Behaviour is proved in identity-authorization.test.mjs.
  */
-const ownChanges = execFileSync("git", ["diff", "--name-only", "origin/main...HEAD"], { encoding: "utf8" })
-  .split("\n").filter(Boolean);
-ok(!ownChanges.includes("src/lib/agreements.functions.ts"),
-  `agreements.functions.ts is untouched on this branch (${ownChanges.length} files changed)`);
+// The old "untouched on this branch" diff against origin/main was a branch-review
+// pin; on main it compares main with itself's history. The gates below are what it protected.
 const AGFN = readFileSync("src/lib/agreements.functions.ts", "utf8");
 ok(/if \(await getActor\(context\.userId\)\) await requireManager\(context\.userId\);/.test(AGFN),
   "getAgreementPdf still carries the gate PR #25 installed");

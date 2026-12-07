@@ -61,9 +61,12 @@ describe("Reservation Fee paid by a lead with no rental", () => {
     assert.equal(row.type, "fee");
     assert.equal(row.notified_status, "paid");
     assert.equal(sent.filter((m) => m.kind === "receipt" && m.to === "lead@example.com").length, 1, JSON.stringify(sent));
-    assert.equal(sent.filter((m) => /Reservation Fee Paid/.test(m.subject ?? "")).length, 1, JSON.stringify(sent));
+    assert.equal(sent.filter((m) => /^Reservation Fee Paid —/.test(m.subject ?? "")).length, 1, JSON.stringify(sent));
+    // This lead has no car on file, so First To Pay also flags staff once (docs/first-to-pay.md).
+    assert.equal(sent.filter((m) => /Reservation Fee Paid With No Car/.test(m.subject ?? "")).length, 1, JSON.stringify(sent));
+    const firstRun = sent.length;
     // Stripe retries the event: nothing is sent again.
     await postVerifiedPaymentWebhook(event, db, "live");
-    assert.equal(sent.length, 2, `replay re-sent: ${JSON.stringify(sent)}`);
+    assert.equal(sent.length, firstRun, `replay re-sent: ${JSON.stringify(sent)}`);
   });
 });
