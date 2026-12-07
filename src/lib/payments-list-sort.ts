@@ -1,33 +1,31 @@
 /**
- * Default Payments ledger order: newest activity first.
- *
- * Activity date (single key):
- *   1. Paid time: stripe_paid_at (timestamp) when its America/New_York
- *      calendar date is not after today, else paid_date when that date
- *      is not after today. There is no paid_at column; these two fields
- *      are the paid time. Skipped for void, waived and refunded rows: a
- *      paid time stamped on them is not money in, so they fall through
- *      to created_at / due_date and never jump above a real payment.
- *   2. Else created_at, when its ET calendar date is not after today.
- *   3. Else due_date, when due_date is on or before today (ET).
- *   4. Else no activity date. A future due date is not used, so scheduled
- *      upcoming rent does not jump above recent activity. Those rows sort
- *      last in both directions (same blank-last rule as other admin
- *      tables). Among themselves they follow due_date, soonest first when
- *      Newest First, and the reverse when Oldest First.
- *
- * Tie-break: created_at, then id, then original index, in the same
- * direction as the activity date.
- *
- * "Newest First" is activity date descending (the default). "Oldest First"
- * reverses that key. Clicking a column header (Due, Amount, and so on)
- * replaces this order until the header is cleared, which restores Newest
- * First.
- *
- * The Payments table loads the full list and sorts on the client after
- * filters. If the list becomes server-paginated, this order must move
- * onto the query so each page stays in the same order.
+ * Payments Due ordering: date, displayed Paid On, created_at, then id.
+ * Missing dates stay last in either direction. Activity ordering is retained
+ * for consumers that explicitly request activity rather than Due ordering.
  */
+import { cycleColumnSort, type ColumnSort } from "./admin-table-sort";
+
+export const PAYMENT_SORT_KEYS = ["driver", "vehicle", "type", "amount", "due", "paid_on", "status", "method", "late_fees", "balance"] as const;
+export type PaymentSortKey = typeof PAYMENT_SORT_KEYS[number];
+export const DEFAULT_PAYMENT_SORT: ColumnSort<PaymentSortKey> = { key: "due", dir: "desc" };
+
+export function paymentSortFromSearch(value: unknown): ColumnSort<PaymentSortKey> {
+  if (typeof value !== "string") return DEFAULT_PAYMENT_SORT;
+  for (const key of PAYMENT_SORT_KEYS) {
+    for (const dir of ["asc", "desc"] as const) {
+      if (value === `${key}:${dir}`) return { key, dir };
+    }
+  }
+  return DEFAULT_PAYMENT_SORT;
+}
+
+export function paymentSortSearchValue(sort: ColumnSort<PaymentSortKey>): string {
+  return `${sort.key}:${sort.dir}`;
+}
+
+export function cyclePaymentColumnSort(current: ColumnSort<PaymentSortKey>, key: PaymentSortKey): ColumnSort<PaymentSortKey> {
+  return cycleColumnSort(current, key, key === "due" || key === "paid_on" ? "desc" : "asc") ?? DEFAULT_PAYMENT_SORT;
+}
 
 const ET = "America/New_York";
 const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})/;
@@ -161,4 +159,22 @@ export function paidOnDate(row: PaymentListSortRow & { status?: string | null })
     if (day) return day;
   }
   return dateOnly(row.paid_date);
+}
+
+/** Due dates are calendar dates; Paid On uses exactly the displayed column's key. */
+export function sortPaymentsByDue<T extends PaymentListSortRow>(rows: readonly T[], dir: PaymentActivitySortDir): T[] {
+  const compare = (a: string, b: string): number => {
+    if (!a && !b) return 0;
+    if (!a) return 1;
+    if (!b) return -1;
+    const cmp = a.localeCompare(b);
+    return dir === "desc" ? -cmp : cmp;
+  };
+  return rows.map((row, index) => ({ row, index }))
+    .sort((a, b) => compare(dateOnly(a.row.due_date), dateOnly(b.row.due_date))
+      || compare(paidOnDate(a.row) ? paidOnSortValue(a.row) : "", paidOnDate(b.row) ? paidOnSortValue(b.row) : "")
+      || compare(clean(a.row.created_at), clean(b.row.created_at))
+      || compare(clean(a.row.id), clean(b.row.id))
+      || a.index - b.index)
+    .map(({ row }) => row);
 }

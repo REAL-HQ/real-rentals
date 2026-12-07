@@ -20,8 +20,8 @@ import {
 } from "@/components/ui/select";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { SortableColumnHeader } from "./SortableColumnHeader";
-import { cycleColumnSort, sortRows, type ColumnSort } from "@/lib/admin-table-sort";
-import { etDateISO, paidOnDate, paidOnSortValue, sortPaymentsByActivity } from "@/lib/payments-list-sort";
+import { sortRows, type ColumnSort } from "@/lib/admin-table-sort";
+import { cyclePaymentColumnSort, DEFAULT_PAYMENT_SORT, paymentSortFromSearch, paymentSortSearchValue, paidOnDate, paidOnSortValue, sortPaymentsByDue, type PaymentSortKey } from "@/lib/payments-list-sort";
 import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isPaidTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
 import { StatusPill, EmptyState, paymentStatusTone } from "./ui";
@@ -110,18 +110,6 @@ const SORT_OPTIONS = [
 ] as const;
 const TYPES = ["rent", "deposit", "late_fee", "toll", "damage", "fee", "other"] as const;
 
-type PaymentSortKey =
-  | "driver"
-  | "vehicle"
-  | "type"
-  | "amount"
-  | "due"
-  | "paid_on"
-  | "status"
-  | "method"
-  | "late_fees"
-  | "balance";
-
 const PAYMENT_SORT_KIND: Record<PaymentSortKey, "text" | "number" | "date"> = {
   driver: "text",
   vehicle: "text",
@@ -135,12 +123,7 @@ const PAYMENT_SORT_KIND: Record<PaymentSortKey, "text" | "number" | "date"> = {
   balance: "number",
 };
 
-/** Due is the exception: the first header click is newest due date first (desc).
- *  Every other column starts ascending. A third click clears the header
- *  and restores the default: newest activity first, no arrow.
- *  Activity date is defined in payments-list-sort.ts. */
-const PAYMENT_FIRST_DIR: Partial<Record<PaymentSortKey, "asc" | "desc">> = { due: "desc", paid_on: "desc" };
-
+/** Clearing a header restores Due newest first, including its active arrow. */
 // Date-only values (due_date, paid_date) are calendar dates: formatDate reads
 // "2026-11-05" as Nov 5. new Date() would read it as UTC midnight, a day early in ET.
 function fmtDate(iso?: string | null) {
@@ -193,11 +176,11 @@ export function PaymentsPanel({
   // unresolved at once, which no single status covers.
   const [statusFilter, setStatusFilter] = useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
   const [typeFilter, setTypeFilter] = useAdminSearchState<PaymentCategory | "all">("cat", "all", ["all", ...PAYMENT_CATEGORIES]);
-  // Opening straight on a tab uses that tab's order (see selectTab).
-  const [columnSort, setColumnSort] = useState<ColumnSort<PaymentSortKey> | null>(
-    initialFilter === DUE_TAB_FILTER ? { key: "due", dir: "asc" } : initialFilter === "paid" ? { key: "paid_on", dir: "desc" } : null,
-  );
-  const [listSort, setListSort] = useState<"newest" | "oldest">("newest");
+  // Quick-tab defaults stay Due ascending / Paid On descending; All is Due descending.
+  const defaultSortValue = statusFilter === DUE_TAB_FILTER ? "due:asc" : statusFilter === "paid" ? "paid_on:desc" : "due:desc";
+  const [sortValue, setSortValue] = useAdminSearchState<string>("sort", defaultSortValue);
+  const columnSort = paymentSortFromSearch(sortValue);
+  const setColumnSort = (next: ColumnSort<PaymentSortKey>) => setSortValue(paymentSortSearchValue(next));
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
   const [showManual, setShowManual] = useState(false);
   const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("view", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
@@ -420,22 +403,15 @@ export function PaymentsPanel({
   const filtered = typeFilter === "all" ? byStatus : byStatus.filter((p) => paymentCategory(p) === typeFilter);
   const typeCount = (t: PaymentCategory | "all") => (t === "all" ? byStatus.length : byStatus.filter((p) => paymentCategory(p) === t).length);
 
-  const sorted = columnSort
-    ? sortRows(filtered, (p) => paymentSortValue(p, columnSort.key), PAYMENT_SORT_KIND[columnSort.key], columnSort.dir)
-    : sortPaymentsByActivity(filtered, listSort === "oldest" ? "asc" : "desc", etDateISO());
+  const sorted = columnSort.key === "due"
+    ? sortPaymentsByDue(filtered, columnSort.dir)
+    : sortRows(filtered, (p) => paymentSortValue(p, columnSort.key), PAYMENT_SORT_KIND[columnSort.key], columnSort.dir);
 
-  const dropdownSortValue =
-    columnSort == null
-      ? (listSort === "oldest" ? "oldest" : "newest")
-      : columnSort.key === "due" && columnSort.dir === "asc"
-        ? "due_asc"
-        : columnSort.key === "due" && columnSort.dir === "desc"
-          ? "due_desc"
-          : columnSort.key === "paid_on" && columnSort.dir === "desc"
-            ? "paid_desc"
-          : columnSort.key === "amount" && columnSort.dir === "desc"
-            ? "amount_desc"
-            : null;
+  const dropdownSortValue = columnSort.key === "due"
+    ? (columnSort.dir === "desc" ? "newest" : "oldest")
+    : columnSort.key === "paid_on" && columnSort.dir === "desc"
+      ? "paid_desc"
+      : columnSort.key === "amount" && columnSort.dir === "desc" ? "amount_desc" : null;
 
   // Owed now: due/unpaid states only. Upcoming isn't due yet; paid, refunded,
   // waived and void owe nothing. A settled balance of 0 is 0, not the amount.
@@ -481,13 +457,9 @@ export function PaymentsPanel({
   // A tab already shows All, Due or Paid, so the Filters button only names a narrower status.
   const menuStatus = isTabFilter(statusFilter) ? "all" : statusFilter;
   const activeTab = quickTabForFilter(statusFilter);
-  // Each tab opens in its natural order: Due soonest first, Paid newest Paid On first,
-  // All newest activity first. A header click or the Sort menu still overrides it.
+  // Change filter and reset sort together so neither URL update overwrites the other.
   const selectTab = (tab: PaymentQuickTab) => {
-    setStatusFilter(statusFilterForTab(tab));
-    if (tab === "due") setColumnSort({ key: "due", dir: "asc" });
-    else if (tab === "paid") setColumnSort({ key: "paid_on", dir: "desc" });
-    else { setColumnSort(null); setListSort("newest"); }
+    void navigate({ to: "/admin", search: (prev) => ({ ...prev, filter: tab === "all" ? undefined : statusFilterForTab(tab), sort: undefined }), replace: true });
   };
 
   return (
@@ -575,8 +547,8 @@ export function PaymentsPanel({
                     <DropdownMenuItem
                       key={option.value}
                       onSelect={() => {
-                        if (option.value === "newest") { setListSort("newest"); setColumnSort(null); }
-                        else if (option.value === "oldest") { setListSort("oldest"); setColumnSort(null); }
+                        if (option.value === "newest") setColumnSort(DEFAULT_PAYMENT_SORT);
+                        else if (option.value === "oldest") setColumnSort({ key: "due", dir: "asc" });
                         else if (option.value === "due_asc") setColumnSort({ key: "due", dir: "asc" });
                         else if (option.value === "due_desc") setColumnSort({ key: "due", dir: "desc" });
                         else if (option.value === "paid_desc") setColumnSort({ key: "paid_on", dir: "desc" });
@@ -652,11 +624,7 @@ export function PaymentsPanel({
                   align={align}
                   active={columnSort?.key === key}
                   dir={columnSort?.key === key ? columnSort.dir : undefined}
-                  onClick={() => setColumnSort((cur) => {
-                    const next = cycleColumnSort(cur, key, PAYMENT_FIRST_DIR[key] ?? "asc");
-                    if (next == null) setListSort("newest");
-                    return next;
-                  })}
+                  onClick={() => setColumnSort(cyclePaymentColumnSort(columnSort, key))}
                 />
               ))}
               <th></th>

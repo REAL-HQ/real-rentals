@@ -13,6 +13,11 @@ import {
 } from "../src/lib/admin-table-sort";
 import { countsAsOwed, isZeroMoneyRow, rowOwed } from "../src/lib/payments-summary";
 import {
+  DEFAULT_PAYMENT_SORT,
+  cyclePaymentColumnSort,
+  paymentSortFromSearch,
+  paymentSortSearchValue,
+  sortPaymentsByDue,
   etDateISO,
   paymentActivitySortValue,
   sortPaymentsByActivity,
@@ -82,18 +87,16 @@ describe("Payments / Charges / Bookings wiring", () => {
   const overdue = readFileSync("src/components/admin/OverdueStatus.tsx", "utf8");
   const header = readFileSync("src/components/admin/SortableColumnHeader.tsx", "utf8");
 
-  test("Payments headers are sortable, Outstanding uses the filtered set, default is newest activity first", () => {
+  test("Payments headers are sortable, Outstanding uses the filtered set, default is Due newest first", () => {
     for (const key of ["driver", "vehicle", "type", "amount", "due", "status", "method", "late_fees", "balance"]) {
       expect(payments).toContain(`"${key}"`);
     }
     expect(payments).toContain("SortableColumnHeader");
-    expect(payments).toContain("cycleColumnSort");
-    expect(payments).toContain("PAYMENT_FIRST_DIR");
-    expect(payments).toContain('due: "desc"');
-    expect(payments).toContain('sortPaymentsByActivity(filtered, listSort === "oldest" ? "asc" : "desc", etDateISO())');
+    expect(payments).toContain("cyclePaymentColumnSort(columnSort, key)");
+    expect(payments).toContain("sortPaymentsByDue(filtered, columnSort.dir)");
     expect(payments).toContain('label: "Newest First"');
     expect(payments).toContain('label: "Oldest First"');
-    expect(payments).toContain('useState<"newest" | "oldest">("newest")');
+    expect(payments).toContain('useAdminSearchState<string>("sort", defaultSortValue)');
     expect(payments).toContain('if (option.value === "newest")');
     expect(payments).toContain('if (option.value === "oldest")');
     expect(payments).toContain('else if (option.value === "due_asc") setColumnSort({ key: "due", dir: "asc" })');
@@ -163,7 +166,7 @@ describe("Payments / Charges / Bookings wiring", () => {
   });
 });
 
-describe("Payments default activity sort", () => {
+describe("Retained explicit activity sort", () => {
   const today = "2026-11-28";
 
   test("etDateISO keeps date-only values and reads timestamps in Eastern Time", () => {
@@ -235,5 +238,48 @@ describe("Payments default activity sort", () => {
     const b = { id: "b", paid_date: "2026-11-20", created_at: "2026-11-20T12:00:00.000Z" };
     const c = { id: "c", paid_date: "2026-11-20", created_at: "2026-11-20T12:00:00.000Z" };
     expect(sortPaymentsByActivity([a, c, b], "desc", today).map((r) => r.id)).toEqual(["c", "b", "a"]);
+  });
+});
+
+
+describe("Payments Due default and saved sort", () => {
+  test("Due descending groups Dec 6, Dec 5, Dec 4, Dec 3, Dec 2; undated rows last", () => {
+    const dates = ["2026-12-06", "2026-12-04", "2026-12-06", "2026-12-05", "2026-12-02", "2026-12-04", "2026-12-04", "2026-12-03", "2026-12-03", null];
+    const rows = dates.map((due_date, i) => ({ id: String(i), due_date }));
+    expect(sortPaymentsByDue(rows, "desc").map((r) => r.due_date)).toEqual(["2026-12-06", "2026-12-06", "2026-12-05", "2026-12-04", "2026-12-04", "2026-12-04", "2026-12-03", "2026-12-03", "2026-12-02", null]);
+    expect(rows.map((r) => r.due_date)).toEqual(dates);
+  });
+  test("equal Due dates use Paid On, then created_at, then id newest first", () => {
+    const base = { due_date: "2026-12-06", status: "paid" };
+    const rows = [
+      { ...base, id: "a", paid_date: "2026-12-04", created_at: "2026-12-06T12:00:00Z" },
+      { ...base, id: "b", paid_date: "2026-12-05", created_at: "2026-12-06T10:00:00Z" },
+      { ...base, id: "c", paid_date: "2026-12-05", created_at: "2026-12-06T11:00:00Z" },
+      { ...base, id: "d", paid_date: "2026-12-05", created_at: "2026-12-06T11:00:00Z" },
+      { ...base, id: "e", stripe_paid_at: "2026-12-05T18:00:00Z", created_at: "2026-12-01T00:00:00Z" },
+      { ...base, id: "blank", created_at: "2026-12-07T00:00:00Z" },
+      { ...base, id: "void", status: "void", paid_date: "2026-12-07", created_at: "2026-12-06T00:00:00Z" },
+      { id: "undated", paid_date: "2026-12-07" },
+    ];
+    expect(sortPaymentsByDue(rows, "desc").map((r) => r.id)).toEqual(["e", "d", "c", "b", "a", "blank", "void", "undated"]);
+    expect(sortPaymentsByDue(rows, "asc").map((r) => r.id)).toEqual(["a", "b", "c", "d", "e", "void", "blank", "undated"]);
+  });
+  test("default Due header is descending and clearing another header returns to it", () => {
+    expect(paymentSortFromSearch(undefined)).toEqual({ key: "due", dir: "desc" });
+    expect(ariaSortValue(true, DEFAULT_PAYMENT_SORT.dir)).toBe("descending");
+    const first = cyclePaymentColumnSort(DEFAULT_PAYMENT_SORT, "amount");
+    expect(first).toEqual({ key: "amount", dir: "asc" });
+    const second = cyclePaymentColumnSort(first, "amount");
+    expect(second).toEqual({ key: "amount", dir: "desc" });
+    expect(cyclePaymentColumnSort(second, "amount")).toEqual(DEFAULT_PAYMENT_SORT);
+    expect(cyclePaymentColumnSort(cyclePaymentColumnSort(DEFAULT_PAYMENT_SORT, "due"), "due")).toEqual(DEFAULT_PAYMENT_SORT);
+  });
+  test("all header sorts round trip through URL values; invalid values use Due descending", () => {
+    for (const key of ["driver", "vehicle", "type", "amount", "due", "paid_on", "status", "method", "late_fees", "balance"] as const) {
+      for (const dir of ["asc", "desc"] as const) {
+        expect(paymentSortFromSearch(paymentSortSearchValue({ key, dir }))).toEqual({ key, dir });
+      }
+    }
+    for (const value of [null, "newest", "due:sideways", "bad:desc", 42]) expect(paymentSortFromSearch(value)).toEqual(DEFAULT_PAYMENT_SORT);
   });
 });

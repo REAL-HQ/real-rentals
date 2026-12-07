@@ -237,7 +237,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   vstatus: ["vehicles"],
   body: ["vehicles"],
   partner: ["vehicles"],
-  sort: ["vehicles", "bookings", "accounting"],
+  sort: ["vehicles", "bookings", "accounting", "payments"],
   page: ["vehicles", "bookings", "accounting"],
   view: ["vehicles", "bookings", "accounting", "documents", "payments", "maintenance"],
   ready: ["vehicles"],

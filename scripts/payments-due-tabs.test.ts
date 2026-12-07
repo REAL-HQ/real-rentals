@@ -16,7 +16,7 @@ import {
 } from "../src/lib/payments-quick-tabs";
 import { FAILED_RECENT_FILTER } from "../src/lib/payments-summary";
 import { compareSortValues, sortRows } from "../src/lib/admin-table-sort";
-import { paidOnDate, paidOnSortValue, sortPaymentsByActivity } from "../src/lib/payments-list-sort";
+import { paidOnDate, paidOnSortValue, sortPaymentsByDue } from "../src/lib/payments-list-sort";
 
 const panel = readFileSync(new URL("../src/components/admin/PaymentsPanel.tsx", import.meta.url), "utf8");
 const booking = readFileSync(new URL("../src/components/admin/BookingDetails.tsx", import.meta.url), "utf8");
@@ -64,7 +64,7 @@ describe("quick tabs", () => {
   test("panel renders the tabs, defaults to All, and keeps Outstanding on the Paid tab", () => {
     expect(panel).toContain('data-testid="payments-quick-tabs"');
     expect(panel).toContain('role="tablist" aria-label="Payment Status"');
-    expect(panel).toMatch(/useState<string>\(initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER \? initialFilter : "all"\)/);
+    expect(panel).toContain('useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all")');
     expect(panel).toContain('statusFilter === DUE_TAB_FILTER\n        ? ledgerPayments.filter((p) => isDueTabRow(p, coveredIds))');
     expect(panel).toContain('statusFilter === "overdue"\n        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds))');
     expect(panel).toContain("isRecentFailure(p as any, new Date(), coveredIds)");
@@ -98,7 +98,6 @@ describe("Due, Overdue and Paid follow still-owed", () => {
 });
 
 describe("Paid On", () => {
-  const today = "2026-11-29";
   const damon = { id: "d", status: "paid", due_date: "2026-11-26", paid_date: "2026-11-29", stripe_paid_at: "2026-11-29T14:02:00Z", created_at: "2026-11-19T10:00:00Z" };
   const older = { id: "o", status: "paid", due_date: "2026-11-27", paid_date: "2026-11-27", stripe_paid_at: null, created_at: "2026-11-20T10:00:00Z" };
   const due = { id: "u", status: "current", due_date: "2026-11-30", paid_date: null, stripe_paid_at: null, created_at: "2026-11-23T10:00:00Z" };
@@ -116,8 +115,8 @@ describe("Paid On", () => {
     const rows = sortRows([older, due, damon], value, "date", "desc");
     expect(rows.map((r) => r.id)).toEqual(["d", "o", "u"]);
   });
-  test("All tab order: latest activity first, so a payment made today is on top even with an older Due date", () => {
-    expect(sortPaymentsByActivity([older, due, damon, voided], "desc", today)[0].id).toBe("d");
+  test("All tab order: newest Due date first, regardless of activity", () => {
+    expect(sortPaymentsByDue([older, due, damon, voided], "desc").map((r) => r.id)).toEqual(["u", "o", "d", "v"]);
   });
   test("Due tab order: due date soonest first", () => {
     const rows = sortRows([{ due_date: "2026-12-02" }, { due_date: "2026-11-26" }, { due_date: "2026-11-30" }], (r) => r.due_date, "date", "asc");
@@ -127,8 +126,8 @@ describe("Paid On", () => {
   test("panel shows a Paid On column next to Due and each tab sets its order", () => {
     expect(panel).toContain('["due", "Due", "left"],\n                ["paid_on", "Paid On", "left"],');
     expect(panel).toContain('data-testid="payment-paid-on-cell"');
-    expect(panel).toContain('if (tab === "due") setColumnSort({ key: "due", dir: "asc" });');
-    expect(panel).toContain('else if (tab === "paid") setColumnSort({ key: "paid_on", dir: "desc" });');
+    expect(panel).toContain('statusFilter === DUE_TAB_FILTER ? "due:asc" : statusFilter === "paid" ? "paid_on:desc" : "due:desc"');
+    expect(panel).toContain('filter: tab === "all" ? undefined : statusFilterForTab(tab), sort: undefined');
     expect(panel).toContain("colSpan={11}");
   });
 });
