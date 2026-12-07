@@ -18,7 +18,7 @@ import {
   recordReservationFee,
   releaseUnpaidReservationFee,
 } from "@/lib/reservations.functions";
-import { reservationFeeLabel, reservationOwes, unpaidReservationFeeLine, type AwaitingReservationFee, type ReservationRow } from "@/lib/reservations";
+import { reservationCanActivate, reservationFeeLabel, reservationOwes, unpaidReservationFeeLine, type AwaitingReservationFee, type ReservationRow } from "@/lib/reservations";
 import { MANUAL_METHODS, easternParts } from "@/lib/rent-reminders";
 import { fmtDate, formatReservationTime } from "@/lib/date-format";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +32,7 @@ import { ReserveCarDialog } from "./ReserveCarDialog";
 import { SwitchReservationVehicleDialog } from "./SwitchReservationVehicleDialog";
 import { OnHoldBadge, PutOnHoldDialog, ResumeHoldDialog } from "./OnHoldDialogs";
 import { InsuranceDeclineDialog } from "./InsuranceDecision";
+import { ReservationActivateDialog } from "./ReservationActivateDialog";
 import { RenterCreditsCard } from "./RenterCreditsCard";
 import { convertReservationFeeToCredit } from "@/lib/rental-hold.functions";
 import { isOnHoldStatus } from "@/lib/rental-hold";
@@ -165,6 +166,7 @@ function RecordReservationFeeDialog({
 
 export function ReservationsPanel({
   canManage = false,
+  isOwner = false,
   previewRows,
   previewAwaitingFees,
   focusRentalId = null,
@@ -172,6 +174,8 @@ export function ReservationsPanel({
   previewColumnSort = null,
 }: {
   canManage?: boolean;
+  /** Owner tier, passed through to Activate Rental exactly as the profile passes it. */
+  isOwner?: boolean;
   /** Skip the server read and render these rows. The alignment test uses this. */
   previewRows?: ReservationRow[];
   previewAwaitingFees?: AwaitingReservationFee[];
@@ -189,6 +193,7 @@ export function ReservationsPanel({
   const toCredit = useServerFn(convertReservationFeeToCredit);
   const [holdRow, setHoldRow] = useState<ReservationRow | null>(null);
   const [insuranceRow, setInsuranceRow] = useState<ReservationRow | null>(null);
+  const [activateRow, setActivateRow] = useState<ReservationRow | null>(null);
   const [resumeRow, setResumeRow] = useState<ReservationRow | null>(null);
   const [rows, setRows] = useState<ReservationRow[]>(previewRows ?? []);
   const [awaitingFees, setAwaitingFees] = useState<AwaitingReservationFee[]>(previewAwaitingFees ?? []);
@@ -473,6 +478,9 @@ export function ReservationsPanel({
                               {row.pickupTime && !isOnHoldStatus(row.status) ? (
                                 <DropdownMenuItem onSelect={() => void navigate({ to: "/pickup/$rentalId", params: { rentalId: row.id } })}>Pickup Checklist</DropdownMenuItem>
                               ) : null}
+                              {reservationCanActivate(row, canManage) ? (
+                                <DropdownMenuItem onSelect={() => setActivateRow(row)}>Activate Rental</DropdownMenuItem>
+                              ) : null}
                               {row.applicationId && !row.insuranceDeclined ? (
                                 <DropdownMenuItem onSelect={() => setInsuranceRow(row)}>Insurance Declined</DropdownMenuItem>
                               ) : null}
@@ -577,6 +585,14 @@ export function ReservationsPanel({
           rentalId={insuranceRow.id}
           driverName={insuranceRow.driverName}
           onSaved={() => { setInsuranceRow(null); refresh(); }}
+        />
+      ) : null}
+      {activateRow?.applicationId && reservationCanActivate(activateRow, canManage) ? (
+        <ReservationActivateDialog
+          row={{ ...activateRow, applicationId: activateRow.applicationId }}
+          isOwner={isOwner}
+          onClose={() => setActivateRow(null)}
+          onActivated={() => { setActivateRow(null); refresh(); }}
         />
       ) : null}
       {holdRow ? (

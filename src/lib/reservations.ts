@@ -243,3 +243,20 @@ export function reservationBlocksStart(input: {
 }): boolean {
   return input.blockStartWhenPending === true && String(input.depositStatus) === "pending";
 }
+
+/**
+ * Whether a Reserved row offers Activate Rental.
+ *
+ * Manager and Owner only, the same rule as the driver profile; a Coordinator
+ * never sees it. Offered for Reserved and Pending Reservation rows (insurance
+ * never blocks a start), not for one On Hold. The row must name the renter's
+ * application, because that is what the readiness check and the start run on.
+ */
+export function reservationCanActivate(
+  row: { applicationId?: string | null; status?: string | null },
+  canManage: boolean,
+): boolean {
+  if (!canManage || !row.applicationId) return false;
+  const status = row.status ?? "reserved";
+  return status === "reserved" || status === "pending_reservation";
+}

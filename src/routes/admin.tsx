@@ -1192,6 +1192,7 @@ function Admin() {
                 canViewBoard={tierAllows(tier, "manager")}
                 canViewConversion={tierAllows(tier, "manager")}
                 canManageReservations={tierAllows(tier, "manager")}
+                isOwner={tier === "owner"}
                 view={search?.view}
                 listState={{
                   q: search?.q,

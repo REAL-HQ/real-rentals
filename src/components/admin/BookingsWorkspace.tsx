@@ -20,6 +20,7 @@ export function BookingsWorkspace({
   canViewBoard = false,
   canViewConversion = false,
   canManageReservations = false,
+  isOwner = false,
   view,
   listState = {},
 }: {
@@ -28,6 +29,8 @@ export function BookingsWorkspace({
   canViewConversion?: boolean;
   /** Manager+ — create / cancel / record deposit. */
   canManageReservations?: boolean;
+  /** Owner tier, for Activate Rental's Owner preset; grants nothing by itself. */
+  isOwner?: boolean;
   view?: string;
   listState?: ListState;
 }) {
@@ -86,7 +89,7 @@ export function BookingsWorkspace({
       </UnderlineTabs>
 
       {effective === "reserved" ? (
-        <ReservationsPanel canManage={canManageReservations} focusRentalId={openId} />
+        <ReservationsPanel canManage={canManageReservations} isOwner={isOwner} focusRentalId={openId} />
       ) : effective === "active" ? (
         <ActiveRentalsPanel />
       ) : (
