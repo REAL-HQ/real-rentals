@@ -1,5 +1,7 @@
 import { isReservationRow, paymentCategory, paymentCategoryLabel } from "@/lib/payment-category";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { buildLedgerSnapshot, coveredRentIds, type LedgerPayment, type LedgerRental } from "@/lib/rental-ledger";
+import { countsAsOwed, feesOnlyLeft, isOverdueRow, type SummaryPayment } from "@/lib/payments-summary";
 import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
@@ -201,8 +203,6 @@ const ALL_TIME_FROM = "2019-01-01";
 const TREND_CAP = 36;
 const RENTED = new Set(["active", "rented", "ended", "completed", "closed", "returned", "finished"]);
 const NOT_RENTED = new Set(["cancelled", "canceled", "void", "pending", "reserved", "pending_reservation", "draft"]);
-const OWED = new Set(["pending", "current", "late", "overdue", "past_due", "failed", "unpaid"]);
-const OVERDUE_STATUS = new Set(["late", "overdue", "past_due", "failed", "unpaid", "collections"]);
 const DEPOSIT_RELEASED = new Set(["refunded", "returned", "released", "forfeited"]);
 
 /**
@@ -834,32 +834,42 @@ function unattributedRows(
   return rows.sort((a, b) => b.date.localeCompare(a.date) || b.amountCents - a.amountCents || a.reference.localeCompare(b.reference));
 }
 
-function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFilter, today: string): PnlReceivables {
+export function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFilter, today: string): PnlReceivables {
+  // Same rules as Overview and Payments: overdue is the shared rental ledger's
+  // fleetOverdue (buildLedgerSnapshot), so a rent row a later payment covered,
+  // a weekly row a daily plan replaced, a superseded or void row never counts,
+  // and an unpaid daily day counts the same everywhere. Open is the remaining
+  // Outstanding rows (countsAsOwed) that are not overdue yet.
+  const plans = directory.dailyPlans ?? null;
+  const rentalMatches = (rental: OwnerRentalLink) =>
+    (!filter.vehicleId || rental.vehicleId === filter.vehicleId) && (!filter.driverId || rental.driverId === filter.driverId);
+  const paymentMatches = (payment: OwnerPaymentLink) =>
+    (!filter.vehicleId || paymentVehicleId(payment, directory.rentals) === filter.vehicleId)
+    && (!filter.driverId || driverOf(payment, directory) === filter.driverId);
+  const live = withoutSupersededCharges(directory.payments).filter((payment) => {
+    if (isReservationRow(payment)) return false;
+    return (payment.type ?? "").trim().toLowerCase() !== "deposit";
+  });
+  const scoped = live.filter(paymentMatches);
+  const snapshot = buildLedgerSnapshot({
+    today,
+    rentals: directory.rentals.filter(rentalMatches).map(ownerLedgerRental),
+    payments: scoped.map(ownerLedgerPayment),
+    dailyPlans: plans,
+  });
+  const overdueCents = Math.round(snapshot.overdue.total * 100);
+  const overdueCount = overdueCents > 0 ? snapshot.overdue.rows : 0;
+  const covered = coveredRentIds(live.map(ownerLedgerPayment), plans);
   let openCents = 0;
-  let overdueCents = 0;
   let openCount = 0;
-  let overdueCount = 0;
-  for (const payment of withoutSupersededCharges(directory.payments)) {
-    if (isReservationRow(payment)) continue;
-    const type = (payment.type ?? "").trim().toLowerCase();
-    if (type === "deposit") continue;
-    const status = (payment.status ?? "").trim().toLowerCase();
-    if (!OWED.has(status) && !OVERDUE_STATUS.has(status)) continue;
-    const vehicle = paymentVehicleId(payment, directory.rentals);
-    const driver = driverOf(payment, directory);
-    if (filter.vehicleId && vehicle !== filter.vehicleId) continue;
-    if (filter.driverId && driver !== filter.driverId) continue;
-    const cents = owedCents(payment);
+  for (const payment of scoped) {
+    const row = ownerSummaryPayment(payment);
+    if (isOverdueRow(row, covered) || !countsAsOwed(row, covered)) continue;
+    const onlyFees = covered.has(payment.id) && feesOnlyLeft(row);
+    const cents = onlyFees ? decimalSourceCents(payment.lateFees ?? null) : owedCents(payment);
     if (cents === null || cents <= 0) continue;
-    const due = (payment.dueDate ?? "").slice(0, 10);
-    const overdue = OVERDUE_STATUS.has(status) || (validFinanceDate(due) && due < today);
-    if (overdue) {
-      overdueCents += cents;
-      overdueCount += 1;
-    } else {
-      openCents += cents;
-      openCount += 1;
-    }
+    openCents += cents;
+    openCount += 1;
   }
   let depositsHeldCents = 0;
   let depositCount = 0;
@@ -906,6 +916,32 @@ function daysRented(rentals: OwnerRentalLink[], vehicleId: string, from: string,
     }
   }
   return days.size;
+}
+
+function ownerLedgerPayment(p: OwnerPaymentLink): LedgerPayment {
+  return {
+    id: p.id, rentalId: p.rentalId ?? null, driverId: p.driverId ?? null, type: p.type, reason: p.reason ?? null, notes: p.notes ?? null,
+    status: p.status ?? null, amount: p.amount ?? null, balanceDue: p.balanceDue ?? null, lateFees: p.lateFees ?? null,
+    netCollected: p.netCollected ?? null, refundedAmount: p.refundedAmount ?? null, dueDate: p.dueDate ?? null, paidDate: p.paidDate ?? null,
+    stripeInvoiceId: p.invoiceId, stripePaymentIntentId: p.paymentIntentId, vehicleId: p.vehicleId,
+  };
+}
+
+function ownerLedgerRental(r: OwnerRentalLink): LedgerRental {
+  return {
+    id: r.id, status: r.status ?? null, startDate: r.startDate ?? null, endDate: r.endDate ?? null,
+    weeklyRate: r.weeklyRate ?? null, nextPaymentDue: r.nextPaymentDue ?? null, autopayActive: r.autopayActive ?? null,
+    stripeSubscriptionId: r.subscriptionId ?? null, autopayNextChargeOn: r.autopayNextChargeOn ?? null, balanceDueCents: r.balanceDueCents ?? null,
+  };
+}
+
+function ownerSummaryPayment(p: OwnerPaymentLink): SummaryPayment {
+  return {
+    id: p.id, driver_id: p.driverId ?? null, rental_id: p.rentalId ?? null, type: p.type, reason: p.reason ?? null, notes: p.notes ?? null,
+    status: p.status ?? null, amount: p.amount ?? null, balance_due: p.balanceDue ?? null, late_fees: p.lateFees ?? null,
+    net_collected: p.netCollected ?? null, refunded_amount: p.refundedAmount ?? null, due_date: p.dueDate ?? null, paid_date: p.paidDate ?? null,
+    stripe_invoice_id: p.invoiceId, stripe_subscription_id: p.subscriptionId,
+  };
 }
 
 function owedCents(payment: OwnerPaymentLink): number | null {

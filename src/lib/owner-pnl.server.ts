@@ -100,13 +100,13 @@ export async function loadOwnerPnlDirectory(
       return query;
     }, signal),
     readPages(async (cursor) => {
-      let query = supabase.from("rentals").select("id,vehicle_id,stripe_customer_id,stripe_subscription_id,driver_id,application_id,start_date,end_date,status,deposit_held,deposit_amount,deposit_refund_amount,deposit_status").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("rentals").select("id,vehicle_id,stripe_customer_id,stripe_subscription_id,driver_id,application_id,start_date,end_date,status,deposit_held,deposit_amount,deposit_refund_amount,deposit_status,weekly_rate,next_payment_due,autopay_active,autopay_next_charge_on,balance_due_cents").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
     }, signal),
     readPages(async (cursor) => {
-      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,due_date,refunded_amount,refunded_at,paid_date,net_collected,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,late_fees,due_date,refunded_amount,refunded_at,paid_date,net_collected,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
@@ -162,7 +162,11 @@ export async function loadOwnerPnlDirectory(
     ? []
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
   const people = peopleFrom(applications, rentals);
+  // Read failure leaves this empty, so rent standing falls back to weekly (unchanged fallback).
+  const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+  const dailyPlans = await loadDailyRentPlans(supabase);
   return {
+    dailyPlans,
     expenses: expenses.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, category: row.category, amount: row.amount,
       incurredOn: row.incurred_on, maintenanceRecordId: row.maintenance_record_id,
@@ -176,10 +180,12 @@ export async function loadOwnerPnlDirectory(
       driverId: row.driver_id, applicationId: row.application_id, startDate: row.start_date, endDate: row.end_date,
       status: row.status, depositHeld: row.deposit_held, depositAmount: row.deposit_amount,
       depositRefundAmount: row.deposit_refund_amount, depositStatus: row.deposit_status,
+      weeklyRate: row.weekly_rate, nextPaymentDue: row.next_payment_due, autopayActive: row.autopay_active,
+      autopayNextChargeOn: row.autopay_next_charge_on, balanceDueCents: row.balance_due_cents,
     })),
     payments: payments.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, rentalId: row.rental_id, driverId: row.driver_id, type: row.type, status: row.status,
-      paymentMethod: row.payment_method, amount: row.amount, balanceDue: row.balance_due, dueDate: row.due_date,
+      paymentMethod: row.payment_method, amount: row.amount, balanceDue: row.balance_due, lateFees: (row as { late_fees?: string | number | null }).late_fees ?? null, dueDate: row.due_date,
       refundedAmount: row.refunded_amount, refundedAt: row.refunded_at, paidDate: row.paid_date,
       paymentIntentId: row.stripe_payment_intent_id, invoiceId: row.stripe_invoice_id, subscriptionId: row.stripe_subscription_id,
       reason: row.reason, notes: row.notes, netCollected: row.net_collected,

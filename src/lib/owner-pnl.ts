@@ -56,6 +56,8 @@ export type OwnerPaymentLink = {
   paymentMethod?: string | null;
   amount?: string | number | null;
   balanceDue?: string | number | null;
+  /** payments.late_fees, for the shared fees-only-left rule. */
+  lateFees?: string | number | null;
   dueDate?: string | null;
   refundedAmount?: string | number | null;
   refundedAt?: string | null;
@@ -137,6 +139,12 @@ export type OwnerRentalLink = {
   depositAmount?: string | number | null;
   depositRefundAmount?: string | number | null;
   depositStatus?: string | null;
+  /** Ledger fields, so Earnings overdue runs the same rental ledger as Overview and Payments. */
+  weeklyRate?: string | number | null;
+  nextPaymentDue?: string | null;
+  autopayActive?: boolean | null;
+  autopayNextChargeOn?: string | null;
+  balanceDueCents?: string | number | null;
 };
 export type OwnerExpenseRow = {
   id: string;
@@ -180,6 +188,8 @@ export type OwnerPnlDirectory = {
   swaps?: VehicleSwapLink[];
   /** Money paid back to renters. A company expense for the paid day. */
   reimbursements?: ReimbursementMoneyRow[];
+  /** Daily rent plans by rental id, for the shared covered-rent rule. Empty means weekly cadence. */
+  dailyPlans?: ReadonlyMap<string, import("@/lib/rent-standing").DailyRentPlan>;
 };
 
 export type OwnerExpenseGroup = { category: string; label: string; cents: number };

@@ -14,7 +14,8 @@ function directory(): OwnerPnlDirectory {
       { id: "pay2", vehicleId: "v2", driverId: "d2", rentalId: "rent2", type: "rent", status: "paid", paymentMethod: "cash_app", amount: "80.00", paidDate: "2026-10-08", paymentIntentId: null, invoiceId: null, subscriptionId: null },
       { id: "pay3", vehicleId: "v1", driverId: "d1", rentalId: "rent1", type: "deposit", status: "paid", paymentMethod: "card", amount: "200.00", paidDate: "2026-10-02", paymentIntentId: "pi_dep", invoiceId: null, subscriptionId: null },
       { id: "pay4", vehicleId: null, driverId: null, type: "rent", status: "paid", paymentMethod: "zelle", amount: "40.00", paidDate: "2026-10-09", paymentIntentId: null, invoiceId: null, subscriptionId: null },
-      { id: "pay5", vehicleId: "v1", driverId: "d1", rentalId: "rent1", type: "rent", status: "overdue", amount: "60.00", balanceDue: "60.00", dueDate: "2026-10-01", paymentIntentId: null, invoiceId: null, subscriptionId: null },
+      { id: "pay5", vehicleId: "v1", driverId: "d1", rentalId: "rent1", type: "rent", status: "overdue", amount: "60.00", balanceDue: "60.00", dueDate: "2026-10-15", paymentIntentId: null, invoiceId: null, subscriptionId: null },
+      // Due after pay1's week: the shared covered-rent rule (Payments, Overview) would treat a same-week paid row as covering it.
       { id: "pay6", vehicleId: "v2", driverId: "d2", rentalId: "rent2", type: "rent", status: "pending", amount: "25.00", balanceDue: "25.00", dueDate: "2026-10-28", paymentIntentId: null, invoiceId: null, subscriptionId: null },
     ],
     rentals: [
