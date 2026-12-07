@@ -129,7 +129,7 @@ import { getChecklistEvidence, saveChecklistEvidence } from "@/lib/checklist-evi
 import { ChecklistEvidenceControl } from "./ChecklistEvidenceControl";
 import { driverLifecycle, reservationStageDone, firstContact, fleetMarksByStage, stageStartedAt, type ContactActivity, type FleetLifecycleMark } from "@/lib/driver-lifecycle";
 import { getFleetLifecycleMarks } from "@/lib/fleet-lifecycle.functions";
-import { checklistEvidenceItems, lifecycleReadiness, type FleetInsuranceApplied } from "@/lib/checklist-readiness";
+import { checklistEvidenceItems, lifecycleReadiness, pickupPhotosOnFileFromRequirements, railStageFacts, railStageNotes, type FleetInsuranceApplied } from "@/lib/checklist-readiness";
 import { getLeadActivity } from "@/lib/lead-activity.functions";
 import type { ActivationRequirementKey } from "@/lib/activation-readiness";
 import { scoreApplication } from "@/lib/scoring.functions";
@@ -2343,6 +2343,8 @@ function DriverDetail({
     rentalActive: rentalActiveFlag,
     inspectionPassed: !rentalTabReadinessLoading && !rentalTabReadinessFailed && rentalTabReadiness?.vehicleId === driver.vehicle_id && rentalTabReadiness.requirements.some((r) => r.key === "inspection" && r.met === true) === true,
     fleetInsuranceApplied,
+    // Pickup photos (staff or FLEET, before or after pickup), from the same server read.
+    pickupPhotosOnFile: !rentalTabReadinessLoading && !rentalTabReadinessFailed && rentalTabReadiness?.vehicleId === driver.vehicle_id && pickupPhotosOnFileFromRequirements(rentalTabReadiness?.requirements),
   };
   const evidenceItems: EvidenceProjection[] = CHECKLIST_EVIDENCE_ENABLED && isManager ? checklistEvidenceItems(checklistInput) : [];
   const stepperReadiness = lifecycleReadiness({ ...checklistInput, items: evidenceItems.length ? evidenceItems : undefined });
@@ -2432,20 +2434,18 @@ function DriverDetail({
       : null;
     return [[r.key, toggleable ? { ...presentation, onToggle: r.key === "pickup" ? () => setPickupPaymentOpen(true) : () => void toggleEvidence(presentation.fields), busy: evidenceSaving, toggleLabel: r.key === "pickup" ? "Confirm Pickup Payment" : quoteToggle?.toggleLabel ?? presentation.toggleLabel, toggleTitle: r.key === "pickup" ? "Confirm The Amount Received And Payment Method." : quoteToggle?.toggleTitle ?? presentation.toggleTitle } : presentation]];
   })) : undefined;
-  const agreementItems = evidenceItems.filter((i) => i.field === "agreement");
-  const inspectionItems = evidenceItems.filter((i) => i.field === "inspection");
   const pickupItems = evidenceItems.filter((i) => i.field === "pickup");
   const pickupEvidenceTone = evidenceTone(pickupItems);
   // Screening's color is the Screening checklist row (the insurance quote is an insurance step).
   const screeningEvidenceTone = isManager ? stepperReadiness.screeningTone : null;
-  const agreementEvidenceTone = evidenceTone(agreementItems);
-  const inspectionEvidenceTone = evidenceTone(inspectionItems);
-  const addressed = (items: EvidenceProjection[]) => items.length > 0 && items.every((i) => i.status !== "missing");
-  const actualInspection = !rentalTabReadinessLoading && !rentalTabReadinessFailed && rentalTabReadiness?.vehicleId === driver.vehicle_id && rentalTabReadiness.requirements.some((r) => r.key === "inspection" && r.met === true) === true;
-  const actualAgreement = !rentalTabReadinessLoading && !rentalTabReadinessFailed && rentalTabReadiness?.requirements.some((r) => r.key === "signed_agreement" && r.met === true) === true;
+  // Agreement, Insurance and Inspection on the rail come from the checklist's
+  // own facts (checklist-readiness.ts railStageFacts), so they cannot disagree.
+  const rail = railStageFacts({ requirements: checklistInput.requirements, items: evidenceItems, isManager, inspectionPassed: checklistInput.inspectionPassed });
+  const agreementEvidenceTone = rail.agreementTone;
+  const inspectionEvidenceTone = rail.inspectionTone;
   const screeningComplete = !rentalTabReadinessLoading && !rentalTabReadinessFailed && (screeningRequirementsComplete(rentalTabReadiness?.requirements ?? []) || stepperReadiness.screeningComplete);
-  const insuranceComplete = !rentalTabReadinessLoading && !rentalTabReadinessFailed && rentalTabReadiness?.requirements.some((r) => r.key === "insurance_verified" && r.met === true) === true;
-  const insuranceEvidenceTone = insuranceComplete ? "green" : evidenceTone(evidenceItems.filter((i) => i.field === "insurance"));
+  const insuranceComplete = rail.insuranceComplete;
+  const insuranceEvidenceTone = rail.insuranceTone;
   const { stages: lifecycle, current: currentStage, percent: percentComplete } = driverLifecycle({
     contacted, interviewComplete: screeningDone, screening: screeningComplete,
     // Same definition as the Documents card ("N of 3 required received"):
@@ -2458,8 +2458,8 @@ function DriverDetail({
     insuranceComplete,
     pickup: isManager && pickupItems.some((i) => i.status === "upload_due"),
     // Saved Yellow/Red evidence stays visible; only a real passed inspection or signed agreement is Green.
-    inspection: isManager ? actualInspection || addressed(inspectionItems) : actualInspection,
-    agreement: isManager ? actualAgreement || addressed(agreementItems) : actualAgreement,
+    inspection: rail.inspectionDone,
+    agreement: rail.agreementDone,
   });
   const fleetByStage = fleetMarksByStage(fleetMarks);
   const lastRequiredDocAt = vaultDocs
@@ -3195,7 +3195,7 @@ function DriverDetail({
               } : undefined}
               percent={percentComplete}
               timeInStage={timeInStage}
-              stageNotes={Object.fromEntries(Object.entries(fleetByStage).map(([k, m]) => [k, { caption: k === "agreement" ? "Sent By FLEET" : "By FLEET", title: `${m!.summary} · ${fmtDateTime(m!.at)}` }]))}
+              stageNotes={railStageNotes({ facts: rail, fleet: Object.fromEntries(Object.entries(fleetByStage).map(([k, m]) => [k, { caption: k === "agreement" ? "Sent By FLEET" : "By FLEET", title: `${m!.summary} · ${fmtDateTime(m!.at)}` }])) })}
               blocker={readiness.disqualifiers[0]}
               onStageClick={stageTargets}
             />

@@ -11,6 +11,7 @@
  */
 import {
   INSURANCE_QUOTE_LABEL,
+  PICKUP_PHOTOS_ON_FILE_LABEL,
   SCREENING_APPROVED_LABEL,
   type ActivationRequirement,
   type VaultDocFact,
@@ -54,6 +55,8 @@ export type ChecklistReadinessInput = {
   rentalActive: boolean;
   /** Real passed pre-delivery inspection for the chosen vehicle. */
   inspectionPassed: boolean;
+  /** Pickup photos on file for the renter's rental on this car (staff or FLEET, before or after pickup). */
+  pickupPhotosOnFile?: boolean;
   fleetInsuranceApplied?: FleetInsuranceApplied;
 };
 
@@ -101,10 +104,12 @@ export function checklistEvidenceItems(input: ChecklistReadinessInput): Evidence
       // Pickup is complete only when the rental is actually running. A paid
       // Reservation Fee (payments "Current") is not a pickup.
       : field === "pickup" ? input.rentalActive
-      : field === "inspection" ? input.inspectionPassed
+      : field === "inspection" ? input.inspectionPassed || input.pickupPhotosOnFile === true
       : field === "income" || field === "screening" ? met(reqs, field)
       : false;
     const p = projectEvidence({ applicationId: input.applicationId, field, events: input.events, documents, itemComplete, reviewRequired: REVIEW_REQUIRED.includes(field) });
+    // Photos are a record of the car's condition, not a passed inspection: say what is on file.
+    if (field === "inspection" && p.tone === "green" && !input.inspectionPassed) return { ...p, label: PICKUP_PHOTOS_ON_FILE_LABEL };
     if (field === "screening" && p.tone === "green" && reqs?.some((r) => r.key === "screening" && r.detail === SCREENING_APPROVED_LABEL)) {
       return { ...p, label: SCREENING_APPROVED_LABEL };
     }
@@ -143,4 +148,84 @@ export function lifecycleReadiness(input: ChecklistReadinessInput & { items?: re
     screeningComplete,
     screeningTone: screeningComplete ? "green" : evidenceTone(screening),
   };
+}
+
+/** True when the server readiness rows say pickup photos are on file. */
+export function pickupPhotosOnFileFromRequirements(reqs: readonly ActivationRequirement[] | null | undefined): boolean {
+  return reqs?.some((r) => r.key === "inspection" && r.detail === PICKUP_PHOTOS_ON_FILE_LABEL) === true;
+}
+
+const DECLINED_DETAIL = /^Declined \((Renter|Company)\)$/;
+
+export type RailStageFacts = {
+  /** A signed agreement is on record (eSign, or an audited paper agreement). Never a check-off alone. */
+  agreementSigned: boolean;
+  agreementDone: boolean;
+  agreementTone: EvidenceTone | null;
+  /** A passed inspection, or pickup photos on file. */
+  inspectionRecorded: boolean;
+  inspectionDone: boolean;
+  inspectionTone: EvidenceTone | null;
+  insuranceComplete: boolean;
+  /** "Declined (Renter)" / "Declined (Company)" when that decision is recorded, else null. */
+  insuranceDeclined: string | null;
+  insuranceTone: EvidenceTone | null;
+};
+
+/**
+ * Agreement, Insurance and Inspection on the Lifecycle rail, from the same
+ * facts as the checklist rows so the two cannot disagree:
+ *   - a signed agreement is green whether or not a copy was uploaded or checked off;
+ *   - a passed inspection or pickup photos on file is green;
+ *   - a recorded Insurance Declined decision is green with a "Declined" caption, never red.
+ * A saved check-off alone stays yellow (Upload Due), as before.
+ */
+export function railStageFacts(input: {
+  requirements: readonly ActivationRequirement[] | null;
+  items: readonly EvidenceProjection[];
+  /** Managers and Owners see saved check-offs; a Coordinator sees only the recorded facts. */
+  isManager: boolean;
+  inspectionPassed: boolean;
+}): RailStageFacts {
+  const reqs = input.requirements;
+  const of = (field: EvidenceField) => (input.isManager ? input.items.filter((i) => i.field === field) : []);
+  const addressed = (items: readonly EvidenceProjection[]) => items.length > 0 && items.every((i) => i.status !== "missing");
+  const settled = (recorded: boolean, items: readonly EvidenceProjection[]): EvidenceTone | null =>
+    // A staff "Not Collected" that contradicts a real record still shows as Needs Review.
+    recorded && !items.some((i) => i.status === "conflict") ? "green" : evidenceTone(items);
+
+  const agreementSigned = reqs?.some((r) => r.key === "signed_agreement" && r.met === true && r.detail !== "Upload Due") === true;
+  const agreementItems = of("agreement");
+  const inspectionRecorded = input.inspectionPassed || pickupPhotosOnFileFromRequirements(reqs);
+  const inspectionItems = of("inspection");
+  const insuranceRow = reqs?.find((r) => r.key === "insurance_verified" && r.met === true);
+  const insuranceDeclined = insuranceRow && DECLINED_DETAIL.test(String(insuranceRow.detail ?? "")) ? String(insuranceRow.detail) : null;
+  const insuranceComplete = !!insuranceRow;
+  return {
+    agreementSigned,
+    // A Coordinator sees the server row as before (signed, or staff-confirmed receipt).
+    agreementDone: agreementSigned || addressed(agreementItems) || (!input.isManager && reqs?.some((r) => r.key === "signed_agreement" && r.met === true) === true),
+    agreementTone: settled(agreementSigned, agreementItems),
+    inspectionRecorded,
+    inspectionDone: inspectionRecorded || addressed(inspectionItems),
+    inspectionTone: settled(inspectionRecorded, inspectionItems),
+    insuranceComplete,
+    insuranceDeclined,
+    insuranceTone: insuranceComplete ? "green" : evidenceTone(of("insurance")),
+  };
+}
+
+/**
+ * Captions under the rail's dots. FLEET's "Sent By FLEET" describes an
+ * agreement that is out for signature, so it stays only while unsigned; a
+ * signed agreement reads "Signed" and a declined insurance reads "Declined".
+ */
+export function railStageNotes(input: {
+  fleet: Partial<Record<string, { caption: string; title: string }>>;
+  facts: Pick<RailStageFacts, "agreementSigned" | "insuranceDeclined">;
+}): Partial<Record<string, { caption: string; title: string }>> {
+  const notes = { ...input.fleet };
+  if (input.facts.agreementSigned) notes.agreement = { caption: "Signed", title: "Rental Agreement Signed" };
+  if (input.facts.insuranceDeclined) notes.insurance = { caption: "Declined", title: `Insurance: ${input.facts.insuranceDeclined}` };
+  return notes;
 }

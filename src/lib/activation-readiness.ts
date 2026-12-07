@@ -342,6 +342,18 @@ export type DriverReadinessFacts = {
   rentalActive?: boolean;
   /** A recorded "Insurance Declined" decision settles the insurance rows. It never verifies insurance. */
   insuranceDecision?: InsuranceDecisionFact;
+  /**
+   * The renter's own running rental(s). Starting a rental links the signed
+   * agreement to it, so an agreement linked to one of these is the agreement
+   * for the rental they are on now, not one from an earlier rental.
+   */
+  activeRentalIds?: readonly string[];
+  /**
+   * Pickup photos are on file for this renter's rental on this car (uploaded
+   * by staff or FLEET, before or after pickup). Photos are a record that the
+   * car's condition was captured; they are not a passed inspection.
+   */
+  pickupPhotosOnFile?: boolean;
 };
 
 export type FileCheck = "file" | "staff_confirmed" | "not_collected" | "missing";
@@ -362,9 +374,16 @@ export function agreementCheck(f: DriverReadinessFacts): FileCheck {
   return state === "collected" ? "staff_confirmed" : state === "not_collected" ? "not_collected" : "missing";
 }
 
+/** The signed eSign agreement of a rental this renter is on right now. */
+export function isAgreementOfRunningRental(a: AgreementFact, activeRentalIds: readonly string[] | undefined): boolean {
+  if (!a.rental_id || !activeRentalIds?.includes(a.rental_id)) return false;
+  return isUsableSignedAgreement({ ...a, rental_id: null });
+}
+
 export function hasSignedAgreement(f: DriverReadinessFacts): boolean {
   return (
     f.agreements.some(isUsableSignedAgreement) ||
+    f.agreements.some((a) => isAgreementOfRunningRental(a, f.activeRentalIds)) ||
     f.documents.some((d) => isAuditedPaperAgreement(d, f.paperAudits ?? []))
   );
 }
@@ -386,6 +405,9 @@ export const NEXT_STEP_REQUIREMENT_KEYS = [
 export function screeningRequirementsComplete(requirements: readonly ActivationRequirement[]): boolean {
   return requirements.some((requirement) => requirement.key === "screening" && requirement.met === true);
 }
+
+/** Inspection row detail when pickup photos are on file for the renter's rental. */
+export const PICKUP_PHOTOS_ON_FILE_LABEL = "Photos On File";
 
 /** Checklist labels for the Insurance Quote row (shared by server detail and profile). */
 export const INSURANCE_QUOTE_LABEL = { onFile: "Quote On File", applied: "Applied · Awaiting Quote", notApplied: "Not Applied", conflict: "Needs Review" } as const;
@@ -485,6 +507,9 @@ export function activationRequirements(f: DriverReadinessFacts): ActivationRequi
       label: "Pre-Inspection Passed",
       met: f.hasPassedInspection,
       enforcement: "soft",
+      // Photos never pass an inspection; the row says they are on file so the
+      // checklist and the lifecycle rail can show the step as done.
+      ...(f.pickupPhotosOnFile === true ? { detail: PICKUP_PHOTOS_ON_FILE_LABEL } : {}),
     },
     { key: "pickup", label: "Pickup Complete", met: rentalActive, enforcement: "advisory" },
     { key: "rental_active", label: "Rental Active", met: rentalActive, enforcement: "advisory" },

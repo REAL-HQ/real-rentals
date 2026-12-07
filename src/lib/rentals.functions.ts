@@ -163,23 +163,29 @@ export async function evaluateReadiness(
   for (const row of (evidenceRead.data ?? []) as { field: "license_front" | "license_back" | "agreement" | "income" | "insurance_quote" | "screening"; state: "collected" | "not_collected" }[]) {
     if (!facts.evidence![row.field]) facts.evidence![row.field] = row.state;
   }
-  blockers.push(...driverRequirementBlockers(facts));
-
   // An applicant already on an active rental should be edited, not re-activated.
+  // Read before the driver rows are judged: starting a rental links the signed
+  // agreement to it, so the agreement of a running rental must still read as signed.
+  let alreadyActive = false;
   if (app.user_id) {
     const { data: existing } = await admin
       .from("rentals")
       .select("id")
       .eq("driver_id", app.user_id)
       .eq("status", "active")
-      .limit(1);
+      .limit(5);
     if (existing && existing.length) {
       facts.rentalActive = true;
-      blockers.push({
-        code: "already_active",
-        message: "This driver already has an active rental.",
-      });
+      facts.activeRentalIds = (existing as { id: string }[]).map((r) => String(r.id));
+      alreadyActive = true;
     }
+  }
+  blockers.push(...driverRequirementBlockers(facts));
+  if (alreadyActive) {
+    blockers.push({
+      code: "already_active",
+      message: "This driver already has an active rental.",
+    });
   }
 
   let vehicle: any = null;
@@ -241,6 +247,9 @@ export async function evaluateReadiness(
       inspectionMileage = (inspection as any)?.odometer != null ? Number((inspection as any).odometer) : null;
       currentMileage = (v as any).current_odometer != null ? Number((v as any).current_odometer) : null;
       facts.hasPassedInspection = !!inspection;
+      // Pickup photos on file (staff or FLEET, before or after pickup). Display
+      // only: this never removes the passed-inspection check below.
+      facts.pickupPhotosOnFile = await (await import("@/lib/pickup-photos.server")).pickupPhotosOnFile(admin, { applicationId, vehicleId });
       if (!inspection) {
         blockers.push({
           code: "no_passed_inspection",
