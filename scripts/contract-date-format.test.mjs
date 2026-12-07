@@ -71,8 +71,11 @@ writeFileSync(`${OUT}/stub-email.js`, `
 export const sendAgreementEmail = async () => ({ ok: false, error: "capture-only" });
 export const sendAgreementSignedEmail = async () => {};
 export const sendAgreementSignedOpsEmail = async () => {};
+export const sendApplicationResumeEmail = async () => ({ ok: false, error: "capture-only" });
 `);
-writeFileSync(`${OUT}/stub-sms.js`, `export const sendSms = async () => ({ ok: false, skipped: true, reason: "capture_only" });`);
+writeFileSync(`${OUT}/stub-sms.js`, `export const sendSms = async () => ({ ok: false, skipped: true, reason: "capture_only" });
+export const toE164 = (raw) => (raw ? String(raw) : null);
+export const renderTemplate = (t) => String(t ?? "");`);
 
 const bundle = (src, out, aliases = false) => execFileSync("npx", [
   "esbuild", src, "--bundle", "--platform=node", "--format=esm",

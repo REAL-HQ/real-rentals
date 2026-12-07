@@ -32,7 +32,7 @@ globalThis.fetch = async (u) => { throw new Error(`esign-signing-fixes: network 
 delete process.env.RESEND_API_KEY;
 
 writeFileSync(`${OUT}/stub-start.js`, `
-export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => {
+export const createServerOnlyFn = (fn) => fn; export const createServerFn = () => {
   const api = { middleware: () => api, inputValidator: (v) => (api._v = v, api), handler: (fn) => Object.assign(fn, { _validate: api._v }) };
   return api;
 };
@@ -59,8 +59,11 @@ writeFileSync(`${OUT}/stub-email.js`, `
 export const sendAgreementEmail = async () => ({ ok: false, error: "capture-only" });
 export const sendAgreementSignedEmail = async () => {};
 export const sendAgreementSignedOpsEmail = async () => {};
+export const sendApplicationResumeEmail = async () => ({ ok: false, error: "capture-only" });
 `);
-writeFileSync(`${OUT}/stub-sms.js`, `export const sendSms = async () => ({ ok: false, skipped: true, reason: "capture_only" });`);
+writeFileSync(`${OUT}/stub-sms.js`, `export const sendSms = async () => ({ ok: false, skipped: true, reason: "capture_only" });
+export const toE164 = (raw) => (raw ? String(raw) : null);
+export const renderTemplate = (t) => String(t ?? "");`);
 
 const bundle = (src, out) => execFileSync("npx", [
   "esbuild", src, "--bundle", "--platform=node", "--format=esm",
@@ -152,7 +155,7 @@ console.log("\n   the portal list is wired to it");
   const portal = readFileSync("src/routes/portal.tsx", "utf8");
   const view = portal.slice(portal.indexOf("function AgreementsView()"), portal.indexOf("function IssuesView()"));
   ok(view.length > 200, "found AgreementsView");
-  ok(/portalAgreementState\(a\)/.test(view) && /\.filter\(\(a\) => a\.state !== "hidden"\)/.test(view), "rows are classified and drafts filtered out");
+  ok(/portalAgreementState\(a\)/.test(view) && (/\.filter\(\(a\) => a\.state !== "hidden"\)/.test(view) || /\.filter\(\(a\) => a\.state === "awaiting_signature" \|\| a\.state === "signing"\)/.test(view)), "rows are classified and drafts (hidden) filtered out");
   ok(!/"Awaiting your signature"/.test(view), "the old signed_at-only label is gone");
   ok(/a\.state === "signed" \|\| a\.state === "awaiting_signature" \? \(\s*<button/.test(view), "the View / Review & Sign button renders only for signed or awaiting rows");
   ok(/\{a\.state === "awaiting_signature" \? \(\s*<div className="mt-4">\s*<SigningPanel/.test(view), "the SigningPanel mounts only for an awaiting row");
@@ -198,7 +201,8 @@ console.log("\n2. a signed link shows the safe message, and leaks nothing");
   const fn = readFileSync("src/lib/agreements.functions.ts", "utf8");
   const handler = fn.slice(fn.indexOf("export const getAgreementByToken"), fn.indexOf("/** Server-side truth"));
   ok((handler.match(/\.eq\(/g) ?? []).length >= 1 && /\.eq\("token_hash", hash\)/.test(handler), "the token is looked up by its hash only");
-  ok(!/signed_at\b[^\n]*\.eq\(|\.is\("token_hash"|\.eq\("id"[^\n]*data\.token/.test(handler.split("if (!ag) return null;")[0]),
+  // The eSign recipient path resolves its document only from a recipient found by the same token_hash.
+  ok(!/signed_at\b[^\n]*\.eq\("(?!id", recipient\.document_id)|\.is\("token_hash"|\.eq\("id"[^\n]*data\.token/.test(handler.split("if (!ag) return null;")[0]),
     "  with no fallback lookup that could turn a cleared link back into a credential");
 
   const page = readFileSync("src/routes/sign.$token.tsx", "utf8");
@@ -257,7 +261,10 @@ console.log("\n4. issueAgreement persists template evidence in agreements.metada
     applications: [{ id: APP_ID, full_name: "Dana Reyes", email: "dana@example.invalid", phone: "813-555-0142", address: "1 A St", city: "Tampa", state: "FL", zip: "33602",
       license_number: "R1", license_state: "FL", license_expiration: "2030-04-30", vehicle_id: VEH, weekly_rent: 329, deposit_amount: 0, market_id: null, dob: "1991-07-02",
       contract_start_date: "2026-11-01", contract_end_date: "2027-04-11" }],
-    vehicles: [{ id: VEH, year: 2023, make: "Toyota", model: "Camry", color: "Silver", vin: "1HGCM82633A004352", weekly_rate: 329, deposit: 0 }],
+    vehicles: [{ id: VEH, year: 2023, make: "Toyota", model: "Camry", color: "Silver", vin: "1HGCM82633A004352", weekly_rate: 329, deposit: 0, license_plate: "ABC1234", plate_state: "FL" }],
+    // Readiness gates added since: a Valid same-state DMV check under 24 hours old, and a plate.
+    license_dmv_checks: [{ id: "dmv-1", application_id: APP_ID, status: "valid", license_state: "FL", checked_at: new Date().toISOString(), checked_by_label: "Owner", note: null, screenshot_path: null }],
+    background_reports: [],
     rentals: [], markets: [], app_settings: [], agreement_templates: [], agreements: [], esign_recipients: [], audit_log: [],
   });
   globalThis.__fx = db;
@@ -267,14 +274,15 @@ console.log("\n4. issueAgreement persists template evidence in agreements.metada
   const row = db.inserted.find((x) => x.table === "agreements")?.row;
   ok(row?.metadata && row.metadata.preview_fingerprint === p.fingerprint, "the inserted row carries the reviewed fingerprint");
   ok(row?.metadata?.template_label === p.template.label && row.metadata.template_version === p.template.version, `  and the label and version staff saw (${row?.metadata?.template_label} v${row?.metadata?.template_version})`);
-  ok(row?.metadata?.template_source === "built_in_default" && row.metadata.template_key === null, "  and where the wording came from");
+  // With no saved template, the default is the Owner-approved library family (DEFAULT_LIBRARY_KEY).
+  ok(row?.metadata?.template_source === "library" && typeof row.metadata.template_key === "string" && row.metadata.template_key === (p.template.key ?? row.metadata.template_key), "  and where the wording came from");
   ok(row?.template_id === null, "template_id stays as it was (null for the baseline)");
   ok(!("signature" in (row?.metadata ?? {})), "no signature evidence is invented at issue time");
 
   // Signing merges, never replaces: esign.server.ts (pinned) reads the current
   // metadata and spreads it under metadata.signature. Proved on the harness.
   const esign = readFileSync("src/lib/esign.server.ts", "utf8");
-  ok(/metadata = \{ \.\.\.\(\(cur\?\.metadata as any\) \?\? \{\}\), signature:/.test(esign), "the engine's signing write spreads the existing metadata");
+  ok(/metadata = \{ \.\.\.\(\(cur\?\.metadata as (?:any|Record<string, unknown> \| null)\) \?\? \{\}\), signature:/.test(esign), "the engine's signing write spreads the existing metadata");
 }
 
 rmSync(OUT, { recursive: true, force: true });

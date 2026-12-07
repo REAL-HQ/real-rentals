@@ -52,6 +52,7 @@ export const createServerFn = () => {
   return api;
 };
 export const createServerOnlyFn = (fn) => fn;
+export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; };
 `);
 writeFileSync(`${OUT}/stub-start-server.js`, `
 export const getRequest = () => ({ headers: new Map() });
@@ -220,12 +221,15 @@ function fakeAdmin(tables) {
       const filters = [];
       let cap;
       const rows = () => {
-        const all = (tables[name] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v));
+        const all = (tables[name] ?? []).filter((r) => filters.every(([c, v, op]) => op === "in" ? v.includes(r[c]) : op === "is" ? (r[c] ?? null) === v : op === "neq" ? r[c] !== v : r[c] === v));
         return cap == null ? all : all.slice(0, cap);
       };
       const api = {
         select: () => api,
         eq: (c, v) => (filters.push([c, v]), api),
+        in: (c, v) => (filters.push([c, v, "in"]), api),
+        is: (c, v) => (filters.push([c, v, "is"]), api),
+        neq: (c, v) => (filters.push([c, v, "neq"]), api),
         order: () => api,
         limit: (n) => ((cap = n), api),
         maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
