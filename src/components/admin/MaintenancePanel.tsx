@@ -1,6 +1,7 @@
 import { AppSelect } from "@/components/ui/app-select";
 import { STATUS_TEXT } from "@/lib/status-colors";
 import { useNavigate } from "@tanstack/react-router";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { rowNav } from "@/lib/row-click";
 import { useEffect, useState } from "react";
 import { LinkedVehicleCell } from "./VehicleCell";
@@ -117,7 +118,7 @@ export function MaintenancePanel({
   const [rows, setRows] = useState<Row[]>(preview?.rows ?? []);
   const [vehicles, setVehicles] = useState<VehicleLite[]>(preview?.vehicles ?? []);
   const [loading, setLoading] = useState(!preview);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useAdminSearchState<string>("filter", "all");
   const [showForm, setShowForm] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
   const [odoDrafts, setOdoDrafts] = useState<Record<string, string>>({});

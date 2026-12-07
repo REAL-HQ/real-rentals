@@ -22,6 +22,7 @@ import {
 import { columnMissing } from "@/lib/partner-intake.server";
 import { accountFeePct, effectiveFeePct, isExpenseReceiptPathFor, singleFeePct } from "@/lib/partner-fee";
 import { attachPayoutDetails } from "@/lib/partner-payouts";
+import { etToday } from "@/lib/money-rules";
 
 type Admin = any;
 
@@ -209,8 +210,8 @@ export async function buildFinancials(admin: Admin, partner: PartnerRow, months 
   }
   const vehicles = vehicleQuery.data ?? [];
   const ids = vehicles.map((v: any) => v.id);
-  const since = new Date(now);
-  since.setMonth(since.getMonth() - months);
+  const since = new Date(`${etToday(now)}T12:00:00Z`);
+  since.setUTCMonth(since.getUTCMonth() - months);
   const sinceIso = since.toISOString().slice(0, 10);
   const [{ data: payments }, { data: expRows }, feeColumn] = ids.length
     ? await Promise.all([

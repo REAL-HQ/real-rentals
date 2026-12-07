@@ -3,6 +3,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { Loader2, Plus, AlertTriangle, Clock } from "lucide-react";
 import { getFleetMaintenance } from "@/lib/maintenance.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,7 +23,7 @@ const LABEL: Record<string, string> = { overdue: "Overdue", conflict: "Needs Rev
 export function FleetServiceCenter({ autoOpenAdd = false }: { autoOpenAdd?: boolean }) {
   const load = useServerFn(getFleetMaintenance);
   const [data, setData] = useState<{ attention: any[]; upcoming: any[] } | null>(null);
-  const [view, setView] = useState<"attention" | "upcoming">("attention");
+  const [view, setView] = useAdminSearchState<"attention" | "upcoming">("view", "attention", ["attention", "upcoming"]);
   const [picking, setPicking] = useState(autoOpenAdd);
   const [vehicleFor, setVehicleFor] = useState<string | null>(null);
   useEffect(() => { load().then(setData).catch(() => setData({ attention: [], upcoming: [] })); }, [load]);

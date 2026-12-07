@@ -157,6 +157,11 @@ type AdminSearch = {
   /** Accounting: Expenses subtab (ledger | fixed | reimbursements) and Overview report (summary | by_car | by_category | by_month). `view` holds Overview | Revenue | Expenses. */
   sub?: string;
   report?: string;
+  recordTab?: string;
+  contact?: string;
+  docs?: string;
+  deleted?: string;
+  inspection?: string;
   /** Accounting reporting period and filters, shared by every Accounting view. */
   period?: string;
   /** Revenue strip on Accounting > Revenue: month or day. Week is the default and is omitted. */
@@ -216,8 +221,13 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   // inspection could be filed against the wrong one.
   // "bookings" opens a rental record on the Past tab.
   id: ["drivers", "vehicles", "inspections", "bookings"],
+  recordTab: ["drivers", "vehicles", "bookings"],
+  contact: ["drivers"],
+  docs: ["drivers"],
+  deleted: ["drivers"],
+  inspection: ["inspections"],
   // Payments is the only list that takes a filter from a link today.
-  filter: ["payments", "drivers", "issues", "vendors"],
+  filter: ["payments", "drivers", "issues", "vendors", "maintenance", "partners", "documents"],
   // A creation flow opened from "+ Create".
   add: [...ADD_TABS],
   section: ["settings", "accounting"],
@@ -229,7 +239,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   partner: ["vehicles"],
   sort: ["vehicles", "bookings", "accounting"],
   page: ["vehicles", "bookings", "accounting"],
-  view: ["vehicles", "bookings", "accounting", "documents"],
+  view: ["vehicles", "bookings", "accounting", "documents", "payments", "maintenance"],
   ready: ["vehicles"],
   phase: ["bookings"],
   vehicle: ["bookings"],
@@ -243,7 +253,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   car: ["accounting"],
   renter: ["accounting"],
   source: ["accounting"],
-  cat: ["accounting"],
+  cat: ["accounting", "payments"],
   vendor: ["accounting"],
   status: ["accounting"],
   dir: ["accounting"],
@@ -261,7 +271,7 @@ export function rootSearch(tab: string): AdminSearch {
 function ownedSearch(tab: string, search: AdminSearch): AdminSearch {
   const out: AdminSearch = { tab };
   if (search.msg) out.msg = search.msg;
-  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue", ...ACCOUNTING_PARAMS] as const) {
+  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...ACCOUNTING_PARAMS] as const) {
     const value = search[key];
     if (value !== undefined && PARAM_OWNER[key].includes(tab)) {
       // TypeScript cannot see that the key and value agree; they do.
@@ -304,7 +314,7 @@ export const Route = createFileRoute("/admin")({
     if (raw.add === "1" || raw.add === 1 || raw.add === true) out.add = "1";
     if (str(raw.section)) out.section = str(raw.section);
     if (typeof raw.q === "number") out.q = String(raw.q);
-    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
+    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
     if (out.span !== "month" && out.span !== "day") delete out.span;

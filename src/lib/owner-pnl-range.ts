@@ -1,4 +1,5 @@
 import { isReservationRow, paymentCategory, paymentCategoryLabel } from "@/lib/payment-category";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
@@ -838,7 +839,7 @@ function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFilter, to
   let overdueCents = 0;
   let openCount = 0;
   let overdueCount = 0;
-  for (const payment of directory.payments) {
+  for (const payment of withoutSupersededCharges(directory.payments)) {
     if (isReservationRow(payment)) continue;
     const type = (payment.type ?? "").trim().toLowerCase();
     if (type === "deposit") continue;

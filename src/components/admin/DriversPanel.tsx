@@ -64,6 +64,7 @@ import { listDriverProfileUpdates } from "@/lib/driver-profile-edit.functions";
 import { ConfirmDialog } from "./modal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { supabase } from "@/integrations/supabase/client";
 import { displayPersonName } from "@/lib/display-normalize";
 import { easternDay, STALLED_APPLICATIONS_ENABLED } from "@/lib/stalled-applications";
@@ -442,26 +443,10 @@ export function DriversPanel({
   const navigate = useNavigate();
   const openId = initialOpenId ?? null;
   const stalledOn = STALLED_APPLICATIONS_ENABLED === true && canManageWaitlist;
-  const setOpenId = useCallback(
-    (id: string | null) => {
-      const search: {
-        tab: "drivers";
-        id?: string;
-        filter?: "documents-expiring" | "approved-not-renting" | "stalled" | "active" | "completed-booking" | "cancelled-booking";
-      } = id ? { tab: "drivers", id } : { tab: "drivers" };
-      // Opening a driver from a manager list comes back to that list.
-      // Waitlist links stay as they were: the filter is not kept.
-      if (canManageWaitlist && (urlFilter === "documents-expiring" || urlFilter === "approved-not-renting")) {
-        search.filter = urlFilter;
-      }
-      if (urlFilter === "stalled" && stalledOn) search.filter = "stalled";
-      if (urlFilter === "active") search.filter = "active";
-      if (urlFilter === "completed-booking" || urlFilter === "cancelled-booking") search.filter = urlFilter;
-      void navigate({ to: "/admin", search });
-    },
-    [navigate, urlFilter, canManageWaitlist, stalledOn],
-  );
-  const [localFilter, setLocalFilter] = useState<string>("all");
+  const setOpenId = useCallback((id: string | null) => {
+    void navigate({ to: "/admin", search: (prev) => ({ ...prev, tab: "drivers", id: id ?? undefined, recordTab: undefined, ...(prev.filter === "waitlist" ? { filter: undefined } : {}) }) });
+  }, [navigate]);
+  const [localFilter, setLocalFilter] = useAdminSearchState<string>("filter", "all");
   /*
    * Contact Status filter — a SECOND, independent filter.
    *
@@ -470,14 +455,13 @@ export function DriversPanel({
    * the conversation is, and staff narrow by both at once ("approved people I
    * still owe a call"). Folding them into one control would make them
    * mutually exclusive, which is exactly the confusion the two columns exist
-   * to end. Local state, like the application filter, so no router search
-   * param is claimed.
+   * to end. Separate URL state preserves both filters across refresh.
    */
-  const [contactFilter, setContactFilter] = useState<string>("all");
+  const [contactFilter, setContactFilter] = useAdminSearchState<string>("contact", "all");
   const [onboardingResult, setOnboardingResult] = useState<OnboardingChecklistResult | null>(null);
   const [onboardingFailed, setOnboardingFailed] = useState(false);
   const [docExpiry, setDocExpiry] = useState<DriverDocExpiryResult | null>(null);
-  const [docFilter, setDocFilter] = useState("all");
+  const [docFilter, setDocFilter] = useAdminSearchState<string>("docs", "all");
   /*
    * False for a Coordinator: the server sent operational fields only, so
    * anything computed from licence, insurance or document data would be
@@ -498,45 +482,13 @@ export function DriversPanel({
     (urlFilter === "stalled" && stalledOn)
       ? urlFilter
       : null;
-  const filter = urlListFilter ?? localFilter;
-  const setFilter = useCallback(
-    (f: string) => {
-      if (f === "waitlist" || (f === "documents-expiring" && canManageWaitlist)) {
-        void navigate({ to: "/admin", search: { tab: "drivers", filter: f } });
-        return;
-      }
-      if (f === "approved-not-renting" && canManageWaitlist) {
-        void navigate({ to: "/admin", search: { tab: "drivers", filter: "approved-not-renting" } });
-        return;
-      }
-      if (f === "stalled") {
-        if (!stalledOn) return;
-        void navigate({ to: "/admin", search: { tab: "drivers", filter: "stalled" } });
-        return;
-      }
-      if (f === "active") {
-        void navigate({ to: "/admin", search: { tab: "drivers", filter: "active" } });
-        return;
-      }
-      if (f === "completed-booking" || f === "cancelled-booking") {
-        void navigate({ to: "/admin", search: { tab: "drivers", filter: f } });
-        return;
-      }
-      setLocalFilter(f);
-      if (
-        urlFilter === "waitlist" ||
-        urlFilter === "documents-expiring" ||
-        urlFilter === "approved-not-renting" ||
-        urlFilter === "stalled" ||
-        urlFilter === "active" ||
-        urlFilter === "completed-booking" ||
-        urlFilter === "cancelled-booking"
-      ) {
-        void navigate({ to: "/admin", search: { tab: "drivers" } });
-      }
-    },
-    [navigate, urlFilter, canManageWaitlist, stalledOn],
-  );
+  const restrictedFilter = ((localFilter === "documents-expiring" || localFilter === "approved-not-renting") && !canManageWaitlist) || (localFilter === "stalled" && !stalledOn);
+  const filter = urlListFilter ?? (restrictedFilter ? "all" : localFilter);
+  const setFilter = useCallback((f: string) => {
+    if ((f === "documents-expiring" || f === "approved-not-renting") && !canManageWaitlist) return;
+    if (f === "stalled" && !stalledOn) return;
+    setLocalFilter(f);
+  }, [setLocalFilter, canManageWaitlist, stalledOn]);
   const loadExpiring = useServerFn(listExpiringRenterDocuments);
   const [expiringDocs, setExpiringDocs] = useState<ExpiringRenterDocuments | null>(null);
   const [expiringFailed, setExpiringFailed] = useState(false);
@@ -2153,7 +2105,7 @@ function DriverDetail({
   }, [driver.id, profileAuditNonce, loadProfileUpdates]);
   // Controlled so the Documents strip and the readiness remedies can send the
   // operator straight to the tab that answers them.
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useAdminSearchState<string>("recordTab", "overview", ["overview", "application", "documents", "screening", "rental", "pictures", "payments", "activity", "notes"]);
   useEffect(() => {
     if (!initialTab) return;
     setTab(initialTab);

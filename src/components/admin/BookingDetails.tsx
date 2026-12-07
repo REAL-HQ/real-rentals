@@ -1,5 +1,6 @@
 import { dailyRateLabel } from "@/lib/rent-standing";
 import { useCallback, useEffect, useState } from "react";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { LateFeesCard } from "./LateFeesCard";
 import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
 import { useServerFn } from "@tanstack/react-start";
@@ -113,7 +114,7 @@ export function BookingDetails({
   const [d, setD] = useState<BookingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useAdminSearchState<Tab>("recordTab", "overview", TABS.map((t) => t.key));
 
   const refresh = useCallback(async () => {
     setLoading(true);

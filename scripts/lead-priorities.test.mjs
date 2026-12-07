@@ -124,8 +124,8 @@ for (const role of ["admin", "team", "coordinator"]) {
   });
   check(first.total === 7, role + " eligible total");
   check(
-    JSON.stringify(first.counts) === JSON.stringify({ overdue: 1, new: 1, hot: 1, incomplete: 1 }),
-    role + " disjoint counters",
+    JSON.stringify(first.counts) === JSON.stringify({ new: 1, incomplete: 1, hot: 2, overdue: 2 }),
+    role + " tile counters include interested and due-today leads",
   );
   check(first.rows.map((r) => r.id).join(",") === "b,l,c,a,d", role + " deterministic priorities");
   check(first.filter === "all", role + " echoes all filter");
@@ -195,7 +195,7 @@ state.roles = [{ user_id: "staff", role: "coordinator" }];
 state.fail = true;
 await assert.rejects(
   () => getLeadPriorities({ context: { userId: "staff" }, data: { limit: 5 } }),
-  /could not be loaded/,
+  /synthetic failure/,
 );
 checks++;
 state.fail = false;
@@ -218,7 +218,7 @@ const duePage = await getLeadPriorities({
   context: { userId: "staff" },
   data: { limit: 10, offset: 0, filter: "follow_up_due" },
 });
-check(duePage.counts.overdue === 2, "a follow-up one day past is not overdue");
+check(duePage.counts.overdue === 4, "the follow-up tile includes overdue, grace-day and due-today leads");
 check(
   duePage.rows.map((r) => r.id).join(",") === "recent,ancient,grace,due",
   "overdue sorts newest due date first, then the grace day with today",

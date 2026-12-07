@@ -7,6 +7,7 @@ import { useUnsavedGuard, confirmLeaveIfUnsaved } from "@/lib/unsaved-changes";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { useServerFn } from "@tanstack/react-start";
 import { VehicleSuggestions } from "@/components/admin/VehicleSuggestions";
 import { toast } from "sonner";
@@ -130,7 +131,7 @@ export function VehicleProfile({
   canManageListing?: boolean;
 }) {
   const load = useServerFn(getVehicleProfile);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useAdminSearchState<Tab>("recordTab", "overview", TABS.map((t) => t.key));
   // How many extracted details are waiting, and a nudge to open the review.
   // The header already renders VehicleSuggestions, so the Readiness card
   // borrows its count rather than fetching the same list again.

@@ -123,6 +123,6 @@ check(body.indexOf("if (!LEAD_FOLLOWUPS_ENABLED) return") < body.indexOf("load("
 check(ui.includes("Copy Draft") && ui.includes("Nothing Is Sent From This Draft.") && !ui.includes("open-messages") && !ui.includes("sendEmail"), "the only action copies wording and does not send");
 const list = readFileSync("src/components/admin/LeadPriorities.tsx", "utf8");
 check(list.includes("<LeadFollowUpDraft applicationId={lead.id} bucket={lead.bucket} />"), "Lead Priorities can show the draft");
-check(list.includes("open-messages"), "the existing Text action is unchanged");
+check(list.includes("LeadCardContactActions"), "the existing shared contact actions are unchanged");
 
 console.log(`${checks} lead follow-up checks passed`);

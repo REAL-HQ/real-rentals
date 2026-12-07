@@ -2,6 +2,7 @@ import { LinkedVehicleCell } from "./VehicleCell";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { useNavigate } from "@tanstack/react-router";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { rowNav } from "@/lib/row-click";
 import { ManageLateFeesDialog } from "./ManageLateFeesDialog";
 import { useEffect, useMemo, useState } from "react";
@@ -190,8 +191,8 @@ export function PaymentsPanel({
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   // Arriving from the dashboard's Collections card asks for everything
   // unresolved at once, which no single status covers.
-  const [statusFilter, setStatusFilter] = useState<string>(initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
-  const [typeFilter, setTypeFilter] = useState<PaymentCategory | "all">("all");
+  const [statusFilter, setStatusFilter] = useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
+  const [typeFilter, setTypeFilter] = useAdminSearchState<PaymentCategory | "all">("cat", "all", ["all", ...PAYMENT_CATEGORIES]);
   // Opening straight on a tab uses that tab's order (see selectTab).
   const [columnSort, setColumnSort] = useState<ColumnSort<PaymentSortKey> | null>(
     initialFilter === DUE_TAB_FILTER ? { key: "due", dir: "asc" } : initialFilter === "paid" ? { key: "paid_on", dir: "desc" } : null,
@@ -199,7 +200,7 @@ export function PaymentsPanel({
   const [listSort, setListSort] = useState<"newest" | "oldest">("newest");
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
   const [showManual, setShowManual] = useState(false);
-  const [paymentsSection, setPaymentsSection] = useState<"ledger" | "stripe" | "collections">(initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger");
+  const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("view", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
   const canSeeCollections = tier === "owner" || tier === "manager";
   const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
   // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh

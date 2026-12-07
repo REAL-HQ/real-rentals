@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { etToday } from "@/lib/money-rules";
 import { Calendar } from "@/components/ui/calendar";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { ACCOUNTING_PERIODS, type AccountingFilterKey, type AccountingFilters } from "@/lib/accounting-filters";
@@ -29,7 +30,7 @@ export type FilterOptions = {
 export function AccountingFiltersForm({ keys, draft, onDraft, options }: { keys: readonly AccountingFilterKey[]; draft: AccountingFilters; onDraft: (next: AccountingFilters) => void; options: FilterOptions }) {
   const set = (patch: Partial<AccountingFilters>) => onDraft({ ...draft, ...patch });
   const renterOptions = useMemo<SearchableOption[]>(() => options.renters.map((r) => ({ value: r.id, label: r.name, icon: <RenterAvatar name={r.name} photoUrl={r.photoUrl} /> })), [options.renters]);
-  const today = new Date();
+  const today = fromYmd(etToday());
   return (
     <>
       {keys.includes("period") && (
@@ -48,7 +49,7 @@ export function AccountingFiltersForm({ keys, draft, onDraft, options }: { keys:
               <Calendar
                 mode="range"
                 numberOfMonths={1}
-                disabled={{ after: today }}
+                disabled={today ? { after: today } : undefined}
                 selected={{ from: fromYmd(draft.from), to: fromYmd(draft.through) }}
                 onSelect={(range) => set({ from: range?.from ? ymd(range.from) : "", through: range?.to ? ymd(range.to) : range?.from ? ymd(range.from) : "" })}
                 className="mx-auto"

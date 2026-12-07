@@ -9,6 +9,7 @@
  */
 import { PARTNER_STRIPE_CONNECT_ENABLED, etYearMonth, round2, type PartnerMonth } from "@/lib/partner-portal";
 import { payoutMonthLabel } from "@/lib/partner-payouts";
+import { addDays, etToday } from "@/lib/money-rules";
 import { isServiceExpense } from "@/lib/partner-portal-nav";
 import type { PartnerFinancials, PartnerPortalData } from "@/lib/partner-portal.functions";
 import { portalDate, sortFeed, type PortalFeedItem, type PortalSearchItem } from "@/lib/portal-topbar";
@@ -113,7 +114,7 @@ export type ServiceSummary = {
 };
 
 export function partnerServiceSummary(data: Pick<PartnerPortalData, "vehicles">, fin: Pick<PartnerFinancials, "expenses"> | null, now: Date = new Date()): ServiceSummary {
-  const cutoff = new Date(now.getTime() - 90 * 86_400_000).toISOString().slice(0, 10);
+  const cutoff = addDays(etToday(now), -90);
   const rows = (fin?.expenses ?? []).filter((e) => isServiceExpense(e.category));
   const recent = rows
     .slice()

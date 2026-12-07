@@ -22,6 +22,7 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
   const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
   const { data: rentals, error } = await supabaseAdmin.from("rentals").select(LEDGER_RENTAL_COLUMNS).eq("status", "active").limit(PAGE);
   if (error) throw new Error(error.message);
+  if ((rentals ?? []).length >= PAGE) throw new Error("Too many rental rows to total.");
   const rentalRows = (rentals ?? []) as unknown as Record<string, unknown>[];
   const rentalIds = rentalRows.map((r) => String(r.id));
 
@@ -43,12 +44,14 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
     ? await supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", otherRentals).eq("status", "paid").limit(PAGE)
     : { data: [], error: null };
   if (paidOnOthers.error) throw new Error(paidOnOthers.error.message);
+  if ((paidOnOthers.data ?? []).length >= PAGE) throw new Error("Too many payment rows to total. Narrow the range.");
   // Closed (and any non-active) rentals that still have overdue rows. The
   // vehicle map needs their vehicle_id; they are not treated as active.
   const closedRentals = otherRentals.length
     ? await supabaseAdmin.from("rentals").select(LEDGER_RENTAL_COLUMNS).in("id", otherRentals).limit(PAGE)
     : { data: [], error: null };
   if (closedRentals.error) throw new Error(closedRentals.error.message);
+  if ((closedRentals.data ?? []).length >= PAGE) throw new Error("Too many rental rows to total.");
   for (const row of (closedRentals.data ?? []) as unknown as Record<string, unknown>[]) rentalRows.push(row);
 
   const byId = new Map<string, LedgerPayment>();

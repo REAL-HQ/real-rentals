@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { IncidentsPanel } from "./IncidentsPanel";
 import { DriverIssuesPanel } from "./DriverIssuesPanel";
 import { ClaimsPanel } from "./ClaimsPanel";
@@ -30,7 +31,7 @@ export function IssuesPanel({
     const hit = SOURCES.find((s) => s.id === initialSource);
     return hit ? hit.id : "all";
   }, [initialSource]);
-  const [source, setSource] = useState<(typeof SOURCES)[number]["id"]>(start);
+  const [source, setSource] = useAdminSearchState<(typeof SOURCES)[number]["id"]>("filter", start, SOURCES.map((s) => s.id));
 
   return (
     <div className="flex min-w-0 flex-col gap-6" data-testid="issues-panel">
