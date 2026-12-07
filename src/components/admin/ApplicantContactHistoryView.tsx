@@ -64,7 +64,7 @@ export function ApplicantContactHistoryView({
             {entries.map((entry) => (
               <li key={entry.id} data-contact-history-entry className="border-t border-[#EDEDF0] py-3 first:border-t-0">
                 <div className="text-[11px] font-medium text-[#55555E]" data-contact-history-meta>
-                  {fmtActivityStamp(entry.createdAt)} · {entry.authorLabel}
+                  {[fmtActivityStamp(entry.createdAt), entry.authorLabel, entry.label].filter(Boolean).join(" · ")}
                 </div>
                 <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[#111114]" data-contact-history-body>
                   {entry.body}

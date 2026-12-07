@@ -27,7 +27,18 @@ export const listApplicantContactNotes = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ applicationId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<ApplicantContactNoteList> => {
     const { admin, core } = await gate(context.userId);
-    return core.listApplicantContactNotes(admin, data.applicationId);
+    const list = await core.listApplicantContactNotes(admin, data.applicationId);
+    // Before the table exists the profile keeps its legacy notes box, unchanged.
+    if (!list.installed) return list;
+    // FLEET's notes and Contact Status notes are read from the audit log and
+    // merged for display only; a failed merge still shows the contact notes.
+    try {
+      const { mergedProfileNotes } = await import("@/lib/driver-note-history.server");
+      const entries = await mergedProfileNotes(admin, context.supabase ?? admin, data.applicationId, list.entries);
+      return { installed: true, entries };
+    } catch {
+      return list;
+    }
   });
 
 export const addApplicantContactNote = createServerFn({ method: "POST" })

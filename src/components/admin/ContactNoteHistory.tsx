@@ -173,6 +173,9 @@ export function ContactNoteDetails({
 }) {
   const latest = history?.[0];
   const headerAt = latest?.at ?? state.changedAt;
+  // The Contact Status row holds only its own note. When the newest line is
+  // FLEET's or a staff contact note, that line is the latest note.
+  const latestFromOtherSource = !!latest?.source && latest.source !== "contact_status" && !!latest.note;
   const headerAuthor = latest ? contactNoteAuthor(latest) : contactAuthorLabel(state.changedBy);
   return (
     <div
@@ -206,7 +209,7 @@ export function ContactNoteDetails({
           ) : null}
         </span>
       </div>
-      <NotePreview note={state.note} />
+      <NotePreview note={latestFromOtherSource ? latest?.note : state.note} />
 
       <div className="mt-4" data-contact-status-history>
         <div className="text-[10px] font-medium tracking-wider text-muted-foreground">Note History</div>
@@ -221,9 +224,9 @@ export function ContactNoteDetails({
             {history.map((event, i) => {
               const author = contactNoteAuthor(event);
               const when = event.at ? fmtActivityStamp(event.at) : "";
-              const status = event.to ? contactStatusLabel(event.to) : null;
+              const status = event.to ? contactStatusLabel(event.to) : (event.label ?? null);
               return (
-                <li key={`${event.at}-${i}`} className="py-2" data-contact-history-row>
+                <li key={event.id ?? `${event.at}-${i}`} className="py-2" data-contact-history-row>
                   <div className="text-[10px] font-medium text-muted-foreground">
                     {[when, author, status].filter(Boolean).join(" · ")}
                   </div>

@@ -174,6 +174,12 @@ export type ContactStatusEvent = {
   to: ContactStatusKey | null;
   note: string | null;
   followUpOn: string | null;
+  /** Stable per stored row. */
+  id?: string;
+  /** Where the line came from: a Contact Status change, FLEET's audit entry, or a staff contact note. */
+  source?: "contact_status" | "fleet" | "contact_note";
+  /** What a non-status line is: "Needs Staff", "Needs Staff Cleared", "Note", "Approved", "Declined". */
+  label?: string | null;
 };
 
 /**
@@ -198,37 +204,21 @@ export const getContactStatusHistory = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(200);
     type LogRow = { created_at: unknown; actor_user_id: unknown; actor_email: unknown; metadata: unknown };
-    const drafts = ((rows ?? []) as unknown as LogRow[]).map((r) => {
-      // metadata is jsonb: whatever was written. Read it as unknown and check
-      // each value rather than trusting a shape.
-      const m = (r.metadata ?? {}) as Record<string, unknown>;
-      const side = (k: "from" | "to") => (m[k] ?? {}) as Record<string, unknown>;
-      const to = side("to");
-      const byFleet = m.decided_by === FLEET_ACTOR_LABEL || r.actor_email === FLEET_ACTOR_LABEL;
-      const actorUserId = typeof r.actor_user_id === "string" ? r.actor_user_id : null;
-      return {
-        at: String(r.created_at),
-        byFleet,
-        actorUserId,
-        actor: byFleet ? FLEET_CONTACT_LABEL : r.actor_email ? String(r.actor_email) : null,
-        from: normalizeContactStatus(side("from").status),
-        to: normalizeContactStatus(to.status),
-        note: typeof to.note === "string" ? to.note : null,
-        followUpOn: typeof to.follow_up_on === "string" ? to.follow_up_on : null,
-      };
-    });
-    let names: ContactNameRecord[] = [];
-    try {
-      names = await loadContactAuthorNames(
-        supabaseAdmin,
-        context.supabase ?? supabaseAdmin,
-        drafts.map((row) => row.actorUserId),
-      );
-    } catch {
-      names = [];
-    }
-    return drafts.map(({ actorUserId, ...event }) => ({
-      ...event,
-      author: contactHistoryAuthor(event.actor, event.byFleet, names, actorUserId),
-    }));
+    const { contactStatusDraft } = await import("@/lib/driver-note-history");
+    const { loadContactNoteDrafts, loadFleetNoteDrafts, resolveDriverNotes } = await import(
+      "@/lib/driver-note-history.server"
+    );
+    const statusRows = ((rows ?? []) as unknown as LogRow[]).map((r, i) => contactStatusDraft(r, i));
+    // FLEET's reasons and notes, and staff contact notes, are read where they
+    // already live and merged for display. Nothing is copied between stores.
+    const [fleetRows, contactNotes] = await Promise.all([
+      loadFleetNoteDrafts(supabaseAdmin, data.applicationId),
+      loadContactNoteDrafts(supabaseAdmin, data.applicationId),
+    ]);
+    const merged = await resolveDriverNotes(supabaseAdmin, context.supabase ?? supabaseAdmin, [
+      statusRows,
+      fleetRows,
+      contactNotes,
+    ]);
+    return merged.map(({ actorUserId: _actorUserId, ...event }) => event);
   });

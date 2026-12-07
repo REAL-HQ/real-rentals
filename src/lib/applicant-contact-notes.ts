@@ -19,6 +19,10 @@ export type ApplicantContactNote = {
   body: string;
   authorLabel: string;
   createdAt: string;
+  /** Set on lines merged in from another store for display; absent on a stored contact note. */
+  source?: "contact_status" | "fleet" | "contact_note";
+  /** "Needs Staff", "Note", "Contact Status"... shown beside the author on merged lines. */
+  label?: string | null;
 };
 
 export type ApplicantContactNoteList = {
