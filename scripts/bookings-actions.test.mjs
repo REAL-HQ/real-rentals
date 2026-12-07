@@ -80,6 +80,20 @@ const { startInspection, listConditionMedia, confirmConditionUpload } = await im
 const { endRental } = await import(`../${OUT}/rentals.mjs`);
 const SB = await import(`../${OUT}/stub/supabase.js`);
 const S = (globalThis.__fakeSb ??= { tables: {}, files: {}, log: [], defaults: {} });
+// The upload check reads the first bytes through a signed URL. Serve the fake
+// store's bytes for the fake's signed:// URLs; anything else stays refused.
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const u = String(url);
+  if (!u.startsWith("signed://")) return realFetch ? Promise.reject(new Error(`bookings-actions: network refused (${u})`)) : null;
+  const key = u.slice("signed://".length).split("?")[0];
+  const bytes = S.files[key];
+  if (!bytes) return new Response(null, { status: 404 });
+  const body = Uint8Array.from(bytes);
+  return new Response(body, { status: 206, headers: { "content-range": `bytes 0-${body.length - 1}/${body.length}`, "content-length": String(body.length) } });
+};
+// A minimal JPEG (SOI + APP0 JFIF + EOI) so the type check sees a real photo.
+const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9];
 
 const ROLES = [
   { user_id: "own-1", role: "admin" },
@@ -171,6 +185,7 @@ ok(insp.rental_id === R1, "Bookings names the rental, and the server keeps it");
 console.log("\\nand the evidence is findable from the booking afterwards");
 seed();
 r = await call(startInspection, { vehicleId: V1, templateId: TPL_IN }, "mgr-1");
+S.files[`condition-media/${V1}/checkin-front.jpg`] = JPEG;
 await call(confirmConditionUpload, {
   vehicleId: V1, rentalId: R1, inspectionId: r.id, phase: "checkin", angle: "front",
   path: `${V1}/checkin-front.jpg`, fileName: "checkin-front.jpg", mimeType: "image/jpeg", sizeBytes: 1024,
