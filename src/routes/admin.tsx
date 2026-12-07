@@ -1,3 +1,4 @@
+import { DailyPlansWarning } from "@/components/admin/DailyPlansWarning";
 import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from "@tanstack/react-router";
 import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
@@ -119,6 +120,7 @@ function AdminTabFallback() {
 
 const VehiclesPanel = lazyNamed(() => import("@/components/admin/VehiclesPanel").then((m) => m.VehiclesPanel));
 const DriversPanel = lazyNamed(() => import("@/components/admin/DriversPanel").then((m) => m.DriversPanel));
+const DAILY_PLAN_TABS = new Set<string>(["overview", "payments", "bookings", "accounting", "partners"]);
 const PartnersPanel = lazyNamed(() => import("@/components/admin/PartnersPanel").then((m) => m.PartnersPanel));
 const DocumentsPanel = lazyNamed(() => import("@/components/admin/DocumentsPanel").then((m) => m.DocumentsPanel));
 const PaymentsPanel = lazyNamed(() => import("@/components/admin/PaymentsPanel").then((m) => m.PaymentsPanel));
@@ -1172,6 +1174,7 @@ function Admin() {
           </div>
 
           <main data-admin-main className={`flex-1 min-w-0 ${shellSpace.gutter} pb-4 md:pb-8 pt-2`}>
+            {DAILY_PLAN_TABS.has(tab) && <DailyPlansWarning />}
             <Suspense fallback={<AdminTabFallback />}>
             {tab === "overview" && <OverviewPanel canSeeCollections={tierAllows(tier, "manager")} tier={tier} />}
             {TODAYS_OPS_ENABLED && tab === "todays_ops" && <TodaysOps />}

@@ -5,14 +5,27 @@
 // was before this setting existed.
 import { DAILY_RENT_PLANS_KEY, readDailyPlans, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
-export async function loadDailyRentPlans(admin: any): Promise<Map<string, DailyRentPlan>> {
+/**
+ * Same read as loadDailyRentPlans, plus ok=false when the app_settings read
+ * errors or throws (a missing row or empty value is ok=true). The plans on
+ * failure are still an empty map, so the fallback math is unchanged.
+ */
+export async function loadDailyRentPlansWithStatus(admin: any): Promise<{ plans: Map<string, DailyRentPlan>; ok: boolean }> {
   try {
     const res = await admin.from("app_settings").select("value").eq("key", DAILY_RENT_PLANS_KEY).maybeSingle();
-    if (res?.error) return new Map();
-    return readDailyPlans(res?.data?.value ?? null);
-  } catch {
-    return new Map();
+    if (res?.error) {
+      console.error("[daily-rent-plans] read failed; treating every rental as weekly", res.error?.message ?? res.error);
+      return { plans: new Map(), ok: false };
+    }
+    return { plans: readDailyPlans(res?.data?.value ?? null), ok: true };
+  } catch (e) {
+    console.error("[daily-rent-plans] read threw; treating every rental as weekly", e instanceof Error ? e.message : e);
+    return { plans: new Map(), ok: false };
   }
+}
+
+export async function loadDailyRentPlans(admin: any): Promise<Map<string, DailyRentPlan>> {
+  return (await loadDailyRentPlansWithStatus(admin)).plans;
 }
 
 /**
