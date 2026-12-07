@@ -143,7 +143,7 @@ export function vehicleRowNumber(page: number, pageSize: number, index: number) 
 }
 
 export type VehicleListResult = {
-  /** Exact whole-table count, including archived vehicles; null if unavailable. */
+  /** Exact whole-table count, archived rows included; the UI subtracts archived (Unlisted) cars before showing a total. Null if unavailable. */
   fleetTotal?: number | null;
   /** Fleet-wide inventory snapshot for the Vehicles stat cards; independent of list filters. */
   fleetStats?: VehicleFleetStats;
@@ -202,7 +202,7 @@ export function availabilityLabel(row: Pick<VehicleListRow, "on_rent" | "status"
 export const ON_RENT_STATUS_FILTER = "on_rent";
 
 export type VehicleFleetStats = {
-  /** Whole table, including archived. Same scope as fleetTotal. */
+  /** Whole table, archived rows included (same scope as fleetTotal). The page shows total − archived. */
   total: number;
   archived: number;
   /** Unarchived vehicles with an active rental. */
@@ -223,7 +223,8 @@ export type VehicleFleetStats = {
 /**
  * Inventory counts for the Vehicles page cards.
  *
- * Total matches "N Vehicles Total (Including Archived)". Rented follows the
+ * The page shows total − archived as "N Vehicles Total" (Unlisted cars are
+ * not counted). Rented follows the
  * list's Availability column (an active rental beats stored status).
  * Utilization is rented / (total − archived).
  */

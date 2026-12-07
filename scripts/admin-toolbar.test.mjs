@@ -75,7 +75,7 @@ check(vehicles.includes('{v.unit_number ?? ""}'), "unit identifiers stay unchang
 check(vehicles.includes("async function openPhotos") && vehicles.includes("event.stopPropagation();") && vehicles.includes("<VehiclePhotoViewer"), "thumbnail clicks stop row navigation and open the shared slideshow");
 check((vehicles.match(/rows\.map\(\(v, index\)/g) ?? []).length === 2 && (vehicles.match(/rowNumber\(index\)/g) ?? []).length === 2, "table and cards use the same visible ordinal");
 check(vehicles.includes('vehicleRowNumber(result?.page ?? page, result?.pageSize ?? VEHICLE_LIST_PAGE_SIZE, index)'), "placeholder rows retain their returned page numbers while fetching");
-check(vehicles.includes('vehicles total (including archived)') && vehicles.includes('{total} matching'), "fleet scope and filtered counts are explicitly labeled");
+check(vehicles.includes('vehicles total${archivedcount > 0') && vehicles.includes('unlisted') && vehicles.includes('{total} matching'), "fleet scope and filtered counts are explicitly labeled");
 check(vehicles.includes('Loading vehicle total…') && vehicles.includes('Vehicle total unavailable'), "loading and missing counts never invent a zero");
 check(!vehicles.includes('colSpan='), "empty and loading states are outside the table, so no stale colspans");
 

@@ -5,9 +5,9 @@
  *
  * Total is the working fleet. Archived, sold, and retired rows, and any row
  * with archived_at set, stay out of it. For Sale stays in the total, in its
- * own slice, and out of Available. The Vehicles page total is a different
- * number: the whole table, labeled "Including Archived". Those totals match
- * when no car has left the fleet. Every car inside this total is in exactly
+ * own slice, and out of Available. The Vehicles page total also excludes
+ * Unlisted (archived) cars; it still counts sold and retired rows, so the two
+ * totals match when no car is sold or retired. Every car inside this total is in exactly
  * one slice: Rented, Reserved, Pending Reservation, Available, Maintenance,
  * Needs Setup, Unavailable, For Sale, or Other.
  *

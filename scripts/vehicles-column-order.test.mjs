@@ -9,8 +9,8 @@ const head = labels.indexOf("Readiness");
 const headAvail = labels.indexOf("Availability");
 assert.ok(head > -1 && headAvail > -1, "both headers exist");
 assert.ok(head < headAvail, "Readiness header comes before Availability");
-assert.match(src, /<td[^>]*><ReadinessPill v=\{v\} \/><\/td>\s*<td[^>]*><Availability v=\{v\} \/><\/td>/, "cells follow the header order");
-assert.match(src, /data-vehicle-status-row[^>]*><ReadinessPill v=\{v\} \/><Availability v=\{v\} \/><\/div>/, "Cards row uses the same order");
+assert.match(src, /<td[^>]*><ReadinessPill v=\{v\} menu=\{listingMenu\(v\)\} \/><\/td>\s*<td[^>]*><Availability v=\{v\} menu=\{listingMenu\(v\)\} \/><\/td>/, "cells follow the header order");
+assert.match(src, /data-vehicle-status-row[^>]*><ReadinessPill v=\{v\} menu=\{listingMenu\(v\)\} \/><Availability v=\{v\} menu=\{listingMenu\(v\)\} \/><\/div>/, "Cards row uses the same order");
 assert.deepEqual(labels, ["Vehicle", "Color", "Readiness", "Availability", "Weekly Rate"], "identity lives in the Vehicle cell; Color, Readiness, Availability and Weekly Rate follow");
 assert.doesNotMatch(src, /Photo<\/th>|label="Photo"/, "Photo is folded into the Vehicle cell");
 assert.doesNotMatch(src, /label="Plate"/, "Plate is folded into the Vehicle cell");
@@ -29,3 +29,9 @@ assert.match(actions, /data-testid="relist-vehicle-menu"/, "Relist stays in the 
 assert.match(actions.slice(0, actions.lastIndexOf("return (")), /data-testid="relist-vehicle"/, "the detail title row still has Relist");
 assert.doesNotMatch(rowBranch, /<button[^>]*data-testid="relist-vehicle"/, "the table row has no inline Relist button");
 console.log("vehicles-column-order: ok");
+
+// Readiness and Availability menus reuse the existing Unlist dialog and relist flow.
+assert.match(src, /canManageListing\s*\?\s*\{ onUnlist: \(\) => setLifecycle\(\{ v, mode: "archive" \}\), onRelist: \(\) => void relist\(v\)/, "pill menus call the existing archive/relist flow");
+assert.match(src, />Unlisted<\/DropdownMenuItem>/, "menu offers Unlisted");
+assert.match(src, />Relist<\/DropdownMenuItem>/, "menu offers Relist");
+assert.match(src, /label="Unlisted"/, "archived Availability reads Unlisted");

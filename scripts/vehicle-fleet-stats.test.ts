@@ -98,7 +98,8 @@ describe("Vehicles and Drivers wiring", () => {
     expect(vehiclesPanel).toContain('label="Available"');
     expect(vehiclesPanel).toContain('label="Maintenance"');
     expect(vehiclesPanel).toContain('label="Utilization"');
-    expect(vehiclesPanel).toContain("Including archived");
+    expect(vehiclesPanel).toContain("Excludes unlisted");
+    expect(vehiclesPanel).not.toContain("Including archived");
     expect(vehiclesPanel).toContain("Of unarchived");
     expect(vehiclesPanel).toContain('onClick={() => setList({ status: "all" })}');
     expect(vehiclesPanel).toContain("setList({ status: ON_RENT_STATUS_FILTER })");

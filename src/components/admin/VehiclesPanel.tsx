@@ -1,6 +1,6 @@
 import { AdminToolbar, TOOLBAR, TopSearchChip } from "./AdminToolbar";
 import { rowOpenProps, rowHref } from "@/lib/row-click";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -32,7 +32,8 @@ import { VehiclePhotoViewer } from "./VehiclePhotos";
 import { AddVehicleDialog } from "./AddVehicleDialog";
 import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, Wrench } from "lucide-react";
+import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Wrench } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { VehicleListingActions } from "./VehicleListingActions";
 import { restoreVehicle } from "@/lib/vehicles.functions";
 import { displayVehicleWord } from "@/lib/display-normalize";
@@ -162,9 +163,35 @@ function VehicleListCell({
   );
 }
 
-function Availability({ v }: { v: VehicleListRow }) {
-  const label = availabilityLabel(v);
-  return <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={label} />;
+function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
+  const archived = !v.on_rent && v.status === "archived";
+  const pill = archived
+    ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
+    : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
+  return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
+}
+
+/** Unlist / Relist from a pill. Reuses the existing Unlist dialog and relist(). */
+type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean };
+function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu: ListingMenu; name: string; children: ReactNode }) {
+  const archived = v.status === "archived";
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={`Change ${name}`} disabled={menu.busy} className="inline-flex items-center gap-0.5 rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+            {children}
+            <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="bg-white text-foreground" onClick={(e) => e.stopPropagation()}>
+          {archived
+            ? <DropdownMenuItem onSelect={() => menu.onRelist()}>Relist</DropdownMenuItem>
+            : <DropdownMenuItem onSelect={() => menu.onUnlist()}>Unlisted</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
 }
 
 /**
@@ -213,9 +240,9 @@ const READINESS_DOT: Record<ReadinessBand, string> = {
   not_ready: "bg-destructive",
 };
 
-function ReadinessPill({ v }: { v: VehicleListRow }) {
+function ReadinessPill({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
   const gaps = v.readinessGaps ?? [];
-  return (
+  const pill = (
     <VehicleStatusBadge
       variant={READINESS_BADGE[v.readiness]}
       status={v.readiness}
@@ -224,6 +251,7 @@ function ReadinessPill({ v }: { v: VehicleListRow }) {
       title={gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
     />
   );
+  return menu ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
 }
 
 function Rate({ v }: { v: VehicleListRow }) {
@@ -365,6 +393,10 @@ function FleetVehicles({
   const [lifecycle, setLifecycle] = useState<{ v: VehicleListRow; mode: LifecycleMode } | null>(null);
   const relistVehicle = useServerFn(restoreVehicle);
   const [relistingId, setRelistingId] = useState<string | null>(null);
+  const listingMenu = (v: VehicleListRow): ListingMenu | undefined =>
+    canManageListing
+      ? { onUnlist: () => setLifecycle({ v, mode: "archive" }), onRelist: () => void relist(v), busy: relistingId === v.id }
+      : undefined;
   async function relist(v: VehicleListRow) {
     if (!canManageListing || relistingId) return;
     setRelistingId(v.id);
@@ -460,7 +492,7 @@ function FleetVehicles({
                   ))}
                 </dl>
               ) : null}
-              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} /><Availability v={v} /></div>
+              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} /></div>
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
                 <VehicleListingActions
@@ -486,6 +518,10 @@ function FleetVehicles({
 
   const stats = result?.fleetStats ?? null;
   const statValue = (n: number | null | undefined) => (n == null ? "—" : String(n));
+  // Unlisted (status archived) cars are not part of the vehicle count.
+  const archivedCount = stats?.archived ?? 0;
+  const wholeTable = stats?.total ?? result?.fleetTotal;
+  const unlistedExcludedTotal = wholeTable == null ? null : Math.max(0, wholeTable - archivedCount);
 
   return (
     <div className="min-w-0">
@@ -493,8 +529,8 @@ function FleetVehicles({
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" data-testid="vehicle-stat-cards">
         <VehicleStatCard
           label="Total"
-          value={statValue(stats?.total ?? result?.fleetTotal)}
-          hint="Including archived"
+          value={statValue(unlistedExcludedTotal)}
+          hint="Excludes unlisted"
           active={statusFilter === "all"}
           onClick={() => setList({ status: "all" })}
         />
@@ -602,7 +638,7 @@ function FleetVehicles({
             </span>
             {view !== "due" && (
               <p className="shrink-0 text-xs text-muted-foreground" data-testid="vehicle-count">
-                {result?.fleetTotal != null ? `${result.fleetTotal} Vehicles Total (Including Archived)` : listQuery.isPending ? "Loading Vehicle Total…" : "Vehicle Total Unavailable"}
+                {unlistedExcludedTotal != null ? `${unlistedExcludedTotal} Vehicles Total${archivedCount > 0 ? ` · ${archivedCount} Unlisted` : ""}` : listQuery.isPending ? "Loading Vehicle Total…" : "Vehicle Total Unavailable"}
                 {result && hasActiveFilters && !listQuery.isPlaceholderData && <span> · {total} Matching</span>}
               </p>
             )}
@@ -697,8 +733,8 @@ function FleetVehicles({
                     </div>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
-                  <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} /></td>
-                  <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} /></td>
+                  <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>
                   <td className="px-2 py-2 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
                     <VehicleListingActions

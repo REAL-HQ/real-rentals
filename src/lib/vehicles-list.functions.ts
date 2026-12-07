@@ -63,7 +63,7 @@ async function fleetOptions(supabaseAdmin: FleetClient) {
   }
   const total = facets.count ?? rows.length;
   // Exact table count is independent of filters and the capped facet rows.
-  // Includes archived records; the UI labels that scope explicitly.
+  // Includes archived records; the UI subtracts archived (Unlisted) cars from the shown total.
   return {
     statuses: [...statuses].sort(),
     bodyTypes: [...bodies].sort(),
