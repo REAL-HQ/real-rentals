@@ -208,6 +208,7 @@ describe("endpoint", () => {
     const after = JSON.parse(JSON.stringify(db.state));
     delete after.staff_schedules;
     delete after.staff_schedule_exceptions;
+    delete after.audit_log; // read for Insurance Declined decisions
     expect(after).toEqual(JSON.parse(before)); // read-only, aside from lazily seeing the coverage tables
   });
   test("lead: journey + next step", async () => {

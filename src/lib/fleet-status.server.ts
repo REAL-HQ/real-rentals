@@ -439,7 +439,9 @@ export async function fleetDigest(admin: Admin, now: Date) {
   if (handoffs.length) staffActions.push({ kind: "handoff", count: handoffs.length, detail: "People handed to staff (complaint, injury, payment dispute...). Bots are paused for them." });
   if (needsStaff.length) staffActions.push({ kind: "needs_staff", count: needsStaff.length, detail: "Applicants FLEET escalated (Drivers → Needs Staff)." });
   if (pickups.length) staffActions.push({ kind: "pickup_handover", count: pickups.length, detail: "Pickups in the next 2 days: field rep checklist, then activation." });
-  const insurancePending = approved.filter((a) => String(a.insurance_status ?? "").toLowerCase() !== "verified").length;
+  // A recorded Insurance Declined decision (insurance-decision.ts) is not waiting on staff.
+  const insuranceDeclined = await (await import("@/lib/insurance-decision.server")).loadInsuranceDecisions(admin, approved.map((a) => String(a.id)));
+  const insurancePending = approved.filter((a) => !insuranceDeclined.has(String(a.id)) && String(a.insurance_status ?? "").toLowerCase() !== "verified").length;
   if (insurancePending) staffActions.push({ kind: "insurance_verification", count: insurancePending, detail: "Approved renters without verified insurance (staff only)." });
   if (returnedWithBalance.length) staffActions.push({ kind: "return_balance", count: returnedWithBalance.length, detail: "Returned rentals with a balance or deposit decision." });
 
