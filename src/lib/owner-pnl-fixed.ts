@@ -36,6 +36,8 @@ export type FixedPnlBasis = {
   cars: FixedCostCar[];
   /** Spare Trackers: fleet overhead, in the company total but not on any car. */
   spareMonthly: number;
+  /** The fleet-wide monthly net goal per car in force, in dollars. Omitted: NET_GOAL_PER_CAR. */
+  netGoal?: number;
 };
 
 export type FixedLineCents = {

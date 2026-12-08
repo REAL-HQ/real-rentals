@@ -36,17 +36,18 @@ import {
 import { managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
 import { LEDGER_EXTRA_CATEGORIES, LEDGER_SOURCE_OPTIONS } from "@/lib/accounting-expense-ledger";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
-import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
+import { EXPENSES_CHANGED_EVENT, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
 import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
 import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
-import { vehicleTableScope, vehicleTableSearch, vehicleTableWindow, type VehicleTableScope } from "@/lib/by-vehicle-period";
+import { dayRangeLabel, shiftVehicleDate, vehicleTablePeriod, vehicleTableScope, vehicleTableSearch, withVehicleMonth, withVehicleView, withVehicleYear, type VehicleTableScope } from "@/lib/by-vehicle-period";
+import { NetGoalButton, VehicleDateStepper, VehicleViewSwitch } from "./ByVehicleControls";
 import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
-import { FIXED_COSTS_COPY } from "@/lib/fixed-costs";
+import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR } from "@/lib/fixed-costs";
 import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements";
 import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
@@ -71,7 +72,7 @@ import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
-  period?: string; span?: string; vmonth?: string; vyear?: string; vcar?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
+  period?: string; span?: string; vmonth?: string; vyear?: string; vcar?: string; vview?: string; vdate?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
 };
 
@@ -206,26 +207,41 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // top date filter for that table only: one more Owner P&L read for the table's window, every car in it,
   // and the vehicle picker narrows the rows (the charge list is cached).
   const carPeriodOn = ownerOverview && state.report === "by_car";
-  const carScope = useMemo(() => vehicleTableScope({ vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day), [search.vmonth, search.vyear, search.vcar, day]);
-  const carWindow = useMemo(() => vehicleTableWindow(carScope, day), [carScope, day]);
+  const carScope = useMemo(() => vehicleTableScope({ vview: search.vview, vdate: search.vdate, vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day), [search.vview, search.vdate, search.vmonth, search.vyear, search.vcar, day]);
+  // Day, Week, Month, Year or All Time. A period still running is read through today; All Time is the all-time read.
+  const carTablePeriod = useMemo(() => vehicleTablePeriod(carScope, day), [carScope, day]);
+  const carReadWindow = carTablePeriod.read;
   const carRead = useOwnerPnlView({
-    preset: "custom",
-    from: carWindow?.from ?? "",
-    through: carWindow?.through ?? "",
+    preset: carReadWindow?.preset === "all_time" ? "all_time" : "custom",
+    from: carReadWindow?.preset === "custom" ? carReadWindow.from : "",
+    through: carReadWindow?.preset === "custom" ? carReadWindow.through : "",
     vehicleId: "",
     driverId: kpiOn("renter") ? filters.renterId : "",
     source: kpiOn("source") ? filters.source : "",
     category: kpiOn("category") && !ledgerOnlyCategory ? filters.category : "",
     day,
-  }, carPeriodOn && !!carWindow);
-  // The retired Month | Week | Day keys are cleared from an old link the first time a filter is used.
-  const setCarScope = (patch: Partial<VehicleTableScope>) => go({ ...vehicleTableSearch({ ...carScope, ...patch }, day), vspan: undefined, vday: undefined }, true);
+  }, carPeriodOn && !!carReadWindow);
+  // The retired Month | Week | Day keys are cleared from an old link the first time a control is used.
+  const setCarScope = (next: VehicleTableScope) => go({ ...vehicleTableSearch(next, day), vspan: undefined, vday: undefined }, true);
+  const carPrev = shiftVehicleDate(carScope, -1, day);
+  const carNext = shiftVehicleDate(carScope, 1, day);
+  // The goal just saved shows at once; the re-read below then brings the same value back from the server.
+  const [savedGoal, setSavedGoal] = useState<number | null>(null);
+  const netGoal = savedGoal ?? carRead.view?.fixed?.netGoal ?? owner.view?.fixed?.netGoal ?? NET_GOAL_PER_CAR;
+  const onGoalSaved = (goal: number) => {
+    setSavedGoal(goal);
+    // The goal also feeds the reserve rule, so every open money read refreshes.
+    notifyExpensesChanged();
+  };
   const carPeriod: CarPeriodControl | undefined = carPeriodOn ? {
-    view: carWindow ? carRead.view : null,
+    view: carReadWindow ? carRead.view : null,
     loading: carRead.loading,
     problem: carRead.problem ?? (carRead.response?.status === "unavailable" ? carRead.response.reason : null),
     vehicleId: carScope.vehicleId,
-    future: !carWindow,
+    future: !carReadWindow,
+    period: carTablePeriod,
+    today: day,
+    fleetGoalCents: savedGoal == null ? null : Math.round(savedGoal * 100),
   } : undefined;
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
@@ -538,21 +554,34 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         right={(
           <>
             {carPeriodOn ? (
-              <EarningsScopeFilters
-                testId="pnl-car"
-                vehicleLabel="By Vehicle Vehicle"
-                vehicleWidth="sm:w-[15rem]"
-                className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
-                vehicles={vehicles as never}
-                vehicleId={carScope.vehicleId}
-                month={carScope.month}
-                year={carScope.year}
-                years={earningsYearOptions(day)}
-                thisYear={Number(day.slice(0, 4)) || carScope.year}
-                onVehicle={(vehicleId) => setCarScope({ vehicleId })}
-                onMonth={(month) => setCarScope({ month })}
-                onYear={(year) => setCarScope({ year })}
-              />
+              <>
+                <VehicleViewSwitch view={carScope.view} onChange={(view) => setCarScope(withVehicleView(carScope, view, day))} />
+                {!carScope.allTime && (carScope.view === "day" || carScope.view === "week") ? (
+                  <VehicleDateStepper
+                    unit={carScope.view === "day" ? "Day" : "Week"}
+                    label={carTablePeriod.from && carTablePeriod.end ? dayRangeLabel(carTablePeriod.from, carTablePeriod.end) : ""}
+                    onPrev={carPrev ? () => setCarScope({ ...carScope, date: carPrev }) : null}
+                    onNext={carNext ? () => setCarScope({ ...carScope, date: carNext }) : null}
+                  />
+                ) : null}
+                <EarningsScopeFilters
+                  testId="pnl-car"
+                  vehicleLabel="By Vehicle Vehicle"
+                  vehicleWidth="sm:w-[15rem]"
+                  className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+                  vehicles={vehicles as never}
+                  vehicleId={carScope.vehicleId}
+                  month={carScope.month}
+                  allMonths={carScope.allTime || carScope.view === "year"}
+                  year={carScope.year}
+                  years={earningsYearOptions(day)}
+                  thisYear={Number(day.slice(0, 4)) || carScope.year}
+                  allTime={{ selected: carScope.allTime, onSelect: () => setCarScope(withVehicleYear(carScope, null, day)) }}
+                  onVehicle={(vehicleId) => setCarScope({ ...carScope, vehicleId })}
+                  onMonth={(month) => setCarScope(withVehicleMonth(carScope, month, day))}
+                  onYear={(year) => setCarScope(withVehicleYear(carScope, year, day))}
+                />
+              </>
             ) : null}
             {showSearch ? <ToolbarSearch value={q} onChange={setQ} /> : null}
             {keys.length ? (
@@ -566,6 +595,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
                 <AccountingFiltersForm keys={keys} draft={draft} onDraft={setDraft} options={options} />
               </FiltersButton>
             ) : null}
+            {carPeriodOn ? <NetGoalButton goal={netGoal} onSaved={onGoalSaved} /> : null}
             <MoreMenu
               onExport={fixedView ? undefined : () => void exportCsv()}
               onExportByRental={state.view === "revenue" ? exportByRental : undefined}

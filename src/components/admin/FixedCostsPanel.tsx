@@ -259,6 +259,8 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   if (!res || !report) return <p className="text-[13px] text-[#55555E]">Loading Fixed Costs</p>;
   const setupNeeded = res.status === "setup_needed";
   const t = report.totals;
+  // The Owner's fleet-wide net goal (By Vehicle > Goal): the same value By Vehicle measures against.
+  const fleetGoal = report.netGoal ?? NET_GOAL_PER_CAR;
   const missing = t.missingInsurance + t.missingGps;
   const summary = fixedCostSummary(report);
   const budget = summary.budget;
@@ -430,7 +432,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
       <section className="rounded-xl border border-[#EDEDF0] bg-white" data-testid="fixed-costs-per-car">
         <header className="border-b border-[#EDEDF0] px-4 py-3">
           <h2 className="text-[15px] font-semibold">{C.perCar}</h2>
-          <p className="text-[12px] text-[#55555E]">{C.netGoal}: {money(NET_GOAL_PER_CAR)} {C.perVehicle}. {C.perCarHint}.</p>
+          <p className="text-[12px] text-[#55555E]">{C.netGoal}: <span data-testid="fixed-costs-net-goal">{money(fleetGoal)}</span> {C.perVehicle}. {C.perCarHint}.</p>
         </header>
         <FilterNote shown={carHits.length} total={report.cars.length} query={query} />
         {report.cars.length === 0 ? (
@@ -831,7 +833,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                 <input className={inputCls} inputMode="decimal" value={ov.reserve} placeholder={`Rule: up to ${money(100)}`} onChange={(e) => setOv({ ...ov, reserve: e.target.value })} aria-label={C.overrideReserve} />
               </Field>
               <Field label={C.overrideGoal}>
-                <input className={inputCls} inputMode="decimal" value={ov.goal} placeholder={`Default: ${money(NET_GOAL_PER_CAR)}`} onChange={(e) => setOv({ ...ov, goal: e.target.value })} aria-label={C.overrideGoal} />
+                <input className={inputCls} inputMode="decimal" value={ov.goal} placeholder={`Default: ${money(fleetGoal)}`} onChange={(e) => setOv({ ...ov, goal: e.target.value })} aria-label={C.overrideGoal} />
               </Field>
               <div className="flex items-center justify-between gap-2 pt-2">
                 <button type="button" disabled={busy} onClick={() => void submitOverride(true)} className="h-9 rounded-full border border-[#E4E4E8] px-3 text-[13px] text-[#D03020] hover:bg-[#FFF1EF] disabled:opacity-50">{C.clearOverride}</button>

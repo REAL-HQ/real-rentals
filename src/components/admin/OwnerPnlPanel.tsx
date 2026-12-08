@@ -23,6 +23,7 @@ import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatementRows, type AttentionItem, type StatementRow } from "@/lib/earnings-overview";
 import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
+import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { STATUS_TEXT } from "@/lib/status-colors";
 
 /**
@@ -177,7 +178,30 @@ export type CarPeriodControl = {
   vehicleId: string;
   /** True when the chosen month has not started, so there is nothing to read. */
   future: boolean;
+  /** The period in view: its label, whether it is still running, and what Projected Net is scaled to. */
+  period?: VehiclePeriodInfo;
+  /** Eastern Time today, for the All Time projection. */
+  today?: string;
+  /** The fleet-wide monthly net goal just saved, in cents. Used for the gap lines until the re-read arrives. */
+  fleetGoalCents?: number | null;
 };
+export type VehiclePeriodInfo = Pick<VehicleTablePeriod, "kind" | "label" | "from" | "end" | "soFar" | "toDate">;
+
+/** A car's projection scaled to the period in view. `monthly*` keep the one-month figures for the tooltip. */
+export type ScaledProjected = ProjectedCarNet & { monthlyNetCents: number | null; monthlyGoalCents: number; factor: number };
+
+/**
+ * Projected Net and the goal for the period in view: the car's monthly projection and its monthly
+ * goal (its override, else the fleet goal) times the same factor (by-vehicle-period projectionFactor).
+ * A period with nothing to count for the car has no figure.
+ */
+export function scaleCarProjection(row: Pick<PnlCarRow, "projected" | "firstRentalDate">, input: { period: VehiclePeriodInfo | null | undefined; since?: string | null | undefined; today?: string | undefined; fleetGoalCents?: number | null | undefined }): ScaledProjected | undefined {
+  if (!row.projected) return undefined;
+  const monthly = !row.projected.goalOverridden && input.fleetGoalCents != null ? { ...row.projected, goalCents: input.fleetGoalCents } : row.projected;
+  const factor = input.period ? projectionFactor(input.period, { firstRentalDate: row.firstRentalDate, since: input.since }, input.today ?? "") : 1;
+  const scaled = scaleProjected(monthly, factor);
+  return factor > 0 ? scaled : { ...scaled, netCents: null };
+}
 
 /**
  * The Overview report. Compact Summary, By Vehicle, By Category or By Month: one
@@ -207,7 +231,19 @@ export function OwnerPnlReport({
   // The By Vehicle table reads its own month or year when it has one; every other report keeps `view`.
   const carView = carPeriod ? carPeriod.view : view;
   const carPick = carPeriod?.vehicleId ?? "";
-  const cars = useMemo(() => sortCars(searchCarRows((carView?.cars ?? []).filter((row) => !carPick || row.id === carPick), q, vehicleText), sort, sortDesc), [carView, carPick, sort, sortDesc, q, vehicleText]);
+  const period = carPeriod?.period ?? null;
+  const periodToday = carPeriod?.today;
+  const fleetGoalCents = carPeriod?.fleetGoalCents ?? null;
+  const fixedSince = carView?.fixed?.since ?? null;
+  // Projected Net and its goal follow the period: each car's monthly figures times the period's months.
+  const cars = useMemo(() => {
+    const rows = (carView?.cars ?? []).filter((row) => !carPick || row.id === carPick).map((row) => {
+      const projected = scaleCarProjection(row, { period, since: fixedSince, today: periodToday, fleetGoalCents });
+      return projected ? { ...row, projected, projectedNetCents: projected.netCents } : row;
+    });
+    return sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc);
+  }, [carView, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince]);
+  const monthlyGoalCents = fleetGoalCents ?? Math.round(((carView ?? view).fixed?.netGoal ?? NET_GOAL_PER_CAR) * 100);
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
   const allTime = (carView ?? view).preset === "all_time";
@@ -229,6 +265,9 @@ export function OwnerPnlReport({
   // Net / Mo comes with the Fixed Costs basis; without it the column is left out.
   const showProjected = !!(carView ?? view).fixed;
   const showFixed = !!(carView ?? view).fixed;
+
+  // All Time adds Payback, so its cells sit a little closer and the table still fits a 1280px screen.
+  const cellPad = allTime ? "px-1" : "px-1.5";
 
   function toggleSort(key: CarSort) {
     if (sort === key) setSortDesc((value) => !value);
@@ -336,23 +375,24 @@ export function OwnerPnlReport({
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
-                      <SortHead label="Vehicle" help={VEHICLE_COLUMN_HELP} active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} />
-                      <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="right" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} />
-                      <SortHead label="Revenue" align="right" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} />
-                      <SortHead label="Expenses" help={EXPENSES_HELP} align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} />
-                      {showFixed ? <SortHead wrap label="Fixed Costs" help={FIXED_COLUMN_HELP} align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} /> : null}
-                      <th className="px-2 py-2.5 font-medium text-right"><span className="inline-flex items-center justify-end gap-1">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
-                      <SortHead label="Net" help={VEHICLE_NET_HELP} align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} />
-                      {showProjected ? <SortHead wrap label="Projected Net / Mo" help={PROJECTED_NET_HELP} align="right" active={sort === "projectedNetCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("projectedNetCents")} /> : null}
-                      {allTime ? <SortHead label="Payback" align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} /> : null}
+                      <SortHead label="Vehicle" help={VEHICLE_COLUMN_HELP} active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} pad={cellPad} />
+                      <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="right" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} pad={cellPad} />
+                      <SortHead label="Revenue" align="right" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
+                      <SortHead label="Expenses" help={EXPENSES_HELP} align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
+                      {showFixed ? <SortHead wrap label="Fixed Costs" help={fixedColumnHelp(period)} align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
+                      <th className={`${cellPad} py-2.5 font-medium text-right`}><span className="inline-flex items-center justify-end gap-0.5">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
+                      {/* Payback shows under All Time only. The table always ends Actual Net, Projected Net, Reserve. */}
+                      {allTime ? <SortHead label="Payback" title={PAYBACK_HELP} align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} pad={cellPad} /> : null}
+                      <SortHead wrap label="Actual Net" help={actualNetHelp(period)} align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} pad={cellPad} />
+                      {showProjected ? <SortHead wrap label="Projected Net" help={projectedNetHelp(period, monthlyGoalCents)} align="right" active={sort === "projectedNetCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("projectedNetCents")} pad={cellPad} /> : null}
                       {/* Reserve stays the last column. */}
-                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="right" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} /> : null}
+                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="right" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} pad={cellPad} /> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
-                        <td className="min-w-0 max-w-[16rem] px-2 py-3">
+                        <td className={`min-w-0 ${cellPad} py-3 ${allTime ? "max-w-[13.5rem]" : "max-w-[16rem]"}`}>
                           <LinkedVehicleCell
                             vehicleId={row.id}
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
@@ -360,16 +400,16 @@ export function OwnerPnlReport({
                             detailsAfterPlate={<CurrentRenter renter={row.currentRenter} />}
                           />
                         </td>
-                        <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
-                        <td className="px-2 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
-                        <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
-                        {showFixed ? <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} /></td> : null}
-                        <td className="px-2 py-3 text-right tabular-nums">-</td>
-                        <td className="px-2 py-3 text-right tabular-nums">{money(row.netCents)}</td>
-                        {showProjected ? <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} /></td> : null}
-                        {allTime ? <td className="px-2 py-3 text-right tabular-nums">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
+                        <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
+                        <td className={`${cellPad} py-3 text-right tabular-nums`}>{money(row.revenueCents)}</td>
+                        <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} /></td> : null}
+                        <td className={`${cellPad} py-3 text-right tabular-nums`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
+                        <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} /></td> : null}
                         {showReserve ? (
-                          <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
+                          <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
                           </td>
                         ) : null}
@@ -393,16 +433,39 @@ export function OwnerPnlReport({
   );
 }
 
-/** Column help. The figure is the Fixed Costs page's Projected Profit, so the two always agree. */
-export const PROJECTED_NET_HELP = `Projected, not collected: this car's monthly rent minus its fixed monthly costs (insurance, GPS and the reserve), at today's rates. It is the same figure as ${FIXED_COSTS_COPY.colRevenue} on Expenses > Fixed > Vehicles. A monthly projection, so it does not change with the month or year chosen. The small line under it is the gap to the car's net goal, ${money(NET_GOAL_PER_CAR * 100)} a month unless an override is set: green with a plus when the car is at or above the goal, red and "short" when it is below. A car with no rent or rate shows a dash.`;
+/** What the period in view is called in a tooltip. Without the table's own period it is the page period. */
+function periodName(period: VehiclePeriodInfo | null | undefined): string {
+  return period ? period.label : "the period chosen";
+}
 
-/** Which days the money columns cover. The table's Month and Year choose them. */
-export const VEHICLE_PERIOD_HELP = "For the month and year chosen above the table. A month still running counts through today; All Months is the year through today.";
-export const VEHICLE_NET_HELP = `Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Stripe fees are not split by vehicle, so they are not taken off here. ${VEHICLE_PERIOD_HELP} Days rented, days idle and utilization are on the Performance tab.`;
-export const VEHICLE_COLUMN_HELP = "Under the car: its plate and whoever has it today (the active renter, or the renter holding it). Available means nobody has it. This is always the current renter, whatever month or year is chosen.";
+/** One sentence for a period still running: the actual columns stop today, Projected Net does not. */
+function soFarNote(period: VehiclePeriodInfo | null | undefined): string {
+  return period?.soFar && period.toDate
+    ? ` This period is still running, so Fixed Costs and Actual Net run through today: ${period.toDate}. That is the "so far" tag, and it is why they match the Net Profit card. Projected Net is the full-period figure.`
+    : "";
+}
+
+/** Actual Net column help. It names the period in view; the header carries no period suffix. */
+export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): string {
+  return `Actual money collected minus expenses and fixed costs for ${periodName(period)}: Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Stripe fees are not split by vehicle, so they are not taken off here.${soFarNote(period)} Days rented, days idle and utilization are on the Performance tab.`;
+}
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
-export const FIXED_COLUMN_HELP = "GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for the month or year chosen: a finished month is the full monthly cost, a month still running counts through today, and All Months is the year through today. The reserve set-aside is not included. Hover or tap an amount for the lines. Each car's monthly costs are on Expenses > Fixed > Vehicles.";
+export function fixedColumnHelp(period: VehiclePeriodInfo | null | undefined): string {
+  return `GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for ${periodName(period)}. A finished day, week, month or year is its full prorated cost; one still running counts through today.${soFarNote(period)} The reserve set-aside is not included. Hover or tap an amount for the lines. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
+}
+
+/** Projected Net column help: the monthly projection, how it is scaled to the period, and the scaled goal. */
+export function projectedNetHelp(period: VehiclePeriodInfo | null | undefined, monthlyGoalCents: number): string {
+  const scale = !period || period.kind === "month" ? "A month shows the full-month figure."
+    : period.kind === "year" ? "A year shows the full-year figure: the monthly figure times the months of that year, counted from the later of January 1, the car's first rental and the day Fixed Costs start counting, so a car that started mid-year is not held to 12 months."
+    : period.kind === "all" ? "All Time shows the monthly figure times the months from the later of the car's first rental and the day Fixed Costs start counting, through today."
+    : "A day or week is the monthly figure by the day: monthly × days ÷ days in the month.";
+  return `Projected, not collected: this car's monthly rent minus its fixed monthly costs (insurance, GPS and the reserve), at today's rates, for the whole of ${periodName(period)}, never to date. One month of it is ${FIXED_COSTS_COPY.colRevenue} on Expenses > Fixed > Vehicles. ${scale} The small line under it is the gap to the net goal, scaled the same way: ${money(monthlyGoalCents)} a month per car unless a car has its own override. Green with a plus when the car is at or above the goal, red and "short" when it is below. Hover an amount for that car's scaled goal and gap. A car with no rent or rate shows a dash.`;
+}
+
+export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
+export const VEHICLE_COLUMN_HELP = "Under the car: its plate and whoever has it today (the active renter, or the renter holding it). Available means nobody has it. This is always the current renter, whatever period is chosen.";
 
 /** The gray line under a car: its current renter, linked to the driver profile, or Available. */
 export function CurrentRenter({ renter }: { renter: PnlCarRow["currentRenter"] }) {
@@ -481,14 +544,38 @@ export function goalGap(projected: Pick<ProjectedCarNet, "netCents" | "goalCents
   return gap >= 0 ? { text: `+${money(gap)}`, met: true } : { text: `${money(-gap)} short`, met: false };
 }
 
-/** Projected Net / Mo in green, with the gap to the car's net goal under it in the shared palette. */
-export function ProjectedNetCell({ projected }: { projected: ProjectedCarNet | undefined }) {
+/** Actual Net in green (red when it is a loss), with a gray "so far" under it while the period is still running. */
+export function ActualNetCell({ cents, period }: { cents: number | null; period?: VehiclePeriodInfo | null | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (cents === null) return <span className="text-[#55555E]">-</span>;
+  const amount = <span style={{ color: cents < 0 ? STATUS_TEXT.red : STATUS_TEXT.green }} data-testid="pnl-car-net-amount">{money(cents)}</span>;
+  if (!period?.soFar || !period.toDate) return amount;
+  return (
+    <span className="inline-flex flex-col items-end leading-tight">
+      {amount}
+      <TooltipProvider delayDuration={150}>
+        <Tooltip open={open} onOpenChange={setOpen}>
+          <TooltipTrigger asChild>
+            <button type="button" aria-label={`So Far: ${period.toDate}`} onClick={() => setOpen((value) => !value)} className="cursor-help text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }} data-testid="pnl-car-so-far">so far</button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="end" className="max-w-[240px] rounded-xl border-[#D6D6DB] px-3 py-2 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">{period.toDate}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </span>
+  );
+}
+
+/** Projected Net in the palette's yellow text, with the gap to the car's scaled net goal under it. */
+export function ProjectedNetCell({ projected, period }: { projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const gap = goalGap(projected);
-  const goalTip = `${FIXED_COSTS_COPY.netGoal}: ${money(projected.goalCents)} a month${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""} Projected: monthly rent minus fixed monthly costs.`;
+  const scaled = "factor" in projected ? projected : null;
+  const how = scaled && scaled.factor !== 1 ? ` (${money(scaled.monthlyGoalCents)} a month × ${monthsText(scaled.factor)})` : " a month";
+  const projectedHow = scaled && scaled.factor !== 1 ? `${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}` : "monthly rent minus fixed monthly costs";
+  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""} Projected: ${projectedHow}.`;
   return (
     <span className="inline-flex flex-col items-end leading-tight" title={goalTip}>
-      <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : STATUS_TEXT.green }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
+      <span style={{ color: STATUS_TEXT.yellow }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
       {gap ? <span className="text-[11px] font-medium" style={{ color: gap.met ? STATUS_TEXT.green : STATUS_TEXT.red }} data-testid="pnl-car-goal" data-goal={gap.met ? "met" : "below"}>{gap.text}</span> : null}
     </span>
   );
@@ -722,10 +809,10 @@ function HeaderCell({ label, help, onClick, active, dir, align = "left" }: { lab
 }
 
 /** By Vehicle column head. `wrap` lets a two-word label take two lines, so every column fits a 1280px screen without scrolling. */
-function SortHead({ label, help, onClick, active, dir, align = "left", wrap = false }: { label: string; help?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right"; wrap?: boolean }) {
+function SortHead({ label, help, title, onClick, active, dir, align = "left", wrap = false, pad = "px-1.5" }: { pad?: string; label: string; help?: string; title?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right"; wrap?: boolean }) {
   return (
-    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-2 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
-      <span className={`inline-flex items-center gap-1 print:hidden ${align === "right" ? "w-full justify-end" : ""}`}>
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} title={title} className={`${pad} py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
+      <span className={`inline-flex items-center gap-0.5 print:hidden ${align === "right" ? "w-full justify-end" : ""}`}>
         <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} {...(wrap ? { className: "[&>span]:whitespace-normal [&>span]:text-right [&>span]:leading-tight" } : {})} />
         {help ? <HelpTip label={label} help={help} /> : null}
       </span>

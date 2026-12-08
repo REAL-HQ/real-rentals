@@ -16,6 +16,20 @@ export const MAINTENANCE_RESERVE_PER_CAR = 100;
 export const NET_GOAL_PER_CAR = 1000;
 
 /**
+ * The Owner's fleet-wide monthly net goal per car (Earnings > Overview > By Vehicle > Goal). One value
+ * in app_settings; NET_GOAL_PER_CAR is the default when nothing is saved. Every car carries it as
+ * `fleetGoal`, so By Vehicle, Fixed > Vehicles and the P&L reserve rule all read the same number.
+ */
+export const NET_GOAL_SETTING = "fixed_costs_net_goal";
+export const NET_GOAL_MAX = 100000;
+
+/** The saved goal in dollars, or the default when it is missing or not a sane number. */
+export function cleanNetGoal(value: unknown): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= NET_GOAL_MAX ? Math.round(n * 100) / 100 : NET_GOAL_PER_CAR;
+}
+
+/**
  * Owner override for one car. reserve: a fixed monthly reserve for this car (it
  * is not reduced automatically). goal: this car's own monthly net goal. A blank
  * (null) part means use the rule: $100 reserve that shrinks as needed to keep
@@ -355,6 +369,8 @@ export type FixedCostCar = {
   reserveOverridden: boolean;
   /** The owner's goal for this car, when it differs from the $1,000 default. */
   goalOverride: number | null;
+  /** The fleet-wide monthly net goal in force (the saved Goal, else NET_GOAL_PER_CAR). */
+  fleetGoal?: number;
   /** Weekly rate for the budget: the active rental's, else the car's listed rate. Null when neither is set. */
   weeklyRate: number | null;
   /** The car's own weekly rate (vehicles.weekly_rate). Null when it is not set. */
@@ -373,6 +389,8 @@ export type FixedCostCar = {
 
 export type FixedCostsReport = {
   today: string;
+  /** The fleet-wide monthly net goal per car in force: the Owner's saved Goal, else NET_GOAL_PER_CAR. */
+  netGoal: number;
   rows: FixedCostRow[];
   cars: FixedCostCar[];
   /** Renters in an insured rental with no policy line. Not an error: not every renter has a policy we pay for. */
@@ -478,6 +496,8 @@ export function buildFixedCosts(input: {
   rentals: FixedCostRental[];
   items: FixedCostItem[];
   overrides?: Record<string, CarOverride>;
+  /** The Owner's saved fleet-wide monthly net goal per car. Omitted: NET_GOAL_PER_CAR. */
+  goal?: number;
 }): FixedCostsReport {
   const items = input.items.filter((i) => i.active);
   const vehicles = new Map(input.vehicles.map((v) => [v.id, v]));
@@ -594,10 +614,12 @@ export function buildFixedCosts(input: {
   }
   const spareRows = rows.filter((r) => r.trackerCount !== undefined);
   const spareCount = spareRows.some((r) => r.trackerCount == null) ? null : spareRows.reduce((sum, r) => sum + (r.trackerCount ?? 0), 0);
-  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {});
+  const netGoal = cleanNetGoal(input.goal ?? NET_GOAL_PER_CAR);
+  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {}).map((c) => ({ ...c, fleetGoal: netGoal }));
   const reserveMonthly = round2(cars.reduce((sum, c) => sum + c.reserve, 0));
   return {
     today: input.today,
+    netGoal,
     rows,
     cars,
     rentersWithoutPolicy: withoutPolicy,
@@ -758,7 +780,7 @@ export function carLeftover(row: Pick<CarNetRow, "revenue" | "cost">): number | 
 export type ProjectedCarNet = {
   /** Rent minus Monthly Cost for one month. Null when the car has no rent or rate. */
   netCents: number | null;
-  /** The car's monthly net goal: its override, else NET_GOAL_PER_CAR. */
+  /** The car's monthly net goal: its override, else the fleet goal (the saved Goal, default NET_GOAL_PER_CAR). */
   goalCents: number;
   goalOverridden: boolean;
   /** Null when the car has no rent or rate. */
@@ -869,7 +891,7 @@ export type CarNetRow = {
 export function computeCarNet(input: { car: FixedCostCar; revenue: number | null | undefined; expenses: number | null | undefined; goal?: number; fraction?: number }): CarNetRow {
   const car = input.car;
   const f = input.fraction ?? 1;
-  const goal = round2((car.goalOverride ?? input.goal ?? NET_GOAL_PER_CAR) * f);
+  const goal = round2((car.goalOverride ?? input.goal ?? car.fleetGoal ?? NET_GOAL_PER_CAR) * f);
   const revenue = input.revenue == null ? null : round2(input.revenue);
   const expenses = input.expenses == null ? null : round2(input.expenses);
   const roamlyCost = round2((car.roamly ?? 0) * f);

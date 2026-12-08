@@ -113,6 +113,8 @@ export type PnlCarRow = {
    */
   projectedNetCents?: number | null;
   projected?: ProjectedCarNet;
+  /** The first day this car was ever out on a rental (started, not just reserved). Null when it never was. Scales Projected Net for a year or All Time. */
+  firstRentalDate?: string | null;
   /**
    * Who has the car today: the driver of its active rental, else of the rental holding it
    * (reserved, pending reservation, on hold). Null when nobody has it. Ignores the period and
@@ -159,6 +161,8 @@ export type PnlFixedBlock = {
   months: FixedMonth[];
   /** Spare Trackers monthly, fleet overhead. */
   spareMonthly: number;
+  /** The fleet-wide monthly net goal per car in force, in dollars (the Owner's saved Goal, else the default). */
+  netGoal?: number;
 };
 
 export type PnlUnattributed = {
@@ -495,6 +499,7 @@ export function buildOwnerPnlView(input: {
   );
   const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
   const currentRenters = currentRenterByCar(directory);
+  const firstRentals = firstRentalByCar(directory.rentals, input.today);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
@@ -537,6 +542,7 @@ export function buildOwnerPnlView(input: {
       } : {}),
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
+      firstRentalDate: firstRentals.get(id) ?? null,
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
@@ -658,7 +664,7 @@ export function buildOwnerPnlView(input: {
       ...(fxAll ? { fixedCents: reserveSetAside(fxAll.line).expenseCents } : {}),
     },
     fixed: fixedBasis && fxAll
-      ? { since: fixedBasis.since, current: fxCurrent?.line ?? null, previous: fxPrevious?.line ?? null, allTime: fxAll.line, excludedCents: coveredExpenses?.excludedCents ?? 0, excludedCount: coveredExpenses?.excludedCount ?? 0, months: fxAll.months, spareMonthly: fixedBasis.spareMonthly }
+      ? { since: fixedBasis.since, current: fxCurrent?.line ?? null, previous: fxPrevious?.line ?? null, allTime: fxAll.line, excludedCents: coveredExpenses?.excludedCents ?? 0, excludedCount: coveredExpenses?.excludedCount ?? 0, months: fxAll.months, spareMonthly: fixedBasis.spareMonthly, ...(fixedBasis.netGoal != null ? { netGoal: fixedBasis.netGoal } : {}) }
       : null,
     reserveBalance,
     cars,
@@ -1048,6 +1054,21 @@ export function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFil
   return {
     openCents, overdueCents, unpaidCents: openCents + overdueCents, openCount, overdueCount, depositsHeldCents, depositCount,
   };
+}
+
+/** Each car's first day out on a rental: the earliest start of a rental that ran (never a reservation, a draft or a cancelled one), on or before today. */
+export function firstRentalByCar(rentals: readonly Pick<OwnerRentalLink, "vehicleId" | "status" | "startDate">[], today: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const rental of rentals) {
+    if (!rental.vehicleId) continue;
+    const status = (rental.status ?? "").trim().toLowerCase();
+    if (NOT_RENTED.has(status) || (status && !RENTED.has(status))) continue;
+    const start = (rental.startDate ?? "").slice(0, 10);
+    if (!validFinanceDate(start) || start > today) continue;
+    const have = out.get(rental.vehicleId);
+    if (!have || start < have) out.set(rental.vehicleId, start);
+  }
+  return out;
 }
 
 function daysRented(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string): number {

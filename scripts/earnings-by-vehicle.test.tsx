@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { buildOwnerPnlView, resolvePnlRange, type PnlPreset } from "../src/lib/owner-pnl-range";
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import { NET_GOAL_PER_CAR, buildFixedCosts, carBudget, carLeftover, fixedCostSummary, goalStatusLabel, projectedCarNet, FIXED_COSTS_COPY, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
-import { CurrentRenter, FIXED_COLUMN_HELP, PROJECTED_NET_HELP, ProjectedNetCell, VEHICLE_COLUMN_HELP, VEHICLE_NET_HELP, goalGap, searchCarRows } from "../src/components/admin/OwnerPnlPanel";
+import { CurrentRenter, fixedColumnHelp, projectedNetHelp, actualNetHelp, ProjectedNetCell, VEHICLE_COLUMN_HELP, goalGap, searchCarRows } from "../src/components/admin/OwnerPnlPanel";
 import { RESERVE_COLUMN_HELP } from "../src/lib/reserve-balance";
 import { STATUS_TEXT } from "../src/lib/status-colors";
 
@@ -104,25 +104,25 @@ describe("By Vehicle table", () => {
 
   test("columns: Days Rented, Days Idle and Utilization are gone; the money columns stay", () => {
     for (const gone of ["Days Rented", "Days Idle", "Utilization", "row.daysRented", "row.daysIdle", "row.utilizationPct"]) expect(table).not.toContain(gone);
-    for (const kept of ['label="Vehicle"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Net"', 'label="Reserve"', 'label="Payback"']) expect(table).toContain(kept);
+    for (const kept of ['label="Vehicle"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Actual Net"', 'label="Reserve"', 'label="Payback"']) expect(table).toContain(kept);
     // The footnote is gone; the Reserve (?) tooltip says it instead.
     expect(RESERVE_COLUMN_HELP).toContain("all-time balance through today");
   });
 
-  test("Projected Net / Mo sits right after Net and sorts", () => {
+  test("Projected Net sits right after Actual Net and sorts", () => {
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
-    const net = head.indexOf('label="Net"');
-    const projected = head.indexOf('label="Projected Net / Mo"');
+    const net = head.indexOf('label="Actual Net"');
+    const projected = head.indexOf('label="Projected Net"');
     const reserve = head.indexOf('label="Reserve"');
     expect(net).toBeGreaterThan(-1);
     expect(projected).toBeGreaterThan(net);
     expect(reserve).toBeGreaterThan(projected);
     expect(head.slice(net, projected)).not.toContain("<SortHead label=\"Reserve\"");
     expect(head).toContain('toggleSort("projectedNetCents")');
-    expect(head).toContain("help={PROJECTED_NET_HELP}");
+    expect(head).toContain("help={projectedNetHelp(period, monthlyGoalCents)}");
   });
 
-  test("the cell: green amount with the gap to the goal under it, in the shared palette, goal and gap in the tooltip", () => {
+  test("the cell: yellow amount with the gap to the goal under it, in the shared palette, goal and gap in the tooltip", () => {
     // $1,219.41 against the $1,000 goal is +$219.41; $974.22 is $25.78 short (Dolmar's examples).
     expect(goalGap({ netCents: 121_941, goalCents: NET_GOAL_PER_CAR * 100 })).toEqual({ text: "+$219.41", met: true });
     expect(goalGap({ netCents: 97_422, goalCents: NET_GOAL_PER_CAR * 100 })).toEqual({ text: "$25.78 short", met: false });
@@ -133,15 +133,18 @@ describe("By Vehicle table", () => {
     expect(met).toContain(">+$219.41<");
     expect(met).not.toContain(">Met<");
     expect(met).not.toContain(STATUS_TEXT.red);
-    expect(met.match(new RegExp(STATUS_TEXT.green, "g"))!.length).toBe(2);
+    // The amount is the palette's yellow text; the gap line is green.
+    expect(met).toMatch(new RegExp(`color:${STATUS_TEXT.yellow}[^>]*>\\$1,219\\.41<`));
+    expect(met.match(new RegExp(STATUS_TEXT.green, "g"))!.length).toBe(1);
+    expect(STATUS_TEXT.yellow).toBe("#946800");
     expect(met).toContain("Net Goal: $1,000.00 a month");
     expect(met).toContain("+$219.41 over the goal");
     expect(met).toContain("Projected: monthly rent minus fixed monthly costs.");
     const below = renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: 97_422, goalCents: 100_000, goalOverridden: false, status: "below" }} />);
     expect(below).toContain(">$25.78 short<");
     expect(below).not.toContain(">Below<");
-    // The amount stays green; only the gap line is red.
-    expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.green}[^>]*>\\$974\\.22<`));
+    // The amount stays yellow; only the gap line is red.
+    expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.yellow}[^>]*>\\$974\\.22<`));
     expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.red}[^>]*>\\$25\\.78 short<`));
     expect(below).toContain("$25.78 short of the goal");
     expect(STATUS_TEXT.green).toBe("#1F7F36");
@@ -151,15 +154,15 @@ describe("By Vehicle table", () => {
   });
 
   test("tooltips: every explanation that was a heading, link or footnote is in a column (?)", () => {
-    expect(PROJECTED_NET_HELP).toContain("Projected Profit on Expenses > Fixed > Vehicles");
-    expect(PROJECTED_NET_HELP).toContain("monthly rent minus its fixed monthly costs");
-    expect(PROJECTED_NET_HELP).toContain("does not change with the month or year chosen");
-    expect(PROJECTED_NET_HELP).toContain("$1,000.00 a month");
-    expect(PROJECTED_NET_HELP).toContain("gap to the car's net goal");
+    const projectedHelp = projectedNetHelp(null, NET_GOAL_PER_CAR * 100);
+    expect(projectedHelp).toContain("Projected Profit on Expenses > Fixed > Vehicles");
+    expect(projectedHelp).toContain("monthly rent minus its fixed monthly costs");
+    expect(projectedHelp).toContain("$1,000.00 a month");
+    expect(projectedHelp).toContain("gap to the net goal");
     expect(RESERVE_COLUMN_HELP).toContain("does not change with the month or year chosen");
-    expect(VEHICLE_NET_HELP).toContain("Performance tab");
-    expect(VEHICLE_NET_HELP).toContain("Stripe fees are not split by vehicle");
-    expect(FIXED_COLUMN_HELP).toContain("Expenses > Fixed > Vehicles");
+    expect(actualNetHelp(null)).toContain("Performance tab");
+    expect(actualNetHelp(null)).toContain("Stripe fees are not split by vehicle");
+    expect(fixedColumnHelp(null)).toContain("Expenses > Fixed > Vehicles");
     expect(VEHICLE_COLUMN_HELP).toContain("always the current renter");
   });
 
@@ -196,6 +199,7 @@ describe("By Vehicle table", () => {
     expect(searchCarRows(rows, "Waez").map((r) => r.id)).toEqual(["v1"]);
     expect(searchCarRows(rows, "civic").map((r) => r.id)).toEqual(["v2"]);
     expect(searchCarRows(rows, "").length).toBe(2);
-    expect(panel).toContain("searchCarRows((carView?.cars ?? []).filter((row) => !carPick || row.id === carPick), q, vehicleText)");
+    expect(panel).toContain("(carView?.cars ?? []).filter((row) => !carPick || row.id === carPick)");
+    expect(panel).toContain("sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc)");
   });
 });

@@ -6,6 +6,8 @@ import {
   buildCarNet,
   buildFixedCosts,
   CAR_OVERRIDES_SETTING,
+  NET_GOAL_MAX,
+  NET_GOAL_SETTING,
   type CarOverride,
   type CarNetRow,
   FIXED_COST_FREQUENCIES,
@@ -259,4 +261,33 @@ export const saveCarOverride = createServerFn({ method: "POST" })
       metadata: { reserve, goal },
     });
     return { ok: true };
+  });
+
+/**
+ * The fleet-wide monthly net goal per car (Earnings > Overview > By Vehicle > Goal). Owner only.
+ * One value in app_settings (no migration), read back by loadFixedCostsReport, so By Vehicle,
+ * Fixed > Vehicles and the P&L reserve rule all use it. Audit logged.
+ */
+export const saveNetGoal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ goal: z.number().min(0).max(NET_GOAL_MAX) }).parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true; goal: number }> => {
+    if (!FIXED_COSTS_ENABLED) throw new Error("Fixed Costs is off");
+    const { requireOwner } = await import("@/lib/roles.server");
+    const actor = await requireOwner(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const goal = Math.round(data.goal * 100) / 100;
+    const cur = await supabaseAdmin.from("app_settings").select("value").eq("key", NET_GOAL_SETTING).maybeSingle();
+    if (cur.error) throw new Error(cur.error.message);
+    const up = await supabaseAdmin.from("app_settings").upsert({ key: NET_GOAL_SETTING, value: goal } as never, { onConflict: "key" });
+    if (up.error) throw new Error(up.error.message);
+    const { logAudit } = await import("@/lib/audit.server");
+    await logAudit(actor, {
+      action: "fixed_cost.net_goal",
+      summary: `Set the monthly net goal per car to ${goal}`,
+      entityType: "app_setting",
+      entityId: NET_GOAL_SETTING,
+      metadata: { goal, previous: cur.data?.value ?? null },
+    });
+    return { ok: true, goal };
   });

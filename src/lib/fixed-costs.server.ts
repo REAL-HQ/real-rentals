@@ -1,4 +1,4 @@
-import { buildFixedCosts, CAR_OVERRIDES_SETTING, type FixedCostItem, type FixedCostRental, type FixedCostVehicle } from "./fixed-costs";
+import { buildFixedCosts, CAR_OVERRIDES_SETTING, cleanNetGoal, NET_GOAL_SETTING, type FixedCostItem, type FixedCostRental, type FixedCostVehicle } from "./fixed-costs";
 import { cleanOverrides, easternToday, FETCH_LIMIT, isMissingTable } from "./fixed-costs-util";
 import type { FixedCostsResponse } from "./fixed-costs.functions";
 import { FIXED_COSTS_ENABLED } from "./fixed-costs-flag";
@@ -12,6 +12,9 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
 
   const overridesQ = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
   const overrides = cleanOverrides(overridesQ.data?.value);
+  // The Owner's fleet-wide net goal (By Vehicle > Goal). No row, or a read that fails, is the $1,000 default.
+  const goalQ = await supabaseAdmin.from("app_settings").select("value").eq("key", NET_GOAL_SETTING).maybeSingle();
+  const goal = cleanNetGoal(goalQ.data?.value);
   const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
     supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
@@ -52,6 +55,7 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
     rentals,
     items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
     overrides,
+    goal,
   });
   if (!setupNeeded) {
     const { attachInsuranceFollowUps } = await import("./insurance-cost-sync.server");
@@ -77,5 +81,5 @@ export async function loadFixedPnlBasis(): Promise<FixedPnlBasis | null> {
   const q = await supabaseAdmin.from("app_settings").select("value").eq("key", FIXED_COSTS_SINCE_SETTING).maybeSingle();
   const raw = typeof q.data?.value === "string" ? q.data.value : null;
   const since = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : FIXED_COSTS_SINCE;
-  return { since, cars: loaded.report.cars, spareMonthly: loaded.report.totals.spareMonthly };
+  return { since, cars: loaded.report.cars, spareMonthly: loaded.report.totals.spareMonthly, netGoal: loaded.report.netGoal };
 }

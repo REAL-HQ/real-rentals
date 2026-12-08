@@ -7,10 +7,10 @@ import { buildOwnerPnlView, resolvePnlRange, type PnlPreset } from "../src/lib/o
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import { buildFixedCosts, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
 import { buildFleetPerformance, rentedDaysAndRates, weeklyRateOf } from "../src/lib/fleet-performance";
-import { defaultVehicleTableScope, vehicleTableScope, vehicleTableSearch, vehicleTableWindow } from "../src/lib/by-vehicle-period";
+import { defaultVehicleTableScope, vehicleTablePeriod, vehicleTableScope, vehicleTableSearch } from "../src/lib/by-vehicle-period";
 import { currentRenterByCar } from "../src/lib/owner-pnl-range";
 import { expenseBreakdown, fixedCostBreakdown, sumLines } from "../src/lib/by-vehicle-breakdown";
-import { BreakdownList, FIXED_COLUMN_HELP, PROJECTED_NET_HELP } from "../src/components/admin/OwnerPnlPanel";
+import { BreakdownList, fixedColumnHelp, projectedNetHelp } from "../src/components/admin/OwnerPnlPanel";
 import { WEEKLY_RATE_HELP, PERFORMANCE_COLS } from "../src/components/admin/accounting/FleetPerformancePanel";
 
 const TODAY = "2026-12-08";
@@ -62,41 +62,46 @@ const week = { from: "2026-12-06", readThrough: TODAY };
 const dayP = { from: TODAY, readThrough: TODAY };
 const VCAR = "11111111-2222-4333-8444-555555555555";
 
+const DEFAULT = { view: "month", allTime: false, year: 2026, month: 12, date: TODAY, vehicleId: "" } as const;
+const readOf = (scope: Parameters<typeof vehicleTablePeriod>[0]) => vehicleTablePeriod(scope, TODAY).read;
+
 describe("By Vehicle filters: Vehicle, Month, Year", () => {
-  test("the default is the current month and year, All Vehicles, read through today", () => {
-    expect(defaultVehicleTableScope(TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
-    expect(vehicleTableScope({}, TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
-    expect(vehicleTableWindow({ year: 2026, month: 12 }, TODAY)).toEqual({ from: "2026-12-01", through: TODAY });
+  test("the default is the Month view on the current month and year, All Vehicles, read through today", () => {
+    expect(defaultVehicleTableScope(TODAY)).toEqual(DEFAULT);
+    expect(vehicleTableScope({}, TODAY)).toEqual(DEFAULT);
+    expect(readOf(DEFAULT)).toEqual({ preset: "custom", from: "2026-12-01", through: TODAY });
   });
 
-  test("a finished month is the whole month; All Months is the year through today; a month not started has no window", () => {
-    expect(vehicleTableWindow({ year: 2026, month: 11 }, TODAY)).toEqual({ from: "2026-11-01", through: "2026-11-30" });
-    expect(vehicleTableWindow({ year: 2026, month: null }, TODAY)).toEqual({ from: "2026-01-01", through: TODAY });
-    expect(vehicleTableWindow({ year: 2025, month: null }, TODAY)).toEqual({ from: "2025-01-01", through: "2025-12-31" });
-    expect(vehicleTableWindow({ year: 2026, month: 3 }, "2026-02-10")).toBeNull();
+  test("a finished month is the whole month; a year is the year through today; a month not started has nothing to read", () => {
+    expect(readOf({ ...DEFAULT, month: 11 })).toEqual({ preset: "custom", from: "2026-11-01", through: "2026-11-30" });
+    expect(readOf({ ...DEFAULT, view: "year" })).toEqual({ preset: "custom", from: "2026-01-01", through: TODAY });
+    expect(readOf({ ...DEFAULT, view: "year", year: 2025 })).toEqual({ preset: "custom", from: "2025-01-01", through: "2025-12-31" });
+    expect(vehicleTablePeriod({ ...DEFAULT, month: 3 }, "2026-02-10").read).toBeNull();
   });
 
   test("the URL keeps the filters; defaults stay out of it and a refresh reads them back", () => {
-    expect(vehicleTableSearch({ year: 2026, month: 12, vehicleId: "" }, TODAY)).toEqual({ vmonth: undefined, vyear: undefined, vcar: undefined });
-    expect(vehicleTableSearch({ year: 2026, month: null, vehicleId: "" }, TODAY)).toEqual({ vmonth: "all", vyear: undefined, vcar: undefined });
-    const saved = vehicleTableSearch({ year: 2025, month: 11, vehicleId: VCAR }, TODAY);
-    expect(saved).toEqual({ vmonth: "11", vyear: "2025", vcar: VCAR });
-    expect(vehicleTableScope(saved, TODAY)).toEqual({ year: 2025, month: 11, vehicleId: VCAR });
-    expect(vehicleTableScope({ vmonth: "all" }, TODAY)).toEqual({ year: 2026, month: null, vehicleId: "" });
+    const none = { vview: undefined, vdate: undefined, vmonth: undefined, vyear: undefined, vcar: undefined };
+    expect(vehicleTableSearch(DEFAULT, TODAY)).toEqual(none);
+    expect(vehicleTableSearch({ ...DEFAULT, view: "year" }, TODAY)).toEqual({ ...none, vview: "year" });
+    const saved = vehicleTableSearch({ ...DEFAULT, year: 2025, month: 11, vehicleId: VCAR }, TODAY);
+    expect(saved).toEqual({ ...none, vmonth: "11", vyear: "2025", vcar: VCAR });
+    expect(vehicleTableScope(saved, TODAY)).toEqual({ ...DEFAULT, year: 2025, month: 11, vehicleId: VCAR });
+    // An old All Months link opens the Year view.
+    expect(vehicleTableScope({ vmonth: "all" }, TODAY)).toEqual({ ...DEFAULT, view: "year" });
     // Hand-edited values fall back to the default.
-    expect(vehicleTableScope({ vmonth: "13", vyear: "1999", vcar: "nope" }, TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
+    expect(vehicleTableScope({ vmonth: "13", vyear: "1999", vcar: "nope", vview: "decade", vdate: "soon" }, TODAY)).toEqual(DEFAULT);
     expect(vehicleTableScope({ vyear: "2031" }, TODAY).year).toBe(2026);
   });
 
   test("old vspan / vday links fall back to the default; the page reads only the new keys", () => {
     expect(vehicleTableScope({ vspan: "week", vday: "2026-11-29" } as never, TODAY)).toEqual(defaultVehicleTableScope(TODAY));
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-    for (const key of ["vmonth", "vyear", "vcar"]) expect(admin).toContain(`${key}: ["accounting"]`);
-    expect(admin).toContain('"span", "vmonth", "vyear", "vcar", "from"');
+    for (const key of ["vmonth", "vyear", "vcar", "vview", "vdate"]) expect(admin).toContain(`${key}: ["accounting"]`);
+    expect(admin).toContain('"span", "vmonth", "vyear", "vcar", "vview", "vdate", "from"');
     expect(admin).not.toMatch(/\bvspan\??:|\bvday\??:|"vspan"|"vday"/);
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
-    expect(accounting).toContain("go({ ...vehicleTableSearch({ ...carScope, ...patch }, day), vspan: undefined, vday: undefined }, true)");
-    expect(accounting).toContain("vehicleTableScope({ vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day)");
+    expect(accounting).toContain("go({ ...vehicleTableSearch(next, day), vspan: undefined, vday: undefined }, true)");
+    expect(accounting).toContain("vehicleTableScope({ vview: search.vview, vdate: search.vdate, vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day)");
     expect(accounting).not.toMatch(/search\.vspan|search\.vday/);
   });
 
@@ -105,7 +110,7 @@ describe("By Vehicle filters: Vehicle, Month, Year", () => {
     const hub = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     const shared = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
     expect(hub).toContain("<EarningsScopeFilters");
-    expect(accounting).toMatch(/\{carPeriodOn \? \(\s*<EarningsScopeFilters[\s\S]*?\) : null\}\s*\{showSearch \? <ToolbarSearch/);
+    expect(accounting).toMatch(/\{carPeriodOn \? \(\s*<>\s*<VehicleViewSwitch[\s\S]*?<EarningsScopeFilters[\s\S]*?\) : null\}\s*\{showSearch \? <ToolbarSearch/);
     for (const text of ["VehicleCombobox", "AppSelect", "SearchableSelect", "All Vehicles", "All Months"]) expect(shared).toContain(text);
     expect(shared).not.toMatch(/<select\b/);
     // The picker narrows rows; the read itself covers every car.
@@ -181,19 +186,21 @@ describe("Weekly Rate column", () => {
     expect(weeklyRateOf(undefined, "275")).toEqual({ weeklyRate: 275, weeklyRateSource: "listed", weeklyRateCount: 0 });
   });
 
-  test("columns: Weekly Rate right after Vehicle, Projected Net / Mo after Net, Reserve last", () => {
+  test("columns: Weekly Rate right after Vehicle; the table ends Actual Net, Projected Net, Reserve", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     const table = panel.slice(panel.indexOf('pnlView === "by_car"'), panel.indexOf("notices.length > 0 && ("));
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
-    const order = ['label="Vehicle"', 'label="Weekly Rate"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Net"', 'label="Projected Net / Mo"', 'label="Payback"', 'label="Reserve"'].map((label) => head.indexOf(label));
+    const order = ['label="Vehicle"', 'label="Weekly Rate"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Payback"', 'label="Actual Net"', 'label="Projected Net"', 'label="Reserve"'].map((label) => head.indexOf(label));
     expect(order.every((at) => at > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(head.slice(order[9])).not.toContain("<SortHead", 10);
     expect(head).toContain('toggleSort("weeklyRate")');
     expect(head).toContain("help={WEEKLY_RATE_HELP}");
     expect(panel).not.toContain('label="Net / Mo"');
-    expect(PROJECTED_NET_HELP).toContain("Projected");
-    expect(PROJECTED_NET_HELP).toContain("monthly rent minus its fixed monthly costs");
+    expect(panel).not.toContain('label="Projected Net / Mo"');
+    expect(panel).not.toContain('label="Net"');
+    expect(projectedNetHelp(null, 100_000)).toContain("Projected");
+    expect(projectedNetHelp(null, 100_000)).toContain("monthly rent minus its fixed monthly costs");
   });
 });
 
@@ -253,7 +260,7 @@ describe("cell breakdowns add up to the cell", () => {
   test("the popover lists the lines, the total and the reserve note", () => {
     const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={fixedCostBreakdown(car(views.nov, "v1"))!} />);
     for (const text of ["Fixed Costs", "GPS", "$20.00", "Commercial Insurance", "$100.00", "Renter Insurance", "$0.00", "Total", "$120.00", "Reserve", "Not a cost, so it is not in the total."]) expect(html).toContain(text);
-    expect(FIXED_COLUMN_HELP).toContain("The reserve set-aside is not included.");
+    expect(fixedColumnHelp(null)).toContain("The reserve set-aside is not included.");
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain('<BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} />');
     expect(panel).toContain('<BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} />');

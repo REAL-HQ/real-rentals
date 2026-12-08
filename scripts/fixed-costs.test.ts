@@ -432,7 +432,8 @@ describe("Accounting: Fixed stays Owner only (t870u)", () => {
     const nav = readFileSync(new URL("../src/lib/accounting-nav.ts", import.meta.url), "utf8");
     expect(nav).toContain('fixed: "owner"');
     const fns = readFileSync(new URL("../src/lib/fixed-costs.functions.ts", import.meta.url), "utf8");
-    expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(5);
+    // Five Fixed Costs functions plus saveNetGoal (the fleet-wide net goal), all Owner only.
+    expect((fns.match(/await requireOwner\(context\.userId\)/g) ?? []).length).toBe(6);
   });
   test("migration: owner-only RLS, no anon access", () => {
     const sql = readFileSync(new URL("../supabase/migrations/20261128170000_fixed_costs.sql", import.meta.url), "utf8");

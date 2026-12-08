@@ -184,6 +184,9 @@ type AdminSearch = {
   vmonth?: string;
   vyear?: string;
   vcar?: string;
+  /** By Vehicle view: day, week or year (Month is the default and is omitted). `vdate` is a day inside the chosen day or week (today is omitted). `vyear` may be "all" for All Time. */
+  vview?: string;
+  vdate?: string;
   from?: string;
   through?: string;
   car?: string;
@@ -280,6 +283,8 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   vmonth: ["accounting"],
   vyear: ["accounting"],
   vcar: ["accounting"],
+  vview: ["accounting"],
+  vdate: ["accounting"],
   from: ["accounting"],
   through: ["accounting"],
   car: ["accounting"],
@@ -295,7 +300,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 const NAV_PARAMS = ["expiry", "manual", "stype", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -358,7 +363,9 @@ export const Route = createFileRoute("/admin")({
     if (typeof raw.vyear === "number") out.vyear = String(raw.vyear);
     // By Vehicle filters: the current month and year are the defaults and stay out of the address. Old vspan / vday links are dropped.
     if (out.vmonth !== undefined && out.vmonth !== "all" && !/^([1-9]|1[0-2])$/.test(out.vmonth)) delete out.vmonth;
-    if (out.vyear !== undefined && !/^\d{4}$/.test(out.vyear)) delete out.vyear;
+    if (out.vyear !== undefined && out.vyear !== "all" && !/^\d{4}$/.test(out.vyear)) delete out.vyear;
+    if (out.vview !== "day" && out.vview !== "week" && out.vview !== "year") delete out.vview;
+    if (out.vdate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.vdate)) delete out.vdate;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
     if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
