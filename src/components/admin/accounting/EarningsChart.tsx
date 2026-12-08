@@ -294,7 +294,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
       <div className="mt-2 space-y-0.5 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-statement">
         <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-projected"><span>{PROJECTED_REVENUE_LABEL}</span><b className="tabular-nums">{formatEarnings(projected)}</b></div>
         <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
-        {/* Shown only when fixed costs for the rest of the month are still ahead: Expenses so far plus those. */}
+        {/* Shown only when fixed costs are still ahead (a month not started yet): Expenses plus those. */}
         {projectedExpenses !== expenses ? (
           <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-projected-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border" style={{ borderColor: EXPENSES_SERIES.color }} />{PROJECTED_EXPENSES_LABEL}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(projectedExpenses)}</b></div>
         ) : null}

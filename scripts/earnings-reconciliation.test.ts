@@ -163,11 +163,14 @@ describe("earnings reconciliation: headline = cards = overlay = By Vehicle Total
     const dec = results[0]!.statement.period!;
     expect(dec.revenueCents).toBe(35000 + 35336 + 12000);
     expect(dec.vehicleExpenseCents).toBe(21818);
-    expect(dec.companyCents).toBe(1045 + 1055 + 10000 + Math.round(8370 * 8 / 31));
+    // Spare Trackers is a flat monthly fee: all $83.70 from Dec 1, no day-share.
+    expect(dec.companyCents).toBe(1045 + 1055 + 10000 + 8370);
     expect(dec.upcomingCents).toBe(245000);
     // December's own $100 plus the $600 still unpaid from November: owed now, so it counts in the current month.
     expect(dec.overdueCents).toBe(10000 + 60000);
-    expect(dec.remainingFixedCents).toBeGreaterThan(0);
+    // The month now running already holds its fixed costs in full: nothing ahead.
+    expect(dec.remainingFixedCents).toBe(0);
+    expect(dec.projectedExpensesCents).toBe(dec.expensesCents);
   });
 });
 
@@ -227,25 +230,32 @@ describe("the definitions", () => {
     expect(scopedOutlook({ entries: [{ month: "2025-06", vehicleId: "v1", upcomingCents: 0, overdueCents: 300 }] }, metricsScope({ year: 2026, month: 12, today: TODAY }))).toMatchObject({ overdueCents: 300 });
   });
 
-  test("a running month adds the fixed costs for the days still ahead, per car, and Spare Trackers on the company row", () => {
+  test("a running month holds its fixed costs in full from the 1st: none ahead, per car or on the company row", () => {
     const dec = reconcile(SCOPES[0]!, null).statement;
-    expect(monthAheadShare("2026-12", TODAY)).toBe(23 / 31);
+    expect(monthAheadShare("2026-12", TODAY)).toBe(0);
+    expect(monthAheadShare("2026-11", TODAY)).toBe(0);
+    expect(monthAheadShare("2027-01", TODAY)).toBe(1);
     const v1 = dec.cars.find((row) => row.car.id === "v1")!;
     const monthly = v1.car.fixedMonthly!.gpsCents + v1.car.fixedMonthly!.commercialCents + v1.car.fixedMonthly!.renterCents;
-    expect(v1.metrics.remainingFixedCents).toBe(Math.round(monthly * 23 / 31));
+    expect(monthly).toBeGreaterThan(0);
+    expect(v1.metrics.fixedCents).toBe(monthly);
+    expect(v1.metrics.remainingFixedCents).toBe(0);
     expect(v1.metrics.projectedRevenueCents).toBe(35000 + 105000);
-    expect(v1.metrics.projectedNetCents).toBe(v1.metrics.projectedRevenueCents - v1.metrics.expensesCents - v1.metrics.remainingFixedCents);
-    expect(dec.company!.aheadCents).toBe(Math.round(8370 * 23 / 31));
-    // No weekly rate x weeks anywhere: an idle car projects only its costs.
+    expect(v1.metrics.projectedExpensesCents).toBe(v1.metrics.expensesCents);
+    expect(v1.metrics.projectedNetCents).toBe(v1.metrics.projectedRevenueCents - v1.metrics.expensesCents);
+    expect(dec.company!.aheadCents).toBe(0);
+    // No weekly rate x weeks anywhere: an idle car projects only its costs, the full month of them.
     const idle = dec.cars.find((row) => row.car.id === "v3")!;
     expect(idle.metrics.projectedRevenueCents).toBe(0);
-    expect(idle.metrics.projectedNetCents).toBe(-(idle.metrics.fixedCents + idle.metrics.remainingFixedCents));
+    expect(idle.metrics.projectedNetCents).toBe(-idle.metrics.fixedCents);
+    expect(idle.metrics.actualNetCents).toBe(idle.metrics.projectedNetCents);
   });
 
-  test("a year counts the rest of its months; a year already over counts none", () => {
-    expect(remainingFixedCents(3100, { fromMonth: "2026-01", endMonth: "2026-12", today: "2026-11-15" })).toBe(Math.round(3100 * 15 / 30) + 3100);
+  test("only months that have not started count fixed costs ahead; a year already over counts none", () => {
+    expect(remainingFixedCents(3100, { fromMonth: "2026-01", endMonth: "2026-12", today: "2026-11-15" })).toBe(3100);
     expect(remainingFixedCents(3100, { fromMonth: "2025-01", endMonth: "2025-12", today: TODAY })).toBe(0);
-    expect(remainingFixedCents(3100, { fromMonth: null, endMonth: "2026-12", today: TODAY })).toBe(Math.round(3100 * 23 / 31));
+    expect(remainingFixedCents(3100, { fromMonth: null, endMonth: "2026-12", today: TODAY })).toBe(0);
+    expect(remainingFixedCents(3100, { fromMonth: "2027-01", endMonth: "2027-01", today: TODAY })).toBe(3100);
   });
 });
 
@@ -562,10 +572,16 @@ describe("the six summary cards", () => {
   test("only Actual Net (So Far) is filled: green at or above $0, red below, dark text", () => {
     expect(dec.parts.filter((part) => part.filled).map((part) => part.label)).toEqual(["Actual Net (So Far)"]);
     const net = dec.parts[2]!;
-    expect(dec.period.actualNetCents).toBeGreaterThan(0);
-    expect(net.background).toBe(STATUS_COLORS.green);
+    // The fixture's December carries its fixed costs in full from Dec 1 and has collected 8 days of rent: a loss so far, so red fill.
+    expect(dec.period.actualNetCents).toBeLessThan(0);
+    expect(net.background).toBe(STATUS_COLORS.red);
     expect(net.number[1]).toBe(STATUS_ON_FILL);
     expect(net.bar).toBeNull();
+    // A finished month that made money is the green fill.
+    const nov = cards(SCOPES[1]!, null);
+    expect(nov.period.actualNetCents).toBeGreaterThan(0);
+    expect(nov.parts[2]!.background).toBe(STATUS_COLORS.green);
+    expect(nov.parts[2]!.number[1]).toBe(STATUS_ON_FILL);
     const zero = cards(SCOPES[0]!, null, { profitCents: 0 }).parts[2]!;
     expect(zero.background).toBe(STATUS_COLORS.green);
     const negative = cards(SCOPES[0]!, null, { profitCents: -1 }).parts[2]!;

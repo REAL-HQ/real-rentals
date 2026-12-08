@@ -85,7 +85,7 @@ export type PnlCarRow = {
   /** Fixed Costs charged to this car in the range. The reserve set-aside is not included. Set when Fixed Costs are on. */
   fixedCents?: number;
   /**
-   * The parts of fixedCents for the range, prorated the same way: GPS + Commercial Insurance +
+   * The parts of fixedCents for the range, each month in full: GPS + Commercial Insurance +
    * Renter Insurance = fixedCents. reserveCents is the set-aside for the same range, shown beside
    * them and never part of fixedCents. Set when Fixed Costs are on.
    */
@@ -481,7 +481,7 @@ export function buildOwnerPnlView(input: {
   });
   if (!allTimeMonth) return null;
 
-  // Fixed Costs: prorated by day, only from the start date, same math as the Fixed Costs page.
+  // Fixed Costs: each month in full from its 1st, only from the start date, same math as the Fixed Costs page.
   const fixedOn = !!fixedBasis && !filter.driverId && !filter.source && !filter.category;
   const fixedCalc = fixedBasis ? makeFixedCalculator({ basis: fixedBasis, directory, charges: input.charges, today: input.today }) : null;
   const fxCurrent: FixedForWindow | null = fixedCalc && fixedOn ? fixedCalc(input.range.current, input.revenueKnown && covered(input.range.current), filter.vehicleId) : null;
@@ -711,7 +711,7 @@ export function buildOwnerPnlView(input: {
     "All-time figures show only under All Time. The CSV keeps whole-company all-time columns, which ignore the filters.",
   ];
   if (fixedBasis) {
-    notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, by the day. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`);
+    notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, each month in full from the 1st. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`);
     notes.push("The reserve set-aside is not an expense and does not lower Net. It is shown below Net. Real repairs still show in Expenses.");
     if (coveredExpenses && coveredExpenses.excludedCount > 0) notes.push(`${coveredExpenses.excludedCount} recorded GPS ${coveredExpenses.excludedCount === 1 ? "expense is" : "expenses are"} left out of Expenses because Fixed Costs already charge a tracker fee to every car. Recorded Insurance expenses stay in Expenses.`);
     if (!fixedOn) notes.push("A renter, source, or category filter is on, so this net does not subtract Fixed Costs.");

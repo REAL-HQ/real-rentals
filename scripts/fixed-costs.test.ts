@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { buildOwnerPnlView, ownerPnlViewCsv, resolvePnlRange } from "../src/lib/owner-pnl-range";
 import { fixedSegments, reserveSetAside } from "../src/lib/owner-pnl-fixed";
+import { computeCarNet } from "../src/lib/fixed-costs";
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import {
   ACCOUNTING_TAB_IDS,
@@ -507,17 +508,24 @@ describe("Fixed Costs on the Owner P&L", () => {
     expect(formatDateUs(null)).toBe("");
   });
 
-  test("segments split a range by month, from the start date, by the day", () => {
+  test("segments split a range by month, from the start date; a month's bills are booked on its first day", () => {
     const segs = fixedSegments("2026-10-15", "2026-12-10", "2026-11-01");
     expect(segs.map((x) => [x.month, x.from, x.through])).toEqual([["2026-11", "2026-11-01", "2026-11-30"], ["2026-12", "2026-12-01", "2026-12-10"]]);
     expect(segs[0].fraction).toBe(1);
     expect(segs[1].fraction).toBeCloseTo(10 / 31, 10);
+    // Both segments hold their month's 1st: the bills count in full, whatever the day-share.
+    expect(segs.map((x) => x.costFraction)).toEqual([1, 1]);
+    // A week or a day without the 1st holds no bills; the week with it holds the whole month.
+    expect(fixedSegments("2026-12-06", "2026-12-12", "2026-11-01").map((x) => x.costFraction)).toEqual([0]);
+    expect(fixedSegments("2026-12-08", "2026-12-08", "2026-11-01").map((x) => x.costFraction)).toEqual([0]);
+    expect(fixedSegments("2026-11-29", "2026-12-05", "2026-11-01").map((x) => [x.month, x.costFraction])).toEqual([["2026-11", 0], ["2026-12", 1]]);
+    expect(fixedSegments("2026-12-01", "2026-12-01", "2026-11-01").map((x) => x.costFraction)).toEqual([1]);
     expect(fixedSegments("2026-10-01", "2026-10-31", "2026-11-01")).toEqual([]);
   });
 
-  test("a range is charged by the day: breakdown, reserve and Spare Trackers", () => {
+  test("a month still running is charged in full, no day-share: breakdown and Spare Trackers", () => {
     const v = view();
-    const f = 20 / 30;
+    const f = 1;
     const cents = (d: number) => Math.round(d * 100);
     expect(v.fixed!.current).toMatchObject({
       commercialCents: 2 * cents(500 * f),
@@ -586,7 +594,7 @@ describe("Fixed Costs on the Owner P&L", () => {
   test("a car filter charges only that car; a renter filter charges nothing but the company totals still show it", () => {
     const one = view({ filter: { vehicleId: "v2" } }).fixed!.current!;
     expect(one.spareCents).toBe(0);
-    expect(one.commercialCents).toBe(Math.round(500 * (20 / 30) * 100));
+    expect(one.commercialCents).toBe(50000);
     expect(one.renterCents).toBe(0);
     const renter = view({ filter: { driverId: "d1" } });
     expect(renter.fixed!.current).toBeNull();
@@ -611,6 +619,7 @@ describe("Fixed Costs on the Owner P&L", () => {
       expensesByVehicle: Object.fromEntries(month.cars.map((c) => [c.vehicleId, c.expenses])),
       overheadMonthly: basis.spareMonthly,
       fraction: month.fraction,
+      costFraction: month.costFraction,
     });
     expect(Math.round(net.totals.cost * 100)).toBe(v.fixed!.current!.totalCents - v.fixed!.current!.spareCents);
     expect(Math.round(net.totals.overhead * 100)).toBe(v.fixed!.current!.spareCents);
@@ -1037,5 +1046,26 @@ describe("spare tracker count (Dolmar t857u / t858u, Nov 29 2026)", () => {
     expect(panel).toContain('[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + ")');
     expect(panel).toContain("{withTrackerCount(line.label, line.trackerCount)}");
     expect(panel).toContain("{withTrackerCount(row.label || C.fleetLine, row.trackerCount)}");
+  });
+});
+
+describe("flat monthly bills, reserve by the day (Dolmar, Dec 8 2026)", () => {
+  const car = { vehicleId: "c", roamly: 66.64, renterPolicy: 345.19, gps: 13.95, reserve: 100, reserveOverridden: false, goalOverride: null, fleetGoal: 1000, complete: true } as unknown as Parameters<typeof computeCarNet>[0]["car"];
+  test("8 days into a month the bills are in full; the reserve is still worked out against the day-share", () => {
+    const f = 8 / 31;
+    const full = computeCarNet({ car, revenue: 350, expenses: 0, fraction: f, costFraction: 1 });
+    const daily = computeCarNet({ car, revenue: 350, expenses: 0, fraction: f });
+    expect([full.gpsCost, full.roamlyCost, full.renterCost]).toEqual([13.95, 66.64, 345.19]);
+    expect(Math.round((full.gpsCost + full.roamlyCost + full.renterCost) * 100)).toBe(42578);
+    // The set-aside, its target and the goal do not move.
+    expect(full.reserveApplied).toBe(daily.reserveApplied);
+    expect(full.reserveTarget).toBe(daily.reserveTarget);
+    expect(full.goal).toBe(daily.goal);
+    // Net carries the whole month of bills.
+    expect(Math.round(full.net! * 100)).toBe(Math.round((350 - 425.78 - full.reserveApplied) * 100));
+  });
+  test("a day or week without the 1st carries no bills", () => {
+    const none = computeCarNet({ car, revenue: 50, expenses: 0, fraction: 1 / 31, costFraction: 0 });
+    expect([none.gpsCost, none.roamlyCost, none.renterCost]).toEqual([0, 0, 0]);
   });
 });

@@ -113,7 +113,7 @@ export const getFixedCostsNet = createServerFn({ method: "POST" })
           expensesByVehicle[c.vehicleId] = c.expenses;
         }
       } else if (!failure) note = "Before Fixed Costs start";
-      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle, overheadMonthly: spareMonthly, fraction: seg?.fraction ?? 1 });
+      const net = buildCarNet({ cars, revenueByVehicle, expensesByVehicle, overheadMonthly: spareMonthly, fraction: seg?.fraction ?? 1, costFraction: seg?.costFraction ?? 1 });
       return { month, rows: net.rows, totals: net.totals, fraction: seg?.fraction ?? 1, note };
     });
     return { status: "ok", since, months };

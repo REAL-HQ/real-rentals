@@ -412,7 +412,7 @@ export function OwnerPnlReport({
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
                 ...(breakdownTotal.refundsCents !== 0 ? [{ key: "refunds", header: "Refunds", help: "Money returned to renters on these days. Revenue minus Refunds adds up to the Revenue card, and Net already has them taken off.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.refundsCents ?? 0, cell: (point: BreakdownRow) => money(point.refundsCents ?? 0) }] : []),
                 { key: "expenses", header: "Expenses", help: EXPENSES_HELP, kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
-                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Fixed costs counted by the day: commercial insurance, GPS and Spare Trackers, and renter insurance.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
+                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Fixed costs are flat monthly fees, counted in full on the 1st of the month: commercial insurance, GPS and Spare Trackers, and renter insurance.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
                 { key: "company", header: "Fees And Tolls", help: "Stripe fees, and toll and ticket bills by the day they are dated. Expenses + Fixed Costs + Fees And Tolls add up to the Expenses card.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.companyCents ?? 0, cell: (point: BreakdownRow) => money(point.companyCents ?? 0) },
                 { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
               ]}
@@ -532,7 +532,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} /> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-company-net"><ActualNetCell cents={companyRow.metrics.actualNetCents} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare Trackers for the rest of the period" /></td> : null}
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare Trackers for months not started yet" /></td> : null}
                         {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
                       </tr>
                     ) : null}
@@ -658,7 +658,7 @@ function periodName(period: VehiclePeriodInfo | null | undefined): string {
 /** One sentence for a period still running: the actual columns stop today, Projected Net does not. */
 function soFarNote(period: VehiclePeriodInfo | null | undefined): string {
   return period?.soFar && period.toDate
-    ? ` This period is still running, so Fixed Costs and Actual Net run through today: ${period.toDate}. That is the "so far" tag, and it is why they match the Actual Net (So Far) card. Projected Net is the full-period figure.`
+    ? ` This period is still running, so Revenue, Expenses and Actual Net run through today: ${period.toDate}. That is the "so far" tag, and it is why they match the Actual Net (So Far) card. Fixed Costs are already in full. Projected Net is the full-period figure.`
     : "";
 }
 
@@ -669,12 +669,12 @@ export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): str
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
 export function fixedColumnHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return `GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for ${periodName(period)}. A finished day, week, month or year is its full prorated cost; one still running counts through today.${soFarNote(period)} The reserve set-aside is not included; it has its own column. Hover or tap an amount for the lines, each shown with the monthly amount it is a share of. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
+  return `GPS, Commercial Insurance and Renter Insurance for this car in ${periodName(period)}. They are flat monthly fees: each month counts in full from the 1st, so a day or week holds them only when it has the 1st of the month.${soFarNote(period)} The reserve set-aside is not included; it has its own column. Hover or tap an amount for the lines. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
 }
 
 /** Projected Net column help: the one definition, and the goal it is compared with. */
 export function projectedNetHelp(period: VehiclePeriodInfo | null | undefined, monthlyGoalCents: number): string {
-  return `Projected Revenue minus Projected Expenses for the whole of ${periodName(period)}. Projected Revenue is this car's Revenue plus its Upcoming and Overdue rent. Projected Expenses are its Expenses and Fixed Costs so far plus its fixed costs for the days of the period still ahead. A finished period has nothing upcoming and no fixed costs ahead, so it shows Actual Net plus anything from it still overdue. The small line under it is the gap to the net goal for the period: ${money(monthlyGoalCents)} a month per car unless a car has its own override, scaled to the period. Green with a plus when the car is at or above the goal, red and "short" when it is below. Hover an amount for how it adds up. Total equals the chart's Projected Net.`;
+  return `Projected Revenue minus Projected Expenses for the whole of ${periodName(period)}. Projected Revenue is this car's Revenue plus its Upcoming and Overdue rent. Projected Expenses are its Expenses and Fixed Costs so far plus its fixed costs for any month of the period that has not started yet. A finished period has nothing upcoming and no fixed costs ahead, so it shows Actual Net plus anything from it still overdue. The small line under it is the gap to the net goal for the period: ${money(monthlyGoalCents)} a month per car unless a car has its own override, scaled to the period. Green with a plus when the car is at or above the goal, red and "short" when it is below. Hover an amount for how it adds up. Total equals the chart's Projected Net.`;
 }
 
 export const COMPANY_COSTS_HELP = "Costs the company pays that are not split by car: Stripe fees, tolls and tickets, and Spare Trackers. Hover the amount for each type. Shown for All Vehicles only; with a car, renter, source or category filter on, the cards leave these costs out too, so the cards and this table still match.";
@@ -714,7 +714,7 @@ export function ArchivedLabel({ row }: { row: ArchivedMetricsRow }) {
 }
 
 /** How a Projected Net adds up, for a tooltip. */
-export function projectedNetBreakdown(metrics: EarningsMetrics, aheadLabel = "fixed costs for the rest of the period"): string {
+export function projectedNetBreakdown(metrics: EarningsMetrics, aheadLabel = "fixed costs of months not started yet"): string {
   const revenue = `Projected Revenue ${money(metrics.projectedRevenueCents)} (Revenue ${money(metrics.revenueCents)} + Upcoming ${money(metrics.upcomingCents)} + Overdue ${money(metrics.overdueCents)})`;
   const expenses = `Projected Expenses ${money(metrics.projectedExpensesCents)} (so far ${money(metrics.expensesCents)} + ${aheadLabel} ${money(metrics.remainingFixedCents)})`;
   return `${revenue} minus ${expenses}.`;

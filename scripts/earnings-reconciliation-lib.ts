@@ -122,7 +122,7 @@ export function formatReconciliation(results: readonly ReconcileResult[]): strin
       const archived = r.statement.archived?.metrics.expensesCents ?? 0;
       out.push(`  Expenses split: vehicle ${usd(p.vehicleExpenseCents - archived)} / fixed ${usd(p.fixedCents)} / company ${usd(p.companyCents)} / archived ${usd(archived)}`);
       out.push(`  Company costs: ${r.statement.company?.lines.map((line) => `${line.label} ${usd(line.cents)}`).join(", ") || "none"}; ahead ${usd(r.statement.company?.aheadCents ?? 0)}`);
-      out.push(`  Upcoming ${usd(p.upcomingCents)}, Overdue ${usd(p.overdueCents)}, fixed costs still ahead ${usd(p.remainingFixedCents)}`);
+      out.push(`  Upcoming ${usd(p.upcomingCents)}, Overdue ${usd(p.overdueCents)}, fixed costs of months not started ${usd(p.remainingFixedCents)}`);
       if (r.statement.archived) out.push(`  Archived Vehicles: ${r.statement.archived.cars.map((car) => `${car.label} revenue ${usd(car.metrics.revenueCents)}`).join("; ")}`);
     }
   }

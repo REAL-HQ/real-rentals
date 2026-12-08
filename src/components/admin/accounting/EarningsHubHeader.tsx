@@ -374,7 +374,7 @@ export function grossRevenueHelp(periodWord: string, refundsCents: number | null
 }
 
 export function netProfitHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null): string {
-  const base = `Actual Net: Revenue minus Expenses for the ${periodWord}. Expenses are vehicle expenses, fixed-cost shares and company costs (Stripe fees, tolls and tickets, Spare Trackers). The reserve set-aside is not included.`;
+  const base = `Actual Net: Revenue minus Expenses for the ${periodWord}. Expenses are vehicle expenses, this period's fixed costs in full (GPS and insurance are flat monthly fees, counted from the 1st of their month) and company costs (Stripe fees, tolls and tickets, Spare Trackers). A period still running holds the revenue collected so far. The reserve set-aside is not included.`;
   if (!reserveCents) return base;
   const after = afterReserveCents != null ? ` Net after reserve: ${cardMoney(afterReserveCents)}.` : "";
   return `${base} Reserve set-aside for the period: ${cardMoney(reserveCents)}.${after}`;
@@ -399,7 +399,7 @@ export function kpiNumberColor(tone: KpiTone): string {
   return tone === "yellow" ? STATUS_ON_FILL : STATUS_COLORS[tone];
 }
 
-export const PROJECTED_NET_HELP = "Projected Revenue minus Projected Expenses for the period. Projected Revenue is Revenue plus Upcoming Revenue plus Overdue. Projected Expenses are the expenses so far plus the fixed costs for the days still ahead. A finished period equals its Actual Net. The same figure as the chart's Projected Net and the By Vehicle Total.";
+export const PROJECTED_NET_HELP = "Projected Revenue minus Projected Expenses for the period. Projected Revenue is Revenue plus Upcoming Revenue plus Overdue. Projected Expenses are the expenses so far plus the fixed costs of any month that has not started yet; the month now running already has its fixed costs in full. A finished period equals its Actual Net. The same figure as the chart's Projected Net and the By Vehicle Total.";
 
 /** Actual Net (So Far) help: the net text, then the all-time Reserve balance the Reserves card used to show. */
 export function actualNetHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null, reserve: ReserveCard | null, reserveLoading = false): string {

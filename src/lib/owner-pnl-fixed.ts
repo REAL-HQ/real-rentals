@@ -14,8 +14,10 @@ import {
  * Fixed Costs inside the Owner P&L. Pure: no reads, no writes.
  *
  * Fixed Costs (Commercial insurance, Renter Policy, GPS, Maintenance Reserve)
- * are charged by the day: each month in the range counts its share of the
- * monthly amount, for the days of that month that fall in the range. They
+ * are flat monthly fees: GPS, insurance and Spare Trackers count IN FULL on the
+ * first day of their month (Dolmar, Dec 8 2026), so a range holds a month's
+ * costs only when it holds that day, and a day or week that does not holds $0.
+ * The Maintenance Reserve alone is still set aside by the day. They
  * count only from `since` on, because the bills were loaded then and earlier
  * months were never priced. The per car math is the one the Fixed Costs page
  * uses (computeCarNet), so the reserve shrinks to protect the $1,000 goal.
@@ -99,7 +101,13 @@ export function addFixedLines(a: FixedLineCents, b: FixedLineCents): FixedLineCe
   };
 }
 
-export type FixedSegment = { month: string; from: string; through: string; fraction: number };
+export type FixedSegment = {
+  month: string; from: string; through: string;
+  /** Days covered / days in the month. The reserve set-aside and the net goal scale by it. */
+  fraction: number;
+  /** 1 when the segment holds the day the month's fixed costs are booked (the 1st, or `since` in its own month), else 0. */
+  costFraction: number;
+};
 
 function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -122,7 +130,8 @@ export function fixedSegments(from: string, through: string, since: string): Fix
     const segThrough = through < monthThrough ? through : monthThrough;
     if (segFrom <= segThrough) {
       const days = Number(segThrough.slice(8, 10)) - Number(segFrom.slice(8, 10)) + 1;
-      out.push({ month: key, from: segFrom, through: segThrough, fraction: days / monthLength });
+      const bookedOn = since > monthFrom ? since : monthFrom;
+      out.push({ month: key, from: segFrom, through: segThrough, fraction: days / monthLength, costFraction: segFrom <= bookedOn && bookedOn <= segThrough ? 1 : 0 });
     }
     month += 1;
     if (month > 12) { month = 1; year += 1; }
@@ -153,7 +162,7 @@ export function excludeCoveredExpenses(expenses: OwnerExpenseRow[], basis: Fixed
 }
 
 export type FixedMonthCar = { vehicleId: string; revenue: number | null; expenses: number | null };
-export type FixedMonth = { month: string; from: string; through: string; fraction: number; cars: FixedMonthCar[] };
+export type FixedMonth = FixedSegment & { cars: FixedMonthCar[] };
 
 export type FixedForWindow = {
   line: FixedLineCents;
@@ -184,7 +193,7 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
     const byCar: Record<string, FixedLineCents> = {};
     const months: FixedMonth[] = [];
     let line = ZERO_FIXED_LINE;
-    // A month still running counts only the days so far, the same span its revenue covers.
+    // A month still running is read through today: its fixed costs are already in full (booked on the 1st), its reserve is by the day.
     const through = window.through < input.today ? window.through : input.today;
     for (const seg of fixedSegments(window.from, through, input.basis.since)) {
       const month = built(seg, revenueKnown);
@@ -197,7 +206,7 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         const expenses = known ? (row?.expenseCents ?? 0) / 100 : null;
         monthCars.push({ vehicleId: car.vehicleId, revenue, expenses });
         if (vehicleId && car.vehicleId !== vehicleId) continue;
-        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction });
+        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction, costFraction: seg.costFraction });
         const carLine: FixedLineCents = {
           commercialCents: cents(net.roamlyCost),
           renterCents: cents(net.renterCost),
@@ -211,7 +220,7 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         line = addFixedLines(line, carLine);
       }
       if (!vehicleId && input.basis.spareMonthly > 0) {
-        const spare = cents(input.basis.spareMonthly * seg.fraction);
+        const spare = cents(input.basis.spareMonthly * seg.costFraction);
         line = addFixedLines(line, { ...ZERO_FIXED_LINE, gpsCents: spare, spareCents: spare, totalCents: spare });
       }
       months.push({ ...seg, cars: monthCars });

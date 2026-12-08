@@ -888,24 +888,35 @@ export type CarNetRow = {
  * The reserve is what is left above the goal, from $0 up to its target,
  * unless the owner set it by hand.
  */
-export function computeCarNet(input: { car: FixedCostCar; revenue: number | null | undefined; expenses: number | null | undefined; goal?: number; fraction?: number }): CarNetRow {
+export function computeCarNet(input: {
+  car: FixedCostCar; revenue: number | null | undefined; expenses: number | null | undefined; goal?: number; fraction?: number;
+  /**
+   * Share of the monthly GPS and insurance bills counted: 1 or 0, since they are flat fees booked in
+   * full on the 1st. Defaults to `fraction`. The reserve set-aside is unchanged by it: it is still
+   * worked out by the day, against the day-share of the bills, so it grows as it always has.
+   */
+  costFraction?: number;
+}): CarNetRow {
   const car = input.car;
   const f = input.fraction ?? 1;
+  const cf = input.costFraction ?? f;
   const goal = round2((car.goalOverride ?? input.goal ?? car.fleetGoal ?? NET_GOAL_PER_CAR) * f);
   const revenue = input.revenue == null ? null : round2(input.revenue);
   const expenses = input.expenses == null ? null : round2(input.expenses);
-  const roamlyCost = round2((car.roamly ?? 0) * f);
-  const renterCost = round2(car.renterPolicy * f);
-  const gpsCost = round2((car.gps ?? 0) * f);
+  const roamlyCost = round2((car.roamly ?? 0) * cf);
+  const renterCost = round2(car.renterPolicy * cf);
+  const gpsCost = round2((car.gps ?? 0) * cf);
   const reserveTarget = round2(car.reserve * f);
   const costBeforeReserve = round2(roamlyCost + renterCost + gpsCost);
-  const beforeReserve = revenue != null && expenses != null ? round2(revenue - costBeforeReserve - expenses) : null;
-  const applied = beforeReserve == null
+  // The reserve is by the day: what is left above the goal after the day-share of the bills.
+  const dailyCost = cf === f ? costBeforeReserve : round2(round2((car.roamly ?? 0) * f) + round2(car.renterPolicy * f) + round2((car.gps ?? 0) * f));
+  const known = revenue != null && expenses != null;
+  const applied = !known
     ? reserveTarget
     : car.reserveOverridden
       ? reserveTarget
-      : round2(Math.min(reserveTarget, Math.max(0, beforeReserve - goal)));
-  const net = beforeReserve == null ? null : round2(beforeReserve - applied);
+      : round2(Math.min(reserveTarget, Math.max(0, round2(revenue - dailyCost - expenses) - goal)));
+  const net = known ? round2(round2(revenue - costBeforeReserve - expenses) - applied) : null;
   let status: CarNetStatus;
   if (net == null) status = "unknown";
   else if (net < goal) status = "below";
@@ -948,6 +959,8 @@ export function buildCarNet(input: {
   goal?: number;
   /** Share of the month covered. */
   fraction?: number;
+  /** Share of the monthly bills counted (1 or 0). Defaults to `fraction`. */
+  costFraction?: number;
 }): { rows: CarNetRow[]; totals: CarNetTotals } {
   const rows = input.cars.map((car) => computeCarNet({
     car,
@@ -955,9 +968,10 @@ export function buildCarNet(input: {
     expenses: input.expensesByVehicle ? input.expensesByVehicle[car.vehicleId] : 0,
     goal: input.goal,
     fraction: input.fraction,
+    costFraction: input.costFraction,
   }));
   const known = rows.every((r) => r.revenue != null && r.expenses != null);
-  const overhead = round2((input.overheadMonthly ?? 0) * (input.fraction ?? 1));
+  const overhead = round2((input.overheadMonthly ?? 0) * (input.costFraction ?? input.fraction ?? 1));
   return {
     rows,
     totals: {

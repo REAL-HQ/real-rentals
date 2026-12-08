@@ -5,11 +5,15 @@
  * Stripe, no React. Amounts are whole cents.
  *
  *   Revenue (Collected)   verified Stripe charges + recorded payments, refunds taken off
- *   Expenses              vehicle expenses + fixed-cost shares so far + company costs
+ *   Expenses              vehicle expenses + fixed costs + company costs
  *                         (Stripe fees, tolls and tickets, overhead not split by car)
  *   Actual Net            Revenue - Expenses
  *   Projected Revenue     Revenue + Upcoming + Overdue
- *   Projected Expenses    Expenses + the fixed costs for the days of the period still ahead
+ *   Projected Expenses    Expenses + the fixed costs of months that have not started yet
+ *
+ * Fixed costs (GPS, insurance, Spare Trackers) are flat monthly fees: each counts IN FULL from the
+ * 1st of its month, never by the day (Dolmar, Dec 8 2026). So the month now running already holds
+ * all of its fixed costs and has none ahead; only a month wholly in the future has them ahead.
  *   Projected Net         Projected Revenue - Projected Expenses
  *
  * A finished period has nothing upcoming, nothing overdue and no fixed costs ahead, so its
@@ -35,13 +39,13 @@ export type MetricParts = {
   refundsCents: number;
   /** Operating expenses recorded on cars. */
   vehicleExpenseCents: number;
-  /** Fixed-cost shares for the days so far (GPS, commercial insurance, renter insurance). No reserve. */
+  /** Fixed costs of every month the period has started: each month in full (GPS, commercial insurance, renter insurance). No reserve. */
   fixedCents: number;
   /** Costs not split by car: Stripe fees, tolls and tickets, Spare Trackers, expenses with no car. */
   companyCents: number;
   upcomingCents: number;
   overdueCents: number;
-  /** Fixed costs for the days of the period after today. */
+  /** Fixed costs of the period's months that have not started yet. $0 for the month now running. */
   remainingFixedCents: number;
 };
 
@@ -141,20 +145,15 @@ export function scopeTollCents(scope: Pick<MetricsScope, "vehicleId" | "driverId
   return companyCostsOn(scope) ? ledgerTollCents(tollsCents) : 0;
 }
 
-const daysInMonth = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
 const nextMonth = (month: string) => {
   const year = Number(month.slice(0, 4));
   const m = Number(month.slice(5, 7));
   return m >= 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, "0")}`;
 };
 
-/** The share of one calendar month that is still ahead of today: 0 for a past month, 1 for a future one, days left / days in the month for the current one. */
+/** The share of one calendar month's fixed costs still ahead of today: 1 for a month that has not started, 0 otherwise (a month's fixed costs count in full from its 1st). */
 export function monthAheadShare(month: string, today: string): number {
-  const current = today.slice(0, 7);
-  if (month < current) return 0;
-  if (month > current) return 1;
-  const days = daysInMonth(month);
-  return Math.max(0, days - Number(today.slice(8, 10))) / days;
+  return month > today.slice(0, 7) ? 1 : 0;
 }
 
 /** A monthly fixed cost for the part of one month still ahead of today, whole cents. */

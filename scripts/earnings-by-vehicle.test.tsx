@@ -159,7 +159,7 @@ describe("By Vehicle table", () => {
     // One definition (lib/earnings-metrics.ts), never weekly rate x weeks.
     expect(projectedHelp).toContain("Projected Revenue minus Projected Expenses");
     expect(projectedHelp).toContain("Revenue plus its Upcoming and Overdue rent");
-    expect(projectedHelp).toContain("fixed costs for the days of the period still ahead");
+    expect(projectedHelp).toContain("fixed costs for any month of the period that has not started yet");
     expect(projectedHelp).not.toContain("monthly rent minus");
     expect(projectedHelp).toContain("$1,000.00 a month");
     expect(projectedHelp).toContain("gap to the net goal");

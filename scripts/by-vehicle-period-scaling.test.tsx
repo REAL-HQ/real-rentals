@@ -226,7 +226,8 @@ describe('"so far"', () => {
       expect(help).toContain("Projected Net is the full-period figure.");
     }
     expect(actualNetHelp(P({ month: 11 }))).not.toContain("still running");
-    expect(fixedColumnHelp(P({ view: "week", date: "2026-12-01" }))).toContain("full prorated cost");
+    expect(fixedColumnHelp(P({ view: "week", date: "2026-12-01" }))).toContain("flat monthly fees: each month counts in full from the 1st");
+    for (const help of [fixedColumnHelp(P({ view: "week", date: "2026-12-01" })), fixedColumnHelp(null)]) expect(help).not.toMatch(/prorated|by the day|share/i);
   });
 });
 

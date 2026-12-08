@@ -1,10 +1,8 @@
 /**
  * Earnings > Overview > By Vehicle: the lines behind a row's Fixed Costs and Expenses cells.
- * Pure. Every list adds up to the cell it explains. The Fixed Costs lines say which share of the
- * monthly cost the period counts; the reserve set-aside has its own column and is never shown here.
+ * Pure. Every list adds up to the cell it explains. The Fixed Costs lines are full monthly amounts; the reserve set-aside has its own column and is never shown here.
  */
 import type { PnlCarRow } from "@/lib/owner-pnl-range";
-import { monthShare } from "@/lib/by-vehicle-period";
 
 export type BreakdownLine = {
   label: string;
@@ -16,7 +14,7 @@ export type CellBreakdown = {
   lines: BreakdownLine[];
   /** The cell's own amount. Equal to the sum of `lines`. */
   totalCents: number;
-  /** Which share of the monthly cost the lines are, e.g. "Dec 1–8 Share (8 of 31 Days)". Absent for one whole month. */
+  /** How many months the lines hold, e.g. "Nov – Dec 2026 (2 Months)". Absent for one month. */
   shareLabel?: string;
 };
 
@@ -36,14 +34,12 @@ export type FixedShareSpan = {
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (value: string | null | undefined): string | null => (value && DAY.test(value) ? value : null);
-const monthDay = (ymd: string) => `${MONTHS_SHORT[Number(ymd.slice(5, 7)) - 1] ?? ""} ${Number(ymd.slice(8, 10))}`;
-const monthLength = (ymd: string) => new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)), 0)).getUTCDate();
 
 /**
- * The header line for the Fixed Costs popover.
- *   Part of one month:  "Dec 1–8 Share (8 of 31 Days)", "Dec 8 Share (1 of 31 Days)"
- *   One whole month:    null (the lines are the monthly amounts)
- *   More than a month:  "Nov 1 – Dec 8, 2026 Share (1.26 Months)"
+ * The header line for the Fixed Costs popover. Fixed costs are flat monthly fees counted in full
+ * on the 1st of their month, so there is no day-share to explain.
+ *   One month, or any part of one:  null (the lines are the full monthly amounts)
+ *   More than one month counted:    "Nov – Dec 2026 (2 Months)"
  * Null when the period counts nothing or the days are not known.
  */
 export function fixedShareLabel(span: FixedShareSpan | null | undefined): string | null {
@@ -56,21 +52,30 @@ export function fixedShareLabel(span: FixedShareSpan | null | undefined): string
   if (since && since > from) from = since;
   if (today && today < through) through = today;
   if (from > through) return null;
-  if (from.slice(0, 7) === through.slice(0, 7)) {
-    const days = Number(through.slice(8, 10)) - Number(from.slice(8, 10)) + 1;
-    const length = monthLength(from);
-    if (days === length) return null;
-    const range = from === through ? monthDay(from) : `${monthDay(from)}–${Number(through.slice(8, 10))}`;
-    return `${range} Share (${days} of ${length} Days)`;
+  // The months whose booking day (the 1st, or the day Fixed Costs start) is inside the span.
+  const counted: string[] = [];
+  let year = Number(from.slice(0, 4));
+  let month = Number(from.slice(5, 7));
+  for (let guard = 0; guard < 600; guard++) {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const first = `${key}-01`;
+    if (first > through) break;
+    const booked = since && since > first ? since : first;
+    if (booked >= from && booked <= through) counted.push(key);
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
   }
-  const months = Math.round(monthShare(from, through) * 100) / 100;
-  const fromText = from.slice(0, 4) === through.slice(0, 4) ? monthDay(from) : `${monthDay(from)}, ${from.slice(0, 4)}`;
-  return `${fromText} – ${monthDay(through)}, ${through.slice(0, 4)} Share (${months.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${months === 1 ? "Month" : "Months"})`;
+  if (counted.length < 2) return null;
+  const head = counted[0]!;
+  const tail = counted[counted.length - 1]!;
+  const name = (key: string) => MONTHS_SHORT[Number(key.slice(5, 7)) - 1] ?? "";
+  const fromText = head.slice(0, 4) === tail.slice(0, 4) ? name(head) : `${name(head)} ${head.slice(0, 4)}`;
+  return `${fromText} – ${name(tail)} ${tail.slice(0, 4)} (${counted.length} Months)`;
 }
 
 /**
  * GPS + Commercial Insurance + Renter Insurance = the Fixed Costs cell. Each line carries the car's
- * configured monthly amount (the one on Expenses > Fixed > Vehicles) so a part-period share is
+ * configured monthly amount (the one on Expenses > Fixed > Vehicles) so a period of several months is
  * never read as the monthly cost. Null when Fixed Costs are not on this read.
  */
 export function fixedCostBreakdown(row: Pick<PnlCarRow, "fixedCents" | "fixedParts" | "fixedMonthly">, span?: FixedShareSpan | null): CellBreakdown | null {

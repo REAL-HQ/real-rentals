@@ -110,8 +110,8 @@ export function statementRows(input: StatementInput): StatementRow[] {
     const cur = fx.current;
     const prior = fx.previous;
     const since = fx.since
-      ? `Counted by the day from ${formatDateUs(fx.since)}. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`
-      : "Company costs counted by the day. Commercial insurance, GPS, and Spare Trackers are split across the cars.";
+      ? `Counted in full each month from ${formatDateUs(fx.since)}. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`
+      : "Company costs counted in full each month. Commercial insurance, GPS, and Spare Trackers are split across the cars.";
     const line = (id: string, label: string, help: string, pick: (l: FixedPick) => number, parentId: string | null): StatementRow => ({
       id,
       label,

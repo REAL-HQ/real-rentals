@@ -113,9 +113,9 @@ export const PROJECTED_REVENUE_HELP = "Collected + Upcoming + Overdue for the mo
 /** The hover overlay's bottom line: what the month is expected to net. */
 export const PROJECTED_NET_LABEL = "Projected Net";
 export const PROJECTED_NET_HELP = "Projected Revenue \u2212 Expenses for the month";
-/** A month still running: fixed costs for the rest of the month are counted too. */
+/** A month not started yet: its fixed costs are counted too. */
 export const PROJECTED_NET_HELP_AHEAD = "Projected Revenue \u2212 Projected Expenses for the month";
-/** Expenses so far plus the fixed costs for the rest of the month. Shown only when the two differ. */
+/** Expenses plus the fixed costs of a month not started yet. Shown only when the two differ. */
 export const PROJECTED_EXPENSES_LABEL = "Projected Expenses";
 /** Collected minus Expenses: what the month has actually netted. Tagged "so far" while the month is still running. */
 export const ACTUAL_NET_LABEL = "Actual Net";
