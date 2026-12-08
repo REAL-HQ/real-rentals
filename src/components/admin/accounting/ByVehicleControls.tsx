@@ -9,6 +9,9 @@ import { saveNetGoal } from "@/lib/fixed-costs.functions";
 /** The Goal button's tooltip, its accessible name and the popover's title: one wording. */
 export const NET_GOAL_TITLE = "Monthly Net Goal Per Car";
 
+/** The word shown on the button, beside the icon. */
+export const NET_GOAL_LABEL = "Goal";
+
 /** The typed goal in dollars, or null when it is not a usable amount. */
 export function parseGoalInput(text: string): number | null {
   const cleaned = text.replace(/[$,\s]/g, "");
@@ -48,8 +51,9 @@ export function NetGoalButton({ goal, onSaved }: { goal: number; onSaved: (goal:
         <Tooltip>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
-              <button type="button" data-testid="pnl-car-goal-button" aria-label={NET_GOAL_TITLE} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#EDEDF0] bg-white text-[#111114] hover:border-[#C8C8CE]">
-                <Target className="h-4 w-4" aria-hidden="true" />
+              <button type="button" data-testid="pnl-car-goal-button" aria-label={NET_GOAL_TITLE} className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EDEDF0] bg-white px-3 text-[13px] font-medium text-[#111114] hover:border-[#C8C8CE]">
+                <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span data-testid="pnl-car-goal-label">{NET_GOAL_LABEL}</span>
               </button>
             </PopoverTrigger>
           </TooltipTrigger>

@@ -210,14 +210,14 @@ describe("Reserve in the Actual Net tooltip and the Reserve column", () => {
     // Dec 8 2026: main number only. Spent and Paid From Revenue moved into the (?) tooltip.
     expect(html).not.toContain("Paid From Revenue");
     expect(reservesCardHelp("Nov 1, 2026", { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 })).toContain("Spent $168.18 · $1,257.50 Paid From Revenue.");
-    expect(html).toContain("grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6");
+    expect(html).toContain("grid grid-cols-2 gap-2 @[480px]:grid-cols-3 @[760px]:grid-cols-6");
     expect(html.indexOf("earnings-kpi-profit")).toBeLessThan(html.indexOf('earnings-kpi-projected"'));
   });
 
   test("no reserve data (not the Owner P&L with Fixed Costs): the same six cards", () => {
     const html = render(null);
     expect(html).not.toContain("earnings-kpi-reserves");
-    expect(html).toContain("xl:grid-cols-6");
+    expect(html).toContain("@[760px]:grid-cols-6");
   });
 
   test("By Vehicle has a sortable Reserve column with the per-row tip and the all-time note", () => {

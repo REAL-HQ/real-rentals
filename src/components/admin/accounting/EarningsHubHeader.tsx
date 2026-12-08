@@ -416,6 +416,25 @@ export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | nu
   return row ? `${base} ${reserveCardDetail(row, cardMoney)}.` : base;
 }
 
+/**
+ * The six cards size from the ROW's own width, never from the window (Dolmar, Dec 8 2026). The back
+ * office is drawn at 90% (html.admin-scale { zoom: .9 } from 768px), and viewport breakpoints do not
+ * know that: they fire on the unzoomed window, so `xl:grid-cols-6` waited for a 1280px window even
+ * though the page had the room of a 1422px one, and the six cards wrapped. A container query reads
+ * the real space.
+ *
+ * Measured at a 1024px window (Chromium, zoom 0.9): layout width 1024 / 0.9 = 1138 CSS px, minus the
+ * shell: 220 rail (shellChrome.rail w-[220px]) + 32 + 32 page gutter (shellSpace.gutter md:px-8)
+ * + 28 + 28 card padding (earnings-hub sm:p-7) + 2 card border = 342, leaving 796 CSS px for the row.
+ * Six columns need 760: (760 - 5 x 8 gap) / 6 = 120 per card, less 24 padding = 96 for the number, and
+ * "$11,344.23" in 18px bold tabular figures is about 92 wide. So six columns from 760, three from
+ * 480, two below (a phone). No viewport breakpoint belongs on this grid.
+ */
+export const KPI_ROW_CONTAINER_CLASS = "@container mt-6";
+export const KPI_ROW_GRID_CLASS = "grid grid-cols-2 gap-2 @[480px]:grid-cols-3 @[760px]:grid-cols-6";
+/** The card number: 18px in the tightest six-column row, growing with the row to 24px. Container units, so the 90% scale cannot mislead it. */
+export const KPI_NUMBER_SIZE = "clamp(18px, 2cqi, 24px)";
+
 function KpiRow({
   allYears = false,
   period = null,
@@ -466,7 +485,8 @@ function KpiRow({
   const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
   const net = loading ? null : scoped.netCents;
   return (
-    <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="earnings-kpis">
+    <div className={KPI_ROW_CONTAINER_CLASS} data-testid="earnings-kpis-container">
+    <div className={KPI_ROW_GRID_CLASS} data-testid="earnings-kpis">
       <KpiCard
         id="revenue"
         label={REVENUE_CARD_LABEL}
@@ -498,6 +518,7 @@ function KpiRow({
       />
       <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} />
     </div>
+    </div>
   );
 }
 
@@ -525,26 +546,27 @@ function KpiCard({
   testId?: string;
 }) {
   const fill = filled ? STATUS_CARD[tone === "red" ? "red" : "green"] : null;
-  const numberStyle: CSSProperties = { color: fill ? fill.fg : kpiNumberColor(tone) };
+  const numberStyle: CSSProperties = { color: fill ? fill.fg : kpiNumberColor(tone), fontSize: KPI_NUMBER_SIZE };
   return (
     <div
-      className={`relative min-w-0 overflow-hidden rounded-xl border px-4 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-white"}`}
+      className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-white"}`}
       style={fill ? { background: fill.bg, borderColor: fill.bg, color: fill.fg } : undefined}
       data-filled={fill ? "true" : undefined}
       data-tone={tone}
       data-testid={testId ?? `earnings-kpi-${id}`}
     >
       {fill ? null : <span aria-hidden="true" data-kpi-bar="true" className="absolute inset-x-0 top-0 h-1" style={{ background: STATUS_COLORS[tone] }} />}
-      <div className={`flex items-center gap-1.5 text-[12px] font-medium ${fill ? "" : "text-[#55555E]"}`}>
-        <span>{label}</span>
+      {/* The label may take two lines in a narrow card; the numbers stay level along the bottom. */}
+      <div className={`flex items-start gap-1.5 text-[12px] font-medium leading-4 ${fill ? "" : "text-[#55555E]"}`}>
+        <span className="min-w-0">{label}</span>
         <HelpTip label={label} help={help} {...(fill ? { color: fill.fg } : {})} />
       </div>
       {loading ? (
         <div className={`mt-2 h-7 w-24 animate-pulse rounded-md ${fill ? "bg-current opacity-25" : "bg-[#EDEDF0]"}`} aria-busy="true" />
       ) : onOpen ? (
-        <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 text-left text-[24px] font-bold leading-8 tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
+        <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 whitespace-nowrap text-left font-bold leading-8 tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
       ) : (
-        <div className="mt-1.5 text-[24px] font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
+        <div className="mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
       )}
     </div>
   );

@@ -51,7 +51,7 @@ import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPane
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR } from "@/lib/fixed-costs";
 import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements";
-import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
+import { AccountingToolbar, FiltersButton, ONE_LINE_TOOLBAR, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader, kpisFromStatement } from "./EarningsHubHeader";
@@ -598,7 +598,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         right={(
           <>
             {/* The Overview row holds the pills, Search, Goal and the menu only: the period, the vehicle and Filters are in the bar above. */}
-            {showSearch ? <ToolbarSearch value={q} onChange={setQ} {...(ownerOverview ? { widthClass: "min-w-0 flex-1 basis-28 sm:w-44 sm:flex-none sm:basis-auto" } : {})} /> : null}
+            {showSearch ? <ToolbarSearch value={q} onChange={setQ} {...(ownerOverview ? { widthClass: ONE_LINE_TOOLBAR.search } : {})} /> : null}
             {!ownerOverview && popoverKeys.length ? (
               <FiltersButton
                 count={activeFilterCount(filters, popoverKeys)}

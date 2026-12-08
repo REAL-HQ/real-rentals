@@ -11,7 +11,8 @@ import {
   withVehicleDate, withVehicleToggle, type VehicleTableScope,
 } from "../src/lib/by-vehicle-period";
 import { ActualNetCell, ProjectedNetCell, columnBand } from "../src/components/admin/OwnerPnlPanel";
-import { NET_GOAL_TITLE } from "../src/components/admin/accounting/ByVehicleControls";
+import { NET_GOAL_LABEL, NET_GOAL_TITLE } from "../src/components/admin/accounting/ByVehicleControls";
+import { ONE_LINE_TOOLBAR } from "../src/components/admin/accounting/AccountingToolbar";
 import { STATUS_BAND, STATUS_COLORS, STATUS_TEXT } from "../src/lib/status-colors";
 import { activeFilterCount, filtersFor, readAccountingFilters } from "../src/lib/accounting-filters";
 
@@ -224,5 +225,44 @@ describe("Title Case labels", () => {
     expect(labels.length).toBeGreaterThanOrEqual(9);
     for (const label of labels) expect(titleCase(label)).toBe(true);
     for (const label of [...controls.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]!)) expect(titleCase(label)).toBe(true);
+  });
+});
+
+describe("the Goal button (Dolmar, Dec 8 2026)", () => {
+  const button = controls.slice(controls.indexOf('<button type="button" data-testid="pnl-car-goal-button"'), controls.indexOf("</PopoverTrigger>"));
+  test("the icon and a visible Goal label, with the same accessible name and tooltip", () => {
+    expect(NET_GOAL_LABEL).toBe("Goal");
+    expect(NET_GOAL_TITLE).toBe("Monthly Net Goal Per Car");
+    expect(button).toContain("aria-label={NET_GOAL_TITLE}");
+    expect(button).toContain('<Target className="h-4 w-4 shrink-0" aria-hidden="true" />');
+    expect(button).toContain('<span data-testid="pnl-car-goal-label">{NET_GOAL_LABEL}</span>');
+    expect(controls).toContain('data-testid="pnl-car-goal-tip">{NET_GOAL_TITLE}</TooltipContent>');
+    expect(controls).toContain('data-testid="pnl-car-goal-title">{NET_GOAL_TITLE}</label>');
+  });
+  test("a labeled button, not a fixed icon square", () => {
+    for (const name of ["inline-flex", "h-9", "items-center", "gap-1.5", "px-3", "text-[13px]", "font-medium", "shrink-0", "whitespace-nowrap"]) expect(button).toContain(name);
+    expect(button).not.toMatch(/\bw-9\b/);
+    expect(button).not.toContain("place-items-center");
+  });
+  test("it sits on the one toolbar row with Search and the menu", () => {
+    const right = accounting.slice(accounting.indexOf("right={("), accounting.indexOf("<MoreMenu"));
+    expect(right.indexOf("<ToolbarSearch")).toBeGreaterThan(-1);
+    expect(right.indexOf("<ToolbarSearch")).toBeLessThan(right.indexOf("<NetGoalButton"));
+    expect(accounting).toContain("oneLine={ownerOverview}");
+    const toolbar = read("../src/components/admin/accounting/AccountingToolbar.tsx");
+    // Search, Goal and the menu never split from each other from 640px up.
+    expect(ONE_LINE_TOOLBAR.right.split(" ")).toContain("sm:flex-nowrap");
+    // The row is one line when the ROW has the room (a container query: the 90% scale makes window breakpoints fire late).
+    expect(ONE_LINE_TOOLBAR.container.split(" ")).toContain("@container");
+    expect(ONE_LINE_TOOLBAR.row.split(" ")).toEqual(["flex", "flex-wrap", "items-center", "gap-2", "@[840px]:flex-nowrap"]);
+    expect(ONE_LINE_TOOLBAR.row).not.toMatch(/\b(sm|md|lg|xl|2xl):/);
+    // The pills keep their width; Search gives way (176 down to 80) so the labeled Goal button never covers a pill.
+    expect(ONE_LINE_TOOLBAR.left).toContain("@[840px]:shrink-0");
+    expect(ONE_LINE_TOOLBAR.search).toContain("sm:flex-[0_1_11rem]");
+    expect(ONE_LINE_TOOLBAR.search).toContain("sm:min-w-20");
+    expect(accounting).toContain("widthClass: ONE_LINE_TOOLBAR.search");
+    // A 1024px window at 90%: 1138 layout px less the 220 rail and 64 gutter is 854, above the 840 threshold.
+    expect(Math.floor(1024 / 0.9) - 220 - 64).toBeGreaterThanOrEqual(840);
+    expect(toolbar).toContain("if (oneLine) {");
   });
 });

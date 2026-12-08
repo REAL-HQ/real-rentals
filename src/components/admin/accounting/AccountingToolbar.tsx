@@ -178,12 +178,40 @@ export function MoreMenu({ onExport, onExportByRental, onPrint, onRefresh, colum
   );
 }
 
+/**
+ * The Earnings > Overview row, sized from its own width (a container query), not the window: the
+ * back office is drawn at 90%, so a viewport breakpoint fires 10% late. Measured at a 1024px window:
+ * the row is 854 CSS px (1138 layout px - 220 rail - 64 gutter). The six pills take about 617 with
+ * the longest label ("By Month"), Goal 76, the menu 36, three gaps 24, which leaves Search 100.
+ * From 840 the row is one line: the pills keep their width and Search gives way (176 down to 80).
+ * Narrower than that, Search, Goal and the menu move together to a second line instead of covering
+ * the last pill.
+ */
+export const ONE_LINE_TOOLBAR = {
+  container: "@container print:hidden",
+  row: "flex flex-wrap items-center gap-2 @[840px]:flex-nowrap",
+  left: "min-w-0 @[840px]:shrink-0",
+  right: "ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full sm:flex-nowrap",
+  /** Search: fills the line on a phone; from sm it is 176 wide and may narrow to 80. */
+  search: "min-w-0 flex-1 basis-28 sm:min-w-20 sm:flex-[0_1_11rem]",
+} as const;
+
 /** The one toolbar row: left controls, then search, Filters and the three-dot menu on the right. */
-export function AccountingToolbar({ left, right, wrapRight = false, oneLine = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean; /** Pills, Search and the buttons stay on ONE line from the sm breakpoint up (Earnings > Overview). A phone still wraps. */ oneLine?: boolean }) {
+export function AccountingToolbar({ left, right, wrapRight = false, oneLine = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean; /** Pills, Search and the buttons stay on ONE line whenever the row itself has the room (Earnings > Overview). Search, Goal and the menu always share a line. */ oneLine?: boolean }) {
+  if (oneLine) {
+    return (
+      <div className={ONE_LINE_TOOLBAR.container} data-testid="accounting-toolbar-container">
+        <div className={ONE_LINE_TOOLBAR.row} data-testid="accounting-toolbar" data-one-line="true">
+          <div className={ONE_LINE_TOOLBAR.left}>{left}</div>
+          <div className={`${ONE_LINE_TOOLBAR.right} ${wrapRight ? "max-sm:justify-start" : "max-sm:flex-nowrap"}`} data-testid="accounting-toolbar-right">{right}</div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={`flex items-center gap-2 print:hidden ${oneLine ? "flex-wrap sm:flex-nowrap" : "flex-wrap"}`} data-testid="accounting-toolbar" data-one-line={oneLine ? "true" : undefined}>
+    <div className="flex flex-wrap items-center gap-2 print:hidden" data-testid="accounting-toolbar">
       <div className="min-w-0">{left}</div>
-      <div className={`ml-auto flex min-w-0 items-center justify-end gap-2 max-sm:w-full ${oneLine ? "flex-wrap sm:flex-nowrap" : "flex-wrap"} ${wrapRight ? "max-sm:justify-start" : "max-sm:flex-nowrap"}`} data-testid="accounting-toolbar-right">{right}</div>
+      <div className={`ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full ${wrapRight ? "max-sm:justify-start" : "max-sm:flex-nowrap"}`} data-testid="accounting-toolbar-right">{right}</div>
     </div>
   );
 }

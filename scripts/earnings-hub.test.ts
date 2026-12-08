@@ -245,7 +245,11 @@ describe("header source", () => {
     expect(chart).toContain("Collected");
     expect(chart).toContain("Not Included");
     expect(chart).not.toContain("chartBarOpacity");
-    expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(3);
+    // One <Bar> element, mapped over the month's segments: one bar per month, every segment full color.
+    expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(1);
+    expect(chart.match(/<Bar /g)!.length).toBe(1);
+    expect(chart).not.toContain('stackId="spent"');
+    expect(chart).toContain('data-axis-min="0"');
     expect(chart).not.toContain("<Cell");
     expect(chart).toContain("<ReferenceArea x1={selected} x2={selected} fill={CHART_HOVER_BAND}");
     expect(chart).toContain("fontWeight={selected ? 700 : 400}");

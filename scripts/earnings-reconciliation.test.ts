@@ -30,7 +30,7 @@ import { earningsYearChoices } from "../src/lib/earnings-page-scope";
 import { formatReconciliation, reconcileScope, SHARED_METRICS } from "./earnings-reconciliation-lib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { actualNetHelp, EarningsHubView, KPI_CARDS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
+import { actualNetHelp, EarningsHubView, KPI_CARDS, KPI_NUMBER_SIZE, KPI_ROW_CONTAINER_CLASS, KPI_ROW_GRID_CLASS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
 import { reserveFor } from "../src/lib/reserve-balance";
 import { STATUS_COLORS, STATUS_ON_FILL, STATUS_TEXT } from "../src/lib/status-colors";
 
@@ -487,7 +487,7 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
  * Revenue, Overdue, Projected Net. They are rendered here from the same statement the page gives
  * them (kpisFromStatement), and each printed figure must equal the overlay and the table Totals.
  *
- * WCAG contrast of each palette hue used as a 24px bold number on the white card (measured below):
+ * WCAG contrast of each palette hue used as an 18 to 24px bold number on the white card (measured below):
  *   green  #4CD964  1.84:1    orange #FF9500  2.20:1    red #FF3B30  3.55:1    yellow #FFCC33  1.51:1
  * Only red reaches the 3:1 large-text level; none reaches 4.5:1. Dolmar asked for the hue itself on
  * the green, orange and red numbers, so they are not darkened. Yellow's number is dark (#111114,
@@ -515,15 +515,15 @@ describe("the six summary cards", () => {
       reserve: pageView.reserveBalance ? { since: pageView.reserveBalance.since, row: reserveFor(pageView.reserveBalance, vehicleId) } : null,
     }));
     const row = html.slice(html.indexOf('data-testid="earnings-kpis"'), html.lastIndexOf("<div", html.indexOf('data-testid="earnings-hub-footer"')));
-    const parts = row.split(/(?=<div class="relative min-w-0 overflow-hidden rounded-xl border)/).slice(1).map((markup) => ({
+    const parts = row.split(/(?=<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border)/).slice(1).map((markup) => ({
       markup,
       testId: /data-testid="([^"]+)"/.exec(markup)![1]!,
       tone: /data-tone="([^"]+)"/.exec(markup)![1]! as KpiTone,
       filled: /^<div[^>]*data-filled="true"/.test(markup),
       background: /^<div[^>]*style="background:([^;"]+)/.exec(markup)?.[1] ?? null,
       bar: /data-kpi-bar="true"[^>]*style="background:([^;"]+)"/.exec(markup)?.[1] ?? null,
-      label: /<span>([^<]+)<\/span>/.exec(markup)![1]!,
-      number: /tabular-nums[^>]*style="color:([^;"]+)"[^>]*>([^<]*)</.exec(markup) ?? /style="color:([^;"]+)"[^>]*class="[^"]*tabular-nums[^>]*>([^<]*)</.exec(markup)!,
+      label: /<span class="min-w-0">([^<]+)<\/span>/.exec(markup)![1]!,
+      number: /tabular-nums[^>]*style="color:([^;"]+)[^"]*"[^>]*>([^<]*)</.exec(markup) ?? /style="color:([^;"]+)[^"]*"[^>]*class="[^"]*tabular-nums[^>]*>([^<]*)</.exec(markup)!,
       text: markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
     }));
     return { result, period, html, parts };
@@ -550,7 +550,31 @@ describe("the six summary cards", () => {
     expect(dec.parts.map((part) => part.label)).toEqual(KPI_CARDS.map((card) => card.label));
     expect(dec.parts.map((part) => part.testId)).toEqual([...IDS]);
     for (const part of dec.parts) expect(part.text).toBe(`${part.label} ? ${part.number[2]}`);
-    expect(dec.html).toContain('class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"');
+    expect(dec.html).toContain(`class="${KPI_ROW_CONTAINER_CLASS}" data-testid="earnings-kpis-container"><div class="${KPI_ROW_GRID_CLASS}" data-testid="earnings-kpis">`);
+  });
+
+  test("the six-card row sizes from its own width (a container query), never from the window", () => {
+    // The 90% back-office zoom makes viewport breakpoints fire 10% late, so none may sit on this grid.
+    expect(KPI_ROW_CONTAINER_CLASS.split(" ")).toContain("@container");
+    const grid = KPI_ROW_GRID_CLASS.split(" ");
+    expect(grid).toEqual(["grid", "grid-cols-2", "gap-2", "@[480px]:grid-cols-3", "@[760px]:grid-cols-6"]);
+    for (const name of [...grid, ...KPI_ROW_CONTAINER_CLASS.split(" ")]) expect(name).not.toMatch(/^(sm|md|lg|xl|2xl|max-(sm|md|lg|xl|2xl)):/);
+    // At the six-column threshold the row is six equal columns on one line: no wrap, no flex, no auto-fit.
+    expect(grid.filter((name) => name.startsWith("@[760px]:"))).toEqual(["@[760px]:grid-cols-6"]);
+    expect(KPI_ROW_GRID_CLASS).not.toMatch(/flex-wrap|auto-fit|auto-fill/);
+    // A 1024px window at 90%: 1024 / 0.9 = 1138 layout px, less the 342 px shell = 796 for the row, above the 760 threshold.
+    const row = Math.floor(1024 / 0.9) - (220 + 32 + 32 + 28 + 28 + 2);
+    expect(row).toBe(795);
+    expect(row).toBeGreaterThanOrEqual(760);
+    // At the threshold each card still has room for "$11,344.23" (about 92 px at 18px bold).
+    expect((760 - 5 * 8) / 6 - 24).toBeGreaterThanOrEqual(92);
+    expect(KPI_NUMBER_SIZE).toBe("clamp(18px, 2cqi, 24px)");
+    for (const part of dec.parts) {
+      expect(part.markup).toContain("font-size:clamp(18px, 2cqi, 24px)");
+      expect(part.markup).not.toContain("text-[24px]");
+      expect(part.markup).toContain("whitespace-nowrap");
+      expect(part.markup).not.toMatch(/class="[^"]*\b(sm|md|lg|xl|2xl):/);
+    }
   });
 
   test("no Reserves card, and no Net Profit label; the Reserve balance is in the Actual Net (So Far) tooltip", () => {
@@ -596,14 +620,14 @@ describe("the six summary cards", () => {
     expect(base).toEqual(["#4CD964", "#FFCC33", "#FF9500", "#FF3B30"]);
     const expected: Record<string, string> = { Revenue: STATUS_COLORS.green, Expenses: STATUS_COLORS.red, "Upcoming Revenue": STATUS_COLORS.yellow, Overdue: STATUS_COLORS.orange, "Projected Net": STATUS_COLORS.green };
     for (const part of dec.parts.filter((p) => !p.filled)) {
-      expect(part.markup).toMatch(/^<div class="relative min-w-0 overflow-hidden rounded-xl border px-4 py-3\.5 border-\[#EDEDF0\] bg-white"/);
+      expect(part.markup).toMatch(/^<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3\.5 border-\[#EDEDF0\] bg-white"/);
       expect(part.background).toBeNull();
       expect(part.markup).toContain('class="absolute inset-x-0 top-0 h-1"');
       expect(part.bar).toBe(expected[part.label]!);
       expect(base).toContain(part.bar!);
       expect(part.number[1]).toBe(part.label === "Upcoming Revenue" ? STATUS_ON_FILL : part.bar!);
       expect(part.number[1]).toBe(kpiNumberColor(part.tone));
-      expect(part.markup).toContain("text-[24px] font-bold");
+      expect(part.markup).toContain("font-bold");
     }
     // Every color on a card is a base hue or the one dark text color: no darker text shade, no tint.
     const colors = dec.parts.flatMap((part) => [...part.markup.matchAll(/(?:background|color|border-color):(#[0-9A-Fa-f]{6}|rgba?\([^)]*\))/g)].map((m) => m[1]!));

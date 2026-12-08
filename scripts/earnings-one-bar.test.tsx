@@ -262,6 +262,11 @@ describe("All Years", () => {
   test("the axis still starts at $0, and Payback shows only under All Years", () => {
     const chart = read("src/components/admin/accounting/EarningsChart.tsx");
     expect(chart).toContain("domain={[0, scale.maxCents]}");
+    // One bar per month: a single stack holds every segment, Expenses included; no bar beside it.
+    expect(chart.match(/<Bar /g)!.length).toBe(1);
+    expect(chart).toContain("stackId={MONTH_STACK}");
+    expect(chart).not.toMatch(/stackId="(spent|earned)"/);
+    expect(chart).toContain("chartScale(Math.max(0, ...data.map(chartBarTopCents)))");
     // All Years is the all-time read, and the table's Payback column is tied to that read alone.
     expect(earningsPageWindow({ year: null, month: null }, TODAY)).toEqual({ preset: "all_time" });
     for (const scope of [BASE, { year: 2026, month: null }, { year: 2025, month: 3 }] as const) expect(earningsPageWindow(scope, TODAY)?.preset).toBe("custom");

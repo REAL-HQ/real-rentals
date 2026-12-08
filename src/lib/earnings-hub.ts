@@ -1,5 +1,5 @@
 import { STATUS_COLORS } from "@/lib/status-colors";
-import { ZERO_PARTS, earningsMetrics } from "@/lib/earnings-metrics";
+import { ZERO_PARTS, earningsMetrics, type EarningsMetrics } from "@/lib/earnings-metrics";
 
 /**
  * Earnings hub header money math (Dolmar t980u, Dec 4 2026). The one place
@@ -96,15 +96,86 @@ export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color:
 ];
 
 /**
- * Company expenses on the chart (Dolmar, Dec 8 2026): their own red bar beside each month's
- * revenue stack, starting at $0 like every other bar. The axis never goes below $0.
+ * Company expenses on the chart (Dolmar, Dec 8 2026): a red segment inside each month's single
+ * bar, above what was collected and below Upcoming and Overdue. A positive amount like every other
+ * segment; the axis never goes below $0.
  */
 export const EXPENSES_SERIES = {
   id: "expenses",
   label: "Expenses",
   color: STATUS_COLORS.red,
-  help: `${EXPENSES_HELP} Shown as its own bar beside each month's revenue. The months add up to the Expenses card.`,
+  help: `${EXPENSES_HELP} Shown as the red part of each month's bar. The months add up to the Expenses card.`,
 } as const;
+
+/**
+ * A month's ONE bar, bottom to top: the collected buckets, Expenses, then Upcoming and Overdue.
+ * Every chart segment comes from this list, so there is never a second bar beside a month.
+ */
+export const MONTH_BAR_SEGMENTS: readonly { id: EarningsBucket | "expenses" | OutlookSeries; label: string; color: string }[] = [
+  ...(["rent", "reservation", "reimbursements", "other"] as const).map((id) => {
+    const bucket = EARNINGS_BUCKETS.find((b) => b.id === id)!;
+    return { id, label: bucket.label, color: bucket.color };
+  }),
+  { id: EXPENSES_SERIES.id, label: EXPENSES_SERIES.label, color: EXPENSES_SERIES.color },
+  ...OUTLOOK_SERIES.map((o) => ({ id: o.id, label: o.label, color: o.color })),
+];
+
+export type EarningsChartOutlook = {
+  upcomingByMonth: readonly number[];
+  overdueByMonth: readonly number[];
+} | null;
+
+/** One month on the chart: its segments (whole cents, never negative) and the hover overlay's figures. A flat record, as the chart needs. */
+export type EarningsChartRow = {
+  key: string; label: string; month: string;
+  /** Collected in the month: the four collected segments added up. */
+  total: number;
+  rent: number; reservation: number; reimbursements: number; other: number;
+  /** The month's Expenses (the shared metrics' expensesCents): the red segment. */
+  expenses: number;
+  upcoming: number; overdue: number;
+  tipRevenue: number; tipExpenses: number; tipActualNet: number; tipProjectedRevenue: number; tipProjectedExpenses: number; tipProjectedNet: number;
+};
+
+/** The chart's rows. With the month's statement metrics the red segment is metrics.expensesCents; without them, the month's expense read. */
+export function earningsChartRows(input: {
+  hub: Pick<EarningsHub, "months"> | null;
+  outlook: EarningsChartOutlook;
+  expensesByMonth?: readonly (number | null)[] | null | undefined;
+  metricsByMonth?: readonly (EarningsMetrics | null)[] | null | undefined;
+}): EarningsChartRow[] {
+  return (input.hub?.months ?? []).map((m, i) => {
+    const upcoming = input.outlook?.upcomingByMonth[i] ?? 0;
+    const overdue = input.outlook?.overdueByMonth[i] ?? 0;
+    const read = Math.max(0, input.expensesByMonth?.[i] ?? 0);
+    // No statement for this month: the same formulas over what the chart itself holds.
+    const metrics = input.metricsByMonth?.[i] ?? earningsMetrics({ ...ZERO_PARTS, collectedCents: m.totalCents, companyCents: read, upcomingCents: upcoming, overdueCents: overdue });
+    return {
+      tipRevenue: metrics.revenueCents,
+      tipExpenses: metrics.expensesCents,
+      tipActualNet: metrics.actualNetCents,
+      tipProjectedRevenue: metrics.projectedRevenueCents,
+      tipProjectedExpenses: metrics.projectedExpensesCents,
+      tipProjectedNet: metrics.projectedNetCents,
+      key: m.month,
+      label: m.label,
+      month: m.month,
+      total: m.totalCents,
+      rent: m.buckets.rent,
+      reservation: m.buckets.reservation,
+      reimbursements: m.buckets.reimbursements,
+      other: m.buckets.other,
+      upcoming,
+      overdue,
+      expenses: Math.max(0, metrics.expensesCents),
+    };
+  });
+}
+
+/** The top of a month's single bar: every segment added up. The y-axis is scaled to the tallest of these. */
+export function chartBarTopCents(row: Pick<EarningsChartRow, (typeof MONTH_BAR_SEGMENTS)[number]["id"]>): number {
+  return MONTH_BAR_SEGMENTS.reduce((sum, segment) => sum + Math.max(0, row[segment.id]), 0);
+}
 
 /** The month's full expected amount. */
 export const PROJECTED_REVENUE_LABEL = "Projected Revenue";

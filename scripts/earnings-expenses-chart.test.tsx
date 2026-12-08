@@ -13,10 +13,13 @@ import { assembleLedger } from "../src/lib/accounting-expense-ledger";
 import {
   EARNINGS_BUCKETS,
   EXPENSES_SERIES,
+  MONTH_BAR_SEGMENTS,
   PROJECTED_NET_HELP,
   PROJECTED_REVENUE_HELP,
   actualNetCents,
+  chartBarTopCents,
   chartScale,
+  earningsChartRows,
   formatAxis,
   formatNegative,
   monthlyExpenseCents,
@@ -25,7 +28,8 @@ import {
 } from "../src/lib/earnings-hub";
 import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "../src/lib/status-colors";
 import { EARNINGS_MONTH_SERIES } from "../src/components/chart-hover";
-import { MonthTip } from "../src/components/admin/accounting/EarningsChart";
+import { EarningsChart, MonthTip } from "../src/components/admin/accounting/EarningsChart";
+import { ZERO_PARTS, earningsMetrics } from "../src/lib/earnings-metrics";
 import { EarningsHubView, type EarningsKpis } from "../src/components/admin/accounting/EarningsHubHeader";
 
 const TODAY = "2026-12-08";
@@ -208,29 +212,100 @@ describe("the chart and its overlay", () => {
     expect(chart).not.toContain("ReferenceLine");
     expect(chart).not.toContain("expensesNeg");
     expect(chart).not.toContain('stackOffset="sign"');
-    // The axis is tall enough for the taller of the two bars.
-    expect(chart).toContain("Math.max(d.total + d.upcoming + d.overdue, d.expenses)");
+    // One bar per month: the axis is tall enough for the whole stack, every segment added up.
+    expect(chart).toContain("chartScale(Math.max(0, ...data.map(chartBarTopCents)))");
+    expect(chart).toContain("topValue: chartBarTopCents(row),");
+    expect(chart).toContain('data-axis-min="0"');
     expect(chartScale(800_000).ticks[0]).toBe(0);
     expect(chartScale(800_000).ticks.every((tick) => tick >= 0)).toBe(true);
     expect(formatAxis(250_000)).toBe("$2.5k");
   });
 
-  test("the bars: Expenses is its own bar beside the revenue stack; every bar is full color; legend carries Expenses with help", () => {
+  test("one bar per month: Expenses is a red segment inside it, never a bar of its own; legend carries Expenses with help", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
-    // Two stacks per month: the revenue stack and the single Expenses bar.
-    expect(chart).toMatch(/<Bar dataKey="expenses" stackId="spent" fill=\{EXPENSES_SERIES\.color\}/);
-    expect(chart.match(/stackId="earned"/g)!.length).toBe(2);
-    expect(chart.match(/stackId="spent"/g)!.length).toBe(1);
-    // Clicking either bar selects the month.
-    expect(chart.match(/onClick=\{\(bar\) => selectBar\(bar, pick\)\}/g)!.length).toBe(3);
-    // The tooltip is anchored beside the pair, with no animation.
-    expect(chart).toContain("maxBarSize: MAX_BAR_SIZE * 2 + BAR_GAP,");
+    // Every segment is drawn from the one list into the one stack.
+    expect(chart.match(/<Bar /g)!.length).toBe(1);
+    expect(chart).toContain("{MONTH_BAR_SEGMENTS.map((segment, index) => (");
+    expect(chart).toContain("stackId={MONTH_STACK}");
+    expect(chart).not.toContain('stackId="spent"');
+    expect(chart).not.toContain('stackId="earned"');
+    expect(chart).not.toContain("barGap");
+    expect(chart).not.toContain("BAR_GAP");
+    // Bottom to top: collected, Expenses in the palette red, Upcoming, Overdue.
+    expect(MONTH_BAR_SEGMENTS.map((segment) => segment.id)).toEqual(["rent", "reservation", "reimbursements", "other", "expenses", "upcoming", "overdue"]);
+    expect(MONTH_BAR_SEGMENTS.find((segment) => segment.id === "expenses")!.color).toBe(STATUS_COLORS.red);
+    const palette = Object.values(STATUS_COLORS) as string[];
+    for (const segment of MONTH_BAR_SEGMENTS) expect(palette).toContain(segment.color);
+    // Clicking the bar selects the month.
+    expect(chart.match(/onClick=\{\(bar\) => selectBar\(bar, pick\)\}/g)!.length).toBe(1);
+    // The tooltip is anchored beside the one bar, with no animation.
+    expect(chart).toContain("maxBarSize: MAX_BAR_SIZE,");
     expect(chart).toContain("isAnimationActive={false}");
     expect(chart).toContain('wrapperStyle={{ transition: "none", animation: "none"');
     expect(EXPENSES_SERIES.help).not.toMatch(/below the \$0 line/);
+    expect(EXPENSES_SERIES.help).not.toMatch(/its own bar|beside/);
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("<LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help}");
     expect(header).toContain("monthlyExpenseCents");
+  });
+
+  test("drawn: every month is one column of segments, with an Expenses segment as tall as the month's expensesCents", () => {
+    const cents = (dollars: number) => Math.round(dollars * 100);
+    // Nov and Dec 2026 are the live figures of Dec 8 2026 (All Vehicles); Oct is a sample month. Each: collected, Expenses, Upcoming, Overdue.
+    const real: Record<string, [number, number, number, number]> = {
+      "2026-10": [cents(2450), cents(564.4), 0, 0],
+      "2026-11": [cents(6660.23), cents(3485.19), 0, 0],
+      "2026-12": [cents(2494.23), cents(1976.86), cents(8150), cents(700)],
+    };
+    const keys = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+    const months = keys.map((month, i) => {
+      const collected = real[month]?.[0] ?? (i < 9 ? 1000 * (i + 1) : 0);
+      return { month, label: month, totalCents: collected, buckets: { rent: collected - Math.floor(collected / 4), reservation: Math.floor(collected / 4), reimbursements: 0, other: 0 } };
+    });
+    const metricsByMonth = keys.map((month, i) => earningsMetrics({ ...ZERO_PARTS, collectedCents: months[i]!.totalCents, companyCents: real[month]?.[1] ?? 300 * (i + 1), upcomingCents: real[month]?.[2] ?? 0, overdueCents: real[month]?.[3] ?? 0 }));
+    const outlook = { upcomingByMonth: keys.map((month) => real[month]?.[2] ?? 0), overdueByMonth: keys.map((month) => real[month]?.[3] ?? 0) };
+    const rows = earningsChartRows({ hub: { months }, outlook, expensesByMonth: keys.map(() => 1), metricsByMonth });
+    // The red segment is the shared metrics' Expenses for the month, never a second read.
+    expect(rows.map((row) => row.expenses)).toEqual(metricsByMonth.map((m) => m.expensesCents));
+    expect(rows.find((row) => row.key === "2026-12")!.expenses).toBe(197_686);
+    expect(chartBarTopCents(rows.find((row) => row.key === "2026-12")!)).toBe(249_423 + 197_686 + 815_000 + 70_000);
+    const top = Math.max(...rows.map(chartBarTopCents));
+    const scale = chartScale(top);
+    expect(scale.ticks[0]).toBe(0);
+    expect(scale.maxCents).toBeGreaterThanOrEqual(top);
+
+    const html = renderToStaticMarkup(<EarningsChart hub={{ months } as never} outlook={outlook} expensesByMonth={keys.map(() => 1)} metricsByMonth={metricsByMonth} fixedSize={{ width: 1000, height: 300 }} />);
+    expect(html).toContain('data-axis-min="0"');
+    const segments = [...html.matchAll(/<path x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*fill="(#[0-9A-F]{6})"[^>]*name="([^"]+)"[^>]*class="recharts-rectangle"/g)]
+      .map((m) => ({ x: Number(m[1]), y: Number(m[2]), width: Number(m[3]), height: Number(m[4]), fill: m[5]!, name: m[6]! }));
+    const columns = new Map<number, typeof segments>();
+    for (const segment of segments) columns.set(segment.x, [...(columns.get(segment.x) ?? []), segment]);
+    // Exactly one bar (one x position, one width) per month, twelve months.
+    expect(columns.size).toBe(12);
+    expect(new Set(segments.map((segment) => segment.width)).size).toBe(1);
+    const xs = [...columns.keys()].sort((a, b) => a - b);
+    const plotHeight = 300 - 8 - 30;
+    const px = (value: number) => (value / scale.maxCents) * plotHeight;
+    xs.forEach((x, i) => {
+      const column = columns.get(x)!;
+      const row = rows[i]!;
+      // One red Expenses segment in the column, as tall as the month's expensesCents.
+      const red = column.filter((segment) => segment.name === "Expenses");
+      expect(red).toHaveLength(1);
+      expect(red[0]!.fill).toBe(STATUS_COLORS.red);
+      expect(red[0]!.height).toBeCloseTo(px(row.expenses), 3);
+      // The segments touch end to end from $0 up: one continuous bar, as tall as the sum.
+      const sorted = [...column].sort((a, b) => b.y - a.y);
+      expect(sorted[0]!.y + sorted[0]!.height).toBeCloseTo(8 + plotHeight, 3);
+      for (let n = 1; n < sorted.length; n++) expect(sorted[n]!.y + sorted[n]!.height).toBeCloseTo(sorted[n - 1]!.y, 3);
+      expect(column.reduce((sum, segment) => sum + segment.height, 0)).toBeCloseTo(px(chartBarTopCents(row)), 3);
+      // Collected at the bottom, Expenses above it, then Upcoming, then Overdue.
+      const order = sorted.map((segment) => segment.name);
+      expect(order).toEqual(MONTH_BAR_SEGMENTS.map((segment) => segment.label).filter((label) => order.includes(label)));
+    });
+    // December carries all four kinds; nothing is drawn above the plot.
+    expect(columns.get(xs[11]!)!.map((segment) => segment.name).sort()).toEqual(["Expenses", "Overdue", "Rent", "Reservations", "Upcoming"].sort());
+    expect(Math.min(...segments.map((segment) => segment.y))).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -287,7 +362,7 @@ describe("filled summary cards", () => {
       expect(markup).toContain('data-filled="true"');
       // The (?) button takes the card's text color for its glyph and ring, and is still a button.
       expect(markup).toMatch(new RegExp(`<button[^>]*style="color:${fill.fg};border-color:${fill.fg}"`));
-      expect(markup).toContain(`tabular-nums" style="color:${fill.fg}"`);
+      expect(markup).toContain(`tabular-nums" style="color:${fill.fg};font-size:clamp(18px, 2cqi, 24px)"`);
     }
   });
 
