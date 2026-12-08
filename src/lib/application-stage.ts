@@ -11,7 +11,7 @@
 // and nothing else. Client-safe so the dashboard and the drivers list cannot
 // drift apart.
 
-export type StageTone = "green" | "amber" | "red" | "neutral";
+export type StageTone = "green" | "amber" | "red" | "blue" | "neutral";
 
 export type Stage = {
   /** What an operator reads. Never an internal status string. */
@@ -42,7 +42,7 @@ export function applicationStage(status: string | null | undefined): Stage {
       return { label: "Reviewing", tone: "amber", needsAttention: true };
     case "waitlist":
       // Wants to rent, waiting for a vehicle. Nothing to do until a car frees up.
-      return { label: "Waitlist", tone: "neutral", needsAttention: false };
+      return { label: "Waitlist", tone: "blue", needsAttention: false };
     case "approved":
       return { label: "Approved", tone: "green", needsAttention: false };
     case "active":

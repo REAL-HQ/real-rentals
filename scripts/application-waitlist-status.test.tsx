@@ -95,8 +95,15 @@ describe("badge color", () => {
     expect(STATUS_TINT.blue).toBe("rgba(0,122,255,0.12)");
     expect(STATUS_TEXT.blue).toBe("#0062CC");
   });
-  test("the dashboard stage reads Waitlist and asks for no attention", () => {
-    expect(applicationStage("waitlist")).toEqual({ label: "Waitlist", tone: "neutral", needsAttention: false });
+  test("the Overview stage pill reads Waitlist in the same blue and asks for no attention", () => {
+    const stage = applicationStage("waitlist");
+    expect(stage).toEqual({ label: "Waitlist", tone: "blue", needsAttention: false });
+    for (const status of OLD_VALUES) expect(applicationStage(status).tone).not.toBe("blue");
+    // Overview > Recent Applications renders <StatusPill tone={stage.tone}>: same blue as everywhere else.
+    expect(read("src/components/admin/OverviewPanel.tsx")).toMatch(/<StatusPill tone=\{stage\.tone/);
+    const html = renderToStaticMarkup(createElement(StatusPill, { tone: stage.tone }, stage.label));
+    expect(html).toContain(`background-color:${STATUS_TINT.blue}`);
+    expect(html).toContain(`color:${STATUS_TEXT.blue}`);
   });
 });
 
