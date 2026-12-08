@@ -1,7 +1,7 @@
 import { monthHasData } from "@/lib/chart-month";
 
 /** Series on the admin Earnings stacked bars, including money not collected yet. */
-export const EARNINGS_MONTH_SERIES = ["rent", "reservation", "reimbursements", "other", "upcoming", "overdue"] as const;
+export const EARNINGS_MONTH_SERIES = ["rent", "reservation", "reimbursements", "other", "upcoming", "overdue", "expenses"] as const;
 
 /** The owner Earnings bar is rent share only. */
 export const OWNER_EARNINGS_MONTH_SERIES = ["shareCents"] as const;

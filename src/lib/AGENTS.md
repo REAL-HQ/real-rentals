@@ -27,3 +27,4 @@
 - Earnings Overview default report: accounting-nav DEFAULT_REPORT_VIEW is the only report left out of the URL; every other pill is written to it, so refreshes and old links keep their report.
 - Projected Net / Mo (By Vehicle) comes only from fixed-costs.ts projectedCarNet (carBudget + carLeftover) over the Fixed Costs basis the P&L read already loads, so it always equals Fixed > Vehicles "Projected Profit"; never recompute it elsewhere.
 - Performance Weekly Rate: rentals.weekly_rate weighted by rented days in the period, else vehicles.weekly_rate; staff read only, the owner portal sends no rates and hides the column.
+- Earnings chart Expenses: monthly bars come only from earnings-hub monthlyExpenseCents (OwnerPnlView.expenseMonths plus the ledger's tollsByMonth), the same parts as the Expenses card, so the months always add up to the card; whole-card fills use status-colors STATUS_CARD so text stays WCAG AA.

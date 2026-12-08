@@ -108,6 +108,21 @@ export type PnlTrendPoint = {
   netCents: number | null;
 };
 
+/**
+ * One calendar month of the selected period, clipped to the period. Operating
+ * expenses, Fixed Costs (reserve excluded) and Stripe fees: the same three
+ * parts the Expenses card adds, so the months add up to the card.
+ */
+export type PnlExpenseMonth = {
+  /** YYYY-MM */
+  month: string;
+  operatingCents: number | null;
+  fixedCents: number;
+  feesCents: number | null;
+  /** operating + fixed + fees. Null when a part did not load. */
+  expensesCents: number | null;
+};
+
 export type PnlFixedBlock = {
   since: string;
   /** Fixed Costs for this range, or null when a renter, source, or category filter is on. */
@@ -165,6 +180,8 @@ export type OwnerPnlView = {
   cars: PnlCarRow[];
   trend: PnlTrendPoint[];
   trendCapped: boolean;
+  /** Expenses by month for the selected period. Empty when the period is longer than the trend cap. */
+  expenseMonths?: PnlExpenseMonth[];
   receivables: PnlReceivables;
   unattributed: PnlUnattributed[];
   renters: PnlRenterRow[];
@@ -508,6 +525,38 @@ export function buildOwnerPnlView(input: {
     };
   });
 
+  // Expenses by month for the Earnings chart: each month clipped to the period, built with the period's own rules.
+  const periodMonths = monthsFrom(input.range.current.from, input.range.current.through);
+  const expenseMonths: PnlExpenseMonth[] = periodMonths.length > TREND_CAP ? [] : periodMonths.flatMap((month) => {
+    const full = monthWindow(month);
+    if (!full) return [];
+    const from = full.from < input.range.current.from ? input.range.current.from : full.from;
+    const through = full.through > input.range.current.through ? input.range.current.through : full.through;
+    const window = spanWindow(from, through, month);
+    if (!window) return [];
+    const built = buildOwnerPnlMonth({
+      ...narrowed,
+      month,
+      window,
+      charges,
+      fees: feeFor(window, feesInNet),
+      sources,
+      categories,
+      revenueKnown: input.revenueKnown && covered(window),
+    });
+    const fx = fixedCalc && fixedOn ? fixedCalc(window, input.revenueKnown && covered(window), filter.vehicleId) : null;
+    const fixedCents = reserveSetAside(fx?.line).expenseCents;
+    const operatingCents = built?.expenseCents ?? null;
+    const feesCents = built?.feesCents ?? null;
+    return [{
+      month,
+      operatingCents,
+      fixedCents,
+      feesCents,
+      expensesCents: operatingCents !== null && feesCents !== null ? operatingCents + fixedCents + feesCents : null,
+    }];
+  });
+
   const names = new Map((directory.people ?? []).map((person) => [person.driverId, person.name.trim() || "Renter"]));
   const renters = renterRevenue(narrowed, charges, input.range.current, sources, names);
   const unattributed = unattributedRows(narrowed, charges, input.range.current, sources);
@@ -563,6 +612,7 @@ export function buildOwnerPnlView(input: {
     reserveBalance,
     cars,
     trend,
+    expenseMonths,
     trendCapped: monthsFrom(input.range.trendFrom, input.range.trendThrough).length > TREND_CAP,
     receivables,
     unattributed,

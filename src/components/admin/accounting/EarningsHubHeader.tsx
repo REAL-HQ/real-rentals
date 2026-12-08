@@ -1,5 +1,7 @@
-import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { STATUS_CARD, STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
+import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { AppSelect } from "@/components/ui/app-select";
@@ -8,6 +10,7 @@ import {
   CHART_NOTE,
   EARNINGS_BUCKETS,
   EXPENSES_HELP,
+  EXPENSES_SERIES,
   MONTH_LABELS,
   OUTLOOK_SERIES,
   REFUNDS_HELP,
@@ -20,10 +23,10 @@ import {
   formatEarningsDate,
   formatEarningsSpan,
   headlineEarnedCents,
+  monthlyExpenseCents,
   scopeEarningsTiles,
   type EarningsHub,
 } from "@/lib/earnings-hub";
-import { profitTone } from "@/lib/accounting-kpis";
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
@@ -113,6 +116,23 @@ export function EarningsHubHeader({
     () => (outlookRead.data ? outlookForYear(outlookRead.data, year, vehicleId || null) : null),
     [outlookRead.data, year, vehicleId],
   );
+  // Toll and ticket bills by month for the year, the same ledger read the Expenses card adds for its period.
+  const readLedger = useServerFn(listExpensePage);
+  const tollScope = JSON.stringify({ from: span?.from ?? null, through: span?.through ?? null, vehicle: vehicleId || "" });
+  const [tollRead, setTollRead] = useState<{ key: string; byMonth: Record<string, number> | null } | null>(null);
+  useEffect(() => {
+    if (!span) return;
+    let cancelled = false;
+    readLedger({ data: { from: span.from, through: span.through, vehicleId: vehicleId || null, page: 1, pageSize: 1 } })
+      .then((page) => { if (!cancelled) setTollRead({ key: tollScope, byMonth: page?.tollsByMonth ?? null }); })
+      .catch(() => { if (!cancelled) setTollRead({ key: tollScope, byMonth: null }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tollScope, readLedger]);
+  const expensesByMonth = useMemo(
+    () => (read.view ? monthlyExpenseCents({ year, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
+    [read.view, year, tollRead, tollScope],
+  );
   // All-time Reserve balance: company wide on the read, narrowed to one car when the vehicle filter is on.
   const reserve = read.view?.reserveBalance
     ? { since: read.view.reserveBalance.since, row: reserveFor(read.view.reserveBalance, vehicleId || null) }
@@ -140,6 +160,7 @@ export function EarningsHubHeader({
       onMonth={onMonth}
       onVehicle={onVehicle}
       outlook={outlook}
+      expensesByMonth={expensesByMonth}
       outlookFailed={outlookRead.failed}
       kpis={kpis}
       kpisLoading={!!kpisLoading}
@@ -167,6 +188,7 @@ export function EarningsHubView({
   onMonth,
   onVehicle,
   outlook,
+  expensesByMonth,
   outlookFailed,
   kpis,
   kpisLoading,
@@ -175,6 +197,8 @@ export function EarningsHubView({
   onHistory,
   onPayments,
 }: {
+  /** Jan through Dec expenses for the chart, cents. Same source as the Expenses card. */
+  expensesByMonth?: readonly (number | null)[] | null;
   /** All-time Reserve balance. Null when Fixed Costs are not on this read, so the card is left out. */
   reserve?: ReserveCard | null;
   reserveLoading?: boolean;
@@ -287,6 +311,7 @@ export function EarningsHubView({
           hub={hub}
           year={year}
           outlook={outlook}
+          expensesByMonth={expensesByMonth ?? null}
           selectedMonth={month}
           onSelectMonth={(next) => onMonth(next === month ? null : next)}
         />
@@ -304,6 +329,7 @@ export function EarningsHubView({
             <LegendItem key={o.id} label={o.label} help={o.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />} />
           );
         })}
+        <LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />} />
         {hub && hub.refundsCents > 0 ? (
           <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border bg-white" style={{ borderColor: STATUS_COLORS.grayLight }} />} />
         ) : null}
@@ -401,9 +427,7 @@ function KpiRow({
   const overdueHelp = month == null
     ? OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help
     : "Open balance that was due in this month and is still unpaid as of today. Not in Earned.";
-  const netTone = kpis ? profitTone(kpis.profitCents) : "muted";
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
-  const toneStyle: CSSProperties = netTone === "good" ? { color: STATUS_TEXT.green } : netTone === "bad" ? { color: STATUS_TEXT.red } : { color: "#111114" };
   return (
     <div className={`mt-6 grid grid-cols-2 gap-3 ${reserve ? "md:grid-cols-3 2xl:grid-cols-6" : "lg:grid-cols-5"}`} data-testid="earnings-kpis">
       <KpiCard
@@ -413,14 +437,14 @@ function KpiRow({
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
       />
-      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} valueStyle={{ color: STATUS_TEXT.red }} />
+      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} fill={STATUS_CARD.red} />
       <KpiCard
         id="profit"
         label="Net Profit"
         help={netProfitHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve)}
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
-        valueStyle={toneStyle}
+        fill={STATUS_CARD.green}
       />
       {reserve ? (
         <KpiCard
@@ -432,7 +456,7 @@ function KpiRow({
           valueStyle={{ color: reserve.row && reserve.row.balanceCents > 0 ? STATUS_TEXT.green : "#111114" }}
         />
       ) : null}
-      <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} valueStyle={{ color: projected && projected > 0 ? STATUS_TEXT.yellow : "#111114" }} />
+      <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} fill={STATUS_CARD.yellow} />
       <KpiCard
         id="overdue"
         label="Overdue"
@@ -454,9 +478,12 @@ function KpiCard({
   value,
   loading,
   valueStyle,
+  fill,
   onOpen,
   testId,
 }: {
+  /** Whole-card color with its readable text color. The label, the (?) and the number all use `fg`. */
+  fill?: { bg: string; fg: string };
   id: string;
   label: string;
   help: string;
@@ -466,18 +493,24 @@ function KpiCard({
   onOpen?: () => void;
   testId?: string;
 }) {
+  const numberStyle = fill ? { color: fill.fg } : valueStyle;
   return (
-    <div className="min-w-0 rounded-xl border border-[#EDEDF0] bg-[#FAFAFB] px-4 py-3.5" data-testid={testId ?? `earnings-kpi-${id}`}>
-      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#55555E]">
+    <div
+      className={`min-w-0 rounded-xl border px-4 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-[#FAFAFB]"}`}
+      style={fill ? { background: fill.bg, borderColor: fill.bg, color: fill.fg } : undefined}
+      data-filled={fill ? "true" : undefined}
+      data-testid={testId ?? `earnings-kpi-${id}`}
+    >
+      <div className={`flex items-center gap-1.5 text-[12px] font-medium ${fill ? "" : "text-[#55555E]"}`}>
         <span>{label}</span>
-        <HelpTip label={label} help={help} />
+        <HelpTip label={label} help={help} {...(fill ? { color: fill.fg } : {})} />
       </div>
       {loading ? (
-        <div className="mt-2 h-7 w-24 animate-pulse rounded-md bg-[#EDEDF0]" aria-busy="true" />
+        <div className={`mt-2 h-7 w-24 animate-pulse rounded-md ${fill ? "bg-current opacity-25" : "bg-[#EDEDF0]"}`} aria-busy="true" />
       ) : onOpen ? (
-        <button type="button" onClick={onOpen} style={valueStyle} className="mt-1.5 text-left text-[22px] font-semibold tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
+        <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 text-left text-[22px] font-semibold tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
       ) : (
-        <div className="mt-1.5 text-[22px] font-semibold tabular-nums" style={valueStyle}>{value}</div>
+        <div className="mt-1.5 text-[22px] font-semibold tabular-nums" style={numberStyle}>{value}</div>
       )}
     </div>
   );

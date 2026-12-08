@@ -15,6 +15,14 @@ export const STATUS_TEXT = {
   green: "#1F7F36", yellow: "#946800", orange: "#C93400", red: "#D70015", blue: "#0062CC", gray: "#636366",
 } as const;
 
+// Whole-card fills with the text that goes on them (WCAG AA). Red and green use the darker
+// tone of the hue so white text passes 4.5:1; yellow keeps the base fill with dark text.
+export const STATUS_CARD = {
+  red: { bg: STATUS_TEXT.red, fg: "#FFFFFF" },       // 5.38:1
+  green: { bg: STATUS_TEXT.green, fg: "#FFFFFF" },   // 5.06:1
+  yellow: { bg: STATUS_COLORS.yellow, fg: "#111114" }, // 12.51:1
+} as const;
+
 // Soft backgrounds for pills/cards (same hue at low alpha).
 export const STATUS_TINT = {
   green: "rgba(76,217,100,0.14)", yellow: "rgba(255,204,51,0.20)", orange: "rgba(255,149,0,0.14)",

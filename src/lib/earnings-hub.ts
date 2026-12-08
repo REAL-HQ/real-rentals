@@ -94,6 +94,50 @@ export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color:
   { id: "overdue", label: "Overdue", color: STATUS_COLORS.orange, help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments. Open balance as of today." },
 ];
 
+/**
+ * Company expenses on the chart. Drawn below the $0 line so the red never
+ * reads as the red Incidentals in the revenue stack above it.
+ */
+export const EXPENSES_SERIES = {
+  id: "expenses",
+  label: "Expenses",
+  color: STATUS_COLORS.red,
+  help: `${EXPENSES_HELP} Shown below the $0 line for each month. The months add up to the Expenses card.`,
+} as const;
+
+/** The month's full expected amount. */
+export const PROJECTED_REVENUE_LABEL = "Projected Revenue";
+export const PROJECTED_REVENUE_HELP = "Collected + Upcoming + Overdue for the month";
+
+/** Collected + Upcoming + Overdue for one month, whole cents. */
+export function projectedRevenueCents(input: { collectedCents: number; upcomingCents: number; overdueCents: number }): number {
+  const part = (value: number) => (Number.isSafeInteger(value) ? value : 0);
+  return part(input.collectedCents) + part(input.upcomingCents) + part(input.overdueCents);
+}
+
+/**
+ * Expenses for each month of a year, Jan through Dec, whole cents. The same
+ * parts the Expenses card adds: operating expenses, Fixed Costs (reserve
+ * excluded) and Stripe fees from the Owner P&L, plus toll and ticket bills
+ * from the Expenses ledger. A month whose P&L part did not load is null. A
+ * missing toll read counts as $0, the same as the card.
+ */
+export function monthlyExpenseCents(input: {
+  year: number;
+  expenseMonths: readonly { month: string; expensesCents: number | null }[] | null | undefined;
+  tollsByMonth?: Readonly<Record<string, number>> | null;
+}): (number | null)[] {
+  const byMonth = new Map((input.expenseMonths ?? []).map((row) => [row.month, row.expensesCents]));
+  return MONTH_LABELS.map((_, i) => {
+    const key = `${input.year}-${String(i + 1).padStart(2, "0")}`;
+    const tolls = input.tollsByMonth?.[key];
+    const tollCents = tolls != null && Number.isSafeInteger(tolls) ? tolls : 0;
+    if (!byMonth.has(key)) return tollCents;
+    const base = byMonth.get(key);
+    return base == null ? null : base + tollCents;
+  });
+}
+
 /** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
 export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
 
@@ -394,6 +438,23 @@ export function chartScale(maxCents: number): { maxCents: number; ticks: number[
   return { maxCents: Math.round(top * 100), ticks: [0, 1, 2, 3, 4].map((i) => Math.round(step * i * 100)) };
 }
 
+/**
+ * The same axis with room below $0 for Expenses. The revenue side keeps its
+ * ticks and the same step continues below, so $0 is always a tick. With nothing below zero it is chartScale unchanged.
+ */
+export function chartScaleSigned(maxCents: number, belowCents: number): { minCents: number; maxCents: number; ticks: number[] } {
+  const below = Math.max(0, belowCents);
+  if (below <= 0) return { minCents: 0, ...chartScale(maxCents) };
+  // Keep the revenue side exactly as it was, then add the same step below $0 as far as Expenses reach.
+  const base = chartScale(maxCents > 0 ? maxCents : below);
+  const step = base.ticks[1]!;
+  const stepsDown = Math.max(1, Math.ceil(below / step));
+  const ticks: number[] = [];
+  for (let i = stepsDown; i >= 1; i--) ticks.push(-step * i);
+  ticks.push(...base.ticks);
+  return { minCents: ticks[0]!, maxCents: ticks[ticks.length - 1]!, ticks };
+}
+
 /** $9,604 for the headline and legend, $9,604.46 when cents are asked for. */
 export function formatEarnings(cents: number, withCents = false): string {
   const value = cents / 100;
@@ -409,6 +470,7 @@ export function formatEarnings(cents: number, withCents = false): string {
 export function formatAxis(cents: number): string {
   const dollars = cents / 100;
   if (dollars === 0) return "$0";
+  if (dollars < 0) return `-${formatAxis(-cents)}`;
   if (dollars >= 1000) return `$${Number((dollars / 1000).toFixed(1)).toString()}k`;
   return `$${Math.round(dollars)}`;
 }

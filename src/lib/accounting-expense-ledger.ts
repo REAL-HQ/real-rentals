@@ -152,6 +152,8 @@ export type AssembledLedger = {
   totalCents: number | null;
   /** Toll and ticket rows in `rows`, cents. Null when the toll scan was cut off. */
   tollsCents: number | null;
+  /** The same toll and ticket rows by month (YYYY-MM), cents. They add up to tollsCents. Null when it is null. */
+  tollsByMonth: Record<string, number> | null;
   /** Stripe rows in `rows`, cents. Null when the fee read failed. */
   feesCents: number | null;
   /** Manual rows in `rows`, cents. Null when the expense scan was cut off. */
@@ -439,6 +441,16 @@ function sumCents(rows: readonly LedgerDraft[], source?: LedgerSource | "tolls")
   }, 0);
 }
 
+function tollsByMonth(rows: readonly LedgerDraft[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of rows) {
+    if (row.source !== "toll" && row.source !== "ticket") continue;
+    const month = String(row.incurred_on ?? "").slice(0, 7);
+    out[month] = (out[month] ?? 0) + Math.round(row.amount * 100);
+  }
+  return out;
+}
+
 /**
  * Manual expenses, toll and ticket bills, and Stripe fee rows for one period.
  * Filters apply after the union, so a source or category filter cannot hide
@@ -500,6 +512,7 @@ export function assembleLedger(input: {
     rows,
     totalCents: complete ? sumCents(rows) : null,
     tollsCents: input.tollsCapped ? null : sumCents(rows, "tolls"),
+    tollsByMonth: input.tollsCapped ? null : tollsByMonth(rows),
     feesCents: feesKnown ? sumCents(rows, "stripe") : null,
     manualCents: input.expensesCapped ? null : sumCents(rows, "manual"),
     feesKnown,

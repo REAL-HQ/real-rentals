@@ -271,9 +271,9 @@ describe("header source", () => {
     expect(src).toContain("earnings-hub-period");
     expect(src).not.toContain("earnings-hub-earned-note");
   });
-  test("the Expenses amount uses the shared red text color", () => {
+  test("the Expenses card is filled with the shared darker red (Dec 8 2026: the whole card, not only the amount)", () => {
     const card = src.match(/<KpiCard id="expenses"[^\n]*/)?.[0] ?? "";
-    expect(card).toContain("valueStyle={{ color: STATUS_TEXT.red }}");
+    expect(card).toContain("fill={STATUS_CARD.red}");
     expect(STATUS_TEXT.red).toBe("#D70015");
   });
   test("legend is centered as a group, with each item centered", () => {
