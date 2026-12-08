@@ -336,6 +336,30 @@ function LegendItem({ label, help, swatch }: { label: string; help: string; swat
   );
 }
 
+/**
+ * Card help text (Dolmar, Dec 8 2026): the cards show the label, the (?) and the main number only.
+ * What used to sit under the number is said here, from the same values, so nothing is lost.
+ */
+const cardMoney = (cents: number) => formatEarnings(cents, true);
+
+export function grossRevenueHelp(periodWord: string, refundsCents: number | null | undefined): string {
+  const base = `Collected in the ${periodWord}, before refunds. Verified Stripe charges plus recorded payments. Held funds are excluded.`;
+  return refundsCents ? `${base} Refunds for the period: ${cardMoney(refundsCents)}.` : base;
+}
+
+export function netProfitHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null): string {
+  const base = `Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses. The reserve set-aside is not included.`;
+  if (!reserveCents) return base;
+  const after = afterReserveCents != null ? ` Net after reserve: ${cardMoney(afterReserveCents)}.` : "";
+  return `${base} Reserve set-aside for the period: ${cardMoney(reserveCents)}.${after}`;
+}
+
+/** All-time text, then the spent and paid-from-revenue figures for the same scope (the company, or the selected car). */
+export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | null): string {
+  const base = reserveHelp(sinceLabel);
+  return row ? `${base} ${reserveCardDetail(row, cardMoney)}.` : base;
+}
+
 function KpiRow({
   kpis,
   loading,
@@ -385,33 +409,27 @@ function KpiRow({
       <KpiCard
         id="revenue"
         label="Gross Revenue"
-        help={`Collected in the ${periodWord}, before refunds. Verified Stripe charges plus recorded payments. Held funds are excluded.`}
+        help={grossRevenueHelp(periodWord, loading ? null : kpis?.refundsCents)}
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
-        detail={!loading && kpis && kpis.refundsCents ? `Refunds ${formatEarnings(kpis.refundsCents, true)}` : undefined}
       />
       <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} valueStyle={{ color: STATUS_TEXT.red }} />
       <KpiCard
         id="profit"
         label="Net Profit"
-        help={`Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.`}
+        help={netProfitHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve)}
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
         valueStyle={toneStyle}
-        detail={!loading && kpis?.reserveCents ? [
-          `Reserve Set-Aside ${formatEarnings(kpis.reserveCents, true)}`,
-          afterReserve != null ? `Net After Reserve ${formatEarnings(afterReserve, true)}` : "",
-        ].filter(Boolean) : undefined}
       />
       {reserve ? (
         <KpiCard
           id="reserves"
           label="Reserves"
-          help={reserveHelp(formatDateUs(reserve.since))}
+          help={reservesCardHelp(formatDateUs(reserve.since), reserveLoading ? null : reserve.row)}
           value={reserveLoading ? null : reserve.row ? formatEarnings(reserve.row.balanceCents, true) : "-"}
           loading={reserveLoading}
           valueStyle={{ color: reserve.row && reserve.row.balanceCents > 0 ? STATUS_TEXT.green : "#111114" }}
-          detail={!reserveLoading && reserve.row ? reserveCardDetail(reserve.row, (cents) => formatEarnings(cents, true)) : undefined}
         />
       ) : null}
       <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} valueStyle={{ color: projected && projected > 0 ? STATUS_TEXT.yellow : "#111114" }} />
@@ -435,7 +453,6 @@ function KpiCard({
   help,
   value,
   loading,
-  detail,
   valueStyle,
   onOpen,
   testId,
@@ -445,7 +462,6 @@ function KpiCard({
   help: string;
   value: string | null;
   loading: boolean;
-  detail?: string | string[];
   valueStyle?: CSSProperties;
   onOpen?: () => void;
   testId?: string;
@@ -463,9 +479,6 @@ function KpiCard({
       ) : (
         <div className="mt-1.5 text-[22px] font-semibold tabular-nums" style={valueStyle}>{value}</div>
       )}
-      {Array.isArray(detail)
-        ? detail.map((line) => <div key={line} className="mt-0.5 text-[12px] text-[#55555E]">{line}</div>)
-        : detail ? <div className="mt-0.5 text-[12px] text-[#55555E]">{detail}</div> : null}
     </div>
   );
 }

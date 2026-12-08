@@ -16,7 +16,7 @@ import {
 import { buildOwnerPnlView, resolvePnlRange, type PnlPreset } from "../src/lib/owner-pnl-range";
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import { buildFixedCosts, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
-import { EarningsHubView } from "../src/components/admin/accounting/EarningsHubHeader";
+import { EarningsHubView, reservesCardHelp } from "../src/components/admin/accounting/EarningsHubHeader";
 
 const cost = (vehicleId: string, date: string, dollars: number, category = "repair", service = false): ReserveCost => ({ vehicleId, date, cents: Math.round(dollars * 100), category, service });
 // November: $300 set aside for car a, $90 for car b ($10 and $3 a day).
@@ -200,12 +200,14 @@ describe("Reserves card and Reserve column", () => {
     />,
   );
 
-  test("the card shows the balance and the two sublines, between Net Profit and Upcoming Revenue", () => {
+  test("the card shows the balance only, between Net Profit and Upcoming Revenue; the detail is in its tooltip", () => {
     const html = render({ since: "2026-11-01", row: { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 } });
     expect(html).toContain('data-testid="earnings-kpi-reserves"');
     expect(html).toContain("Reserves");
     expect(html).toContain("$531.82");
-    expect(html).toContain("Spent $168.18 · $1,257.50 Paid From Revenue");
+    // Dec 8 2026: main number only. Spent and Paid From Revenue moved into the (?) tooltip.
+    expect(html).not.toContain("Paid From Revenue");
+    expect(reservesCardHelp("Nov 1, 2026", { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 })).toContain("Spent $168.18 · $1,257.50 Paid From Revenue.");
     expect(html).toContain("md:grid-cols-3 2xl:grid-cols-6");
     expect(html.indexOf("earnings-kpi-profit")).toBeLessThan(html.indexOf("earnings-kpi-reserves"));
     expect(html.indexOf("earnings-kpi-reserves")).toBeLessThan(html.indexOf("earnings-kpi-projected"));

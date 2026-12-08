@@ -115,7 +115,7 @@ export function reserveFor(balance: ReserveBalance | null | undefined, vehicleId
 type Money = (cents: number) => string;
 const dollars: Money = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
-/** "Spent $X · $Y Paid From Revenue" under the Reserves card. */
+/** "Spent $X · $Y Paid From Revenue": said in the Reserves card (?) tooltip, never under the number. */
 export function reserveCardDetail(row: ReserveCarBalance, money: Money = dollars): string {
   return `Spent ${money(row.spentCents)} · ${money(row.paidFromRevenueCents)} Paid From Revenue`;
 }
