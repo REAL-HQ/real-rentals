@@ -92,7 +92,7 @@ export type OutlookSeries = "upcoming" | "overdue";
 export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
   // Shared palette: Upcoming yellow; Overdue is the app's only orange.
   { id: "upcoming", label: "Upcoming", color: STATUS_COLORS.yellow, help: "Rent scheduled for later this year. Not collected yet and not in Earned." },
-  { id: "overdue", label: "Overdue", color: STATUS_COLORS.orange, help: "Rent and charges that were due and not paid yet. Same as Overdue Now on Payments. Open balance as of today." },
+  { id: "overdue", label: "Overdue", color: STATUS_COLORS.orange, help: "Rent and charges that were due and not paid yet, including earlier months still unpaid. Same as Overdue Now on Payments. Open balance as of today." },
 ];
 
 /**

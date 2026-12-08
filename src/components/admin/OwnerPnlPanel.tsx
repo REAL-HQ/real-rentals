@@ -28,8 +28,9 @@ import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
 import { breakdownRows, type BreakdownRow } from "@/lib/earnings-breakdown";
 import type { TableRows } from "./accounting/TableBits";
 import type { BreakdownGrain } from "@/lib/earnings-page-scope";
-import { buildEarningsStatement, categoryRows as expenseCategoryRows, scopeFromView, sumParts, withRemainder, type ArchivedMetricsRow, type CompanyMetricsRow, type EarningsMetrics, type EarningsStatement, type MetricParts, type MetricsScope } from "@/lib/earnings-metrics";
+import { buildEarningsStatement, scopeFromView, sumParts, type ArchivedMetricsRow, type CompanyMetricsRow, type EarningsMetrics, type EarningsStatement, type MetricParts, type MetricsScope } from "@/lib/earnings-metrics";
 import { byVehicleExportRows } from "@/lib/by-vehicle-export";
+import { breakdownExportRows, breakdownTotals, categoryExportRows, categoryPillRows, categoryTotalCents, renterExportRows, renterPillRows, renterTotalCents, sourceExportRows, sourcePillRows, sourceTotalCents, summaryExportRows } from "@/lib/earnings-pill-export";
 import type { BreakdownTolls } from "@/lib/earnings-breakdown";
 
 /**
@@ -228,7 +229,7 @@ export function OwnerPnlReport({
   statement: pageStatement,
   earningsScope,
   breakdownTolls = null,
-  onCarRows,
+  onExportRows,
 }: {
   /** The page's one set of figures (lib/earnings-metrics.ts). Without it the table builds the same statement from `view` alone. */
   statement?: EarningsStatement | null;
@@ -236,8 +237,8 @@ export function OwnerPnlReport({
   earningsScope?: MetricsScope;
   /** Toll and ticket bills by day and by month, for the By Day / Week / Month table. */
   breakdownTolls?: BreakdownTolls;
-  /** The By Vehicle rows as shown (search, sort, special rows, Total), for Export CSV. */
-  onCarRows?: (rows: TableRows) => void;
+  /** The rows of the pill on screen, as shown (search, sort, special rows, Total), for Export CSV. Every pill reports its own. */
+  onExportRows?: (pill: PnlViewId, rows: TableRows) => void;
   /** The "By Month" pill's grouping: the period by day, by week or by month. */
   grain?: BreakdownGrain;
   view: OwnerPnlView;
@@ -296,8 +297,8 @@ export function OwnerPnlReport({
   );
   const totalProjected = totals.projected ? { ...totals.projected, netCents: totalMetrics.projectedNetCents } : undefined;
   useEffect(() => {
-    if (!onCarRows || pnlView !== "by_car") return;
-    onCarRows(byVehicleExportRows({
+    if (!onExportRows || pnlView !== "by_car") return;
+    onExportRows("by_car", byVehicleExportRows({
       cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.currentRenter?.name ?? (row.inFleet === false ? null : "Available"), weeklyRate: row.weeklyRate, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
       archived: archivedRow,
       company: companyRow,
@@ -305,22 +306,18 @@ export function OwnerPnlReport({
       totalGoalCents: totals.projected?.goalCents,
       totalReserveCents: totals.reserveBalanceCents,
     }));
-  }, [onCarRows, pnlView, cars, archivedRow, companyRow, totalMetrics, totals]);
+  }, [onExportRows, pnlView, cars, archivedRow, companyRow, totalMetrics, totals]);
   const breakdown = useMemo(() => breakdownRows(view, grain, breakdownTolls), [view, grain, breakdownTolls]);
   const monthlyGoalCents = fleetGoalCents ?? Math.round(((carView ?? view).fixed?.netGoal ?? NET_GOAL_PER_CAR) * 100);
   // The other pills add up to the cards: a row is added for whatever the listed rows do not hold (refunds, income with no renter).
   const periodRevenue = statement?.period?.revenueCents ?? null;
-  const renterRows = useMemo(() => {
-    const listed = searchRows(view.renters, q, (r) => r.name).filter((row) => row.revenueCents !== 0);
-    return searching ? listed : withRemainder(listed, (row) => row.revenueCents, periodRevenue, (cents) => ({ id: "remainder", name: cents < 0 ? "Refunds" : "No Renter", revenueCents: cents }));
-  }, [view, q, searching, periodRevenue]);
-  const categoryRows = useMemo(() => searchRows(expenseCategoryRows(view, tollsCents, scope), q, (r) => r.label), [view, tollsCents, scope, q]);
+  // The rows and the Total of each pill come from lib/earnings-pill-export.ts, which also builds its Export CSV.
+  const renterRows = useMemo(() => renterPillRows(view, q, periodRevenue), [view, q, periodRevenue]);
+  const categoryRows = useMemo(() => categoryPillRows(view, tollsCents, scope, q), [view, tollsCents, scope, q]);
+  const breakdownTotal = useMemo(() => breakdownTotals(breakdown), [breakdown]);
   const allTime = (carView ?? view).preset === "all_time";
   const lines = useMemo(() => statementRows({ ...view, tollsCents }), [view, tollsCents]);
-  const sourceRows = useMemo(() => {
-    const listed = searchRows(view.current.sources, q, (r) => r.label).filter((row) => row.cents !== 0);
-    return searching ? listed : withRemainder(listed, (row) => row.cents, periodRevenue, (cents) => ({ source: "other" as const, label: cents < 0 ? "Refunds" : "Not Listed Above", cents }));
-  }, [view, q, searching, periodRevenue]);
+  const sourceRows = useMemo(() => sourcePillRows(view, q, periodRevenue), [view, q, periodRevenue]);
   const attention = attentionItems({
     openCents: view.receivables.openCents,
     openCount: view.receivables.openCount,
@@ -365,7 +362,7 @@ export function OwnerPnlReport({
 
       {pnlView === "summary" && (
         <>
-          <PnlStatement rows={lines} />
+          <PnlStatement rows={lines} onShown={(rows) => onExportRows?.("summary", summaryExportRows(rows))} />
           <NeedsAttention view={view} items={attention} />
         </>
       )}
@@ -381,7 +378,8 @@ export function OwnerPnlReport({
               ]}
               rows={sourceRows}
               rowKey={(row) => row.label}
-              total={{ source: "Total", range: money(sourceRows.reduce((sum, row) => sum + row.cents, 0)) }}
+              total={{ source: "Total", range: money(sourceTotalCents(sourceRows)) }}
+              onOrder={(rows) => onExportRows?.("by_source", sourceExportRows(rows))}
             />
           )}
         </Section>
@@ -398,7 +396,8 @@ export function OwnerPnlReport({
               ]}
               rows={renterRows}
               rowKey={(row) => row.id}
-              total={{ renter: "Total", revenue: money(renterRows.reduce((sum, row) => sum + row.revenueCents, 0)) }}
+              total={{ renter: "Total", revenue: money(renterTotalCents(renterRows)) }}
+              onOrder={(rows) => onExportRows?.("by_renter", renterExportRows(rows))}
             />
           )}
         </Section>
@@ -411,6 +410,7 @@ export function OwnerPnlReport({
               columns={[
                 { key: "month", header: grain === "day" ? "Day" : grain === "week" ? "Week" : "Month", kind: "date", get: (point) => point.key, cell: (point) => point.label },
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
+                ...(breakdownTotal.refundsCents !== 0 ? [{ key: "refunds", header: "Refunds", help: "Money returned to renters on these days. Revenue minus Refunds adds up to the Revenue card, and Net already has them taken off.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.refundsCents ?? 0, cell: (point: BreakdownRow) => money(point.refundsCents ?? 0) }] : []),
                 { key: "expenses", header: "Expenses", help: EXPENSES_HELP, kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
                 ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Fixed costs counted by the day: commercial insurance, GPS and Spare Trackers, and renter insurance.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
                 { key: "company", header: "Fees And Tolls", help: "Stripe fees, and toll and ticket bills by the day they are dated. Expenses + Fixed Costs + Fees And Tolls add up to the Expenses card.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.companyCents ?? 0, cell: (point: BreakdownRow) => money(point.companyCents ?? 0) },
@@ -420,12 +420,14 @@ export function OwnerPnlReport({
               rowKey={(point) => point.key}
               total={{
                 month: "Total",
-                revenue: money(breakdown.reduce((sum, point) => sum + (point.revenueCents ?? 0), 0)),
-                expenses: money(breakdown.reduce((sum, point) => sum + (point.expenseCents ?? 0), 0)),
-                fixed: money(breakdown.reduce((sum, point) => sum + (point.fixedCents ?? 0), 0)),
-                company: money(breakdown.reduce((sum, point) => sum + (point.companyCents ?? 0), 0)),
-                net: money(breakdown.reduce((sum, point) => sum + (point.netCents ?? 0), 0)),
+                revenue: money(breakdownTotal.revenueCents),
+                refunds: money(breakdownTotal.refundsCents),
+                expenses: money(breakdownTotal.expenseCents),
+                fixed: money(breakdownTotal.fixedCents),
+                company: money(breakdownTotal.companyCents),
+                net: money(breakdownTotal.netCents),
               }}
+              onOrder={(rows) => onExportRows?.("by_month", breakdownExportRows(rows, grain, !!view.fixed))}
             />
           )}
         </Section>
@@ -441,7 +443,8 @@ export function OwnerPnlReport({
               ]}
               rows={categoryRows}
               rowKey={(row) => row.key}
-              total={{ category: "Total", range: money(categoryRows.reduce((sum, row) => sum + row.cents, 0)) }}
+              total={{ category: "Total", range: money(categoryTotalCents(categoryRows)) }}
+              onOrder={(rows) => onExportRows?.("by_category", categoryExportRows(rows))}
             />
           )}
         </Section>
@@ -868,7 +871,7 @@ function Section({ title, help, children, testId }: { title: string; help?: stri
   );
 }
 
-function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
+function PnlStatement({ rows, onShown }: { rows: readonly StatementRow[]; /** The lines on screen, in the order on screen, for Export CSV. */ onShown?: (rows: StatementRow[]) => void }) {
   const [showZeros, setShowZeros] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   const parents = new Set(rows.flatMap((row) => (row.parentId ? [row.parentId] : [])));
@@ -893,6 +896,8 @@ function PnlStatement({ rows }: { rows: readonly StatementRow[] }) {
     for (const child of children.get(row.id) ?? []) append(child);
   };
   for (const row of sorted.rows) append(row);
+  // Reported after every render: the callback only stores the rows for Export CSV.
+  useEffect(() => { onShown?.(ordered.filter((row) => visible.has(row.id))); });
   const depthOf = (row: StatementRow) => {
     let depth = 0;
     let parentId = row.parentId;
@@ -1025,11 +1030,13 @@ type SimpleColumn<T> = {
   cell: (row: T) => ReactNode;
 };
 
-function SimpleTable<T>({ columns, rows, rowKey, limit, total }: { columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number; /** A Total row: one cell per column key. It is the sum of every row, folded ones included. */ total?: Record<string, ReactNode> }) {
+function SimpleTable<T>({ columns, rows, rowKey, limit, total, onOrder }: { /** The rows in the order on screen (folded ones included, as the Total row counts them), for Export CSV. */ onOrder?: (rows: T[]) => void; columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number; /** A Total row: one cell per column key. It is the sum of every row, folded ones included. */ total?: Record<string, ReactNode> }) {
   const spec = Object.fromEntries(columns.map((column) => [column.key, { kind: column.kind, get: column.get, firstDir: column.firstDir }]));
   const amountKey = columns.find((column) => column.kind === "number")?.key;
   const sorted = useTableSort(rows, spec, limit && amountKey ? { initial: { key: amountKey, dir: "desc" } } : undefined);
   const [showAll, setShowAll] = useState(false);
+  // Reported after every render: the callback only stores the rows for Export CSV.
+  useEffect(() => { onOrder?.(sorted.rows); });
   const capped = limit != null && sorted.rows.length > limit;
   return (
     <div className="space-y-2">

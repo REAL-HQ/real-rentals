@@ -417,7 +417,7 @@ function KpiRow({
     : "Rent scheduled in this month that is not collected yet. Not in Earned.";
   const overdueHelp = month == null
     ? OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help
-    : "Open balance that was due in this month and is still unpaid as of today. Not in Earned.";
+    : "Open balance still unpaid as of today. It includes earlier months still unpaid, which count in the current month, so a finished month shows $0. Not in Earned.";
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
   return (
     <div className={`mt-6 grid grid-cols-2 gap-3 ${reserve ? "md:grid-cols-3 2xl:grid-cols-6" : "lg:grid-cols-5"}`} data-testid="earnings-kpis">

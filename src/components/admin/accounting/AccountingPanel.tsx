@@ -73,6 +73,7 @@ import { ReimbursementDetails } from "./ReimbursementDetails";
 import { LEDGER_COLUMNS, REIMBURSEMENT_COLUMNS, REVENUE_COLUMNS, useColumnVisibility } from "./columns";
 import { EXPENSE_CATEGORY_OPTIONS, INCOME_SOURCE_OPTIONS, RECEIPT_STATUS_OPTIONS, REIMBURSEMENT_METHOD_OPTIONS, REVENUE_STATUS_OPTIONS, expenseCategoryLabel } from "./labels";
 import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
+import { pillExportName } from "@/lib/earnings-pill-export";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
@@ -373,8 +374,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     () => (tollsNow && scopeTollCents(earningsScope, tollsNow.cents) !== 0 ? { byDay: tollsNow.byDay, byMonth: tollsNow.byMonth } : null),
     [tollsNow, earningsScope],
   );
-  // The By Vehicle rows as they are on screen (search, sort, Archived Vehicles, Company Costs, Total), for Export CSV.
-  const carRowsOnScreen = useRef<TableRows | null>(null);
+  // The rows of the pill on screen (search, sort, special rows, Total), for Export CSV. Each pill reports its own.
+  const pillRowsOnScreen = useRef<{ pill: string; rows: TableRows } | null>(null);
   const refresh = () => {
     setRefreshKey((n) => n + 1);
     window.dispatchEvent(new Event(EXPENSES_CHANGED_EVENT));
@@ -398,7 +399,12 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   };
   const exportCsv = async () => {
     try {
-      if (carPeriodOn && carRowsOnScreen.current) return downloadText(`earnings-by-vehicle-${stamp}.csv`, toCsv(carRowsOnScreen.current));
+      if (ownerOverview) {
+        // Export CSV is the table on screen, for every pill. A pill with no table has nothing to export.
+        const shown = pillRowsOnScreen.current;
+        if (!shown || shown.pill !== state.report) return toast.error("Nothing To Export.");
+        return downloadText(`earnings-${pillExportName(shown.pill, grain)}-${stamp}.csv`, toCsv(shown.rows));
+      }
       if (state.view === "overview" && owner.view) return downloadCsv(owner.view, sharedTolls);
       const out = await listRows();
       if (!out) return toast.error("Could Not Export.");
@@ -628,7 +634,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
       {state.view === "overview" && source === "owner_pnl" && (
         ownerFuture ? <p className="text-sm text-[#55555E]" data-testid="pnl-future-period">This Period Has Not Started Yet</p>
-          : owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onCarRows={(rows) => { carRowsOnScreen.current = rows; }} />
+          : owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onExportRows={(pill, rows) => { pillRowsOnScreen.current = { pill, rows }; }} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

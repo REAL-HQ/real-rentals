@@ -3,7 +3,8 @@
  * down by day, by business week (Sunday through Saturday) or by month. The figures are the Owner
  * P&L's own: a month is a trend month, and a day or a week is built on the server exactly like one.
  * Toll and ticket bills (the Expenses ledger) are added by their day, so the rows add up to the
- * cards: Revenue, and Expenses + Fixed Costs + Fees And Tolls = the Expenses card.
+ * cards: Revenue - Refunds = the Revenue card, and Expenses + Fixed Costs + Fees And Tolls = the
+ * Expenses card.
  * Pure: this only picks, labels and adds rows.
  */
 import { dayRangeLabel } from "@/lib/by-vehicle-period";
@@ -16,6 +17,8 @@ export type BreakdownRow = {
   label: string;
   revenueCents: number | null;
   expenseCents: number | null;
+  /** Refunds for the row's days: what the row's Net takes off its Revenue beyond the costs. 0 when a part did not load. The Revenue column is before refunds, so Revenue - Refunds adds up to the Revenue card. */
+  refundsCents?: number;
   fixedCents?: number;
   /** Stripe fees plus toll and ticket bills for the row's days. */
   companyCents?: number;
@@ -37,11 +40,16 @@ type Point = { revenueCents: number | null; expenseCents: number | null; fixedCe
 
 function row(key: string, label: string, point: Point, tollsCents: number): BreakdownRow {
   const companyCents = (point.feesCents ?? 0) + tollsCents;
+  // The P&L net is revenue - refunds - expenses - fixed costs - fees, so the refunds are what is left.
+  const refundsCents = point.revenueCents === null || point.expenseCents === null || point.netCents === null || point.feesCents == null
+    ? 0
+    : point.revenueCents - point.expenseCents - (point.fixedCents ?? 0) - point.feesCents - point.netCents;
   return {
     key,
     label,
     revenueCents: point.revenueCents,
     expenseCents: point.expenseCents,
+    refundsCents,
     ...(point.fixedCents !== undefined ? { fixedCents: point.fixedCents } : {}),
     companyCents,
     // The P&L net already has expenses, fixed costs and fees taken off; tolls and tickets come off here.

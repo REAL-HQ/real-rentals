@@ -4,19 +4,26 @@
  * and All Years, each with All Vehicles and with one car, every shared metric must match to the
  * cent. The records are invented and shaped like the real ones: a running month, a finished month,
  * a car archived after it earned, costs not split by car, a refund, money still overdue from the
- * finished month, and a toll bill dated after today.
+ * finished month (which counts in the current month, never in the finished one), and a toll bill
+ * dated after today.
  *
  * The same check on real numbers is scripts/earnings-reconciliation-live.ts (read-only snapshot).
  */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { buildFixedCosts, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
 import { spanWindow, type OwnerCharge, type OwnerPnlDirectory } from "../src/lib/owner-pnl";
 import type { OwnerFeeTxn } from "../src/lib/owner-pnl-fees";
 import { buildOwnerPnlView, resolvePnlRange, type OwnerPnlView, type PnlPreset } from "../src/lib/owner-pnl-range";
 import type { EarningsOutlook } from "../src/lib/earnings-outlook";
 import {
-  buildEarningsStatement, categoryRows, companyCostsOn, earningsMetrics, metricsScope, monthAheadShare, remainingFixedCents, scopedOutlook, scopeTollCents, withRemainder, ZERO_PARTS,
+  buildEarningsStatement, categoryRows, companyCostsOn, earningsMetrics, metricsScope, monthAheadShare, overdueMonth, remainingFixedCents, scopedOutlook, scopeTollCents, withRemainder, ZERO_PARTS,
 } from "../src/lib/earnings-metrics";
+import {
+  breakdownExportRows, breakdownTotals, categoryExportRows, categoryPillRows, categoryTotalCents, pillExportName, renterExportRows, renterPillRows, renterTotalCents,
+  sourceExportRows, sourcePillRows, sourceTotalCents, summaryExportRows,
+} from "../src/lib/earnings-pill-export";
+import { statementRows, visibleStatementRows } from "../src/lib/earnings-overview";
 import { breakdownRows } from "../src/lib/earnings-breakdown";
 import { byVehicleExportRows } from "../src/lib/by-vehicle-export";
 import { earningsYearChoices } from "../src/lib/earnings-page-scope";
@@ -153,7 +160,8 @@ describe("earnings reconciliation: headline = cards = overlay = By Vehicle Total
     expect(dec.vehicleExpenseCents).toBe(21818);
     expect(dec.companyCents).toBe(1045 + 1055 + 10000 + Math.round(8370 * 8 / 31));
     expect(dec.upcomingCents).toBe(245000);
-    expect(dec.overdueCents).toBe(10000);
+    // December's own $100 plus the $600 still unpaid from November: owed now, so it counts in the current month.
+    expect(dec.overdueCents).toBe(10000 + 60000);
     expect(dec.remainingFixedCents).toBeGreaterThan(0);
   });
 });
@@ -176,16 +184,42 @@ describe("the definitions", () => {
     expect(nov.overlay!.revenueCents).toBe(nov.statement.period!.revenueCents);
   });
 
-  test("a finished period has nothing upcoming and no fixed costs ahead: Projected is Actual plus what is still overdue from it", () => {
-    const nov = reconcile(SCOPES[1]!, null).statement.period!;
-    expect(nov.upcomingCents).toBe(0);
-    expect(nov.remainingFixedCents).toBe(0);
-    expect(nov.projectedExpensesCents).toBe(nov.expensesCents);
-    expect(nov.projectedNetCents).toBe(nov.actualNetCents + 60000);
-    // With nothing owed it is exactly Actual: the car with no overdue rent.
-    const car = reconcile(SCOPES[1]!, CAR).statement.period!;
-    expect(car.projectedRevenueCents).toBe(car.revenueCents);
-    expect(car.projectedNetCents).toBe(car.actualNetCents);
+  test("a finished period: Projected equals Actual, with Upcoming $0 and Overdue $0, on the cards, the overlay, the table and each car", () => {
+    for (const vehicleId of [null, CAR, "v2"]) {
+      const nov = reconcile(SCOPES[1]!, vehicleId);
+      for (const m of [nov.statement.period!, nov.overlay!, nov.statement.totals, ...nov.statement.cars.map((row) => row.metrics)]) {
+        expect(m.upcomingCents).toBe(0);
+        expect(m.overdueCents).toBe(0);
+        expect(m.remainingFixedCents).toBe(0);
+        expect(m.projectedRevenueCents).toBe(m.revenueCents);
+        expect(m.projectedExpensesCents).toBe(m.expensesCents);
+        expect(m.projectedNetCents).toBe(m.actualNetCents);
+      }
+    }
+  });
+
+  test("overdue from an earlier month is carried to the current month, so the year still holds every dollar once", () => {
+    expect(overdueMonth("2026-11", TODAY)).toBe("2026-12");
+    expect(overdueMonth("2025-06", TODAY)).toBe("2026-12");
+    expect(overdueMonth("2026-12", TODAY)).toBe("2026-12");
+    const dec = reconcile(SCOPES[0]!, null);
+    const nov = reconcile(SCOPES[1]!, null);
+    const year = reconcile(SCOPES[2]!, null);
+    const all = reconcile(SCOPES[3]!, null);
+    // The $600 unpaid from November sits on its car in December, on every surface.
+    expect(dec.statement.period!.overdueCents).toBe(70000);
+    expect(dec.overlay!.overdueCents).toBe(70000);
+    expect(dec.statement.totals.overdueCents).toBe(70000);
+    expect(dec.statement.cars.find((row) => row.car.id === "v2")!.metrics.overdueCents).toBe(70000);
+    expect(nov.statement.cars.find((row) => row.car.id === "v2")!.metrics.overdueCents).toBe(0);
+    // Moving it changes no longer period: the months add up to the year, and the year to All Years.
+    expect(nov.statement.period!.overdueCents + dec.statement.period!.overdueCents).toBe(year.statement.period!.overdueCents);
+    expect(year.statement.period!.overdueCents).toBe(70000);
+    expect(all.statement.period!.overdueCents).toBe(70000);
+    expect(year.statement.period!.projectedRevenueCents).toBe(year.statement.period!.revenueCents + 245000 + 70000);
+    // A year already over, viewed alone, keeps none of it.
+    expect(scopedOutlook(outlook, metricsScope({ year: 2025, month: null, today: TODAY }))).toMatchObject({ upcomingCents: 0, overdueCents: 0 });
+    expect(scopedOutlook({ entries: [{ month: "2025-06", vehicleId: "v1", upcomingCents: 0, overdueCents: 300 }] }, metricsScope({ year: 2026, month: 12, today: TODAY }))).toMatchObject({ overdueCents: 300 });
   });
 
   test("a running month adds the fixed costs for the days still ahead, per car, and Spare Trackers on the company row", () => {
@@ -272,9 +306,9 @@ describe("the leftovers", () => {
 
   test("Upcoming and Overdue follow the Vehicle and Renter filters; a Source or Category filter turns them off", () => {
     const base = { year: 2026, month: 12, today: TODAY } as const;
-    expect(scopedOutlook(outlook, metricsScope(base))).toMatchObject({ upcomingCents: 245000, overdueCents: 10000 });
+    expect(scopedOutlook(outlook, metricsScope(base))).toMatchObject({ upcomingCents: 245000, overdueCents: 70000 });
     expect(scopedOutlook(outlook, metricsScope({ ...base, vehicleId: "v1" }))).toMatchObject({ upcomingCents: 105000, overdueCents: 0 });
-    expect(scopedOutlook(outlook, metricsScope({ ...base, driverId: "d2" }))).toMatchObject({ upcomingCents: 140000, overdueCents: 10000 });
+    expect(scopedOutlook(outlook, metricsScope({ ...base, driverId: "d2" }))).toMatchObject({ upcomingCents: 140000, overdueCents: 70000 });
     expect(scopedOutlook(outlook, metricsScope({ ...base, source: "zelle" }))).toMatchObject({ upcomingCents: 0, overdueCents: 0 });
     expect(scopedOutlook(outlook, metricsScope({ ...base, category: "repair" }))).toMatchObject({ upcomingCents: 0, overdueCents: 0 });
     expect(scopedOutlook(outlook, metricsScope({ year: 2026, month: null, today: TODAY, driverId: "d2" }))).toMatchObject({ upcomingCents: 140000, overdueCents: 70000 });
@@ -329,5 +363,106 @@ describe("every other pill adds up to the cards", () => {
     expect(withRemainder([{ c: 5 }], (row) => row.c, 3, (c) => ({ c }))).toEqual([{ c: 5 }, { c: -2 }]);
     expect(withRemainder([{ c: 5 }], (row) => row.c, null, (c) => ({ c }))).toHaveLength(1);
     expect(earningsMetrics(ZERO_PARTS).projectedNetCents).toBe(0);
+  });
+});
+
+describe("Export CSV is the table on screen, for every pill: CSV Total = on-screen Total = the cards", () => {
+  const cents = (value: unknown) => Math.round(Number(value) * 100);
+  const totalOf = (rows: (string | number)[][], column: string) => cents(rows[rows.length - 1]![rows[0]!.indexOf(column)]);
+  const bodySum = (rows: (string | number)[][], column: string) => rows.slice(1, -1).reduce((sum, row) => sum + cents(row[rows[0]!.indexOf(column)]), 0);
+
+  for (const scope of SCOPES) {
+    const page = view(scope.page[0], scope.page[1], scope.page[2], null);
+    const tolls = tollCents(scope.tolls[0], scope.tolls[1]);
+    const mScope = metricsScope({ year: scope.year, month: scope.month, today: TODAY });
+    const period = buildEarningsStatement({ view: page, tollsCents: tolls, outlook, scope: mScope }).period!;
+
+    test(`${scope.name}: By Category`, () => {
+      const shown = categoryPillRows(page, tolls, mScope, "");
+      const csv = categoryExportRows(shown);
+      expect(csv[0]).toEqual(["Category", "This Range"]);
+      expect(csv.slice(1, -1).map((row) => row[0])).toEqual(shown.map((row) => row.label));
+      expect(csv[csv.length - 1]![0]).toBe("Total");
+      expect(bodySum(csv, "This Range")).toBe(totalOf(csv, "This Range"));
+      expect(totalOf(csv, "This Range")).toBe(categoryTotalCents(shown));
+      expect(totalOf(csv, "This Range")).toBe(period.expensesCents);
+      // The fixed-cost and company lines the screen adds are in the file too.
+      if (period.companyCents) expect(csv.map((row) => row[0])).toContain("Stripe Fees");
+    });
+
+    test(`${scope.name}: By Source`, () => {
+      const shown = sourcePillRows(page, "", period.revenueCents);
+      const csv = sourceExportRows(shown);
+      expect(csv[0]).toEqual(["Source", "This Range"]);
+      expect(csv.slice(1, -1).map((row) => row[0])).toEqual(shown.map((row) => row.label));
+      expect(bodySum(csv, "This Range")).toBe(totalOf(csv, "This Range"));
+      expect(totalOf(csv, "This Range")).toBe(sourceTotalCents(shown));
+      expect(totalOf(csv, "This Range")).toBe(period.revenueCents);
+    });
+
+    test(`${scope.name}: By Renter`, () => {
+      const shown = renterPillRows(page, "", period.revenueCents);
+      const csv = renterExportRows(shown);
+      expect(csv[0]).toEqual(["Renter", "Revenue"]);
+      expect(csv.slice(1, -1).map((row) => row[0])).toEqual(shown.map((row) => row.name));
+      expect(bodySum(csv, "Revenue")).toBe(totalOf(csv, "Revenue"));
+      expect(totalOf(csv, "Revenue")).toBe(renterTotalCents(shown));
+      expect(totalOf(csv, "Revenue")).toBe(period.revenueCents);
+    });
+
+    const grains = scope.month === null ? (["month"] as const) : (["day", "week", "month"] as const);
+    for (const grain of grains) {
+      test(`${scope.name}: ${pillExportName("by_month", grain)}`, () => {
+        const shown = breakdownRows(page, grain, { byDay: tollsBy(scope.tolls[0], scope.tolls[1], 10), byMonth: tollsBy(scope.tolls[0], scope.tolls[1], 7) });
+        const csv = breakdownExportRows(shown, grain, !!page.fixed);
+        const total = breakdownTotals(shown);
+        // The Refunds column is on screen and in the file only when the period has refunds (November's $25).
+        const refunds = page.current.refundsCents ?? 0;
+        expect(total.refundsCents).toBe(refunds);
+        expect(csv[0]).toEqual([grain === "day" ? "Day" : grain === "week" ? "Week" : "Month", "Revenue", ...(refunds ? ["Refunds"] : []), "Expenses", "Fixed Costs", "Fees And Tolls", "Net"]);
+        if (refunds) { expect(bodySum(csv, "Refunds")).toBe(totalOf(csv, "Refunds")); expect(totalOf(csv, "Refunds")).toBe(refunds); }
+        expect(csv.slice(1, -1).map((row) => row[0])).toEqual(shown.map((row) => row.label));
+        for (const [column, onScreen] of [["Revenue", total.revenueCents], ["Expenses", total.expenseCents], ["Fixed Costs", total.fixedCents], ["Fees And Tolls", total.companyCents], ["Net", total.netCents]] as const) {
+          expect(bodySum(csv, column)).toBe(totalOf(csv, column));
+          expect(totalOf(csv, column)).toBe(onScreen);
+        }
+        // The cards: Revenue here is collected money before refunds; Revenue - Refunds is the Revenue card.
+        expect(totalOf(csv, "Revenue")).toBe(page.current.revenueCents!);
+        expect(totalOf(csv, "Revenue") - total.refundsCents).toBe(period.revenueCents);
+        expect(totalOf(csv, "Expenses") + totalOf(csv, "Fixed Costs") + totalOf(csv, "Fees And Tolls")).toBe(period.expensesCents);
+        expect(totalOf(csv, "Net")).toBe(period.actualNetCents);
+      });
+    }
+
+    test(`${scope.name}: Summary`, () => {
+      const lines = statementRows({ ...page, tollsCents: tolls });
+      // On screen: zero lines hidden, groups closed.
+      const shown = visibleStatementRows(lines, { showZeros: false, expandedIds: [] });
+      const csv = summaryExportRows(shown);
+      expect(csv[0]).toEqual(["Line", "This Period", "Prior Period", "Change"]);
+      expect(csv.slice(1).map((row) => row[0])).toEqual(shown.map((row) => row.label));
+      const line = (label: string) => cents(csv.find((row) => row[0] === label)?.[1] ?? 0);
+      expect(line("Revenue") - line("Refunds")).toBe(period.revenueCents);
+      // Fixed Costs is a line under Expenses on screen; opened, every expense line adds up to the Expenses card.
+      const open = summaryExportRows(visibleStatementRows(lines, { showZeros: true, expandedIds: ["expenses"] }));
+      const openLine = (label: string) => cents(open.find((row) => row[0] === label)?.[1] ?? 0);
+      expect(openLine("Expenses") + openLine("Tolls & Tickets") + openLine("Fixed Costs") + openLine("Fees")).toBe(period.expensesCents);
+      // The statement's bottom line is the Net Profit card.
+      expect(line("Net")).toBe(period.actualNetCents);
+    });
+  }
+
+  test("a search exports only the matches, like the screen, and each pill has its own file name", () => {
+    const page = view("custom", "2026-11-01", "2026-11-30", null);
+    const shown = renterPillRows(page, "avery", 1);
+    expect(shown.map((row) => row.name)).toEqual(["Avery Stone"]);
+    expect(renterExportRows(shown).map((row) => row[0])).toEqual(["Renter", "Avery Stone", "Total"]);
+    expect(["by_category", "by_source", "by_renter", "summary", "by_car"].map((pill) => pillExportName(pill, "day"))).toEqual(["by-category", "by-source", "by-renter", "summary", "by-vehicle"]);
+    expect(pillExportName("by_month", "week")).toBe("by-week");
+    // Every pill reports its rows to Export CSV, and the page exports only the pill on screen.
+    const panel = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
+    for (const pill of ["by_car", "by_category", "by_source", "by_renter", "by_month", "summary"]) expect(panel).toContain(`onExportRows${pill === "by_car" ? "" : "?."}("${pill}",`);
+    const accounting = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
+    expect(accounting).toContain("shown.pill !== state.report");
   });
 });

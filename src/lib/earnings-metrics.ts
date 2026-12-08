@@ -12,14 +12,18 @@
  *   Projected Expenses    Expenses + the fixed costs for the days of the period still ahead
  *   Projected Net         Projected Revenue - Projected Expenses
  *
- * A finished period has nothing upcoming and no fixed costs ahead, so its Projected figures are its
- * Actual figures plus whatever from that period is still overdue.
+ * A finished period has nothing upcoming, nothing overdue and no fixed costs ahead, so its
+ * Projected figures ARE its Actual figures (Dolmar's rule). Overdue is money owed now: an amount
+ * that fell due in a month before the current one counts in the CURRENT month, never in the
+ * month it was due. So a past month viewed alone shows Upcoming $0 and Overdue $0, the current
+ * month's Overdue includes earlier months still unpaid, and the year and All Years still hold
+ * every dollar owed once.
  *
  * Company costs are not split by car. They count only when no Vehicle, Renter, Source or Category
  * filter is on (companyCostsOn); with a car picked, the cards, the overlay and the table all leave
  * them out, so the three still agree.
  */
-import type { EarningsOutlook, OutlookEntry } from "./earnings-outlook";
+import type { EarningsOutlook } from "./earnings-outlook";
 import { ledgerTollCents, reserveSetAside } from "./owner-pnl-fixed";
 import type { OwnerPnlView, PnlCarRow, PnlExpenseMonth } from "./owner-pnl-range";
 import { reserveFor } from "./reserve-balance";
@@ -184,39 +188,41 @@ export type ScopedOutlook = {
 };
 
 /**
- * The month an outlook entry counts in. Overdue is money owed now: in a view of the current year
- * (or one of its months) anything that fell due in an earlier year is carried to January, so
- * nothing owed is dropped.
+ * The month an overdue amount counts in. Overdue is money owed now, so anything that fell due
+ * before the current month is carried forward to the current month (earlier years included):
+ * a finished month keeps no Overdue of its own and nothing owed is dropped from the year.
  */
-function entryMonth(entry: OutlookEntry, scope: Pick<MetricsScope, "fromMonth" | "today">): string {
-  const thisYear = scope.today.slice(0, 4);
-  if (scope.fromMonth && scope.fromMonth.slice(0, 4) === thisYear && entry.month < `${thisYear}-01`) return `${thisYear}-01`;
-  return entry.month;
+export function overdueMonth(dueMonth: string, today: string): string {
+  const current = today.slice(0, 7);
+  return dueMonth < current ? current : dueMonth;
 }
 
 /**
  * Upcoming and Overdue for a scope, from the shared rental ledger (lib/earnings-outlook.ts). Null
  * while that read has not arrived. The period, the Vehicle filter and the Renter filter narrow
- * both; a Source or Category filter turns both off (receivablesOn).
+ * both; a Source or Category filter turns both off (receivablesOn). Upcoming counts in the month
+ * it is due; Overdue counts in overdueMonth().
  */
 export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null | undefined, scope: MetricsScope): ScopedOutlook | null {
   if (!outlook) return null;
   const out: ScopedOutlook = { upcomingCents: 0, overdueCents: 0, byCar: new Map(), byMonth: new Map() };
   if (!receivablesOn(scope)) return out;
+  const inScope = (month: string) => month <= scope.endMonth && !(scope.fromMonth && month < scope.fromMonth);
+  const add = (month: string, carKey: string, upcomingCents: number, overdueCents: number) => {
+    if ((!upcomingCents && !overdueCents) || !inScope(month)) return;
+    out.upcomingCents += upcomingCents;
+    out.overdueCents += overdueCents;
+    const car = out.byCar.get(carKey) ?? { upcomingCents: 0, overdueCents: 0 };
+    out.byCar.set(carKey, { upcomingCents: car.upcomingCents + upcomingCents, overdueCents: car.overdueCents + overdueCents });
+    const slot = out.byMonth.get(month) ?? { upcomingCents: 0, overdueCents: 0 };
+    out.byMonth.set(month, { upcomingCents: slot.upcomingCents + upcomingCents, overdueCents: slot.overdueCents + overdueCents });
+  };
   for (const entry of outlook.entries) {
     if (scope.vehicleId && entry.vehicleId !== scope.vehicleId) continue;
     if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
-    const month = entryMonth(entry, scope);
-    if (month > scope.endMonth) continue;
-    // Earlier than the period: only overdue that was carried forward (above) is kept.
-    if (scope.fromMonth && month < scope.fromMonth) continue;
-    out.upcomingCents += entry.upcomingCents;
-    out.overdueCents += entry.overdueCents;
     const carKey = entry.vehicleId ?? "";
-    const car = out.byCar.get(carKey) ?? { upcomingCents: 0, overdueCents: 0 };
-    out.byCar.set(carKey, { upcomingCents: car.upcomingCents + entry.upcomingCents, overdueCents: car.overdueCents + entry.overdueCents });
-    const slot = out.byMonth.get(month) ?? { upcomingCents: 0, overdueCents: 0 };
-    out.byMonth.set(month, { upcomingCents: slot.upcomingCents + entry.upcomingCents, overdueCents: slot.overdueCents + entry.overdueCents });
+    add(entry.month, carKey, entry.upcomingCents, 0);
+    add(overdueMonth(entry.month, scope.today), carKey, 0, entry.overdueCents);
   }
   return out;
 }
