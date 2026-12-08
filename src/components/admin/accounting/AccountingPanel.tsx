@@ -471,6 +471,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // ---- left toolbar controls
   const views = accountingViewsFor(tier);
   const subs = expenseSubtabsFor(tier);
+  // By Vehicle links to Expenses > Fixed > Vehicles. Fixed is Owner only, so nobody else gets the link.
+  const canOpenFixed = tierAllows(tier, "owner") && subs.some((s) => s.id === "fixed");
   const left = state.view === "expenses"
     ? <SegmentPills label="Expenses" testId="expense-subtabs" items={EXPENSE_SUBTABS.filter((s) => subs.some((x) => x.id === s.id))} value={state.sub ?? "ledger"} onChange={setSub} />
     : state.view === "overview" && source === "owner_pnl"
@@ -539,7 +541,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       </>)}
 
       {state.view === "overview" && source === "owner_pnl" && (
-        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} />
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} {...(canOpenFixed ? { onFixedCosts: () => setSub("fixed") } : {})} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

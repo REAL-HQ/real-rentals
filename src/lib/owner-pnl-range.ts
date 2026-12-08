@@ -7,7 +7,7 @@ import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/o
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type ReserveCost } from "@/lib/reserve-balance";
 import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
-import { formatDateUs } from "@/lib/fixed-costs";
+import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
@@ -89,6 +89,13 @@ export type PnlCarRow = {
   /** All-time Reserve balance for this car. Ignores the period. Set when Fixed Costs are on and all-time totals are known. */
   reserveBalanceCents?: number;
   reserve?: ReserveCarBalance;
+  /**
+   * Projected monthly net from today's rates: the Fixed Costs page's Projected Profit for this car.
+   * Ignores the period and the filters. Set when Fixed Costs are on and the car is in the fleet;
+   * null when the car has no rent or rate.
+   */
+  projectedNetCents?: number | null;
+  projected?: ProjectedCarNet;
 };
 
 export type PnlTrendPoint = {
@@ -432,6 +439,8 @@ export function buildOwnerPnlView(input: {
   const purchases = new Map((directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
   const directoryVehicles = new Map((directory.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
+  // Projected Net / Mo: one row per fleet car, straight from the Fixed Costs basis this read already loaded.
+  const projectedByCar = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, projectedCarNet(car)]));
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
@@ -464,6 +473,7 @@ export function buildOwnerPnlView(input: {
       allTimeNetCents: allNet,
       ...(fixedBasis ? { refundsCents: refund, fixedCents: fixedCar } : {}),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
+      ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
       daysIdle: Math.max(0, spanDays - rented),
       utilizationPct: spanDays > 0 ? Math.round((rented / spanDays) * 1000) / 10 : null,

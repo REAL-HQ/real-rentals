@@ -750,6 +750,42 @@ export function carLeftover(row: Pick<CarNetRow, "revenue" | "cost">): number | 
 }
 
 /**
+ * One car's projected monthly net, for tables outside the Fixed Costs page (Earnings > Overview > By Vehicle).
+ * It is the Fixed Costs page's own row: carBudget for the costs and goal, carLeftover for the figure
+ * ("Projected Profit" = Rent minus Monthly Cost), and the same Met / Below status as its Goal column.
+ * Monthly, from today's rates; never date filtered. A car with no rent has no figure and no status.
+ */
+export type ProjectedCarNet = {
+  /** Rent minus Monthly Cost for one month. Null when the car has no rent or rate. */
+  netCents: number | null;
+  /** The car's monthly net goal: its override, else NET_GOAL_PER_CAR. */
+  goalCents: number;
+  goalOverridden: boolean;
+  /** Null when the car has no rent or rate. */
+  status: CarNetStatus | null;
+};
+
+export function projectedCarNet(car: FixedCostCar, goal?: number): ProjectedCarNet {
+  const row = carBudget(car, goal);
+  const profit = car.expectedRevenue == null ? null : carLeftover(row);
+  return {
+    netCents: profit == null ? null : Math.round(profit * 100),
+    goalCents: Math.round(row.goal * 100),
+    goalOverridden: row.goalOverridden,
+    status: car.expectedRevenue == null ? null : row.status,
+  };
+}
+
+/** The Goal column wording, shared by Fixed Costs and By Vehicle. */
+export function goalStatusLabel(status: CarNetStatus | null | undefined): string | null {
+  if (status == null) return null;
+  if (status === "met") return FIXED_COSTS_COPY.goalMet;
+  if (status === "below") return FIXED_COSTS_COPY.goalBelow;
+  if (status === "incomplete") return FIXED_COSTS_COPY.goalIncomplete;
+  return FIXED_COSTS_COPY.goalUnknown;
+}
+
+/**
  * Every monthly cost that lands on each car in the fleet: its share of the
  * fleet insurance lines (Roamly), its renter's policy, its own tracker fee (every car
  * carries one, installed or not; spare trackers stay fleet overhead), and the maintenance reserve. A car that is not in the
