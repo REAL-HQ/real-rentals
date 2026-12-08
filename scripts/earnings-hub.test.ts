@@ -270,9 +270,10 @@ describe("header source", () => {
     expect(body).toMatch(/View Payments <ArrowRight/);
     expect(src).not.toContain("Transaction History <ArrowRight");
   });
-  test("the Expenses card is filled with the chart's own red (Dec 8 2026: one palette for cards and bars)", () => {
+  test("the Expenses card is white with the chart's own red as its top bar and number (Dec 8 2026: one palette for cards and bars)", () => {
     const card = src.match(/<KpiCard id="expenses"[^\n]*/)?.[0] ?? "";
-    expect(card).toContain("fill={STATUS_CARD.red}");
+    expect(card).toContain('tone="red"');
+    expect(card).not.toContain("filled");
     expect(STATUS_CARD.red.bg).toBe(STATUS_COLORS.red);
     expect(STATUS_COLORS.red).toBe("#FF3B30");
   });

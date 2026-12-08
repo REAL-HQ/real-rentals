@@ -280,8 +280,8 @@ describe("filled summary cards", () => {
     expect(readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8")).not.toMatch(palette);
   });
 
-  test("Expenses is red, Net Profit green, Upcoming Revenue yellow, with the label, (?) and number in the readable color", () => {
-    for (const [id, fill] of [["earnings-kpi-expenses", STATUS_CARD.red], ["earnings-kpi-profit", STATUS_CARD.green], ["earnings-kpi-projected", STATUS_CARD.yellow]] as const) {
+  test("Actual Net (So Far) is the one filled card, with the label, (?) and number in the readable color", () => {
+    for (const [id, fill] of [["earnings-kpi-profit", STATUS_CARD.green]] as const) {
       const markup = card(id);
       expect(markup).toContain(`background:${fill.bg}`);
       expect(markup).toContain('data-filled="true"');
@@ -291,11 +291,14 @@ describe("filled summary cards", () => {
     }
   });
 
-  test("Gross Revenue, Reserves and Overdue are not filled", () => {
-    for (const id of ["earnings-kpi-revenue", "earnings-kpi-reserves", "earnings-hub-overdue"]) {
-      const markup = card(id);
-      expect(markup).not.toContain('data-filled="true"');
-      expect(markup).toContain("bg-[#FAFAFB]");
+  test("Revenue, Expenses, Upcoming Revenue, Overdue and Projected Net are white, not filled", () => {
+    for (const id of ["earnings-kpi-revenue", "earnings-kpi-expenses", "earnings-kpi-projected", "earnings-hub-overdue", "earnings-kpi-projected-net"]) {
+      const markup = html.slice(html.indexOf(`data-testid="${id}"`) - 300, html.indexOf(`data-testid="${id}"`) + 40);
+      const open = markup.slice(markup.lastIndexOf("<div"));
+      expect(open).not.toContain('data-filled="true"');
+      expect(open).toContain("bg-white");
     }
+    expect(html.match(/data-filled="true"/g)).toHaveLength(1);
+    expect(html).not.toContain("earnings-kpi-reserves");
   });
 });

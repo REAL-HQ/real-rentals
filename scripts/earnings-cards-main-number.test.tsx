@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { EarningsHubView, grossRevenueHelp, netProfitHelp, reservesCardHelp, type EarningsKpis, type ReserveCard } from "../src/components/admin/accounting/EarningsHubHeader";
+import { EarningsHubView, actualNetHelp, grossRevenueHelp, netProfitHelp, reservesCardHelp, type EarningsKpis, type ReserveCard } from "../src/components/admin/accounting/EarningsHubHeader";
 import { reserveHelp } from "../src/lib/reserve-balance";
 import { netAfterReserve } from "../src/lib/owner-pnl-fixed";
 import { statementRows } from "../src/lib/earnings-overview";
@@ -33,8 +33,9 @@ describe("cards: label, (?) and the main number only", () => {
   test("each card is exactly its label, the ? and one value", () => {
     expect(cardText(html, "earnings-kpi-revenue")).toBe("Revenue ? $11,604.46");
     expect(cardText(html, "earnings-kpi-expenses")).toBe("Expenses ? $3,000.00");
-    expect(cardText(html, "earnings-kpi-profit")).toBe("Net Profit ? $8,000.00");
-    expect(cardText(html, "earnings-kpi-reserves")).toBe("Reserves ? $531.82");
+    expect(cardText(html, "earnings-kpi-profit")).toBe("Actual Net (So Far) ? $8,000.00");
+    expect(html).not.toContain("earnings-kpi-reserves");
+    expect(cardText(html, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
     expect(cardText(html, "earnings-kpi-projected")).toBe("Upcoming Revenue ? -");
     expect(cardText(html, "earnings-hub-overdue")).toBe("Overdue ? -");
   });
@@ -42,7 +43,7 @@ describe("cards: label, (?) and the main number only", () => {
     const failed = render(null, RESERVE, true);
     expect(cardText(failed, "earnings-kpi-revenue")).toBe("Revenue ? Unavailable");
     expect(cardText(failed, "earnings-kpi-projected")).toBe("Upcoming Revenue ? Unavailable");
-    expect(cardText(render(KPIS, { since: "2026-11-01", row: null }), "earnings-kpi-reserves")).toBe("Reserves ? -");
+    expect(cardText(failed, "earnings-kpi-projected-net")).toBe("Projected Net ? Unavailable");
   });
   test("KpiCard has no detail or caption slot left", () => {
     const src = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
@@ -67,6 +68,18 @@ describe("the details moved into the (?) tooltips", () => {
       expect(help).not.toContain("Reserve set-aside for the period");
       expect(help).not.toContain("Net after reserve");
     }
+  });
+  test("Actual Net (So Far): the tooltip carries the Reserve balance the removed Reserves card showed, then its detail", () => {
+    const after = netAfterReserve(KPIS.profitCents, KPIS.reserveCents!);
+    const help = actualNetHelp("selected year", KPIS.reserveCents, after, RESERVE);
+    expect(help.startsWith(netProfitHelp("selected year", KPIS.reserveCents, after))).toBe(true);
+    expect(help).toContain("Net after reserve: $7,641.76.");
+    expect(help).toContain(`Reserve balance: $531.82. ${reservesCardHelp("Nov 1, 2026", RESERVE.row)}`);
+    // Still loading, or the all-time totals did not arrive: no figure is made up.
+    expect(actualNetHelp("selected year", null, null, RESERVE, true)).not.toContain("Reserve balance:");
+    expect(actualNetHelp("selected year", null, null, { since: "2026-11-01", row: null })).not.toContain("Reserve balance:");
+    // Not the Owner P&L with Fixed Costs: the net text alone.
+    expect(actualNetHelp("selected year", null, null, null)).toBe(netProfitHelp("selected year", null, null));
   });
   test("Reserves: the all-time text plus Spent and Paid From Revenue for the same scope", () => {
     const help = reservesCardHelp("Nov 1, 2026", RESERVE.row);

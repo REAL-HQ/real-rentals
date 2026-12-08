@@ -8,10 +8,18 @@ import { readFileSync } from "node:fs";
 
 mock.module("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => { const b: any = { select: () => b, eq: () => b, maybeSingle: async () => ({ data: null, error: null }), insert: () => ({ select: () => ({ single: async () => ({ data: { id: "d" }, error: null }) }) }), update: () => b, then: (r: any) => r({ error: null }) }; return b; } } }));
 const { PORTAL_PAY_URL, initialPortalTab } = await import("@/lib/portal-pay-link");
-const { previewCapture } = await import("@/lib/automation-controls.server");
+const { setTestEmailSink } = await import("@/lib/email-test-guard");
 const email = await import("@/lib/email.server");
 
-async function html(run: () => Promise<unknown>) { return (await previewCapture(run))[0]!.html; }
+// The email guard skips every send in a test run before the preview path, so the template is read
+// through the guard's own test recorder: it receives what sendEmail was given and nothing is sent.
+async function html(run: () => Promise<unknown>) {
+  const seen: { html: string }[] = [];
+  const previous = setTestEmailSink(async (args) => { seen.push(args); return { ok: true, id: "test-sink" }; });
+  try { await run(); } finally { setTestEmailSink(previous); }
+  expect(seen).toHaveLength(1);
+  return seen[0]!.html;
+}
 const hrefs = (h: string) => [...h.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
 
 describe("Pay Now link", () => {

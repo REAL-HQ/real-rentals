@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
+import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "@/lib/status-colors";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
@@ -45,7 +45,21 @@ export type EarningsKpis = {
   profitCents: number | null;
   refundsCents: number | null;
   reserveCents?: number | null;
+  /** Projected Net for the period: the statement's own figure (earningsMetrics().projectedNetCents), the same one the overlay and the table Totals print. */
+  projectedNetCents?: number | null;
 };
+
+/** The cards' figures, straight from the page's one statement. No math here: every value is a field of the shared metrics. */
+export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents: number | null; reserveCents?: number | null }): EarningsKpis {
+  return {
+    revenueCents: period.revenueCents,
+    expensesCents: period.expensesCents,
+    profitCents: period.actualNetCents,
+    projectedNetCents: period.projectedNetCents,
+    refundsCents: extra.refundsCents,
+    reserveCents: extra.reserveCents ?? null,
+  };
+}
 
 /**
  * Earnings hub header (Dolmar t980u, Dec 4 2026). Owner only and read only.
@@ -232,7 +246,7 @@ export function EarningsHubView({
   metricsByMonth?: readonly (EarningsMetrics | null)[] | null;
   /** Upcoming and Overdue for the period in view, from the page's statement. */
   period?: PeriodOutlook | null;
-  /** All-time Reserve balance. Null when Fixed Costs are not on this read, so the card is left out. */
+  /** All-time Reserve balance, said in the Actual Net (So Far) tooltip. Null when Fixed Costs are not on this read. */
   reserve?: ReserveCard | null;
   reserveLoading?: boolean;
   hub: EarningsHub | null;
@@ -366,6 +380,36 @@ export function netProfitHelp(periodWord: string, reserveCents: number | null | 
   return `${base} Reserve set-aside for the period: ${cardMoney(reserveCents)}.${after}`;
 }
 
+/** The six cards, in order (Dolmar, Dec 8 2026). Only Actual Net is filled. */
+export const KPI_CARDS = [
+  { id: "revenue", label: "Revenue", tone: "green" },
+  { id: "expenses", label: "Expenses", tone: "red" },
+  { id: "profit", label: "Actual Net (So Far)", tone: "green" },
+  { id: "projected", label: "Upcoming Revenue", tone: "yellow" },
+  { id: "overdue", label: "Overdue", tone: "orange" },
+  { id: "projected-net", label: "Projected Net", tone: "green" },
+] as const;
+export type KpiTone = "green" | "red" | "yellow" | "orange";
+
+/**
+ * The number's color on a white card: the card's own base hue. Yellow is the exception, because
+ * yellow on white is 1.5:1, so its number is dark and only its top bar is yellow.
+ */
+export function kpiNumberColor(tone: KpiTone): string {
+  return tone === "yellow" ? STATUS_ON_FILL : STATUS_COLORS[tone];
+}
+
+export const PROJECTED_NET_HELP = "Projected Revenue minus Projected Expenses for the period. Projected Revenue is Revenue plus Upcoming Revenue plus Overdue. Projected Expenses are the expenses so far plus the fixed costs for the days still ahead. A finished period equals its Actual Net. The same figure as the chart's Projected Net and the By Vehicle Total.";
+
+/** Actual Net (So Far) help: the net text, then the all-time Reserve balance the Reserves card used to show. */
+export function actualNetHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null, reserve: ReserveCard | null, reserveLoading = false): string {
+  const base = netProfitHelp(periodWord, reserveCents, afterReserveCents);
+  if (!reserve) return base;
+  const row = reserveLoading ? null : reserve.row;
+  const balance = row ? ` Reserve balance: ${cardMoney(row.balanceCents)}.` : "";
+  return `${base}${balance} ${reservesCardHelp(formatDateUs(reserve.since), row)}`;
+}
+
 /** All-time text, then the spent and paid-from-revenue figures for the same scope (the company, or the selected car). */
 export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | null): string {
   const base = reserveHelp(sinceLabel);
@@ -419,45 +463,40 @@ function KpiRow({
     ? OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help
     : "Open balance still unpaid as of today. It includes earlier months still unpaid, which count in the current month, so a finished month shows $0. Not in Earned.";
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
+  const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
+  const net = loading ? null : scoped.netCents;
   return (
-    <div className={`mt-6 grid grid-cols-2 gap-3 ${reserve ? "md:grid-cols-3 2xl:grid-cols-6" : "lg:grid-cols-5"}`} data-testid="earnings-kpis">
+    <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="earnings-kpis">
       <KpiCard
         id="revenue"
         label={REVENUE_CARD_LABEL}
+        tone="green"
         help={grossRevenueHelp(periodWord, loading ? null : kpis?.refundsCents)}
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
       />
-      <KpiCard id="expenses" label="Expenses" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} fill={STATUS_CARD.red} />
+      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} />
       <KpiCard
         id="profit"
-        label="Net Profit"
-        help={netProfitHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve)}
+        label="Actual Net (So Far)"
+        tone={net != null && net < 0 ? "red" : "green"}
+        filled
+        help={actualNetHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve, reserve, reserveLoading)}
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
-        fill={STATUS_CARD.green}
       />
-      {reserve ? (
-        <KpiCard
-          id="reserves"
-          label="Reserves"
-          help={reservesCardHelp(formatDateUs(reserve.since), reserveLoading ? null : reserve.row)}
-          value={reserveLoading ? null : reserve.row ? formatEarnings(reserve.row.balanceCents, true) : "-"}
-          loading={reserveLoading}
-          valueStyle={{ color: reserve.row && reserve.row.balanceCents > 0 ? STATUS_TEXT.green : STATUS_ON_FILL }}
-        />
-      ) : null}
-      <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} fill={STATUS_CARD.yellow} />
+      <KpiCard id="projected" label="Upcoming Revenue" tone="yellow" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} />
       <KpiCard
         id="overdue"
         label="Overdue"
+        tone="orange"
         help={overdueHelp}
         value={money(overdue, outlookFailed && overdue == null)}
         loading={false}
-        valueStyle={{ color: overdue && overdue > 0 ? STATUS_TEXT.orange : STATUS_ON_FILL }}
         onOpen={onPayments && overdue ? () => onPayments("overdue") : undefined}
         testId="earnings-hub-overdue"
       />
+      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} />
     </div>
   );
 }
@@ -468,30 +507,34 @@ function KpiCard({
   help,
   value,
   loading,
-  valueStyle,
-  fill,
+  tone,
+  filled = false,
   onOpen,
   testId,
 }: {
-  /** Whole-card color with its readable text color. The label, the (?) and the number all use `fg`. */
-  fill?: { bg: string; fg: string };
+  /** The card's palette hue (STATUS_COLORS base). A white card shows it as a 4px top bar and in its number. */
+  tone: KpiTone;
+  /** The whole card in its hue with dark text. Actual Net only. */
+  filled?: boolean;
   id: string;
   label: string;
   help: string;
   value: string | null;
   loading: boolean;
-  valueStyle?: CSSProperties;
   onOpen?: () => void;
   testId?: string;
 }) {
-  const numberStyle = fill ? { color: fill.fg } : valueStyle;
+  const fill = filled ? STATUS_CARD[tone === "red" ? "red" : "green"] : null;
+  const numberStyle: CSSProperties = { color: fill ? fill.fg : kpiNumberColor(tone) };
   return (
     <div
-      className={`min-w-0 rounded-xl border px-4 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-[#FAFAFB]"}`}
+      className={`relative min-w-0 overflow-hidden rounded-xl border px-4 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-white"}`}
       style={fill ? { background: fill.bg, borderColor: fill.bg, color: fill.fg } : undefined}
       data-filled={fill ? "true" : undefined}
+      data-tone={tone}
       data-testid={testId ?? `earnings-kpi-${id}`}
     >
+      {fill ? null : <span aria-hidden="true" data-kpi-bar="true" className="absolute inset-x-0 top-0 h-1" style={{ background: STATUS_COLORS[tone] }} />}
       <div className={`flex items-center gap-1.5 text-[12px] font-medium ${fill ? "" : "text-[#55555E]"}`}>
         <span>{label}</span>
         <HelpTip label={label} help={help} {...(fill ? { color: fill.fg } : {})} />
@@ -499,9 +542,9 @@ function KpiCard({
       {loading ? (
         <div className={`mt-2 h-7 w-24 animate-pulse rounded-md ${fill ? "bg-current opacity-25" : "bg-[#EDEDF0]"}`} aria-busy="true" />
       ) : onOpen ? (
-        <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 text-left text-[22px] font-semibold tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
+        <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 text-left text-[24px] font-bold leading-8 tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
       ) : (
-        <div className="mt-1.5 text-[22px] font-semibold tabular-nums" style={numberStyle}>{value}</div>
+        <div className="mt-1.5 text-[24px] font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
       )}
     </div>
   );

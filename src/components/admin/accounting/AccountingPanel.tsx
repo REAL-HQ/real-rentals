@@ -54,7 +54,7 @@ import { ReimbursementForm, RenterReimbursements } from "../RenterReimbursements
 import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, ToolbarSearch } from "./AccountingToolbar";
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
-import { EarningsHubHeader } from "./EarningsHubHeader";
+import { EarningsHubHeader, kpisFromStatement } from "./EarningsHubHeader";
 import { earningsHistorySearch, historyByRentalRows } from "@/lib/earnings-hub";
 import { buildEarningsStatement, metricsScope, scopeTollCents } from "@/lib/earnings-metrics";
 import { earningsYearChoices } from "@/lib/earnings-page-scope";
@@ -566,13 +566,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       {ownerOverview && (
         <EarningsHubHeader
           day={day}
-          kpis={!ownerFuture && owner.view && statement?.period ? {
-            revenueCents: statement.period.revenueCents,
-            expensesCents: statement.period.expensesCents,
-            profitCents: statement.period.actualNetCents,
-            refundsCents: owner.view.current.refundsCents,
-            reserveCents: ownerKpis(owner.view).reserveCents,
-          } : null}
+          kpis={!ownerFuture && owner.view && statement?.period
+            ? kpisFromStatement(statement.period, { refundsCents: owner.view.current.refundsCents, reserveCents: ownerKpis(owner.view).reserveCents })
+            : null}
           period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
           activityYears={owner.view?.activityYears}
           kpisLoading={!ownerFuture && owner.loading && !owner.view}

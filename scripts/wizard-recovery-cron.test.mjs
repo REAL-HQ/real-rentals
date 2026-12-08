@@ -378,8 +378,12 @@ const ok = (name) => {
   };
   globalThis.__inserts = inserts;
   await build({
-    entryPoints: ["src/lib/email.server.ts"],
-    outfile: join(out, "email.mjs"),
+    // Two entries with shared chunks, so the test and the email code hold the SAME email-test-guard
+    // module: the guard skips every send in a test run and hands it to the recorder set below.
+    entryPoints: { email: "src/lib/email.server.ts", guard: "src/lib/email-test-guard.ts" },
+    outdir: join(out, "email"),
+    outExtension: { ".js": ".mjs" },
+    splitting: true,
     bundle: true,
     platform: "node",
     format: "esm",
@@ -395,16 +399,15 @@ const ok = (name) => {
       },
     ],
   });
-  const email = await import(pathToFileURL(join(out, "email.mjs")).href);
+  const email = await import(pathToFileURL(join(out, "email", "email.mjs")).href);
+  const guard = await import(pathToFileURL(join(out, "email", "guard.mjs")).href);
   const savedFetch = globalThis.fetch;
-  const savedKey = process.env.RESEND_API_KEY;
   const bodies = [];
-  process.env.RESEND_API_KEY = "synthetic-not-a-secret";
-  globalThis.fetch = async (url, init) => {
-    assert.equal(url, "https://api.resend.com/emails");
-    bodies.push(JSON.parse(init.body));
-    return new Response(JSON.stringify({ id: "fixture" }), { status: 200 });
-  };
+  let providerCalls = 0;
+  // Injected sender: the guard's test recorder gets what sendEmail was given. Nothing is sent, and
+  // any request at all fails the test (the email guard is not opted out of).
+  globalThis.fetch = async () => { providerCalls += 1; throw new Error("a test must not reach the network"); };
+  const previousSink = guard.setTestEmailSink(async (args) => { bodies.push(args); return { ok: true, id: "test-sink" }; });
   try {
     const before = Date.now();
     // example.com, not .invalid: a .invalid address is now suppressed before Resend (email-suppression.ts).
@@ -421,10 +424,16 @@ const ok = (name) => {
     assert.match(bodies[0].html, /private to you and works for 14 days/);
     assert.match(bodies[1].html, /works once and expires 30 minutes/);
     for (const b of bodies) assert.match(b.html, /drivereal\.com\/thank-you\?t=/);
+    assert.equal(bodies.length, 2);
+    assert.equal(providerCalls, 0, "no request left the test");
+    // Without the recorder the guard reports the send as skipped: nothing is sent in a test run.
+    guard.setTestEmailSink(null);
+    const skipped = await email.sendWizardRecoveryEmail({ to: "a@example.com", firstName: "A", applicationId: "app-1", variant: "72h" });
+    assert.deepEqual({ ok: skipped.ok, blocked: skipped.blocked, error: skipped.error }, { ok: false, blocked: "test", error: guard.TEST_EMAIL_SKIPPED_ERROR });
+    assert.equal(providerCalls, 0, "no request left the test");
   } finally {
+    guard.setTestEmailSink(previousSink);
     globalThis.fetch = savedFetch;
-    if (savedKey === undefined) delete process.env.RESEND_API_KEY;
-    else process.env.RESEND_API_KEY = savedKey;
   }
   ok("24h/72h reminders mint the 14-day link; abandoned keeps the 30-minute link; each says so");
 }

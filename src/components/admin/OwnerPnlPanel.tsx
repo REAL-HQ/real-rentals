@@ -658,7 +658,7 @@ function periodName(period: VehiclePeriodInfo | null | undefined): string {
 /** One sentence for a period still running: the actual columns stop today, Projected Net does not. */
 function soFarNote(period: VehiclePeriodInfo | null | undefined): string {
   return period?.soFar && period.toDate
-    ? ` This period is still running, so Fixed Costs and Actual Net run through today: ${period.toDate}. That is the "so far" tag, and it is why they match the Net Profit card. Projected Net is the full-period figure.`
+    ? ` This period is still running, so Fixed Costs and Actual Net run through today: ${period.toDate}. That is the "so far" tag, and it is why they match the Actual Net (So Far) card. Projected Net is the full-period figure.`
     : "";
 }
 

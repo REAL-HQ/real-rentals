@@ -25,10 +25,9 @@ export function withAlpha(hex: string, alpha: number): string {
 /** Dark text for anything printed on a base fill (a filled card, a band). */
 export const STATUS_ON_FILL = "#111114";
 
-// Whole-card fills (Dolmar, Dec 8 2026): exactly the chart's base hues, so the cards, the bars, the
-// legend dots and the hover overlay are one palette. All three carry dark text. White on the red
-// base is 3.55:1: enough only for large text, and the card's 12px label and 22px semibold number
-// are not large text under WCAG, so red takes dark text too (5.3:1). Green is 9.9:1, yellow 12.5:1.
+// Whole-card fills: the chart's base hues with dark text. On Earnings > Overview only Actual Net
+// (So Far) is filled, green at or above $0 and red below (dark text: 10.25:1 on green, 5.31:1 on red).
+// The other cards are white with a 4px top bar and the number in the base hue.
 export const STATUS_CARD = {
   red: { bg: STATUS_COLORS.red, fg: STATUS_ON_FILL },
   green: { bg: STATUS_COLORS.green, fg: STATUS_ON_FILL },

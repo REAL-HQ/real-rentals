@@ -222,7 +222,7 @@ describe('"so far"', () => {
   test("the Fixed Costs and Actual Net tooltips say the running period stops today and Projected Net does not", () => {
     for (const help of [actualNetHelp(P({})), fixedColumnHelp(P({}))]) {
       expect(help).toContain("run through today: Dec 1–8, 2026 (month to date)");
-      expect(help).toContain("match the Net Profit card");
+      expect(help).toContain("match the Actual Net (So Far) card");
       expect(help).toContain("Projected Net is the full-period figure.");
     }
     expect(actualNetHelp(P({ month: 11 }))).not.toContain("still running");

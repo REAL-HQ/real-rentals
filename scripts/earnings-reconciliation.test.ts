@@ -28,6 +28,11 @@ import { breakdownRows } from "../src/lib/earnings-breakdown";
 import { byVehicleExportRows } from "../src/lib/by-vehicle-export";
 import { earningsYearChoices } from "../src/lib/earnings-page-scope";
 import { formatReconciliation, reconcileScope, SHARED_METRICS } from "./earnings-reconciliation-lib";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { actualNetHelp, EarningsHubView, KPI_CARDS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
+import { reserveFor } from "../src/lib/reserve-balance";
+import { STATUS_COLORS, STATUS_ON_FILL, STATUS_TEXT } from "../src/lib/status-colors";
 
 const TODAY = "2026-12-08";
 const NOW = new Date("2026-12-08T17:00:00Z");
@@ -447,7 +452,7 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
       const open = summaryExportRows(visibleStatementRows(lines, { showZeros: true, expandedIds: ["expenses"] }));
       const openLine = (label: string) => cents(open.find((row) => row[0] === label)?.[1] ?? 0);
       expect(openLine("Expenses") + openLine("Tolls & Tickets") + openLine("Fixed Costs") + openLine("Fees")).toBe(period.expensesCents);
-      // The statement's bottom line is the Net Profit card.
+      // The statement's bottom line is the Actual Net (So Far) card.
       expect(line("Net")).toBe(period.actualNetCents);
     });
   }
@@ -464,5 +469,154 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
     for (const pill of ["by_car", "by_category", "by_source", "by_renter", "by_month", "summary"]) expect(panel).toContain(`onExportRows${pill === "by_car" ? "" : "?."}("${pill}",`);
     const accounting = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
     expect(accounting).toContain("shown.pill !== state.report");
+  });
+});
+
+/**
+ * The six summary cards (Dolmar, Dec 8 2026): Revenue, Expenses, Actual Net (So Far), Upcoming
+ * Revenue, Overdue, Projected Net. They are rendered here from the same statement the page gives
+ * them (kpisFromStatement), and each printed figure must equal the overlay and the table Totals.
+ *
+ * WCAG contrast of each palette hue used as a 24px bold number on the white card (measured below):
+ *   green  #4CD964  1.84:1    orange #FF9500  2.20:1    red #FF3B30  3.55:1    yellow #FFCC33  1.51:1
+ * Only red reaches the 3:1 large-text level; none reaches 4.5:1. Dolmar asked for the hue itself on
+ * the green, orange and red numbers, so they are not darkened. Yellow's number is dark (#111114,
+ * 18.85:1) and only its top bar is yellow. The filled Actual Net card carries dark text: 10.25:1 on
+ * green, 5.31:1 on red.
+ */
+describe("the six summary cards", () => {
+  const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  };
+  const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi! + 0.05) / (lo! + 0.05); };
+  const IDS = ["earnings-kpi-revenue", "earnings-kpi-expenses", "earnings-kpi-profit", "earnings-kpi-projected", "earnings-hub-overdue", "earnings-kpi-projected-net"] as const;
+
+  function cards(scope: (typeof SCOPES)[number], vehicleId: string | null, override?: Partial<EarningsKpis>) {
+    const result = reconcile(scope, vehicleId);
+    const pageView = view(scope.page[0], scope.page[1], scope.page[2], vehicleId);
+    const period = result.statement.period!;
+    const html = renderToStaticMarkup(createElement(EarningsHubView, {
+      hub: null, loading: false, problem: null, incomplete: false, year: scope.year, month: scope.month, day: TODAY,
+      onBar: () => {}, outlook: null, outlookFailed: false, onHistory: () => {}, onPayments: () => {},
+      kpis: { ...kpisFromStatement(period, { refundsCents: pageView.current.refundsCents }), ...override }, kpisLoading: false,
+      period: { upcomingCents: period.upcomingCents, overdueCents: period.overdueCents, known: true },
+      reserve: pageView.reserveBalance ? { since: pageView.reserveBalance.since, row: reserveFor(pageView.reserveBalance, vehicleId) } : null,
+    }));
+    const row = html.slice(html.indexOf('data-testid="earnings-kpis"'), html.lastIndexOf("<div", html.indexOf('data-testid="earnings-hub-footer"')));
+    const parts = row.split(/(?=<div class="relative min-w-0 overflow-hidden rounded-xl border)/).slice(1).map((markup) => ({
+      markup,
+      testId: /data-testid="([^"]+)"/.exec(markup)![1]!,
+      tone: /data-tone="([^"]+)"/.exec(markup)![1]! as KpiTone,
+      filled: /^<div[^>]*data-filled="true"/.test(markup),
+      background: /^<div[^>]*style="background:([^;"]+)/.exec(markup)?.[1] ?? null,
+      bar: /data-kpi-bar="true"[^>]*style="background:([^;"]+)"/.exec(markup)?.[1] ?? null,
+      label: /<span>([^<]+)<\/span>/.exec(markup)![1]!,
+      number: /tabular-nums[^>]*style="color:([^;"]+)"[^>]*>([^<]*)</.exec(markup) ?? /style="color:([^;"]+)"[^>]*class="[^"]*tabular-nums[^>]*>([^<]*)</.exec(markup)!,
+      text: markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+    }));
+    return { result, period, html, parts };
+  }
+
+  for (const scope of SCOPES) for (const vehicleId of [null, CAR]) {
+    test(`${scope.name}, ${vehicleId ? "One Car" : "All Vehicles"}: each card prints the overlay's and the table Totals' figure`, () => {
+      const { result, period, parts } = cards(scope, vehicleId);
+      const overlay = result.overlay!;
+      const totals = result.statement.totals;
+      const shown = parts.map((part) => part.number[2]);
+      const keys = ["revenueCents", "expensesCents", "actualNetCents", "upcomingCents", "overdueCents", "projectedNetCents"] as const;
+      expect(shown).toEqual(keys.map((key) => usd(totals[key])));
+      expect(shown).toEqual(keys.map((key) => usd(overlay[key])));
+      expect(shown).toEqual(keys.map((key) => usd(period[key])));
+      // Projected Net is the shared formula's own figure, not a sum made in the card.
+      expect(period.projectedNetCents).toBe(period.projectedRevenueCents - period.projectedExpensesCents);
+    });
+  }
+
+  const dec = cards(SCOPES[0]!, null);
+  test("exactly six cards, in order, with these labels, each showing only its label, the ? and one number", () => {
+    expect(KPI_CARDS.map((card) => card.label)).toEqual(["Revenue", "Expenses", "Actual Net (So Far)", "Upcoming Revenue", "Overdue", "Projected Net"]);
+    expect(dec.parts.map((part) => part.label)).toEqual(KPI_CARDS.map((card) => card.label));
+    expect(dec.parts.map((part) => part.testId)).toEqual([...IDS]);
+    for (const part of dec.parts) expect(part.text).toBe(`${part.label} ? ${part.number[2]}`);
+    expect(dec.html).toContain('class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"');
+  });
+
+  test("no Reserves card, and no Net Profit label; the Reserve balance is in the Actual Net (So Far) tooltip", () => {
+    expect(dec.html).not.toContain("earnings-kpi-reserves");
+    expect(dec.parts.map((part) => part.label)).not.toContain("Reserves");
+    expect(dec.parts.map((part) => part.label)).not.toContain("Net Profit");
+    const cardCents = dec.result.statement.reserve!.cardCents;
+    const pageView = view("custom", "2026-12-01", TODAY, null);
+    const help = actualNetHelp("selected month", null, null, { since: pageView.reserveBalance!.since, row: reserveFor(pageView.reserveBalance!, null) });
+    // The removed card's figure, which is also the By Vehicle table's Reserve total.
+    expect(help).toContain(`Reserve balance: ${usd(cardCents)}.`);
+    expect(cardCents).toBe(dec.result.statement.reserve!.rowsCents);
+    const source = readFileSync("src/components/admin/accounting/EarningsHubHeader.tsx", "utf8");
+    expect(source).toContain("help={actualNetHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve, reserve, reserveLoading)}");
+    expect(source).not.toContain('label="Reserves"');
+    expect(source).not.toContain('label="Net Profit"');
+  });
+
+  test("only Actual Net (So Far) is filled: green at or above $0, red below, dark text", () => {
+    expect(dec.parts.filter((part) => part.filled).map((part) => part.label)).toEqual(["Actual Net (So Far)"]);
+    const net = dec.parts[2]!;
+    expect(dec.period.actualNetCents).toBeGreaterThan(0);
+    expect(net.background).toBe(STATUS_COLORS.green);
+    expect(net.number[1]).toBe(STATUS_ON_FILL);
+    expect(net.bar).toBeNull();
+    const zero = cards(SCOPES[0]!, null, { profitCents: 0 }).parts[2]!;
+    expect(zero.background).toBe(STATUS_COLORS.green);
+    const negative = cards(SCOPES[0]!, null, { profitCents: -1 }).parts[2]!;
+    expect(negative.filled).toBe(true);
+    expect(negative.background).toBe(STATUS_COLORS.red);
+    expect(negative.number[1]).toBe(STATUS_ON_FILL);
+    expect(negative.number[2]).toBe("-$0.01");
+  });
+
+  test("the other five are white with a 4px top bar in a STATUS_COLORS base hue, and the number in the same hue (yellow's number is dark)", () => {
+    const base = [STATUS_COLORS.green, STATUS_COLORS.yellow, STATUS_COLORS.orange, STATUS_COLORS.red] as string[];
+    expect(base).toEqual(["#4CD964", "#FFCC33", "#FF9500", "#FF3B30"]);
+    const expected: Record<string, string> = { Revenue: STATUS_COLORS.green, Expenses: STATUS_COLORS.red, "Upcoming Revenue": STATUS_COLORS.yellow, Overdue: STATUS_COLORS.orange, "Projected Net": STATUS_COLORS.green };
+    for (const part of dec.parts.filter((p) => !p.filled)) {
+      expect(part.markup).toMatch(/^<div class="relative min-w-0 overflow-hidden rounded-xl border px-4 py-3\.5 border-\[#EDEDF0\] bg-white"/);
+      expect(part.background).toBeNull();
+      expect(part.markup).toContain('class="absolute inset-x-0 top-0 h-1"');
+      expect(part.bar).toBe(expected[part.label]!);
+      expect(base).toContain(part.bar!);
+      expect(part.number[1]).toBe(part.label === "Upcoming Revenue" ? STATUS_ON_FILL : part.bar!);
+      expect(part.number[1]).toBe(kpiNumberColor(part.tone));
+      expect(part.markup).toContain("text-[24px] font-bold");
+    }
+    // Every color on a card is a base hue or the one dark text color: no darker text shade, no tint.
+    const colors = dec.parts.flatMap((part) => [...part.markup.matchAll(/(?:background|color|border-color):(#[0-9A-Fa-f]{6}|rgba?\([^)]*\))/g)].map((m) => m[1]!));
+    for (const color of colors) expect([...base, STATUS_ON_FILL]).toContain(color);
+    for (const shade of Object.values(STATUS_TEXT)) expect(dec.parts.map((p) => p.markup).join("")).not.toContain(shade);
+  });
+
+  test("contrast of each hue as a number on white, recorded (none is darkened except yellow)", () => {
+    const ratio = (hex: string) => Number(contrast(hex, "#FFFFFF").toFixed(2));
+    expect({ green: ratio(STATUS_COLORS.green), orange: ratio(STATUS_COLORS.orange), red: ratio(STATUS_COLORS.red), yellow: ratio(STATUS_COLORS.yellow) })
+      .toEqual({ green: 1.84, orange: 2.2, red: 3.55, yellow: 1.51 });
+    expect(Number(contrast(STATUS_ON_FILL, "#FFFFFF").toFixed(2))).toBe(18.85);
+    expect(Number(contrast(STATUS_COLORS.green, STATUS_ON_FILL).toFixed(2))).toBe(10.25);
+    expect(Number(contrast(STATUS_COLORS.red, STATUS_ON_FILL).toFixed(2))).toBe(5.31);
+  });
+
+  test("Overdue still opens Payments on the Overdue filter", () => {
+    const overdue = dec.parts[4]!;
+    expect(dec.period.overdueCents).toBeGreaterThan(0);
+    expect(overdue.testId).toBe("earnings-hub-overdue");
+    expect(overdue.markup).toContain('aria-label="Open Overdue On Payments"');
+    const source = readFileSync("src/components/admin/accounting/EarningsHubHeader.tsx", "utf8");
+    expect(source).toContain('onOpen={onPayments && overdue ? () => onPayments("overdue") : undefined}');
+  });
+
+  test("the page hands the cards the statement's own figures", () => {
+    const accounting = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
+    expect(accounting).toContain("kpisFromStatement(statement.period,");
+    const period = dec.period;
+    expect(kpisFromStatement(period, { refundsCents: 0 })).toMatchObject({ revenueCents: period.revenueCents, expensesCents: period.expensesCents, profitCents: period.actualNetCents, projectedNetCents: period.projectedNetCents });
   });
 });

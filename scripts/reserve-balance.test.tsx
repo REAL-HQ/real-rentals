@@ -17,7 +17,7 @@ import {
 import { buildOwnerPnlView, resolvePnlRange, type PnlPreset } from "../src/lib/owner-pnl-range";
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import { buildFixedCosts, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
-import { EarningsHubView, reservesCardHelp } from "../src/components/admin/accounting/EarningsHubHeader";
+import { actualNetHelp, EarningsHubView, reservesCardHelp } from "../src/components/admin/accounting/EarningsHubHeader";
 
 const cost = (vehicleId: string, date: string, dollars: number, category = "repair", service = false): ReserveCost => ({ vehicleId, date, cents: Math.round(dollars * 100), category, service });
 // November: $300 set aside for car a, $90 for car b ($10 and $3 a day).
@@ -191,7 +191,7 @@ describe("reserve balance on the Owner P&L view", () => {
   });
 });
 
-describe("Reserves card and Reserve column", () => {
+describe("Reserve in the Actual Net tooltip and the Reserve column", () => {
   const render = (reserve: Parameters<typeof EarningsHubView>[0]["reserve"]) => renderToStaticMarkup(
     <EarningsHubView
       hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day="2026-12-07"
@@ -201,23 +201,23 @@ describe("Reserves card and Reserve column", () => {
     />,
   );
 
-  test("the card shows the balance only, between Net Profit and Upcoming Revenue; the detail is in its tooltip", () => {
-    const html = render({ since: "2026-11-01", row: { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 } });
-    expect(html).toContain('data-testid="earnings-kpi-reserves"');
-    expect(html).toContain("Reserves");
-    expect(html).toContain("$531.82");
+  test("there is no Reserves card (Dec 8 2026); the balance is said in the Actual Net (So Far) tooltip", () => {
+    const row = { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 };
+    const html = render({ since: "2026-11-01", row });
+    expect(html).not.toContain("earnings-kpi-reserves");
+    expect(html).not.toContain(">Reserves<");
+    expect(actualNetHelp("selected year", null, null, { since: "2026-11-01", row })).toContain("Reserve balance: $531.82.");
     // Dec 8 2026: main number only. Spent and Paid From Revenue moved into the (?) tooltip.
     expect(html).not.toContain("Paid From Revenue");
     expect(reservesCardHelp("Nov 1, 2026", { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 })).toContain("Spent $168.18 · $1,257.50 Paid From Revenue.");
-    expect(html).toContain("md:grid-cols-3 2xl:grid-cols-6");
-    expect(html.indexOf("earnings-kpi-profit")).toBeLessThan(html.indexOf("earnings-kpi-reserves"));
-    expect(html.indexOf("earnings-kpi-reserves")).toBeLessThan(html.indexOf("earnings-kpi-projected"));
+    expect(html).toContain("grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6");
+    expect(html.indexOf("earnings-kpi-profit")).toBeLessThan(html.indexOf('earnings-kpi-projected"'));
   });
 
-  test("no reserve data (not the Owner P&L with Fixed Costs): five cards, as before", () => {
+  test("no reserve data (not the Owner P&L with Fixed Costs): the same six cards", () => {
     const html = render(null);
     expect(html).not.toContain("earnings-kpi-reserves");
-    expect(html).toContain("lg:grid-cols-5");
+    expect(html).toContain("xl:grid-cols-6");
   });
 
   test("By Vehicle has a sortable Reserve column with the per-row tip and the all-time note", () => {
