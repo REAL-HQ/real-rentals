@@ -9,11 +9,12 @@ import {
   fillChargeIdsFromDirectory,
   monthWindow,
   previousMonth,
+  spanWindow,
   type OwnerCharge,
   type OwnerPnlDirectory,
   type OwnerPnlReport,
 } from "./owner-pnl";
-import type { FixedPnlBasis } from "./owner-pnl-fixed";
+import { FIXED_COSTS_SINCE, type FixedPnlBasis } from "./owner-pnl-fixed";
 import { buildOwnerPnlView, resolvePnlRange, stripeReadWindow, type OwnerPnlView, type PnlFilter, type PnlPreset } from "./owner-pnl-range";
 import type { OwnerFeeTxn } from "./owner-pnl-fees";
 
@@ -266,11 +267,18 @@ export async function runOwnerPnlView(input: {
   // Selected period, plus the prior period when a comparison is shown.
   // All Time is the only preset whose window is every charge since 2019.
   const stripeWindow = stripeReadWindow(range);
+  // The Reserve balance needs every charge since Fixed Costs began. The charge read is widened to
+  // cover it; the P&L still treats only the selected window (chargesCover) as known, so its numbers
+  // are the same as before.
+  const reserveWindow = input.loadFixed ? spanWindow(FIXED_COSTS_SINCE, today) : null;
+  const chargeWindow = reserveWindow
+    ? { gte: Math.min(stripeWindow.gte, reserveWindow.gte), lt: Math.max(stripeWindow.lt, reserveWindow.lt) }
+    : stripeWindow;
   const coversAllTime = stripeWindow.gte <= range.allTime.gte && stripeWindow.lt >= range.allTime.lt;
   const started = Date.now();
   const [directory, listed, fees, fixedResult] = await Promise.all([
     timed("directory", () => input.load()),
-    timed("charges", () => input.readCharges(stripeWindow)),
+    timed("charges", () => input.readCharges(chargeWindow)),
     timed("fees", () => input.readFeeLines(stripeWindow)),
     timed("fixed", async (): Promise<{ ok: true; fixed: FixedPnlBasis | null } | { ok: false }> => {
       if (!input.loadFixed) return { ok: true, fixed: null };
@@ -296,6 +304,7 @@ export async function runOwnerPnlView(input: {
     today,
     revenueKnown: true,
     allTimeRevenueKnown: listed.ok && coversAllTime,
+    reserveRevenueKnown: listed.ok && !!reserveWindow,
     chargesCover: stripeWindow,
     feesCover: fees.ok ? stripeWindow : null,
     collectLines: input.collectLines,

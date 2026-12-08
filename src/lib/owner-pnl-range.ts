@@ -5,7 +5,8 @@ import { countsAsOwed, feesOnlyLeft, isOverdueRow, type SummaryPayment } from "@
 import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
-import { excludeCoveredExpenses, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
+import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type ReserveCost } from "@/lib/reserve-balance";
+import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
 import { validFinanceDate } from "@/lib/unified-finance";
@@ -85,6 +86,9 @@ export type PnlCarRow = {
   daysIdle: number;
   utilizationPct: number | null;
   paybackPct: number | null;
+  /** All-time Reserve balance for this car. Ignores the period. Set when Fixed Costs are on and all-time totals are known. */
+  reserveBalanceCents?: number;
+  reserve?: ReserveCarBalance;
 };
 
 export type PnlTrendPoint = {
@@ -149,6 +153,8 @@ export type OwnerPnlView = {
     fixedCents?: number;
   };
   fixed?: PnlFixedBlock | null;
+  /** Per-car running Reserve balance, all-time through today. Company wide: ignores every filter. Set when Fixed Costs are on. */
+  reserveBalance?: ReserveBalance | null;
   cars: PnlCarRow[];
   trend: PnlTrendPoint[];
   trendCapped: boolean;
@@ -315,6 +321,8 @@ export function buildOwnerPnlView(input: {
   today: string;
   revenueKnown: boolean;
   allTimeRevenueKnown: boolean;
+  /** True when `charges` holds every charge since Fixed Costs began, even if all-time revenue is not known. Defaults to allTimeRevenueKnown. */
+  reserveRevenueKnown?: boolean;
   chargesCover?: { gte: number; lt: number } | null;
   /** Fixed Costs to charge. Omit to leave the P&L as it was. */
   fixed?: FixedPnlBasis | null;
@@ -375,6 +383,7 @@ export function buildOwnerPnlView(input: {
       revenueKnown: input.revenueKnown && covered(input.range.previous),
     })
     : null;
+  const serviceCosts: ReserveCost[] = [];
   const allTimeMonth = buildOwnerPnlMonth({
     ...directory,
     month: input.range.allTime.month,
@@ -382,6 +391,7 @@ export function buildOwnerPnlView(input: {
     charges: input.charges,
     fees: input.feeTxns && feesCovered(input.range.allTime) ? stripeFeeCostCents(input.feeTxns, input.range.allTime) : { ok: false },
     revenueKnown: input.allTimeRevenueKnown,
+    onExpense: (event) => { serviceCosts.push(event); },
   });
   if (!allTimeMonth) return null;
 
@@ -391,6 +401,20 @@ export function buildOwnerPnlView(input: {
   const fxCurrent: FixedForWindow | null = fixedCalc && fixedOn ? fixedCalc(input.range.current, input.revenueKnown && covered(input.range.current), filter.vehicleId) : null;
   const fxPrevious: FixedForWindow | null = fixedCalc && fixedOn && input.range.previous ? fixedCalc(input.range.previous, input.revenueKnown && covered(input.range.previous), filter.vehicleId) : null;
   const fxAll: FixedForWindow | null = fixedCalc ? fixedCalc(input.range.allTime, input.allTimeRevenueKnown, null) : null;
+  const reserveKnown = input.reserveRevenueKnown ?? input.allTimeRevenueKnown;
+  // Reserve balance: the same per-car set-aside, month by month, less each car's service costs in date order.
+  const reserveBalance: ReserveBalance | null = fixedCalc && fixedBasis
+    ? buildReserveBalance({
+      since: fixedBasis.since,
+      through: input.today,
+      known: reserveKnown && allTimeMonth.expensesComplete,
+      segments: fixedSegments(fixedBasis.since, input.today, fixedBasis.since).map((seg) => {
+        const part = fixedCalc({ from: seg.from, through: seg.through }, reserveKnown, null);
+        return { from: seg.from, through: seg.through, reserveByCar: Object.fromEntries(Object.entries(part.byCar).map(([id, line]) => [id, line.reserveCents])) };
+      }),
+      costs: serviceCosts,
+    })
+    : null;
   const withFixed = (month: OwnerPnlMonth, fx: FixedForWindow | null): OwnerPnlMonth => (
     fx && month.netCents !== null ? { ...month, netCents: month.netCents - reserveSetAside(fx.line).expenseCents } : month
   );
@@ -439,6 +463,7 @@ export function buildOwnerPnlView(input: {
       allTimeRevenueCents: allRevenue,
       allTimeNetCents: allNet,
       ...(fixedBasis ? { refundsCents: refund, fixedCents: fixedCar } : {}),
+      ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       daysRented: rented,
       daysIdle: Math.max(0, spanDays - rented),
       utilizationPct: spanDays > 0 ? Math.round((rented / spanDays) * 1000) / 10 : null,
@@ -525,6 +550,7 @@ export function buildOwnerPnlView(input: {
     fixed: fixedBasis && fxAll
       ? { since: fixedBasis.since, current: fxCurrent?.line ?? null, previous: fxPrevious?.line ?? null, allTime: fxAll.line, excludedCents: coveredExpenses?.excludedCents ?? 0, excludedCount: coveredExpenses?.excludedCount ?? 0, months: fxAll.months, spareMonthly: fixedBasis.spareMonthly }
       : null,
+    reserveBalance,
     cars,
     trend,
     trendCapped: monthsFrom(input.range.trendFrom, input.range.trendThrough).length > TREND_CAP,

@@ -25,6 +25,8 @@ import {
 } from "@/lib/earnings-hub";
 import { profitTone } from "@/lib/accounting-kpis";
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
+import { formatDateUs } from "@/lib/fixed-costs";
+import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
 import { SearchableSelect } from "./SearchableSelect";
 import { outlookForYear } from "@/lib/earnings-outlook";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
@@ -32,6 +34,9 @@ import { EarningsChart } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
 
 type Outlook = ReturnType<typeof outlookForYear>;
+
+/** `row` is null when the all-time totals did not finish loading. */
+export type ReserveCard = { since: string; row: ReserveCarBalance | null };
 
 export type EarningsKpis = {
   revenueCents: number | null;
@@ -108,6 +113,10 @@ export function EarningsHubHeader({
     () => (outlookRead.data ? outlookForYear(outlookRead.data, year, vehicleId || null) : null),
     [outlookRead.data, year, vehicleId],
   );
+  // All-time Reserve balance: company wide on the read, narrowed to one car when the vehicle filter is on.
+  const reserve = read.view?.reserveBalance
+    ? { since: read.view.reserveBalance.since, row: reserveFor(read.view.reserveBalance, vehicleId || null) }
+    : null;
   const incomplete = !!read.view && (!read.view.current.revenueComplete || !read.view.current.refundsComplete);
   const years = useMemo(() => earningsYearOptions(day), [day]);
   const problem = read.problem
@@ -134,6 +143,8 @@ export function EarningsHubHeader({
       outlookFailed={outlookRead.failed}
       kpis={kpis}
       kpisLoading={!!kpisLoading}
+      reserve={reserve}
+      reserveLoading={read.loading && !read.view}
       onHistory={onHistory}
       onPayments={onPayments}
     />
@@ -159,9 +170,14 @@ export function EarningsHubView({
   outlookFailed,
   kpis,
   kpisLoading,
+  reserve,
+  reserveLoading,
   onHistory,
   onPayments,
 }: {
+  /** All-time Reserve balance. Null when Fixed Costs are not on this read, so the card is left out. */
+  reserve?: ReserveCard | null;
+  reserveLoading?: boolean;
   hub: EarningsHub | null;
   loading: boolean;
   problem: string | null;
@@ -293,7 +309,7 @@ export function EarningsHubView({
         ) : null}
       </div>
 
-      <KpiRow kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
+      <KpiRow reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
       {periodText ? <p className="mt-3 text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
 
       <div className="mt-4 flex justify-end">
@@ -327,7 +343,11 @@ function KpiRow({
   outlook,
   outlookFailed,
   onPayments,
+  reserve,
+  reserveLoading,
 }: {
+  reserve: ReserveCard | null;
+  reserveLoading: boolean;
   kpis: EarningsKpis | null;
   loading: boolean;
   month: number | null;
@@ -361,7 +381,7 @@ function KpiRow({
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
   const toneStyle: CSSProperties = netTone === "good" ? { color: STATUS_TEXT.green } : netTone === "bad" ? { color: STATUS_TEXT.red } : { color: "#111114" };
   return (
-    <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="earnings-kpis">
+    <div className={`mt-6 grid grid-cols-2 gap-3 ${reserve ? "md:grid-cols-3 2xl:grid-cols-6" : "lg:grid-cols-5"}`} data-testid="earnings-kpis">
       <KpiCard
         id="revenue"
         label="Gross Revenue"
@@ -383,6 +403,17 @@ function KpiRow({
           afterReserve != null ? `Net After Reserve ${formatEarnings(afterReserve, true)}` : "",
         ].filter(Boolean) : undefined}
       />
+      {reserve ? (
+        <KpiCard
+          id="reserves"
+          label="Reserves"
+          help={reserveHelp(formatDateUs(reserve.since))}
+          value={reserveLoading ? null : reserve.row ? formatEarnings(reserve.row.balanceCents, true) : "-"}
+          loading={reserveLoading}
+          valueStyle={{ color: reserve.row && reserve.row.balanceCents > 0 ? STATUS_TEXT.green : "#111114" }}
+          detail={!reserveLoading && reserve.row ? reserveCardDetail(reserve.row, (cents) => formatEarnings(cents, true)) : undefined}
+        />
+      ) : null}
       <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} valueStyle={{ color: projected && projected > 0 ? STATUS_TEXT.yellow : "#111114" }} />
       <KpiCard
         id="overdue"

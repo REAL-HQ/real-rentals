@@ -154,6 +154,8 @@ export type OwnerExpenseRow = {
   incurredOn: string | null;
   maintenanceRecordId: string | null;
 };
+/** One expense the P&L counted, with the day it falls on. `service` marks a service record or an expense linked to one. */
+export type OwnerExpenseEvent = { category: string; cents: number; vehicleId: string; date: string; service: boolean };
 export type OwnerMaintenanceRow = {
   id: string;
   vehicleId: string | null;
@@ -561,6 +563,8 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
   revenueKnown?: boolean;
   /** Receives every income line in the window, with the decision the P&L made. Read only. */
   onLine?: (line: OwnerRevenueLine) => void;
+  /** Receives every dated vehicle or service expense the P&L counted, once each. Read only. */
+  onExpense?: (event: OwnerExpenseEvent) => void;
 }): OwnerPnlMonth | null {
   const window = input.window ?? monthWindow(input.month);
   if (!window) return null;
@@ -575,9 +579,10 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
   const expenseByVehicle = new Map<string, number>();
   const vehicleDirectory = new Map((input.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
   let expensesComplete = true;
-  const addExpense = (category: string | null, cents: number, vehicleId: string) => {
+  const addExpense = (category: string | null, cents: number, vehicleId: string, at?: { date: string; service: boolean }) => {
     const key = category?.trim() || "other";
     if (categoryAllow && !categoryAllow.has(key.toLowerCase())) return;
+    if (at && input.onExpense) input.onExpense({ category: key, cents, vehicleId, date: at.date, service: at.service });
     const next = (categories.get(key) ?? 0) + cents;
     const vehicleNext = (expenseByVehicle.get(vehicleId) ?? 0) + cents;
     if (!Number.isSafeInteger(next) || !Number.isSafeInteger(vehicleNext)) expensesComplete = false;
@@ -601,7 +606,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (!inWindow(place.date)) continue;
     const cents = decimalSourceCents(expense.amount);
     if (cents === null || !expense.vehicleId) { expensesComplete = false; continue; }
-    addExpense(expense.category, cents, expense.vehicleId);
+    addExpense(expense.category, cents, expense.vehicleId, { date: place.date, service: false });
   }
   const notes: string[] = [];
   const seenMaintenance = new Set(input.maintenance.map((record) => record.id));
@@ -630,14 +635,14 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
       if (share.invalid) { expensesComplete = false; continue; }
       if (share.blank) {
         if (total.invalid || total.blank || total.cents === null) { expensesComplete = false; continue; }
-        if (total.cents) addExpense(record.category, total.cents, record.vehicleId);
+        if (total.cents) addExpense(record.category, total.cents, record.vehicleId, { date: place.date, service: true });
         notes.push(`Company share was blank for ${serviceName}. Total cost was used.`);
         continue;
       }
-      if (share.cents) addExpense(record.category, share.cents, record.vehicleId);
+      if (share.cents) addExpense(record.category, share.cents, record.vehicleId, { date: place.date, service: true });
       continue;
     }
-    for (const link of expensesInside) addExpense(link.expense.category, decimalSourceCents(link.expense.amount) ?? 0, link.expense.vehicleId ?? record.vehicleId);
+    for (const link of expensesInside) addExpense(link.expense.category, decimalSourceCents(link.expense.amount) ?? 0, link.expense.vehicleId ?? record.vehicleId, { date: link.place.date ?? place.date, service: true });
     if (!inside) continue;
     if (share.blank) notes.push(`Company share was blank for ${serviceName}. The linked expense is counted once.`);
     else if (share.invalid) notes.push(`Company share could not be read for ${serviceName}. The linked expense is counted once.`);

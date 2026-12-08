@@ -18,6 +18,8 @@ import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatementRows, type AttentionItem, type StatementRow } from "@/lib/earnings-overview";
 import { HelpTip } from "./accounting/HelpTip";
+import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
+import { STATUS_TEXT } from "@/lib/status-colors";
 
 /**
  * Owner P&L, now Accounting > Overview for Owners (t870u). One Eastern Time
@@ -47,7 +49,7 @@ export const PRESETS: { id: PnlPreset; label: string }[] = [
   { id: "custom", label: "Custom" },
 ];
 
-type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "daysIdle" | "utilizationPct" | "paybackPct";
+type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "reserveBalanceCents" | "allTimeRevenueCents" | "allTimeNetCents" | "daysRented" | "daysIdle" | "utilizationPct" | "paybackPct";
 
 export function money(cents: number | null): string {
   if (cents === null) return "-";
@@ -199,6 +201,8 @@ export function OwnerPnlReport({
   });
   const notices = factualNotes(view.notes);
 
+  const showReserve = !!view.reserveBalance?.known;
+
   function toggleSort(key: CarSort) {
     if (sort === key) setSortDesc((value) => !value);
     else {
@@ -307,6 +311,7 @@ export function OwnerPnlReport({
                       {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} /> : null}
                       <th className="px-3 py-2.5 font-medium text-right"><span className="inline-flex items-center justify-end gap-1">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
                       <SortHead label="Net" align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} />
+                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="right" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} /> : null}
                       {allTime ? <SortHead label="Payback" align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} /> : null}
                       <SortHead label="Days Rented" align="right" active={sort === "daysRented"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("daysRented")} />
                       <SortHead label="Days Idle" align="right" active={sort === "daysIdle"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("daysIdle")} />
@@ -328,6 +333,11 @@ export function OwnerPnlReport({
                         {view.fixed ? <td className="px-3 py-3 text-right tabular-nums">{money(row.fixedCents ?? 0)}</td> : null}
                         <td className="px-3 py-3 text-right tabular-nums">-</td>
                         <td className="px-3 py-3 text-right tabular-nums">{money(row.netCents)}</td>
+                        {showReserve ? (
+                          <td className="px-3 py-3 text-right tabular-nums" data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
+                            <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
+                          </td>
+                        ) : null}
                         {allTime ? <td className="px-3 py-3 text-right tabular-nums">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         <td className="px-3 py-3 text-right tabular-nums">{row.daysRented}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{row.daysIdle}</td>
@@ -338,6 +348,7 @@ export function OwnerPnlReport({
                 </table>
               </AdminTableScroll>
             )}
+            {showReserve && cars.length > 0 ? <p className="mt-2 text-[12px] text-[#8A8A93]" data-testid="pnl-reserve-note">Reserve is the all-time balance through today. The other columns show the selected period.</p> : null}
           </Section>
         </>
       )}
