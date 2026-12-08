@@ -182,8 +182,8 @@ describe("the chart and its overlay", () => {
   test("Actual Net sits under Collected: plain in a past month, tagged so far in the month still running", () => {
     const row = { label: "Dec", month: "2026-12", total: 249_423, rent: 249_423, reservation: 0, reimbursements: 0, other: 0, upcoming: 815_000, overdue: 10_000, expenses: 81_372 };
     const running = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
-    expect(text(running, "earnings-hub-tip-actual-net")).toBe("Actual Net so far $1,681");
-    expect(running).toContain('data-testid="earnings-hub-tip-so-far">so far<');
+    expect(text(running, "earnings-hub-tip-actual-net")).toBe("Actual Net (So Far) $1,681");
+    expect(running).toContain('data-testid="earnings-hub-tip-so-far">Actual Net (So Far)<');
     const past = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...row, label: "Nov", month: "2026-11" } }]} currentMonth="2026-12" />);
     expect(text(past, "earnings-hub-tip-actual-net")).toBe("Actual Net $1,681");
     expect(past).not.toContain("so far");
@@ -196,6 +196,25 @@ describe("the chart and its overlay", () => {
     expect(net).toContain(`tabular-nums" style="color:${STATUS_COLORS.red}">\u2212$240<`);
     const actual = html.slice(html.indexOf('data-testid="earnings-hub-tip-actual-net"'), html.indexOf("Not Included"));
     expect(actual).toContain(`style="color:${STATUS_COLORS.red}">\u2212$240<`);
+  });
+
+  test.each([
+    { month: "2026-12", label: "Dec", collectedCents: 249_423, expensesCents: 197_686, actualNetCents: 51_737, caption: "Actual Net (So Far) $517" },
+    { month: "2026-10", label: "Oct", collectedCents: 245_000, expensesCents: 56_440, actualNetCents: 188_560, caption: "Actual Net $1,886" },
+  ])("$month All Vehicles retains its Actual Net value", (fixture) => {
+    const metrics = earningsMetrics({ ...ZERO_PARTS, collectedCents: fixture.collectedCents, companyCents: fixture.expensesCents });
+    expect(metrics.actualNetCents).toBe(fixture.actualNetCents);
+    const rows = earningsChartRows({
+      hub: { months: [{ month: fixture.month, label: fixture.label, totalCents: fixture.collectedCents, buckets: { rent: fixture.collectedCents, reservation: 0, reimbursements: 0, other: 0 } }] },
+      outlook: { upcomingByMonth: [0], overdueByMonth: [0] },
+      metricsByMonth: [metrics],
+    });
+    const row = rows[0];
+    if (!row) throw new Error("Expected the fixture month");
+    expect(row.tipActualNet).toBe(fixture.actualNetCents);
+    const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
+    expect(text(html, "earnings-hub-tip-actual-net")).toBe(fixture.caption);
+    if (fixture.month === "2026-10") expect(html).not.toContain("So Far");
   });
 
   test("a month with only expenses still opens the overlay", () => {

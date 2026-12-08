@@ -243,12 +243,9 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
         <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: b.color }} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
       ))}
       {/* Actual Net: Collected minus Expenses, directly under what was collected. */}
-      <div className="mt-1.5 flex items-baseline justify-between gap-4 text-[11.5px] text-white/70" data-testid="earnings-hub-tip-actual-net">
-        <span className="flex items-baseline gap-1.5">
-          {ACTUAL_NET_LABEL}
-          {soFar ? <span className="text-[11px] font-medium text-white/45" data-testid="earnings-hub-tip-so-far">so far</span> : null}
-        </span>
-        <b className="tabular-nums" style={actualNet < 0 ? { color: loss } : undefined}>{actualNet < 0 ? formatNegative(actualNet) : formatEarnings(actualNet)}</b>
+      <div className="mt-2" data-testid="earnings-hub-tip-actual-net">
+        <div className="text-[11px] font-medium tracking-[0.04em] text-white/70" data-testid={soFar ? "earnings-hub-tip-so-far" : undefined}>{soFar ? `${ACTUAL_NET_LABEL} (So Far)` : ACTUAL_NET_LABEL}</div>
+        <div className="text-[20px] font-bold tabular-nums" style={actualNet < 0 ? { color: loss } : undefined}>{actualNet < 0 ? formatNegative(actualNet) : formatEarnings(actualNet)}</div>
       </div>
       <div className="mt-2 border-t border-white/15 pt-2">
         <div className="mb-1 text-[11px] text-white/50">Not Included</div>
