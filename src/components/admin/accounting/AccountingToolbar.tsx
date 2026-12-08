@@ -182,9 +182,9 @@ export function MoreMenu({ onExport, onExportByRental, onPrint, onRefresh, colum
  * The Earnings > Overview row, sized from its own width (a container query), not the window: the
  * back office is drawn at 90%, so a viewport breakpoint fires 10% late. Measured at a 1024px window:
  * the row is 854 CSS px (1138 layout px - 220 rail - 64 gutter). The six pills take about 617 with
- * the longest label ("By Month"), Goal 76, the menu 36, three gaps 24, which leaves Search 100.
+ * the longest label ("By Month"), the menu 36 and two gaps 16, which leaves Search its full 176.
  * From 840 the row is one line: the pills keep their width and Search gives way (176 down to 80).
- * Narrower than that, Search, Goal and the menu move together to a second line instead of covering
+ * Narrower than that, Search and the menu move together to a second line instead of covering
  * the last pill.
  */
 export const ONE_LINE_TOOLBAR = {
@@ -197,7 +197,7 @@ export const ONE_LINE_TOOLBAR = {
 } as const;
 
 /** The one toolbar row: left controls, then search, Filters and the three-dot menu on the right. */
-export function AccountingToolbar({ left, right, wrapRight = false, oneLine = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean; /** Pills, Search and the buttons stay on ONE line whenever the row itself has the room (Earnings > Overview). Search, Goal and the menu always share a line. */ oneLine?: boolean }) {
+export function AccountingToolbar({ left, right, wrapRight = false, oneLine = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean; /** Pills, Search and the buttons stay on ONE line whenever the row itself has the room (Earnings > Overview). Search and the menu always share a line. */ oneLine?: boolean }) {
   if (oneLine) {
     return (
       <div className={ONE_LINE_TOOLBAR.container} data-testid="accounting-toolbar-container">

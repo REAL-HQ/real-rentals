@@ -571,6 +571,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             : null}
           period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
           activityYears={owner.view?.activityYears}
+          goal={<NetGoalButton goal={netGoal} onSaved={onGoalSaved} />}
           kpisLoading={!ownerFuture && owner.loading && !owner.view}
           year={pageScope.year}
           month={pageScope.month}
@@ -597,7 +598,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         left={left}
         right={(
           <>
-            {/* The Overview row holds the pills, Search, Goal and the menu only: the period, the vehicle and Filters are in the bar above. */}
+            {/* The Overview row holds the pills, Search and the menu only (Goal is in the chart card header): the period, the vehicle and Filters are in the bar above. */}
             {showSearch ? <ToolbarSearch value={q} onChange={setQ} {...(ownerOverview ? { widthClass: ONE_LINE_TOOLBAR.search } : {})} /> : null}
             {!ownerOverview && popoverKeys.length ? (
               <FiltersButton
@@ -610,7 +611,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
                 <AccountingFiltersForm keys={popoverKeys} draft={draft} onDraft={setDraft} options={options} />
               </FiltersButton>
             ) : null}
-            {carPeriodOn ? <NetGoalButton goal={netGoal} onSaved={onGoalSaved} /> : null}
             <MoreMenu
               onExport={fixedView ? undefined : () => void exportCsv()}
               onExportByRental={state.view === "revenue" ? exportByRental : undefined}

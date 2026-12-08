@@ -60,7 +60,7 @@ export function NetGoalButton({ goal, onSaved }: { goal: number; onSaved: (goal:
           <TooltipContent side="bottom" className="rounded-lg border-[#D6D6DB] px-3 py-1.5 text-[12.5px] text-[#111114] shadow-lg" data-testid="pnl-car-goal-tip">{NET_GOAL_TITLE}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <PopoverContent align="end" className="w-[min(18rem,calc(100vw-2rem))] border-[#EDEDF0] bg-white p-4 text-[#111114] shadow-lg" data-testid="pnl-car-goal-popover">
+      <PopoverContent align="end" collisionPadding={16} className="w-[min(18rem,calc(100vw-2rem))] border-[#EDEDF0] bg-white p-4 text-[#111114] shadow-lg" data-testid="pnl-car-goal-popover">
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <label className="block text-[15px] font-semibold" htmlFor="pnl-car-goal-input" data-testid="pnl-car-goal-title">{NET_GOAL_TITLE}</label>
           <div className="flex h-9 items-center rounded-lg border border-[#EDEDF0] bg-white px-3 focus-within:border-[#111114]">

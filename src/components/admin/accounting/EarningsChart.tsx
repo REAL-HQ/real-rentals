@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Ref } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { CHART_HOVER_BAND, EARNINGS_MONTH_SERIES, HoverBand, payloadMonthHasData } from "@/components/chart-hover";
 import { barTooltipAnchor, type BarTipAnchor } from "@/lib/chart-tooltip-anchor";
@@ -43,6 +43,19 @@ const TIP_SIZE_GUESS = { width: 270, height: 380 } as const;
 /** The tooltip is taller than the chart, so it may hang this far below it (over the legend) to stay level with a bar. */
 const TIP_OVERFLOW_BELOW = 190;
 
+/**
+ * Incidentals is the same palette red as Expenses, so it is drawn striped (Dolmar, Dec 8 2026):
+ * the red base with a diagonal white stripe at partial opacity. Expenses stays solid red.
+ */
+export const INCIDENTALS_STRIPE = { bucket: "reimbursements", base: STATUS_COLORS.red, stripe: "#FFFFFF", stripeOpacity: 0.6, size: 6, width: 2.5 } as const;
+
+/** The square beside a series name (legend and hover overlay): solid, or striped for Incidentals. */
+export function seriesSwatchStyle(id: string, color: string): CSSProperties {
+  if (id !== INCIDENTALS_STRIPE.bucket) return { background: color };
+  const { base, stripeOpacity } = INCIDENTALS_STRIPE;
+  return { backgroundColor: base, backgroundImage: `repeating-linear-gradient(135deg, transparent 0 2px, rgba(255,255,255,${stripeOpacity}) 2px 4px)` };
+}
+
 type ChartHover = { isTooltipActive?: boolean; activeTooltipIndex?: number; activeCoordinate?: { x?: number } } | null;
 
 /**
@@ -84,6 +97,8 @@ export function EarningsChart({
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<(BarTipAnchor & { index: number }) | null>(null);
+  // One pattern per chart, so two charts on a page never share (or lose) a fill.
+  const stripeId = `earnings-incidentals-stripe-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   if (!hub) return <div className="h-[260px] rounded-lg bg-[#F7F7F8] sm:h-[300px]" aria-busy="true" />;
   const pick = (month: string) => onSelectMonth?.(month);
   const manyYears = data.length > 12;
@@ -123,6 +138,12 @@ export function EarningsChart({
   const selected = selectedMonth && data.some((row) => row.key === selectedMonth) ? selectedMonth : null;
   const chart = (
     <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={`${BAR_CATEGORY_GAP * 100}%`} {...(fixedSize ?? {})} onMouseMove={onHover} onMouseLeave={() => setAnchor(null)}>
+      <defs>
+        <pattern id={stripeId} data-testid="earnings-chart-incidentals-pattern" patternUnits="userSpaceOnUse" width={INCIDENTALS_STRIPE.size} height={INCIDENTALS_STRIPE.size} patternTransform="rotate(45)">
+          <rect width={INCIDENTALS_STRIPE.size} height={INCIDENTALS_STRIPE.size} fill={INCIDENTALS_STRIPE.base} />
+          <rect width={INCIDENTALS_STRIPE.width} height={INCIDENTALS_STRIPE.size} fill={INCIDENTALS_STRIPE.stripe} fillOpacity={INCIDENTALS_STRIPE.stripeOpacity} />
+        </pattern>
+      </defs>
       <CartesianGrid vertical={false} stroke="#EDEDF0" />
       <XAxis
         dataKey="key"
@@ -154,7 +175,7 @@ export function EarningsChart({
       />
       {/* One stack per month, bottom to top: collected, Expenses, Upcoming, Overdue. The last one drawn has the rounded top. */}
       {MONTH_BAR_SEGMENTS.map((segment, index) => (
-        <Bar key={segment.id} dataKey={segment.id} stackId={MONTH_STACK} fill={segment.color} fillOpacity={CHART_BAR_OPACITY} name={segment.label} isAnimationActive={false} radius={index === MONTH_BAR_SEGMENTS.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
+        <Bar key={segment.id} dataKey={segment.id} stackId={MONTH_STACK} fill={segment.id === INCIDENTALS_STRIPE.bucket ? `url(#${stripeId})` : segment.color} fillOpacity={CHART_BAR_OPACITY} name={segment.label} isAnimationActive={false} radius={index === MONTH_BAR_SEGMENTS.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
       ))}
     </BarChart>
   );
@@ -240,7 +261,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
       <div className="mt-1 text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</div>
       <div className="mb-2 text-[20px] font-bold tabular-nums">{formatEarnings(collected)}</div>
       {rows.map((b) => (
-        <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: b.color }} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
+        <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
       ))}
       {/* Actual Net: Collected minus Expenses, directly under what was collected. */}
       <div className="mt-2" data-testid="earnings-hub-tip-actual-net">

@@ -13,6 +13,7 @@ import {
 import { ActualNetCell, ProjectedNetCell, columnBand } from "../src/components/admin/OwnerPnlPanel";
 import { NET_GOAL_LABEL, NET_GOAL_TITLE } from "../src/components/admin/accounting/ByVehicleControls";
 import { ONE_LINE_TOOLBAR } from "../src/components/admin/accounting/AccountingToolbar";
+import { EarningsHubView } from "../src/components/admin/accounting/EarningsHubHeader";
 import { STATUS_BAND, STATUS_COLORS, STATUS_TEXT } from "../src/lib/status-colors";
 import { activeFilterCount, filtersFor, readAccountingFilters } from "../src/lib/accounting-filters";
 
@@ -244,19 +245,35 @@ describe("the Goal button (Dolmar, Dec 8 2026)", () => {
     expect(button).not.toMatch(/\bw-9\b/);
     expect(button).not.toContain("place-items-center");
   });
-  test("it sits on the one toolbar row with Search and the menu", () => {
+  test("it sits in the Earnings chart card header, top right on the headline's row, not in the table toolbar", () => {
+    // The toolbar keeps the pills, Search and the menu only.
     const right = accounting.slice(accounting.indexOf("right={("), accounting.indexOf("<MoreMenu"));
     expect(right.indexOf("<ToolbarSearch")).toBeGreaterThan(-1);
-    expect(right.indexOf("<ToolbarSearch")).toBeLessThan(right.indexOf("<NetGoalButton"));
+    expect(right).not.toContain("NetGoalButton");
+    expect(accounting.match(/<NetGoalButton /g)!.length).toBe(1);
+    // The same button, goal and save handler, handed to the chart card.
+    const hubCall = accounting.slice(accounting.indexOf("<EarningsHubHeader"), accounting.indexOf("{/* Performance (plan step 8)"));
+    expect(hubCall).toContain("goal={<NetGoalButton goal={netGoal} onSaved={onGoalSaved} />}");
+    // Rendered: Goal is inside the headline row, after the headline, and that row never wraps it below.
+    const html = renderToStaticMarkup(
+      <EarningsHubView hub={null} loading problem={null} incomplete={false} year={2026} month={12} day={TODAY} onBar={() => {}} outlook={null} outlookFailed={false} kpis={null} kpisLoading onHistory={() => {}} goal={<button type="button" data-testid="pnl-car-goal-button">Goal</button>} />,
+    );
+    const head = html.slice(html.indexOf('data-testid="earnings-hub-head"'), html.indexOf('data-testid="earnings-hub-chart"'));
+    expect(html).toContain('<div class="flex items-start justify-between gap-3" data-testid="earnings-hub-head">');
+    expect(head.indexOf('data-testid="earnings-hub-total"')).toBeGreaterThan(-1);
+    expect(head.indexOf('data-testid="earnings-hub-total"')).toBeLessThan(head.indexOf('data-testid="earnings-hub-goal"'));
+    expect(head).toContain('<div class="shrink-0" data-testid="earnings-hub-goal"><button type="button" data-testid="pnl-car-goal-button">Goal</button></div>');
+    // The popover opens from its right edge and is kept inside the window.
+    expect(controls).toContain('<PopoverContent align="end" collisionPadding={16}');
     expect(accounting).toContain("oneLine={ownerOverview}");
     const toolbar = read("../src/components/admin/accounting/AccountingToolbar.tsx");
-    // Search, Goal and the menu never split from each other from 640px up.
+    // Search and the menu never split from each other from 640px up.
     expect(ONE_LINE_TOOLBAR.right.split(" ")).toContain("sm:flex-nowrap");
     // The row is one line when the ROW has the room (a container query: the 90% scale makes window breakpoints fire late).
     expect(ONE_LINE_TOOLBAR.container.split(" ")).toContain("@container");
     expect(ONE_LINE_TOOLBAR.row.split(" ")).toEqual(["flex", "flex-wrap", "items-center", "gap-2", "@[840px]:flex-nowrap"]);
     expect(ONE_LINE_TOOLBAR.row).not.toMatch(/\b(sm|md|lg|xl|2xl):/);
-    // The pills keep their width; Search gives way (176 down to 80) so the labeled Goal button never covers a pill.
+    // The pills keep their width; Search gives way (176 down to 80) so nothing ever covers a pill.
     expect(ONE_LINE_TOOLBAR.left).toContain("@[840px]:shrink-0");
     expect(ONE_LINE_TOOLBAR.search).toContain("sm:flex-[0_1_11rem]");
     expect(ONE_LINE_TOOLBAR.search).toContain("sm:min-w-20");

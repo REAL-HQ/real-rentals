@@ -27,7 +27,7 @@ import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } fr
 import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, monthMetrics, outlookByChartMonth, scopedOutlook, type EarningsMetrics } from "@/lib/earnings-metrics";
 import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
-import { EarningsChart } from "./EarningsChart";
+import { EarningsChart, seriesSwatchStyle } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
 
 type Outlook = NonNullable<ReturnType<typeof outlookByChartMonth>>;
@@ -82,10 +82,13 @@ export function EarningsHubHeader({
   category = "",
   period = null,
   activityYears,
+  goal = null,
   onBar,
   onHistory,
   onPayments,
 }: {
+  /** The Goal button (Owner), shown top right on the headline's row. */
+  goal?: ReactNode;
   /** Upcoming and Overdue for the cards. Without it the cards read the chart's own months. */
   period?: PeriodOutlook | null;
   /** Years with anything recorded, oldest first (OwnerPnlView.activityYears). All Years starts at the first one. */
@@ -213,6 +216,7 @@ export function EarningsHubHeader({
       kpisLoading={!!kpisLoading}
       reserve={reserve}
       reserveLoading={read.loading && !read.view}
+      goal={goal}
       onHistory={onHistory}
       onPayments={onPayments}
     />
@@ -237,9 +241,12 @@ export function EarningsHubView({
   kpisLoading,
   reserve,
   reserveLoading,
+  goal = null,
   onHistory,
   onPayments,
 }: {
+  /** The Goal button, shown top right on the headline's row. */
+  goal?: ReactNode;
   /** Expenses for each chart month, cents. Same source as the Expenses card. */
   expensesByMonth?: readonly (number | null)[] | null;
   /** Each chart month through the shared formulas (lib/earnings-metrics.ts), for the hover overlay. */
@@ -290,7 +297,7 @@ export function EarningsHubView({
 
   return (
     <section className="rounded-xl border border-[#EDEDF0] bg-white p-5 sm:p-7 print:hidden" data-testid="earnings-hub" aria-label="Earnings">
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex items-start justify-between gap-3" data-testid="earnings-hub-head">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-[38px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#111114] sm:text-[46px]" data-testid="earnings-hub-total">
@@ -303,6 +310,8 @@ export function EarningsHubView({
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
         </div>
+        {/* Goal: top right, on the headline's row. The headline wraps before it is covered. */}
+        {goal ? <div className="shrink-0" data-testid="earnings-hub-goal">{goal}</div> : null}
       </div>
       <div className="mt-6" data-testid="earnings-hub-chart">
         <EarningsChart
@@ -318,7 +327,7 @@ export function EarningsHubView({
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-center" data-testid="earnings-hub-legend">
         {EARNINGS_BUCKETS.filter((b) => b.id !== "other" || (hub?.totals.other ?? 0) !== 0).map((b) => (
-          <LegendItem key={b.id} label={b.label} help={b.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: b.color }} />} />
+          <LegendItem key={b.id} label={b.label} help={b.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />} />
         ))}
         {OUTLOOK_SERIES.map((o) => {
           const cents = outlook ? (o.id === "upcoming" ? outlook.upcomingCents : outlook.overdueCents) : null;
