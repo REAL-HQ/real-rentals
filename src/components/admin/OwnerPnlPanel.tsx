@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -24,7 +24,7 @@ import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatemen
 import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
-import { STATUS_TEXT } from "@/lib/status-colors";
+import { STATUS_BAND, STATUS_TEXT } from "@/lib/status-colors";
 
 /**
  * Owner P&L, now Accounting > Overview for Owners (t870u). One Eastern Time
@@ -267,7 +267,7 @@ export function OwnerPnlReport({
   const showFixed = !!(carView ?? view).fixed;
 
   // All Time adds Payback, so its cells sit a little closer and the table still fits a 1280px screen.
-  const cellPad = allTime ? "px-1" : "px-1.5";
+  const cellPad = allTime ? "px-0.5" : "px-1.5";
 
   function toggleSort(key: CarSort) {
     if (sort === key) setSortDesc((value) => !value);
@@ -373,26 +373,28 @@ export function OwnerPnlReport({
             ) : cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
+                  {/* Every column is centered under its title (Dolmar, Dec 8 2026); only Vehicle stays left. */}
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
-                      <SortHead label="Vehicle" help={VEHICLE_COLUMN_HELP} active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} pad={cellPad} />
-                      <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="right" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} pad={cellPad} />
-                      <SortHead label="Revenue" align="right" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
-                      <SortHead label="Expenses" help={EXPENSES_HELP} align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
-                      {showFixed ? <SortHead wrap label="Fixed Costs" help={fixedColumnHelp(period)} align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
-                      <th className={`${cellPad} py-2.5 font-medium text-right`}><span className="inline-flex items-center justify-end gap-0.5">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
+                      <SortHead label="Vehicle" help={VEHICLE_COLUMN_HELP} active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} pad="px-1.5" />
+                      <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="center" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} pad={cellPad} />
+                      <SortHead label="Revenue" align="center" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
+                      <SortHead label="Expenses" help={EXPENSES_HELP} align="center" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
+                      {showFixed ? <SortHead wrap label="Fixed Costs" help={fixedColumnHelp(period)} align="center" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
+                      <th scope="col" className={`${cellPad} py-2.5 font-medium text-center`}><span className="inline-flex items-center justify-center gap-0.5 text-[#9A9AA3]">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
                       {/* Payback shows under All Time only. The table always ends Actual Net, Projected Net, Reserve. */}
-                      {allTime ? <SortHead label="Payback" title={PAYBACK_HELP} align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} pad={cellPad} /> : null}
-                      <SortHead wrap label="Actual Net" help={actualNetHelp(period)} align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} pad={cellPad} />
-                      {showProjected ? <SortHead wrap label="Projected Net" help={projectedNetHelp(period, monthlyGoalCents)} align="right" active={sort === "projectedNetCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("projectedNetCents")} pad={cellPad} /> : null}
+                      {allTime ? <SortHead label="Payback" title={PAYBACK_HELP} align="center" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} pad={cellPad} /> : null}
+                      <SortHead wrap band="green" label="Actual Net" help={actualNetHelp(period)} align="center" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} pad={cellPad} />
+                      {showProjected ? <SortHead wrap band="yellow" label="Projected Net" help={projectedNetHelp(period, monthlyGoalCents)} align="center" active={sort === "projectedNetCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("projectedNetCents")} pad={cellPad} /> : null}
                       {/* Reserve stays the last column. */}
-                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="right" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} pad={cellPad} /> : null}
+                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="center" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} pad={cellPad} /> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
-                        <td className={`min-w-0 ${cellPad} py-3 ${allTime ? "max-w-[13.5rem]" : "max-w-[16rem]"}`}>
+                        {/* Wide enough for "PLATE · Renter Name" in every view; a longer name still ends in an ellipsis rather than pushing the table past the screen. */}
+                        <td className={`min-w-0 ${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 ${allTime ? "max-w-[15rem]" : "max-w-[18rem]"}`}>
                           <LinkedVehicleCell
                             vehicleId={row.id}
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
@@ -400,16 +402,16 @@ export function OwnerPnlReport({
                             detailsAfterPlate={<CurrentRenter renter={row.currentRenter} />}
                           />
                         </td>
-                        <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
-                        <td className={`${cellPad} py-3 text-right tabular-nums`}>{money(row.revenueCents)}</td>
-                        <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
-                        {showFixed ? <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} /></td> : null}
-                        <td className={`${cellPad} py-3 text-right tabular-nums`}>-</td>
-                        {allTime ? <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
-                        <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} /></td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>{money(row.revenueCents)}</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} /></td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} /></td> : null}
                         {showReserve ? (
-                          <td className={`${cellPad} py-3 text-right tabular-nums`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
+                          <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
                           </td>
                         ) : null}
@@ -499,7 +501,7 @@ export function BreakdownCell({ title, amount, breakdown }: { title: string; amo
         <TooltipTrigger asChild>
           <button type="button" aria-label={`${title} Breakdown, ${amount}`} onClick={() => setOpen((value) => !value)} className="cursor-help tabular-nums underline decoration-dotted decoration-[#B4B4BC] underline-offset-4">{amount}</button>
         </TooltipTrigger>
-        <TooltipContent side="bottom" align="end" className="w-[240px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
+        <TooltipContent side="bottom" align="center" className="w-[240px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
           <BreakdownList title={title} breakdown={breakdown} />
         </TooltipContent>
       </Tooltip>
@@ -544,28 +546,40 @@ export function goalGap(projected: Pick<ProjectedCarNet, "netCents" | "goalCents
   return gap >= 0 ? { text: `+${money(gap)}`, met: true } : { text: `${money(-gap)} short`, met: false };
 }
 
-/** Actual Net in green (red when it is a loss), with a gray "so far" under it while the period is still running. */
+/**
+ * The soft band behind a whole column (header cell and every body cell): Actual Net green, Projected
+ * Net yellow. It is painted as a background image, so it sits on top of whatever the cell already has
+ * (the pinned header's solid fill, a row's own background) and runs unbroken from top to bottom.
+ */
+export function columnBand(tone: keyof typeof STATUS_BAND): CSSProperties {
+  return { backgroundImage: `linear-gradient(${STATUS_BAND[tone]}, ${STATUS_BAND[tone]})` };
+}
+
+/** Amounts in a band are dark; only a loss is red. */
+const AMOUNT_TEXT = "#111114";
+
+/** Actual Net in dark text (red when it is a loss), with a gray "so far" under it while the period is still running. Centered. */
 export function ActualNetCell({ cents, period }: { cents: number | null; period?: VehiclePeriodInfo | null | undefined }) {
   const [open, setOpen] = useState(false);
   if (cents === null) return <span className="text-[#55555E]">-</span>;
-  const amount = <span style={{ color: cents < 0 ? STATUS_TEXT.red : STATUS_TEXT.green }} data-testid="pnl-car-net-amount">{money(cents)}</span>;
+  const amount = <span style={{ color: cents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-car-net-amount">{money(cents)}</span>;
   if (!period?.soFar || !period.toDate) return amount;
   return (
-    <span className="inline-flex flex-col items-end leading-tight">
+    <span className="inline-flex flex-col items-center leading-tight">
       {amount}
       <TooltipProvider delayDuration={150}>
         <Tooltip open={open} onOpenChange={setOpen}>
           <TooltipTrigger asChild>
             <button type="button" aria-label={`So Far: ${period.toDate}`} onClick={() => setOpen((value) => !value)} className="cursor-help text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }} data-testid="pnl-car-so-far">so far</button>
           </TooltipTrigger>
-          <TooltipContent side="bottom" align="end" className="max-w-[240px] rounded-xl border-[#D6D6DB] px-3 py-2 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">{period.toDate}</TooltipContent>
+          <TooltipContent side="bottom" align="center" className="max-w-[240px] rounded-xl border-[#D6D6DB] px-3 py-2 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">{period.toDate}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     </span>
   );
 }
 
-/** Projected Net in the palette's yellow text, with the gap to the car's scaled net goal under it. */
+/** Projected Net in dark text (red when it is a loss), with the gap to the car's scaled net goal under it. Centered. */
 export function ProjectedNetCell({ projected, period }: { projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const gap = goalGap(projected);
@@ -574,8 +588,8 @@ export function ProjectedNetCell({ projected, period }: { projected: ProjectedCa
   const projectedHow = scaled && scaled.factor !== 1 ? `${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}` : "monthly rent minus fixed monthly costs";
   const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""} Projected: ${projectedHow}.`;
   return (
-    <span className="inline-flex flex-col items-end leading-tight" title={goalTip}>
-      <span style={{ color: STATUS_TEXT.yellow }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
+    <span className="inline-flex flex-col items-center leading-tight" title={goalTip}>
+      <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
       {gap ? <span className="text-[11px] font-medium" style={{ color: gap.met ? STATUS_TEXT.green : STATUS_TEXT.red }} data-testid="pnl-car-goal" data-goal={gap.met ? "met" : "below"}>{gap.text}</span> : null}
     </span>
   );
@@ -808,13 +822,20 @@ function HeaderCell({ label, help, onClick, active, dir, align = "left" }: { lab
   );
 }
 
-/** By Vehicle column head. `wrap` lets a two-word label take two lines, so every column fits a 1280px screen without scrolling. */
-function SortHead({ label, help, title, onClick, active, dir, align = "left", wrap = false, pad = "px-1.5" }: { pad?: string; label: string; help?: string; title?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right"; wrap?: boolean }) {
+/**
+ * By Vehicle column head. `wrap` lets a two-word label take two lines, so every column fits a 1280px
+ * screen without scrolling. `center` puts the label, its sort arrow and its (?) together under the
+ * middle of the column. `band` tints the cell like the column under it and darkens the label and the
+ * (?) so they keep their contrast on the tint.
+ */
+function SortHead({ label, help, title, onClick, active, dir, align = "left", wrap = false, pad = "px-1.5", band }: { pad?: string; label: string; help?: string; title?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "center"; wrap?: boolean; band?: keyof typeof STATUS_BAND }) {
+  const center = align === "center";
+  const button = [wrap ? `[&>span]:whitespace-normal [&>span]:leading-tight ${center ? "[&>span]:text-center" : ""}` : "", band && !active ? "text-[#55555E] hover:text-[#111114]" : ""].filter(Boolean).join(" ");
   return (
-    <th scope="col" aria-sort={ariaSortValue(active, dir)} title={title} className={`${pad} py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
-      <span className={`inline-flex items-center gap-0.5 print:hidden ${align === "right" ? "w-full justify-end" : ""}`}>
-        <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} {...(wrap ? { className: "[&>span]:whitespace-normal [&>span]:text-right [&>span]:leading-tight" } : {})} />
-        {help ? <HelpTip label={label} help={help} /> : null}
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} title={title} className={`${pad} py-2.5 font-medium ${center ? "text-center" : ""}`} {...(band ? { style: columnBand(band), "data-band": band } : {})}>
+      <span className={`inline-flex items-center gap-0.5 print:hidden ${center ? "w-full justify-center" : ""}`}>
+        <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} {...(button ? { className: button } : {})} />
+        {help ? <HelpTip label={label} help={help} {...(band ? { color: STATUS_TEXT.gray } : {})} /> : null}
       </span>
       <span className="hidden print:inline">{label}</span>
     </th>

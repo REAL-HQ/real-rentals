@@ -1,8 +1,9 @@
 /**
- * Earnings > Overview > By Vehicle has its own period (Dolmar, Dec 8 2026): a Day | Week | Month |
- * Year view beside the chart's Vehicle, Month and Year dropdowns, plus All Time in the Year
- * dropdown. It replaces the page's top date filter for that one table. Pure, so the URL round trip,
- * the windows, the labels and the Projected Net scaling can be tested without React.
+ * Earnings > Overview > By Vehicle has its own period (Dolmar, Dec 8 2026): ONE control, a
+ * Day | Week | Month | Year | All Time toggle plus a single picker that changes with the view (a
+ * date for Day, a week with previous / next for Week, month + year for Month, a year for Year,
+ * nothing for All Time). It replaces the page's top date filter for that one table. Pure, so the
+ * URL round trip, the windows, the labels and the Projected Net scaling can be tested without React.
  *
  * Weeks are the business week (Sunday through Saturday), the one Earnings > History uses. A period
  * still running is read through today ("so far"); Projected Net and the goal are always for the
@@ -19,9 +20,13 @@ export const VEHICLE_VIEWS = [
 ] as const;
 export type VehicleTableView = (typeof VEHICLE_VIEWS)[number]["id"];
 
+/** The toggle: the four views plus All Time, which used to be the Year dropdown's last choice. */
+export const VEHICLE_PERIOD_TOGGLE = [...VEHICLE_VIEWS, { id: "all", label: "All Time" }] as const;
+export type VehiclePeriodToggleId = (typeof VEHICLE_PERIOD_TOGGLE)[number]["id"];
+
 export type VehicleTableScope = {
   view: VehicleTableView;
-  /** True for All Time (the Year dropdown's last choice). The view is then Year. */
+  /** True for All Time (the toggle's last choice). The view is then Year. */
   allTime: boolean;
   year: number;
   /** 1 through 12. Used by the Month view. */
@@ -58,7 +63,8 @@ export function defaultVehicleTableScope(today: string): VehicleTableScope {
 export function vehicleTableScope(search: { vview?: unknown; vdate?: unknown; vmonth?: unknown; vyear?: unknown; vcar?: unknown }, today: string): VehicleTableScope {
   const base = defaultVehicleTableScope(today);
   const vehicleId = typeof search.vcar === "string" && UUID.test(search.vcar) ? search.vcar : "";
-  if (search.vyear === "all") return { ...base, view: "year", allTime: true, vehicleId };
+  // All Time: `vyear=all` (what the address keeps), or `vview=all`.
+  if (search.vyear === "all" || search.vview === "all") return { ...base, view: "year", allTime: true, vehicleId };
   const yearRaw = Number(search.vyear);
   const year = earningsYearOptions(today).includes(yearRaw) ? yearRaw : base.year;
   const monthRaw = Number(search.vmonth);
@@ -99,14 +105,32 @@ export function withVehicleView(scope: VehicleTableScope, view: VehicleTableView
   return { ...scope, view: "month", allTime: false, year, month, date: today };
 }
 
-/** The Month dropdown: a month opens the Month view; All Months opens the Year view. */
+/** Which toggle segment is on. */
+export function vehicleToggleValue(scope: Pick<VehicleTableScope, "view" | "allTime">): VehiclePeriodToggleId {
+  return scope.allTime ? "all" : scope.view;
+}
+
+/** A toggle click: All Time, or one of the four views (see withVehicleView). */
+export function withVehicleToggle(scope: VehicleTableScope, id: VehiclePeriodToggleId, today: string): VehicleTableScope {
+  if (id === "all") return { ...scope, view: "year", allTime: true, date: today };
+  return withVehicleView(scope, id, today);
+}
+
+/** A day picked in the Day or Week calendar. A day after today, or an unreadable one, is today. */
+export function withVehicleDate(scope: VehicleTableScope, date: string, today: string): VehicleTableScope {
+  const day = validDay(date) && date <= today ? date : today;
+  const view: VehicleTableView = scope.view === "week" ? "week" : "day";
+  return { ...scope, view, allTime: false, date: day, year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
+}
+
+/** The Month picker: a month opens the Month view; null opens the Year view. */
 export function withVehicleMonth(scope: VehicleTableScope, month: number | null, today: string): VehicleTableScope {
   const year = scope.allTime ? defaultVehicleTableScope(today).year : scope.year;
   if (month == null) return { ...scope, view: "year", allTime: false, year, date: today };
   return { ...scope, view: "month", allTime: false, year, month, date: today };
 }
 
-/** The Year dropdown: a year keeps the Month or Year view (Day and Week move to Month); null is All Time. */
+/** The Year picker: a year keeps the Month or Year view (Day and Week move to Month); null is All Time. */
 export function withVehicleYear(scope: VehicleTableScope, year: number | null, today: string): VehicleTableScope {
   if (year == null) return { ...scope, view: "year", allTime: true, date: today };
   const view: VehicleTableView = scope.allTime || scope.view === "year" ? "year" : "month";

@@ -43,8 +43,9 @@ import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePage
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
-import { dayRangeLabel, shiftVehicleDate, vehicleTablePeriod, vehicleTableScope, vehicleTableSearch, withVehicleMonth, withVehicleView, withVehicleYear, type VehicleTableScope } from "@/lib/by-vehicle-period";
-import { NetGoalButton, VehicleDateStepper, VehicleViewSwitch } from "./ByVehicleControls";
+import { vehicleTablePeriod, vehicleTableScope, vehicleTableSearch, vehicleToggleValue, withVehicleToggle, type VehicleTableScope } from "@/lib/by-vehicle-period";
+import { NetGoalButton, VehiclePeriodPicker, VehicleViewSwitch } from "./ByVehicleControls";
+import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR } from "@/lib/fixed-costs";
@@ -53,7 +54,6 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader } from "./EarningsHubHeader";
-import { EarningsScopeFilters } from "./EarningsScopeFilters";
 import { adoptEarningsScope, earningsAccountingWindow, earningsHistorySearch, earningsPeriodWindow, earningsYearOptions, historyByRentalRows, type EarningsHubScope } from "@/lib/earnings-hub";
 import { selectRevenue } from "@/lib/accounting-revenue";
 import { useEasternDay } from "@/hooks/use-eastern-day";
@@ -188,6 +188,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     filtersRef.current = next;
     go({ ...accountingFilterSearch(next), page: undefined }, true);
   }, [ownerOverview, hubReady, hubScope, day, go]);
+  // Each filter lives in one place (Dolmar, Dec 8 2026). On the Owner Overview the period and the vehicle are the
+  // Vehicle, Month and Year controls above the chart, so the Filters popover and its badge leave them out there:
+  // the badge used to read 1 on every visit because the hub always writes a custom period.
+  const popoverKeys = ownerOverview ? keys.filter((key) => key !== "period" && key !== "vehicle") : keys;
   const resetListState = { page: undefined, sort: undefined, dir: undefined, status: undefined };
 
   // ---- the ONE financial read for cards + Overview (owner) or vehicle P&L (manager)
@@ -203,7 +207,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     day,
     collectLines: true,
   }, source === "owner_pnl");
-  // By Vehicle has its own Vehicle, Month and Year in the toolbar (the chart's controls). They replace the
+  // By Vehicle has its own period (one toggle + one picker) and vehicle picker in the toolbar. They replace the
   // top date filter for that table only: one more Owner P&L read for the table's window, every car in it,
   // and the vehicle picker narrows the rows (the charge list is cached).
   const carPeriodOn = ownerOverview && state.report === "by_car";
@@ -223,8 +227,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   }, carPeriodOn && !!carReadWindow);
   // The retired Month | Week | Day keys are cleared from an old link the first time a control is used.
   const setCarScope = (next: VehicleTableScope) => go({ ...vehicleTableSearch(next, day), vspan: undefined, vday: undefined }, true);
-  const carPrev = shiftVehicleDate(carScope, -1, day);
-  const carNext = shiftVehicleDate(carScope, 1, day);
   // The goal just saved shows at once; the re-read below then brings the same value back from the server.
   const [savedGoal, setSavedGoal] = useState<number | null>(null);
   const netGoal = savedGoal ?? carRead.view?.fixed?.netGoal ?? owner.view?.fixed?.netGoal ?? NET_GOAL_PER_CAR;
@@ -550,49 +552,40 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       {state.view === "pricing" && <PricingPanel refreshKey={refreshKey} />}
       {state.view !== "performance" && state.view !== "pricing" && (<>
       <AccountingToolbar
+        wrapRight={carPeriodOn}
         left={left}
         right={(
           <>
             {carPeriodOn ? (
               <>
-                <VehicleViewSwitch view={carScope.view} onChange={(view) => setCarScope(withVehicleView(carScope, view, day))} />
-                {!carScope.allTime && (carScope.view === "day" || carScope.view === "week") ? (
-                  <VehicleDateStepper
-                    unit={carScope.view === "day" ? "Day" : "Week"}
-                    label={carTablePeriod.from && carTablePeriod.end ? dayRangeLabel(carTablePeriod.from, carTablePeriod.end) : ""}
-                    onPrev={carPrev ? () => setCarScope({ ...carScope, date: carPrev }) : null}
-                    onNext={carNext ? () => setCarScope({ ...carScope, date: carNext }) : null}
+                {/* ONE period control: the toggle, then the single picker for the view it is on. */}
+                <VehicleViewSwitch value={vehicleToggleValue(carScope)} onChange={(id) => setCarScope(withVehicleToggle(carScope, id, day))} />
+                <VehiclePeriodPicker scope={carScope} period={carTablePeriod} today={day} years={earningsYearOptions(day)} onScope={setCarScope} />
+                {/* On a phone the vehicle picker shares the month + year row; beside the wider day or week stepper it takes its own row. */}
+                <div className={`min-w-0 flex-1 ${!carScope.allTime && (carScope.view === "day" || carScope.view === "week") ? "basis-full" : "basis-36"} sm:w-[9.5rem] sm:flex-none sm:basis-auto`} data-testid="pnl-car-vehicle">
+                  <VehicleCombobox
+                    vehicles={vehicles as never}
+                    value={carScope.vehicleId || null}
+                    onChange={(id) => setCarScope({ ...carScope, vehicleId: id ?? "" })}
+                    placeholder="All Vehicles"
+                    noneLabel="All Vehicles"
+                    aria-label="Vehicle"
+                    triggerClassName="rounded-lg border-[#EDEDF0] bg-white text-[#111114] shadow-none hover:bg-white"
                   />
-                ) : null}
-                <EarningsScopeFilters
-                  testId="pnl-car"
-                  vehicleLabel="By Vehicle Vehicle"
-                  vehicleWidth="sm:w-[15rem]"
-                  className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
-                  vehicles={vehicles as never}
-                  vehicleId={carScope.vehicleId}
-                  month={carScope.month}
-                  allMonths={carScope.allTime || carScope.view === "year"}
-                  year={carScope.year}
-                  years={earningsYearOptions(day)}
-                  thisYear={Number(day.slice(0, 4)) || carScope.year}
-                  allTime={{ selected: carScope.allTime, onSelect: () => setCarScope(withVehicleYear(carScope, null, day)) }}
-                  onVehicle={(vehicleId) => setCarScope({ ...carScope, vehicleId })}
-                  onMonth={(month) => setCarScope(withVehicleMonth(carScope, month, day))}
-                  onYear={(year) => setCarScope(withVehicleYear(carScope, year, day))}
-                />
+                </div>
               </>
             ) : null}
-            {showSearch ? <ToolbarSearch value={q} onChange={setQ} /> : null}
-            {keys.length ? (
+            {showSearch ? <ToolbarSearch value={q} onChange={setQ} {...(carPeriodOn ? { widthClass: "min-w-0 flex-1 basis-28 sm:w-36 sm:flex-none sm:basis-auto" } : ownerOverview ? { widthClass: "w-full sm:w-52" } : {})} /> : null}
+            {popoverKeys.length ? (
               <FiltersButton
-                count={activeFilterCount(filters, keys)}
+                count={activeFilterCount(filters, popoverKeys)}
                 open={filtersOpen}
                 onOpenChange={setFiltersOpen}
-                onReset={() => setDraft(resetFilters())}
+                onReset={() => setDraft(ownerOverview ? { ...resetFilters(), period: filters.period, from: filters.from, through: filters.through, vehicleId: filters.vehicleId } : resetFilters())}
                 onApply={() => apply(draft)}
+                compact={carPeriodOn}
               >
-                <AccountingFiltersForm keys={keys} draft={draft} onDraft={setDraft} options={options} />
+                <AccountingFiltersForm keys={popoverKeys} draft={draft} onDraft={setDraft} options={options} />
               </FiltersButton>
             ) : null}
             {carPeriodOn ? <NetGoalButton goal={netGoal} onSaved={onGoalSaved} /> : null}

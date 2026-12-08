@@ -184,7 +184,7 @@ type AdminSearch = {
   vmonth?: string;
   vyear?: string;
   vcar?: string;
-  /** By Vehicle view: day, week or year (Month is the default and is omitted). `vdate` is a day inside the chosen day or week (today is omitted). `vyear` may be "all" for All Time. */
+  /** By Vehicle view: day, week, year or all (Month is the default and is omitted). `vdate` is a day inside the chosen day or week (today is omitted). `vyear` may be "all" for All Time. */
   vview?: string;
   vdate?: string;
   from?: string;
@@ -364,7 +364,7 @@ export const Route = createFileRoute("/admin")({
     // By Vehicle filters: the current month and year are the defaults and stay out of the address. Old vspan / vday links are dropped.
     if (out.vmonth !== undefined && out.vmonth !== "all" && !/^([1-9]|1[0-2])$/.test(out.vmonth)) delete out.vmonth;
     if (out.vyear !== undefined && out.vyear !== "all" && !/^\d{4}$/.test(out.vyear)) delete out.vyear;
-    if (out.vview !== "day" && out.vview !== "week" && out.vview !== "year") delete out.vview;
+    if (out.vview !== "day" && out.vview !== "week" && out.vview !== "year" && out.vview !== "all") delete out.vview;
     if (out.vdate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.vdate)) delete out.vdate;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);

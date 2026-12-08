@@ -35,7 +35,7 @@ export function SegmentPills<T extends string>({ items, value, onChange, label, 
 }
 
 /** Debounced compact search (300 ms). Never full width. */
-export function ToolbarSearch({ value, onChange, placeholder = "Search...", label = "Search" }: { value: string; onChange: (next: string) => void; placeholder?: string; label?: string }) {
+export function ToolbarSearch({ value, onChange, placeholder = "Search...", label = "Search", widthClass = "w-full sm:w-56 lg:w-64" }: { value: string; onChange: (next: string) => void; placeholder?: string; label?: string; /** Width of the field. A crowded toolbar passes a narrower one. */ widthClass?: string }) {
   const [text, setText] = useState(value);
   useEffect(() => { setText(value); }, [value]);
   useEffect(() => {
@@ -44,7 +44,7 @@ export function ToolbarSearch({ value, onChange, placeholder = "Search...", labe
     return () => window.clearTimeout(timer);
   }, [text, value, onChange]);
   return (
-    <label className="relative flex h-9 w-full min-w-0 items-center sm:w-56 lg:w-64">
+    <label className={`relative flex h-9 min-w-0 items-center ${widthClass}`}>
       <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#8A8A93]" />
       <input
         type="search"
@@ -60,7 +60,7 @@ export function ToolbarSearch({ value, onChange, placeholder = "Search...", labe
 }
 
 /** The Filters button and its popover shell (title, Reset, fields, Apply Filters). */
-export function FiltersButton({ count, open, onOpenChange, onReset, onApply, children }: { count: number; open: boolean; onOpenChange: (open: boolean) => void; onReset: () => void; onApply: () => void; children: ReactNode }) {
+export function FiltersButton({ count, open, onOpenChange, onReset, onApply, children, compact = false }: { count: number; open: boolean; onOpenChange: (open: boolean) => void; onReset: () => void; onApply: () => void; children: ReactNode; /** Drops the chevron where the toolbar is crowded. */ compact?: boolean }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -73,7 +73,7 @@ export function FiltersButton({ count, open, onOpenChange, onReset, onApply, chi
           <ListFilter className="h-4 w-4" />
           Filters
           {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#D03020] px-1.5 text-[11px] font-semibold text-white" data-testid="accounting-filter-count">{count}</span> : null}
-          <ChevronDown className="h-4 w-4 text-[#55555E]" />
+          {compact ? null : <ChevronDown className="h-4 w-4 text-[#55555E]" />}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] border-[#EDEDF0] bg-white p-0 text-[#111114] shadow-lg" data-testid="accounting-filters-popover">
@@ -140,11 +140,11 @@ export function MoreMenu({ onExport, onExportByRental, onPrint, onRefresh, colum
 }
 
 /** The one toolbar row: left controls, then search, Filters and the three-dot menu on the right. */
-export function AccountingToolbar({ left, right }: { left?: ReactNode; right: ReactNode }) {
+export function AccountingToolbar({ left, right, wrapRight = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2 print:hidden" data-testid="accounting-toolbar">
       <div className="min-w-0">{left}</div>
-      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:flex-nowrap">{right}</div>
+      <div className={`ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full ${wrapRight ? "max-sm:justify-start" : "max-sm:flex-nowrap"}`} data-testid="accounting-toolbar-right">{right}</div>
     </div>
   );
 }

@@ -122,7 +122,7 @@ describe("By Vehicle table", () => {
     expect(head).toContain("help={projectedNetHelp(period, monthlyGoalCents)}");
   });
 
-  test("the cell: yellow amount with the gap to the goal under it, in the shared palette, goal and gap in the tooltip", () => {
+  test("the cell: dark amount with the gap to the goal under it, in the shared palette, goal and gap in the tooltip", () => {
     // $1,219.41 against the $1,000 goal is +$219.41; $974.22 is $25.78 short (Dolmar's examples).
     expect(goalGap({ netCents: 121_941, goalCents: NET_GOAL_PER_CAR * 100 })).toEqual({ text: "+$219.41", met: true });
     expect(goalGap({ netCents: 97_422, goalCents: NET_GOAL_PER_CAR * 100 })).toEqual({ text: "$25.78 short", met: false });
@@ -133,8 +133,9 @@ describe("By Vehicle table", () => {
     expect(met).toContain(">+$219.41<");
     expect(met).not.toContain(">Met<");
     expect(met).not.toContain(STATUS_TEXT.red);
-    // The amount is the palette's yellow text; the gap line is green.
-    expect(met).toMatch(new RegExp(`color:${STATUS_TEXT.yellow}[^>]*>\\$1,219\\.41<`));
+    // The amount is dark (the column carries the yellow band); the gap line is green.
+    expect(met).toMatch(/color:#111114[^>]*>\$1,219\.41</);
+    expect(met).not.toContain(STATUS_TEXT.yellow);
     expect(met.match(new RegExp(STATUS_TEXT.green, "g"))!.length).toBe(1);
     expect(STATUS_TEXT.yellow).toBe("#946800");
     expect(met).toContain("Net Goal: $1,000.00 a month");
@@ -143,8 +144,8 @@ describe("By Vehicle table", () => {
     const below = renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: 97_422, goalCents: 100_000, goalOverridden: false, status: "below" }} />);
     expect(below).toContain(">$25.78 short<");
     expect(below).not.toContain(">Below<");
-    // The amount stays yellow; only the gap line is red.
-    expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.yellow}[^>]*>\\$974\\.22<`));
+    // The amount stays dark; only the gap line is red.
+    expect(below).toMatch(/color:#111114[^>]*>\$974\.22</);
     expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.red}[^>]*>\\$25\\.78 short<`));
     expect(below).toContain("$25.78 short of the goal");
     expect(STATUS_TEXT.green).toBe("#1F7F36");

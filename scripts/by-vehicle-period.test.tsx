@@ -105,12 +105,14 @@ describe("By Vehicle filters: Vehicle, Month, Year", () => {
     expect(accounting).not.toMatch(/search\.vspan|search\.vday/);
   });
 
-  test("the toolbar uses the chart's own controls, next to search and Filters", () => {
+  test("the toolbar: one period control and the vehicle picker, next to search and Filters", () => {
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
     const hub = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     const shared = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
+    // The chart keeps its Vehicle, Month and Year; By Vehicle no longer repeats them.
     expect(hub).toContain("<EarningsScopeFilters");
-    expect(accounting).toMatch(/\{carPeriodOn \? \(\s*<>\s*<VehicleViewSwitch[\s\S]*?<EarningsScopeFilters[\s\S]*?\) : null\}\s*\{showSearch \? <ToolbarSearch/);
+    expect(accounting).not.toContain("EarningsScopeFilters");
+    expect(accounting).toMatch(/\{carPeriodOn \? \(\s*<>[\s\S]*?<VehicleViewSwitch[\s\S]*?<VehiclePeriodPicker[\s\S]*?<VehicleCombobox[\s\S]*?\) : null\}\s*\{showSearch \? <ToolbarSearch/);
     for (const text of ["VehicleCombobox", "AppSelect", "SearchableSelect", "All Vehicles", "All Months"]) expect(shared).toContain(text);
     expect(shared).not.toMatch(/<select\b/);
     // The picker narrows rows; the read itself covers every car.

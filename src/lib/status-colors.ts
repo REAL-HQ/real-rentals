@@ -28,3 +28,9 @@ export const STATUS_TINT = {
   green: "rgba(76,217,100,0.14)", yellow: "rgba(255,204,51,0.20)", orange: "rgba(255,149,0,0.14)",
   red: "rgba(255,59,48,0.10)", blue: "rgba(0,122,255,0.12)", gray: "rgba(142,142,147,0.14)",
 } as const;
+
+// Whole-column bands behind a table column (By Vehicle: Actual Net green, Projected Net yellow).
+// The base hue at 12-15% so it reads as a band and every STATUS_TEXT tone on it still passes WCAG AA.
+export const STATUS_BAND = {
+  green: "rgba(76,217,100,0.12)", yellow: "rgba(255,204,51,0.15)",
+} as const;

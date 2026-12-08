@@ -72,15 +72,16 @@ describe("periods: labels, windows and the arrows", () => {
     expect(vehicleTableScope({ vview: "fortnight", vyear: "soon" }, TODAY)).toEqual(BASE);
   });
 
-  test("the controls agree: All Months is the Year view, a month is the Month view, All Time is the last Year choice", () => {
+  test("the controls agree: a month is the Month view, a year keeps the view, All Time is its own toggle choice", () => {
     expect(withVehicleMonth(BASE, null, TODAY)).toMatchObject({ view: "year", allTime: false, year: 2026 });
     expect(withVehicleMonth({ ...BASE, view: "year" }, 11, TODAY)).toMatchObject({ view: "month", month: 11 });
     expect(withVehicleYear(BASE, null, TODAY)).toMatchObject({ view: "year", allTime: true });
     expect(withVehicleYear({ ...BASE, view: "year", allTime: true }, 2025, TODAY)).toMatchObject({ view: "year", allTime: false, year: 2025 });
     expect(withVehicleView({ ...BASE, view: "year", allTime: true }, "month", TODAY)).toMatchObject({ view: "month", allTime: false, year: 2026, month: 12 });
     expect(withVehicleView(BASE, "week", TODAY)).toMatchObject({ view: "week", date: TODAY });
+    // All Time left the Year dropdown: the chart's shared controls no longer offer it.
     const shared = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
-    expect(shared).toContain('{ value: "all", label: "All Time" }');
+    expect(shared).not.toContain("All Time");
   });
 });
 
@@ -159,7 +160,7 @@ describe("Projected Net and the goal scale with the period", () => {
     expect(html).toContain("Net Goal for Week of Dec 6–12, 2026: $225.81 ($1,000.00 a month × 0.23 months)");
     expect(html).toContain("+$49.54 over the goal");
     expect(html).toContain(`Projected: $1,219.41 a month × ${monthsText(7 / 31)}`);
-    expect(html).toMatch(new RegExp(`color:${STATUS_TEXT.yellow}[^>]*>\\$275\\.35<`));
+    expect(html).toMatch(/color:#111114[^>]*>\$275\.35</);
     expect(projectedNetHelp(P({ view: "year" }), 120_000)).toContain("$1,200.00 a month per car");
     expect(projectedNetHelp(P({ view: "year" }), 100_000)).toContain("later of January 1, the car's first rental");
     expect(projectedNetHelp(P({ allTime: true }), 100_000)).toContain("through today");
@@ -202,9 +203,10 @@ describe('"so far"', () => {
     expect(P({ month: 11 }).toDate).toBeNull();
   });
 
-  test("Actual Net is green with a gray so far under it only while the period runs", () => {
+  test("Actual Net is dark with a gray so far under it only while the period runs", () => {
     const running = renderToStaticMarkup(<ActualNetCell cents={37_007} period={P({})} />);
-    expect(running).toMatch(new RegExp(`color:${STATUS_TEXT.green}[^>]*>\\$370\\.07<`));
+    expect(running).toMatch(/color:#111114[^>]*>\$370\.07</);
+    expect(running).not.toContain(STATUS_TEXT.green);
     expect(running).toContain(">so far<");
     expect(running).toContain(STATUS_TEXT.gray);
     expect(running).toContain("So Far: Dec 1–8, 2026 (month to date)");
