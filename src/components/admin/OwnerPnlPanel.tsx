@@ -664,7 +664,7 @@ function soFarNote(period: VehiclePeriodInfo | null | undefined): string {
 
 /** Actual Net column help. It names the period in view; the header carries no period suffix. */
 export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return `Actual money for ${periodName(period)}: Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Company costs (Stripe fees, tolls and tickets, Spare Trackers) are not split by car: they are the Company Costs row, so Total is the Net Profit card.${soFarNote(period)} Days rented, days idle and utilization are on the Performance tab.`;
+  return `Actual money for ${periodName(period)}: Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Company costs (Stripe fees, tolls and tickets, Spare Trackers) are not split by car: they are the Company Costs row, so Total is the Actual Net (So Far) card.${soFarNote(period)} Days rented, days idle and utilization are on the Performance tab.`;
 }
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
@@ -750,6 +750,13 @@ export function searchCarRows<T extends { id: string | null; label: string; curr
   return searchRows(rows, q, (row) => `${row.label} ${(row.id && vehicles?.get(row.id)) || ""} ${row.currentRenter?.name ?? ""}`);
 }
 
+/**
+ * The breakdown popover: as wide as its longest line (never under 280px) so every label sits on one
+ * line with its amount, and never wider than the window. The popper wrapper already undoes the 90%
+ * back-office scale for placement, so no extra scale math is needed here.
+ */
+export const BREAKDOWN_POPOVER_CLASS = "w-max min-w-[280px] max-w-[calc(100vw-24px)] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg";
+
 /** A cell amount whose lines open on hover, or on tap where there is no hover. The lines add up to the amount. */
 export function BreakdownCell({ title, amount, breakdown }: { title: string; amount: string; breakdown: CellBreakdown | null }) {
   const [open, setOpen] = useState(false);
@@ -760,7 +767,7 @@ export function BreakdownCell({ title, amount, breakdown }: { title: string; amo
         <TooltipTrigger asChild>
           <button type="button" aria-label={`${title} Breakdown, ${amount}`} onClick={() => setOpen((value) => !value)} className="cursor-help tabular-nums underline decoration-dotted decoration-[#B4B4BC] underline-offset-4">{amount}</button>
         </TooltipTrigger>
-        <TooltipContent side="bottom" align="center" className="w-[300px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
+        <TooltipContent side="bottom" align="center" className={BREAKDOWN_POPOVER_CLASS}>
           <BreakdownList title={title} breakdown={breakdown} />
         </TooltipContent>
       </Tooltip>
@@ -776,18 +783,18 @@ export function BreakdownList({ title, breakdown }: { title: string; breakdown: 
       {breakdown.shareLabel ? <div className="text-[11.5px] leading-[15px] text-[#6B6B74]" data-testid="pnl-breakdown-share">{breakdown.shareLabel}</div> : null}
       <dl className="mt-1.5 space-y-1 text-[#55555E]">
         {breakdown.lines.map((line) => (
-          <div key={line.label} className="flex items-baseline justify-between gap-4" data-testid="pnl-breakdown-line">
-            <dt>{line.label}</dt>
-            <dd className="whitespace-nowrap tabular-nums text-[#111114]">
+          <div key={line.label} className="flex items-baseline justify-between gap-6" data-testid="pnl-breakdown-line">
+            <dt className="whitespace-nowrap">{line.label}</dt>
+            <dd className="whitespace-nowrap text-right tabular-nums text-[#111114]">
               {money(line.cents)}
               {/* A part-period share names the monthly amount it is a share of. */}
               {line.monthlyCents !== undefined && line.monthlyCents !== line.cents ? <span className="text-[#6B6B74]" data-testid="pnl-breakdown-monthly"> of {money(line.monthlyCents)}/mo</span> : null}
             </dd>
           </div>
         ))}
-        <div className="flex items-baseline justify-between gap-4 border-t border-[#EDEDF0] pt-1 font-semibold text-[#111114]" data-testid="pnl-breakdown-total">
-          <dt>Total</dt>
-          <dd className="tabular-nums">{money(breakdown.totalCents)}</dd>
+        <div className="flex items-baseline justify-between gap-6 border-t border-[#EDEDF0] pt-1 font-semibold text-[#111114]" data-testid="pnl-breakdown-total">
+          <dt className="whitespace-nowrap">Total</dt>
+          <dd className="whitespace-nowrap text-right tabular-nums">{money(breakdown.totalCents)}</dd>
         </div>
       </dl>
     </div>

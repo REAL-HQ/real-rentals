@@ -10,7 +10,7 @@ import { buildFleetPerformance, rentedDaysAndRates, weeklyRateOf } from "../src/
 import { defaultVehicleTableScope, vehicleTablePeriod, vehicleTableScope, vehicleTableSearch } from "../src/lib/by-vehicle-period";
 import { currentRenterByCar } from "../src/lib/owner-pnl-range";
 import { expenseBreakdown, fixedCostBreakdown, fixedShareLabel, sumLines } from "../src/lib/by-vehicle-breakdown";
-import { BreakdownList, fixedColumnHelp, projectedNetHelp } from "../src/components/admin/OwnerPnlPanel";
+import { BREAKDOWN_POPOVER_CLASS, BreakdownList, actualNetHelp, fixedColumnHelp, projectedNetHelp } from "../src/components/admin/OwnerPnlPanel";
 import { WEEKLY_RATE_HELP, PERFORMANCE_COLS } from "../src/components/admin/accounting/FleetPerformancePanel";
 
 const TODAY = "2026-12-08";
@@ -275,6 +275,21 @@ describe("cell breakdowns add up to the cell", () => {
     expect(panel).toContain('<BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} />');
     expect(panel).toContain('<BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row, fixedSpan)} />');
     expect(panel).not.toContain("pnl-breakdown-aside");
+  });
+
+  test("the popover is wide enough for every label on one line, amounts right-aligned", () => {
+    for (const cls of ["w-max", "min-w-[280px]", "max-w-[calc(100vw-24px)]"]) expect(BREAKDOWN_POPOVER_CLASS.split(" ")).toContain(cls);
+    expect(BREAKDOWN_POPOVER_CLASS).not.toContain("w-[300px]");
+    const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("<TooltipContent side=\"bottom\" align=\"center\" className={BREAKDOWN_POPOVER_CLASS}>");
+    const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={fixedCostBreakdown(car(views.month, "v1"), { from: "2026-12-01", end: "2026-12-31", since: "2026-11-01", today: "2026-12-08" })!} />);
+    for (const label of ["GPS", "Commercial Insurance", "Renter Insurance", "Total"]) expect(html).toContain(`<dt class="whitespace-nowrap">${label}</dt>`);
+    expect(html.match(/<dd class="whitespace-nowrap text-right tabular-nums/g)?.length).toBe(4);
+    // No day-share wording anywhere in the popover.
+    expect(html).not.toMatch(/\bDays?\b|Share|Prorat/i);
+    // The card the Total row matches is named as it is on screen.
+    expect(actualNetHelp(null)).toContain("so Total is the Actual Net (So Far) card.");
+    expect(panel).not.toContain("Net Profit card");
   });
 
   test("a month still running: the full monthly amounts, no day-share line, lines add up to the cell", () => {
