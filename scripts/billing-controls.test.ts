@@ -1,3 +1,5 @@
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { readFileSync } from "node:fs";
 import {
   BILLING_DAY_APPLY_ENABLED,

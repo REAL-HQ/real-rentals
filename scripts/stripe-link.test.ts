@@ -3,6 +3,9 @@
 // No network: Supabase points at a discard port and Stripe is a stub object.
 //
 // Run: bun test scripts/stripe-link.test.ts
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+import { withNoEmail } from "./test-email-senders";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
@@ -26,7 +29,9 @@ import {
   linkStripeObjectToRental,
   runStripeLinkReconciliation,
 } from "../src/lib/stripe-link.server.ts";
-import { postVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook.ts";
+import { postVerifiedPaymentWebhook as realPostVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook.ts";
+// Every webhook call in this file carries no-op email senders (renter emails, team alert, staff emails).
+const postVerifiedPaymentWebhook = withNoEmail(realPostVerifiedPaymentWebhook);
 
 type Row = Record<string, any>;
 

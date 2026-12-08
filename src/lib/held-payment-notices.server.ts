@@ -35,7 +35,7 @@ export type HeldNoticeInput = {
   reason: string;
 };
 
-type SendRes = { ok: boolean; blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc" } | void | undefined;
+type SendRes = { ok: boolean; blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc" | "test" } | void | undefined;
 
 /** Record a held notice. Never throws; false when the table is missing or the write failed. */
 export async function holdNotice(admin: any, n: HeldNoticeInput): Promise<boolean> {

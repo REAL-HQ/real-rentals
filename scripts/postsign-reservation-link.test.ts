@@ -3,6 +3,11 @@
 // process.env, which the production Worker never has (Vite inlines
 // import.meta.env.VITE_* at build time). Also t445u: staff email deep links
 // and the signed PDF attachment.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+// This file replaces fetch with a fake email provider and the database with an in-memory one, so the real
+// templates may run against them. The guard still refuses if fetch is ever the real network.
+process.env.ALLOW_TEST_EMAIL_SEND = "1";
 import { describe, expect, it, mock, beforeAll } from "bun:test";
 import { readFileSync } from "node:fs";
 

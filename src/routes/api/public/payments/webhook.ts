@@ -1,7 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createClient } from '@supabase/supabase-js';
 import { type StripeEnv, verifyWebhook, createStripeClient } from '@/lib/stripe.server';
-import { sendPaymentReceiptEmail, sendPaymentFailedEmail, sendCardExpiringEmail, sendTeamPaymentAlertEmail, sendRentReminderEmail } from '@/lib/email.server';
+import {
+  sendPaymentReceiptEmail as realSendPaymentReceiptEmail, sendPaymentFailedEmail as realSendPaymentFailedEmail,
+  sendCardExpiringEmail as realSendCardExpiringEmail, sendTeamPaymentAlertEmail as realSendTeamPaymentAlertEmail,
+  sendRentReminderEmail as realSendRentReminderEmail,
+} from '@/lib/email.server';
+import { setTestEmailSink } from '@/lib/email-test-guard';
 import { doubleCollectionMessage } from '@/lib/payment-overlap';
 import { customerIdOf, formatUnmatchedWarn, stripeId } from '@/lib/stripe-unmatched';
 import { holdIfHeld, type HeldNoticeInput } from '@/lib/held-payment-notices.server';
@@ -19,9 +24,29 @@ import { resolveStripePaymentMatch } from '@/lib/renter-payments-match.server';
 import { safeReceiptUrl } from '@/lib/payment-received';
 import { linkOrFlagSubscription, renderWebhookReminder, sendFailedPaymentText, webhookReminderSlot, type SmsSender } from '@/lib/failed-payment-notice.server';
 
-/** Test seam for the outbound text and staff alert; the route never sets it. */
-export type WebhookDeps = { sendSms?: SmsSender; alert?: (a: any) => Promise<unknown>; now?: Date; stripe?: any; welcome?: (admin: any, ref: { rentalId: string | null; applicationId: string | null; reason: string | null }) => Promise<unknown> };
+/**
+ * Test seams; the route never sets any of them, so production always uses the
+ * real senders. Every email the webhook sends goes through one of these:
+ * the renter templates and the team alert by name, and `sendEmail` for the raw
+ * staff emails (Reservation Fee Paid, possible double collection) and for any
+ * email a module the webhook calls would send (see email-test-guard.ts).
+ */
+export type WebhookDeps = {
+  sendSms?: SmsSender; alert?: (a: any) => Promise<unknown>; now?: Date; stripe?: any;
+  welcome?: (admin: any, ref: { rentalId: string | null; applicationId: string | null; reason: string | null }) => Promise<unknown>;
+  sendEmail?: (a: any) => Promise<any>;
+  sendPaymentReceiptEmail?: typeof realSendPaymentReceiptEmail;
+  sendPaymentFailedEmail?: typeof realSendPaymentFailedEmail;
+  sendCardExpiringEmail?: typeof realSendCardExpiringEmail;
+  sendRentReminderEmail?: typeof realSendRentReminderEmail;
+  sendTeamAlert?: typeof realSendTeamPaymentAlertEmail;
+};
 let webhookDeps: WebhookDeps = {};
+const sendPaymentReceiptEmail: typeof realSendPaymentReceiptEmail = (a) => (webhookDeps.sendPaymentReceiptEmail ?? realSendPaymentReceiptEmail)(a);
+const sendPaymentFailedEmail: typeof realSendPaymentFailedEmail = (a) => (webhookDeps.sendPaymentFailedEmail ?? realSendPaymentFailedEmail)(a);
+const sendCardExpiringEmail: typeof realSendCardExpiringEmail = (a) => (webhookDeps.sendCardExpiringEmail ?? realSendCardExpiringEmail)(a);
+const sendRentReminderEmail: typeof realSendRentReminderEmail = (a) => (webhookDeps.sendRentReminderEmail ?? realSendRentReminderEmail)(a);
+const sendTeamPaymentAlertEmail: typeof realSendTeamPaymentAlertEmail = (a) => (webhookDeps.sendTeamAlert ?? realSendTeamPaymentAlertEmail)(a);
 
 let _supabase: ReturnType<typeof createClient> | null = null;
 let webhookAdmin: any = null;
@@ -92,7 +117,8 @@ async function alertTeamReservationFeePaid(
   applicationId: string | undefined,
 ) {
   try {
-    const { getLeadAlertPrefs, sendEmail } = await import('@/lib/email.server');
+    const { getLeadAlertPrefs, sendEmail: realSendEmail } = await import('@/lib/email.server');
+    const sendEmail = webhookDeps.sendEmail ?? realSendEmail;
     const prefs = await getLeadAlertPrefs();
     if (!prefs.recipients.length) return;
     const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -481,7 +507,8 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
 async function alertPossibleDoubleCollection(amount: number): Promise<void> {
   const message = doubleCollectionMessage(amount);
   try {
-    const { getLeadAlertPrefs, sendEmail } = await import('@/lib/email.server');
+    const { getLeadAlertPrefs, sendEmail: realSendEmail } = await import('@/lib/email.server');
+    const sendEmail = webhookDeps.sendEmail ?? realSendEmail;
     const prefs = await getLeadAlertPrefs();
     if (!prefs.recipients.length) return;
     await sendEmail({
@@ -1189,6 +1216,8 @@ export async function postVerifiedPaymentWebhook(
   const previousDeps = webhookDeps;
   webhookAdmin = admin;
   webhookDeps = deps;
+  // Tests only: emails sent by modules the webhook calls go to the same spy.
+  const previousSink = deps.sendEmail ? setTestEmailSink(deps.sendEmail) : undefined;
   try {
     await handleVerifiedPaymentEvent(event, env);
     return Response.json({ received: true });
@@ -1198,6 +1227,7 @@ export async function postVerifiedPaymentWebhook(
   } finally {
     webhookAdmin = previous;
     webhookDeps = previousDeps;
+    if (deps.sendEmail) setTestEmailSink(previousSink ?? null);
   }
 }
 

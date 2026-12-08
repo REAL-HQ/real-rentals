@@ -8,6 +8,9 @@
 // Email no-ops without RESEND_API_KEY.
 //
 // Run: bun test scripts/payments-webhook-events.test.ts
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+import { withNoEmail } from "./test-email-senders";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 // Point every client at the discard port before the module graph loads: some
@@ -17,7 +20,9 @@ process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
 process.env.SUPABASE_PUBLISHABLE_KEY ??= "dummy";
 process.env.SUPABASE_SERVICE_ROLE_KEY ??= "dummy";
 
-import { postVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook.ts";
+import { postVerifiedPaymentWebhook as realPostVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook.ts";
+// Every webhook call in this file carries no-op email senders (renter emails, team alert, staff emails).
+const postVerifiedPaymentWebhook = withNoEmail(realPostVerifiedPaymentWebhook);
 
 const P1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const P2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

@@ -7,6 +7,11 @@
 // provider. No Stripe or network.
 //
 // Run: bun test scripts/daily-plan-autopay.test.ts
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+// This file replaces fetch with a fake email provider and the database with an in-memory one, so the real
+// templates may run against them. The guard still refuses if fetch is ever the real network.
+process.env.ALLOW_TEST_EMAIL_SEND = "1";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
 process.env.SUPABASE_PUBLISHABLE_KEY ??= "dummy";

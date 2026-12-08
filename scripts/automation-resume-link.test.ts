@@ -2,6 +2,8 @@
  * New Applicant Follow-Up: {{resume_link}} and "Skip If Profile Is Complete".
  * In-memory database, fake senders. No network, nothing is sent.
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 

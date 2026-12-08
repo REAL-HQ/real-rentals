@@ -2,6 +2,11 @@
 // fake email provider: switches gate direct and cron sends, unreadable or
 // malformed switches HOLD (fail closed, recorded failed, never "sent"),
 // previews never send or mint links, and only the Owner can change a switch.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+// This file replaces fetch with a fake email provider and the database with an in-memory one, so the real
+// templates may run against them. The guard still refuses if fetch is ever the real network.
+process.env.ALLOW_TEST_EMAIL_SEND = "1";
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 
 type Row = Record<string, any>;

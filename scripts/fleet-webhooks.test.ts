@@ -1,6 +1,8 @@
 // FLEET webhooks, Quo events on both lines, and the lead activity log.
 // Fake database + mocked fetch: every network call is refused unless a test
 // supplies its own fetch, so nothing ever leaves. Migration SQL runs in PGlite.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";

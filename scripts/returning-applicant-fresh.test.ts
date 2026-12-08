@@ -2,6 +2,8 @@
 // (Dolmar, t316u): the old link opened "Already Submitted" with no way forward.
 // Runs the real savePartialApplication handler against an in-memory database.
 // No network, no real database, nothing sent.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 

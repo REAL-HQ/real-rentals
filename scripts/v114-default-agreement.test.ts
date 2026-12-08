@@ -4,6 +4,8 @@
  * Run: bunx vitest run scripts/v114-default-agreement.test.ts
  * Writes the rendered samples to $V114_SAMPLE_DIR when set.
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, it, expect, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 

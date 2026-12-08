@@ -7,6 +7,9 @@
 // on, and that a replayed Stripe event never texts or alerts twice.
 //
 // Run: bun test scripts/correct-pay-links.test.ts
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+import { withNoEmail } from "./test-email-senders";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
@@ -23,7 +26,9 @@ import {
 } from "../src/lib/failed-payment-link";
 import { reimbursementProblem, parseReimbursementAmount, todayEasternISO } from "../src/lib/renter-reimbursements";
 import { AUTOMATIONS, isAutomationOn } from "../src/lib/automation-catalog";
-import { postVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook";
+import { postVerifiedPaymentWebhook as realPostVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook";
+// Every webhook call in this file carries no-op email senders (renter emails, team alert, staff emails).
+const postVerifiedPaymentWebhook = withNoEmail(realPostVerifiedPaymentWebhook);
 
 const INVOICE_URL = "https://invoice.stripe.com/i/acct_1TwBPNGsNNO50lXb/live_YWNjdF8xVHdCUE5Hc05OTzUwbFhiLF9WYjZ3NHU2Z2lMOTlHdmx4eGhRZGs3dWJOY2ZWQzBOLDE4NDc4ODk1NQ0200lMYQQsEZ?s=ap";
 const BUY_LINK = "https://buy.stripe.com/aFaaEXds420K6iaeZ583C00";

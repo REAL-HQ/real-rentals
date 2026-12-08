@@ -1,6 +1,8 @@
 /**
  * Dark Lead Priorities follow-up drafts. No mail, no SMS, no hosted database.
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";

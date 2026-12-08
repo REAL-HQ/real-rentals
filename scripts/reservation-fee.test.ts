@@ -1,5 +1,7 @@
 // $50 Reservation Fee and Late Pickup Release (Dolmar, t299s1618).
 // Network refused; fake database and fake Stripe. Both switches OFF by default.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";

@@ -5,6 +5,8 @@
  * texts, emails, webhooks or charges.
  * Run: npx vitest run scripts/payment-received.test.ts
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";

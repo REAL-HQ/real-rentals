@@ -1,6 +1,8 @@
 // After signing, send the applicant straight to the SAME $50 Reservation Fee
 // Checkout the Agreement Signed email links to. Network refused; fake database
 // and fake Stripe. No real session, charge or message.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";

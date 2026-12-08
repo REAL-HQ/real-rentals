@@ -1,5 +1,7 @@
 // Step 1 thank-you email (Automation Blueprint). No network: the controls
 // reader, the link minting and the sender are all injected fakes.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { AUTOMATIONS, isAutomationOn, isDefaultOff, settingKeyForEmailWorkflow } from "@/lib/automation-catalog";

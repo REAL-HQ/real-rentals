@@ -5,6 +5,8 @@
  *  - Before pickup the secure link uploads or replaces documents.
  *  - Payment history shows the Reservation Fee and Stripe receipts.
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { pickedUpFrom, rentalMeansPickedUp, PORTAL_OPENS_AT_PICKUP_MESSAGE } from "../src/lib/portal-pickup-gate";

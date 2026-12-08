@@ -2,6 +2,8 @@
  * Resume → portal handoff: only renters who picked up the car use /login.
  * Approved renters before pickup keep the secure link for documents (t466u).
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";

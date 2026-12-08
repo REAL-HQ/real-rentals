@@ -1,6 +1,8 @@
 // Closed contacts (Dolmar, Dec 1 2026): Declined and Unqualified leads move to a
 // Closed tab on Drivers and are excluded from every outreach and follow-up path.
 // DNC is a different list and does not change here.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {

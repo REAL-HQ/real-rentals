@@ -3,6 +3,11 @@
 // records (.invalid), and most workflows kept retrying them. Every
 // renter-facing email now uses Missing-Items Outreach's rule, and the lead
 // card shows "Bad Email". Nothing is sent: fetch is faked.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+// This file replaces fetch with a fake email provider and the database with an in-memory one, so the real
+// templates may run against them. The guard still refuses if fetch is ever the real network.
+process.env.ALLOW_TEST_EMAIL_SEND = "1";
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";

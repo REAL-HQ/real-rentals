@@ -1,5 +1,7 @@
 // Stalled applications. No database, no email, no SMS.
 // Run: node --import tsx --test scripts/stalled-applications.test.ts
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";

@@ -1,7 +1,12 @@
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+import { withNoEmail } from "./test-email-senders";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { postVerifiedPaymentWebhook, warnUnmatchedPayment } from "../src/routes/api/public/payments/webhook";
+import { postVerifiedPaymentWebhook as realPostVerifiedPaymentWebhook, warnUnmatchedPayment } from "../src/routes/api/public/payments/webhook";
+// Every webhook call in this file carries no-op email senders (renter emails, team alert, staff emails).
+const postVerifiedPaymentWebhook = withNoEmail(realPostVerifiedPaymentWebhook);
 import {
   customerSuffix,
   easternDay,

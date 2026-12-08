@@ -6,6 +6,8 @@
  * Run: bun test scripts/add-driver-billing.test.ts
  * Pure and in-memory. Never reads production env or calls Stripe.
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";

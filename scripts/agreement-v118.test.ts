@@ -4,6 +4,8 @@
  * database, no email, no Stripe, nothing sent.
  * Run: bunx vitest run scripts/agreement-v118.test.ts
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 

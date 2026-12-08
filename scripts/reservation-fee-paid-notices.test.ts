@@ -1,5 +1,7 @@
 // A lead pays the $50 Reservation Fee before any rental exists (no rentalId on
 // the intent). Run: bun test scripts/reservation-fee-paid-notices.test.ts
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import assert from "node:assert/strict";
 import { describe, it, mock } from "bun:test";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";

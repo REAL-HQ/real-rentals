@@ -1,6 +1,8 @@
 // Pay Now in renter payment emails. Behavioral for the emails and the portal
 // tab choice; the payment protections it relies on (payRentalBalance) are
 // checked from source because they need a signed-in Stripe flow.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 

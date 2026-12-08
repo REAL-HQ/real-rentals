@@ -3,6 +3,11 @@
 // 15 rows stuck at "sending", 6 alerts never sent. Covers: the bounded
 // keep-alive, both call sites awaiting it, subject/meta/idempotency on the
 // alert, the webhook's pending-row claim, and the exactly-once sweep.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+// This file replaces fetch with a fake email provider and the database with an in-memory one, so the real
+// templates may run against them. The guard still refuses if fetch is ever the real network.
+process.env.ALLOW_TEST_EMAIL_SEND = "1";
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 import { readFileSync } from "node:fs";
 

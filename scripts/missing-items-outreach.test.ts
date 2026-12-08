@@ -1,6 +1,8 @@
 // Missing-Items Outreach: rules, copy, idempotency, migration and wiring.
 // No network: the database is an in-memory fake (or PGlite for the SQL), and
 // the senders, link minting and Automations switch are injected.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, existsSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";

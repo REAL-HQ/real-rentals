@@ -1,4 +1,6 @@
 // Staff-offered Reservation Fee credit. Fake data only. No Stripe, no email, no database.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { creditExpiresAt, creditStillOpen, reservationFeeCreditDays, DEFAULT_RESERVATION_FEE_CREDIT_DAYS } from "../src/lib/rental-hold";

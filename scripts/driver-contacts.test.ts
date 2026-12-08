@@ -1,5 +1,7 @@
 // Extra phones and emails on a driver profile. Fake database; network refused.
 // Fixtures use reserved 555 numbers and example.com only — never real renters.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
 process.env.SUPABASE_PUBLISHABLE_KEY ??= "dummy";

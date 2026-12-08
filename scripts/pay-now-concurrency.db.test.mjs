@@ -5,6 +5,8 @@
 // so the row locking that serialises concurrent claims is Postgres's own. Stripe is a fake that
 // models idempotency keys, delays and unknown outcomes. Nothing reaches Stripe or a hosted backend.
 // Run: node scripts/pay-now-concurrency.db.test.mjs   (needs /tmp/pgrst/postgrest or PGRST_BIN)
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { build } from "esbuild";
 import { execFileSync, spawn } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";

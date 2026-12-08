@@ -1,5 +1,7 @@
 // Payment text pause: parsing, FLEET key auth, the FLEET endpoint, and the
 // proposed table (PGlite). Network refused; fake database.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";

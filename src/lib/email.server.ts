@@ -10,7 +10,9 @@ import { driverRecordPath } from "@/lib/admin-record-links";
 import { findDisallowedOutboundUrls, outboundRefusalMessage, publicAppUrl } from "@/lib/public-app-url";
 import { isResendDailyQuotaError } from "@/lib/bulk-email-cap";
 import { isMissingColumnError } from "@/lib/db-errors";
+import { TEST_EMAIL_SKIPPED_ERROR, fetchIsStubbed, isReservedEmailDomain, shouldSkipTestEmail, testEmailSink } from "@/lib/email-test-guard";
 export { isMissingColumnError };
+export { isReservedEmailDomain, shouldSkipTestEmail };
 
 export const EMAIL_FROM = "REAL RENTALS <team@drivereal.com>";
 /** Canonical Reply-To for every renter/customer email. Never hello@ or go@. */
@@ -73,7 +75,7 @@ export type SendResult = {
    * "off": the Owner switched it off. "held": the switches could not be read,
    * so it was held (recorded as failed "Held: ...") and may be retried.
    */
-  blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc";
+  blocked?: "off" | "held" | "blacklisted" | "bounced" | "dnc" | "test";
   retriable?: boolean;
   /**
    * Resend returned 429 or daily_quota_exceeded. Bulk Missing Items jobs
@@ -207,7 +209,22 @@ export function buildResendPayload(args: {
   };
 }
 
-export async function sendEmail({ to, cc, subject, html: rawHtml, from, replyTo, track, idempotencyKey, noticeTimeout, signal, attachments }: SendArgs): Promise<SendResult> {
+export async function sendEmail(args: SendArgs): Promise<SendResult> {
+  const { to, cc, subject, html: rawHtml, from, replyTo, track, idempotencyKey, noticeTimeout, signal, attachments } = args;
+  // Test guard, before anything else (no database, gate, preview or provider):
+  // a test run, or a reserved test address (example.com, .invalid, .test ...),
+  // sends nothing and writes no email_deliveries row. Real addresses outside a
+  // test run fall straight through, unchanged.
+  {
+    const env = typeof process !== "undefined" && process.env ? process.env : {};
+    const script = typeof process !== "undefined" && Array.isArray(process.argv) ? process.argv[1] : undefined;
+    if (shouldSkipTestEmail(emailRecipients(to, cc), env, { script, get fetchIsStub() { return fetchIsStubbed(); } })) {
+      const sink = testEmailSink();
+      if (sink) return sink(args);
+      console.info("[email] skipped: test or reserved address; nothing sent", { subject, workflow: track?.workflow ?? null });
+      return { ok: false, blocked: "test", error: TEST_EMAIL_SKIPPED_ERROR };
+    }
+  }
   // Company phone in templates resolves from Settings → Business Phone.
   let html = rawHtml;
   if (html.includes("{{company_phone}}")) {

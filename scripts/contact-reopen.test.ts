@@ -1,5 +1,7 @@
 // Auto-reopen (Dolmar, Dec 1 2026): a Closed lead (Declined or Unqualified) who
 // applies again goes back to New. Inbound texts and calls alone never reopen.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REOPEN_ACTOR_LABEL, reappliedDateLabel, reappliedNote, reopenClosedContact } from "@/lib/contact-reopen.server";

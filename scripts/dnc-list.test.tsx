@@ -3,6 +3,8 @@
  * and the inventory of staff contact entry points.
  * Run: bun test scripts/dnc-list.test.tsx
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";

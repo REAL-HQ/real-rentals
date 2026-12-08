@@ -2,6 +2,8 @@
  * Standalone third-party PDF signing. No hosted database and no email is sent.
  * Run: bun test scripts/standalone-doc.test.ts
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test, mock } from "bun:test";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { readFileSync } from "node:fs";

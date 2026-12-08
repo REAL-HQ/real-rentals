@@ -8,6 +8,8 @@
  * The database half (same rental id, kept Stripe and autopay fields) is
  * scripts/start-reservation-in-place-postgres.test.ts.
  */
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";

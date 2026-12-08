@@ -4,6 +4,8 @@
 // emailed another link back to the same page. Seven form fills, six emails.
 // The page, the form and the email now each say there is nothing to re-apply
 // or book online, and what happens next. No change to who gets a link.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";

@@ -1,5 +1,7 @@
 // Collections tab, repo proration, Payments summary cards and the red Unpaid badge.
 // Pure-logic and source-contract tests; the SQL behaviour is covered by collections-postgres.test.ts.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, existsSync } from "node:fs";
 import {

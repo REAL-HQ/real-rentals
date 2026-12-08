@@ -1,9 +1,14 @@
 // Fallback match (phone, billing name) and the staff queue.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
+import { withNoEmail } from "./test-email-senders";
 import { describe, expect, test } from "bun:test";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
 process.env.SUPABASE_PUBLISHABLE_KEY ??= "dummy";
 process.env.SUPABASE_SERVICE_ROLE_KEY ??= "dummy";
-import { postVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook";
+import { postVerifiedPaymentWebhook as realPostVerifiedPaymentWebhook } from "../src/routes/api/public/payments/webhook";
+// Every webhook call in this file carries no-op email senders (renter emails, team alert, staff emails).
+const postVerifiedPaymentWebhook = withNoEmail(realPostVerifiedPaymentWebhook);
 import { normalizePersonName } from "../src/lib/one-off-payment";
 import { assignUnmatchedPayment, dismissUnmatchedPayment } from "../src/lib/unmatched-payments.server";
 

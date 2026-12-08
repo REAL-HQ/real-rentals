@@ -2,6 +2,8 @@
 // terms after their call, FLEET gets applicant_ready_for_agreement, and
 // send-agreement accepts channel "staff". Plus the applicant_approved team
 // alert and the cleaned-up team-alert copy. Network refused; fake database.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";

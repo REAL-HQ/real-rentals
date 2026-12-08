@@ -1,5 +1,7 @@
 // Owner Agreement eSign (Dolmar t956u/t957u): fill rules, template body,
 // engine wiring, and a byte-for-byte guard that rental PDFs did not change.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";

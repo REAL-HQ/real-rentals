@@ -2,6 +2,8 @@
 // masked hint only, the email box stays empty (covered in
 // returning-applicant-link.test.ts), and team@ gets one alert per lead per
 // hour. A failed alert does not throw.
+import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
+process.env.NODE_ENV ??= "test";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { isMaskedEmailHint, maskEmailOnFile } from "@/lib/email-on-file-mask";
