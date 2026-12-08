@@ -2,26 +2,50 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useViewAsServerFn } from "@/components/portal/view-as-context";
-import { vehicleSortText } from "@/lib/admin-table-sort";
+import { ariaSortValue, vehicleSortText, type SortDir } from "@/lib/admin-table-sort";
 import { DemoEmptyError } from "@/lib/driver-view-as";
 import { getFleetPerformance } from "@/lib/fleet-performance.functions";
 import { getMyPartnerPerformance } from "@/lib/partner-portal.functions";
-import { PERFORMANCE_PERIODS, type PerformancePeriod, type PerformanceRow, type PerformanceSort } from "@/lib/fleet-performance";
+import { PERFORMANCE_PERIODS, formatWeeksRented, type PerformancePeriod, type PerformanceRow, type PerformanceSort } from "@/lib/fleet-performance";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
 import { useTableSort } from "@/lib/use-table-sort";
-import { SortableColumnHeader } from "../SortableColumnHeader";
+import { SortableColumnHeader, SortHeaderButton } from "../SortableColumnHeader";
+import { HelpTip } from "./HelpTip";
 import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
 import { STATUS_COLORS } from "@/lib/status-colors";
 
-const COLS: { id: PerformanceSort; label: string; help: string }[] = [
+/** Weekly Rate is staff only: the owner portal reads no rates, so the column is left out there. */
+export const PERFORMANCE_COLS: { id: PerformanceSort; label: string; help: string; staffOnly?: boolean }[] = [
   { id: "utilizationPct", label: "Utilization", help: "Days rented out of the days in the period." },
   { id: "daysRented", label: "Days Rented", help: "Days a rental had this vehicle in the period." },
+  { id: "weeksRented", label: "Weeks Rented", help: "Days Rented divided by 7, to one decimal. 10 days is 1.4 wks. Sorts by the days." },
+  { id: "daysIdle", label: "Days Idle", help: "Days in the period so far minus Days Rented. Never below zero. A period still running counts only the days that have gone by, the same days Utilization uses." },
+  { id: "weeklyRate", label: "Weekly Rate", staffOnly: true, help: "The weekly price on the rental that had this vehicle in the period. With more than one rental or rate, the average weighted by the days each one had the vehicle. A vehicle with no rented day in the period shows its listed weekly rate. It is the agreed price, not what was collected; Daily Rate is from collections." },
   { id: "avgDailyRate", label: "Daily Rate", help: "Rent collected in the period divided by days rented." },
   { id: "onTimePct", label: "On Time", help: "Rent due in the period that was paid by its due date." },
 ];
 const pct = (v: number | null) => (v == null ? "None" : `${v}%`);
 const dollars = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), true));
+
+/** Where a row's Weekly Rate came from, for the cell's hover text. */
+export function weeklyRateNote(row: Pick<PerformanceRow, "weeklyRate" | "weeklyRateSource" | "weeklyRateCount">): string {
+  if (row.weeklyRate == null || row.weeklyRateSource == null) return "No weekly rate is set.";
+  if (row.weeklyRateSource === "listed") return "Listed weekly rate. No rented days in this period.";
+  return row.weeklyRateCount > 1 ? `Average of ${row.weeklyRateCount} rental rates, weighted by days rented.` : "The rental's weekly rate.";
+}
+
+/** A sortable header with the (?) help beside it. Same sort state as SortableColumnHeader (sorted.header). */
+function HelpHeader({ label, help, active, dir, onClick }: { label: string; help: string; active: boolean; dir?: SortDir; onClick: () => void }) {
+  return (
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} className="px-3 py-2 text-right font-medium">
+      <span className="inline-flex w-full items-center justify-end gap-1">
+        <SortHeaderButton label={label} active={active} dir={dir} align="left" onClick={onClick} />
+        <HelpTip label={label} help={help} />
+      </span>
+    </th>
+  );
+}
 
 /**
  * Accounting > Performance (plan step 8, Dolmar t985u, Dec 4 2026). Turo's
@@ -63,13 +87,20 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
     } },
     utilizationPct: { kind: "number", firstDir: "desc", get: (r) => r.utilizationPct },
     daysRented: { kind: "number", firstDir: "desc", get: (r) => r.daysRented },
+    // Weeks Rented sorts by the days under it.
+    weeksRented: { kind: "number", firstDir: "desc", get: (r) => r.daysRented },
+    daysIdle: { kind: "number", firstDir: "desc", get: (r) => r.daysIdle },
+    weeklyRate: { kind: "number", firstDir: "desc", get: (r) => r.weeklyRate },
     avgDailyRate: { kind: "number", firstDir: "desc", get: (r) => r.avgDailyRate },
     onTimePct: { kind: "number", firstDir: "desc", get: (r) => r.onTimePct },
   }, { initial: { key: "utilizationPct", dir: "desc" } });
   const rows = sorted.rows;
+  const cols = PERFORMANCE_COLS.filter((c) => !(owner && c.staffOnly));
   const fleetCards = d ? [
     { label: "Utilization", value: pct(d.fleet.utilizationPct) },
     { label: "Days Rented", value: String(d.fleet.daysRented) },
+    { label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented) },
+    { label: "Days Idle", value: String(d.fleet.daysIdle) },
     { label: "Daily Rate", value: dollars(d.fleet.avgDailyRate) },
     { label: "On Time", value: pct(d.fleet.onTimePct) },
   ] : [];
@@ -83,7 +114,7 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
       {!d && q.isLoading ? <p className="text-sm text-[#55555E]">Loading</p> : null}
       {d ? (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="performance-fleet">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="performance-fleet">
             {fleetCards.map((c) => (
               <div key={c.label} className="rounded-xl border border-border bg-white px-4 py-3">
                 <div className="text-[12px] text-muted-foreground">{c.label}</div>
@@ -93,12 +124,12 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
           </div>
           {rows.length === 0 ? <p className="rounded-xl border border-border bg-white p-6 text-center text-sm text-[#55555E]">No Vehicles Yet</p> : (
             <div className="overflow-x-auto rounded-xl border border-border bg-white">
-              <table className="w-full min-w-[680px] text-[13px]">
+              <table className="w-full min-w-[980px] text-[13px]">
                 <thead>
                   <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
                     <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
-                    {COLS.map((c) => (
-                      <SortableColumnHeader key={c.id} label={c.label} title={c.help} align="right" className="px-3 py-2 text-right font-medium" {...sorted.header(c.id)} />
+                    {cols.map((c) => (
+                      <HelpHeader key={c.id} label={c.label} help={c.help} {...sorted.header(c.id)} />
                     ))}
                   </tr>
                 </thead>
@@ -122,6 +153,9 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
                           </div>
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">{r.daysRented}</td>
+                        <td className="px-3 py-2 text-right tabular-nums" data-testid="performance-weeks">{formatWeeksRented(r.daysRented)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums" data-testid="performance-idle">{r.daysIdle}</td>
+                        {owner ? null : <td className="px-3 py-2 text-right tabular-nums" data-testid="performance-weekly-rate" title={weeklyRateNote(r)}>{dollars(r.weeklyRate)}</td>}
                         <td className="px-3 py-2 text-right tabular-nums">{dollars(r.avgDailyRate)}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{r.onTimePct == null ? "None" : `${r.onTimePct}% (${r.paidOnTime} of ${r.rentDue})`}</td>
                       </tr>
