@@ -9,7 +9,7 @@ import { buildFixedCosts, type FixedCostItem, type FixedCostVehicle } from "../s
 import { buildFleetPerformance, rentedDaysAndRates, weeklyRateOf } from "../src/lib/fleet-performance";
 import { defaultVehicleTableScope, vehicleTablePeriod, vehicleTableScope, vehicleTableSearch } from "../src/lib/by-vehicle-period";
 import { currentRenterByCar } from "../src/lib/owner-pnl-range";
-import { expenseBreakdown, fixedCostBreakdown, sumLines } from "../src/lib/by-vehicle-breakdown";
+import { expenseBreakdown, fixedCostBreakdown, fixedShareLabel, sumLines } from "../src/lib/by-vehicle-breakdown";
 import { BreakdownList, fixedColumnHelp, projectedNetHelp } from "../src/components/admin/OwnerPnlPanel";
 import { WEEKLY_RATE_HELP, PERFORMANCE_COLS } from "../src/components/admin/accounting/FleetPerformancePanel";
 
@@ -217,9 +217,11 @@ describe("cell breakdowns add up to the cell", () => {
         expect(b!.lines.map((line) => line.label)).toEqual(["GPS", "Commercial Insurance", "Renter Insurance"]);
         expect(sumLines(b!.lines)).toBe(row.fixedCents!);
         expect(b!.totalCents).toBe(row.fixedCents!);
-        // The reserve is beside the lines, never one of them.
-        expect(b!.aside!.label).toBe("Reserve");
-        expect(b!.aside!.cents).toBe(row.fixedParts!.reserveCents);
+        // Reserve has its own column: it is not a line, a total or a note here.
+        expect(b).not.toHaveProperty("aside");
+        expect(b!.lines.some((line) => /reserve/i.test(line.label))).toBe(false);
+        // Each line carries the car's configured monthly amount.
+        expect(b!.lines.map((line) => line.monthlyCents)).toEqual([row.fixedMonthly!.gpsCents, row.fixedMonthly!.commercialCents, row.fixedMonthly!.renterCents]);
       }
     }
     // $20 GPS + $100 insurance share a month: the whole of November, 8/31 of it so far in December, 1/31 for a day.
@@ -259,13 +261,49 @@ describe("cell breakdowns add up to the cell", () => {
     }
   });
 
-  test("the popover lists the lines, the total and the reserve note", () => {
-    const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={fixedCostBreakdown(car(views.nov, "v1"))!} />);
-    for (const text of ["Fixed Costs", "GPS", "$20.00", "Commercial Insurance", "$100.00", "Renter Insurance", "$0.00", "Total", "$120.00", "Reserve", "Not a cost, so it is not in the total."]) expect(html).toContain(text);
-    expect(fixedColumnHelp(null)).toContain("The reserve set-aside is not included.");
+  test("the popover lists the lines and the total, with no Reserve line or note", () => {
+    const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={fixedCostBreakdown(car(views.nov, "v1"), { from: "2026-11-01", end: "2026-11-30", since: "2026-11-01", today: "2026-12-08" })!} />);
+    for (const text of ["Fixed Costs", "GPS", "$20.00", "Commercial Insurance", "$100.00", "Renter Insurance", "$0.00", "Total", "$120.00"]) expect(html).toContain(text);
+    // A finished month is the monthly amount: no share line, no "of $X/mo".
+    for (const text of ["Reserve", "Set aside", "Not a cost", "Share", "/mo"]) expect(html).not.toContain(text);
+    expect(html).not.toContain("pnl-breakdown-aside");
+    expect(fixedColumnHelp(null)).toContain("The reserve set-aside is not included");
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain('<BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} />');
-    expect(panel).toContain('<BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} />');
+    expect(panel).toContain('<BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row, fixedSpan)} />');
+    expect(panel).not.toContain("pnl-breakdown-aside");
+  });
+
+  test("a month still running: the share line, each line with its monthly amount, lines add up to the cell", () => {
+    const row = car(views.month, "v1");
+    const b = fixedCostBreakdown(row, { from: "2026-12-01", end: "2026-12-31", since: "2026-11-01", today: "2026-12-08" })!;
+    expect(b.shareLabel).toBe("Dec 1–8 Share (8 of 31 Days)");
+    expect(sumLines(b.lines)).toBe(row.fixedCents!);
+    expect(b.totalCents).toBe(row.fixedCents!);
+    const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={b} />);
+    expect(html).toContain("Dec 1–8 Share (8 of 31 Days)");
+    expect(html).toContain("$5.16");
+    expect(html).toContain("of $20.00/mo");
+    expect(html).toContain("$25.81");
+    expect(html).toContain("of $100.00/mo");
+    expect(html).not.toContain("Reserve");
+    // A $0.00 line with a $0.00 monthly amount says nothing more.
+    expect(html.match(/\/mo/g)).toHaveLength(2);
+  });
+
+  test("the share line for every view, in Title Case", () => {
+    const base = { since: "2026-11-01", today: "2026-12-08" };
+    expect(fixedShareLabel({ ...base, from: "2026-12-08", end: "2026-12-08" })).toBe("Dec 8 Share (1 of 31 Days)");
+    expect(fixedShareLabel({ ...base, from: "2026-12-06", end: "2026-12-12" })).toBe("Dec 6–8 Share (3 of 31 Days)");
+    expect(fixedShareLabel({ ...base, from: "2026-11-29", end: "2026-12-05" })).toBe("Nov 29 – Dec 5, 2026 Share (0.23 Months)");
+    expect(fixedShareLabel({ ...base, from: "2026-11-22", end: "2026-11-28" })).toBe("Nov 22–28 Share (7 of 30 Days)");
+    expect(fixedShareLabel({ ...base, from: "2026-11-01", end: "2026-11-30" })).toBeNull();
+    // Year and All Time count from the day Fixed Costs start, through today.
+    expect(fixedShareLabel({ ...base, from: "2026-01-01", end: "2026-12-31" })).toBe("Nov 1 – Dec 8, 2026 Share (1.26 Months)");
+    expect(fixedShareLabel({ ...base, from: null, end: null })).toBe("Nov 1 – Dec 8, 2026 Share (1.26 Months)");
+    // Before Fixed Costs start counting there is nothing to label.
+    expect(fixedShareLabel({ ...base, from: "2026-10-01", end: "2026-10-31" })).toBeNull();
+    expect(fixedShareLabel(null)).toBeNull();
   });
 });
 

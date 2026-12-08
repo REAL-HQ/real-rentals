@@ -1,4 +1,5 @@
 import { DailyPlansWarning } from "@/components/admin/DailyPlansWarning";
+import { AdminScale } from "@/components/admin/AdminScale";
 import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from "@tanstack/react-router";
 import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
@@ -981,6 +982,7 @@ function Admin() {
     <DncProvider>
       {/* Optional insurance cost prompt after a swap, switch or insurance upload; never blocks them. */}
       {tier ? <InsuranceCostPromptHost /> : null}
+      <AdminScale />
       <div className="min-h-screen flex bg-[#FAFAFB] text-[#111114]">
         {/* Single business navigation rail */}
         <aside aria-label="Main Navigation" className={shellChrome.rail}>

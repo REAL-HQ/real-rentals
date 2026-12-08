@@ -235,6 +235,11 @@ export function OwnerPnlReport({
   const periodToday = carPeriod?.today;
   const fleetGoalCents = carPeriod?.fleetGoalCents ?? null;
   const fixedSince = carView?.fixed?.since ?? null;
+  // The days the Fixed Costs cell counts, for the popover's share line. Without the table's own period it is the page range.
+  const fixedSpan = useMemo(() => period
+    ? { from: period.from, end: period.end, since: fixedSince, today: periodToday }
+    : carView && carView.preset !== "all_time" ? { from: carView.from, end: carView.through, since: fixedSince, today: carView.through }
+    : null, [period, fixedSince, periodToday, carView]);
   // Projected Net and its goal follow the period: each car's monthly figures times the period's months.
   const cars = useMemo(() => {
     const rows = (carView?.cars ?? []).filter((row) => !carPick || row.id === carPick).map((row) => {
@@ -405,7 +410,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
                         <td className={`${cellPad} py-3 text-center tabular-nums`}>{money(row.revenueCents)}</td>
                         <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
-                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} /></td> : null}
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row, fixedSpan)} /></td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
@@ -454,7 +459,7 @@ export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): str
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
 export function fixedColumnHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return `GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for ${periodName(period)}. A finished day, week, month or year is its full prorated cost; one still running counts through today.${soFarNote(period)} The reserve set-aside is not included. Hover or tap an amount for the lines. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
+  return `GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for ${periodName(period)}. A finished day, week, month or year is its full prorated cost; one still running counts through today.${soFarNote(period)} The reserve set-aside is not included; it has its own column. Hover or tap an amount for the lines, each shown with the monthly amount it is a share of. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
 }
 
 /** Projected Net column help: the monthly projection, how it is scaled to the period, and the scaled goal. */
@@ -501,7 +506,7 @@ export function BreakdownCell({ title, amount, breakdown }: { title: string; amo
         <TooltipTrigger asChild>
           <button type="button" aria-label={`${title} Breakdown, ${amount}`} onClick={() => setOpen((value) => !value)} className="cursor-help tabular-nums underline decoration-dotted decoration-[#B4B4BC] underline-offset-4">{amount}</button>
         </TooltipTrigger>
-        <TooltipContent side="bottom" align="center" className="w-[240px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
+        <TooltipContent side="bottom" align="center" className="w-[300px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
           <BreakdownList title={title} breakdown={breakdown} />
         </TooltipContent>
       </Tooltip>
@@ -514,26 +519,22 @@ export function BreakdownList({ title, breakdown }: { title: string; breakdown: 
   return (
     <div data-testid="pnl-breakdown">
       <div className="font-semibold">{title}</div>
+      {breakdown.shareLabel ? <div className="text-[11.5px] leading-[15px] text-[#6B6B74]" data-testid="pnl-breakdown-share">{breakdown.shareLabel}</div> : null}
       <dl className="mt-1.5 space-y-1 text-[#55555E]">
         {breakdown.lines.map((line) => (
           <div key={line.label} className="flex items-baseline justify-between gap-4" data-testid="pnl-breakdown-line">
             <dt>{line.label}</dt>
-            <dd className="tabular-nums text-[#111114]">{money(line.cents)}</dd>
+            <dd className="whitespace-nowrap tabular-nums text-[#111114]">
+              {money(line.cents)}
+              {/* A part-period share names the monthly amount it is a share of. */}
+              {line.monthlyCents !== undefined && line.monthlyCents !== line.cents ? <span className="text-[#6B6B74]" data-testid="pnl-breakdown-monthly"> of {money(line.monthlyCents)}/mo</span> : null}
+            </dd>
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-4 border-t border-[#EDEDF0] pt-1 font-semibold text-[#111114]" data-testid="pnl-breakdown-total">
           <dt>Total</dt>
           <dd className="tabular-nums">{money(breakdown.totalCents)}</dd>
         </div>
-        {breakdown.aside ? (
-          <div className="pt-1" data-testid="pnl-breakdown-aside">
-            <div className="flex items-baseline justify-between gap-4">
-              <dt>{breakdown.aside.label}</dt>
-              <dd className="tabular-nums text-[#111114]">{money(breakdown.aside.cents)}</dd>
-            </div>
-            <p className="mt-0.5 text-[11.5px] leading-[15px] text-[#8A8A93]">{breakdown.aside.note}</p>
-          </div>
-        ) : null}
       </dl>
     </div>
   );

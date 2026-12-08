@@ -466,3 +466,48 @@
   --border: oklch(0.9 0 0);
   --input: oklch(0.9 0 0);
 }
+
+/* ===== Back office at 90% (Dolmar, Dec 8 2026) =====
+   At 100% browser zoom the back office looks the way Chrome's 90% zoom did. AdminScale puts
+   .admin-scale on <html> only while the signed-in admin shell is on screen, so public pages and
+   the renter and owner portals are untouched. `zoom` (not a smaller root font size) because most
+   admin sizes are px (text-[13px], w-[240px], chart sizes), which a rem change would not scale.
+   It sits on <html> so portaled menus, popovers and dialogs scale with their triggers.
+   Phones (under 768px) are not scaled. */
+@media (min-width: 768px) {
+  html.admin-scale {
+    zoom: 0.9;
+  }
+}
+@media (min-width: 768px) {
+  /* Viewport units are not scaled by zoom, so a full-height shell would stop at 90% of the window. */
+  html.admin-scale .min-h-screen {
+    min-height: calc(100vh / 0.9);
+  }
+  html.admin-scale .h-screen {
+    height: calc(100vh / 0.9);
+  }
+}
+@media (min-width: 768px) {
+  /* Menus, popovers, tooltips and selects are placed by measuring the trigger on screen. The
+     placing wrapper is taken back to 100% so that measured position is used as is, and its
+     content is scaled to 90% again so it matches the page. */
+  html.admin-scale [data-radix-popper-content-wrapper] {
+    zoom: calc(1 / 0.9);
+  }
+  html.admin-scale [data-radix-popper-content-wrapper] > * {
+    zoom: 0.9;
+  }
+}
+@media (min-width: 768px) {
+  /* The same menus read the trigger's size and the room left on screen as measured, so those are
+     converted to the 90% scale too; otherwise a menu would be 10% narrower than its trigger. */
+  html.admin-scale [data-radix-popper-content-wrapper] > * {
+    --radix-select-trigger-width: calc(var(--radix-popper-anchor-width) / 0.9) !important;
+    --radix-select-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
+    --radix-popover-trigger-width: calc(var(--radix-popper-anchor-width) / 0.9) !important;
+    --radix-popover-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
+    --radix-dropdown-menu-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
+    --radix-context-menu-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
+  }
+}

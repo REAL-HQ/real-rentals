@@ -90,6 +90,11 @@ export type PnlCarRow = {
    * them and never part of fixedCents. Set when Fixed Costs are on.
    */
   fixedParts?: { gpsCents: number; commercialCents: number; renterCents: number; reserveCents: number };
+  /**
+   * This car's configured monthly Fixed Costs, as Expenses > Fixed > Vehicles shows them. Display
+   * only: the popover prints them beside the period share. Never used in a total.
+   */
+  fixedMonthly?: { gpsCents: number; commercialCents: number; renterCents: number };
   /** expenseCents by category for the range, largest first. The lines add up to expenseCents. */
   expenseParts?: { category: string; label: string; cents: number }[];
   /**
@@ -498,6 +503,7 @@ export function buildOwnerPnlView(input: {
     input.today,
   );
   const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
+  const fixedCarsById = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car]));
   const currentRenters = currentRenterByCar(directory);
   const firstRentals = firstRentalByCar(directory.rentals, input.today);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
@@ -539,6 +545,7 @@ export function buildOwnerPnlView(input: {
         refundsCents: refund,
         fixedCents: fixedCar,
         fixedParts: { gpsCents: fixedLine?.gpsCents ?? 0, commercialCents: fixedLine?.commercialCents ?? 0, renterCents: fixedLine?.renterCents ?? 0, reserveCents: fixedLine?.reserveCents ?? 0 },
+        ...(fixedCarsById.get(id) ? { fixedMonthly: fixedMonthlyCents(fixedCarsById.get(id)!) } : {}),
       } : {}),
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
@@ -1255,4 +1262,9 @@ function csvField(value: string): string {
   const numeric = /^-?\d+(\.\d+)?$/.test(value);
   const safe = !numeric && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** A Fixed Costs car's configured monthly lines in cents. Display only. */
+function fixedMonthlyCents(car: { gps: number | null; roamly: number | null; renterPolicy: number }): { gpsCents: number; commercialCents: number; renterCents: number } {
+  return { gpsCents: Math.round((car.gps ?? 0) * 100), commercialCents: Math.round((car.roamly ?? 0) * 100), renterCents: Math.round(car.renterPolicy * 100) };
 }
