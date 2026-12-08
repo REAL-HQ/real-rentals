@@ -26,7 +26,11 @@ import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
 import { breakdownRows, type BreakdownRow } from "@/lib/earnings-breakdown";
+import type { TableRows } from "./accounting/TableBits";
 import type { BreakdownGrain } from "@/lib/earnings-page-scope";
+import { buildEarningsStatement, categoryRows as expenseCategoryRows, scopeFromView, sumParts, withRemainder, type ArchivedMetricsRow, type CompanyMetricsRow, type EarningsMetrics, type EarningsStatement, type MetricParts, type MetricsScope } from "@/lib/earnings-metrics";
+import { byVehicleExportRows } from "@/lib/by-vehicle-export";
+import type { BreakdownTolls } from "@/lib/earnings-breakdown";
 
 /**
  * Owner P&L, now Accounting > Overview for Owners (t870u). One Eastern Time
@@ -55,6 +59,9 @@ export const PRESETS: { id: PnlPreset; label: string }[] = [
   { id: "all_time", label: "All Time" },
   { id: "custom", label: "Custom" },
 ];
+
+/** A By Vehicle row: the P&L's car details carrying the statement's figures for it. */
+type CarTableRow = PnlCarRow & { metrics: EarningsMetrics; parts: MetricParts };
 
 type CarSort = "label" | "weeklyRate" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "reserveBalanceCents" | "allTimeRevenueCents" | "allTimeNetCents" | "projectedNetCents" | "paybackPct";
 
@@ -218,7 +225,19 @@ export function OwnerPnlReport({
   tollsCents,
   carPeriod,
   grain = "month",
+  statement: pageStatement,
+  earningsScope,
+  breakdownTolls = null,
+  onCarRows,
 }: {
+  /** The page's one set of figures (lib/earnings-metrics.ts). Without it the table builds the same statement from `view` alone. */
+  statement?: EarningsStatement | null;
+  /** The page's period and filters. Without it the scope is read back from the view. */
+  earningsScope?: MetricsScope;
+  /** Toll and ticket bills by day and by month, for the By Day / Week / Month table. */
+  breakdownTolls?: BreakdownTolls;
+  /** The By Vehicle rows as shown (search, sort, special rows, Total), for Export CSV. */
+  onCarRows?: (rows: TableRows) => void;
   /** The "By Month" pill's grouping: the period by day, by week or by month. */
   grain?: BreakdownGrain;
   view: OwnerPnlView;
@@ -245,23 +264,63 @@ export function OwnerPnlReport({
     ? { from: period.from, end: period.end, since: fixedSince, today: periodToday }
     : carView && carView.preset !== "all_time" ? { from: carView.from, end: carView.through, since: fixedSince, today: carView.through }
     : null, [period, fixedSince, periodToday, carView]);
-  // Projected Net and its goal follow the period: each car's monthly figures times the period's months.
+  // Every figure in the table comes from the one statement (lib/earnings-metrics.ts).
+  const scope = useMemo(() => earningsScope ?? scopeFromView(carView ?? view, { today: periodToday, end: period?.end }), [earningsScope, carView, view, periodToday, period]);
+  const statement = useMemo(
+    () => pageStatement ?? (carView ? buildEarningsStatement({ view: carView, tollsCents, outlook: null, scope }) : null),
+    [pageStatement, carView, tollsCents, scope],
+  );
+  // A car row: the P&L's car details with the statement's figures. The goal is the car's monthly goal scaled to the period.
   const cars = useMemo(() => {
-    // Cars no longer in the fleet (sold, retired, totaled, archived) are not listed.
-    const rows = fleetCars(carView?.cars ?? []).filter((row) => !carPick || row.id === carPick).map((row) => {
-      const projected = scaleCarProjection(row, { period, since: fixedSince, today: periodToday, fleetGoalCents });
-      return projected ? { ...row, projected, projectedNetCents: projected.netCents } : row;
+    const rows = (statement?.cars ?? []).filter((row) => !carPick || row.car.id === carPick).map(({ car, metrics, parts }): CarTableRow => {
+      const goal = scaleCarProjection(car, { period, since: fixedSince, today: periodToday, fleetGoalCents });
+      return {
+        ...car,
+        revenueCents: metrics.revenueCents,
+        netCents: metrics.actualNetCents,
+        ...(goal ? { projected: { ...goal, netCents: metrics.projectedNetCents }, projectedNetCents: metrics.projectedNetCents } : {}),
+        metrics,
+        parts,
+      };
     });
     return sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc);
-  }, [carView, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince]);
+  }, [statement, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince]);
+  // Archived Vehicles and Company Costs are not cars, so a search hides them (and Total then sums what is shown).
+  const searching = q.trim() !== "";
+  const archivedRow = !searching && !carPick ? statement?.archived ?? null : null;
+  const companyRow = !searching && !carPick ? statement?.company ?? null : null;
   const totals = useMemo(() => carTotals(cars), [cars]);
-  const breakdown = useMemo(() => breakdownRows(view, grain), [view, grain]);
+  const totalMetrics = useMemo(
+    () => sumParts([...cars.map((row) => row.parts), ...(archivedRow ? [archivedRow.parts] : []), ...(companyRow ? [companyRow.parts] : [])]),
+    [cars, archivedRow, companyRow],
+  );
+  const totalProjected = totals.projected ? { ...totals.projected, netCents: totalMetrics.projectedNetCents } : undefined;
+  useEffect(() => {
+    if (!onCarRows || pnlView !== "by_car") return;
+    onCarRows(byVehicleExportRows({
+      cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.currentRenter?.name ?? (row.inFleet === false ? null : "Available"), weeklyRate: row.weeklyRate, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
+      archived: archivedRow,
+      company: companyRow,
+      totals: totalMetrics,
+      totalGoalCents: totals.projected?.goalCents,
+      totalReserveCents: totals.reserveBalanceCents,
+    }));
+  }, [onCarRows, pnlView, cars, archivedRow, companyRow, totalMetrics, totals]);
+  const breakdown = useMemo(() => breakdownRows(view, grain, breakdownTolls), [view, grain, breakdownTolls]);
   const monthlyGoalCents = fleetGoalCents ?? Math.round(((carView ?? view).fixed?.netGoal ?? NET_GOAL_PER_CAR) * 100);
-  const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
-  const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
+  // The other pills add up to the cards: a row is added for whatever the listed rows do not hold (refunds, income with no renter).
+  const periodRevenue = statement?.period?.revenueCents ?? null;
+  const renterRows = useMemo(() => {
+    const listed = searchRows(view.renters, q, (r) => r.name).filter((row) => row.revenueCents !== 0);
+    return searching ? listed : withRemainder(listed, (row) => row.revenueCents, periodRevenue, (cents) => ({ id: "remainder", name: cents < 0 ? "Refunds" : "No Renter", revenueCents: cents }));
+  }, [view, q, searching, periodRevenue]);
+  const categoryRows = useMemo(() => searchRows(expenseCategoryRows(view, tollsCents, scope), q, (r) => r.label), [view, tollsCents, scope, q]);
   const allTime = (carView ?? view).preset === "all_time";
   const lines = useMemo(() => statementRows({ ...view, tollsCents }), [view, tollsCents]);
-  const sourceRows = useMemo(() => searchRows(view.current.sources, q, (r) => r.label), [view, q]);
+  const sourceRows = useMemo(() => {
+    const listed = searchRows(view.current.sources, q, (r) => r.label).filter((row) => row.cents !== 0);
+    return searching ? listed : withRemainder(listed, (row) => row.cents, periodRevenue, (cents) => ({ source: "other" as const, label: cents < 0 ? "Refunds" : "Not Listed Above", cents }));
+  }, [view, q, searching, periodRevenue]);
   const attention = attentionItems({
     openCents: view.receivables.openCents,
     openCount: view.receivables.openCount,
@@ -313,15 +372,16 @@ export function OwnerPnlReport({
 
       {pnlView === "by_source" && (
         <Section title="Income By Source" help="Stripe is the verified charge. Cash App, Zelle, Venmo, wire, and cash are recorded payments. A shared reference is counted once." testId="pnl-by-source">
-          {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : sourceRows.filter((row) => row.cents !== 0).length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Income In This Range"}</Empty> : (
+          {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : sourceRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Income In This Range"}</Empty> : (
             <SimpleTable
               limit={5}
               columns={[
                 { key: "source", header: "Source", kind: "text", get: (row) => row.label, cell: (row) => row.label },
                 { key: "range", header: "This Range", kind: "number", firstDir: "desc", align: "right", get: (row) => row.cents, cell: (row) => money(row.cents) },
               ]}
-              rows={sourceRows.filter((row) => row.cents !== 0)}
+              rows={sourceRows}
               rowKey={(row) => row.label}
+              total={{ source: "Total", range: money(sourceRows.reduce((sum, row) => sum + row.cents, 0)) }}
             />
           )}
         </Section>
@@ -329,15 +389,16 @@ export function OwnerPnlReport({
 
       {pnlView === "by_renter" && (
         <Section title="Revenue By Renter" help="Renter name only. Income in this range that could be tied to one renter." testId="pnl-by-renter">
-          {renterRows.filter((row) => row.revenueCents !== 0).length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
+          {renterRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
             <SimpleTable
               limit={5}
               columns={[
                 { key: "renter", header: "Renter", kind: "text", get: (row) => row.name, cell: (row) => row.name },
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (row) => row.revenueCents, cell: (row) => money(row.revenueCents) },
               ]}
-              rows={renterRows.filter((row) => row.revenueCents !== 0)}
+              rows={renterRows}
               rowKey={(row) => row.id}
+              total={{ renter: "Total", revenue: money(renterRows.reduce((sum, row) => sum + row.revenueCents, 0)) }}
             />
           )}
         </Section>
@@ -351,18 +412,27 @@ export function OwnerPnlReport({
                 { key: "month", header: grain === "day" ? "Day" : grain === "week" ? "Week" : "Month", kind: "date", get: (point) => point.key, cell: (point) => point.label },
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
                 { key: "expenses", header: "Expenses", help: EXPENSES_HELP, kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
-                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Company costs counted by the day. Commercial insurance, GPS, and Spare Trackers are split across the cars.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
+                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Fixed costs counted by the day: commercial insurance, GPS and Spare Trackers, and renter insurance.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
+                { key: "company", header: "Fees And Tolls", help: "Stripe fees, and toll and ticket bills by the day they are dated. Expenses + Fixed Costs + Fees And Tolls add up to the Expenses card.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.companyCents ?? 0, cell: (point: BreakdownRow) => money(point.companyCents ?? 0) },
                 { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
               ]}
               rows={breakdown}
               rowKey={(point) => point.key}
+              total={{
+                month: "Total",
+                revenue: money(breakdown.reduce((sum, point) => sum + (point.revenueCents ?? 0), 0)),
+                expenses: money(breakdown.reduce((sum, point) => sum + (point.expenseCents ?? 0), 0)),
+                fixed: money(breakdown.reduce((sum, point) => sum + (point.fixedCents ?? 0), 0)),
+                company: money(breakdown.reduce((sum, point) => sum + (point.companyCents ?? 0), 0)),
+                net: money(breakdown.reduce((sum, point) => sum + (point.netCents ?? 0), 0)),
+              }}
             />
           )}
         </Section>
       )}
 
       {pnlView === "by_category" && (
-        <Section title="Category Breakdown" help={`${EXPENSES_HELP} Grouped by the category on each vehicle expense. A linked service and its expense count once.`}>
+        <Section title="Category Breakdown" help={`${EXPENSES_HELP} Grouped by the category on each vehicle expense, then the fixed-cost lines, Stripe fees, and tolls and tickets, so the rows add up to the Expenses card. A linked service and its expense count once.`} testId="pnl-by-category">
           {categoryRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Expenses In This Range"}</Empty> : (
             <SimpleTable
               columns={[
@@ -370,7 +440,8 @@ export function OwnerPnlReport({
                 { key: "range", header: "This Range", kind: "number", firstDir: "desc", align: "right", get: (row) => row.cents, cell: (row) => money(row.cents) },
               ]}
               rows={categoryRows}
-              rowKey={(row) => row.label}
+              rowKey={(row) => row.key}
+              total={{ category: "Total", range: money(categoryRows.reduce((sum, row) => sum + row.cents, 0)) }}
             />
           )}
         </Section>
@@ -394,7 +465,7 @@ export function OwnerPnlReport({
                       <SortHead label="Revenue" align="center" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
                       <SortHead label="Expenses" help={EXPENSES_HELP} align="center" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
                       {showFixed ? <SortHead wrap label="Fixed Costs" help={fixedColumnHelp(period)} align="center" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
-                      <th scope="col" className={`${cellPad} py-2.5 font-medium text-center`}><span className="inline-flex items-center justify-center gap-0.5 text-[#9A9AA3]">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
+                      <th scope="col" className={`${cellPad} py-2.5 font-medium text-center`}><span className="inline-flex items-center justify-center gap-0.5 text-[#9A9AA3]">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank on a car. They are in the Company Costs row, under Expenses." /></span></th>
                       {/* Payback shows under All Time only. The table always ends Actual Net, Projected Net, Reserve. */}
                       {allTime ? <SortHead label="Payback" title={PAYBACK_HELP} align="center" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} pad={cellPad} /> : null}
                       <SortHead wrap band="green" label="Actual Net" help={actualNetHelp(period)} align="center" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} pad={cellPad} />
@@ -422,7 +493,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} /></td> : null}
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} /></td> : null}
                         {showReserve ? (
                           <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
@@ -430,6 +501,38 @@ export function OwnerPnlReport({
                         ) : null}
                       </tr>
                     ))}
+                    {/* Cars no longer in the fleet: their history in the period, as one row, so Total holds it. */}
+                    {archivedRow ? (
+                      <tr className="border-t border-[#EDEDF0]" data-testid="pnl-archived-row">
+                        <td className={`${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 text-left`}><ArchivedLabel row={archivedRow} /></td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-archived-revenue">{money(archivedRow.metrics.revenueCents)}</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-archived-expenses">{money(archivedRow.metrics.vehicleExpenseCents)}</td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`}>{money(archivedRow.metrics.fixedCents)}</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} /> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-archived-net"><ActualNetCell cents={archivedRow.metrics.actualNetCents} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-archived-projected"><SpecialProjected metrics={archivedRow.metrics} /></td> : null}
+                        {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
+                      </tr>
+                    ) : null}
+                    {/* Costs not split by car: Stripe fees, tolls and tickets, Spare Trackers. Shown for All Vehicles only. */}
+                    {companyRow ? (
+                      <tr className="border-t border-[#EDEDF0]" data-testid="pnl-company-row">
+                        <td className={`${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 text-left`}>
+                          <span className="inline-flex items-center gap-1 font-medium">Company Costs <HelpTip label="Company Costs" help={COMPANY_COSTS_HELP} /></span>
+                        </td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-company-expenses"><BreakdownCell title="Company Costs" amount={money(companyRow.metrics.companyCents)} breakdown={companyBreakdown(companyRow)} /></td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} /> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-company-net"><ActualNetCell cents={companyRow.metrics.actualNetCents} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare Trackers for the rest of the period" /></td> : null}
+                        {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
+                      </tr>
+                    ) : null}
                   </tbody>
                   {/* Total: the sum of the rows above, pinned to the bottom of the screen while the table scrolls. */}
                   <tfoot data-testid="pnl-car-total">
@@ -443,14 +546,14 @@ export function OwnerPnlReport({
                           </span>
                         )}
                       </td>
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-revenue">{money(totals.revenueCents)}</td>
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-expenses">{money(totals.expenseCents)}</td>
-                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fixed">{money(totals.fixedCents)}</td> : null}
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-revenue">{money(totalMetrics.revenueCents)}</td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-expenses" title={totalMetrics.companyCents ? `Vehicle expenses ${money(totalMetrics.vehicleExpenseCents)} plus Company Costs ${money(totalMetrics.companyCents)}. With Fixed Costs this is the Expenses card: ${money(totalMetrics.expensesCents)}.` : undefined}>{money(totalMetrics.vehicleExpenseCents + totalMetrics.companyCents)}</td>
+                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fixed">{money(totalMetrics.fixedCents)}</td> : null}
                       <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fees">-</td>
                       {/* A fleet payback would need every car's purchase price; several have none, so it is left blank. */}
                       {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-payback" /> : null}
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-total-net"><ActualNetCell cents={totals.netCents} period={period} /></td>
-                      {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-total-projected"><ProjectedNetCell projected={totals.projected} period={period} fleet /></td> : null}
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-total-net"><ActualNetCell cents={totalMetrics.actualNetCents} period={period} /></td>
+                      {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-total-projected"><ProjectedNetCell projected={totalProjected} period={period} fleet metrics={totalMetrics} /></td> : null}
                       {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-reserve"><span style={{ color: totals.reserveBalanceCents > 0 ? STATUS_TEXT.green : undefined }}>{money(totals.reserveBalanceCents)}</span></td> : null}
                     </tr>
                   </tfoot>
@@ -558,7 +661,7 @@ function soFarNote(period: VehiclePeriodInfo | null | undefined): string {
 
 /** Actual Net column help. It names the period in view; the header carries no period suffix. */
 export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return `Actual money collected minus expenses and fixed costs for ${periodName(period)}: Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Stripe fees are not split by vehicle, so they are not taken off here.${soFarNote(period)} Days rented, days idle and utilization are on the Performance tab.`;
+  return `Actual money for ${periodName(period)}: Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Company costs (Stripe fees, tolls and tickets, Spare Trackers) are not split by car: they are the Company Costs row, so Total is the Net Profit card.${soFarNote(period)} Days rented, days idle and utilization are on the Performance tab.`;
 }
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
@@ -566,13 +669,57 @@ export function fixedColumnHelp(period: VehiclePeriodInfo | null | undefined): s
   return `GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for ${periodName(period)}. A finished day, week, month or year is its full prorated cost; one still running counts through today.${soFarNote(period)} The reserve set-aside is not included; it has its own column. Hover or tap an amount for the lines, each shown with the monthly amount it is a share of. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
 }
 
-/** Projected Net column help: the monthly projection, how it is scaled to the period, and the scaled goal. */
+/** Projected Net column help: the one definition, and the goal it is compared with. */
 export function projectedNetHelp(period: VehiclePeriodInfo | null | undefined, monthlyGoalCents: number): string {
-  const scale = !period || period.kind === "month" ? "A month shows the full-month figure."
-    : period.kind === "year" ? "A year shows the full-year figure: the monthly figure times the months of that year, counted from the later of January 1, the car's first rental and the day Fixed Costs start counting, so a car that started mid-year is not held to 12 months."
-    : period.kind === "all" ? "All Time shows the monthly figure times the months from the later of the car's first rental and the day Fixed Costs start counting, through today."
-    : "A day or week is the monthly figure by the day: monthly × days ÷ days in the month.";
-  return `Projected, not collected: this car's monthly rent minus its fixed monthly costs (insurance, GPS and the reserve), at today's rates, for the whole of ${periodName(period)}, never to date. One month of it is ${FIXED_COSTS_COPY.colRevenue} on Expenses > Fixed > Vehicles. ${scale} The small line under it is the gap to the net goal, scaled the same way: ${money(monthlyGoalCents)} a month per car unless a car has its own override. Green with a plus when the car is at or above the goal, red and "short" when it is below. Hover an amount for that car's scaled goal and gap. A car with no rent or rate shows a dash.`;
+  return `Projected Revenue minus Projected Expenses for the whole of ${periodName(period)}. Projected Revenue is this car's Revenue plus its Upcoming and Overdue rent. Projected Expenses are its Expenses and Fixed Costs so far plus its fixed costs for the days of the period still ahead. A finished period has nothing upcoming and no fixed costs ahead, so it shows Actual Net plus anything from it still overdue. The small line under it is the gap to the net goal for the period: ${money(monthlyGoalCents)} a month per car unless a car has its own override, scaled to the period. Green with a plus when the car is at or above the goal, red and "short" when it is below. Hover an amount for how it adds up. Total equals the chart's Projected Net.`;
+}
+
+export const COMPANY_COSTS_HELP = "Costs the company pays that are not split by car: Stripe fees, tolls and tickets, and Spare Trackers. Hover the amount for each type. Shown for All Vehicles only; with a car, renter, source or category filter on, the cards leave these costs out too, so the cards and this table still match.";
+
+/** The Company Costs popover: each type with its amount. The lines add up to the cell. */
+export function companyBreakdown(row: CompanyMetricsRow): CellBreakdown | null {
+  if (row.lines.length === 0) return null;
+  return { lines: row.lines.map((line) => ({ label: line.label, cents: line.cents })), totalCents: row.metrics.companyCents };
+}
+
+/** "Archived Vehicles", with the cars and what each one had in the period on hover or tap. */
+export function ArchivedLabel({ row }: { row: ArchivedMetricsRow }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label="Archived Vehicles, Show The Cars" onClick={() => setOpen((value) => !value)} className="cursor-help font-medium underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" data-testid="pnl-archived-label">Archived Vehicles</button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="start" className="w-[320px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
+          <div data-testid="pnl-archived-list">
+            <div className="font-semibold">Archived Vehicles</div>
+            <div className="text-[11.5px] leading-[15px] text-[#6B6B74]">Cars no longer in the fleet. Their history in this period still counts in Total. They take no share of fixed costs.</div>
+            <dl className="mt-1.5 space-y-1 text-[#55555E]">
+              {row.cars.map((car) => (
+                <div key={car.id} className="flex items-baseline justify-between gap-4" data-testid="pnl-archived-car">
+                  <dt>{car.label}</dt>
+                  <dd className="whitespace-nowrap tabular-nums text-[#111114]">{money(car.metrics.revenueCents)} revenue{car.metrics.expensesCents ? `, ${money(car.metrics.expensesCents)} expenses` : ""}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+/** How a Projected Net adds up, for a tooltip. */
+export function projectedNetBreakdown(metrics: EarningsMetrics, aheadLabel = "fixed costs for the rest of the period"): string {
+  const revenue = `Projected Revenue ${money(metrics.projectedRevenueCents)} (Revenue ${money(metrics.revenueCents)} + Upcoming ${money(metrics.upcomingCents)} + Overdue ${money(metrics.overdueCents)})`;
+  const expenses = `Projected Expenses ${money(metrics.projectedExpensesCents)} (so far ${money(metrics.expensesCents)} + ${aheadLabel} ${money(metrics.remainingFixedCents)})`;
+  return `${revenue} minus ${expenses}.`;
+}
+
+/** Projected Net for a row that has no goal (Archived Vehicles, Company Costs). */
+function SpecialProjected({ metrics, aheadLabel }: { metrics: EarningsMetrics; aheadLabel?: string }) {
+  return <span title={projectedNetBreakdown(metrics, aheadLabel)} style={{ color: metrics.projectedNetCents < 0 ? STATUS_TEXT.red : STATUS_ON_FILL }}>{money(metrics.projectedNetCents)}</span>;
 }
 
 export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
@@ -685,11 +832,11 @@ export function ActualNetCell({ cents, period }: { cents: number | null; period?
 }
 
 /** Projected Net in dark text (red when it is a loss), with the gap to the car's scaled net goal under it. Centered. */
-export function ProjectedNetCell({ projected, period, fleet = false }: { projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
+export function ProjectedNetCell({ projected, period, fleet = false, metrics }: { /** The statement's figures for the row: the tooltip says how the amount adds up. */ metrics?: EarningsMetrics | undefined; projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const gap = goalGap(projected);
   if (fleet) {
-    const fleetTip = `Combined ${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}, each car's monthly goal scaled to the period and added up.${gap ? ` ${gap.met ? `${gap.text} over the combined goal` : `${gap.text} of the combined goal`}.` : ""}`;
+    const fleetTip = `${metrics ? `${projectedNetBreakdown(metrics)} ` : ""}Combined ${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}, each car's monthly goal scaled to the period and added up.${gap ? ` ${gap.met ? `${gap.text} over the combined goal` : `${gap.text} of the combined goal`}.` : ""}`;
     return (
       <span className="inline-flex flex-col items-center leading-tight" title={fleetTip}>
         <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-total-projected-amount">{money(projected.netCents)}</span>
@@ -699,8 +846,8 @@ export function ProjectedNetCell({ projected, period, fleet = false }: { project
   }
   const scaled = "factor" in projected ? projected : null;
   const how = scaled && scaled.factor !== 1 ? ` (${money(scaled.monthlyGoalCents)} a month × ${monthsText(scaled.factor)})` : " a month";
-  const projectedHow = scaled && scaled.factor !== 1 ? `${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}` : "monthly rent minus fixed monthly costs";
-  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""} Projected: ${projectedHow}.`;
+  const projectedHow = metrics ? projectedNetBreakdown(metrics) : scaled && scaled.factor !== 1 ? `Projected: ${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}.` : "Projected: monthly rent minus fixed monthly costs.";
+  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""} ${projectedHow}`;
   return (
     <span className="inline-flex flex-col items-center leading-tight" title={goalTip}>
       <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
@@ -878,7 +1025,7 @@ type SimpleColumn<T> = {
   cell: (row: T) => ReactNode;
 };
 
-function SimpleTable<T>({ columns, rows, rowKey, limit }: { columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number }) {
+function SimpleTable<T>({ columns, rows, rowKey, limit, total }: { columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number; /** A Total row: one cell per column key. It is the sum of every row, folded ones included. */ total?: Record<string, ReactNode> }) {
   const spec = Object.fromEntries(columns.map((column) => [column.key, { kind: column.kind, get: column.get, firstDir: column.firstDir }]));
   const amountKey = columns.find((column) => column.kind === "number")?.key;
   const sorted = useTableSort(rows, spec, limit && amountKey ? { initial: { key: amountKey, dir: "desc" } } : undefined);
@@ -913,6 +1060,15 @@ function SimpleTable<T>({ columns, rows, rowKey, limit }: { columns: SimpleColum
               );
             })}
           </tbody>
+          {total && rows.length > 0 ? (
+            <tfoot data-testid="pnl-pill-total">
+              <tr className="border-t border-[#D6D6DB] font-semibold">
+                {columns.map((column) => (
+                  <td key={column.key} className={`px-4 py-3 ${column.align === "right" ? "text-right tabular-nums" : ""}`} data-testid={`pnl-pill-total-${column.key}`}>{total[column.key] ?? ""}</td>
+                ))}
+              </tr>
+            </tfoot>
+          ) : null}
         </table>
       </AdminTableScroll>
       {capped ? (
@@ -956,7 +1112,7 @@ function SortHead({ label, help, title, onClick, active, dir, align = "left", wr
   );
 }
 
-function sortCars(rows: PnlCarRow[], sort: CarSort, desc: boolean): PnlCarRow[] {
+function sortCars<T extends PnlCarRow>(rows: T[], sort: CarSort, desc: boolean): T[] {
   if (sort === "label") {
     return sortRows(
       rows,

@@ -204,7 +204,7 @@ describe("Weekly Rate column", () => {
     expect(panel).not.toContain('label="Projected Net / Mo"');
     expect(panel).not.toContain('label="Net"');
     expect(projectedNetHelp(null, 100_000)).toContain("Projected");
-    expect(projectedNetHelp(null, 100_000)).toContain("monthly rent minus its fixed monthly costs");
+    expect(projectedNetHelp(null, 100_000)).toContain("Projected Revenue minus Projected Expenses");
   });
 });
 

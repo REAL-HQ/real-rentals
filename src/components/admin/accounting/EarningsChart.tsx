@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Toolt
 import { CHART_HOVER_BAND, EARNINGS_MONTH_SERIES, HoverBand, payloadMonthHasData } from "@/components/chart-hover";
 import { barTooltipAnchor, type BarTipAnchor } from "@/lib/chart-tooltip-anchor";
 import { STATUS_COLORS } from "@/lib/status-colors";
+import { ZERO_PARTS, earningsMetrics, type EarningsMetrics } from "@/lib/earnings-metrics";
 import {
   ACTUAL_NET_LABEL,
   CHART_BAR_OPACITY,
@@ -11,15 +12,14 @@ import {
   MONTH_LABELS,
   OUTLOOK_SERIES,
   PROJECTED_NET_HELP,
+  PROJECTED_NET_HELP_AHEAD,
   PROJECTED_NET_LABEL,
+  PROJECTED_EXPENSES_LABEL,
   PROJECTED_REVENUE_LABEL,
-  actualNetCents,
   chartScale,
   formatAxis,
   formatEarnings,
   formatNegative,
-  projectedNetCents,
-  projectedRevenueCents,
   type EarningsBucket,
   type EarningsHub,
 } from "@/lib/earnings-hub";
@@ -60,12 +60,15 @@ export function EarningsChart({
   hub,
   outlook,
   expensesByMonth = null,
+  metricsByMonth = null,
   selectedMonth = null,
   currentMonth = null,
   onSelectMonth,
 }: {
   /** One entry per chart month, cents. Null for a month that did not load. Same source as the Expenses card. */
   expensesByMonth?: readonly (number | null)[] | null;
+  /** One entry per chart month: the month through the shared formulas (lib/earnings-metrics.ts). The overlay prints these. */
+  metricsByMonth?: readonly (EarningsMetrics | null)[] | null;
   hub: EarningsHub | null;
   outlook: EarningsChartOutlook;
   /** "YYYY-MM", or null for All Months. */
@@ -75,6 +78,14 @@ export function EarningsChart({
   onSelectMonth?: (month: string) => void;
 }) {
   const data = useMemo(() => (hub?.months ?? []).map((m, i) => ({
+    ...tipFields(metricsByMonth?.[i] ?? earningsMetrics({
+      // No statement for this month: the same formulas over what the chart itself holds.
+      ...ZERO_PARTS,
+      collectedCents: m.totalCents,
+      companyCents: Math.max(0, expensesByMonth?.[i] ?? 0),
+      upcomingCents: outlook?.upcomingByMonth[i] ?? 0,
+      overdueCents: outlook?.overdueByMonth[i] ?? 0,
+    })),
     key: m.month,
     label: m.label,
     month: m.month,
@@ -86,7 +97,7 @@ export function EarningsChart({
     upcoming: outlook?.upcomingByMonth[i] ?? 0,
     overdue: outlook?.overdueByMonth[i] ?? 0,
     expenses: Math.max(0, expensesByMonth?.[i] ?? 0),
-  })), [hub, outlook, expensesByMonth]);
+  })), [hub, outlook, expensesByMonth, metricsByMonth]);
   const scale = chartScale(Math.max(0, ...data.map((d) => Math.max(d.total + d.upcoming + d.overdue, d.expenses))));
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -177,6 +188,18 @@ export function EarningsChart({
   );
 }
 
+/** The overlay's figures on a chart row. Plain numbers, because a chart row is a flat record. */
+function tipFields(metrics: EarningsMetrics) {
+  return {
+    tipRevenue: metrics.revenueCents,
+    tipExpenses: metrics.expensesCents,
+    tipActualNet: metrics.actualNetCents,
+    tipProjectedRevenue: metrics.projectedRevenueCents,
+    tipProjectedExpenses: metrics.projectedExpensesCents,
+    tipProjectedNet: metrics.projectedNetCents,
+  };
+}
+
 type BarClick = { payload?: { month?: string } };
 
 function selectBar(bar: BarClick, onSelect: (month: string) => void) {
@@ -234,12 +257,16 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
   const rows = EARNINGS_BUCKETS.filter((b) => b.id !== "other" || Number(row.other) !== 0);
   const month = /^\d{4}-\d{2}$/.test(String(row.month ?? "")) ? String(row.month) : null;
   const shownYear = month ? month.slice(0, 4) : year ?? "";
-  const collected = Number(row.total) || 0;
-  const expenses = Math.abs(Number(row.expenses) || 0);
-  const amounts = { collectedCents: collected, upcomingCents: Number(row.upcoming) || 0, overdueCents: Number(row.overdue) || 0, expensesCents: expenses };
-  const projected = projectedRevenueCents(amounts);
-  const projectedNet = projectedNetCents(amounts);
-  const actualNet = actualNetCents(amounts);
+  // Every figure below is the month's earnings-metrics result, carried on the chart row. A row
+  // without them (an older caller) is run through the same formulas here.
+  const fallback = earningsMetrics({ ...ZERO_PARTS, collectedCents: Number(row.total) || 0, companyCents: Math.abs(Number(row.expenses) || 0), upcomingCents: Number(row.upcoming) || 0, overdueCents: Number(row.overdue) || 0 });
+  const figure = (key: string, value: number) => (typeof row[key] === "number" ? Number(row[key]) : value);
+  const collected = figure("tipRevenue", fallback.revenueCents);
+  const expenses = figure("tipExpenses", fallback.expensesCents);
+  const projected = figure("tipProjectedRevenue", fallback.projectedRevenueCents);
+  const projectedExpenses = figure("tipProjectedExpenses", fallback.projectedExpensesCents);
+  const projectedNet = figure("tipProjectedNet", fallback.projectedNetCents);
+  const actualNet = figure("tipActualNet", fallback.actualNetCents);
   const soFar = !!month && month === currentMonth;
   const loss = STATUS_COLORS.red;
   return (
@@ -267,11 +294,15 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
       <div className="mt-2 space-y-0.5 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-statement">
         <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-projected"><span>{PROJECTED_REVENUE_LABEL}</span><b className="tabular-nums">{formatEarnings(projected)}</b></div>
         <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
+        {/* Shown only when fixed costs for the rest of the month are still ahead: Expenses so far plus those. */}
+        {projectedExpenses !== expenses ? (
+          <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-projected-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border" style={{ borderColor: EXPENSES_SERIES.color }} />{PROJECTED_EXPENSES_LABEL}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(projectedExpenses)}</b></div>
+        ) : null}
       </div>
       <div className="mt-2 border-t border-white/25 pt-2" data-testid="earnings-hub-tip-projected-net">
         <div className="text-[11px] font-medium tracking-[0.04em] text-white/70">{PROJECTED_NET_LABEL}</div>
         <div className="text-[20px] font-bold tabular-nums" style={projectedNet < 0 ? { color: loss } : undefined}>{projectedNet < 0 ? formatNegative(projectedNet) : formatEarnings(projectedNet)}</div>
-        <div className="text-[11px] text-white/50">{PROJECTED_NET_HELP}</div>
+        <div className="text-[11px] text-white/50">{projectedExpenses !== expenses ? PROJECTED_NET_HELP_AHEAD : PROJECTED_NET_HELP}</div>
       </div>
     </div>
   );

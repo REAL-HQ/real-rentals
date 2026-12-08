@@ -141,6 +141,8 @@ export type PnlTrendPoint = {
   expenseCents: number | null;
   /** Fixed Costs for the month. Set when Fixed Costs are on. */
   fixedCents?: number;
+  /** Stripe fees charged in this point's net. 0 when a filter keeps them out; null when they did not load. */
+  feesCents?: number | null;
   netCents: number | null;
 };
 
@@ -157,6 +159,10 @@ export type PnlExpenseMonth = {
   feesCents: number | null;
   /** operating + fixed + fees. Null when a part did not load. */
   expensesCents: number | null;
+  /** Counted income for the month's days in the period, before refunds. Null when revenue did not load. */
+  revenueCents?: number | null;
+  /** Refunds for the same days. Null when they did not load. */
+  refundsCents?: number | null;
 };
 
 /** One day or one business week (Sunday through Saturday, clipped to the period) of a single-month period. Built like a trend month. */
@@ -239,6 +245,12 @@ export type OwnerPnlView = {
   notes: string[];
   /** Accounting > Revenue only (collectLines). Never sent by getOwnerPnlView. */
   revenueLines?: PnlRevenueRow[];
+  /**
+   * Calendar years that have a recorded payment, an expense, a service record, a renter
+   * reimbursement or Fixed Costs activity, oldest first. Company wide: ignores the period and the
+   * filters. The Year list offers only these.
+   */
+  activityYears?: number[];
 };
 
 /** One Accounting > Revenue row. Counted rows sum to current.revenueCents. */
@@ -600,6 +612,7 @@ export function buildOwnerPnlView(input: {
       revenueCents: built?.revenueCents ?? null,
       expenseCents: built?.expenseCents ?? null,
       ...(fixedBasis ? { fixedCents: fixedExpense } : {}),
+      feesCents: built ? built.feesCents : null,
       netCents: built?.netCents != null && fx ? built.netCents - fixedExpense : built?.netCents ?? null,
     };
   });
@@ -633,6 +646,8 @@ export function buildOwnerPnlView(input: {
       fixedCents,
       feesCents,
       expensesCents: operatingCents !== null && feesCents !== null ? operatingCents + fixedCents + feesCents : null,
+      revenueCents: built?.revenueCents ?? null,
+      refundsCents: built?.refundsCents ?? null,
     }];
   });
 
@@ -661,6 +676,7 @@ export function buildOwnerPnlView(input: {
       revenueCents: built?.revenueCents ?? null,
       expenseCents: built?.expenseCents ?? null,
       ...(fixedBasis ? { fixedCents: fixedExpense } : {}),
+      feesCents: built ? built.feesCents : null,
       netCents: built?.netCents != null && fx ? built.netCents - fixedExpense : built?.netCents ?? null,
     };
   };
@@ -756,8 +772,28 @@ export function buildOwnerPnlView(input: {
     companyFeesCents: companyFees.ok ? companyFees.feesCents : null,
     priorCompanyFeesCents: priorCompanyFees ? (priorCompanyFees.ok ? priorCompanyFees.feesCents : null) : null,
     notes: [...new Set(notes)],
+    activityYears: activityYears(input.directory, fixedBasis?.since ?? null, input.today),
     ...(input.collectLines ? { revenueLines: revenueRows(lines, directory, input.charges, input.feeTxns, names) } : {}),
   };
+}
+
+/**
+ * Years with anything recorded: a paid payment, an expense, a service record, a renter
+ * reimbursement, or a day Fixed Costs count. Read from the whole directory, never the filtered one.
+ */
+export function activityYears(directory: Pick<OwnerPnlDirectory, "payments" | "expenses" | "maintenance" | "reimbursements">, fixedSince: string | null, today: string): number[] {
+  const thisYear = Number(today.slice(0, 4));
+  const years = new Set<number>();
+  const add = (value: unknown) => {
+    const year = Number(String(value ?? "").slice(0, 4));
+    if (Number.isInteger(year) && year >= 2000 && year <= thisYear) years.add(year);
+  };
+  for (const row of directory.payments) if (row.paidDate) add(row.paidDate);
+  for (const row of directory.expenses) add(row.incurredOn);
+  for (const row of directory.maintenance) add(row.performedOn ?? row.completedAt ?? row.createdAt);
+  for (const row of directory.reimbursements ?? []) add((row as { paidOn?: string | null; paid_on?: string | null }).paidOn ?? (row as { paid_on?: string | null }).paid_on);
+  if (fixedSince && fixedSince <= today) for (let year = Number(fixedSince.slice(0, 4)); year <= thisYear; year++) add(String(year));
+  return [...years].sort((a, b) => a - b);
 }
 
 export function ownerPnlViewCsv(view: OwnerPnlView, tollsCents?: number | null): string {

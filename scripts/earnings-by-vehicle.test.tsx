@@ -156,13 +156,16 @@ describe("By Vehicle table", () => {
 
   test("tooltips: every explanation that was a heading, link or footnote is in a column (?)", () => {
     const projectedHelp = projectedNetHelp(null, NET_GOAL_PER_CAR * 100);
-    expect(projectedHelp).toContain("Projected Profit on Expenses > Fixed > Vehicles");
-    expect(projectedHelp).toContain("monthly rent minus its fixed monthly costs");
+    // One definition (lib/earnings-metrics.ts), never weekly rate x weeks.
+    expect(projectedHelp).toContain("Projected Revenue minus Projected Expenses");
+    expect(projectedHelp).toContain("Revenue plus its Upcoming and Overdue rent");
+    expect(projectedHelp).toContain("fixed costs for the days of the period still ahead");
+    expect(projectedHelp).not.toContain("monthly rent minus");
     expect(projectedHelp).toContain("$1,000.00 a month");
     expect(projectedHelp).toContain("gap to the net goal");
     expect(RESERVE_COLUMN_HELP).toContain("does not change with the month or year chosen");
     expect(actualNetHelp(null)).toContain("Performance tab");
-    expect(actualNetHelp(null)).toContain("Stripe fees are not split by vehicle");
+    expect(actualNetHelp(null)).toContain("they are the Company Costs row");
     expect(fixedColumnHelp(null)).toContain("Expenses > Fixed > Vehicles");
     expect(VEHICLE_COLUMN_HELP).toContain("always the current renter");
   });
@@ -200,7 +203,7 @@ describe("By Vehicle table", () => {
     expect(searchCarRows(rows, "Waez").map((r) => r.id)).toEqual(["v1"]);
     expect(searchCarRows(rows, "civic").map((r) => r.id)).toEqual(["v2"]);
     expect(searchCarRows(rows, "").length).toBe(2);
-    expect(panel).toContain("(carView?.cars ?? []).filter((row) => !carPick || row.id === carPick)");
+    expect(panel).toContain("(statement?.cars ?? []).filter((row) => !carPick || row.car.id === carPick)");
     expect(panel).toContain("sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc)");
   });
 });

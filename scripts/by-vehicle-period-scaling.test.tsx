@@ -135,12 +135,12 @@ describe("Projected Net and the goal scale with the period", () => {
     expect(projectionFactor({ kind: "year", from: "2027-01-01", end: "2027-12-31" }, { firstRentalDate: "2026-10-15", since: SINCE }, "2027-06-01")).toBeCloseTo(12, 10);
   });
 
-  test("All Time: months since the later of the first rental and Nov 1 2026, through today", () => {
+  test("All Time: months since the later of the first rental and Nov 1 2026, through the end of this year, where the projection ends", () => {
     const a = scaled({ view: "year", allTime: true });
-    expect(a.factor).toBeCloseTo(1 + 8 / 31, 10);
-    expect(a.netCents).toBe(Math.round(121_941 * (1 + 8 / 31)));
-    expect(a.goalCents).toBe(Math.round(100_000 * (1 + 8 / 31)));
-    expect(scaled({ view: "year", allTime: true }, "2026-12-06").factor).toBeCloseTo(3 / 31, 10);
+    expect(a.factor).toBeCloseTo(2, 10);
+    expect(a.netCents).toBe(Math.round(121_941 * 2));
+    expect(a.goalCents).toBe(Math.round(100_000 * 2));
+    expect(scaled({ view: "year", allTime: true }, "2026-12-06").factor).toBeCloseTo(26 / 31, 10);
   });
 
   test("the goal is never hardcoded: an override or a new fleet goal scales by the same factor", () => {
@@ -162,10 +162,11 @@ describe("Projected Net and the goal scale with the period", () => {
     expect(html).toContain(`Projected: $1,219.41 a month × ${monthsText(7 / 31)}`);
     expect(html).toMatch(/color:#111114[^>]*>\$275\.35</);
     expect(projectedNetHelp(P({ view: "year" }), 120_000)).toContain("$1,200.00 a month per car");
-    expect(projectedNetHelp(P({ view: "year" }), 100_000)).toContain("later of January 1, the car's first rental");
-    expect(projectedNetHelp(P({ allTime: true }), 100_000)).toContain("through today");
-    expect(projectedNetHelp(P({ view: "day" }), 100_000)).toContain("monthly × days ÷ days in the month");
-    expect(projectedNetHelp(P({}), 100_000)).toContain("never to date");
+    // The projection is the one definition for every period; only the goal is still scaled from the monthly figure.
+    for (const period of [P({ view: "year" }), P({ allTime: true }), P({ view: "day" }), P({})]) {
+      expect(projectedNetHelp(period, 100_000)).toContain("Projected Revenue minus Projected Expenses for the whole of");
+      expect(projectedNetHelp(period, 100_000)).toContain("scaled to the period");
+    }
   });
 
   test("a car's first rental is the earliest rental that ran, never a reservation", () => {

@@ -91,7 +91,11 @@ describe("one pinned filter bar drives the whole page", () => {
     expect(panel).toContain("vehicleId: pageScope.vehicleId,");
     expect(panel).toMatch(/pageWindow\?\.preset === "custom" \? \{ period: "custom" as const, from: pageWindow\.from, through: pageWindow\.through \}/);
     // The cards and the report below use the page read; so does the By Vehicle table (no table read of its own).
-    expect(panel).toContain("kpis={!ownerFuture && owner.view ? withLedgerTolls(ownerKpis(owner.view), sharedTolls) : null}");
+    // One statement (lib/earnings-metrics.ts) feeds the cards and the table.
+    expect(panel).toContain("buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope })");
+    expect(panel).toContain("revenueCents: statement.period.revenueCents,");
+    expect(panel).toContain("profitCents: statement.period.actualNetCents,");
+    expect(panel).toContain("{...(statement ? { statement, earningsScope, breakdownTolls } : {})}");
     expect(panel).toContain("view: ownerFuture ? null : owner.view,");
     expect(panel).toContain("period: pagePeriod,");
     expect(panel).not.toContain("carRead");
@@ -375,8 +379,10 @@ describe("every fleet car is listed; cars out of the fleet are hidden", () => {
     }
     const shown = fleetCars(view.cars);
     expect(shown.map((row) => row.id)).toEqual(["v1", "v2", "v3"]);
-    expect(report).toContain("fleetCars(carView?.cars ?? [])");
-    // The cards stay revenue based, so the hidden cars' money is the whole gap to the Gross Revenue card.
+    // Out-of-fleet cars are not listed as cars: the statement puts their history in the Archived Vehicles row.
+    expect(report).toContain("(statement?.cars ?? []).filter(");
+    expect(report).toContain("const archivedRow = !searching && !carPick ? statement?.archived ?? null : null;");
+    // The cards stay revenue based, so the hidden cars' money is the whole gap to the Revenue card.
     const hidden = view.cars.filter((row) => row.inFleet === false);
     expect(view.current.revenueCents! - sum(shown, (row) => row.revenueCents)).toBe(sum(hidden, (row) => row.revenueCents));
     expect(sum(hidden, (row) => row.revenueCents)).toBe(44_000);

@@ -13,31 +13,33 @@ import {
   OUTLOOK_SERIES,
   REFUNDS_HELP,
   buildEarningsHub,
+  earningsChartMonths,
   earningsChartYears,
-  earningsYearOptions,
   earningsYearWindow,
   formatEarnings,
   formatEarningsDate,
-  headlineEarnedCents,
   monthlyExpenseCents,
-  scopeEarningsTiles,
   type EarningsHub,
 } from "@/lib/earnings-hub";
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
-import { outlookForYear, outlookForYears } from "@/lib/earnings-outlook";
+import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, monthMetrics, outlookByChartMonth, scopedOutlook, type EarningsMetrics } from "@/lib/earnings-metrics";
 import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { EarningsChart } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
 
-type Outlook = ReturnType<typeof outlookForYear>;
+type Outlook = NonNullable<ReturnType<typeof outlookByChartMonth>>;
+
+/** Upcoming and Overdue for the period in view, from the page's one statement (lib/earnings-metrics.ts). `known` is false until the outlook read arrives. */
+export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean };
 
 /** `row` is null when the all-time totals did not finish loading. */
 export type ReserveCard = { since: string; row: ReserveCarBalance | null };
 
 export type EarningsKpis = {
+  /** Revenue for the period: collected, refunds taken off (earnings-metrics revenueCents). */
   revenueCents: number | null;
   expensesCents: number | null;
   profitCents: number | null;
@@ -64,10 +66,16 @@ export function EarningsHubHeader({
   driverId = "",
   source = "",
   category = "",
+  period = null,
+  activityYears,
   onBar,
   onHistory,
   onPayments,
 }: {
+  /** Upcoming and Overdue for the cards. Without it the cards read the chart's own months. */
+  period?: PeriodOutlook | null;
+  /** Years with anything recorded, oldest first (OwnerPnlView.activityYears). All Years starts at the first one. */
+  activityYears?: readonly number[] | null | undefined;
   /** The page Filters. They narrow the chart read the same way they narrow the cards. */
   driverId?: string;
   source?: string;
@@ -89,9 +97,8 @@ export function EarningsHubHeader({
   onPayments?: (filter: "overdue") => void;
 }) {
   const thisYear = Number(day.slice(0, 4));
-  const yearOptions = useMemo(() => earningsYearOptions(day), [day]);
-  // All Years reads from the first year on the Year list through today, so every month has its expenses.
-  const firstListedYear = yearOptions[yearOptions.length - 1] ?? thisYear;
+  // All Years reads from the first year with anything recorded through today, so every month has its expenses.
+  const firstListedYear = Math.min(thisYear, ...(activityYears?.length ? activityYears : [thisYear]));
   const span = year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day);
   const read = useOwnerPnlView({
     preset: "custom",
@@ -122,18 +129,24 @@ export function EarningsHubHeader({
   }, [read.view, year, thisYear, chartYears, vehicleId]);
   // Plan step 2: Upcoming and Overdue from the shared rental ledger (same rule as Payments).
   const outlookRead = useEarningsOutlook(!!span, day);
+  // The chart's own scope: the whole year (or every year), with the page's filters. The same shared rules as the cards.
+  const chartScope = useMemo(() => metricsScope({ year, month: null, today: day, vehicleId, driverId, source, category }), [year, day, vehicleId, driverId, source, category]);
+  const chartMonths = useMemo(() => earningsChartMonths(chartYears), [chartYears]);
   const outlook = useMemo<Outlook | null>(
-    () => (outlookRead.data ? outlookForYears(outlookRead.data, chartYears, vehicleId || null) : null),
-    [outlookRead.data, chartYears, vehicleId],
+    () => outlookByChartMonth(scopedOutlook(outlookRead.data, chartScope), chartMonths),
+    [outlookRead.data, chartScope, chartMonths],
   );
   // Toll and ticket bills by month for the year, the same ledger read the Expenses card adds for its period.
   const readLedger = useServerFn(listExpensePage);
-  const tollScope = JSON.stringify({ from: span?.from ?? null, through: span?.through ?? null, vehicle: vehicleId || "" });
+  // A company cost: read for the whole fleet and counted only when no filter narrows the page (companyCostsOn).
+  const tollsOn = companyCostsOn(chartScope);
+  const tollScope = JSON.stringify({ from: span?.from ?? null, through: span?.through ?? null, on: tollsOn });
   const [tollRead, setTollRead] = useState<{ key: string; byMonth: Record<string, number> | null } | null>(null);
   useEffect(() => {
     if (!span) return;
+    if (!tollsOn) { setTollRead({ key: tollScope, byMonth: null }); return; }
     let cancelled = false;
-    readLedger({ data: { from: span.from, through: span.through, vehicleId: vehicleId || null, page: 1, pageSize: 1 } })
+    readLedger({ data: { from: span.from, through: span.through, vehicleId: null, page: 1, pageSize: 1 } })
       .then((page) => { if (!cancelled) setTollRead({ key: tollScope, byMonth: page?.tollsByMonth ?? null }); })
       .catch(() => { if (!cancelled) setTollRead({ key: tollScope, byMonth: null }); });
     return () => { cancelled = true; };
@@ -143,6 +156,21 @@ export function EarningsHubHeader({
     () => (read.view ? monthlyExpenseCents({ year: year ?? thisYear, years: chartYears, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
     [read.view, year, thisYear, chartYears, tollRead, tollScope],
   );
+  // Every chart month through the shared formulas: what the hover overlay prints.
+  const metricsByMonth = useMemo<(EarningsMetrics | null)[] | null>(() => {
+    if (!read.view) return null;
+    const rows = new Map((read.view.expenseMonths ?? []).map((row) => [row.month, row]));
+    const tolls = tollRead?.key === tollScope ? tollRead.byMonth : null;
+    const monthly = fleetMonthlyFixedCents(read.view, chartScope);
+    return chartMonths.map((key, index) => monthMetrics({
+      row: rows.get(key) ?? null,
+      tollsCents: tolls?.[key] ?? 0,
+      upcomingCents: outlook?.upcomingByMonth[index] ?? 0,
+      overdueCents: outlook?.overdueByMonth[index] ?? 0,
+      aheadCents: aheadForMonth(monthly, key, day),
+      scope: chartScope,
+    }));
+  }, [read.view, chartMonths, tollRead, tollScope, outlook, chartScope, day]);
   // All-time Reserve balance: company wide on the read, narrowed to one car when the vehicle filter is on.
   const reserve = read.view?.reserveBalance
     ? { since: read.view.reserveBalance.since, row: reserveFor(read.view.reserveBalance, vehicleId || null) }
@@ -164,6 +192,8 @@ export function EarningsHubHeader({
       onBar={onBar}
       outlook={outlook}
       expensesByMonth={expensesByMonth}
+      metricsByMonth={metricsByMonth}
+      period={period}
       outlookFailed={outlookRead.failed}
       kpis={kpis}
       kpisLoading={!!kpisLoading}
@@ -186,6 +216,8 @@ export function EarningsHubView({
   onBar,
   outlook,
   expensesByMonth,
+  metricsByMonth = null,
+  period = null,
   outlookFailed,
   kpis,
   kpisLoading,
@@ -196,6 +228,10 @@ export function EarningsHubView({
 }: {
   /** Expenses for each chart month, cents. Same source as the Expenses card. */
   expensesByMonth?: readonly (number | null)[] | null;
+  /** Each chart month through the shared formulas (lib/earnings-metrics.ts), for the hover overlay. */
+  metricsByMonth?: readonly (EarningsMetrics | null)[] | null;
+  /** Upcoming and Overdue for the period in view, from the page's statement. */
+  period?: PeriodOutlook | null;
   /** All-time Reserve balance. Null when Fixed Costs are not on this read, so the card is left out. */
   reserve?: ReserveCard | null;
   reserveLoading?: boolean;
@@ -232,16 +268,11 @@ export function EarningsHubView({
   const periodText = earningsPageDates({ year, month }, day);
   const selectedKey = year !== null && month != null ? `${year}-${String(month).padStart(2, "0")}` : null;
   const periodKpis = futureMonth ? { revenueCents: 0, expensesCents: 0, profitCents: 0, refundsCents: 0 } : kpis;
-  const periodEarned = !futureMonth && periodKpis && periodKpis.revenueCents != null && periodKpis.refundsCents != null
-    ? periodKpis.revenueCents - periodKpis.refundsCents
-    : null;
-  const earnedCents = headlineEarnedCents({
-    month,
-    yearEarnedCents: hub?.earnedCents ?? 0,
-    monthCollectedCents: month != null ? hub?.months[month - 1]?.totalCents ?? 0 : 0,
-    periodEarnedCents: month != null ? periodEarned : null,
-  });
-  const showEarned = hub != null || (month != null && periodEarned != null) || futureMonth;
+  // The headline is the period's Revenue: the same figure as the Revenue card and the By Vehicle total.
+  const periodEarned = !futureMonth && periodKpis && periodKpis.revenueCents != null ? periodKpis.revenueCents : futureMonth ? 0 : null;
+  // Until the period read arrives: the year read's own total (a year) or that month's collected (a month).
+  const earnedCents = periodEarned ?? (month != null ? hub?.months[month - 1]?.totalCents ?? 0 : hub?.earnedCents ?? 0);
+  const showEarned = hub != null || periodEarned != null || futureMonth;
 
   return (
     <section className="rounded-xl border border-[#EDEDF0] bg-white p-5 sm:p-7 print:hidden" data-testid="earnings-hub" aria-label="Earnings">
@@ -264,6 +295,7 @@ export function EarningsHubView({
           hub={hub}
           outlook={outlook}
           expensesByMonth={expensesByMonth ?? null}
+          metricsByMonth={metricsByMonth}
           selectedMonth={selectedKey}
           currentMonth={day.slice(0, 7)}
           onSelectMonth={onBar}
@@ -288,7 +320,7 @@ export function EarningsHubView({
         ) : null}
       </div>
 
-      <KpiRow allYears={year === null} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
+      <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1" data-testid="earnings-hub-footer">
         {periodText ? <p className="text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
         <button
@@ -320,13 +352,15 @@ function LegendItem({ label, help, swatch }: { label: string; help: string; swat
  */
 const cardMoney = (cents: number) => formatEarnings(cents, true);
 
+export const REVENUE_CARD_LABEL = "Revenue";
+
 export function grossRevenueHelp(periodWord: string, refundsCents: number | null | undefined): string {
-  const base = `Collected in the ${periodWord}, before refunds. Verified Stripe charges plus recorded payments. Held funds are excluded.`;
-  return refundsCents ? `${base} Refunds for the period: ${cardMoney(refundsCents)}.` : base;
+  const base = `Collected in the ${periodWord}, with refunds taken off. Verified Stripe charges plus recorded payments. Held funds are excluded. The same figure as the headline and the By Vehicle total.`;
+  return refundsCents ? `${base} Refunds taken off for the period: ${cardMoney(refundsCents)}.` : base;
 }
 
 export function netProfitHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null): string {
-  const base = `Gross revenue minus refunds and company expenses for the ${periodWord}. Renter reimbursements are included in expenses. The reserve set-aside is not included.`;
+  const base = `Actual Net: Revenue minus Expenses for the ${periodWord}. Expenses are vehicle expenses, fixed-cost shares and company costs (Stripe fees, tolls and tickets, Spare Trackers). The reserve set-aside is not included.`;
   if (!reserveCents) return base;
   const after = afterReserveCents != null ? ` Net after reserve: ${cardMoney(afterReserveCents)}.` : "";
   return `${base} Reserve set-aside for the period: ${cardMoney(reserveCents)}.${after}`;
@@ -340,6 +374,7 @@ export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | nu
 
 function KpiRow({
   allYears = false,
+  period = null,
   kpis,
   loading,
   month,
@@ -350,6 +385,7 @@ function KpiRow({
   reserveLoading,
 }: {
   allYears?: boolean;
+  period?: PeriodOutlook | null;
   reserve: ReserveCard | null;
   reserveLoading: boolean;
   kpis: EarningsKpis | null;
@@ -364,16 +400,17 @@ function KpiRow({
     if (cents == null) return "-";
     return formatEarnings(cents, true);
   };
-  const scoped = scopeEarningsTiles({
-    month,
-    grossCents: kpis?.revenueCents ?? null,
-    expensesCents: kpis?.expensesCents ?? null,
-    netCents: kpis?.profitCents ?? null,
-    upcomingByMonth: outlook?.upcomingByMonth ?? [],
-    overdueByMonth: outlook?.overdueByMonth ?? [],
-  });
-  const projected = outlook ? scoped.projectedCents : null;
-  const overdue = outlook ? scoped.overdueCents : null;
+  // Upcoming and Overdue for the period: the statement's figures, or the chart's own months when no statement was passed.
+  const index = month == null ? -1 : month - 1;
+  const oneMonth = !!outlook && index >= 0 && index < 12 && index < outlook.upcomingByMonth.length;
+  const fromChart = outlook ? {
+    upcomingCents: oneMonth ? outlook.upcomingByMonth[index] ?? 0 : outlook.upcomingCents,
+    overdueCents: oneMonth ? outlook.overdueByMonth[index] ?? 0 : outlook.overdueCents,
+  } : null;
+  const owed = period ? (period.known ? period : null) : fromChart;
+  const scoped = { grossCents: kpis?.revenueCents ?? null, expensesCents: kpis?.expensesCents ?? null, netCents: kpis?.profitCents ?? null };
+  const projected = owed ? owed.upcomingCents : null;
+  const overdue = owed ? owed.overdueCents : null;
   const periodWord = allYears ? "selected years" : month == null ? "selected year" : "selected month";
   const upcomingHelp = month == null
     ? OUTLOOK_SERIES.find((o) => o.id === "upcoming")!.help
@@ -386,7 +423,7 @@ function KpiRow({
     <div className={`mt-6 grid grid-cols-2 gap-3 ${reserve ? "md:grid-cols-3 2xl:grid-cols-6" : "lg:grid-cols-5"}`} data-testid="earnings-kpis">
       <KpiCard
         id="revenue"
-        label="Gross Revenue"
+        label={REVENUE_CARD_LABEL}
         help={grossRevenueHelp(periodWord, loading ? null : kpis?.refundsCents)}
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}

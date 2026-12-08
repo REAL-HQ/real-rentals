@@ -24,8 +24,6 @@ import {
   formatEarnings,
   formatEarningsDate,
   formatEarningsSpan,
-  headlineEarnedCents,
-  scopeEarningsTiles,
   type EarningsHubLine,
 } from "../src/lib/earnings-hub";
 
@@ -170,32 +168,8 @@ describe("period window", () => {
 });
 
 describe("year and month tile scope", () => {
-  const upcomingByMonth = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40_000, 180_000];
-  const overdueByMonth = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 55_000, 0];
-  const yearTiles = { grossCents: 1_085_400, expensesCents: 210_000, netCents: 875_400, upcomingByMonth, overdueByMonth };
-  test("All Months uses the year totals for every tile", () => {
-    expect(scopeEarningsTiles({ month: null, ...yearTiles })).toEqual({
-      grossCents: 1_085_400,
-      expensesCents: 210_000,
-      netCents: 875_400,
-      projectedCents: 220_000,
-      overdueCents: 55_000,
-    });
-  });
-  test("a month uses that month's upcoming and overdue, not the year", () => {
-    const nov = scopeEarningsTiles({ month: 11, grossCents: 666_000, expensesCents: 48_000, netCents: 618_000, upcomingByMonth, overdueByMonth });
-    expect(nov).toEqual({ grossCents: 666_000, expensesCents: 48_000, netCents: 618_000, projectedCents: 40_000, overdueCents: 55_000 });
-    expect(nov.projectedCents).not.toBe(220_000);
-    expect(nov.overdueCents).not.toBe(0);
-    const dec = scopeEarningsTiles({ month: 12, grossCents: 174_400, expensesCents: 20_000, netCents: 154_400, upcomingByMonth, overdueByMonth });
-    expect(dec.projectedCents).toBe(180_000);
-    expect(dec.overdueCents).toBe(0);
-  });
-  test("the headline follows the month and does not fall back to the year", () => {
-    expect(headlineEarnedCents({ month: null, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: 999 })).toBe(1_085_400);
-    expect(headlineEarnedCents({ month: 11, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: 660_000 })).toBe(660_000);
-    expect(headlineEarnedCents({ month: 11, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: null })).toBe(666_000);
-  });
+  // The tiles and the headline now read the page's one statement (lib/earnings-metrics.ts); the
+  // period scoping is covered by scripts/earnings-reconciliation.test.ts.
   test("every bar is full color, selected or not: no pastel months, no gradient", () => {
     expect(CHART_BAR_OPACITY).toBe(1);
     const other = EARNINGS_BUCKETS.find((b) => b.id === "other")!;

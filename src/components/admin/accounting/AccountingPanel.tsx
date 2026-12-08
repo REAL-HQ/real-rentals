@@ -55,7 +55,10 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader } from "./EarningsHubHeader";
-import { earningsHistorySearch, earningsYearOptions, historyByRentalRows } from "@/lib/earnings-hub";
+import { earningsHistorySearch, historyByRentalRows } from "@/lib/earnings-hub";
+import { buildEarningsStatement, metricsScope, scopeTollCents } from "@/lib/earnings-metrics";
+import { earningsYearChoices } from "@/lib/earnings-page-scope";
+import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { selectRevenue } from "@/lib/accounting-revenue";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
@@ -336,17 +339,42 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const readLedger = useServerFn(listExpensePage);
   // Tolls and tickets for the cards, same period and vehicle on every tab.
   // The Expenses list used to be the only reader, so its Net was lower.
-  const tollScope = JSON.stringify({ from: days?.from ?? null, through: days?.through ?? null, vehicle: filters.vehicleId || "" });
-  const [tollRead, setTollRead] = useState<{ key: string; cents: number | null } | null>(null);
+  // Earnings > Overview treats them as a company cost: read for the whole fleet, counted only when no
+  // car, renter, source or category filter is on (earnings-metrics scopeTollCents), and always through
+  // today. All Years used to read with no end date, so a bill dated after today was in its card only.
+  const tollVehicle = ownerOverview ? "" : filters.vehicleId || "";
+  const tollThrough = days?.through ?? (ownerOverview ? day : null);
+  const tollScope = JSON.stringify({ from: days?.from ?? null, through: tollThrough, vehicle: tollVehicle });
+  const [tollRead, setTollRead] = useState<{ key: string; cents: number | null; byDay: Record<string, number> | null; byMonth: Record<string, number> | null } | null>(null);
   useEffect(() => {
     if (source !== "owner_pnl") return;
     let cancelled = false;
-    readLedger({ data: { from: days?.from ?? null, through: days?.through ?? null, vehicleId: filters.vehicleId || null, page: 1, pageSize: 1 } })
-      .then((page) => { if (!cancelled) setTollRead({ key: tollScope, cents: page?.tollsCents ?? null }); })
-      .catch(() => { if (!cancelled) setTollRead({ key: tollScope, cents: null }); });
+    readLedger({ data: { from: days?.from ?? null, through: tollThrough, vehicleId: tollVehicle || null, page: 1, pageSize: 1 } })
+      .then((page) => { if (!cancelled) setTollRead({ key: tollScope, cents: page?.tollsCents ?? null, byDay: page?.tollsByDay ?? null, byMonth: page?.tollsByMonth ?? null }); })
+      .catch(() => { if (!cancelled) setTollRead({ key: tollScope, cents: null, byDay: null, byMonth: null }); });
     return () => { cancelled = true; };
   }, [source, tollScope, refreshKey, readLedger]);
-  const sharedTolls = tollRead && tollRead.key === tollScope ? tollRead.cents : undefined;
+  const tollsNow = tollRead && tollRead.key === tollScope ? tollRead : null;
+  // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
+  // overlay, By Vehicle and every other pill.
+  const earningsScope = useMemo(() => metricsScope({
+    year: pageScope.year, month: pageScope.month, today: day, vehicleId: pageScope.vehicleId,
+    driverId: kpiOn("renter") ? filters.renterId : "", source: kpiOn("source") ? filters.source : "", category: kpiOn("category") ? filters.category : "",
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [pageScope, day, filters.renterId, filters.source, filters.category, kpiKeys.join(",")]);
+  // On Overview the figure is already scoped: $0 with a filter on. Elsewhere it is the ledger's own total, as before.
+  const sharedTolls = !tollsNow ? undefined : ownerOverview ? scopeTollCents(earningsScope, tollsNow.cents) : tollsNow.cents;
+  const outlookRead = useEarningsOutlook(ownerOverview, day);
+  const statement = useMemo(
+    () => (ownerOverview && !ownerFuture && owner.view ? buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
+    [ownerOverview, ownerFuture, owner.view, sharedTolls, outlookRead.data, earningsScope],
+  );
+  const breakdownTolls = useMemo(
+    () => (tollsNow && scopeTollCents(earningsScope, tollsNow.cents) !== 0 ? { byDay: tollsNow.byDay, byMonth: tollsNow.byMonth } : null),
+    [tollsNow, earningsScope],
+  );
+  // The By Vehicle rows as they are on screen (search, sort, Archived Vehicles, Company Costs, Total), for Export CSV.
+  const carRowsOnScreen = useRef<TableRows | null>(null);
   const refresh = () => {
     setRefreshKey((n) => n + 1);
     window.dispatchEvent(new Event(EXPENSES_CHANGED_EVENT));
@@ -370,6 +398,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   };
   const exportCsv = async () => {
     try {
+      if (carPeriodOn && carRowsOnScreen.current) return downloadText(`earnings-by-vehicle-${stamp}.csv`, toCsv(carRowsOnScreen.current));
       if (state.view === "overview" && owner.view) return downloadCsv(owner.view, sharedTolls);
       const out = await listRows();
       if (!out) return toast.error("Could Not Export.");
@@ -419,7 +448,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         : state.view === "overview" && owner.view
           ? (state.report === "by_car" ? undefined
             : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
-            : state.report === "by_month" ? recordCount(breakdownRows(owner.view, grain).length, ...breakdownNoun(grain))
+            : state.report === "by_month" ? recordCount(breakdownRows(owner.view, grain, breakdownTolls).length, ...breakdownNoun(grain))
             : state.report === "by_source" ? recordCount(searchRows(owner.view.current.sources, q, (r) => r.label).filter((r) => r.cents !== 0).length, "Source", "Sources")
             : state.report === "by_renter" ? recordCount(searchRows(owner.view.renters, q, (r) => r.name).filter((r) => r.revenueCents !== 0).length, "Renter", "Renters")
             : undefined)
@@ -508,7 +537,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             vehicleId={pageScope.vehicleId}
             month={pageScope.month}
             year={pageScope.year}
-            years={earningsYearOptions(day)}
+            years={earningsYearChoices(owner.view?.activityYears, pageScope.year, day)}
             onVehicle={(vehicleId) => setPageScope({ ...pageScope, vehicleId })}
             onMonth={(month) => setPageScope(withPageMonth(pageScope, month, day))}
             onYear={(year) => setPageScope(withPageYear(pageScope, year))}
@@ -531,7 +560,15 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       {ownerOverview && (
         <EarningsHubHeader
           day={day}
-          kpis={!ownerFuture && owner.view ? withLedgerTolls(ownerKpis(owner.view), sharedTolls) : null}
+          kpis={!ownerFuture && owner.view && statement?.period ? {
+            revenueCents: statement.period.revenueCents,
+            expensesCents: statement.period.expensesCents,
+            profitCents: statement.period.actualNetCents,
+            refundsCents: owner.view.current.refundsCents,
+            reserveCents: ownerKpis(owner.view).reserveCents,
+          } : null}
+          period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
+          activityYears={owner.view?.activityYears}
           kpisLoading={!ownerFuture && owner.loading && !owner.view}
           year={pageScope.year}
           month={pageScope.month}
@@ -591,7 +628,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
       {state.view === "overview" && source === "owner_pnl" && (
         ownerFuture ? <p className="text-sm text-[#55555E]" data-testid="pnl-future-period">This Period Has Not Started Yet</p>
-          : owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} />
+          : owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onCarRows={(rows) => { carRowsOnScreen.current = rows; }} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

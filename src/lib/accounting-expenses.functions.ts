@@ -57,6 +57,8 @@ export type ExpensePage = {
   tollsCents: number | null;
   /** The same toll and ticket rows by month (YYYY-MM), cents. Null when tollsCents is null. */
   tollsByMonth: Record<string, number> | null;
+  /** The same rows by day (YYYY-MM-DD), cents. Null when tollsCents is null. */
+  tollsByDay?: Record<string, number> | null;
   /** Stripe fee rows included above, cents. Null when the fee read failed. Already inside totalAmount. */
   feesCents: number | null;
   /** Manual rows included above, cents. Null when that scan was cut off. */
@@ -268,6 +270,7 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
     totalAmount: assembled.totalCents === null ? null : assembled.totalCents / 100,
     tollsCents: assembled.tollsCents,
     tollsByMonth: assembled.tollsByMonth,
+    tollsByDay: assembled.tollsByDay ?? null,
     feesCents: assembled.feesCents,
     manualCents: assembled.manualCents,
     feesKnown: assembled.feesKnown,

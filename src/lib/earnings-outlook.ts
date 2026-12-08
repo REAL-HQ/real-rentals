@@ -32,6 +32,8 @@ export type OutlookEntry = {
   /** YYYY-MM */
   month: string;
   vehicleId: string | null;
+  /** The renter the amount is owed by (rentals.driver_id). Null when the rental names none. Lets the Renter filter narrow both series. */
+  driverId?: string | null;
   upcomingCents: number;
   overdueCents: number;
   /** Set only when a remainder could not be attached to a real rental or vehicle. */
@@ -64,10 +66,10 @@ export function buildEarningsOutlook(input: {
   const upcomingFrom = addDaysISO(today, 1);
   const upcomingThrough = `${today.slice(0, 4)}-12-31`;
   const map = new Map<string, OutlookEntry>();
-  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number) => {
+  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number, driverId: string | null = null) => {
     if (!amount) return;
-    const key = `${month}|${vehicleId ?? ""}`;
-    const e = map.get(key) ?? map.set(key, { month, vehicleId, upcomingCents: 0, overdueCents: 0 }).get(key)!;
+    const key = `${month}|${vehicleId ?? ""}|${driverId ?? ""}`;
+    const e = map.get(key) ?? map.set(key, { month, vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0 }).get(key)!;
     e[field] += amount;
   };
 
@@ -75,6 +77,15 @@ export function buildEarningsOutlook(input: {
   const vehicleOf = new Map<string, string | null>(input.rentalRows.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
   // Payment's own vehicle, then the rental's vehicle (closed rentals included
   // once their row is loaded). A missing both stays unassigned.
+  // The renter: the rental's driver_id (the account), else the account of the application the payment names.
+  const text = (value: unknown) => (value == null || value === "" ? null : String(value));
+  const driverOfRental = new Map<string, string | null>(input.rentalRows.map((r) => [String(r.id), text(r.driver_id)]));
+  const driverOfApplication = new Map<string, string | null>(input.rentalRows.filter((r) => r.application_id != null && r.driver_id != null).map((r) => [String(r.application_id), text(r.driver_id)]));
+  const driverFor = (p: LedgerPayment): string | null => {
+    if (p.rentalId && driverOfRental.get(p.rentalId)) return driverOfRental.get(p.rentalId) ?? null;
+    if (p.driverId) return driverOfApplication.get(p.driverId) ?? p.driverId;
+    return null;
+  };
   const vehicleFor = (p: LedgerPayment): string | null => {
     if (p.vehicleId) return p.vehicleId;
     if (p.rentalId) {
@@ -93,14 +104,15 @@ export function buildEarningsOutlook(input: {
       const rental = ledgerRentalFromRow(row);
       const plan = plans.get(rental.id) ?? null;
       const vehicleId = vehicleOf.get(rental.id) ?? null;
+      const driverId = driverOfRental.get(rental.id) ?? null;
       const sched = scheduledRent(rental, upcomingFrom, upcomingThrough, plan);
       const weekly = Number(rental.weeklyRate ?? 0) || 0;
-      for (const d of sched.dates) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(weekly));
+      for (const d of sched.dates) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(weekly), driverId);
       if (plan && sched.dailyDays > 0) {
         // Daily plan days, one month at a time.
         let d = [upcomingFrom, plan.startsOn, rental.startDate ?? upcomingFrom].sort().at(-1)!;
         const last = [upcomingThrough, plan.endsOn ?? upcomingThrough, rental.endDate ?? upcomingThrough].sort()[0]!;
-        for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0));
+        for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0), driverId);
       }
     }
   }
@@ -115,16 +127,17 @@ export function buildEarningsOutlook(input: {
   const rows = overdueRows(payments, covered);
   for (const p of rows) {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
-    add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)));
+    add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)), driverFor(p));
   }
   for (const l of ledgers) {
     const vehicleId = vehicleOf.get(l.rentalId) ?? null;
+    const driverId = driverOfRental.get(l.rentalId) ?? null;
     const mine = rows.filter((p) => p.rentalId === l.rentalId);
     const rowsCents = mine.reduce((s, p) => s + cents(rowBalance(p)), 0);
     const ledgerCents = cents(l.overdueNow);
     if (Math.max(rowsCents, ledgerCents) <= 0) continue;
     if (rowsCents >= ledgerCents) {
-      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", cents(rowBalance(p)));
+      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", cents(rowBalance(p)), driverId);
       continue;
     }
     // The ledger knows more (rent past due before a row was written): its overdue charges, by due month.
@@ -132,12 +145,12 @@ export function buildEarningsOutlook(input: {
     for (const c of l.charges.filter((x) => x.overdue)) {
       const amt = Math.min(left, cents(c.amount));
       if (amt <= 0) continue;
-      add(monthOf(c.dueDate, thisMonth), vehicleId, "overdueCents", amt);
+      add(monthOf(c.dueDate, thisMonth), vehicleId, "overdueCents", amt, driverId);
       left -= amt;
     }
     if (left > 0) {
       const oldest = l.overdueDays && l.overdueDays > 0 ? addDaysISO(today, -l.overdueDays) : today;
-      add(oldest.slice(0, 7), vehicleId, "overdueCents", left);
+      add(oldest.slice(0, 7), vehicleId, "overdueCents", left, driverId);
     }
   }
 

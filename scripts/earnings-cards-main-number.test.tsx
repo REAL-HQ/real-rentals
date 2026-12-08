@@ -31,7 +31,7 @@ describe("cards: label, (?) and the main number only", () => {
     for (const gone of ["Reserve Set-Aside", "Net After Reserve", "Paid From Revenue", "Spent $", "Refunds $"]) expect(html).not.toContain(gone);
   });
   test("each card is exactly its label, the ? and one value", () => {
-    expect(cardText(html, "earnings-kpi-revenue")).toBe("Gross Revenue ? $11,604.46");
+    expect(cardText(html, "earnings-kpi-revenue")).toBe("Revenue ? $11,604.46");
     expect(cardText(html, "earnings-kpi-expenses")).toBe("Expenses ? $3,000.00");
     expect(cardText(html, "earnings-kpi-profit")).toBe("Net Profit ? $8,000.00");
     expect(cardText(html, "earnings-kpi-reserves")).toBe("Reserves ? $531.82");
@@ -40,7 +40,7 @@ describe("cards: label, (?) and the main number only", () => {
   });
   test("a failure state is the main value itself, with no caption under it", () => {
     const failed = render(null, RESERVE, true);
-    expect(cardText(failed, "earnings-kpi-revenue")).toBe("Gross Revenue ? Unavailable");
+    expect(cardText(failed, "earnings-kpi-revenue")).toBe("Revenue ? Unavailable");
     expect(cardText(failed, "earnings-kpi-projected")).toBe("Upcoming Revenue ? Unavailable");
     expect(cardText(render(KPIS, { since: "2026-11-01", row: null }), "earnings-kpi-reserves")).toBe("Reserves ? -");
   });
@@ -58,7 +58,7 @@ describe("the details moved into the (?) tooltips", () => {
     expect(after).toBe(764_176);
     const help = netProfitHelp("selected year", KPIS.reserveCents, after);
     expect(help).toContain("Reserve set-aside for the period: $358.24. Net after reserve: $7,641.76.");
-    expect(help).toContain("Gross revenue minus refunds and company expenses for the selected year.");
+    expect(help).toContain("Actual Net: Revenue minus Expenses for the selected year.");
     expect(help).not.toContain("shown below");
   });
   test("Net Profit: nothing about a reserve when there is none", () => {
@@ -76,10 +76,11 @@ describe("the details moved into the (?) tooltips", () => {
     expect(reservesCardHelp("Nov 1, 2026", { setAsideCents: 12_258, spentCents: 10_000, paidFromRevenueCents: 0, balanceCents: 2_258 })).toContain("Spent $100.00 · $0.00 Paid From Revenue.");
     expect(reservesCardHelp("Nov 1, 2026", null)).toBe(reserveHelp("Nov 1, 2026"));
   });
-  test("Gross Revenue: the refunds line moved too", () => {
-    expect(grossRevenueHelp("selected year", 60_446)).toContain("Refunds for the period: $604.46.");
-    expect(grossRevenueHelp("selected year", 0)).not.toContain("Refunds for the period");
-    expect(grossRevenueHelp("selected year", null)).not.toContain("Refunds for the period");
+  test("Revenue: refunds are taken off the figure, and the (?) says how much", () => {
+    expect(grossRevenueHelp("selected year", 60_446)).toContain("Refunds taken off for the period: $604.46.");
+    expect(grossRevenueHelp("selected year", 60_446)).toContain("with refunds taken off");
+    expect(grossRevenueHelp("selected year", 0)).not.toContain("Refunds taken off for the period");
+    expect(grossRevenueHelp("selected year", null)).not.toContain("Refunds taken off for the period");
   });
 });
 

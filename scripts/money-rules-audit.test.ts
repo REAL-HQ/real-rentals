@@ -287,7 +287,8 @@ describe("earnings net and tolls", () => {
     expect(overview.expensesCents).toBe(expenses.expensesCents);
     expect(overview.profitCents).toBe((base.profitCents ?? 0) - 2500);
     const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
-    expect(panel).toContain("withLedgerTolls(ownerKpis(owner.view), sharedTolls)");
+    // Overview cards come from the one statement, fed the same toll figure the Expenses cards add.
+    expect(panel).toContain("buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope })");
     expect(panel).toContain("withLedgerTolls(scoped, sharedTolls)");
     expect(panel).toContain("tollsCents={sharedTolls}");
     expect(panel).toContain("downloadCsv(owner.view, sharedTolls)");

@@ -222,14 +222,16 @@ export function monthShare(from: string, through: string): number {
  *   Day, Week, Month: the whole period by the day (monthly x days / days in the month; Month is 1).
  *   Year: the whole year, but only from the later of Jan 1, the car's first rental and the day
  *         Fixed Costs start counting (`since`), so a car or data that starts mid-year is not held to 12 months.
- *   All Time: from the later of the car's first rental and `since`, through today.
+ *   All Time: from the later of the car's first rental and `since`, through December 31 of this
+ *         year: where the projection itself ends (Upcoming and the fixed costs still ahead run to
+ *         the end of the year), so the goal covers the same days as the Projected Net it is compared with.
  * A car that was never rented counts from `since`. 0 when nothing of the period is counted.
  */
 export function projectionFactor(period: Pick<VehicleTablePeriod, "kind" | "from" | "end">, car: { firstRentalDate?: string | null | undefined; since?: string | null | undefined }, today: string): number {
   const since = validDay(car.since) ? car.since : null;
   const first = validDay(car.firstRentalDate) ? car.firstRentalDate : null;
   const carStart = [since, first].filter((d): d is string => !!d).sort().pop() ?? null;
-  if (period.kind === "all") return carStart ? monthShare(carStart, today) : 0;
+  if (period.kind === "all") return carStart && validDay(today) ? monthShare(carStart, `${today.slice(0, 4)}-12-31`) : 0;
   if (!period.from || !period.end) return 0;
   if (period.kind !== "year") return monthShare(period.from, period.end);
   const start = carStart && carStart > period.from ? carStart : period.from;

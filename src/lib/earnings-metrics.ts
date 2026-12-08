@@ -1,0 +1,466 @@
+/**
+ * Earnings > Overview: ONE definition per number (Dolmar, Dec 8 2026). The headline, the KPI
+ * cards, the chart's hover overlay, the By Vehicle rows and Totals, and every other pill get their
+ * figures from this file, so none of them can compute its own version. Pure: no database, no
+ * Stripe, no React. Amounts are whole cents.
+ *
+ *   Revenue (Collected)   verified Stripe charges + recorded payments, refunds taken off
+ *   Expenses              vehicle expenses + fixed-cost shares so far + company costs
+ *                         (Stripe fees, tolls and tickets, overhead not split by car)
+ *   Actual Net            Revenue - Expenses
+ *   Projected Revenue     Revenue + Upcoming + Overdue
+ *   Projected Expenses    Expenses + the fixed costs for the days of the period still ahead
+ *   Projected Net         Projected Revenue - Projected Expenses
+ *
+ * A finished period has nothing upcoming and no fixed costs ahead, so its Projected figures are its
+ * Actual figures plus whatever from that period is still overdue.
+ *
+ * Company costs are not split by car. They count only when no Vehicle, Renter, Source or Category
+ * filter is on (companyCostsOn); with a car picked, the cards, the overlay and the table all leave
+ * them out, so the three still agree.
+ */
+import type { EarningsOutlook, OutlookEntry } from "./earnings-outlook";
+import { ledgerTollCents, reserveSetAside } from "./owner-pnl-fixed";
+import type { OwnerPnlView, PnlCarRow, PnlExpenseMonth } from "./owner-pnl-range";
+import { reserveFor } from "./reserve-balance";
+
+/** The raw amounts every figure is made of. One set per car row, per month, or per period. */
+export type MetricParts = {
+  /** Counted income, before refunds. */
+  collectedCents: number;
+  refundsCents: number;
+  /** Operating expenses recorded on cars. */
+  vehicleExpenseCents: number;
+  /** Fixed-cost shares for the days so far (GPS, commercial insurance, renter insurance). No reserve. */
+  fixedCents: number;
+  /** Costs not split by car: Stripe fees, tolls and tickets, Spare Trackers, expenses with no car. */
+  companyCents: number;
+  upcomingCents: number;
+  overdueCents: number;
+  /** Fixed costs for the days of the period after today. */
+  remainingFixedCents: number;
+};
+
+export const ZERO_PARTS: MetricParts = { collectedCents: 0, refundsCents: 0, vehicleExpenseCents: 0, fixedCents: 0, companyCents: 0, upcomingCents: 0, overdueCents: 0, remainingFixedCents: 0 };
+
+export function addParts(a: MetricParts, b: MetricParts): MetricParts {
+  return {
+    collectedCents: a.collectedCents + b.collectedCents,
+    refundsCents: a.refundsCents + b.refundsCents,
+    vehicleExpenseCents: a.vehicleExpenseCents + b.vehicleExpenseCents,
+    fixedCents: a.fixedCents + b.fixedCents,
+    companyCents: a.companyCents + b.companyCents,
+    upcomingCents: a.upcomingCents + b.upcomingCents,
+    overdueCents: a.overdueCents + b.overdueCents,
+    remainingFixedCents: a.remainingFixedCents + b.remainingFixedCents,
+  };
+}
+
+export type EarningsMetrics = {
+  revenueCents: number;
+  vehicleExpenseCents: number;
+  fixedCents: number;
+  companyCents: number;
+  /** vehicle + fixed + company. */
+  expensesCents: number;
+  actualNetCents: number;
+  upcomingCents: number;
+  overdueCents: number;
+  projectedRevenueCents: number;
+  remainingFixedCents: number;
+  projectedExpensesCents: number;
+  projectedNetCents: number;
+};
+
+/** THE formulas. Every Earnings figure on the page is one of these fields. */
+export function earningsMetrics(parts: MetricParts): EarningsMetrics {
+  const revenueCents = parts.collectedCents - parts.refundsCents;
+  const expensesCents = parts.vehicleExpenseCents + parts.fixedCents + parts.companyCents;
+  const projectedRevenueCents = revenueCents + parts.upcomingCents + parts.overdueCents;
+  const projectedExpensesCents = expensesCents + parts.remainingFixedCents;
+  return {
+    revenueCents,
+    vehicleExpenseCents: parts.vehicleExpenseCents,
+    fixedCents: parts.fixedCents,
+    companyCents: parts.companyCents,
+    expensesCents,
+    actualNetCents: revenueCents - expensesCents,
+    upcomingCents: parts.upcomingCents,
+    overdueCents: parts.overdueCents,
+    projectedRevenueCents,
+    remainingFixedCents: parts.remainingFixedCents,
+    projectedExpensesCents,
+    projectedNetCents: projectedRevenueCents - projectedExpensesCents,
+  };
+}
+
+/** What the page is showing: the period, and the filters that narrow it. */
+export type MetricsScope = {
+  /** Eastern Time today, YYYY-MM-DD. */
+  today: string;
+  /** First month of the period, YYYY-MM. Null for All Years. */
+  fromMonth: string | null;
+  /** Last month of the period, YYYY-MM: the month itself, December of the year, or December of this year for All Years. */
+  endMonth: string;
+  vehicleId: string;
+  driverId: string;
+  source: string;
+  category: string;
+};
+
+/** The scope for the page's filter bar: a month, a year (month null) or All Years (year null). */
+export function metricsScope(input: { year: number | null; month: number | null; today: string; vehicleId?: string | null; driverId?: string | null; source?: string | null; category?: string | null }): MetricsScope {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const thisYear = Number(input.today.slice(0, 4));
+  const base = { today: input.today, vehicleId: input.vehicleId || "", driverId: input.driverId || "", source: input.source || "", category: input.category || "" };
+  if (input.year === null) return { ...base, fromMonth: null, endMonth: `${thisYear}-12` };
+  if (input.month === null) return { ...base, fromMonth: `${input.year}-01`, endMonth: `${input.year}-12` };
+  return { ...base, fromMonth: `${input.year}-${pad(input.month)}`, endMonth: `${input.year}-${pad(input.month)}` };
+}
+
+/** Stripe fees, tolls and tickets and fleet overhead count only when nothing narrows the page to a car, a renter, a source or a category. */
+export function companyCostsOn(scope: Pick<MetricsScope, "vehicleId" | "driverId" | "source" | "category">): boolean {
+  return !scope.vehicleId && !scope.driverId && !scope.source && !scope.category;
+}
+
+/**
+ * Upcoming and Overdue are rent that is owed, so they follow the Vehicle and Renter filters. Money
+ * not paid yet has no payment source and no expense category, so with a Source or Category filter
+ * on they are $0 rather than the whole fleet's figure.
+ */
+export function receivablesOn(scope: Pick<MetricsScope, "source" | "category">): boolean {
+  return !scope.source && !scope.category;
+}
+
+/** The toll and ticket cents a scope counts: the ledger's figure when company costs are on, else 0. */
+export function scopeTollCents(scope: Pick<MetricsScope, "vehicleId" | "driverId" | "source" | "category">, tollsCents: number | null | undefined): number {
+  return companyCostsOn(scope) ? ledgerTollCents(tollsCents) : 0;
+}
+
+const daysInMonth = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+const nextMonth = (month: string) => {
+  const year = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return m >= 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, "0")}`;
+};
+
+/** The share of one calendar month that is still ahead of today: 0 for a past month, 1 for a future one, days left / days in the month for the current one. */
+export function monthAheadShare(month: string, today: string): number {
+  const current = today.slice(0, 7);
+  if (month < current) return 0;
+  if (month > current) return 1;
+  const days = daysInMonth(month);
+  return Math.max(0, days - Number(today.slice(8, 10))) / days;
+}
+
+/** A monthly fixed cost for the part of one month still ahead of today, whole cents. */
+export function remainingFixedForMonth(monthlyCents: number, month: string, today: string): number {
+  return Math.round(monthlyCents * monthAheadShare(month, today));
+}
+
+/** A monthly fixed cost for every day of the scope still ahead of today: each month rounded on its own, so the months add up to the period. */
+export function remainingFixedCents(monthlyCents: number, scope: Pick<MetricsScope, "fromMonth" | "endMonth" | "today">): number {
+  if (!monthlyCents) return 0;
+  const current = scope.today.slice(0, 7);
+  let month = scope.fromMonth && scope.fromMonth > current ? scope.fromMonth : current;
+  let total = 0;
+  for (let guard = 0; guard < 240 && month <= scope.endMonth; guard++, month = nextMonth(month)) total += remainingFixedForMonth(monthlyCents, month, scope.today);
+  return total;
+}
+
+/** A fleet car's configured monthly fixed costs (GPS + commercial insurance + renter insurance), cents. 0 for a car out of the fleet. */
+export function carMonthlyFixedCents(car: Pick<PnlCarRow, "fixedMonthly" | "inFleet">): number {
+  if (car.inFleet === false || !car.fixedMonthly) return 0;
+  return car.fixedMonthly.gpsCents + car.fixedMonthly.commercialCents + car.fixedMonthly.renterCents;
+}
+
+export type ScopedOutlook = {
+  upcomingCents: number;
+  overdueCents: number;
+  /** By vehicle id; "" holds amounts tied to no car. */
+  byCar: Map<string, { upcomingCents: number; overdueCents: number }>;
+  /** By the month each amount counts in, YYYY-MM. */
+  byMonth: Map<string, { upcomingCents: number; overdueCents: number }>;
+};
+
+/**
+ * The month an outlook entry counts in. Overdue is money owed now: in a view of the current year
+ * (or one of its months) anything that fell due in an earlier year is carried to January, so
+ * nothing owed is dropped.
+ */
+function entryMonth(entry: OutlookEntry, scope: Pick<MetricsScope, "fromMonth" | "today">): string {
+  const thisYear = scope.today.slice(0, 4);
+  if (scope.fromMonth && scope.fromMonth.slice(0, 4) === thisYear && entry.month < `${thisYear}-01`) return `${thisYear}-01`;
+  return entry.month;
+}
+
+/**
+ * Upcoming and Overdue for a scope, from the shared rental ledger (lib/earnings-outlook.ts). Null
+ * while that read has not arrived. The period, the Vehicle filter and the Renter filter narrow
+ * both; a Source or Category filter turns both off (receivablesOn).
+ */
+export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null | undefined, scope: MetricsScope): ScopedOutlook | null {
+  if (!outlook) return null;
+  const out: ScopedOutlook = { upcomingCents: 0, overdueCents: 0, byCar: new Map(), byMonth: new Map() };
+  if (!receivablesOn(scope)) return out;
+  for (const entry of outlook.entries) {
+    if (scope.vehicleId && entry.vehicleId !== scope.vehicleId) continue;
+    if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
+    const month = entryMonth(entry, scope);
+    if (month > scope.endMonth) continue;
+    // Earlier than the period: only overdue that was carried forward (above) is kept.
+    if (scope.fromMonth && month < scope.fromMonth) continue;
+    out.upcomingCents += entry.upcomingCents;
+    out.overdueCents += entry.overdueCents;
+    const carKey = entry.vehicleId ?? "";
+    const car = out.byCar.get(carKey) ?? { upcomingCents: 0, overdueCents: 0 };
+    out.byCar.set(carKey, { upcomingCents: car.upcomingCents + entry.upcomingCents, overdueCents: car.overdueCents + entry.overdueCents });
+    const slot = out.byMonth.get(month) ?? { upcomingCents: 0, overdueCents: 0 };
+    out.byMonth.set(month, { upcomingCents: slot.upcomingCents + entry.upcomingCents, overdueCents: slot.overdueCents + entry.overdueCents });
+  }
+  return out;
+}
+
+/** Upcoming and Overdue per chart month (YYYY-MM keys, in chart order). Anything overdue from before the first month sits on the first one. */
+export function outlookByChartMonth(scoped: ScopedOutlook | null, months: readonly string[]): { upcomingByMonth: number[]; overdueByMonth: number[]; upcomingCents: number; overdueCents: number } | null {
+  if (!scoped) return null;
+  const upcomingByMonth = months.map(() => 0);
+  const overdueByMonth = months.map(() => 0);
+  const first = months[0];
+  for (const [month, amounts] of scoped.byMonth) {
+    const at = months.indexOf(month);
+    const index = at >= 0 ? at : first !== undefined && month < first ? 0 : -1;
+    if (index < 0) continue;
+    upcomingByMonth[index] = (upcomingByMonth[index] ?? 0) + amounts.upcomingCents;
+    overdueByMonth[index] = (overdueByMonth[index] ?? 0) + amounts.overdueCents;
+  }
+  return { upcomingByMonth, overdueByMonth, upcomingCents: scoped.upcomingCents, overdueCents: scoped.overdueCents };
+}
+
+type StatementView = Pick<OwnerPnlView, "current" | "fixed" | "cars" | "reserveBalance">;
+
+export type CompanyLine = { id: "fees" | "tolls" | "spare" | "no_car"; label: string; cents: number };
+export const COMPANY_LINE_LABELS: Record<CompanyLine["id"], string> = {
+  fees: "Stripe Fees",
+  tolls: "Tolls And Tickets",
+  spare: "Spare Trackers",
+  no_car: "Expenses Not Tied To A Car",
+};
+
+/** Company costs so far, by type. The lines add up to the Company Costs amount. Zero lines are left out. */
+export function companyLines(view: Pick<OwnerPnlView, "current" | "fixed">, tollsCents: number | null | undefined, scope: MetricsScope): CompanyLine[] {
+  const noCar = view.current.vehicles.find((row) => row.id === "none")?.expenseCents ?? 0;
+  const lines: CompanyLine[] = [
+    { id: "fees", label: COMPANY_LINE_LABELS.fees, cents: view.current.feesCents ?? 0 },
+    { id: "tolls", label: COMPANY_LINE_LABELS.tolls, cents: scopeTollCents(scope, tollsCents) },
+    { id: "spare", label: COMPANY_LINE_LABELS.spare, cents: view.fixed?.current?.spareCents ?? 0 },
+    { id: "no_car", label: COMPANY_LINE_LABELS.no_car, cents: noCar },
+  ];
+  return lines.filter((line) => line.cents !== 0);
+}
+
+/** True when every part the period figures need has loaded. */
+export function statementKnown(view: Pick<OwnerPnlView, "current">): boolean {
+  const c = view.current;
+  return c.revenueCents !== null && c.refundsCents !== null && c.expenseCents !== null && c.feesCents !== null;
+}
+
+/** The period's own parts, from the P&L's period totals (never from the car rows). */
+export function periodParts(view: StatementView, tollsCents: number | null | undefined, scoped: ScopedOutlook | null, scope: MetricsScope): MetricParts | null {
+  if (!statementKnown(view)) return null;
+  const c = view.current;
+  const company = companyLines(view, tollsCents, scope);
+  const companyCents = company.reduce((sum, line) => sum + line.cents, 0);
+  const noCar = company.find((line) => line.id === "no_car")?.cents ?? 0;
+  const fixedLine = view.fixed?.current ?? null;
+  const spare = fixedLine?.spareCents ?? 0;
+  const fixedOn = !!fixedLine;
+  const spareMonthlyCents = fixedOn && companyCostsOn(scope) ? Math.round((view.fixed?.spareMonthly ?? 0) * 100) : 0;
+  const carsAhead = fixedOn ? view.cars.reduce((sum, car) => sum + remainingFixedCents(carMonthlyFixedCents(car), scope), 0) : 0;
+  return {
+    collectedCents: c.revenueCents ?? 0,
+    refundsCents: c.refundsCents ?? 0,
+    vehicleExpenseCents: (c.expenseCents ?? 0) - noCar,
+    fixedCents: reserveSetAside(fixedLine).expenseCents - spare,
+    companyCents,
+    upcomingCents: scoped?.upcomingCents ?? 0,
+    overdueCents: scoped?.overdueCents ?? 0,
+    remainingFixedCents: carsAhead + remainingFixedCents(spareMonthlyCents, scope),
+  };
+}
+
+export type CarMetricsRow = { kind: "car"; car: PnlCarRow; parts: MetricParts; metrics: EarningsMetrics };
+export type ArchivedMetricsRow = { kind: "archived"; cars: { id: string; label: string; plate: string | null; metrics: EarningsMetrics }[]; parts: MetricParts; metrics: EarningsMetrics };
+export type CompanyMetricsRow = { kind: "company"; lines: CompanyLine[]; /** Spare Trackers for the days still ahead. Part of Projected Expenses only. */ aheadCents: number; parts: MetricParts; metrics: EarningsMetrics };
+
+export type EarningsStatement = {
+  /** The period's figures from the P&L's period totals: the headline, the cards and the selected month's overlay. Null until every part has loaded. */
+  period: EarningsMetrics | null;
+  /** Fleet cars, one row each. */
+  cars: CarMetricsRow[];
+  /** Cars no longer in the fleet that have history in the period, as one row. Null when there are none. */
+  archived: ArchivedMetricsRow | null;
+  /** Costs not split by car, as one row. Null when there are none (or a filter keeps them out). */
+  company: CompanyMetricsRow | null;
+  /** The sum of every row above. */
+  totals: EarningsMetrics;
+  /** All-time Reserve balance: the card's figure, and the sum of the rows' balances. Null when unknown. */
+  reserve: { cardCents: number; rowsCents: number } | null;
+};
+
+function carParts(car: PnlCarRow, scoped: ScopedOutlook | null, scope: MetricsScope, fixedOn: boolean): MetricParts {
+  const fixedCents = car.fixedCents ?? 0;
+  // Rows built without Fixed Costs carry no refund figure; the row's net still has it taken off.
+  const refundsCents = car.refundsCents ?? car.revenueCents - car.expenseCents - fixedCents - car.netCents;
+  const owed = scoped?.byCar.get(car.id);
+  return {
+    collectedCents: car.revenueCents,
+    refundsCents,
+    vehicleExpenseCents: car.expenseCents,
+    fixedCents,
+    companyCents: 0,
+    upcomingCents: owed?.upcomingCents ?? 0,
+    overdueCents: owed?.overdueCents ?? 0,
+    remainingFixedCents: fixedOn ? remainingFixedCents(carMonthlyFixedCents(car), scope) : 0,
+  };
+}
+
+const hasActivity = (parts: MetricParts) => Object.values(parts).some((value) => value !== 0);
+
+/**
+ * Every Earnings figure for one scope, from the one P&L read, the toll and ticket figure and the
+ * outlook. `period` is built from the P&L's period totals and `totals` from the rows, on purpose:
+ * the two are separate sums of the same records, and the reconciliation tests assert they agree.
+ */
+export function buildEarningsStatement(input: { view: StatementView; tollsCents: number | null | undefined; outlook: Pick<EarningsOutlook, "entries"> | null | undefined; scope: MetricsScope }): EarningsStatement {
+  const { view, scope } = input;
+  const scoped = scopedOutlook(input.outlook, scope);
+  const fixedOn = !!view.fixed?.current;
+  const parts = periodParts(view, input.tollsCents, scoped, scope);
+
+  const cars: CarMetricsRow[] = [];
+  const gone: { car: PnlCarRow; parts: MetricParts }[] = [];
+  for (const car of view.cars) {
+    const p = carParts(car, scoped, scope, fixedOn);
+    if (car.inFleet === false) { if (hasActivity(p)) gone.push({ car, parts: p }); } else cars.push({ kind: "car", car, parts: p, metrics: earningsMetrics(p) });
+  }
+  const archivedParts = gone.reduce((sum, row) => addParts(sum, row.parts), ZERO_PARTS);
+  const archived: ArchivedMetricsRow | null = gone.length
+    ? { kind: "archived", cars: gone.map((row) => ({ id: row.car.id, label: row.car.label, plate: row.car.plate ?? null, metrics: earningsMetrics(row.parts) })), parts: archivedParts, metrics: earningsMetrics(archivedParts) }
+    : null;
+
+  const lines = companyLines(view, input.tollsCents, scope);
+  const spareMonthlyCents = fixedOn && companyCostsOn(scope) ? Math.round((view.fixed?.spareMonthly ?? 0) * 100) : 0;
+  const aheadCents = remainingFixedCents(spareMonthlyCents, scope);
+  // Amounts owed that name no car have no row of their own; they sit on the company row so Totals still hold them.
+  const loose = scoped?.byCar.get("");
+  const companyParts: MetricParts = {
+    ...ZERO_PARTS,
+    companyCents: lines.reduce((sum, line) => sum + line.cents, 0),
+    upcomingCents: loose?.upcomingCents ?? 0,
+    overdueCents: loose?.overdueCents ?? 0,
+    remainingFixedCents: aheadCents,
+  };
+  const company: CompanyMetricsRow | null = hasActivity(companyParts) ? { kind: "company", lines, aheadCents, parts: companyParts, metrics: earningsMetrics(companyParts) } : null;
+
+  const all = [...cars.map((row) => row.parts), ...(archived ? [archived.parts] : []), ...(company ? [company.parts] : [])];
+  const card = view.reserveBalance?.known ? reserveFor(view.reserveBalance, scope.vehicleId || null) : null;
+  return {
+    period: parts ? earningsMetrics(parts) : null,
+    cars,
+    archived,
+    company,
+    totals: earningsMetrics(all.reduce((sum, p) => addParts(sum, p), ZERO_PARTS)),
+    reserve: card ? { cardCents: card.balanceCents, rowsCents: cars.reduce((sum, row) => sum + (row.car.reserveBalanceCents ?? 0), 0) } : null,
+  };
+}
+
+/**
+ * One chart month, for the hover overlay: the same formulas, fed from that month of the year read.
+ * Null when the month did not load. `aheadCents` is the fixed costs for the month's days after
+ * today (aheadForMonth over fleetMonthlyFixedCents: each car rounded on its own, like the rows).
+ */
+export function monthMetrics(input: {
+  row: PnlExpenseMonth | null | undefined;
+  tollsCents: number | null | undefined;
+  upcomingCents: number;
+  overdueCents: number;
+  aheadCents: number;
+  scope: Pick<MetricsScope, "vehicleId" | "driverId" | "source" | "category">;
+}): EarningsMetrics | null {
+  const row = input.row;
+  if (!row) {
+    // A month with nothing read (later than today): only what is owed and the fixed costs ahead.
+    return earningsMetrics({ ...ZERO_PARTS, upcomingCents: input.upcomingCents, overdueCents: input.overdueCents, remainingFixedCents: input.aheadCents });
+  }
+  if (row.revenueCents == null || row.refundsCents == null || row.operatingCents === null || row.feesCents === null) return null;
+  return earningsMetrics({
+    collectedCents: row.revenueCents,
+    refundsCents: row.refundsCents,
+    vehicleExpenseCents: row.operatingCents,
+    fixedCents: row.fixedCents,
+    companyCents: row.feesCents + scopeTollCents(input.scope, input.tollsCents),
+    upcomingCents: input.upcomingCents,
+    overdueCents: input.overdueCents,
+    remainingFixedCents: input.aheadCents,
+  });
+}
+
+/** The monthly fixed cost a read's fleet cars carry, cents, plus Spare Trackers when company costs are on. 0 when Fixed Costs are off for the read. */
+export function fleetMonthlyFixedCents(view: Pick<OwnerPnlView, "fixed" | "cars">, scope: Pick<MetricsScope, "vehicleId" | "driverId" | "source" | "category">): number[] {
+  if (!view.fixed?.current) return [];
+  const cars = view.cars.map((car) => carMonthlyFixedCents(car)).filter((cents) => cents !== 0);
+  const spare = companyCostsOn(scope) ? Math.round((view.fixed.spareMonthly ?? 0) * 100) : 0;
+  return spare ? [...cars, spare] : cars;
+}
+
+/** Fixed costs still ahead in one month for a list of monthly amounts, each rounded on its own (the same rounding the rows use). */
+export function aheadForMonth(monthlyCents: readonly number[], month: string, today: string): number {
+  return monthlyCents.reduce((sum, cents) => sum + remainingFixedForMonth(cents, month, today), 0);
+}
+
+export type CategoryRow = { key: string; label: string; cents: number };
+
+/**
+ * By Category: every expense in the period, so the rows add up to the Expenses card. The recorded
+ * categories first, then the fixed-cost lines, Stripe fees and tolls and tickets.
+ */
+export function categoryRows(view: Pick<OwnerPnlView, "current" | "fixed">, tollsCents: number | null | undefined, scope: MetricsScope): CategoryRow[] {
+  const fixedLine = view.fixed?.current ?? null;
+  const rows: CategoryRow[] = view.current.expenses.map((row) => ({ key: `cat:${row.label}`, label: row.label, cents: row.cents }));
+  const extra: CategoryRow[] = [
+    { key: "fixed:commercial", label: "Commercial Insurance (Fixed)", cents: fixedLine?.commercialCents ?? 0 },
+    { key: "fixed:renter", label: "Renter Insurance (Fixed)", cents: fixedLine?.renterCents ?? 0 },
+    { key: "fixed:gps", label: "GPS And Spare Trackers (Fixed)", cents: fixedLine?.gpsCents ?? 0 },
+    { key: "company:fees", label: COMPANY_LINE_LABELS.fees, cents: view.current.feesCents ?? 0 },
+    { key: "company:tolls", label: COMPANY_LINE_LABELS.tolls, cents: scopeTollCents(scope, tollsCents) },
+  ];
+  return [...rows, ...extra.filter((row) => row.cents !== 0)];
+}
+
+/**
+ * Rows of one pill plus a row for whatever the rows do not hold, so the pill adds up to the card.
+ * The extra row appears only when the difference is not $0.
+ */
+export function withRemainder<T>(rows: readonly T[], cents: (row: T) => number, targetCents: number | null, make: (cents: number) => T): T[] {
+  if (targetCents === null) return [...rows];
+  const gap = targetCents - rows.reduce((sum, row) => sum + cents(row), 0);
+  return gap === 0 ? [...rows] : [...rows, make(gap)];
+}
+
+/** The figures for a set of rows added together (the Total row). */
+export function sumParts(parts: readonly MetricParts[]): EarningsMetrics {
+  return earningsMetrics(parts.reduce((sum, p) => addParts(sum, p), ZERO_PARTS));
+}
+
+/**
+ * A scope read back from a P&L view, for a caller that has no page scope of its own. The period is
+ * the view's own months; `end` (the period's last calendar day) says how far a period still
+ * running reaches, and without it the period ends where the read does.
+ */
+export function scopeFromView(view: Pick<OwnerPnlView, "preset" | "from" | "through">, input: { today?: string | null | undefined; end?: string | null | undefined } = {}): MetricsScope {
+  const today = input.today || view.through;
+  const base = { today, vehicleId: "", driverId: "", source: "", category: "" };
+  if (view.preset === "all_time") return { ...base, fromMonth: null, endMonth: `${today.slice(0, 4)}-12` };
+  return { ...base, fromMonth: view.from.slice(0, 7), endMonth: (input.end || view.through).slice(0, 7) };
+}

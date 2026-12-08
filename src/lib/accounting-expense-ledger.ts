@@ -154,6 +154,8 @@ export type AssembledLedger = {
   tollsCents: number | null;
   /** The same toll and ticket rows by month (YYYY-MM), cents. They add up to tollsCents. Null when it is null. */
   tollsByMonth: Record<string, number> | null;
+  /** The same toll and ticket rows by day (YYYY-MM-DD), cents. They add up to tollsCents. Null when it is null. */
+  tollsByDay?: Record<string, number> | null;
   /** Stripe rows in `rows`, cents. Null when the fee read failed. */
   feesCents: number | null;
   /** Manual rows in `rows`, cents. Null when the expense scan was cut off. */
@@ -442,11 +444,16 @@ function sumCents(rows: readonly LedgerDraft[], source?: LedgerSource | "tolls")
 }
 
 function tollsByMonth(rows: readonly LedgerDraft[]): Record<string, number> {
+  return tollsBy(rows, 7);
+}
+
+/** Toll and ticket rows grouped by the first `length` characters of their ledger date: 7 is the month, 10 is the day. */
+function tollsBy(rows: readonly LedgerDraft[], length: 7 | 10): Record<string, number> {
   const out: Record<string, number> = {};
   for (const row of rows) {
     if (row.source !== "toll" && row.source !== "ticket") continue;
-    const month = String(row.incurred_on ?? "").slice(0, 7);
-    out[month] = (out[month] ?? 0) + Math.round(row.amount * 100);
+    const key = String(row.incurred_on ?? "").slice(0, length);
+    out[key] = (out[key] ?? 0) + Math.round(row.amount * 100);
   }
   return out;
 }
@@ -513,6 +520,7 @@ export function assembleLedger(input: {
     totalCents: complete ? sumCents(rows) : null,
     tollsCents: input.tollsCapped ? null : sumCents(rows, "tolls"),
     tollsByMonth: input.tollsCapped ? null : tollsByMonth(rows),
+    tollsByDay: input.tollsCapped ? null : tollsBy(rows, 10),
     feesCents: feesKnown ? sumCents(rows, "stripe") : null,
     manualCents: input.expensesCapped ? null : sumCents(rows, "manual"),
     feesKnown,

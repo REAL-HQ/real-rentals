@@ -1,4 +1,5 @@
 import { STATUS_COLORS } from "@/lib/status-colors";
+import { ZERO_PARTS, earningsMetrics } from "@/lib/earnings-metrics";
 
 /**
  * Earnings hub header money math (Dolmar t980u, Dec 4 2026). The one place
@@ -112,18 +113,30 @@ export const PROJECTED_REVENUE_HELP = "Collected + Upcoming + Overdue for the mo
 /** The hover overlay's bottom line: what the month is expected to net. */
 export const PROJECTED_NET_LABEL = "Projected Net";
 export const PROJECTED_NET_HELP = "Projected Revenue \u2212 Expenses for the month";
+/** A month still running: fixed costs for the rest of the month are counted too. */
+export const PROJECTED_NET_HELP_AHEAD = "Projected Revenue \u2212 Projected Expenses for the month";
+/** Expenses so far plus the fixed costs for the rest of the month. Shown only when the two differ. */
+export const PROJECTED_EXPENSES_LABEL = "Projected Expenses";
 /** Collected minus Expenses: what the month has actually netted. Tagged "so far" while the month is still running. */
 export const ACTUAL_NET_LABEL = "Actual Net";
 
-/** Projected Net for one month: Collected + Upcoming + Overdue - Expenses, whole cents. */
+/**
+ * The three month figures below are earnings-metrics.ts's formulas (the one definition), called with
+ * a month's amounts. They hold no arithmetic of their own.
+ */
+const monthFigures = (input: { collectedCents: number; upcomingCents?: number; overdueCents?: number; expensesCents?: number }) => {
+  const part = (value: number | undefined) => (value !== undefined && Number.isSafeInteger(value) ? value : 0);
+  return earningsMetrics({ ...ZERO_PARTS, collectedCents: part(input.collectedCents), companyCents: part(input.expensesCents), upcomingCents: part(input.upcomingCents), overdueCents: part(input.overdueCents) });
+};
+
+/** Projected Net for one month with no fixed costs ahead: Collected + Upcoming + Overdue - Expenses, whole cents. */
 export function projectedNetCents(input: { collectedCents: number; upcomingCents: number; overdueCents: number; expensesCents: number }): number {
-  return projectedRevenueCents(input) - (Number.isSafeInteger(input.expensesCents) ? input.expensesCents : 0);
+  return monthFigures(input).projectedNetCents;
 }
 
 /** Actual Net for one month: Collected - Expenses, whole cents. */
 export function actualNetCents(input: { collectedCents: number; expensesCents: number }): number {
-  const part = (value: number) => (Number.isSafeInteger(value) ? value : 0);
-  return part(input.collectedCents) - part(input.expensesCents);
+  return monthFigures(input).actualNetCents;
 }
 
 /** A cost printed as a negative: "\u2212$814". $0 stays "$0". */
@@ -134,8 +147,7 @@ export function formatNegative(cents: number): string {
 
 /** Collected + Upcoming + Overdue for one month, whole cents. */
 export function projectedRevenueCents(input: { collectedCents: number; upcomingCents: number; overdueCents: number }): number {
-  const part = (value: number) => (Number.isSafeInteger(value) ? value : 0);
-  return part(input.collectedCents) + part(input.upcomingCents) + part(input.overdueCents);
+  return monthFigures(input).projectedRevenueCents;
 }
 
 /**
@@ -415,59 +427,10 @@ export function formatEarningsSpan(from: string, through: string): string {
 }
 
 /**
- * Headline dollars. All Months uses the year earned (counted income minus refunds).
- * A month uses the P&L earned for that month when the read has arrived, and that
- * month's collected total until then. It never falls back to the year total.
- */
-export function headlineEarnedCents(input: {
-  month: number | null;
-  yearEarnedCents: number;
-  monthCollectedCents: number;
-  periodEarnedCents: number | null;
-}): number {
-  if (input.month != null && input.periodEarnedCents != null && Number.isSafeInteger(input.periodEarnedCents)) return input.periodEarnedCents;
-  if (input.month != null) return input.monthCollectedCents;
-  return input.yearEarnedCents;
-}
-
-/**
  * Every bar is drawn at full color, selected or not (Dolmar, Dec 8 2026: no pastel bars). The
  * selected month is marked only by the gray column behind it and its bold label.
  */
 export const CHART_BAR_OPACITY = 1;
-
-/**
- * The five tiles. Gross, Expenses and Net are the P&L figures for the shared
- * window (the caller already scoped that read). Projected and Overdue come from
- * outlookForYear: the year totals, or that month's column. Overdue is still the
- * open balance as of today, split by the month it was due.
- */
-export function scopeEarningsTiles(input: {
-  month: number | null;
-  grossCents: number | null;
-  expensesCents: number | null;
-  netCents: number | null;
-  upcomingByMonth: readonly number[];
-  overdueByMonth: readonly number[];
-}): {
-  grossCents: number | null;
-  expensesCents: number | null;
-  netCents: number | null;
-  projectedCents: number;
-  overdueCents: number;
-} {
-  const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
-  const index = input.month == null ? -1 : input.month - 1;
-  // A month is only ever chosen inside one year, where the columns are Jan through Dec.
-  const oneMonth = index >= 0 && index < 12 && index < input.upcomingByMonth.length && index < input.overdueByMonth.length;
-  return {
-    grossCents: input.grossCents,
-    expensesCents: input.expensesCents,
-    netCents: input.netCents,
-    projectedCents: oneMonth ? input.upcomingByMonth[index]! : sum(input.upcomingByMonth),
-    overdueCents: oneMonth ? input.overdueByMonth[index]! : sum(input.overdueByMonth),
-  };
-}
 
 /** Years in the Year dropdown, newest first: this year back to the first year with records. */
 export function earningsYearOptions(today: string, firstYear = 2025): number[] {

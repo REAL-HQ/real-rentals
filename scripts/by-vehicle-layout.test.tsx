@@ -34,7 +34,8 @@ describe("centered cells", () => {
     expect(table).toMatch(/<SortHead label="Vehicle" help=\{VEHICLE_COLUMN_HELP\} active/);
     expect(table).toMatch(/text-center`\}><span className="inline-flex items-center justify-center gap-0\.5[^"]*">Fees/);
     // Every body cell after the Vehicle cell.
-    expect(table.match(/py-3 text-center tabular-nums/g)!.length).toBe(9);
+    // The car row, then the Archived Vehicles row and the Company Costs row: nine each.
+    expect(table.match(/py-3 text-center tabular-nums/g)!.length).toBe(27);
     for (const id of ["pnl-car-weekly-rate", "pnl-car-expenses", "pnl-car-fixed", "pnl-car-payback", "pnl-car-net", "pnl-car-projected", "pnl-car-reserve"]) {
       expect(table).toMatch(new RegExp(`text-center tabular-nums\`\\}[^>]*data-testid="${id}"`));
     }
@@ -94,7 +95,8 @@ describe("column bands", () => {
     expect(table).toMatch(/<SortHead wrap band="yellow" label="Projected Net"/);
     expect(table).toMatch(/style=\{columnBand\("green"\)\} data-band="green" data-testid="pnl-car-net"/);
     expect(table).toMatch(/style=\{columnBand\("yellow"\)\} data-band="yellow" data-testid="pnl-car-projected"/);
-    expect(table.match(/columnBand\(/g)!.length).toBe(2);
+    // The car row, the Archived Vehicles row and the Company Costs row each carry both bands.
+    expect(table.match(/columnBand\(/g)!.length).toBe(6);
     // Painted as an image so it lies over the pinned header's solid fill and any row background: no seam, nothing shows through.
     expect(columnBand("green")).toEqual({ backgroundImage: `linear-gradient(${STATUS_BAND.green}, ${STATUS_BAND.green})` });
     expect(columnBand("yellow")).toEqual({ backgroundImage: `linear-gradient(${STATUS_BAND.yellow}, ${STATUS_BAND.yellow})` });

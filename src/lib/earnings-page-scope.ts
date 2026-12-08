@@ -221,3 +221,16 @@ export function breakdownGrainSearch(grain: BreakdownGrain, scope: Pick<Earnings
 export function breakdownGrainLabel(grain: BreakdownGrain): string {
   return BREAKDOWN_GRAINS.find((item) => item.id === grain)?.label ?? "By Month";
 }
+
+/**
+ * The Year dropdown, newest first: only years with payments, expenses or fixed-cost activity
+ * (OwnerPnlView.activityYears), plus the current year and the year already selected so the control
+ * always shows its own value. Before the read arrives it is the current year (and the selection).
+ */
+export function earningsYearChoices(activityYears: readonly number[] | null | undefined, selectedYear: number | null, today: string): number[] {
+  const current = Number(today.slice(0, 4));
+  const years = new Set<number>(activityYears ?? []);
+  if (Number.isInteger(current)) years.add(current);
+  if (selectedYear !== null && Number.isInteger(selectedYear)) years.add(selectedYear);
+  return [...years].filter((year) => Number.isInteger(current) ? year <= current : true).sort((a, b) => b - a);
+}
