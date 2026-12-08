@@ -211,6 +211,13 @@
       "when": 1796443137820,
       "tag": "0029_vehicle_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796745528069,
+      "tag": "0030_application_status_waitlist",
+      "breakpoints": true
     }
   ]
 }

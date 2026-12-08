@@ -112,7 +112,7 @@ export const DEFAULT_OUTREACH_SETTINGS: OutreachSettings = {
 };
 
 /** Statuses that are never messaged, whatever the setting says. */
-export const NEVER_STATUSES = ["partial", "declined", "closed", "duplicate", "active", "approved", "suspended", "complete", "completed"];
+export const NEVER_STATUSES = ["partial", "declined", "closed", "duplicate", "active", "approved", "suspended", "complete", "completed", "waitlist"];
 
 const int = (v: unknown, lo: number, hi: number, d: number) => {
   const n = Number(v);

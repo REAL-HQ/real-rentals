@@ -110,6 +110,8 @@ function decision(app: TrackerApplication): Decision {
   if (status === "declined") return { title: "Declined", done: true, date: null, missingDate: "Declined Date" };
   const waitlisted = formatTrackerDate(app.waitlist_signed_up_at);
   if (waitlisted) return { title: "Waitlisted", done: true, date: waitlisted, missingDate: null };
+  // The Waitlist application status (VIB-21): waiting for a vehicle. No decision date is recorded for it.
+  if (status === "waitlist") return { title: "Waitlisted", done: true, date: null, missingDate: null };
   if (status === "closed") return { title: "Closed", done: true, date: null, missingDate: "Decision Date" };
   if (status === "suspended") return { title: "Suspended", done: true, date: null, missingDate: "Decision Date" };
   if (status === "duplicate") return { title: "Duplicate", done: true, date: null, missingDate: "Decision Date" };

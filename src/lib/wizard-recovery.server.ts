@@ -1,5 +1,6 @@
 import { isContactClosed } from "@/lib/contact-closed";
 import { CLOSED_RESUME_STATUSES, isClosedResumeStatus } from "@/lib/application-resume-flag";
+import { NO_AUTOMATION_STATUSES, isNoAutomationStatus } from "@/lib/application-status";
 import type { SendResult } from "@/lib/email.server";
 
 /*
@@ -66,7 +67,9 @@ export async function recentReminderClaims(admin: Admin, sinceIso: string): Prom
 }
 
 /** PostgREST `in` list for the closed statuses. Values are fixed identifiers. */
-export const CLOSED_STATUS_FILTER = `(${CLOSED_RESUME_STATUSES.join(",")})`;
+// Waitlist is added here only (VIB-21): no recovery email to someone waiting for a car. The resume
+// list itself (CLOSED_RESUME_STATUSES) is unchanged.
+export const CLOSED_STATUS_FILTER = `(${[...CLOSED_RESUME_STATUSES, ...NO_AUTOMATION_STATUSES].join(",")})`;
 
 /** Steps that mean "has applied" (see hasApplied). NULL current_step is still a draft. */
 export const APPLIED_STEPS = [
@@ -154,7 +157,7 @@ export function isRecoveryCandidate(row: {
   // Declined and Unqualified leads are closed: no recovery nudges.
   if (isContactClosed(row)) return false;
   if (typeof row.email !== "string" || !row.email.trim()) return false;
-  if (isClosedResumeStatus(row.status)) return false;
+  if (isClosedResumeStatus(row.status) || isNoAutomationStatus(row.status)) return false;
   return !hasApplied(row.current_step, row.status);
 }
 

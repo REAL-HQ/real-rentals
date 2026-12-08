@@ -98,12 +98,15 @@ export const shellTopBar =
 
 const flatSurface = "rounded-2xl border border-[#EDEDF0] bg-white";
 
-type Tone = "green" | "amber" | "red" | "neutral";
+type Tone = "green" | "amber" | "red" | "blue" | "neutral";
 
 const TONE: Record<Tone, { bg: string; fg: string; ring: string }> = {
   green: { bg: STATUS_TINT.green, fg: STATUS_TEXT.green, ring: STATUS_COLORS.green },
   amber: { bg: STATUS_TINT.yellow, fg: STATUS_TEXT.yellow, ring: STATUS_COLORS.yellow },
   red: { bg: STATUS_TINT.red, fg: STATUS_TEXT.red, ring: STATUS_COLORS.red },
+  // The Waitlist application status only (VIB-21): its own hue, so it never reads as New/Reviewing (yellow),
+  // Approved/Active (green), Suspended/Declined (red) or Closed (gray).
+  blue: { bg: STATUS_TINT.blue, fg: STATUS_TEXT.blue, ring: STATUS_COLORS.blue },
   neutral: { bg: "rgba(85,85,94,0.08)", fg: "#55555E", ring: "#9A9AA3" },
 };
 
@@ -252,6 +255,7 @@ const RED_FIRST = ["unpaid", "not_paid", "not paid", "collections"];
 
 function toneForImpl(status?: string | null): Tone {
   const s = (status ?? "").toLowerCase();
+  if (s.trim() === "waitlist") return "blue";
   if (RED_FIRST.some((k) => s.includes(k))) return "red";
   if (
     [

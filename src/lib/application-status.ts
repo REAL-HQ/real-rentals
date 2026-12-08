@@ -43,6 +43,9 @@ import { formatStatusLabel } from "@/lib/ui-display-labels";
 export const APPLICATION_STATUS_CHOICES = [
   { value: "new", label: "New" },
   { value: "reviewing", label: "Reviewing" },
+  // Wants to rent, waiting for a vehicle (VIB-21). An application status only: not the website
+  // waitlist (public.waitlist) and not a waitlist hold (application_waitlist_holds).
+  { value: "waitlist", label: "Waitlist" },
   { value: "approved", label: "Approved" },
   { value: "suspended", label: "Suspended" },
   { value: "declined", label: "Declined" },
@@ -52,11 +55,27 @@ export const APPLICATION_STATUS_CHOICES = [
 export type ApplicationStatusChoice = (typeof APPLICATION_STATUS_CHOICES)[number]["value"];
 
 /** Statuses a person can type into the lifecycle writer. Approved and Active are absent. */
-export const LIFECYCLE_STATUS_VALUES = ["new", "reviewing", "suspended", "declined", "closed"] as const;
+export const LIFECYCLE_STATUS_VALUES = ["new", "reviewing", "waitlist", "suspended", "declined", "closed"] as const;
+
+/** The Waitlist application status (VIB-21). */
+export const WAITLIST_APPLICATION_STATUS = "waitlist";
+
+/**
+ * Statuses no automated email, text, reminder, follow-up or auto-close may act on, whatever a
+ * stored setting says. A Waitlist applicant is waiting on us for a car: not active, not approved,
+ * not declined. Every outreach job checks this list as well as its own.
+ */
+export const NO_AUTOMATION_STATUSES = [WAITLIST_APPLICATION_STATUS] as const;
+
+export function isNoAutomationStatus(status: unknown): boolean {
+  const raw = typeof status === "string" ? status.trim().toLowerCase() : "";
+  return (NO_AUTOMATION_STATUSES as readonly string[]).includes(raw);
+}
 
 export const APPLICATION_STATUS_LABELS: Record<string, string> = {
   new: "New",
   reviewing: "Reviewing",
+  waitlist: "Waitlist",
   approved: "Approved",
   suspended: "Suspended",
   declined: "Declined",
@@ -156,12 +175,13 @@ export function canDeclineApplication(
   const stored = String(current ?? "").trim();
   if (!stored || stored === "declined" || stored === "active") return false;
   if (applicationStatusChoiceDisabled(stored, "declined", tier)) return false;
-  if (tier === "coordinator" && !["partial", "new", "reviewing", "closed"].includes(stored)) return false;
+  if (tier === "coordinator" && !["partial", "new", "reviewing", "waitlist", "closed"].includes(stored)) return false;
   return true;
 }
 
 /**
- * Active cannot be selected. Leaving Closed through Approved is not a reopen:
+ * Active cannot be selected. Waitlist cannot go straight to Approved.
+ * Leaving Closed through Approved is not a reopen:
  * Approved still goes through approveApplication, after an Owner or Manager
  * has reopened the row. A Coordinator cannot leave Closed at all.
  */
@@ -173,6 +193,8 @@ export function applicationStatusChoiceDisabled(
   if (next === "active") return true;
   const stored = String(current ?? "").trim();
   if (stored === "closed" && next === "approved") return true;
+  // Waitlist is not an approval source: move to Reviewing first, then approve through the checks.
+  if (stored === WAITLIST_APPLICATION_STATUS && next === "approved") return true;
   if (stored === "closed" && next !== "closed" && tier != null && !canReopenClosedApplication(tier)) return true;
   return false;
 }
@@ -354,7 +376,7 @@ export function applicationFilterCount(
 ): number | null {
   if (key === "waitlist") {
     if (waitlistCount == null) return null;
-    return waitlistCount + drivers.filter((driver) => held.has(driver.id)).length;
+    return waitlistCount + drivers.filter((driver) => held.has(driver.id) || driver.status === WAITLIST_APPLICATION_STATUS).length;
   }
   if (key === "all") return drivers.length;
   if (key === "active") return drivers.filter((driver) => activeIds.has(driver.id)).length;

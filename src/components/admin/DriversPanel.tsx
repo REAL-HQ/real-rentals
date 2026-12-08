@@ -1041,7 +1041,7 @@ setDocCounts(requiredDocCounts(rows));
         : filter === "all"
         ? drivers
         : filter === "waitlist"
-          ? drivers.filter((a) => held.has(a.id))
+          ? drivers.filter((a) => held.has(a.id) || a.status === "waitlist")
           : filter === "needs_staff"
             ? drivers.filter((a) => needsStaff.has(a.id))
           : filter === "blacklisted"

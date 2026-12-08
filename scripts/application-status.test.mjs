@@ -31,11 +31,11 @@ try {
   });
   const status = await import(join(out, "status.mjs"));
 
-  await test("menu includes Approved and Closed and cannot select Active", async () => {
+  await test("menu includes Waitlist, Approved and Closed and cannot select Active", async () => {
     const menu = status.applicationStatusMenu("new");
     assert.deepEqual(
       menu.map((item) => item.label),
-      ["New", "Reviewing", "Approved", "Suspended", "Declined", "Closed"],
+      ["New", "Reviewing", "Waitlist", "Approved", "Suspended", "Declined", "Closed"],
     );
     assert.equal(menu.some((item) => item.value === "active"), false);
     const stored = status.applicationStatusMenu("active");

@@ -24,7 +24,7 @@ export type Stage = {
 /**
  * Lifecycle states, from public.applications' own CHECK constraint:
  *   partial · new · complete · reviewing · approved · active
- *   suspended · declined · closed · duplicate
+ *   suspended · declined · closed · duplicate · waitlist
  */
 export function applicationStage(status: string | null | undefined): Stage {
   switch ((status ?? "").toLowerCase()) {
@@ -40,6 +40,9 @@ export function applicationStage(status: string | null | undefined): Stage {
       return { label: "New", tone: "red", needsAttention: true };
     case "reviewing":
       return { label: "Reviewing", tone: "amber", needsAttention: true };
+    case "waitlist":
+      // Wants to rent, waiting for a vehicle. Nothing to do until a car frees up.
+      return { label: "Waitlist", tone: "neutral", needsAttention: false };
     case "approved":
       return { label: "Approved", tone: "green", needsAttention: false };
     case "active":

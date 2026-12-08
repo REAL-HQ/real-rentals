@@ -7,6 +7,7 @@ import { requireStaff } from "@/lib/roles.server";
 import { logAudit } from "@/lib/audit";
 import {
   CLOSURE_REASON_KEYS,
+  LIFECYCLE_STATUS_VALUES,
   canReopenClosedApplication,
   closureReasonLabel,
 } from "@/lib/application-status";
@@ -29,7 +30,7 @@ const date = z
 // is derived from rental, vehicle, payment and handover rows.
 const patchSchema = z
   .object({
-    status: z.enum(["new", "reviewing", "suspended", "declined", "closed"]).optional(),
+    status: z.enum(LIFECYCLE_STATUS_VALUES).optional(),
     closure_reason: z.enum(CLOSURE_REASON_KEYS).optional(),
     closure_notes: z.string().max(2000).nullable().optional(),
     /** Saved on Internal Notes when status is set to declined. Not a column. */
@@ -110,7 +111,7 @@ export const updateApplicationLifecycle = createServerFn({ method: "POST" })
         throw new Error("End the rental through the rental workflow first");
       if (
         actor.tier === "coordinator" &&
-        !["partial", "new", "reviewing", "declined", "closed"].includes(before.status)
+        !["partial", "new", "reviewing", "waitlist", "declined", "closed"].includes(before.status)
       ) {
         throw new Error("Forbidden: changing a decided application requires a Manager");
       }

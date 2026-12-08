@@ -192,7 +192,7 @@ const ok = (name) => {
 {
   assert.deepEqual(
     cron.CLOSED_STATUS_FILTER,
-    "(approved,active,suspended,declined,closed,duplicate,complete)",
+    "(approved,active,suspended,declined,closed,duplicate,complete,waitlist)",
   );
   assert.ok(!cron.CLOSED_STATUS_FILTER.includes("rejected"));
   ok("closed statuses are the real list (no phantom 'rejected')");

@@ -17,6 +17,7 @@ import { FLEET_CONTACT_ACTOR_ID, readContactStatus } from "@/lib/contact-status"
 import { CONTACT_CLOSED_STATUSES, FLEET_CONTACT_SETTABLE } from "@/lib/fleet-contact-status.server";
 import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
 import { isContactClosed } from "@/lib/contact-closed";
+import { isNoAutomationStatus } from "@/lib/application-status";
 import { cleanText, fleetAdmin, fleetJson, fleetRequestBody, tableMissing, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { paymentOwed, reportedOwes, standingFromPaymentRow } from "@/lib/rental-owes";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
@@ -190,6 +191,8 @@ export function computeJourney(i: JourneyInput) {
   };
 
   const next = ((): NextStep => {
+    // Waitlist: waiting on us for a car. Nobody's move, so FLEET is given nothing to send (VIB-21).
+    if (!app.deleted_at && isNoAutomationStatus(status)) return { step: "none", owner: "none", detail: "Application is on the waitlist: waiting for a vehicle.", api: null };
     if (app.deleted_at || (DONE_STAGES as readonly string[]).includes(status)) return { step: "none", owner: "none", detail: `Application is ${status || "deleted"}.`, api: null };
     if (i.botPause) return { step: "staff_handling", owner: "staff", detail: `Bots paused: ${i.botPause.reason}.`, api: null };
     if (i.needsStaff) return { step: "needs_staff", owner: "staff", detail: i.needsStaff.reason, api: null };

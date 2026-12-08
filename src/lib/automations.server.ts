@@ -14,6 +14,7 @@
 // of which code path does the sending.
 
 import { isContactClosed } from "@/lib/contact-closed";
+import { isNoAutomationStatus } from "@/lib/application-status";
 import { sendSms, renderTemplate, toE164 } from "@/lib/sms.server";
 
 /** Placeholder that becomes the applicant's own 14-day resume link. */
@@ -244,10 +245,12 @@ export async function enrollInWorkflows(args: EnrollArgs): Promise<{ enrolled: n
   if (args.applicationId) {
     const { data: lead } = await supabaseAdmin
       .from("applications")
-      .select("contact_status")
+      .select("contact_status,status")
       .eq("id", args.applicationId)
       .maybeSingle();
     if (lead && isContactClosed(lead as { contact_status?: unknown })) return { enrolled: 0 };
+    // Waitlist applicants are never enrolled in a campaign (VIB-21).
+    if (lead && isNoAutomationStatus((lead as { status?: unknown }).status)) return { enrolled: 0 };
   }
 
   const { data: workflows } = await supabaseAdmin
@@ -369,8 +372,9 @@ export async function runDueAutomations(limit = 100): Promise<SweepResult> {
         : { data: null };
 
       // The applicant converted (or was rejected) — stop nudging them.
+      // Waitlist always stops the sequence, whatever the saved workflow lists (VIB-21).
       const stopStatuses = (workflow.stop_on_statuses ?? []) as string[];
-      if (app?.status && stopStatuses.includes(app.status)) {
+      if (app?.status && (stopStatuses.includes(app.status) || isNoAutomationStatus(app.status))) {
         await cancel(supabaseAdmin, enrollment.id, `status became ${app.status}`);
         result.cancelled++;
         continue;
