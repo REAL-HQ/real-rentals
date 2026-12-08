@@ -402,7 +402,7 @@ export type KpiTone = "green" | "red" | "yellow" | "orange";
 
 /**
  * The number's color on a white card: the card's own base hue. Yellow is the exception, because
- * yellow on white is 1.5:1, so its number is dark.
+ * yellow on white is 1.5:1, so its number is dark and only its top bar is yellow.
  */
 export function kpiNumberColor(tone: KpiTone): string {
   return tone === "yellow" ? STATUS_ON_FILL : STATUS_COLORS[tone];
@@ -542,7 +542,7 @@ function KpiCard({
   onOpen,
   testId,
 }: {
-  /** The card's palette hue (STATUS_COLORS base). A white card shows it in its number only (no top bar). */
+  /** The card's palette hue (STATUS_COLORS base). A white card shows it as a 4px top bar and in its number. */
   tone: KpiTone;
   /** The whole card in its hue with dark text. Actual Net only. */
   filled?: boolean;
@@ -564,6 +564,7 @@ function KpiCard({
       data-tone={tone}
       data-testid={testId ?? `earnings-kpi-${id}`}
     >
+      {fill ? null : <span aria-hidden="true" data-kpi-bar="true" className="absolute inset-x-0 top-0 h-1" style={{ background: STATUS_COLORS[tone] }} />}
       {/* The label may take two lines in a narrow card; the numbers stay level along the bottom. */}
       <div className={`flex items-start gap-1.5 text-[12px] font-medium leading-4 ${fill ? "" : "text-[#55555E]"}`}>
         <span className="min-w-0">{label}</span>

@@ -27,7 +27,7 @@ export const STATUS_ON_FILL = "#111114";
 
 // Whole-card fills: the chart's base hues with dark text. On Earnings > Overview only Actual Net
 // (So Far) is filled, green at or above $0 and red below (dark text: 10.25:1 on green, 5.31:1 on red).
-// The other cards are plain white (no top bar) with the number in the base hue.
+// The other cards are white with a 4px top bar and the number in the base hue.
 export const STATUS_CARD = {
   red: { bg: STATUS_COLORS.red, fg: STATUS_ON_FILL },
   green: { bg: STATUS_COLORS.green, fg: STATUS_ON_FILL },

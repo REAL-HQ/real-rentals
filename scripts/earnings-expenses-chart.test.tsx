@@ -425,12 +425,16 @@ describe("filled summary cards", () => {
       expect(idx).toBeGreaterThan(-1);
       const open = html.slice(html.lastIndexOf("<div", idx), html.indexOf(">", idx) + 1);
       expect(open).toContain(`data-testid="${id}"`);
+      // Each white card opens with its 4px colored top bar.
+      expect(html.slice(html.indexOf(">", idx) + 1).startsWith('<span aria-hidden="true" data-kpi-bar="true"')).toBe(true);
       expect(open).not.toContain('data-filled="true"');
       expect(open).toContain("bg-white");
     }
     expect(html.match(/data-filled="true"/g)).toHaveLength(1);
-    // Dec 8 2026: no card has the 4px colored top bar.
-    expect(html).not.toContain("data-kpi-bar");
+    // Five top bars in all: the filled Actual Net card has none.
+    expect(html.match(/data-kpi-bar="true"/g)).toHaveLength(5);
+    const filledIdx = html.indexOf('data-filled="true"');
+    expect(html.slice(html.indexOf(">", filledIdx) + 1).startsWith("<span aria-hidden")).toBe(false);
     expect(html).not.toContain("earnings-kpi-reserves");
   });
 });
