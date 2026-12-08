@@ -420,12 +420,17 @@ describe("filled summary cards", () => {
 
   test("Revenue, Expenses, Upcoming Revenue, Overdue and Projected Net are white, not filled", () => {
     for (const id of ["earnings-kpi-revenue", "earnings-kpi-expenses", "earnings-kpi-projected", "earnings-hub-overdue", "earnings-kpi-projected-net"]) {
-      const markup = html.slice(html.indexOf(`data-testid="${id}"`) - 300, html.indexOf(`data-testid="${id}"`) + 40);
-      const open = markup.slice(markup.lastIndexOf("<div"));
+      // The card's own opening tag: the last "<div" before its data-testid, through that tag's ">".
+      const idx = html.indexOf(`data-testid="${id}"`);
+      expect(idx).toBeGreaterThan(-1);
+      const open = html.slice(html.lastIndexOf("<div", idx), html.indexOf(">", idx) + 1);
+      expect(open).toContain(`data-testid="${id}"`);
       expect(open).not.toContain('data-filled="true"');
       expect(open).toContain("bg-white");
     }
     expect(html.match(/data-filled="true"/g)).toHaveLength(1);
+    // Dec 8 2026: no card has the 4px colored top bar.
+    expect(html).not.toContain("data-kpi-bar");
     expect(html).not.toContain("earnings-kpi-reserves");
   });
 });
