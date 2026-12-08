@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { AdminScale } from "@/components/admin/AdminScale";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,13 +21,23 @@ import { STATUS_TEXT } from "@/lib/status-colors";
 // which is the common one for a new teammate.
 
 export const Route = createFileRoute("/invite")({
-  component: InvitePage,
+  component: ScaledInvitePage,
   validateSearch: (search: Record<string, unknown>) => ({
     token: typeof search.token === "string" ? search.token : "",
   }),
 });
 
 type Phase = "checking" | "need-auth" | "accepting" | "done" | "failed";
+
+/** A back-office screen: shown at 90% like the rest of the back office (AdminScale). Phones are not scaled. */
+function ScaledInvitePage() {
+  return (
+    <>
+      <AdminScale />
+      <InvitePage />
+    </>
+  );
+}
 
 function InvitePage() {
   const { token } = Route.useSearch();

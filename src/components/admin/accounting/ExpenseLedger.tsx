@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { STATUS_PILL } from "@/lib/status-colors";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Paperclip, Pencil, Trash2 } from "lucide-react";
@@ -36,7 +37,7 @@ export const LEDGER_PAGE_SIZE = 25;
 const SOURCE_PILL: Record<string, string> = {
   manual: "bg-[#F4F4F6] text-[#3F3F46]",
   toll: "bg-[#E7F0FF] text-[#1E3A5F]",
-  ticket: "bg-[#FFF1D6] text-[#6B4E16]",
+  ticket: "",
   stripe: "bg-[#EEE7FF] text-[#3F2D6B]",
 };
 
@@ -175,7 +176,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     {show("category") && <td className={`${TD} whitespace-nowrap`}>{r.category_label || expenseCategoryLabel(r.category)}</td>}
                     {show("source") && (
                       <td className={TD}>
-                        <span data-testid="expense-source" className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium ${SOURCE_PILL[r.source] ?? SOURCE_PILL.manual}`}>{r.source_label}</span>
+                        <span data-testid="expense-source" className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium ${SOURCE_PILL[r.source] ?? SOURCE_PILL.manual}`} style={r.source === "ticket" ? STATUS_PILL.yellow : undefined}>{r.source_label}</span>
                       </td>
                     )}
                     {show("description") && (

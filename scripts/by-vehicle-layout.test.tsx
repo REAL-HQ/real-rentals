@@ -1,6 +1,6 @@
 // Earnings > Overview > By Vehicle layout (Dolmar, Dec 8 2026): every column centered under its
 // title (Vehicle stays left), a green band behind Actual Net and a yellow band behind Projected Net
-// with dark amounts, ONE period control (Day | Week | Month | Year | All Time plus a single picker),
+// with dark amounts, NO period control of its own (the page's one pinned filter bar is the period),
 // each filter in one place, and Title Case labels. No money figure is asserted here.
 // Run: bun test scripts/by-vehicle-layout.test.tsx
 import { describe, expect, test } from "bun:test";
@@ -11,7 +11,7 @@ import {
   withVehicleDate, withVehicleToggle, type VehicleTableScope,
 } from "../src/lib/by-vehicle-period";
 import { ActualNetCell, ProjectedNetCell, columnBand } from "../src/components/admin/OwnerPnlPanel";
-import { NET_GOAL_TITLE, VehiclePeriodPicker, VehicleViewSwitch } from "../src/components/admin/accounting/ByVehicleControls";
+import { NET_GOAL_TITLE } from "../src/components/admin/accounting/ByVehicleControls";
 import { STATUS_BAND, STATUS_COLORS, STATUS_TEXT } from "../src/lib/status-colors";
 import { activeFilterCount, filtersFor, readAccountingFilters } from "../src/lib/accounting-filters";
 
@@ -21,7 +21,8 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const panel = read("../src/components/admin/OwnerPnlPanel.tsx");
 const accounting = read("../src/components/admin/accounting/AccountingPanel.tsx");
 const controls = read("../src/components/admin/accounting/ByVehicleControls.tsx");
-const table = panel.slice(panel.indexOf('data-testid="pnl-by-vehicle"'), panel.indexOf("</AdminTableScroll>", panel.indexOf('data-testid="pnl-by-vehicle"')));
+// The head and the body rows. The pinned Total row after them is covered by scripts/earnings-one-bar.test.tsx.
+const table = panel.slice(panel.indexOf('data-testid="pnl-by-vehicle"'), panel.indexOf('<tfoot data-testid="pnl-car-total">'));
 
 describe("centered cells", () => {
   test("every column but Vehicle is centered: headers, cells and the sublines", () => {
@@ -130,14 +131,11 @@ describe("column bands", () => {
   });
 });
 
-describe("one period control", () => {
+describe("the retired table period: its rules still read old links", () => {
   const roundTrip = (scope: VehicleTableScope) => vehicleTableScope(vehicleTableSearch(scope, TODAY), TODAY);
 
-  test("the toggle is Day | Week | Month | Year | All Time", () => {
+  test("the toggle list is still Day | Week | Month | Year | All Time for old links", () => {
     expect(VEHICLE_PERIOD_TOGGLE.map((item) => item.label)).toEqual(["Day", "Week", "Month", "Year", "All Time"]);
-    const html = renderToStaticMarkup(<VehicleViewSwitch value="all" onChange={() => {}} />);
-    for (const label of ["Day", "Week", "Month", "Year", "All Time"]) expect(html).toContain(`>${label}<`);
-    expect(html).toMatch(/aria-selected="true"[^>]*data-testid="pnl-car-view-all"/);
   });
 
   test("URL round trip for every view, All Time included: a refresh restores the exact view", () => {
@@ -180,32 +178,14 @@ describe("one period control", () => {
     expect(withVehicleDate(BASE, "2026-12-01", TODAY)).toMatchObject({ view: "day", date: "2026-12-01" });
   });
 
-  test("a single picker that changes with the view, and nothing for All Time", () => {
-    const pick = (scope: VehicleTableScope) => renderToStaticMarkup(<VehiclePeriodPicker scope={scope} period={vehicleTablePeriod(scope, TODAY)} today={TODAY} years={[2026, 2025]} onScope={() => {}} />);
-    const day = pick(withVehicleToggle(BASE, "day", TODAY));
-    expect(day).toContain("Previous Day");
-    expect(day).toContain("Next Day");
-    expect(day).toContain("Dec 8, 2026");
-    const week = pick(withVehicleToggle(BASE, "week", TODAY));
-    expect(week).toContain("Previous Week");
-    expect(week).toContain("Next Week");
-    expect(week).toContain("Dec 6–12, 2026");
-    const month = pick(BASE);
-    expect(month).toContain('data-testid="pnl-car-month"');
-    expect(month).toContain('data-testid="pnl-car-year"');
-    expect(month).not.toContain("All Months");
-    const year = pick(withVehicleToggle(BASE, "year", TODAY));
-    expect(year).not.toContain('data-testid="pnl-car-month"');
-    expect(year).toContain('data-testid="pnl-car-year"');
-    expect(year).not.toContain("All Time");
-    expect(pick(withVehicleToggle(BASE, "all", TODAY))).toBe("");
-  });
-
-  test("the toolbar has exactly one period toggle, one picker and one vehicle picker", () => {
-    expect(accounting.match(/<VehicleViewSwitch/g)!.length).toBe(1);
-    expect(accounting.match(/<VehiclePeriodPicker/g)!.length).toBe(1);
-    expect(accounting.match(/<VehicleCombobox/g)!.length).toBe(1);
-    expect(accounting).not.toContain("EarningsScopeFilters");
+  test("the table row has no period toggle, no picker and no vehicle picker: the one filter bar holds them", () => {
+    expect(accounting).not.toContain("VehicleViewSwitch");
+    expect(accounting).not.toContain("VehiclePeriodPicker");
+    expect(accounting).not.toContain("VehicleCombobox");
+    expect(accounting).not.toContain("pnl-car-vehicle");
+    expect(controls).not.toContain("VehicleViewSwitch");
+    expect(controls).not.toContain("VehiclePeriodPicker");
+    expect(accounting.match(/<EarningsScopeFilters/g)!.length).toBe(1);
     expect(controls).not.toMatch(/<select\b/);
   });
 });
@@ -242,7 +222,5 @@ describe("Title Case labels", () => {
     expect(labels.length).toBeGreaterThanOrEqual(9);
     for (const label of labels) expect(titleCase(label)).toBe(true);
     for (const label of [...controls.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]!)) expect(titleCase(label)).toBe(true);
-    expect(controls).toContain("aria-label={`Previous ${unit}`}");
-    expect(controls).toContain("aria-label={`Next ${unit}`}");
   });
 });

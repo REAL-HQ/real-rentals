@@ -47,7 +47,7 @@ describe("Overview report pills", () => {
     expect(resolveAccountingState({ report: "summary" }, "manager").view).toBe("overview");
     const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
     // The pills render only for the Owner P&L; the Manager vehicle P&L renders whatever the report is.
-    expect(panel).toContain('state.view === "overview" && source === "owner_pnl"\n      ? <SegmentPills label="Report" testId="pnl-views" items={REPORT_VIEWS}');
+    expect(panel).toMatch(/state\.view === "overview" && source === "owner_pnl"\s*\? \(\s*<SegmentPills\s+label="Report"\s+testId="pnl-views"\s+nowrap=\{ownerOverview\}\s+items=\{REPORT_VIEWS\}/);
     expect(panel).toContain('{state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss');
     expect(panel).toContain("report === DEFAULT_REPORT_VIEW ? undefined : report");
   });

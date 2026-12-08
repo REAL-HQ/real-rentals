@@ -11,25 +11,64 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { STATUS_TEXT } from "@/lib/status-colors";
 import type { ColumnVisibility } from "./columns";
 
-/** Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Vehicle ...): black when selected (t874u). */
-export function SegmentPills<T extends string>({ items, value, onChange, label, testId }: { items: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testId?: string }) {
+export type PillMenu = {
+  /** What the pill reads: the current choice ("By Day"). */
+  label: string;
+  value: string;
+  items: readonly { id: string; label: string; disabled?: boolean }[];
+  onSelect: (id: string) => void;
+};
+
+const pillClass = (selected: boolean) => `h-9 rounded-full border px-4 text-[13px] font-medium whitespace-nowrap ${selected ? "border-[#111114] bg-[#111114] text-white" : "border-[#EDEDF0] bg-white text-[#111114] hover:border-[#C8C8CE]"}`;
+
+/**
+ * Secondary pills (Ledger | Fixed | Reimbursements, Summary | By Vehicle ...): black when selected (t874u).
+ * A pill named in `menus` is a dropdown pill: it shows its current choice with a caret and opens a
+ * white menu of choices instead of switching at once ("By Month" -> By Day, By Week, By Month).
+ */
+export function SegmentPills<T extends string>({ items, value, onChange, label, testId, menus, nowrap = false }: { items: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testId?: string; menus?: Partial<Record<T, PillMenu>>; /** Keep every pill on one line (the row may still scroll on a phone). */ nowrap?: boolean }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex max-w-full flex-wrap gap-1.5" data-testid={testId}>
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="tab"
-          aria-selected={value === item.id}
-          data-testid={testId ? `${testId}-${item.id}` : undefined}
-          onClick={() => onChange(item.id)}
-          className={`h-9 rounded-full border px-4 text-[13px] font-medium whitespace-nowrap ${value === item.id ? "border-[#111114] bg-[#111114] text-white" : "border-[#EDEDF0] bg-white text-[#111114] hover:border-[#C8C8CE]"}`}
-        >
-          {item.label}
-        </button>
-      ))}
+    <div role="tablist" aria-label={label} className={`inline-flex max-w-full gap-1.5 ${nowrap ? "flex-nowrap max-sm:flex-wrap" : "flex-wrap"}`} data-testid={testId}>
+      {items.map((item) => {
+        const menu = menus?.[item.id];
+        const selected = value === item.id;
+        if (menu) {
+          return (
+            <DropdownMenu key={item.id}>
+              <DropdownMenuTrigger asChild>
+                <button type="button" role="tab" aria-selected={selected} aria-haspopup="menu" data-testid={testId ? `${testId}-${item.id}` : undefined} data-choice={menu.value} className={`${pillClass(selected)} inline-flex items-center gap-1`}>
+                  {menu.label}
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-40 bg-white text-[#111114]" data-testid={testId ? `${testId}-${item.id}-menu` : undefined}>
+                {menu.items.map((choice) => (
+                  <DropdownMenuItem key={choice.id} disabled={choice.disabled} onSelect={() => menu.onSelect(choice.id)} className="gap-2 text-[13px]" data-testid={testId ? `${testId}-${item.id}-${choice.id}` : undefined}>
+                    <Check className={`h-4 w-4 ${selected && menu.value === choice.id ? "opacity-100" : "opacity-0"}`} />
+                    {choice.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          );
+        }
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            data-testid={testId ? `${testId}-${item.id}` : undefined}
+            onClick={() => onChange(item.id)}
+            className={pillClass(selected)}
+          >
+            {item.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -140,11 +179,11 @@ export function MoreMenu({ onExport, onExportByRental, onPrint, onRefresh, colum
 }
 
 /** The one toolbar row: left controls, then search, Filters and the three-dot menu on the right. */
-export function AccountingToolbar({ left, right, wrapRight = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean }) {
+export function AccountingToolbar({ left, right, wrapRight = false, oneLine = false }: { left?: ReactNode; right: ReactNode; /** Many controls on the right (By Vehicle): on a phone they wrap from the left instead of squeezing into one line. */ wrapRight?: boolean; /** Pills, Search and the buttons stay on ONE line from the sm breakpoint up (Earnings > Overview). A phone still wraps. */ oneLine?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 print:hidden" data-testid="accounting-toolbar">
+    <div className={`flex items-center gap-2 print:hidden ${oneLine ? "flex-wrap sm:flex-nowrap" : "flex-wrap"}`} data-testid="accounting-toolbar" data-one-line={oneLine ? "true" : undefined}>
       <div className="min-w-0">{left}</div>
-      <div className={`ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full ${wrapRight ? "max-sm:justify-start" : "max-sm:flex-nowrap"}`} data-testid="accounting-toolbar-right">{right}</div>
+      <div className={`ml-auto flex min-w-0 items-center justify-end gap-2 max-sm:w-full ${oneLine ? "flex-wrap sm:flex-nowrap" : "flex-wrap"} ${wrapRight ? "max-sm:justify-start" : "max-sm:flex-nowrap"}`} data-testid="accounting-toolbar-right">{right}</div>
     </div>
   );
 }
@@ -154,7 +193,7 @@ export function SummaryLine({ left, right, note }: { left: string; right?: strin
   if (!left && !right && !note) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] text-[#55555E]" data-testid="accounting-summary">
-      <span>{left}{note ? <span className="ml-2 text-[#B45309]" data-testid="accounting-scope-note">{note}</span> : null}</span>
+      <span>{left}{note ? <span className="ml-2" style={{ color: STATUS_TEXT.yellow }} data-testid="accounting-scope-note">{note}</span> : null}</span>
       {right ? <span className="tabular-nums" data-testid="accounting-count">{right}</span> : null}
     </div>
   );

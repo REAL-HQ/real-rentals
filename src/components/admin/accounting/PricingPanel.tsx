@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { STATUS_COLORS, STATUS_PILL } from "@/lib/status-colors";
+import type { CSSProperties } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { vehicleSortText } from "@/lib/admin-table-sort";
 import { getPricingSuggestions } from "@/lib/pricing-suggestions.functions";
@@ -10,10 +12,15 @@ import { VehicleCell } from "../VehicleCell";
 
 const money = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
 const TONE: Record<PricingSignal, string> = {
-  raise: "border-[#BBE5C8] bg-[#ECF8F0] text-[#1F7F36]",
+  raise: "",
   hold: "border-[#E4E4E8] bg-[#F6F6F8] text-[#55555E]",
-  lower: "border-[#FBD5B5] bg-[#FFF4EA] text-[#946800]",
+  lower: "",
   no_rate: "border-[#E4E4E8] bg-white text-[#8A8A93]",
+};
+/** Raise is the shared green, Lower the shared yellow: tint, text tone and base-hue border from the one palette. */
+const TONE_STYLE: Partial<Record<PricingSignal, CSSProperties>> = {
+  raise: { ...STATUS_PILL.green, borderColor: STATUS_COLORS.green },
+  lower: { ...STATUS_PILL.yellow, borderColor: STATUS_COLORS.yellow },
 };
 
 /**
@@ -98,7 +105,7 @@ export function PricingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
                         <td className="px-3 py-2 text-right tabular-nums">{money(r.dailyRate)}</td>
                         <td className="px-3 py-2 text-right font-semibold tabular-nums">{money(r.suggestedDaily)}</td>
                         <td className="px-3 py-2">
-                          <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11.5px] font-medium ${TONE[r.signal]}`}>{PRICING_SIGNAL_LABEL[r.signal]}</span>
+                          <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11.5px] font-medium ${TONE[r.signal]}`} style={TONE_STYLE[r.signal]}>{PRICING_SIGNAL_LABEL[r.signal]}</span>
                           <div className="mt-1 max-w-[220px] text-[11.5px] text-muted-foreground">{r.reason}</div>
                         </td>
                       </tr>

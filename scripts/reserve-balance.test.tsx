@@ -194,8 +194,8 @@ describe("reserve balance on the Owner P&L view", () => {
 describe("Reserves card and Reserve column", () => {
   const render = (reserve: Parameters<typeof EarningsHubView>[0]["reserve"]) => renderToStaticMarkup(
     <EarningsHubView
-      hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day="2026-12-07" thisYear={2026} years={[2026]}
-      vehicleId="" vehicles={[]} onYear={() => {}} onMonth={() => {}} onVehicle={() => {}} outlook={null} outlookFailed={false}
+      hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day="2026-12-07"
+      onBar={() => {}} outlook={null} outlookFailed={false}
       kpis={{ revenueCents: 100_000, expensesCents: 20_000, profitCents: 80_000, refundsCents: 0 }} kpisLoading={false}
       reserve={reserve} onHistory={() => {}}
     />,

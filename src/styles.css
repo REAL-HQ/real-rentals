@@ -469,8 +469,9 @@
 
 /* ===== Back office at 90% (Dolmar, Dec 8 2026) =====
    At 100% browser zoom the back office looks the way Chrome's 90% zoom did. AdminScale puts
-   .admin-scale on <html> only while the signed-in admin shell is on screen, so public pages and
-   the renter and owner portals are untouched. `zoom` (not a smaller root font size) because most
+   .admin-scale on <html> only while a back-office route is on screen (the back office, its
+   sign-in, set password and invite screens, and the Owner Portal), so public pages and the
+   renter portal are untouched. `zoom` (not a smaller root font size) because most
    admin sizes are px (text-[13px], w-[240px], chart sizes), which a rem change would not scale.
    It sits on <html> so portaled menus, popovers and dialogs scale with their triggers.
    Phones (under 768px) are not scaled. */
@@ -509,5 +510,19 @@
     --radix-popover-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
     --radix-dropdown-menu-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
     --radix-context-menu-content-available-height: calc(var(--radix-popper-available-height) / 0.9) !important;
+  }
+}
+
+/* By Vehicle Total row (Dolmar, Dec 8 2026): pinned to the bottom of the screen while the table
+   scrolls under it. Only where the table fits its card (AdminTableScroll's fit mode); in the
+   sideways-scroll fallback it stays at the end of the table. A solid fill so rows never show
+   through; the green and yellow column bands are painted on top of it by the cells themselves. */
+@media (min-width: 768px) {
+  .admin-table-fit tfoot .pnl-total-row td {
+    position: sticky;
+    bottom: 0;
+    z-index: 14;
+    background-color: #fafafb;
+    box-shadow: inset 0 1px 0 0 #d6d6db;
   }
 }

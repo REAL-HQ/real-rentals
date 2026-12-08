@@ -4,14 +4,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { STATUS_TEXT } from "../src/lib/status-colors";
+import { STATUS_CARD, STATUS_COLORS } from "../src/lib/status-colors";
 import {
-  CHART_DIM_OPACITY,
+  CHART_BAR_OPACITY,
   EARNINGS_BUCKETS,
   OUTLOOK_SERIES,
   adoptEarningsScope,
   buildEarningsHub,
-  chartBarOpacity,
   chartScale,
   earningsAccountingWindow,
   earningsBucket,
@@ -197,11 +196,8 @@ describe("year and month tile scope", () => {
     expect(headlineEarnedCents({ month: 11, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: 660_000 })).toBe(660_000);
     expect(headlineEarnedCents({ month: 11, yearEarnedCents: 1_085_400, monthCollectedCents: 666_000, periodEarnedCents: null })).toBe(666_000);
   });
-  test("a selected month stays solid and the other bars dim, with no gradient", () => {
-    expect(chartBarOpacity(null, 11)).toBe(1);
-    expect(chartBarOpacity(11, 11)).toBe(1);
-    expect(chartBarOpacity(11, 10)).toBe(CHART_DIM_OPACITY);
-    expect(CHART_DIM_OPACITY).toBeLessThan(1);
+  test("every bar is full color, selected or not: no pastel months, no gradient", () => {
+    expect(CHART_BAR_OPACITY).toBe(1);
     const other = EARNINGS_BUCKETS.find((b) => b.id === "other")!;
     const upcoming = OUTLOOK_SERIES.find((o) => o.id === "upcoming")!;
     expect(other.color).toBe("#C7C7CC");
@@ -249,15 +245,19 @@ describe("header source", () => {
   test("Owner only, Overview only", () => {
     expect(panel).toMatch(/const ownerOverview = state\.view === "overview" && source === "owner_pnl" && tierAllows\(tier, "owner"\)/);
     expect(panel).toMatch(/\{ownerOverview && \(\s*<EarningsHubHeader/);
-    expect(panel).toContain("adoptEarningsScope");
-    expect(panel).toContain("earningsAccountingWindow");
+    // One scope for the whole page, read from the URL; no second copy in component state.
+    expect(panel).toContain("earningsPageScope(");
+    expect(panel).not.toContain("setHubScope");
+    expect(panel).not.toContain("adoptEarningsScope");
   });
   test("uses the shared helper and white dropdowns, no native select", () => {
-    // The three filters are one shared component, also used by the By Vehicle toolbar.
+    // The three filters are one shared component, shown once: in the page's pinned bar.
     const filters = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
     expect(src).toContain("buildEarningsHub");
-    expect(src).toContain("<EarningsScopeFilters");
-    expect(src).toContain('testId="earnings-hub"');
+    expect(src).not.toContain("<EarningsScopeFilters");
+    expect(panel).toContain("<EarningsScopeFilters");
+    expect(panel).toContain('testId="earnings-hub"');
+    expect(filters).toContain("All Years");
     expect(filters).toContain("VehicleCombobox");
     expect(filters).toContain("SearchableSelect");
     expect(filters).toContain("AppSelect");
@@ -266,20 +266,24 @@ describe("header source", () => {
     expect(src).not.toMatch(/<select\b/);
     expect(filters).not.toMatch(/<select\b/);
   });
-  test("the tooltip total is Collected, and a selected month only changes opacity", () => {
+  test("the tooltip total is Collected, and a selected month is the gray column and bold label only", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
     expect(chart).toContain("Collected");
     expect(chart).toContain("Not Included");
-    expect(chart).toContain("chartBarOpacity");
-    expect(chart).toContain("fillOpacity");
+    expect(chart).not.toContain("chartBarOpacity");
+    expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(3);
+    expect(chart).not.toContain("<Cell");
+    expect(chart).toContain("<ReferenceArea x1={selected} x2={selected} fill={CHART_HOVER_BAND}");
+    expect(chart).toContain("fontWeight={selected ? 700 : 400}");
     expect(chart).not.toMatch(/gradient|linearGradient/i);
     expect(src).toContain("earnings-hub-period");
     expect(src).not.toContain("earnings-hub-earned-note");
   });
-  test("the Expenses card is filled with the shared darker red (Dec 8 2026: the whole card, not only the amount)", () => {
+  test("the Expenses card is filled with the chart's own red (Dec 8 2026: one palette for cards and bars)", () => {
     const card = src.match(/<KpiCard id="expenses"[^\n]*/)?.[0] ?? "";
     expect(card).toContain("fill={STATUS_CARD.red}");
-    expect(STATUS_TEXT.red).toBe("#D70015");
+    expect(STATUS_CARD.red.bg).toBe(STATUS_COLORS.red);
+    expect(STATUS_COLORS.red).toBe("#FF3B30");
   });
   test("legend is centered as a group, with each item centered", () => {
     expect(src).toMatch(/data-testid="earnings-hub-legend"/);

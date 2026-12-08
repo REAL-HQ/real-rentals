@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { AdminScale } from "@/components/admin/AdminScale";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,10 +43,20 @@ export const Route = createFileRoute("/login")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: LoginPage,
+  component: ScaledLoginPage,
 });
 
 type Mode = "password" | "code" | "enter" | "forgot" | "forgotSent";
+
+/** A back-office screen: shown at 90% like the rest of the back office (AdminScale). Phones are not scaled. */
+function ScaledLoginPage() {
+  return (
+    <>
+      <AdminScale />
+      <LoginPage />
+    </>
+  );
+}
 
 function LoginPage() {
   const navigate = useNavigate();

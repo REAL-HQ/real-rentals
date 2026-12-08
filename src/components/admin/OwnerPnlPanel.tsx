@@ -24,7 +24,9 @@ import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatemen
 import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
-import { STATUS_BAND, STATUS_TEXT } from "@/lib/status-colors";
+import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
+import { breakdownRows, type BreakdownRow } from "@/lib/earnings-breakdown";
+import type { BreakdownGrain } from "@/lib/earnings-page-scope";
 
 /**
  * Owner P&L, now Accounting > Overview for Owners (t870u). One Eastern Time
@@ -215,7 +217,10 @@ export function OwnerPnlReport({
   vehicleText,
   tollsCents,
   carPeriod,
+  grain = "month",
 }: {
+  /** The "By Month" pill's grouping: the period by day, by week or by month. */
+  grain?: BreakdownGrain;
   view: OwnerPnlView;
   pnlView: PnlViewId;
   /** Accounting toolbar search: narrows the By Vehicle, By Category and renter tables, never the totals. */
@@ -242,12 +247,15 @@ export function OwnerPnlReport({
     : null, [period, fixedSince, periodToday, carView]);
   // Projected Net and its goal follow the period: each car's monthly figures times the period's months.
   const cars = useMemo(() => {
-    const rows = (carView?.cars ?? []).filter((row) => !carPick || row.id === carPick).map((row) => {
+    // Cars no longer in the fleet (sold, retired, totaled, archived) are not listed.
+    const rows = fleetCars(carView?.cars ?? []).filter((row) => !carPick || row.id === carPick).map((row) => {
       const projected = scaleCarProjection(row, { period, since: fixedSince, today: periodToday, fleetGoalCents });
       return projected ? { ...row, projected, projectedNetCents: projected.netCents } : row;
     });
     return sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc);
   }, [carView, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince]);
+  const totals = useMemo(() => carTotals(cars), [cars]);
+  const breakdown = useMemo(() => breakdownRows(view, grain), [view, grain]);
   const monthlyGoalCents = fleetGoalCents ?? Math.round(((carView ?? view).fixed?.netGoal ?? NET_GOAL_PER_CAR) * 100);
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
@@ -336,18 +344,18 @@ export function OwnerPnlReport({
       )}
 
       {pnlView === "by_month" && (
-        <Section title="Monthly Performance" help={view.trendCapped ? "The latest 36 months." : "Revenue, expenses, fixed costs, and net for each month in view."} testId="pnl-by-month">
-          {view.trend.length === 0 ? <Empty>No Months In This Range</Empty> : (
+        <Section title={BREAKDOWN_TITLE[grain]} help={breakdownHelp(grain, view.trendCapped)} testId="pnl-by-month">
+          {breakdown.length === 0 ? <Empty>{grain === "month" ? "No Months In This Range" : grain === "week" ? "No Weeks In This Range" : "No Days In This Range"}</Empty> : (
             <SimpleTable
               columns={[
-                { key: "month", header: "Month", kind: "date", get: (point) => point.month, cell: (point) => point.label },
+                { key: "month", header: grain === "day" ? "Day" : grain === "week" ? "Week" : "Month", kind: "date", get: (point) => point.key, cell: (point) => point.label },
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
                 { key: "expenses", header: "Expenses", help: EXPENSES_HELP, kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
-                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Company costs counted by the day. Commercial insurance, GPS, and Spare Trackers are split across the cars.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: OwnerPnlView["trend"][number]) => point.fixedCents ?? 0, cell: (point: OwnerPnlView["trend"][number]) => money(point.fixedCents ?? 0) }] : []),
+                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Company costs counted by the day. Commercial insurance, GPS, and Spare Trackers are split across the cars.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
                 { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
               ]}
-              rows={view.trend}
-              rowKey={(point) => point.month}
+              rows={breakdown}
+              rowKey={(point) => point.key}
             />
           )}
         </Section>
@@ -423,6 +431,29 @@ export function OwnerPnlReport({
                       </tr>
                     ))}
                   </tbody>
+                  {/* Total: the sum of the rows above, pinned to the bottom of the screen while the table scrolls. */}
+                  <tfoot data-testid="pnl-car-total">
+                    <tr className="pnl-total-row border-t border-[#D6D6DB] font-semibold">
+                      <td className={`${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 text-left`} data-testid="pnl-total-label">Total</td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-weekly-rate" title="The average weekly rate of the cars shown that have one. A sum of weekly rates would not be a figure for this period.">
+                        {totals.weeklyRateAvgCents === null ? "-" : (
+                          <span className="inline-flex flex-col items-center leading-tight">
+                            <span>{money(totals.weeklyRateAvgCents)}</span>
+                            <span className="text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }}>avg</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-revenue">{money(totals.revenueCents)}</td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-expenses">{money(totals.expenseCents)}</td>
+                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fixed">{money(totals.fixedCents)}</td> : null}
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fees">-</td>
+                      {/* A fleet payback would need every car's purchase price; several have none, so it is left blank. */}
+                      {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-payback" /> : null}
+                      <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-total-net"><ActualNetCell cents={totals.netCents} period={period} /></td>
+                      {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-total-projected"><ProjectedNetCell projected={totals.projected} period={period} fleet /></td> : null}
+                      {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-reserve"><span style={{ color: totals.reserveBalanceCents > 0 ? STATUS_TEXT.green : undefined }}>{money(totals.reserveBalanceCents)}</span></td> : null}
+                    </tr>
+                  </tfoot>
                 </table>
               </AdminTableScroll>
             )}
@@ -438,6 +469,79 @@ export function OwnerPnlReport({
       )}
     </div>
   );
+}
+
+const BREAKDOWN_TITLE: Record<BreakdownGrain, string> = { day: "Daily Performance", week: "Weekly Performance", month: "Monthly Performance" };
+
+function breakdownHelp(grain: BreakdownGrain, capped: boolean): string {
+  if (grain === "day") return "Revenue, expenses, fixed costs, and net for each day of the month in view, through today.";
+  if (grain === "week") return "Revenue, expenses, fixed costs, and net for each week of the month in view. Weeks run Sunday through Saturday; a week that crosses into another month counts only its days in this one.";
+  return capped ? "The latest 36 months." : "Revenue, expenses, fixed costs, and net for each month in view.";
+}
+
+/**
+ * The cars By Vehicle lists: every car still in the fleet, with or without anything in the period.
+ * A car that is sold, retired, totaled or archived (PnlCarRow.inFleet false) is hidden. Rows that
+ * carry no fleet flag (Fixed Costs off) are all kept.
+ */
+export function fleetCars<T extends { inFleet?: boolean }>(rows: readonly T[]): T[] {
+  return rows.filter((row) => row.inFleet !== false);
+}
+
+export type CarTotals = {
+  revenueCents: number;
+  expenseCents: number;
+  fixedCents: number;
+  netCents: number;
+  reserveBalanceCents: number;
+  /** The average weekly rate of the rows that have one, in cents. Null when none has. */
+  weeklyRateAvgCents: number | null;
+  /**
+   * Projected Net for the rows shown and the combined goal: the sum of each row's projected net,
+   * against the sum of each row's goal for the period (its monthly goal, scaled like the row).
+   * Undefined when no row carries a projection.
+   */
+  projected: ProjectedCarNet | undefined;
+  count: number;
+};
+
+/** The Total row: each figure is the sum of the visible rows, so it follows the vehicle filter, Filters and search. */
+export function carTotals(rows: readonly Pick<PnlCarRow, "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "reserveBalanceCents" | "weeklyRate" | "projected">[]): CarTotals {
+  let revenueCents = 0;
+  let expenseCents = 0;
+  let fixedCents = 0;
+  let netCents = 0;
+  let reserveBalanceCents = 0;
+  let rateCents = 0;
+  let rated = 0;
+  let projectedNet = 0;
+  let goalCents = 0;
+  let projectedRows = 0;
+  let projectedKnown = 0;
+  for (const row of rows) {
+    revenueCents += row.revenueCents;
+    expenseCents += row.expenseCents;
+    fixedCents += row.fixedCents ?? 0;
+    netCents += row.netCents;
+    reserveBalanceCents += row.reserveBalanceCents ?? 0;
+    if (row.weeklyRate != null) { rateCents += Math.round(row.weeklyRate * 100); rated += 1; }
+    if (row.projected) {
+      projectedRows += 1;
+      goalCents += row.projected.goalCents;
+      if (row.projected.netCents !== null) { projectedNet += row.projected.netCents; projectedKnown += 1; }
+    }
+  }
+  const first = rows.find((row) => row.projected)?.projected;
+  return {
+    revenueCents,
+    expenseCents,
+    fixedCents,
+    netCents,
+    reserveBalanceCents,
+    weeklyRateAvgCents: rated > 0 ? Math.round(rateCents / rated) : null,
+    projected: first && projectedRows > 0 ? { ...first, netCents: projectedKnown > 0 ? projectedNet : null, goalCents, goalOverridden: false } : undefined,
+    count: rows.length,
+  };
 }
 
 /** What the period in view is called in a tooltip. Without the table's own period it is the page period. */
@@ -557,7 +661,7 @@ export function columnBand(tone: keyof typeof STATUS_BAND): CSSProperties {
 }
 
 /** Amounts in a band are dark; only a loss is red. */
-const AMOUNT_TEXT = "#111114";
+const AMOUNT_TEXT = STATUS_ON_FILL;
 
 /** Actual Net in dark text (red when it is a loss), with a gray "so far" under it while the period is still running. Centered. */
 export function ActualNetCell({ cents, period }: { cents: number | null; period?: VehiclePeriodInfo | null | undefined }) {
@@ -581,9 +685,18 @@ export function ActualNetCell({ cents, period }: { cents: number | null; period?
 }
 
 /** Projected Net in dark text (red when it is a loss), with the gap to the car's scaled net goal under it. Centered. */
-export function ProjectedNetCell({ projected, period }: { projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined }) {
+export function ProjectedNetCell({ projected, period, fleet = false }: { projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const gap = goalGap(projected);
+  if (fleet) {
+    const fleetTip = `Combined ${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}, each car's monthly goal scaled to the period and added up.${gap ? ` ${gap.met ? `${gap.text} over the combined goal` : `${gap.text} of the combined goal`}.` : ""}`;
+    return (
+      <span className="inline-flex flex-col items-center leading-tight" title={fleetTip}>
+        <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-total-projected-amount">{money(projected.netCents)}</span>
+        {gap ? <span className="text-[11px] font-medium" style={{ color: gap.met ? STATUS_TEXT.green : STATUS_TEXT.red }} data-testid="pnl-total-goal" data-goal={gap.met ? "met" : "below"}>{gap.text}</span> : null}
+      </span>
+    );
+  }
   const scaled = "factor" in projected ? projected : null;
   const how = scaled && scaled.factor !== 1 ? ` (${money(scaled.monthlyGoalCents)} a month × ${monthsText(scaled.factor)})` : " a month";
   const projectedHow = scaled && scaled.factor !== 1 ? `${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}` : "monthly rent minus fixed monthly costs";

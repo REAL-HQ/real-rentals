@@ -188,6 +188,13 @@ type AdminSearch = {
   /** By Vehicle view: day, week, year or all (Month is the default and is omitted). `vdate` is a day inside the chosen day or week (today is omitted). `vyear` may be "all" for All Time. */
   vview?: string;
   vdate?: string;
+  /** Earnings > Overview filter bar: Month (1 through 12, or "all") and Year (a year, or "all"). The current month and year are omitted. */
+  em?: string;
+  ey?: string;
+  /** The "By Month" pill's grouping: day, week or month. The default for the period is omitted. */
+  grain?: string;
+  /** A retired By Vehicle day link. Read once so it opens that day's month. */
+  vday?: string;
   from?: string;
   through?: string;
   car?: string;
@@ -286,6 +293,10 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   vcar: ["accounting"],
   vview: ["accounting"],
   vdate: ["accounting"],
+  em: ["accounting"],
+  ey: ["accounting"],
+  grain: ["accounting"],
+  vday: ["accounting"],
   from: ["accounting"],
   through: ["accounting"],
   car: ["accounting"],
@@ -301,7 +312,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 const NAV_PARAMS = ["expiry", "manual", "stype", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -367,6 +378,13 @@ export const Route = createFileRoute("/admin")({
     if (out.vyear !== undefined && out.vyear !== "all" && !/^\d{4}$/.test(out.vyear)) delete out.vyear;
     if (out.vview !== "day" && out.vview !== "week" && out.vview !== "year" && out.vview !== "all") delete out.vview;
     if (out.vdate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.vdate)) delete out.vdate;
+    // Earnings > Overview filter bar. A hand-typed ?em=11 or ?ey=2026 arrives as a number.
+    if (typeof raw.em === "number") out.em = String(raw.em);
+    if (typeof raw.ey === "number") out.ey = String(raw.ey);
+    if (out.em !== undefined && out.em !== "all" && !/^([1-9]|1[0-2])$/.test(out.em)) delete out.em;
+    if (out.ey !== undefined && out.ey !== "all" && !/^\d{4}$/.test(out.ey)) delete out.ey;
+    if (out.grain !== "day" && out.grain !== "week" && out.grain !== "month") delete out.grain;
+    if (out.vday !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.vday)) delete out.vday;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
     if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
@@ -405,7 +423,13 @@ function AdminEntry() {
       </Suspense>
     );
   }
-  return <Admin />;
+  // Every /admin screen is scaled, the sign-in and no-access screens included (Dolmar, Dec 8 2026).
+  return (
+    <>
+      <AdminScale />
+      <Admin />
+    </>
+  );
 }
 
 type Tab = string;
@@ -982,7 +1006,6 @@ function Admin() {
     <DncProvider>
       {/* Optional insurance cost prompt after a swap, switch or insurance upload; never blocks them. */}
       {tier ? <InsuranceCostPromptHost /> : null}
-      <AdminScale />
       <div className="min-h-screen flex bg-[#FAFAFB] text-[#111114]">
         {/* Single business navigation rail */}
         <aside aria-label="Main Navigation" className={shellChrome.rail}>

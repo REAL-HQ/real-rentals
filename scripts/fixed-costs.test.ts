@@ -773,7 +773,7 @@ describe("Rent and Revenue columns (Dolmar, Nov 29 2026)", () => {
     const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain("<GoalPill row={car.expectedRevenue == null ? undefined : n} compact />");
     const lo = panel.slice(panel.indexOf("function Leftover("), panel.indexOf("function GoalPill("));
-    expect(lo).toContain('text-[#D03020]');
+    expect(lo).toContain("color: STATUS_TEXT.red");
     expect(lo).toContain('value < 0 ? "-" : ""');
     expect(lo).toContain(">-</span>");
     expect(panel).toContain('data-testid="fixed-cost-revenue-total"');

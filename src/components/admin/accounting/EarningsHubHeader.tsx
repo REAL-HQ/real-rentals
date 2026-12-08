@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { STATUS_CARD, STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
+import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
-import type { VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
   CHART_NOTE,
@@ -14,13 +13,11 @@ import {
   OUTLOOK_SERIES,
   REFUNDS_HELP,
   buildEarningsHub,
-  earningsAccountingWindow,
-  earningsPeriodWindow,
+  earningsChartYears,
   earningsYearOptions,
   earningsYearWindow,
   formatEarnings,
   formatEarningsDate,
-  formatEarningsSpan,
   headlineEarnedCents,
   monthlyExpenseCents,
   scopeEarningsTiles,
@@ -29,8 +26,8 @@ import {
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
-import { EarningsScopeFilters } from "./EarningsScopeFilters";
-import { outlookForYear } from "@/lib/earnings-outlook";
+import { outlookForYear, outlookForYears } from "@/lib/earnings-outlook";
+import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { EarningsChart } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
@@ -50,70 +47,84 @@ export type EarningsKpis = {
 
 /**
  * Earnings hub header (Dolmar t980u, Dec 4 2026). Owner only and read only.
- * Year, Month and Vehicle are controlled by Accounting. That same window is
- * the page filter, so the headline, the five tiles and the sections below
- * cover one period. The chart still draws every month of the year. The read
- * here stays on the year so the bars have every month. Gross, Expenses and
- * Net come from the page P&L for the shared window.
+ * Year, Month, Vehicle and the Filters (renter, source, category) come from
+ * the page's one pinned filter bar, so the headline, the tiles, the chart and
+ * the sections below cover one period and one set of filters. The chart still
+ * draws every month of the year (or of every year, under All Years), so the
+ * read here stays on the whole year. Gross, Expenses and Net come from the
+ * page P&L for the selected period.
  */
 export function EarningsHubHeader({
   day,
-  vehicles,
   kpis,
   kpisLoading,
   year,
   month,
   vehicleId,
-  onYear,
-  onMonth,
-  onVehicle,
+  driverId = "",
+  source = "",
+  category = "",
+  onBar,
   onHistory,
   onPayments,
 }: {
+  /** The page Filters. They narrow the chart read the same way they narrow the cards. */
+  driverId?: string;
+  source?: string;
+  category?: string;
   /** Eastern Time today, YYYY-MM-DD. */
   day: string;
-  vehicles: VehicleComboboxVehicle[];
   /** Page-period P&L totals for the shared window. Null while that read has not arrived. */
   kpis: EarningsKpis | null;
   kpisLoading?: boolean;
-  year: number;
+  /** A year, or null for All Years. */
+  year: number | null;
   /** 1 through 12, or null for All Months. */
   month: number | null;
   vehicleId: string;
-  onYear: (year: number) => void;
-  onMonth: (month: number | null) => void;
-  onVehicle: (id: string) => void;
-  onHistory: (year: number, vehicleId: string) => void;
+  /** A chart bar or month label was clicked: "YYYY-MM". */
+  onBar: (monthKey: string) => void;
+  onHistory: () => void;
   /** Opens Payments on the Overdue filter (plan step 2). */
   onPayments?: (filter: "overdue") => void;
 }) {
   const thisYear = Number(day.slice(0, 4));
-  const span = earningsYearWindow(year, day);
+  const yearOptions = useMemo(() => earningsYearOptions(day), [day]);
+  // All Years reads from the first year on the Year list through today, so every month has its expenses.
+  const firstListedYear = yearOptions[yearOptions.length - 1] ?? thisYear;
+  const span = year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day);
   const read = useOwnerPnlView({
     preset: "custom",
     from: span?.from ?? "",
     through: span?.through ?? "",
     vehicleId,
-    driverId: "",
-    source: "",
-    category: "",
+    driverId,
+    source,
+    category,
     day,
     collectLines: true,
   }, !!span);
+  // The years on the chart: the selected year, or under All Years every year from the first one with data.
+  const chartYears = useMemo<number[]>(() => {
+    if (year !== null) return [year];
+    if (!read.view) return [thisYear];
+    return earningsChartYears({ today: day, lineDates: (read.view.revenueLines ?? []).filter((line) => line.status === "counted").map((line) => line.date), expenseMonths: read.view.expenseMonths ?? null });
+  }, [year, read.view, day, thisYear]);
   const hub = useMemo<EarningsHub | null>(() => {
     if (!read.view) return null;
     return buildEarningsHub({
-      year,
+      year: year ?? thisYear,
+      years: chartYears,
       lines: read.view.revenueLines ?? [],
       refundsCents: read.view.current.refundsCents,
       vehicleId: vehicleId || null,
     });
-  }, [read.view, year, vehicleId]);
+  }, [read.view, year, thisYear, chartYears, vehicleId]);
   // Plan step 2: Upcoming and Overdue from the shared rental ledger (same rule as Payments).
   const outlookRead = useEarningsOutlook(!!span, day);
   const outlook = useMemo<Outlook | null>(
-    () => (outlookRead.data ? outlookForYear(outlookRead.data, year, vehicleId || null) : null),
-    [outlookRead.data, year, vehicleId],
+    () => (outlookRead.data ? outlookForYears(outlookRead.data, chartYears, vehicleId || null) : null),
+    [outlookRead.data, chartYears, vehicleId],
   );
   // Toll and ticket bills by month for the year, the same ledger read the Expenses card adds for its period.
   const readLedger = useServerFn(listExpensePage);
@@ -129,15 +140,14 @@ export function EarningsHubHeader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tollScope, readLedger]);
   const expensesByMonth = useMemo(
-    () => (read.view ? monthlyExpenseCents({ year, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
-    [read.view, year, tollRead, tollScope],
+    () => (read.view ? monthlyExpenseCents({ year: year ?? thisYear, years: chartYears, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
+    [read.view, year, thisYear, chartYears, tollRead, tollScope],
   );
   // All-time Reserve balance: company wide on the read, narrowed to one car when the vehicle filter is on.
   const reserve = read.view?.reserveBalance
     ? { since: read.view.reserveBalance.since, row: reserveFor(read.view.reserveBalance, vehicleId || null) }
     : null;
   const incomplete = !!read.view && (!read.view.current.revenueComplete || !read.view.current.refundsComplete);
-  const years = useMemo(() => earningsYearOptions(day), [day]);
   const problem = read.problem
     ?? (read.response?.status === "unavailable" ? read.response.reason : null)
     ?? (read.response?.status === "disabled" ? "P&L Is Off" : null);
@@ -151,13 +161,7 @@ export function EarningsHubHeader({
       year={year}
       month={month}
       day={day}
-      thisYear={thisYear}
-      years={years}
-      vehicleId={vehicleId}
-      vehicles={vehicles}
-      onYear={onYear}
-      onMonth={onMonth}
-      onVehicle={onVehicle}
+      onBar={onBar}
       outlook={outlook}
       expensesByMonth={expensesByMonth}
       outlookFailed={outlookRead.failed}
@@ -179,13 +183,7 @@ export function EarningsHubView({
   year,
   month,
   day,
-  thisYear,
-  years,
-  vehicleId,
-  vehicles,
-  onYear,
-  onMonth,
-  onVehicle,
+  onBar,
   outlook,
   expensesByMonth,
   outlookFailed,
@@ -196,7 +194,7 @@ export function EarningsHubView({
   onHistory,
   onPayments,
 }: {
-  /** Jan through Dec expenses for the chart, cents. Same source as the Expenses card. */
+  /** Expenses for each chart month, cents. Same source as the Expenses card. */
   expensesByMonth?: readonly (number | null)[] | null;
   /** All-time Reserve balance. Null when Fixed Costs are not on this read, so the card is left out. */
   reserve?: ReserveCard | null;
@@ -205,22 +203,18 @@ export function EarningsHubView({
   loading: boolean;
   problem: string | null;
   incomplete: boolean;
-  year: number;
+  /** A year, or null for All Years. */
+  year: number | null;
   month: number | null;
   /** Eastern Time today, YYYY-MM-DD. The period line is measured from this day. */
   day: string;
-  thisYear: number;
-  years: number[];
-  vehicleId: string;
-  vehicles: VehicleComboboxVehicle[];
-  onYear: (year: number) => void;
-  onMonth: (month: number | null) => void;
-  onVehicle: (id: string) => void;
+  /** A chart bar or month label was clicked: "YYYY-MM". */
+  onBar: (monthKey: string) => void;
   outlook: Outlook | null;
   outlookFailed: boolean;
   kpis: EarningsKpis | null;
   kpisLoading: boolean;
-  onHistory: (year: number, vehicleId: string) => void;
+  onHistory: () => void;
   onPayments?: (filter: "overdue") => void;
 }) {
   const subtitle = loading ? "Loading"
@@ -231,11 +225,12 @@ export function EarningsHubView({
       incomplete ? "Some Records Incomplete" : null,
     ].filter(Boolean).join(" · ");
   const monthLabel = month != null ? MONTH_LABELS[month - 1] : null;
-  const earnedTitle = monthLabel ? `Earned In ${monthLabel} ${year}` : `Earned In ${year}`;
-  const logical = earningsPeriodWindow(year, month, day);
-  const shared = earningsAccountingWindow(logical, day);
-  const futureMonth = logical != null && shared == null;
-  const periodText = (shared ?? logical) ? formatEarningsSpan((shared ?? logical)!.from, (shared ?? logical)!.through) : "";
+  const earnedTitle = year === null ? "Earned In All Years" : monthLabel ? `Earned In ${monthLabel} ${year}` : `Earned In ${year}`;
+  // A month that has not started yet has nothing to read: its tiles are $0.
+  const futureMonth = year !== null && earningsPageWindow({ year, month }, day) === null;
+  // The date line under the cards always names the period the bar selects.
+  const periodText = earningsPageDates({ year, month }, day);
+  const selectedKey = year !== null && month != null ? `${year}-${String(month).padStart(2, "0")}` : null;
   const periodKpis = futureMonth ? { revenueCents: 0, expensesCents: 0, profitCents: 0, refundsCents: 0 } : kpis;
   const periodEarned = !futureMonth && periodKpis && periodKpis.revenueCents != null && periodKpis.refundsCents != null
     ? periodKpis.revenueCents - periodKpis.refundsCents
@@ -263,28 +258,15 @@ export function EarningsHubView({
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
         </div>
-        <EarningsScopeFilters
-          testId="earnings-hub"
-          vehicleLabel="Earnings Vehicle"
-          vehicles={vehicles}
-          vehicleId={vehicleId}
-          month={month}
-          year={year}
-          years={years}
-          thisYear={thisYear}
-          onVehicle={onVehicle}
-          onMonth={onMonth}
-          onYear={onYear}
-        />
       </div>
       <div className="mt-6" data-testid="earnings-hub-chart">
         <EarningsChart
           hub={hub}
-          year={year}
           outlook={outlook}
           expensesByMonth={expensesByMonth ?? null}
-          selectedMonth={month}
-          onSelectMonth={(next) => onMonth(next === month ? null : next)}
+          selectedMonth={selectedKey}
+          currentMonth={day.slice(0, 7)}
+          onSelectMonth={onBar}
         />
       </div>
 
@@ -306,13 +288,13 @@ export function EarningsHubView({
         ) : null}
       </div>
 
-      <KpiRow reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
+      <KpiRow allYears={year === null} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
       {periodText ? <p className="mt-3 text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
 
       <div className="mt-4 flex justify-end">
         <button
           type="button"
-          onClick={() => onHistory(year, vehicleId)}
+          onClick={() => onHistory()}
           className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#D03020] hover:underline"
           data-testid="earnings-hub-history"
         >
@@ -358,6 +340,7 @@ export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | nu
 }
 
 function KpiRow({
+  allYears = false,
   kpis,
   loading,
   month,
@@ -367,6 +350,7 @@ function KpiRow({
   reserve,
   reserveLoading,
 }: {
+  allYears?: boolean;
   reserve: ReserveCard | null;
   reserveLoading: boolean;
   kpis: EarningsKpis | null;
@@ -391,7 +375,7 @@ function KpiRow({
   });
   const projected = outlook ? scoped.projectedCents : null;
   const overdue = outlook ? scoped.overdueCents : null;
-  const periodWord = month == null ? "selected year" : "selected month";
+  const periodWord = allYears ? "selected years" : month == null ? "selected year" : "selected month";
   const upcomingHelp = month == null
     ? OUTLOOK_SERIES.find((o) => o.id === "upcoming")!.help
     : "Rent scheduled in this month that is not collected yet. Not in Earned.";
@@ -424,7 +408,7 @@ function KpiRow({
           help={reservesCardHelp(formatDateUs(reserve.since), reserveLoading ? null : reserve.row)}
           value={reserveLoading ? null : reserve.row ? formatEarnings(reserve.row.balanceCents, true) : "-"}
           loading={reserveLoading}
-          valueStyle={{ color: reserve.row && reserve.row.balanceCents > 0 ? STATUS_TEXT.green : "#111114" }}
+          valueStyle={{ color: reserve.row && reserve.row.balanceCents > 0 ? STATUS_TEXT.green : STATUS_ON_FILL }}
         />
       ) : null}
       <KpiCard id="projected" label="Upcoming Revenue" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} fill={STATUS_CARD.yellow} />
@@ -434,7 +418,7 @@ function KpiRow({
         help={overdueHelp}
         value={money(overdue, outlookFailed && overdue == null)}
         loading={false}
-        valueStyle={{ color: overdue && overdue > 0 ? STATUS_TEXT.orange : "#111114" }}
+        valueStyle={{ color: overdue && overdue > 0 ? STATUS_TEXT.orange : STATUS_ON_FILL }}
         onOpen={onPayments && overdue ? () => onPayments("overdue") : undefined}
         testId="earnings-hub-overdue"
       />

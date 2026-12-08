@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { STATUS_PILL } from "@/lib/status-colors";
 import { CalendarDays, Sparkles } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -82,7 +83,7 @@ function Suggestions({ suggestion, vehicles, onUse }: { suggestion: IntakeSugges
             Use {c.label}
           </button>
         ))}
-        {ambiguous ? <span className="rounded-full bg-[#FFF4E5] px-2.5 py-1 text-[12px] text-[#B45309]">{ambiguous}</span> : null}
+        {ambiguous ? <span className="rounded-full px-2.5 py-1 text-[12px]" style={STATUS_PILL.yellow}>{ambiguous}</span> : null}
       </div>
       <p className="mt-2 text-[11px] text-[#8A8A93]">Check Each Value Before Saving.</p>
     </div>

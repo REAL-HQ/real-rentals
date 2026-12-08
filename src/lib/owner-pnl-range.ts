@@ -126,6 +126,12 @@ export type PnlCarRow = {
    * the filters. applicationId opens the driver profile; null when the rental names none.
    */
   currentRenter?: { name: string; applicationId: string | null } | null;
+  /**
+   * True while the car is still in the fleet: vehicles.archived_at is empty and vehicles.status is
+   * not sold, retired, totaled or archived (fixed-costs isInFleet). By Vehicle lists every such car,
+   * even with nothing in the period, and hides the others. Set when Fixed Costs are on.
+   */
+  inFleet?: boolean;
 };
 
 export type PnlTrendPoint = {
@@ -152,6 +158,9 @@ export type PnlExpenseMonth = {
   /** operating + fixed + fees. Null when a part did not load. */
   expensesCents: number | null;
 };
+
+/** One day or one business week (Sunday through Saturday, clipped to the period) of a single-month period. Built like a trend month. */
+export type PnlBreakdownPoint = PnlTrendPoint & { from: string; through: string };
 
 export type PnlFixedBlock = {
   since: string;
@@ -214,6 +223,8 @@ export type OwnerPnlView = {
   trendCapped: boolean;
   /** Expenses by month for the selected period. Empty when the period is longer than the trend cap. */
   expenseMonths?: PnlExpenseMonth[];
+  /** The period by day and by week, when it lies inside one calendar month. Null for a longer period. */
+  breakdown?: { days: PnlBreakdownPoint[]; weeks: PnlBreakdownPoint[] } | null;
   receivables: PnlReceivables;
   unattributed: PnlUnattributed[];
   renters: PnlRenterRow[];
@@ -491,7 +502,12 @@ export function buildOwnerPnlView(input: {
 
   const lifetime = new Map(allTimeMonth.vehicles.map((row) => [row.id, row]));
   const rangeRows = new Map(current.vehicles.map((row) => [row.id, row]));
-  const ids = new Set<string>([...rangeRows.keys(), ...lifetime.keys()]);
+  // Every car still in the fleet is listed, even with nothing in the period (Dolmar, Dec 8 2026). The
+  // Fixed Costs basis holds exactly those cars. A renter, source or category filter narrows the list
+  // to cars with matching activity, as before.
+  const fleetIds = fixedBasis ? new Set(fixedBasis.cars.map((car) => car.vehicleId)) : null;
+  const listFleet = !!fleetIds && !filter.driverId && !filter.source && !filter.category;
+  const ids = new Set<string>([...rangeRows.keys(), ...lifetime.keys(), ...(listFleet && fleetIds ? fleetIds : [])]);
   const purchases = new Map((directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
   const directoryVehicles = new Map((directory.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
@@ -524,7 +540,7 @@ export function buildOwnerPnlView(input: {
       .sort((a, b) => b.cents - a.cents || a.label.localeCompare(b.label));
     const allRevenue = life?.incomeCents ?? 0;
     const allNet = (life?.netCents ?? 0) - reserveSetAside(fxAll?.byCar[id]).expenseCents;
-    if (!rangeRow && !life && rented === 0) return [];
+    if (!rangeRow && !life && rented === 0 && !(listFleet && fleetIds?.has(id))) return [];
     const price = purchases.get(id) ?? null;
     const plate = vehicle?.licensePlate?.trim() ? vehicle.licensePlate.trim().toUpperCase() : null;
     return [{
@@ -549,6 +565,7 @@ export function buildOwnerPnlView(input: {
       } : {}),
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
+      ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
       firstRentalDate: firstRentals.get(id) ?? null,
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
@@ -619,6 +636,54 @@ export function buildOwnerPnlView(input: {
     }];
   });
 
+  // By Day and By Week for a period inside one calendar month: each day, and each business week
+  // clipped to the period, built exactly like a trend month (same income, expense, fee and Fixed Costs rules).
+  const breakdownPoint = (from: string, through: string): PnlBreakdownPoint | null => {
+    const window = spanWindow(from, through, `${from}:${through}`);
+    if (!window) return null;
+    const built = buildOwnerPnlMonth({
+      ...narrowed,
+      month: from.slice(0, 7),
+      window,
+      charges,
+      fees: feeFor(window, feesInNet),
+      sources,
+      categories,
+      revenueKnown: input.revenueKnown && covered(window),
+    });
+    const fx = fixedCalc && fixedOn ? fixedCalc(window, input.revenueKnown && covered(window), filter.vehicleId) : null;
+    const fixedExpense = reserveSetAside(fx?.line).expenseCents;
+    return {
+      month: from,
+      label: from,
+      from,
+      through,
+      revenueCents: built?.revenueCents ?? null,
+      expenseCents: built?.expenseCents ?? null,
+      ...(fixedBasis ? { fixedCents: fixedExpense } : {}),
+      netCents: built?.netCents != null && fx ? built.netCents - fixedExpense : built?.netCents ?? null,
+    };
+  };
+  const periodFrom = input.range.current.from;
+  const periodThrough = input.range.current.through;
+  let breakdown: OwnerPnlView["breakdown"] = null;
+  if (input.range.preset !== "all_time" && periodFrom.slice(0, 7) === periodThrough.slice(0, 7)) {
+    const days: PnlBreakdownPoint[] = [];
+    const weeks: PnlBreakdownPoint[] = [];
+    let weekFrom = periodFrom;
+    for (let day: string | null = periodFrom, guard = 0; day && day <= periodThrough && guard < 40; day = shiftFinanceDate(day, 1), guard++) {
+      const one = breakdownPoint(day, day);
+      if (one) days.push(one);
+      // Saturday closes the business week; so does the last day of the period.
+      if (weekday(day) === 6 || day === periodThrough) {
+        const week = breakdownPoint(weekFrom, day);
+        if (week) weeks.push(week);
+        weekFrom = shiftFinanceDate(day, 1) ?? day;
+      }
+    }
+    breakdown = { days, weeks };
+  }
+
   const names = new Map((directory.people ?? []).map((person) => [person.driverId, person.name.trim() || "Renter"]));
   const renters = renterRevenue(narrowed, charges, input.range.current, sources, names);
   const unattributed = unattributedRows(narrowed, charges, input.range.current, sources);
@@ -677,6 +742,7 @@ export function buildOwnerPnlView(input: {
     cars,
     trend,
     expenseMonths,
+    breakdown,
     trendCapped: monthsFrom(input.range.trendFrom, input.range.trendThrough).length > TREND_CAP,
     receivables,
     unattributed,

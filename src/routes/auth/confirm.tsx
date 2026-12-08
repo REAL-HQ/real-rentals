@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { AdminScale } from "@/components/admin/AdminScale";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/site/Logo";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/auth/confirm")({
   head: () => ({
     meta: [{ title: "Confirm — REAL RENTALS" }, { name: "robots", content: "noindex" }],
   }),
-  component: ConfirmPage,
+  component: ScaledConfirmPage,
 });
 
 const OTP_TYPES = new Set<AuthOtpType>([
@@ -45,6 +46,16 @@ function destination(kind: AuthOtpType, next: string | undefined): string {
   if (kind === "recovery" || kind === "invite") return "/set-password";
   if (kind === "signup" || kind === "email_change") return "/login";
   return "/portal";
+}
+
+/** A back-office screen: shown at 90% like the rest of the back office (AdminScale). Phones are not scaled. */
+function ScaledConfirmPage() {
+  return (
+    <>
+      <AdminScale />
+      <ConfirmPage />
+    </>
+  );
 }
 
 function ConfirmPage() {

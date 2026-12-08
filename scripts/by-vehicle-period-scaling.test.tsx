@@ -293,7 +293,7 @@ describe("the Goal: one fleet-wide value", () => {
     expect(fixedPanel).toContain("const fleetGoal = report.netGoal ?? NET_GOAL_PER_CAR;");
     expect(fixedPanel.match(/NET_GOAL_PER_CAR/g)!.length).toBe(2);
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
-    expect(accounting).toContain("savedGoal ?? carRead.view?.fixed?.netGoal ?? owner.view?.fixed?.netGoal ?? NET_GOAL_PER_CAR");
+    expect(accounting).toContain("savedGoal ?? owner.view?.fixed?.netGoal ?? NET_GOAL_PER_CAR");
     expect(accounting).toContain("{carPeriodOn ? <NetGoalButton goal={netGoal} onSaved={onGoalSaved} /> : null}");
     const server = readFileSync(new URL("../src/lib/fixed-costs.server.ts", import.meta.url), "utf8");
     expect(server).toContain('.eq("key", NET_GOAL_SETTING)');

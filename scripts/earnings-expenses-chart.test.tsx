@@ -1,4 +1,5 @@
-// Earnings > Overview: Expenses on the chart, Projected Revenue in the overlay, filled cards (Dolmar, Dec 8 2026).
+// Earnings > Overview: Expenses beside revenue on the chart, the statement-style overlay (Projected Revenue,
+// Expenses, Projected Net, Actual Net), filled cards in the chart's own hues (Dolmar, Dec 8 2026).
 // Run: bun test scripts/earnings-expenses-chart.test.tsx
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -12,14 +13,17 @@ import { assembleLedger } from "../src/lib/accounting-expense-ledger";
 import {
   EARNINGS_BUCKETS,
   EXPENSES_SERIES,
+  PROJECTED_NET_HELP,
   PROJECTED_REVENUE_HELP,
+  actualNetCents,
   chartScale,
-  chartScaleSigned,
   formatAxis,
+  formatNegative,
   monthlyExpenseCents,
+  projectedNetCents,
   projectedRevenueCents,
 } from "../src/lib/earnings-hub";
-import { STATUS_CARD, STATUS_COLORS, STATUS_TEXT } from "../src/lib/status-colors";
+import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "../src/lib/status-colors";
 import { EARNINGS_MONTH_SERIES } from "../src/components/chart-hover";
 import { MonthTip } from "../src/components/admin/accounting/EarningsChart";
 import { EarningsHubView, type EarningsKpis } from "../src/components/admin/accounting/EarningsHubHeader";
@@ -114,44 +118,116 @@ describe("the chart and its overlay", () => {
     expect(PROJECTED_REVENUE_HELP).toBe("Collected + Upcoming + Overdue for the month");
   });
 
-  test("the overlay shows the Projected Revenue total and Expenses as a positive red amount in its own section", () => {
-    const row = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 120_000, overdue: 35_000, expenses: 210_000, expensesNeg: -210_000 };
-    const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} year={2026} />);
-    const text = (id: string) => html.slice(html.indexOf(`data-testid="${id}"`)).split("</div></div>")[0]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(text("earnings-hub-tip-projected")).toContain("Projected Revenue $6,550 Collected + Upcoming + Overdue for the month");
-    const expenses = html.slice(html.indexOf('data-testid="earnings-hub-tip-expenses"'));
-    expect(expenses).toContain("Expenses");
-    expect(expenses).toContain(`style="color:${STATUS_COLORS.red}">$2,100<`);
-    expect(expenses).not.toContain("-$");
-    // Its own section, after the revenue rows and the Projected Revenue total.
-    expect(html.indexOf("Not Included")).toBeLessThan(html.indexOf("earnings-hub-tip-projected"));
-    expect(html.indexOf("earnings-hub-tip-projected")).toBeLessThan(html.indexOf("earnings-hub-tip-expenses"));
+  test("Projected Net = Collected + Upcoming + Overdue - Expenses, and Actual Net = Collected - Expenses, per month", () => {
+    const months = [
+      { collectedCents: 500_000, upcomingCents: 120_000, overdueCents: 35_000, expensesCents: 210_000 },
+      { collectedCents: 249_423, upcomingCents: 815_000, overdueCents: 10_000, expensesCents: 81_372 },
+      { collectedCents: 0, upcomingCents: 0, overdueCents: 0, expensesCents: 4_000 },
+      { collectedCents: 0, upcomingCents: 0, overdueCents: 0, expensesCents: 0 },
+    ];
+    for (const m of months) {
+      expect(projectedNetCents(m)).toBe(m.collectedCents + m.upcomingCents + m.overdueCents - m.expensesCents);
+      expect(projectedNetCents(m)).toBe(projectedRevenueCents(m) - m.expensesCents);
+      expect(actualNetCents(m)).toBe(m.collectedCents - m.expensesCents);
+    }
+    expect(projectedNetCents(months[0]!)).toBe(445_000);
+    expect(actualNetCents(months[0]!)).toBe(290_000);
+    expect(projectedNetCents(months[2]!)).toBe(-4_000);
+    expect(PROJECTED_NET_HELP).toBe("Projected Revenue \u2212 Expenses for the month");
+    expect(formatNegative(81_400)).toBe("\u2212$814");
+    expect(formatNegative(0)).toBe("$0");
+  });
+
+  const text = (html: string, id: string) => {
+    const from = html.indexOf(`data-testid="${id}"`);
+    const open = html.lastIndexOf("<div", from);
+    // The element and everything in it, as plain text.
+    let depth = 0;
+    let at = open;
+    for (const m of html.slice(open).matchAll(/<\/?div\b/g)) {
+      depth += m[0] === "<div" ? 1 : -1;
+      at = open + m.index! + m[0].length + (m[0] === "</div" ? 1 : 0);
+      if (depth === 0) break;
+    }
+    return html.slice(open, at).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  };
+
+  test("the overlay reads like a statement: Projected Revenue, Expenses as a red negative, a divider, then a big Projected Net", () => {
+    const row = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 120_000, overdue: 35_000, expenses: 210_000 };
+    const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
+    expect(html).toContain("NOV 2026");
+    // Projected Revenue is a regular line now, not the big total.
+    expect(text(html, "earnings-hub-tip-projected")).toBe("Projected Revenue $6,550");
+    expect(html.slice(html.indexOf('data-testid="earnings-hub-tip-projected"'), html.indexOf('data-testid="earnings-hub-tip-expenses"'))).not.toContain("text-[20px]");
+    // Expenses: red, shown as a negative.
+    const expenses = html.slice(html.indexOf('data-testid="earnings-hub-tip-expenses"'), html.indexOf('data-testid="earnings-hub-tip-projected-net"'));
+    expect(expenses).toContain(`style="color:${STATUS_COLORS.red}">\u2212$2,100<`);
+    // The divider, then the big Projected Net with its caption.
+    const net = html.slice(html.indexOf('data-testid="earnings-hub-tip-projected-net"'));
+    expect(net).toMatch(/^data-testid="earnings-hub-tip-projected-net"/);
+    expect(html).toMatch(/class="mt-2 border-t border-white\/25 pt-2" data-testid="earnings-hub-tip-projected-net"/);
+    expect(text(html, "earnings-hub-tip-projected-net")).toBe("Projected Net $4,450 Projected Revenue \u2212 Expenses for the month");
+    expect(net).toContain("text-[20px] font-bold");
+    // Order, top to bottom.
+    const order = ["Collected", "earnings-hub-tip-actual-net", "Not Included", "earnings-hub-tip-projected", "earnings-hub-tip-expenses", "earnings-hub-tip-projected-net"].map((mark) => html.indexOf(mark));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
     expect(html).toContain("Incidentals");
   });
 
+  test("Actual Net sits under Collected: plain in a past month, tagged so far in the month still running", () => {
+    const row = { label: "Dec", month: "2026-12", total: 249_423, rent: 249_423, reservation: 0, reimbursements: 0, other: 0, upcoming: 815_000, overdue: 10_000, expenses: 81_372 };
+    const running = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
+    expect(text(running, "earnings-hub-tip-actual-net")).toBe("Actual Net so far $1,681");
+    expect(running).toContain('data-testid="earnings-hub-tip-so-far">so far<');
+    const past = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...row, label: "Nov", month: "2026-11" } }]} currentMonth="2026-12" />);
+    expect(text(past, "earnings-hub-tip-actual-net")).toBe("Actual Net $1,681");
+    expect(past).not.toContain("so far");
+  });
+
+  test("a negative Projected Net and a negative Actual Net show in red", () => {
+    const row = { label: "Jan", month: "2026-01", total: 10_000, rent: 10_000, reservation: 0, reimbursements: 0, other: 0, upcoming: 0, overdue: 0, expenses: 34_000 };
+    const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
+    const net = html.slice(html.indexOf('data-testid="earnings-hub-tip-projected-net"'));
+    expect(net).toContain(`tabular-nums" style="color:${STATUS_COLORS.red}">\u2212$240<`);
+    const actual = html.slice(html.indexOf('data-testid="earnings-hub-tip-actual-net"'), html.indexOf("Not Included"));
+    expect(actual).toContain(`style="color:${STATUS_COLORS.red}">\u2212$240<`);
+  });
+
   test("a month with only expenses still opens the overlay", () => {
-    const row = { label: "Jan", month: "2026-01", total: 0, rent: 0, reservation: 0, reimbursements: 0, other: 0, upcoming: 0, overdue: 0, expenses: 4_000, expensesNeg: -4_000 };
+    const row = { label: "Jan", month: "2026-01", total: 0, rent: 0, reservation: 0, reimbursements: 0, other: 0, upcoming: 0, overdue: 0, expenses: 4_000 };
     expect(renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} year={2026} />)).toContain("$40");
-    expect(renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...row, expenses: 0, expensesNeg: 0 } }]} year={2026} />)).toBe("");
+    expect(renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...row, expenses: 0 } }]} year={2026} />)).toBe("");
   });
 
-  test("the axis handles negatives: one step both sides, $0 always a tick", () => {
-    expect(chartScaleSigned(666_023, 0)).toEqual({ minCents: 0, ...chartScale(666_023) });
-    const scale = chartScaleSigned(800_000, 210_000);
-    expect(scale).toEqual({ minCents: -400_000, maxCents: 800_000, ticks: [-400_000, -200_000, 0, 200_000, 400_000, 600_000, 800_000] });
-    const deep = chartScaleSigned(0, 90_000);
-    expect(deep.ticks).toContain(0);
-    expect(deep.minCents).toBeLessThanOrEqual(-90_000);
-    expect(scale.ticks.filter((t) => t >= 0)).toEqual(chartScale(800_000).ticks);
-    expect(formatAxis(-250_000)).toBe("-$2.5k");
-    expect(formatAxis(-50_000)).toBe("-$500");
-  });
-
-  test("the bars: Expenses is drawn negative in the same column, legend carries Expenses with help", () => {
+  test("the axis starts at $0 and never goes below it", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
-    expect(chart).toContain('stackOffset="sign"');
-    expect(chart).toContain('dataKey="expensesNeg"');
-    expect(chart).toContain("ReferenceLine y={0}");
+    expect(chart).toContain("domain={[0, scale.maxCents]}");
+    expect(chart).toContain("axisMin: 0,");
+    expect(chart).not.toContain("chartScaleSigned");
+    expect(chart).not.toContain("ReferenceLine");
+    expect(chart).not.toContain("expensesNeg");
+    expect(chart).not.toContain('stackOffset="sign"');
+    // The axis is tall enough for the taller of the two bars.
+    expect(chart).toContain("Math.max(d.total + d.upcoming + d.overdue, d.expenses)");
+    expect(chartScale(800_000).ticks[0]).toBe(0);
+    expect(chartScale(800_000).ticks.every((tick) => tick >= 0)).toBe(true);
+    expect(formatAxis(250_000)).toBe("$2.5k");
+  });
+
+  test("the bars: Expenses is its own bar beside the revenue stack; every bar is full color; legend carries Expenses with help", () => {
+    const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
+    // Two stacks per month: the revenue stack and the single Expenses bar.
+    expect(chart).toMatch(/<Bar dataKey="expenses" stackId="spent" fill=\{EXPENSES_SERIES\.color\}/);
+    expect(chart.match(/stackId="earned"/g)!.length).toBe(2);
+    expect(chart.match(/stackId="spent"/g)!.length).toBe(1);
+    // Clicking either bar selects the month.
+    expect(chart.match(/onClick=\{\(bar\) => selectBar\(bar, pick\)\}/g)!.length).toBe(3);
+    // The tooltip is anchored beside the pair, with no animation.
+    expect(chart).toContain("maxBarSize: MAX_BAR_SIZE * 2 + BAR_GAP,");
+    expect(chart).toContain("isAnimationActive={false}");
+    expect(chart).toContain('wrapperStyle={{ transition: "none", animation: "none"');
+    expect(EXPENSES_SERIES.help).not.toMatch(/below the \$0 line/);
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("<LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help}");
     expect(header).toContain("monthlyExpenseCents");
@@ -172,8 +248,8 @@ describe("filled summary cards", () => {
   const KPIS: EarningsKpis = { revenueCents: 1_160_446, expensesCents: 300_000, profitCents: 800_000, refundsCents: 0, reserveCents: 0 };
   const html = renderToStaticMarkup(
     <EarningsHubView
-      hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day={TODAY} thisYear={2026} years={[2026]}
-      vehicleId="" vehicles={[]} onYear={() => {}} onMonth={() => {}} onVehicle={() => {}} outlook={null} outlookFailed={false}
+      hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day={TODAY}
+      onBar={() => {}} outlook={null} outlookFailed={false}
       kpis={KPIS} kpisLoading={false} reserve={{ since: "2026-11-01", row: null }} onHistory={() => {}}
     />,
   );
@@ -183,11 +259,25 @@ describe("filled summary cards", () => {
     return open.slice(0, open.indexOf("</button>") + 200);
   };
 
-  test("the fills come from the palette and pass WCAG AA with their text", () => {
-    expect(STATUS_CARD.red).toEqual({ bg: STATUS_TEXT.red, fg: "#FFFFFF" });
-    expect(STATUS_CARD.green).toEqual({ bg: STATUS_TEXT.green, fg: "#FFFFFF" });
-    expect(STATUS_CARD.yellow).toEqual({ bg: STATUS_COLORS.yellow, fg: "#111114" });
+  test("the fills are exactly the chart's hues and pass WCAG AA with their text", () => {
+    expect(STATUS_CARD.red).toEqual({ bg: STATUS_COLORS.red, fg: STATUS_ON_FILL });
+    expect(STATUS_CARD.green).toEqual({ bg: STATUS_COLORS.green, fg: STATUS_ON_FILL });
+    expect(STATUS_CARD.yellow).toEqual({ bg: STATUS_COLORS.yellow, fg: STATUS_ON_FILL });
+    expect([STATUS_CARD.red.bg, STATUS_CARD.green.bg, STATUS_CARD.yellow.bg]).toEqual(["#FF3B30", "#4CD964", "#FFCC33"]);
+    // The same constants the bars, the legend dots and the overlay dots use.
+    expect(STATUS_CARD.red.bg).toBe(EXPENSES_SERIES.color);
+    expect(STATUS_CARD.green.bg).toBe(EARNINGS_BUCKETS.find((b) => b.id === "rent")!.color);
     for (const fill of Object.values(STATUS_CARD)) expect(contrast(fill.bg, fill.fg)).toBeGreaterThanOrEqual(4.5);
+    // White on the red base is under 4.5:1, which is why red carries dark text too.
+    expect(contrast(STATUS_CARD.red.bg, "#FFFFFF")).toBeLessThan(4.5);
+  });
+
+  test("no hard-coded palette hex in the Earnings Overview components", () => {
+    const palette = /#(4CD964|FFCC33|FFE566|FF9500|FF3B30|1F7F36|946800|C93400|D70015)\b/i;
+    for (const file of ["EarningsChart.tsx", "EarningsHubHeader.tsx", "EarningsScopeFilters.tsx", "AccountingPanel.tsx", "AccountingToolbar.tsx", "ByVehicleControls.tsx"]) {
+      expect(readFileSync(new URL(`../src/components/admin/accounting/${file}`, import.meta.url), "utf8"), file).not.toMatch(palette);
+    }
+    expect(readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8")).not.toMatch(palette);
   });
 
   test("Expenses is red, Net Profit green, Upcoming Revenue yellow, with the label, (?) and number in the readable color", () => {

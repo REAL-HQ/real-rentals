@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { AdminScale } from "@/components/admin/AdminScale";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,8 +99,18 @@ export const Route = createFileRoute("/owner")({
     fixture: import.meta.env.DEV && (raw.fixture === "1" || raw.fixture === 1) ? "1" : undefined,
     sample: import.meta.env.DEV && raw.sample === "prospect" ? "prospect" : undefined,
   }),
-  component: PartnerPage,
+  component: ScaledPartnerPage,
 });
+
+/** A back-office screen: shown at 90% like the rest of the back office (AdminScale). Phones are not scaled. */
+function ScaledPartnerPage() {
+  return (
+    <>
+      <AdminScale />
+      <PartnerPage />
+    </>
+  );
+}
 
 function PartnerPage() {
   const search = Route.useSearch();

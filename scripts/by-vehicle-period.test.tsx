@@ -93,30 +93,32 @@ describe("By Vehicle filters: Vehicle, Month, Year", () => {
     expect(vehicleTableScope({ vyear: "2031" }, TODAY).year).toBe(2026);
   });
 
-  test("old vspan / vday links fall back to the default; the page reads only the new keys", () => {
+  test("the table's own keys are retired: the page reads them once, as an old link, through the one filter bar", () => {
+    // The table rule on its own still ignores vspan / vday; the page maps a vday link to its month (earnings-one-bar.test.tsx).
     expect(vehicleTableScope({ vspan: "week", vday: "2026-11-29" } as never, TODAY)).toEqual(defaultVehicleTableScope(TODAY));
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-    for (const key of ["vmonth", "vyear", "vcar", "vview", "vdate"]) expect(admin).toContain(`${key}: ["accounting"]`);
-    expect(admin).toContain('"span", "vmonth", "vyear", "vcar", "vview", "vdate", "from"');
-    expect(admin).not.toMatch(/\bvspan\??:|\bvday\??:|"vspan"|"vday"/);
+    for (const key of ["vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday"]) expect(admin).toContain(`${key}: ["accounting"]`);
+    expect(admin).toContain('"span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday", "from"');
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
-    expect(accounting).toContain("go({ ...vehicleTableSearch(next, day), vspan: undefined, vday: undefined }, true)");
-    expect(accounting).toContain("vehicleTableScope({ vview: search.vview, vdate: search.vdate, vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day)");
-    expect(accounting).not.toMatch(/search\.vspan|search\.vday/);
+    // One read of every period key, old and new, and one writer that clears the old ones.
+    expect(accounting).toContain("earningsPageScope({ em: search.em, ey: search.ey, car: search.car, period: search.period, from: search.from, through: search.through, vmonth: search.vmonth, vyear: search.vyear, vview: search.vview, vdate: search.vdate, vday: search.vday, vcar: search.vcar }, day)");
+    expect(accounting).toContain("go({ ...earningsPageSearch(next, day), page: undefined }, true)");
+    expect(accounting).not.toContain("vehicleTableSearch");
   });
 
-  test("the toolbar: one period control and the vehicle picker, next to search and Filters", () => {
+  test("the table row: pills, Search, Goal and the menu; the Vehicle, Month, Year and Filters are in the bar above", () => {
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
     const hub = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     const shared = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
-    // The chart keeps its Vehicle, Month and Year; By Vehicle no longer repeats them.
-    expect(hub).toContain("<EarningsScopeFilters");
-    expect(accounting).not.toContain("EarningsScopeFilters");
-    expect(accounting).toMatch(/\{carPeriodOn \? \(\s*<>[\s\S]*?<VehicleViewSwitch[\s\S]*?<VehiclePeriodPicker[\s\S]*?<VehicleCombobox[\s\S]*?\) : null\}\s*\{showSearch \? <ToolbarSearch/);
-    for (const text of ["VehicleCombobox", "AppSelect", "SearchableSelect", "All Vehicles", "All Months"]) expect(shared).toContain(text);
+    // The chart card no longer carries the controls; the page's pinned bar does, once.
+    expect(hub).not.toContain("<EarningsScopeFilters");
+    expect(accounting.match(/<EarningsScopeFilters/g)!.length).toBe(1);
+    expect(accounting).toMatch(/className="admin-sticky-bar print:hidden" data-admin-toolbar data-testid="earnings-top-bar">\s*<EarningsScopeFilters/);
+    for (const text of ["VehicleCombobox", "AppSelect", "SearchableSelect", "All Vehicles", "All Months", "All Years"]) expect(shared).toContain(text);
     expect(shared).not.toMatch(/<select\b/);
-    // The picker narrows rows; the read itself covers every car.
-    expect(accounting).toMatch(/const carRead = useOwnerPnlView\(\{[\s\S]*?vehicleId: "",/);
+    // The table shows the page read: there is no second read for a table period.
+    expect(accounting).not.toContain("carRead");
+    expect(accounting).toContain("view: ownerFuture ? null : owner.view,");
   });
 });
 

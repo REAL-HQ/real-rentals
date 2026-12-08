@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { AdminScale } from "@/components/admin/AdminScale";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/site/Logo";
@@ -26,10 +27,20 @@ export const Route = createFileRoute("/set-password")({
   head: () => ({
     meta: [{ title: "Set Your Password — REAL RENTALS" }, { name: "robots", content: "noindex" }],
   }),
-  component: SetPasswordPage,
+  component: ScaledSetPasswordPage,
 });
 
 type Phase = "waiting" | "ready" | "no-session" | "saved";
+
+/** A back-office screen: shown at 90% like the rest of the back office (AdminScale). Phones are not scaled. */
+function ScaledSetPasswordPage() {
+  return (
+    <>
+      <AdminScale />
+      <SetPasswordPage />
+    </>
+  );
+}
 
 function SetPasswordPage() {
   const navigate = useNavigate();

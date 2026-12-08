@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { STATUS_PILL, STATUS_TEXT } from "@/lib/status-colors";
 import { RefreshCw } from "lucide-react";
 import { FIXED_COSTS_LOAD_ERROR, loadWithRetry } from "@/lib/fixed-costs-load";
 import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
@@ -473,7 +474,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                         {car.rentSource === "monthly" ? (
                           car.listedWeeklyRate != null ? <span className="block whitespace-nowrap text-[11px] text-[#55555E]" data-testid="fixed-cost-rent-weekly" title={money(car.listedWeeklyRate)}>{wholeDollars(car.listedWeeklyRate)}{C.perWeek}</span> : null
                         ) : car.rentSource === "weekly" && car.weeklyRate != null ? (
-                          <span className="block whitespace-nowrap text-[11px] text-[#946800]" data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}</span>
+                          <span className="block whitespace-nowrap text-[11px]" style={{ color: STATUS_TEXT.yellow }} data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}</span>
                         ) : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : money(car.gps)}</td>
@@ -498,7 +499,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                           </button>
                         </span>
                         {car.expectedRevenue != null && goalShortfall(n) != null ? (
-                          <span className="mt-0.5 flex w-[58px] justify-center whitespace-nowrap text-[11px] tabular-nums text-[#D03020]" data-testid="fixed-cost-goal-under" title={`${money(goalShortfall(n) as number)} ${C.goalBelowTip}`}>{wholeDollars(-(goalShortfall(n) as number))}</span>
+                          <span className="mt-0.5 flex w-[58px] justify-center whitespace-nowrap text-[11px] tabular-nums" style={{ color: STATUS_TEXT.red }} data-testid="fixed-cost-goal-under" title={`${money(goalShortfall(n) as number)} ${C.goalBelowTip}`}>{wholeDollars(-(goalShortfall(n) as number))}</span>
                         ) : null}
                       </td>
                     </tr>
@@ -588,7 +589,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                       <td className="px-4 py-2 text-right tabular-nums font-medium">{money(n.reserveApplied)}</td>
                       <td className="px-4 py-2 whitespace-nowrap">
                         <span className="flex items-center gap-2">
-                          <span className={`inline-flex min-w-[64px] justify-center rounded-full px-2 py-0.5 text-[12px] font-medium ${car.reserveOverridden ? "bg-[#111114] text-white" : n.reserveReduced ? "bg-[#FFF1EF] text-[#D03020]" : "bg-[#EAF7EE] text-[#1E7A3C]"}`}>{car.reserveOverridden ? C.override : n.reserveReduced ? C.reduced : C.full}</span>
+                          <span className={`inline-flex min-w-[64px] justify-center rounded-full px-2 py-0.5 text-[12px] font-medium ${car.reserveOverridden ? "bg-[#111114] text-white" : ""}`} style={car.reserveOverridden ? undefined : n.reserveReduced ? STATUS_PILL.red : STATUS_PILL.green}>{car.reserveOverridden ? C.override : n.reserveReduced ? C.reduced : C.full}</span>
                           <button
                             type="button"
                             onClick={() => setOv({ vehicleId: car.vehicleId, label: car.vehicle?.plate ?? "Vehicle", reserve: car.reserveOverridden ? String(car.reserve) : "", goal: car.goalOverride != null ? String(car.goalOverride) : "" })}
@@ -938,26 +939,25 @@ function NoMatchRow({ colSpan }: { colSpan: number }) {
 }
 
 function StatusPill({ status }: { status: FixedCostRow["status"] }) {
-  const tone =
-    status === "missing" ? "bg-[#FFF1EF] text-[#D03020]"
-    : status === "rental_ended" || status === "archived" ? "bg-[#FFF8E1] text-[#5C4A00]"
-    : status === "default" || status === "fleet" ? "bg-[#F0F0F2] text-[#55555E]"
-    : "bg-[#EAF7EE] text-[#1E7A3C]";
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-medium ${tone}`}>{ROW_STATUS_LABELS[status]}</span>;
+  // Missing is red, an ended rental or archived car yellow, a default gray, a set cost green: the shared palette.
+  const neutral = status === "default" || status === "fleet";
+  const pill = status === "missing" ? STATUS_PILL.red : status === "rental_ended" || status === "archived" ? STATUS_PILL.yellow : STATUS_PILL.green;
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[12px] font-medium ${neutral ? "bg-[#F0F0F2] text-[#55555E]" : ""}`} style={neutral ? undefined : pill}>{ROW_STATUS_LABELS[status]}</span>;
 }
 
 const GOAL_LABEL: Record<CarNetStatus, string> = { met: C.goalMet, below: C.goalBelow, unknown: C.goalUnknown, incomplete: C.goalIncomplete };
 
 function Leftover({ value }: { value: number | null }) {
   if (value == null) return <span className="text-[#55555E]">-</span>;
-  return <span className={value < 0 ? "text-[#D03020]" : undefined}>{value < 0 ? "-" : ""}{money(Math.abs(value))}</span>;
+  return <span style={value < 0 ? { color: STATUS_TEXT.red } : undefined}>{value < 0 ? "-" : ""}{money(Math.abs(value))}</span>;
 }
 
 function GoalPill({ row, compact = false }: { row: CarNetRow | undefined; compact?: boolean }) {
-  const tone = !row ? "" : row.status === "met" ? "bg-[#EAF7EE] text-[#1E7A3C]" : row.status === "below" ? "bg-[#FFF1EF] text-[#D03020]" : "bg-[#F0F0F2] text-[#55555E]";
+  const tone = !row || row.status === "met" || row.status === "below" ? "" : "bg-[#F0F0F2] text-[#55555E]";
+  const pill = row?.status === "met" ? STATUS_PILL.green : row?.status === "below" ? STATUS_PILL.red : undefined;
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
-      <span className={`inline-flex min-w-[58px] justify-center rounded-full px-2 py-0.5 text-[12px] font-medium ${row ? tone : "text-[#55555E]"}`}>{row ? GOAL_LABEL[row.status] : "-"}</span>
+      <span className={`inline-flex min-w-[58px] justify-center rounded-full px-2 py-0.5 text-[12px] font-medium ${row ? tone : "text-[#55555E]"}`} style={pill}>{row ? GOAL_LABEL[row.status] : "-"}</span>
       {!compact ? <span className="inline-block w-[68px] text-right text-[12px] tabular-nums text-[#55555E]">{row?.gap != null ? `${row.gap >= 0 ? "+" : "-"}${money(Math.abs(row.gap))}` : ""}</span> : null}
     </span>
   );

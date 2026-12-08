@@ -11,8 +11,8 @@ const KPIS: EarningsKpis = { revenueCents: 1_160_446, expensesCents: 300_000, pr
 const RESERVE: ReserveCard = { since: "2026-11-01", row: { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 } };
 const render = (kpis: EarningsKpis | null, reserve: ReserveCard | null, outlookFailed = false) => renderToStaticMarkup(
   <EarningsHubView
-    hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day="2026-12-07" thisYear={2026} years={[2026]}
-    vehicleId="" vehicles={[]} onYear={() => {}} onMonth={() => {}} onVehicle={() => {}} outlook={null} outlookFailed={outlookFailed}
+    hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day="2026-12-07"
+    onBar={() => {}} outlook={null} outlookFailed={outlookFailed}
     kpis={kpis} kpisLoading={false} reserve={reserve} onHistory={() => {}}
   />,
 );

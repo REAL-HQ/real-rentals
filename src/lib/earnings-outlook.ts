@@ -188,3 +188,36 @@ export function outlookForYear(outlook: EarningsOutlook | null | undefined, year
   return { upcomingByMonth, overdueByMonth, upcomingCents: sum(upcomingByMonth), overdueCents: sum(overdueByMonth) };
 }
 
+/**
+ * The same for several years end to end (All Years): Jan through Dec of each year, in order.
+ * Each entry sits on its own month. Money overdue from before the first year shown is put on that
+ * year's January, so nothing owed is dropped and nothing is counted twice.
+ */
+export function outlookForYears(outlook: EarningsOutlook | null | undefined, years: readonly number[], vehicleId?: string | null): {
+  upcomingByMonth: number[];
+  overdueByMonth: number[];
+  upcomingCents: number;
+  overdueCents: number;
+} {
+  const first = years[0];
+  if (years.length <= 1 || first === undefined) return outlookForYear(outlook, first ?? 0, vehicleId);
+  const size = years.length * 12;
+  const upcomingByMonth = Array.from({ length: size }, () => 0);
+  const overdueByMonth = Array.from({ length: size }, () => 0);
+  for (const e of outlook?.entries ?? []) {
+    if (vehicleId && e.vehicleId !== vehicleId) continue;
+    const y = Number(e.month.slice(0, 4));
+    const m = Number(e.month.slice(5, 7)) - 1;
+    if (!(m >= 0 && m < 12)) continue;
+    const yearIndex = years.indexOf(y);
+    if (yearIndex >= 0) {
+      const at = yearIndex * 12 + m;
+      upcomingByMonth[at] = (upcomingByMonth[at] ?? 0) + e.upcomingCents;
+      overdueByMonth[at] = (overdueByMonth[at] ?? 0) + e.overdueCents;
+    } else if (y < first) {
+      overdueByMonth[0] = (overdueByMonth[0] ?? 0) + e.overdueCents;
+    }
+  }
+  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
+  return { upcomingByMonth, overdueByMonth, upcomingCents: sum(upcomingByMonth), overdueCents: sum(overdueByMonth) };
+}
