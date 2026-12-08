@@ -15,13 +15,16 @@ import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
 import { STATUS_COLORS } from "@/lib/status-colors";
 
+/** One Weekly Rate explanation, for Performance and Earnings > By Vehicle. */
+export const WEEKLY_RATE_HELP = "The weekly price on the rental that had this vehicle in the period. With more than one rental or rate, the average weighted by the days each one had the vehicle. A vehicle with no rented day in the period shows its listed weekly rate. It is the agreed price, not what was collected; Daily Rate is from collections.";
+
 /** Weekly Rate is staff only: the owner portal reads no rates, so the column is left out there. */
 export const PERFORMANCE_COLS: { id: PerformanceSort; label: string; help: string; staffOnly?: boolean }[] = [
   { id: "utilizationPct", label: "Utilization", help: "Days rented out of the days in the period." },
   { id: "daysRented", label: "Days Rented", help: "Days a rental had this vehicle in the period." },
   { id: "weeksRented", label: "Weeks Rented", help: "Days Rented divided by 7, to one decimal. 10 days is 1.4 wks. Sorts by the days." },
   { id: "daysIdle", label: "Days Idle", help: "Days in the period so far minus Days Rented. Never below zero. A period still running counts only the days that have gone by, the same days Utilization uses." },
-  { id: "weeklyRate", label: "Weekly Rate", staffOnly: true, help: "The weekly price on the rental that had this vehicle in the period. With more than one rental or rate, the average weighted by the days each one had the vehicle. A vehicle with no rented day in the period shows its listed weekly rate. It is the agreed price, not what was collected; Daily Rate is from collections." },
+  { id: "weeklyRate", label: "Weekly Rate", staffOnly: true, help: WEEKLY_RATE_HELP },
   { id: "avgDailyRate", label: "Daily Rate", help: "Rent collected in the period divided by days rented." },
   { id: "onTimePct", label: "On Time", help: "Rent due in the period that was paid by its due date." },
 ];

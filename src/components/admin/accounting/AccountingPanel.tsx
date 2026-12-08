@@ -42,7 +42,8 @@ import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
 import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
-import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type PnlViewId } from "../OwnerPnlPanel";
+import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
+import { shiftVehiclePeriod, vehiclePeriod, vehiclePeriodSearch, type VehicleSpan } from "@/lib/by-vehicle-period";
 import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY } from "@/lib/fixed-costs";
@@ -69,7 +70,7 @@ import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
-  period?: string; span?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
+  period?: string; span?: string; vspan?: string; vday?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
 };
 
@@ -200,6 +201,34 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     day,
     collectLines: true,
   }, source === "owner_pnl");
+  // By Vehicle has its own Month | Week | Day period. It replaces the top date filter for that table
+  // only: the same filters, one more Owner P&L read for the table's window (the charge list is cached).
+  const carPeriodOn = ownerOverview && state.report === "by_car";
+  const carWindow = useMemo(() => vehiclePeriod(search.vspan, search.vday, day), [search.vspan, search.vday, day]);
+  const carRead = useOwnerPnlView({
+    preset: "custom",
+    from: carWindow.from,
+    through: carWindow.readThrough,
+    vehicleId: kpiOn("vehicle") ? filters.vehicleId : "",
+    driverId: kpiOn("renter") ? filters.renterId : "",
+    source: kpiOn("source") ? filters.source : "",
+    category: kpiOn("category") && !ledgerOnlyCategory ? filters.category : "",
+    day,
+  }, carPeriodOn);
+  const setCarPeriod = (span: VehicleSpan, anchor: string) => go(vehiclePeriodSearch(span, anchor, day), true);
+  const carPrev = shiftVehiclePeriod(carWindow, -1, day);
+  const carNext = shiftVehiclePeriod(carWindow, 1, day);
+  const carPeriod: CarPeriodControl | undefined = carPeriodOn ? {
+    span: carWindow.span,
+    label: carWindow.label,
+    current: carWindow.current,
+    onSpan: (span) => setCarPeriod(span, carWindow.anchor),
+    onPrev: carPrev ? () => setCarPeriod(carWindow.span, carPrev) : null,
+    onNext: carNext ? () => setCarPeriod(carWindow.span, carNext) : null,
+    view: carRead.view,
+    loading: carRead.loading,
+    problem: carRead.problem ?? (carRead.response?.status === "unavailable" ? carRead.response.reason : null),
+  } : undefined;
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
   const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
@@ -421,7 +450,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
         : state.view === "overview" && owner.view
-          ? (state.report === "by_car" ? recordCount(searchCars(owner.view.cars, q, vehicleText).length, "Vehicle", "Vehicles")
+          ? (state.report === "by_car" ? recordCount(searchCars((carRead.view ?? owner.view).cars, q, vehicleText).length, "Vehicle", "Vehicles")
             : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
             : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months")
             : state.report === "by_source" ? recordCount(searchRows(owner.view.current.sources, q, (r) => r.label).filter((r) => r.cents !== 0).length, "Source", "Sources")
@@ -541,7 +570,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       </>)}
 
       {state.view === "overview" && source === "owner_pnl" && (
-        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} {...(canOpenFixed ? { onFixedCosts: () => setSub("fixed") } : {})} />
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} {...(carPeriod ? { carPeriod } : {})} {...(canOpenFixed ? { onFixedCosts: () => setSub("fixed") } : {})} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

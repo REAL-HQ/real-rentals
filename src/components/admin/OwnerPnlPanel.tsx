@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { SegmentPills } from "./accounting/AccountingToolbar";
+import { WEEKLY_RATE_HELP, weeklyRateNote } from "./accounting/FleetPerformancePanel";
+import { VEHICLE_SPANS, type VehicleSpan } from "@/lib/by-vehicle-period";
+import { expenseBreakdown, fixedCostBreakdown, type CellBreakdown } from "@/lib/by-vehicle-breakdown";
 import { searchCars, searchRows } from "@/lib/accounting-overview";
 import { useServerFn } from "@tanstack/react-start";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
@@ -49,7 +54,7 @@ export const PRESETS: { id: PnlPreset; label: string }[] = [
   { id: "custom", label: "Custom" },
 ];
 
-type CarSort = "label" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "reserveBalanceCents" | "allTimeRevenueCents" | "allTimeNetCents" | "projectedNetCents" | "paybackPct";
+type CarSort = "label" | "weeklyRate" | "revenueCents" | "expenseCents" | "fixedCents" | "netCents" | "reserveBalanceCents" | "allTimeRevenueCents" | "allTimeNetCents" | "projectedNetCents" | "paybackPct";
 
 export function money(cents: number | null): string {
   if (cents === null) return "-";
@@ -162,6 +167,25 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
 }
 
 /**
+ * By Vehicle's own period (Month | Week | Day with arrows). It replaces the page's top date filter
+ * for the Vehicle Profitability table only; `view` is the Owner P&L read for that period.
+ */
+export type CarPeriodControl = {
+  span: VehicleSpan;
+  /** "Dec 1 – Dec 31, 2026" */
+  label: string;
+  /** True when today is inside the period. */
+  current: boolean;
+  onSpan: (span: VehicleSpan) => void;
+  onPrev: (() => void) | null;
+  /** Null when the next period has not started. */
+  onNext: (() => void) | null;
+  view: OwnerPnlView | null;
+  loading: boolean;
+  problem: string | null;
+};
+
+/**
  * The Overview report. Compact Summary, By Vehicle, By Category or By Month: one
  * at a time, so the statement, the car table and the month table are never
  * all on screen together. All-time totals show only under All Time.
@@ -173,6 +197,7 @@ export function OwnerPnlReport({
   vehicleText,
   tollsCents,
   onFixedCosts,
+  carPeriod,
 }: {
   view: OwnerPnlView;
   pnlView: PnlViewId;
@@ -183,13 +208,17 @@ export function OwnerPnlReport({
   tollsCents?: number | null;
   /** Opens Earnings > Expenses > Fixed > Vehicles. Passed for Owners only (Fixed is Owner only); no link without it. */
   onFixedCosts?: () => void;
+  /** By Vehicle's own period. Without it the table follows the page period, as before. */
+  carPeriod?: CarPeriodControl;
 }) {
   const [sort, setSort] = useState<CarSort>("netCents");
   const [sortDesc, setSortDesc] = useState(true);
-  const cars = useMemo(() => sortCars(searchCars(view.cars, q, vehicleText), sort, sortDesc), [view, sort, sortDesc, q, vehicleText]);
+  // The Vehicle Profitability table reads its own period when it has one; every other report keeps `view`.
+  const carView = carPeriod ? carPeriod.view : view;
+  const cars = useMemo(() => sortCars(searchCars(carView?.cars ?? [], q, vehicleText), sort, sortDesc), [carView, sort, sortDesc, q, vehicleText]);
   const renterRows = useMemo(() => searchRows(view.renters, q, (r) => r.name), [view, q]);
   const categoryRows = useMemo(() => searchRows(view.current.expenses, q, (r) => r.label), [view, q]);
-  const allTime = view.preset === "all_time";
+  const allTime = (carView ?? view).preset === "all_time";
   const lines = useMemo(() => statementRows({ ...view, tollsCents }), [view, tollsCents]);
   const sourceRows = useMemo(() => searchRows(view.current.sources, q, (r) => r.label), [view, q]);
   const attention = attentionItems({
@@ -204,9 +233,10 @@ export function OwnerPnlReport({
   });
   const notices = factualNotes(view.notes);
 
-  const showReserve = !!view.reserveBalance?.known;
-  // Projected Net / Mo comes with the Fixed Costs basis; without it the column is left out.
-  const showProjected = !!view.fixed;
+  const showReserve = !!(carView ?? view).reserveBalance?.known;
+  // Net / Mo comes with the Fixed Costs basis; without it the column is left out.
+  const showProjected = !!(carView ?? view).fixed;
+  const showFixed = !!(carView ?? view).fixed;
 
   function toggleSort(key: CarSort) {
     if (sort === key) setSortDesc((value) => !value);
@@ -310,51 +340,57 @@ export function OwnerPnlReport({
                 See fixed costs per vehicle →
               </button>
             ) : null}
-            {cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
+            {carPeriod ? <CarPeriodBar period={carPeriod} /> : null}
+            {carPeriod && !carView ? (
+              carPeriod.problem ? <p className="text-sm text-[#D03020]" data-testid="pnl-car-period-problem">{carPeriod.problem}</p> : <p className="text-sm text-[#55555E]" data-testid="pnl-car-period-loading">Loading</p>
+            ) : cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFB] text-left">
                     <tr>
                       <SortHead label="Vehicle" active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} />
+                      <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="right" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} />
                       <SortHead label="Revenue" align="right" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} />
                       <SortHead label="Expenses" help={EXPENSES_HELP} align="right" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} />
-                      {view.fixed ? <SortHead label="Fixed Costs" align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} /> : null}
-                      <th className="px-3 py-2.5 font-medium text-right"><span className="inline-flex items-center justify-end gap-1">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
+                      {showFixed ? <SortHead wrap label="Fixed Costs" help={FIXED_COLUMN_HELP} align="right" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} /> : null}
+                      <th className="px-2 py-2.5 font-medium text-right"><span className="inline-flex items-center justify-end gap-1">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank." /></span></th>
                       <SortHead label="Net" align="right" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} />
-                      {showProjected ? <SortHead label="Projected Net / Mo" help={PROJECTED_NET_HELP} align="right" active={sort === "projectedNetCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("projectedNetCents")} /> : null}
-                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="right" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} /> : null}
+                      {showProjected ? <SortHead label="Net / Mo" help={PROJECTED_NET_HELP} align="right" active={sort === "projectedNetCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("projectedNetCents")} /> : null}
                       {allTime ? <SortHead label="Payback" align="right" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} /> : null}
+                      {/* Reserve stays the last column. */}
+                      {showReserve ? <SortHead label="Reserve" help={RESERVE_COLUMN_HELP} align="right" active={sort === "reserveBalanceCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("reserveBalanceCents")} /> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
-                        <td className="min-w-0 max-w-[16rem] px-3 py-3">
+                        <td className="min-w-0 max-w-[16rem] px-2 py-3">
                           <LinkedVehicleCell
                             vehicleId={row.id}
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
                             thumbnailPath={row.thumbnailPath ?? null}
                           />
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{money(row.expenseCents)}</td>
-                        {view.fixed ? <td className="px-3 py-3 text-right tabular-nums">{money(row.fixedCents ?? 0)}</td> : null}
-                        <td className="px-3 py-3 text-right tabular-nums">-</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{money(row.netCents)}</td>
-                        {showProjected ? <td className="px-3 py-3 text-right tabular-nums" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} /></td> : null}
+                        <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
+                        <td className="px-2 py-3 text-right tabular-nums">{money(row.revenueCents)}</td>
+                        <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
+                        {showFixed ? <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row)} /></td> : null}
+                        <td className="px-2 py-3 text-right tabular-nums">-</td>
+                        <td className="px-2 py-3 text-right tabular-nums">{money(row.netCents)}</td>
+                        {showProjected ? <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} /></td> : null}
+                        {allTime ? <td className="px-2 py-3 text-right tabular-nums">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         {showReserve ? (
-                          <td className="px-3 py-3 text-right tabular-nums" data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
+                          <td className="px-2 py-3 text-right tabular-nums" data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
                           </td>
                         ) : null}
-                        {allTime ? <td className="px-3 py-3 text-right tabular-nums">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </AdminTableScroll>
             )}
-            {showReserve && cars.length > 0 ? <p className="mt-2 text-[12px] text-[#8A8A93]" data-testid="pnl-reserve-note">Reserve is the all-time balance through today. The other columns show the selected period.</p> : null}
+            {showReserve && cars.length > 0 ? <p className="mt-2 text-[12px] text-[#8A8A93]" data-testid="pnl-reserve-note">{carPeriod ? "Reserve is the all-time balance through today. Net / Mo is a monthly projection. The other columns show the period above." : "Reserve is the all-time balance through today. The other columns show the selected period."}</p> : null}
           </Section>
         </>
       )}
@@ -369,7 +405,7 @@ export function OwnerPnlReport({
 }
 
 /** Column help. The figure is the Fixed Costs page's Projected Profit, so the two always agree. */
-export const PROJECTED_NET_HELP = `What this car should net in a month at today's rates: its Rent minus its Monthly Cost (insurance, GPS and the reserve). It is the same figure as ${FIXED_COSTS_COPY.colRevenue} on Expenses > Fixed > Vehicles. A monthly projection, so it does not change with the selected period. ${FIXED_COSTS_COPY.goalMet} or ${FIXED_COSTS_COPY.goalBelow} compares it with the car's net goal, ${money(NET_GOAL_PER_CAR * 100)} a month unless an override is set. A car with no rent or rate shows a dash.`;
+export const PROJECTED_NET_HELP = `Projected, not collected: this car's monthly rent minus its fixed monthly costs (insurance, GPS and the reserve), at today's rates. It is the same figure as ${FIXED_COSTS_COPY.colRevenue} on Expenses > Fixed > Vehicles. A monthly projection, so it does not change with the selected period. ${FIXED_COSTS_COPY.goalMet} or ${FIXED_COSTS_COPY.goalBelow} compares it with the car's net goal, ${money(NET_GOAL_PER_CAR * 100)} a month unless an override is set. A car with no rent or rate shows a dash.`;
 
 export function vehicleSectionHelp(allTime: boolean, projected: boolean, reserve: boolean): string {
   const period = allTime
@@ -378,13 +414,80 @@ export function vehicleSectionHelp(allTime: boolean, projected: boolean, reserve
   return [
     period,
     "Stripe fees are not split by vehicle.",
-    projected ? "Projected Net / Mo is a monthly projection from today's rates and ignores the period." : "",
+    projected ? "Net / Mo is a monthly projection from today's rates and ignores the period." : "",
     reserve ? "Reserve is the all-time balance." : "",
     "Days rented, days idle and utilization are on the Performance tab.",
   ].filter(Boolean).join(" ");
 }
 
-/** Projected Net / Mo with the goal under it: the Fixed Costs Goal wording, in the shared palette. */
+/** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
+export const FIXED_COLUMN_HELP = "GPS, Commercial Insurance and Renter Insurance for this car, counted by the day for the period. The reserve set-aside is not included. Hover or tap an amount for the lines.";
+
+/** The table's own Month | Week | Day period, with arrows and the active range. */
+export function CarPeriodBar({ period }: { period: CarPeriodControl }) {
+  const arrow = "grid h-9 w-9 place-items-center rounded-full border border-[#EDEDF0] bg-white text-[#111114] hover:border-[#C8C8CE] disabled:cursor-not-allowed disabled:text-[#C8C8CE] disabled:hover:border-[#EDEDF0]";
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden" data-testid="pnl-car-period">
+      <SegmentPills label="Vehicle Period" testId="pnl-car-span" items={VEHICLE_SPANS} value={period.span} onChange={period.onSpan} />
+      <div className="flex items-center gap-1.5">
+        <button type="button" aria-label="Previous Period" data-testid="pnl-car-prev" className={arrow} disabled={!period.onPrev} onClick={() => period.onPrev?.()}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
+        <span className="min-w-[11rem] text-center text-[14px] font-semibold tabular-nums text-[#111114]" data-testid="pnl-car-period-label" aria-live="polite">{period.label}</span>
+        <button type="button" aria-label="Next Period" data-testid="pnl-car-next" className={arrow} disabled={!period.onNext} onClick={() => period.onNext?.()}><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+      </div>
+      <p className="text-[12px] text-[#8A8A93]" data-testid="pnl-car-period-note">This table uses its own period, not the date filter at the top.{period.loading && period.view ? " Updating" : ""}</p>
+    </div>
+  );
+}
+
+/** A cell amount whose lines open on hover, or on tap where there is no hover. The lines add up to the amount. */
+export function BreakdownCell({ title, amount, breakdown }: { title: string; amount: string; breakdown: CellBreakdown | null }) {
+  const [open, setOpen] = useState(false);
+  if (!breakdown) return <>{amount}</>;
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label={`${title} Breakdown, ${amount}`} onClick={() => setOpen((value) => !value)} className="cursor-help tabular-nums underline decoration-dotted decoration-[#B4B4BC] underline-offset-4">{amount}</button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="end" className="w-[240px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
+          <BreakdownList title={title} breakdown={breakdown} />
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+/** The popover body. Separate so the lines can be rendered and checked without a browser. */
+export function BreakdownList({ title, breakdown }: { title: string; breakdown: CellBreakdown }) {
+  return (
+    <div data-testid="pnl-breakdown">
+      <div className="font-semibold">{title}</div>
+      <dl className="mt-1.5 space-y-1 text-[#55555E]">
+        {breakdown.lines.map((line) => (
+          <div key={line.label} className="flex items-baseline justify-between gap-4" data-testid="pnl-breakdown-line">
+            <dt>{line.label}</dt>
+            <dd className="tabular-nums text-[#111114]">{money(line.cents)}</dd>
+          </div>
+        ))}
+        <div className="flex items-baseline justify-between gap-4 border-t border-[#EDEDF0] pt-1 font-semibold text-[#111114]" data-testid="pnl-breakdown-total">
+          <dt>Total</dt>
+          <dd className="tabular-nums">{money(breakdown.totalCents)}</dd>
+        </div>
+        {breakdown.aside ? (
+          <div className="pt-1" data-testid="pnl-breakdown-aside">
+            <div className="flex items-baseline justify-between gap-4">
+              <dt>{breakdown.aside.label}</dt>
+              <dd className="tabular-nums text-[#111114]">{money(breakdown.aside.cents)}</dd>
+            </div>
+            <p className="mt-0.5 text-[11.5px] leading-[15px] text-[#8A8A93]">{breakdown.aside.note}</p>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
+/** Net / Mo (projected) with the goal under it: the Fixed Costs Goal wording, in the shared palette. */
 export function ProjectedNetCell({ projected }: { projected: ProjectedCarNet | undefined }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const label = goalStatusLabel(projected.status);
@@ -625,11 +728,12 @@ function HeaderCell({ label, help, onClick, active, dir, align = "left" }: { lab
   );
 }
 
-function SortHead({ label, help, onClick, active, dir, align = "left" }: { label: string; help?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right" }) {
+/** By Vehicle column head. `wrap` lets a two-word label take two lines, so every column fits a 1280px screen without scrolling. */
+function SortHead({ label, help, onClick, active, dir, align = "left", wrap = false }: { label: string; help?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "right"; wrap?: boolean }) {
   return (
-    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-3 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
+    <th scope="col" aria-sort={ariaSortValue(active, dir)} className={`px-2 py-2.5 font-medium ${align === "right" ? "text-right" : ""}`}>
       <span className={`inline-flex items-center gap-1 print:hidden ${align === "right" ? "w-full justify-end" : ""}`}>
-        <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} />
+        <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} {...(wrap ? { className: "[&>span]:whitespace-normal [&>span]:text-right [&>span]:leading-tight" } : {})} />
         {help ? <HelpTip label={label} help={help} /> : null}
       </span>
       <span className="hidden print:inline">{label}</span>

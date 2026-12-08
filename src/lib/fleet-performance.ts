@@ -79,27 +79,30 @@ export function daysIdleOf(periodDays: number, daysRented: number): number {
   return Math.max(0, periodDays - daysRented);
 }
 
-export function buildFleetPerformance(input: {
-  today: string; period: PerformancePeriod; vehicleIds: readonly string[]; rentals: readonly Rent[]; payments: readonly Pay[];
-  /** vehicles.weekly_rate by vehicle id, for cars with no rented day in the period. Omit to leave Weekly Rate blank for them. */
-  listedWeeklyRates?: Readonly<Record<string, unknown>>;
-}): FleetPerformance {
-  const { today } = input;
-  const win = performanceWindow(today, input.period);
-  const rentalVehicle = new Map(input.rentals.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
-  const vehicleOf = (p: Pay) => (p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null);
+export type WeeklyRateSlot = { weighted: number; days: number; distinct: Set<number> };
+export type WeeklyRateFact = Pick<PerformanceRow, "weeklyRate" | "weeklyRateSource" | "weeklyRateCount">;
 
+/**
+ * Rented days per vehicle inside a period, and each rental's weekly rate weighted by the days it
+ * had the car there. The one Weekly Rate rule: Performance and Earnings > By Vehicle both use it.
+ * Days after today, or after the period's last day, never count.
+ */
+export function rentedDaysAndRates(
+  rentals: readonly Rent[],
+  win: { from: string; through: string },
+  today: string,
+): { days: Map<string, Set<string>>; rates: Map<string, WeeklyRateSlot> } {
   const days = new Map<string, Set<string>>();
-  // Weekly Rate: each rental's rate, weighted by the days it had the car inside the period.
-  const rates = new Map<string, { weighted: number; days: number; distinct: Set<number> }>();
-  for (const r of input.rentals) {
+  const rates = new Map<string, WeeklyRateSlot>();
+  const cap = win.through < today ? win.through : today;
+  for (const r of rentals) {
     const st = statusOf(r);
     if (!RENTED_STATUSES.has(st) || r.vehicle_id == null) continue;
     const start = ymd(r.start_date);
     if (!start) continue;
     const end = st === "active" ? today : ymd(r.end_date) ?? start;
     let d = start > win.from ? start : win.from;
-    const last = end < today ? end : today;
+    const last = end < cap ? end : cap;
     const set = days.get(String(r.vehicle_id)) ?? new Set<string>();
     let own = 0;
     for (let i = 0; i < 370 && d <= last; i++, d = addDays(d, 1)) { set.add(d); own += 1; }
@@ -113,6 +116,30 @@ export function buildFleetPerformance(input: {
       rates.set(String(r.vehicle_id), slot);
     }
   }
+  return { days, rates };
+}
+
+/** A car's Weekly Rate: the day-weighted rental rate, else its listed rate, else none. */
+export function weeklyRateOf(rated: WeeklyRateSlot | undefined, listedRate: unknown): WeeklyRateFact {
+  const listed = rated ? null : positive(listedRate);
+  return {
+    weeklyRate: rated ? round2(rated.weighted / rated.days) : listed,
+    weeklyRateSource: rated ? "rental" : listed != null ? "listed" : null,
+    weeklyRateCount: rated ? rated.distinct.size : 0,
+  };
+}
+
+export function buildFleetPerformance(input: {
+  today: string; period: PerformancePeriod; vehicleIds: readonly string[]; rentals: readonly Rent[]; payments: readonly Pay[];
+  /** vehicles.weekly_rate by vehicle id, for cars with no rented day in the period. Omit to leave Weekly Rate blank for them. */
+  listedWeeklyRates?: Readonly<Record<string, unknown>>;
+}): FleetPerformance {
+  const { today } = input;
+  const win = performanceWindow(today, input.period);
+  const rentalVehicle = new Map(input.rentals.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
+  const vehicleOf = (p: Pay) => (p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null);
+
+  const { days, rates } = rentedDaysAndRates(input.rentals, win, today);
 
   const collected = new Map<string, number>();
   const due = new Map<string, { due: number; onTime: number }>();
@@ -138,14 +165,10 @@ export function buildFleetPerformance(input: {
     const rented = days.get(vehicleId)?.size ?? 0;
     const rent = round2(collected.get(vehicleId) ?? 0);
     const d = due.get(vehicleId) ?? { due: 0, onTime: 0 };
-    const rated = rates.get(vehicleId);
-    const listed = rated ? null : positive(input.listedWeeklyRates?.[vehicleId]);
     return {
       weeksRented: weeksRentedOf(rented),
       daysIdle: daysIdleOf(win.days, rented),
-      weeklyRate: rated ? round2(rated.weighted / rated.days) : listed,
-      weeklyRateSource: rated ? "rental" as const : listed != null ? "listed" as const : null,
-      weeklyRateCount: rated ? rated.distinct.size : 0,
+      ...weeklyRateOf(rates.get(vehicleId), input.listedWeeklyRates?.[vehicleId]),
       vehicleId,
       daysRented: rented,
       utilizationPct: pct(rented, win.days) ?? 0,

@@ -107,10 +107,10 @@ describe("By Vehicle table", () => {
     expect(table).toContain("Reserve is the all-time balance through today. The other columns show the selected period.");
   });
 
-  test("Projected Net / Mo sits right after Net and sorts", () => {
+  test("Net / Mo (projected) sits right after Net and sorts", () => {
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
     const net = head.indexOf('label="Net"');
-    const projected = head.indexOf('label="Projected Net / Mo"');
+    const projected = head.indexOf('label="Net / Mo"');
     const reserve = head.indexOf('label="Reserve"');
     expect(net).toBeGreaterThan(-1);
     expect(projected).toBeGreaterThan(net);
@@ -141,7 +141,7 @@ describe("By Vehicle table", () => {
       const help = vehicleSectionHelp(allTime, true, true);
       expect(help).not.toContain("Days rented and idle are inside the period");
       expect(help).toContain("Performance tab");
-      expect(help).toContain("Projected Net / Mo");
+      expect(help).toContain("Net / Mo is a monthly projection");
     }
     expect(vehicleSectionHelp(true, true, true)).toContain("Payback is all-time net divided by purchase price.");
   });

@@ -9,6 +9,7 @@ import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type 
 import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
+import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
 import {
@@ -82,6 +83,21 @@ export type PnlCarRow = {
   refundsCents?: number;
   /** Fixed Costs charged to this car in the range. The reserve set-aside is not included. Set when Fixed Costs are on. */
   fixedCents?: number;
+  /**
+   * The parts of fixedCents for the range, prorated the same way: GPS + Commercial Insurance +
+   * Renter Insurance = fixedCents. reserveCents is the set-aside for the same range, shown beside
+   * them and never part of fixedCents. Set when Fixed Costs are on.
+   */
+  fixedParts?: { gpsCents: number; commercialCents: number; renterCents: number; reserveCents: number };
+  /** expenseCents by category for the range, largest first. The lines add up to expenseCents. */
+  expenseParts?: { category: string; label: string; cents: number }[];
+  /**
+   * The weekly price for the range: the Performance rule (fleet-performance weeklyRateOf). The
+   * rental rate weighted by rented days, else the car's listed rate. Dollars. Null when neither is set.
+   */
+  weeklyRate?: number | null;
+  weeklyRateSource?: "rental" | "listed" | null;
+  weeklyRateCount?: number;
   daysRented: number;
   daysIdle: number;
   utilizationPct: number | null;
@@ -383,7 +399,14 @@ export function buildOwnerPnlView(input: {
   };
   const covered = (window: OwnerPnlWindow) => !input.chargesCover || (window.gte >= input.chargesCover.gte && window.gte < input.chargesCover.lt);
   const lines: OwnerRevenueLine[] = [];
+  // By Vehicle > Expenses breakdown: the same expense events the car totals are added from.
+  const partsByCar = new Map<string, Map<string, number>>();
   const currentRaw = buildOwnerPnlMonth({
+    onExpense: (event) => {
+      const slot = partsByCar.get(event.vehicleId) ?? new Map<string, number>();
+      slot.set(event.category, (slot.get(event.category) ?? 0) + event.cents);
+      partsByCar.set(event.vehicleId, slot);
+    },
     ...narrowed,
     month: input.range.current.month,
     window: input.range.current,
@@ -458,6 +481,12 @@ export function buildOwnerPnlView(input: {
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
   // Projected Net / Mo: one row per fleet car, straight from the Fixed Costs basis this read already loaded.
   const projectedByCar = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, projectedCarNet(car)]));
+  const { rates: rentalRates } = rentedDaysAndRates(
+    directory.rentals.map((r) => ({ id: r.id, vehicle_id: r.vehicleId, status: r.status, start_date: r.startDate, end_date: r.endDate, weekly_rate: r.weeklyRate })),
+    { from: input.range.current.from, through: input.range.current.through },
+    input.today,
+  );
+  const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
@@ -467,8 +496,13 @@ export function buildOwnerPnlView(input: {
     const revenue = rangeRow?.incomeCents ?? 0;
     const expense = rangeRow?.expenseCents ?? 0;
     const refund = rangeRow?.refundsCents ?? 0;
-    const fixedCar = reserveSetAside(fxCurrent?.byCar[id]).expenseCents;
+    const fixedLine = fxCurrent?.byCar[id];
+    const fixedCar = reserveSetAside(fixedLine).expenseCents;
     const net = revenue - refund - expense - fixedCar;
+    const expenseParts = [...(partsByCar.get(id) ?? new Map<string, number>()).entries()]
+      .filter(([, cents]) => cents !== 0)
+      .map(([category, cents]) => ({ category, label: categoryLabel(category), cents }))
+      .sort((a, b) => b.cents - a.cents || a.label.localeCompare(b.label));
     const allRevenue = life?.incomeCents ?? 0;
     const allNet = (life?.netCents ?? 0) - reserveSetAside(fxAll?.byCar[id]).expenseCents;
     if (!rangeRow && !life && rented === 0) return [];
@@ -488,7 +522,13 @@ export function buildOwnerPnlView(input: {
       netCents: net,
       allTimeRevenueCents: allRevenue,
       allTimeNetCents: allNet,
-      ...(fixedBasis ? { refundsCents: refund, fixedCents: fixedCar } : {}),
+      ...(fixedBasis ? {
+        refundsCents: refund,
+        fixedCents: fixedCar,
+        fixedParts: { gpsCents: fixedLine?.gpsCents ?? 0, commercialCents: fixedLine?.commercialCents ?? 0, renterCents: fixedLine?.renterCents ?? 0, reserveCents: fixedLine?.reserveCents ?? 0 },
+      } : {}),
+      expenseParts,
+      ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
@@ -575,7 +615,9 @@ export function buildOwnerPnlView(input: {
   }
   if (!feesInNet) notes.push("A car, renter, or category filter is on, so this net does not subtract company Stripe fees.");
   if (filter.source && filter.source !== "stripe") notes.push("This source is not Stripe, so Stripe fees are left out of the range.");
-  if (!input.allTimeRevenueKnown) notes.push("All-time Stripe charges did not finish loading, so all-time revenue is blank.");
+  // Only All Time reads every charge. On any other period the all-time list is not requested, so
+  // nothing failed and there is nothing to report (the note used to show on every period).
+  if (input.range.preset === "all_time" && !input.allTimeRevenueKnown) notes.push("All-time Stripe charges did not finish loading, so all-time revenue is blank.");
 
   return {
     preset: input.range.preset,
