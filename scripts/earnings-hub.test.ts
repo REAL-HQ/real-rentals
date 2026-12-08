@@ -253,13 +253,18 @@ describe("header source", () => {
     expect(panel).toContain("earningsAccountingWindow");
   });
   test("uses the shared helper and white dropdowns, no native select", () => {
+    // The three filters are one shared component, also used by the By Vehicle toolbar.
+    const filters = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
     expect(src).toContain("buildEarningsHub");
-    expect(src).toContain("VehicleCombobox");
-    expect(src).toContain("SearchableSelect");
-    expect(src).toContain("AppSelect");
-    expect(src).toContain("All Months");
-    expect(src).toContain("earnings-hub-month");
+    expect(src).toContain("<EarningsScopeFilters");
+    expect(src).toContain('testId="earnings-hub"');
+    expect(filters).toContain("VehicleCombobox");
+    expect(filters).toContain("SearchableSelect");
+    expect(filters).toContain("AppSelect");
+    expect(filters).toContain("All Months");
+    expect(filters).toContain("data-testid={`${testId}-month`}");
     expect(src).not.toMatch(/<select\b/);
+    expect(filters).not.toMatch(/<select\b/);
   });
   test("the tooltip total is Collected, and a selected month only changes opacity", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");

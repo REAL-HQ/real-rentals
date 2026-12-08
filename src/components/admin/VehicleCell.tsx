@@ -30,6 +30,7 @@ export function VehicleCell({
   titleExtra,
   after,
   trailing,
+  detailsAfterPlate,
 }: {
   vehicle: VehicleCellInput | null | undefined;
   vehicleId?: string | null;
@@ -52,6 +53,8 @@ export function VehicleCell({
   after?: ReactNode;
   /** Content after the plate / VIN line, such as a copy-VIN button. */
   trailing?: ReactNode;
+  /** Replaces the VIN on the gray line: "PLATE · <this>", such as the current renter. The photo dialog keeps the VIN. */
+  detailsAfterPlate?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -108,7 +111,7 @@ export function VehicleCell({
             {titleExtra}
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-            <span className="block truncate text-[13px] leading-tight text-[#8A8A93]" data-vehicle-details>{p.detailLine}</span>
+            <span className="block truncate text-[13px] leading-tight text-[#8A8A93]" data-vehicle-details>{detailsAfterPlate ? <>{p.plate ? `${p.plate} · ` : ""}{detailsAfterPlate}</> : p.detailLine}</span>
             {trailing}
           </span>
           {after}

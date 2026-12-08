@@ -1,79 +1,56 @@
 /**
- * Earnings > Overview > By Vehicle has its own period (Dolmar, Dec 8 2026): Month, Week or Day,
- * stepped with arrows. It replaces the page's top date filter for that one table. Pure, so the
- * URL round trip and the ranges can be tested without React. Weeks are the business week
- * (Sunday through Saturday), the same one Earnings > History uses.
+ * Earnings > Overview > By Vehicle has its own Vehicle, Month and Year (Dolmar, Dec 8 2026): the
+ * same three filters the chart uses, defaulting to the current month and year. They replace the
+ * page's top date filter for that one table. Pure, so the URL round trip and the windows can be
+ * tested without React. The window is the Earnings hub's own (earnings-hub earningsPeriodWindow
+ * capped by earningsAccountingWindow), so a month or a year means the same days in both places.
  */
-import { revenueRange, shiftRevenueAnchor, type RevenueSpan } from "@/lib/week-calendar";
+import { earningsAccountingWindow, earningsPeriodWindow, earningsYearOptions } from "@/lib/earnings-hub";
 
-export const VEHICLE_SPANS = [
-  { id: "month", label: "Month" },
-  { id: "week", label: "Week" },
-  { id: "day", label: "Day" },
-] as const;
-export type VehicleSpan = RevenueSpan;
-/** Month is the default and is left out of the URL. */
-export const DEFAULT_VEHICLE_SPAN: VehicleSpan = "month";
-
-export function vehicleSpanOf(value: unknown): VehicleSpan {
-  return value === "week" || value === "day" ? value : DEFAULT_VEHICLE_SPAN;
-}
-
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
-function validDay(value: unknown): value is string {
-  if (typeof value !== "string" || !YMD.test(value)) return false;
-  const at = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
-}
-
-function shortDay(ymd: string, withYear: boolean): string {
-  const month = MONTHS[Number(ymd.slice(5, 7)) - 1] ?? "";
-  return `${month} ${Number(ymd.slice(8, 10))}${withYear ? `, ${ymd.slice(0, 4)}` : ""}`;
-}
-
-/** "Dec 1 – Dec 31, 2026", "Dec 28, 2026 – Jan 3, 2027", or "Dec 8, 2026" for one day. */
-export function vehiclePeriodLabel(from: string, through: string): string {
-  if (from === through) return shortDay(from, true);
-  const sameYear = from.slice(0, 4) === through.slice(0, 4);
-  return `${shortDay(from, !sameYear)} – ${shortDay(through, true)}`;
-}
-
-export type VehiclePeriod = {
-  span: VehicleSpan;
-  /** A day inside the period. Never after today. */
-  anchor: string;
-  /** The whole calendar period, as labelled. */
-  from: string;
-  through: string;
-  /** The last day the read covers: the period's end, or today while it is still running. */
-  readThrough: string;
-  label: string;
-  /** True when today is inside the period. */
-  current: boolean;
+export type VehicleTableScope = {
+  year: number;
+  /** 1 through 12, or null for All Months. */
+  month: number | null;
+  /** "" for All Vehicles. */
+  vehicleId: string;
 };
 
-/** The period the URL names. A missing, unreadable or future day means the period holding today. */
-export function vehiclePeriod(spanRaw: unknown, dayRaw: unknown, today: string): VehiclePeriod {
-  const span = vehicleSpanOf(spanRaw);
-  const anchor = validDay(dayRaw) && dayRaw <= today ? dayRaw : today;
-  const { from, through } = revenueRange(span, anchor);
-  const current = today >= from && today <= through;
-  return { span, anchor, from, through, readThrough: through > today ? today : through, label: vehiclePeriodLabel(from, through), current };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The current month and year, All Vehicles. */
+export function defaultVehicleTableScope(today: string): VehicleTableScope {
+  return { year: Number(today.slice(0, 4)) || 0, month: Number(today.slice(5, 7)) || null, vehicleId: "" };
 }
 
-/** One period back or forward. Null when the next period has not started yet. */
-export function shiftVehiclePeriod(period: Pick<VehiclePeriod, "span" | "anchor">, direction: -1 | 1, today: string): string | null {
-  const next = shiftRevenueAnchor(period.span, period.anchor, direction);
-  const { from } = revenueRange(period.span, next);
-  if (from > today) return null;
-  return next > today ? today : next;
+/**
+ * The filters the URL names. Anything missing or unreadable is the default: the current month,
+ * the current year, All Vehicles. Old `vspan` / `vday` links carry none of these keys, so they
+ * land on the default.
+ */
+export function vehicleTableScope(search: { vmonth?: unknown; vyear?: unknown; vcar?: unknown }, today: string): VehicleTableScope {
+  const base = defaultVehicleTableScope(today);
+  const yearRaw = Number(search.vyear);
+  const year = earningsYearOptions(today).includes(yearRaw) ? yearRaw : base.year;
+  const monthRaw = Number(search.vmonth);
+  const month = search.vmonth === "all" ? null : Number.isInteger(monthRaw) && monthRaw >= 1 && monthRaw <= 12 ? monthRaw : base.month;
+  const vehicleId = typeof search.vcar === "string" && UUID.test(search.vcar) ? search.vcar : "";
+  return { year, month, vehicleId };
 }
 
-/** URL search for a period: Month and the period holding today are the defaults and stay out of the address. */
-export function vehiclePeriodSearch(span: VehicleSpan, anchor: string, today: string): { vspan: string | undefined; vday: string | undefined } {
-  const { from, through } = revenueRange(span, anchor);
-  const current = today >= from && today <= through;
-  return { vspan: span === DEFAULT_VEHICLE_SPAN ? undefined : span, vday: current ? undefined : from };
+/** URL search for the filters. The defaults stay out of the address. */
+export function vehicleTableSearch(scope: VehicleTableScope, today: string): { vmonth: string | undefined; vyear: string | undefined; vcar: string | undefined } {
+  const base = defaultVehicleTableScope(today);
+  return {
+    vmonth: scope.month === null ? "all" : scope.month === base.month ? undefined : String(scope.month),
+    vyear: scope.year === base.year ? undefined : String(scope.year),
+    vcar: scope.vehicleId || undefined,
+  };
+}
+
+/**
+ * The days the table reads. A month is the whole month, or the 1st through today while it is
+ * still running; All Months is the year through today. Null when the month has not started.
+ */
+export function vehicleTableWindow(scope: Pick<VehicleTableScope, "year" | "month">, today: string): { from: string; through: string } | null {
+  return earningsAccountingWindow(earningsPeriodWindow(scope.year, scope.month, today), today);
 }

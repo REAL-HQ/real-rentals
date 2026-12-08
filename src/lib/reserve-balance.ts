@@ -129,4 +129,4 @@ export function reserveHelp(sinceLabel: string): string {
   return `All-time, from ${sinceLabel}, when Fixed Costs start counting, through today. It does not change with the period filter. Each car's service and repair costs come out of that car's reserve first. The rest is paid from revenue.`;
 }
 
-export const RESERVE_COLUMN_HELP = "Reserve balance per car, all-time through today. The other columns show the selected period.";
+export const RESERVE_COLUMN_HELP = "Reserve is this car's all-time balance through today: what it has set aside since Fixed Costs began, minus its service and repair costs. It does not change with the month or year chosen. Hover an amount for the set-aside, what was spent and what was paid from revenue.";

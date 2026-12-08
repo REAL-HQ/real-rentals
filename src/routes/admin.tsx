@@ -180,9 +180,10 @@ type AdminSearch = {
   period?: string;
   /** Revenue strip on Accounting > Revenue: month or day. Week is the default and is omitted. */
   span?: string;
-  /** Earnings > Overview > By Vehicle: the table's own period. `vspan` is week or day (month is the default); `vday` is its first day (omitted for the period holding today). */
-  vspan?: string;
-  vday?: string;
+  /** Earnings > Overview > By Vehicle: the table's own filters. `vmonth` is 1 to 12 or "all" (the current month is omitted), `vyear` a year (the current year is omitted), `vcar` one vehicle. */
+  vmonth?: string;
+  vyear?: string;
+  vcar?: string;
   from?: string;
   through?: string;
   car?: string;
@@ -276,8 +277,9 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   report: ["accounting"],
   period: ["accounting"],
   span: ["accounting"],
-  vspan: ["accounting"],
-  vday: ["accounting"],
+  vmonth: ["accounting"],
+  vyear: ["accounting"],
+  vcar: ["accounting"],
   from: ["accounting"],
   through: ["accounting"],
   car: ["accounting"],
@@ -293,7 +295,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 const NAV_PARAMS = ["expiry", "manual", "stype", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vspan", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -351,9 +353,12 @@ export const Route = createFileRoute("/admin")({
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
     if (out.span !== "month" && out.span !== "day") delete out.span;
-    // By Vehicle period: Month and the current period are the defaults and stay out of the address.
-    if (out.vspan !== "week" && out.vspan !== "day") delete out.vspan;
-    if (out.vday !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.vday)) delete out.vday;
+    // A hand-typed ?vmonth=11 or ?vyear=2025 arrives as a number.
+    if (typeof raw.vmonth === "number") out.vmonth = String(raw.vmonth);
+    if (typeof raw.vyear === "number") out.vyear = String(raw.vyear);
+    // By Vehicle filters: the current month and year are the defaults and stay out of the address. Old vspan / vday links are dropped.
+    if (out.vmonth !== undefined && out.vmonth !== "all" && !/^([1-9]|1[0-2])$/.test(out.vmonth)) delete out.vmonth;
+    if (out.vyear !== undefined && !/^\d{4}$/.test(out.vyear)) delete out.vyear;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
     if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";

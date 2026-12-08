@@ -9,6 +9,7 @@ import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type 
 import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
+import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
@@ -112,6 +113,12 @@ export type PnlCarRow = {
    */
   projectedNetCents?: number | null;
   projected?: ProjectedCarNet;
+  /**
+   * Who has the car today: the driver of its active rental, else of the rental holding it
+   * (reserved, pending reservation, on hold). Null when nobody has it. Ignores the period and
+   * the filters. applicationId opens the driver profile; null when the rental names none.
+   */
+  currentRenter?: { name: string; applicationId: string | null } | null;
 };
 
 export type PnlTrendPoint = {
@@ -487,6 +494,7 @@ export function buildOwnerPnlView(input: {
     input.today,
   );
   const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
+  const currentRenters = currentRenterByCar(directory);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
@@ -528,6 +536,7 @@ export function buildOwnerPnlView(input: {
         fixedParts: { gpsCents: fixedLine?.gpsCents ?? 0, commercialCents: fixedLine?.commercialCents ?? 0, renterCents: fixedLine?.renterCents ?? 0, reserveCents: fixedLine?.reserveCents ?? 0 },
       } : {}),
       expenseParts,
+      currentRenter: currentRenters.get(id) ?? null,
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
@@ -744,6 +753,28 @@ export function ownerPnlViewCsv(view: OwnerPnlView, tollsCents?: number | null):
     ...view.trend.map((row) => [row.month, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), centsText(row.netCents)]),
   ];
   return lines.map((line) => line.map((cell) => csvField(String(cell ?? ""))).join(",")).join("\n");
+}
+
+/**
+ * The current renter of each car, from the whole directory (never the filtered one): the active
+ * rental first, else the rental holding the car. The statuses are first-to-pay's holding list,
+ * and one rental holds a car at a time.
+ */
+export function currentRenterByCar(directory: Pick<OwnerPnlDirectory, "rentals" | "people">): Map<string, { name: string; applicationId: string | null }> {
+  const names = new Map((directory.people ?? []).map((person) => [person.driverId, person.name.trim()]));
+  const rank = (status: string | null | undefined) => (status === "active" ? 0 : status && (HOLDING_RENTAL_STATUSES as readonly string[]).includes(status) ? 1 : -1);
+  const best = new Map<string, { rank: number; start: string; name: string; applicationId: string | null }>();
+  for (const rental of directory.rentals) {
+    const order = rank(rental.status);
+    if (order < 0 || !rental.vehicleId) continue;
+    const name = (rental.driverId && names.get(rental.driverId)) || (rental.applicationId && names.get(rental.applicationId)) || "";
+    if (!name) continue;
+    const start = rental.startDate ?? "";
+    const held = best.get(rental.vehicleId);
+    if (held && (held.rank < order || (held.rank === order && held.start >= start))) continue;
+    best.set(rental.vehicleId, { rank: order, start, name, applicationId: rental.applicationId ?? null });
+  }
+  return new Map([...best.entries()].map(([id, row]) => [id, { name: row.name, applicationId: row.applicationId }]));
 }
 
 function narrowDirectory(directory: OwnerPnlDirectory, filter: PnlFilter): OwnerPnlDirectory {

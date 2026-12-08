@@ -3,8 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { STATUS_CARD, STATUS_COLORS, STATUS_TEXT } from "@/lib/status-colors";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
-import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
-import { AppSelect } from "@/components/ui/app-select";
+import type { VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
   CHART_NOTE,
@@ -30,7 +29,7 @@ import {
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
-import { SearchableSelect } from "./SearchableSelect";
+import { EarningsScopeFilters } from "./EarningsScopeFilters";
 import { outlookForYear } from "@/lib/earnings-outlook";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { EarningsChart } from "./EarningsChart";
@@ -264,48 +263,20 @@ export function EarningsHubView({
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto" data-testid="earnings-hub-filters">
-          <div className="w-full min-w-0 sm:w-[26rem] sm:flex-none">
-            <VehicleCombobox
-              vehicles={vehicles}
-              value={vehicleId || null}
-              onChange={(id) => onVehicle(id ?? "")}
-              placeholder="All Vehicles"
-              noneLabel="All Vehicles"
-              aria-label="Earnings Vehicle"
-              triggerClassName="rounded-lg border-[#D6D6DB] bg-white text-[#111114] hover:bg-white"
-            />
-          </div>
-          <div className="w-[9.5rem]">
-            <AppSelect
-              aria-label="Month"
-              data-testid="earnings-hub-month"
-              value={month == null ? "all" : String(month)}
-              onChange={(event) => {
-                const value = event.target.value;
-                onMonth(value === "all" || value === "" ? null : Number(value));
-              }}
-              className="h-9 w-full rounded-lg border-[#EDEDF0] px-3 text-sm shadow-none"
-            >
-              <option value="all">All Months</option>
-              {MONTH_LABELS.map((label, index) => <option key={label} value={String(index + 1)}>{label}</option>)}
-            </AppSelect>
-          </div>
-          <div className="w-28">
-            <SearchableSelect
-              label="Year"
-              allLabel={String(thisYear)}
-              searchable={false}
-              allowAll={false}
-              testId="earnings-hub-year"
-              options={years.map((y) => ({ value: String(y), label: String(y) }))}
-              value={String(year)}
-              onChange={(v) => onYear(Number(v) || thisYear)}
-            />
-          </div>
-        </div>
+        <EarningsScopeFilters
+          testId="earnings-hub"
+          vehicleLabel="Earnings Vehicle"
+          vehicles={vehicles}
+          vehicleId={vehicleId}
+          month={month}
+          year={year}
+          years={years}
+          thisYear={thisYear}
+          onVehicle={onVehicle}
+          onMonth={onMonth}
+          onYear={onYear}
+        />
       </div>
-
       <div className="mt-6" data-testid="earnings-hub-chart">
         <EarningsChart
           hub={hub}

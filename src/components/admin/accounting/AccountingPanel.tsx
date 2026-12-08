@@ -43,7 +43,7 @@ import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePage
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
-import { shiftVehiclePeriod, vehiclePeriod, vehiclePeriodSearch, type VehicleSpan } from "@/lib/by-vehicle-period";
+import { vehicleTableScope, vehicleTableSearch, vehicleTableWindow, type VehicleTableScope } from "@/lib/by-vehicle-period";
 import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY } from "@/lib/fixed-costs";
@@ -52,7 +52,8 @@ import { AccountingToolbar, FiltersButton, MoreMenu, SegmentPills, SummaryLine, 
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader } from "./EarningsHubHeader";
-import { adoptEarningsScope, earningsAccountingWindow, earningsHistorySearch, earningsPeriodWindow, historyByRentalRows, type EarningsHubScope } from "@/lib/earnings-hub";
+import { EarningsScopeFilters } from "./EarningsScopeFilters";
+import { adoptEarningsScope, earningsAccountingWindow, earningsHistorySearch, earningsPeriodWindow, earningsYearOptions, historyByRentalRows, type EarningsHubScope } from "@/lib/earnings-hub";
 import { selectRevenue } from "@/lib/accounting-revenue";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { RevenueLedger, revenueRowsFromLines, type RevenueParams } from "./RevenueLedger";
@@ -70,7 +71,7 @@ import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
-  period?: string; span?: string; vspan?: string; vday?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
+  period?: string; span?: string; vmonth?: string; vyear?: string; vcar?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
 };
 
@@ -201,33 +202,30 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     day,
     collectLines: true,
   }, source === "owner_pnl");
-  // By Vehicle has its own Month | Week | Day period. It replaces the top date filter for that table
-  // only: the same filters, one more Owner P&L read for the table's window (the charge list is cached).
+  // By Vehicle has its own Vehicle, Month and Year in the toolbar (the chart's controls). They replace the
+  // top date filter for that table only: one more Owner P&L read for the table's window, every car in it,
+  // and the vehicle picker narrows the rows (the charge list is cached).
   const carPeriodOn = ownerOverview && state.report === "by_car";
-  const carWindow = useMemo(() => vehiclePeriod(search.vspan, search.vday, day), [search.vspan, search.vday, day]);
+  const carScope = useMemo(() => vehicleTableScope({ vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day), [search.vmonth, search.vyear, search.vcar, day]);
+  const carWindow = useMemo(() => vehicleTableWindow(carScope, day), [carScope, day]);
   const carRead = useOwnerPnlView({
     preset: "custom",
-    from: carWindow.from,
-    through: carWindow.readThrough,
-    vehicleId: kpiOn("vehicle") ? filters.vehicleId : "",
+    from: carWindow?.from ?? "",
+    through: carWindow?.through ?? "",
+    vehicleId: "",
     driverId: kpiOn("renter") ? filters.renterId : "",
     source: kpiOn("source") ? filters.source : "",
     category: kpiOn("category") && !ledgerOnlyCategory ? filters.category : "",
     day,
-  }, carPeriodOn);
-  const setCarPeriod = (span: VehicleSpan, anchor: string) => go(vehiclePeriodSearch(span, anchor, day), true);
-  const carPrev = shiftVehiclePeriod(carWindow, -1, day);
-  const carNext = shiftVehiclePeriod(carWindow, 1, day);
+  }, carPeriodOn && !!carWindow);
+  // The retired Month | Week | Day keys are cleared from an old link the first time a filter is used.
+  const setCarScope = (patch: Partial<VehicleTableScope>) => go({ ...vehicleTableSearch({ ...carScope, ...patch }, day), vspan: undefined, vday: undefined }, true);
   const carPeriod: CarPeriodControl | undefined = carPeriodOn ? {
-    span: carWindow.span,
-    label: carWindow.label,
-    current: carWindow.current,
-    onSpan: (span) => setCarPeriod(span, carWindow.anchor),
-    onPrev: carPrev ? () => setCarPeriod(carWindow.span, carPrev) : null,
-    onNext: carNext ? () => setCarPeriod(carWindow.span, carNext) : null,
-    view: carRead.view,
+    view: carWindow ? carRead.view : null,
     loading: carRead.loading,
     problem: carRead.problem ?? (carRead.response?.status === "unavailable" ? carRead.response.reason : null),
+    vehicleId: carScope.vehicleId,
+    future: !carWindow,
   } : undefined;
   const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
@@ -440,7 +438,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     ? compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)
     : "";
   const filtersLine = filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels);
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : [rangeLine, filtersLine].filter(Boolean).join(" · ");
+  // By Vehicle shows no range line and no count (Dolmar, Dec 8 2026): its Vehicle, Month and Year are in the toolbar.
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : carPeriodOn ? filterSummary(filters, keys.filter((key) => key !== "period" && key !== "vehicle"), summaryLabels) : [rangeLine, filtersLine].filter(Boolean).join(" · ");
   // Print has no cards, so it keeps the period too.
   const printSummary = fixedView ? FIXED_COSTS_COPY.projectedBasis : [filterSummary(filters, keys, summaryLabels, dayNow), rangeLine].filter(Boolean).join(" · ");
   const count = state.view === "revenue"
@@ -450,7 +449,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
         : state.view === "overview" && owner.view
-          ? (state.report === "by_car" ? recordCount(searchCars((carRead.view ?? owner.view).cars, q, vehicleText).length, "Vehicle", "Vehicles")
+          ? (state.report === "by_car" ? undefined
             : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
             : state.report === "by_month" ? recordCount(owner.view.trend.length, "Month", "Months")
             : state.report === "by_source" ? recordCount(searchRows(owner.view.current.sources, q, (r) => r.label).filter((r) => r.cents !== 0).length, "Source", "Sources")
@@ -500,8 +499,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // ---- left toolbar controls
   const views = accountingViewsFor(tier);
   const subs = expenseSubtabsFor(tier);
-  // By Vehicle links to Expenses > Fixed > Vehicles. Fixed is Owner only, so nobody else gets the link.
-  const canOpenFixed = tierAllows(tier, "owner") && subs.some((s) => s.id === "fixed");
   const left = state.view === "expenses"
     ? <SegmentPills label="Expenses" testId="expense-subtabs" items={EXPENSE_SUBTABS.filter((s) => subs.some((x) => x.id === s.id))} value={state.sub ?? "ledger"} onChange={setSub} />
     : state.view === "overview" && source === "owner_pnl"
@@ -540,6 +537,23 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         left={left}
         right={(
           <>
+            {carPeriodOn ? (
+              <EarningsScopeFilters
+                testId="pnl-car"
+                vehicleLabel="By Vehicle Vehicle"
+                vehicleWidth="sm:w-[15rem]"
+                className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+                vehicles={vehicles as never}
+                vehicleId={carScope.vehicleId}
+                month={carScope.month}
+                year={carScope.year}
+                years={earningsYearOptions(day)}
+                thisYear={Number(day.slice(0, 4)) || carScope.year}
+                onVehicle={(vehicleId) => setCarScope({ vehicleId })}
+                onMonth={(month) => setCarScope({ month })}
+                onYear={(year) => setCarScope({ year })}
+              />
+            ) : null}
             {showSearch ? <ToolbarSearch value={q} onChange={setQ} /> : null}
             {keys.length ? (
               <FiltersButton
@@ -570,7 +584,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       </>)}
 
       {state.view === "overview" && source === "owner_pnl" && (
-        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} {...(carPeriod ? { carPeriod } : {})} {...(canOpenFixed ? { onFixedCosts: () => setSub("fixed") } : {})} />
+        owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} {...(carPeriod ? { carPeriod } : {})} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

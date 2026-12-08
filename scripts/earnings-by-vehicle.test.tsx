@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { buildOwnerPnlView, resolvePnlRange, type PnlPreset } from "../src/lib/owner-pnl-range";
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import { NET_GOAL_PER_CAR, buildFixedCosts, carBudget, carLeftover, fixedCostSummary, goalStatusLabel, projectedCarNet, FIXED_COSTS_COPY, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
-import { PROJECTED_NET_HELP, ProjectedNetCell, vehicleSectionHelp } from "../src/components/admin/OwnerPnlPanel";
+import { CurrentRenter, FIXED_COLUMN_HELP, PROJECTED_NET_HELP, ProjectedNetCell, VEHICLE_COLUMN_HELP, VEHICLE_NET_HELP, goalGap, searchCarRows } from "../src/components/admin/OwnerPnlPanel";
+import { RESERVE_COLUMN_HELP } from "../src/lib/reserve-balance";
 import { STATUS_TEXT } from "../src/lib/status-colors";
 
 const NOW = new Date("2026-12-08T15:00:00Z");
@@ -99,18 +100,19 @@ describe("Projected Net / Mo is the Fixed Costs Projected Profit", () => {
 
 describe("By Vehicle table", () => {
   const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-  const table = panel.slice(panel.indexOf('pnlView === "by_car"'), panel.indexOf("{notices.length > 0"));
+  const table = panel.slice(panel.indexOf('pnlView === "by_car"'), panel.indexOf("notices.length > 0 && ("));
 
   test("columns: Days Rented, Days Idle and Utilization are gone; the money columns stay", () => {
     for (const gone of ["Days Rented", "Days Idle", "Utilization", "row.daysRented", "row.daysIdle", "row.utilizationPct"]) expect(table).not.toContain(gone);
     for (const kept of ['label="Vehicle"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Net"', 'label="Reserve"', 'label="Payback"']) expect(table).toContain(kept);
-    expect(table).toContain("Reserve is the all-time balance through today. The other columns show the selected period.");
+    // The footnote is gone; the Reserve (?) tooltip says it instead.
+    expect(RESERVE_COLUMN_HELP).toContain("all-time balance through today");
   });
 
-  test("Net / Mo (projected) sits right after Net and sorts", () => {
+  test("Projected Net / Mo sits right after Net and sorts", () => {
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
     const net = head.indexOf('label="Net"');
-    const projected = head.indexOf('label="Net / Mo"');
+    const projected = head.indexOf('label="Projected Net / Mo"');
     const reserve = head.indexOf('label="Reserve"');
     expect(net).toBeGreaterThan(-1);
     expect(projected).toBeGreaterThan(net);
@@ -120,42 +122,80 @@ describe("By Vehicle table", () => {
     expect(head).toContain("help={PROJECTED_NET_HELP}");
   });
 
-  test("the cell: amount with Met or Below under it, in the shared palette, goal in the tooltip", () => {
-    const met = renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: 129_667, goalCents: 100_000, goalOverridden: false, status: "met" }} />);
-    expect(met).toContain("$1,296.67");
-    expect(met).toContain(">Met<");
-    expect(met).toContain(STATUS_TEXT.green);
+  test("the cell: green amount with the gap to the goal under it, in the shared palette, goal and gap in the tooltip", () => {
+    // $1,219.41 against the $1,000 goal is +$219.41; $974.22 is $25.78 short (Dolmar's examples).
+    expect(goalGap({ netCents: 121_941, goalCents: NET_GOAL_PER_CAR * 100 })).toEqual({ text: "+$219.41", met: true });
+    expect(goalGap({ netCents: 97_422, goalCents: NET_GOAL_PER_CAR * 100 })).toEqual({ text: "$25.78 short", met: false });
+    expect(goalGap({ netCents: 100_000, goalCents: 100_000 })).toEqual({ text: "+$0.00", met: true });
+    expect(goalGap({ netCents: null, goalCents: 100_000 })).toBeNull();
+    const met = renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: 121_941, goalCents: 100_000, goalOverridden: false, status: "met" }} />);
+    expect(met).toContain("$1,219.41");
+    expect(met).toContain(">+$219.41<");
+    expect(met).not.toContain(">Met<");
+    expect(met).not.toContain(STATUS_TEXT.red);
+    expect(met.match(new RegExp(STATUS_TEXT.green, "g"))!.length).toBe(2);
     expect(met).toContain("Net Goal: $1,000.00 a month");
-    const below = renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: 43_000, goalCents: 100_000, goalOverridden: false, status: "below" }} />);
-    expect(below).toContain(">Below<");
-    expect(below).toContain(STATUS_TEXT.red);
+    expect(met).toContain("+$219.41 over the goal");
+    expect(met).toContain("Projected: monthly rent minus fixed monthly costs.");
+    const below = renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: 97_422, goalCents: 100_000, goalOverridden: false, status: "below" }} />);
+    expect(below).toContain(">$25.78 short<");
+    expect(below).not.toContain(">Below<");
+    // The amount stays green; only the gap line is red.
+    expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.green}[^>]*>\\$974\\.22<`));
+    expect(below).toMatch(new RegExp(`color:${STATUS_TEXT.red}[^>]*>\\$25\\.78 short<`));
+    expect(below).toContain("$25.78 short of the goal");
+    expect(STATUS_TEXT.green).toBe("#1F7F36");
+    expect(STATUS_TEXT.red).toBe("#D70015");
     expect(renderToStaticMarkup(<ProjectedNetCell projected={{ netCents: null, goalCents: 100_000, goalOverridden: false, status: null }} />)).toBe('<span class="text-[#55555E]">-</span>');
     expect(renderToStaticMarkup(<ProjectedNetCell projected={undefined} />)).toContain(">-<");
   });
 
-  test("tooltips: the column says monthly and period independent; the section drops the removed columns", () => {
+  test("tooltips: every explanation that was a heading, link or footnote is in a column (?)", () => {
     expect(PROJECTED_NET_HELP).toContain("Projected Profit on Expenses > Fixed > Vehicles");
-    expect(PROJECTED_NET_HELP).toContain("does not change with the selected period");
+    expect(PROJECTED_NET_HELP).toContain("monthly rent minus its fixed monthly costs");
+    expect(PROJECTED_NET_HELP).toContain("does not change with the month or year chosen");
     expect(PROJECTED_NET_HELP).toContain("$1,000.00 a month");
-    for (const allTime of [true, false]) {
-      const help = vehicleSectionHelp(allTime, true, true);
-      expect(help).not.toContain("Days rented and idle are inside the period");
-      expect(help).toContain("Performance tab");
-      expect(help).toContain("Net / Mo is a monthly projection");
-    }
-    expect(vehicleSectionHelp(true, true, true)).toContain("Payback is all-time net divided by purchase price.");
+    expect(PROJECTED_NET_HELP).toContain("gap to the car's net goal");
+    expect(RESERVE_COLUMN_HELP).toContain("does not change with the month or year chosen");
+    expect(VEHICLE_NET_HELP).toContain("Performance tab");
+    expect(VEHICLE_NET_HELP).toContain("Stripe fees are not split by vehicle");
+    expect(FIXED_COLUMN_HELP).toContain("Expenses > Fixed > Vehicles");
+    expect(VEHICLE_COLUMN_HELP).toContain("always the current renter");
   });
 
-  test("the Fixed Costs link: Owners only", () => {
-    expect(table).toContain("{onFixedCosts ? (");
-    expect(table).toContain("See fixed costs per vehicle →");
+  test("removed from By Vehicle: the heading, the Fixed Costs link, the period bar and both footnotes", () => {
+    for (const gone of ["Vehicle Profitability", "See fixed costs per vehicle", "pnl-fixed-costs-link", "onFixedCosts", "CarPeriodBar", "pnl-reserve-note", "Reserve is the all-time balance through today. The other columns", "This table uses its own period", ">Met<", ">Below<"]) expect(panel).not.toContain(gone);
+    // The page notes (the all-time Stripe sentence among them) are not drawn under By Vehicle.
+    expect(panel).toContain('{pnlView !== "by_car" && notices.length > 0 && (');
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
-    expect(accounting).toContain('const canOpenFixed = tierAllows(tier, "owner") && subs.some((s) => s.id === "fixed");');
-    expect(accounting).toContain('{...(canOpenFixed ? { onFixedCosts: () => setSub("fixed") } : {})}');
-    // Managers get the vehicle P&L, which never receives the link.
-    const managerView = accounting.slice(accounting.indexOf('source === "vehicle_pl" && <ProfitAndLoss'));
-    expect(managerView.slice(0, managerView.indexOf("\n"))).not.toContain("onFixedCosts");
-    // setSub("fixed") is the page's own URL navigation: Expenses > Fixed, Vehicles section (the default section).
-    expect(accounting).toContain('const setSub = (sub: ExpenseSubtab) => go({ view: "expenses", sub: sub === "ledger" ? undefined : sub, section: undefined, ...resetListState });');
+    expect(accounting).not.toContain("onFixedCosts");
+    // No range line and no "10 Vehicles" count on By Vehicle.
+    expect(accounting).toContain('state.report === "by_car" ? undefined');
+    expect(accounting).toMatch(/carPeriodOn \? filterSummary\(filters, keys\.filter\(\(key\) => key !== "period" && key !== "vehicle"\)/);
+  });
+
+  test("the Vehicle subline: plate and the current renter, linked to the driver profile, or Available", () => {
+    expect(table).toContain("detailsAfterPlate={<CurrentRenter renter={row.currentRenter} />}");
+    const linked = renderToStaticMarkup(<CurrentRenter renter={{ name: "Adam Waez", applicationId: null }} />);
+    expect(linked).toContain(">Adam Waez<");
+    expect(renderToStaticMarkup(<CurrentRenter renter={null} />)).toContain(">Available<");
+    expect(renderToStaticMarkup(<CurrentRenter renter={undefined} />)).toContain(">Available<");
+    // The link stops the click so no row or header handler runs.
+    expect(panel).toContain('search={{ tab: "drivers", id: renter.applicationId } as never}');
+    expect(panel).toContain("onClick={(event) => event.stopPropagation()}");
+    const cell = readFileSync(new URL("../src/components/admin/VehicleCell.tsx", import.meta.url), "utf8");
+    expect(cell).toContain("{detailsAfterPlate ? <>{p.plate ? `${p.plate} · ` : \"\"}{detailsAfterPlate}</> : p.detailLine}");
+  });
+
+  test("search matches the current renter's name as well as the car", () => {
+    const rows = [
+      { id: "v1", label: "2019 Toyota Camry · AAA111", currentRenter: { name: "Adam Waez" } },
+      { id: "v2", label: "2020 Honda Civic · BBB222", currentRenter: null },
+    ];
+    expect(searchCarRows(rows, "adam").map((r) => r.id)).toEqual(["v1"]);
+    expect(searchCarRows(rows, "Waez").map((r) => r.id)).toEqual(["v1"]);
+    expect(searchCarRows(rows, "civic").map((r) => r.id)).toEqual(["v2"]);
+    expect(searchCarRows(rows, "").length).toBe(2);
+    expect(panel).toContain("searchCarRows((carView?.cars ?? []).filter((row) => !carPick || row.id === carPick), q, vehicleText)");
   });
 });

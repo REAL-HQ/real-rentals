@@ -1,5 +1,6 @@
 // Per-car running Reserve balance (Earnings). Run: bun test scripts/reserve-balance.test.tsx
 import { describe, expect, test } from "bun:test";
+import { RESERVE_COLUMN_HELP } from "../src/lib/reserve-balance";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import {
@@ -224,6 +225,8 @@ describe("Reserves card and Reserve column", () => {
     expect(panel).toContain('<SortHead label="Reserve" help={RESERVE_COLUMN_HELP}');
     expect(panel).toContain('toggleSort("reserveBalanceCents")');
     expect(panel).toContain("reserveRowTip(row.reserve, money)");
-    expect(panel).toContain("Reserve is the all-time balance through today. The other columns show the selected period.");
+    // The footnote is gone (Dolmar, Dec 8 2026); the column (?) tooltip says it.
+    expect(panel).not.toContain("pnl-reserve-note");
+    expect(RESERVE_COLUMN_HELP).toContain("all-time balance through today");
   });
 });

@@ -7,9 +7,10 @@ import { buildOwnerPnlView, resolvePnlRange, type PnlPreset } from "../src/lib/o
 import type { OwnerPnlDirectory as PnlDir } from "../src/lib/owner-pnl";
 import { buildFixedCosts, type FixedCostItem, type FixedCostVehicle } from "../src/lib/fixed-costs";
 import { buildFleetPerformance, rentedDaysAndRates, weeklyRateOf } from "../src/lib/fleet-performance";
-import { shiftVehiclePeriod, vehiclePeriod, vehiclePeriodLabel, vehiclePeriodSearch, vehicleSpanOf } from "../src/lib/by-vehicle-period";
+import { defaultVehicleTableScope, vehicleTableScope, vehicleTableSearch, vehicleTableWindow } from "../src/lib/by-vehicle-period";
+import { currentRenterByCar } from "../src/lib/owner-pnl-range";
 import { expenseBreakdown, fixedCostBreakdown, sumLines } from "../src/lib/by-vehicle-breakdown";
-import { BreakdownList, CarPeriodBar, FIXED_COLUMN_HELP, PROJECTED_NET_HELP } from "../src/components/admin/OwnerPnlPanel";
+import { BreakdownList, FIXED_COLUMN_HELP, PROJECTED_NET_HELP } from "../src/components/admin/OwnerPnlPanel";
 import { WEEKLY_RATE_HELP, PERFORMANCE_COLS } from "../src/components/admin/accounting/FleetPerformancePanel";
 
 const TODAY = "2026-12-08";
@@ -54,56 +55,95 @@ const viewFor = (from: string, through: string, extra: { allTimeRevenueKnown?: b
   return buildOwnerPnlView({ directory, charges: [], feeTxns: [], range: { preset, ...range }, filter: {}, today: TODAY, revenueKnown: true, allTimeRevenueKnown: extra.allTimeRevenueKnown ?? true, reserveRevenueKnown: true, fixed: basis })!;
 };
 const car = (v: ReturnType<typeof viewFor>, id: string) => v.cars.find((row) => row.id === id)!;
-const month = vehiclePeriod("month", undefined, TODAY);
-const week = vehiclePeriod("week", undefined, TODAY);
-const dayP = vehiclePeriod("day", undefined, TODAY);
+// The windows the table reads. Month is the default; Week and Day are kept here as plain windows
+// so the by-the-day cost and breakdown checks below still cover short ranges.
+const month = { from: "2026-12-01", readThrough: TODAY };
+const week = { from: "2026-12-06", readThrough: TODAY };
+const dayP = { from: TODAY, readThrough: TODAY };
+const VCAR = "11111111-2222-4333-8444-555555555555";
 
-describe("By Vehicle period", () => {
-  test("Month is the default: the current calendar month, read through today", () => {
-    expect(vehicleSpanOf(undefined)).toBe("month");
-    expect(vehicleSpanOf("year")).toBe("month");
-    expect(month).toMatchObject({ span: "month", from: "2026-12-01", through: "2026-12-31", readThrough: TODAY, label: "Dec 1 – Dec 31, 2026", current: true });
-    expect(week).toMatchObject({ from: "2026-12-06", through: "2026-12-12", readThrough: TODAY, label: "Dec 6 – Dec 12, 2026" });
-    expect(dayP).toMatchObject({ from: TODAY, through: TODAY, readThrough: TODAY, label: "Dec 8, 2026" });
-    expect(vehiclePeriodLabel("2026-12-27", "2027-01-02")).toBe("Dec 27, 2026 – Jan 2, 2027");
+describe("By Vehicle filters: Vehicle, Month, Year", () => {
+  test("the default is the current month and year, All Vehicles, read through today", () => {
+    expect(defaultVehicleTableScope(TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
+    expect(vehicleTableScope({}, TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
+    expect(vehicleTableWindow({ year: 2026, month: 12 }, TODAY)).toEqual({ from: "2026-12-01", through: TODAY });
   });
 
-  test("arrows step one period; a period that has not started cannot be opened", () => {
-    expect(shiftVehiclePeriod(month, 1, TODAY)).toBeNull();
-    expect(shiftVehiclePeriod(week, 1, TODAY)).toBeNull();
-    expect(shiftVehiclePeriod(dayP, 1, TODAY)).toBeNull();
-    const nov = vehiclePeriod("month", shiftVehiclePeriod(month, -1, TODAY), TODAY);
-    expect(nov).toMatchObject({ from: "2026-11-01", through: "2026-11-30", readThrough: "2026-11-30", label: "Nov 1 – Nov 30, 2026", current: false });
-    expect(vehiclePeriod("month", shiftVehiclePeriod(nov, 1, TODAY), TODAY).from).toBe("2026-12-01");
-    expect(vehiclePeriod("week", shiftVehiclePeriod(week, -1, TODAY), TODAY)).toMatchObject({ from: "2026-11-29", through: "2026-12-05" });
-    expect(vehiclePeriod("day", shiftVehiclePeriod(dayP, -1, TODAY), TODAY).from).toBe("2026-12-07");
+  test("a finished month is the whole month; All Months is the year through today; a month not started has no window", () => {
+    expect(vehicleTableWindow({ year: 2026, month: 11 }, TODAY)).toEqual({ from: "2026-11-01", through: "2026-11-30" });
+    expect(vehicleTableWindow({ year: 2026, month: null }, TODAY)).toEqual({ from: "2026-01-01", through: TODAY });
+    expect(vehicleTableWindow({ year: 2025, month: null }, TODAY)).toEqual({ from: "2025-01-01", through: "2025-12-31" });
+    expect(vehicleTableWindow({ year: 2026, month: 3 }, "2026-02-10")).toBeNull();
   });
 
-  test("the URL keeps the granularity and the period; defaults stay out of it", () => {
-    expect(vehiclePeriodSearch("month", TODAY, TODAY)).toEqual({ vspan: undefined, vday: undefined });
-    expect(vehiclePeriodSearch("week", TODAY, TODAY)).toEqual({ vspan: "week", vday: undefined });
-    expect(vehiclePeriodSearch("month", "2026-11-17", TODAY)).toEqual({ vspan: undefined, vday: "2026-11-01" });
-    const saved = vehiclePeriodSearch("day", "2026-12-03", TODAY);
-    expect(saved).toEqual({ vspan: "day", vday: "2026-12-03" });
-    // A refresh reads the same period back.
-    expect(vehiclePeriod(saved.vspan, saved.vday, TODAY)).toMatchObject({ span: "day", from: "2026-12-03", through: "2026-12-03" });
-    // A hand-edited or future day falls back to today's period.
-    expect(vehiclePeriod("week", "2027-03-01", TODAY).from).toBe("2026-12-06");
-    expect(vehiclePeriod("week", "not-a-date", TODAY).from).toBe("2026-12-06");
+  test("the URL keeps the filters; defaults stay out of it and a refresh reads them back", () => {
+    expect(vehicleTableSearch({ year: 2026, month: 12, vehicleId: "" }, TODAY)).toEqual({ vmonth: undefined, vyear: undefined, vcar: undefined });
+    expect(vehicleTableSearch({ year: 2026, month: null, vehicleId: "" }, TODAY)).toEqual({ vmonth: "all", vyear: undefined, vcar: undefined });
+    const saved = vehicleTableSearch({ year: 2025, month: 11, vehicleId: VCAR }, TODAY);
+    expect(saved).toEqual({ vmonth: "11", vyear: "2025", vcar: VCAR });
+    expect(vehicleTableScope(saved, TODAY)).toEqual({ year: 2025, month: 11, vehicleId: VCAR });
+    expect(vehicleTableScope({ vmonth: "all" }, TODAY)).toEqual({ year: 2026, month: null, vehicleId: "" });
+    // Hand-edited values fall back to the default.
+    expect(vehicleTableScope({ vmonth: "13", vyear: "1999", vcar: "nope" }, TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
+    expect(vehicleTableScope({ vyear: "2031" }, TODAY).year).toBe(2026);
+  });
+
+  test("old vspan / vday links fall back to the default; the page reads only the new keys", () => {
+    expect(vehicleTableScope({ vspan: "week", vday: "2026-11-29" } as never, TODAY)).toEqual(defaultVehicleTableScope(TODAY));
     const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
-    expect(admin).toContain('vspan: ["accounting"]');
-    expect(admin).toContain('vday: ["accounting"]');
-    expect(admin).toContain('"span", "vspan", "vday", "from"');
+    for (const key of ["vmonth", "vyear", "vcar"]) expect(admin).toContain(`${key}: ["accounting"]`);
+    expect(admin).toContain('"span", "vmonth", "vyear", "vcar", "from"');
+    expect(admin).not.toMatch(/\bvspan\??:|\bvday\??:|"vspan"|"vday"/);
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
-    expect(accounting).toContain("go(vehiclePeriodSearch(span, anchor, day), true)");
-    expect(accounting).toContain("vehiclePeriod(search.vspan, search.vday, day)");
+    expect(accounting).toContain("go({ ...vehicleTableSearch({ ...carScope, ...patch }, day), vspan: undefined, vday: undefined }, true)");
+    expect(accounting).toContain("vehicleTableScope({ vmonth: search.vmonth, vyear: search.vyear, vcar: search.vcar }, day)");
+    expect(accounting).not.toMatch(/search\.vspan|search\.vday/);
   });
 
-  test("the bar: Month | Week | Day, arrows, the range and the own-period note", () => {
-    const html = renderToStaticMarkup(<CarPeriodBar period={{ span: "month", label: month.label, current: true, onSpan: () => {}, onPrev: () => {}, onNext: null, view: null, loading: false, problem: null }} />);
-    for (const text of [">Month<", ">Week<", ">Day<", "Dec 1 – Dec 31, 2026", "Previous Period", "Next Period", "This table uses its own period, not the date filter at the top."]) expect(html).toContain(text);
-    expect(html).toMatch(/data-testid="pnl-car-span-month"[^>]*|aria-selected="true"[^>]*data-testid="pnl-car-span-month"/);
-    expect(html).toMatch(/aria-label="Next Period"[^>]*disabled=""/);
+  test("the toolbar uses the chart's own controls, next to search and Filters", () => {
+    const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
+    const hub = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
+    const shared = readFileSync(new URL("../src/components/admin/accounting/EarningsScopeFilters.tsx", import.meta.url), "utf8");
+    expect(hub).toContain("<EarningsScopeFilters");
+    expect(accounting).toMatch(/\{carPeriodOn \? \(\s*<EarningsScopeFilters[\s\S]*?\) : null\}\s*\{showSearch \? <ToolbarSearch/);
+    for (const text of ["VehicleCombobox", "AppSelect", "SearchableSelect", "All Vehicles", "All Months"]) expect(shared).toContain(text);
+    expect(shared).not.toMatch(/<select\b/);
+    // The picker narrows rows; the read itself covers every car.
+    expect(accounting).toMatch(/const carRead = useOwnerPnlView\(\{[\s\S]*?vehicleId: "",/);
+  });
+});
+
+describe("the current renter", () => {
+  const people = [{ driverId: "d1", name: "Adam Waez" }, { driverId: "d2", name: "Regina Littles" }, { driverId: "d3", name: "Old Renter" }];
+  const R = (id: string, vehicleId: string, driverId: string, status: string, startDate: string, applicationId: string | null = `app-${driverId}`) => ({ id, vehicleId, customerId: null, subscriptionId: null, driverId, applicationId, status, startDate, endDate: null });
+  test("the active rental's driver, else the rental holding the car, else nobody", () => {
+    const map = currentRenterByCar({
+      people,
+      rentals: [
+        R("r1", "v1", "d3", "closed", "2026-10-01"),
+        R("r2", "v1", "d1", "active", "2026-12-01"),
+        R("r3", "v2", "d2", "pending_reservation", "2026-12-10"),
+        R("r4", "v3", "d3", "closed", "2026-09-01"),
+        R("r5", "v4", "d2", "reserved", "2026-12-12"),
+        R("r6", "v4", "d1", "active", "2026-11-01"),
+        R("r7", "v5", "d3", "cancelled", "2026-12-01"),
+      ] as PnlDir["rentals"],
+    });
+    expect(map.get("v1")).toEqual({ name: "Adam Waez", applicationId: "app-d1" });
+    expect(map.get("v2")).toEqual({ name: "Regina Littles", applicationId: "app-d2" });
+    expect(map.has("v3")).toBe(false);
+    // Active wins over a reservation on the same car.
+    expect(map.get("v4")!.name).toBe("Adam Waez");
+    expect(map.has("v5")).toBe(false);
+  });
+  test("the row carries today's renter in every period, and null when nobody has the car", () => {
+    const named = { ...directory, people: [{ driverId: "d1", name: "Adam Waez" }], rentals: rentals.map((r) => ({ ...r, driverId: "d1", applicationId: "app-1" })) as PnlDir["rentals"] };
+    for (const [from, through] of [["2026-12-01", TODAY], ["2026-11-01", "2026-11-30"], ["2026-01-01", TODAY]] as const) {
+      const range = resolvePnlRange({ preset: "custom", now: NOW, from, through })!;
+      const v = buildOwnerPnlView({ directory: named, charges: [], feeTxns: [], range: { preset: "custom", ...range }, filter: {}, today: TODAY, revenueKnown: true, allTimeRevenueKnown: true, reserveRevenueKnown: true, fixed: basis })!;
+      expect(car(v, "v1").currentRenter).toEqual({ name: "Adam Waez", applicationId: "app-1" });
+      expect(car(v, "v2").currentRenter).toBeNull();
+    }
   });
 });
 
@@ -141,17 +181,17 @@ describe("Weekly Rate column", () => {
     expect(weeklyRateOf(undefined, "275")).toEqual({ weeklyRate: 275, weeklyRateSource: "listed", weeklyRateCount: 0 });
   });
 
-  test("columns: Weekly Rate right after Vehicle, Net / Mo after Net, Reserve last", () => {
+  test("columns: Weekly Rate right after Vehicle, Projected Net / Mo after Net, Reserve last", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    const table = panel.slice(panel.indexOf('pnlView === "by_car"'), panel.indexOf("{notices.length > 0"));
+    const table = panel.slice(panel.indexOf('pnlView === "by_car"'), panel.indexOf("notices.length > 0 && ("));
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
-    const order = ['label="Vehicle"', 'label="Weekly Rate"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Net"', 'label="Net / Mo"', 'label="Payback"', 'label="Reserve"'].map((label) => head.indexOf(label));
+    const order = ['label="Vehicle"', 'label="Weekly Rate"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Net"', 'label="Projected Net / Mo"', 'label="Payback"', 'label="Reserve"'].map((label) => head.indexOf(label));
     expect(order.every((at) => at > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(head.slice(order[9])).not.toContain("<SortHead", 10);
     expect(head).toContain('toggleSort("weeklyRate")');
     expect(head).toContain("help={WEEKLY_RATE_HELP}");
-    expect(panel).not.toContain("Projected Net / Mo");
+    expect(panel).not.toContain('label="Net / Mo"');
     expect(PROJECTED_NET_HELP).toContain("Projected");
     expect(PROJECTED_NET_HELP).toContain("monthly rent minus its fixed monthly costs");
   });
