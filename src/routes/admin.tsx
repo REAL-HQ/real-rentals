@@ -156,7 +156,7 @@ type AdminSearch = {
   add?: "1";
   /** Settings workspace section, or Accounting > Expenses > Fixed (vehicles, commercial, renter, gps, reserve). */
   section?: string;
-  /** Accounting: Expenses subtab (ledger | fixed | reimbursements) and Overview report (summary | by_car | by_category | by_month). `view` holds Overview | Revenue | Expenses. */
+  /** Accounting: Expenses subtab (ledger | fixed | reimbursements) and Overview report (by_car default | by_category | by_month | by_source | by_renter | summary). `view` holds Overview | Revenue | Expenses. */
   sub?: string;
   report?: string;
   recordTab?: string;

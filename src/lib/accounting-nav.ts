@@ -33,14 +33,19 @@ export type ExpenseSubtab = (typeof EXPENSE_SUBTABS)[number]["id"];
 
 /** Overview report switch. Source and renter lists live here too, one tab each. */
 export const REPORT_VIEWS = [
-  { id: "summary", label: "Summary" },
   { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
   { id: "by_source", label: "By Source" },
   { id: "by_renter", label: "By Renter" },
+  { id: "summary", label: "Summary" },
 ] as const;
 export type ReportView = (typeof REPORT_VIEWS)[number]["id"];
+/**
+ * The report Overview opens on when the URL names none (Dolmar, Dec 8 2026: By Vehicle first).
+ * Every other report, Summary included, is written to the URL, so a refresh and an old link keep it.
+ */
+export const DEFAULT_REPORT_VIEW: ReportView = "by_car";
 
 /**
  * Who may open what. Matches the access each screen had before the merge:
@@ -117,7 +122,7 @@ export function resolveAccountingState(search: AccountingSearchInput, tier: Staf
       if (!subs.some((s) => s.id === sub)) sub = subs[0]?.id ?? "ledger";
     }
   }
-  const report: ReportView = isReport(search.report) ? search.report : "summary";
+  const report: ReportView = isReport(search.report) ? search.report : DEFAULT_REPORT_VIEW;
   const section = view === "expenses" && sub === "fixed" && search.section ? resolveFixedCostSection(search.section) : null;
   return { view, sub, report, section: section && section !== "vehicles" ? section : null };
 }
@@ -128,7 +133,7 @@ export function accountingSearch(state: Partial<AccountingState>): { tab: "accou
   const view = state.view ?? "overview";
   if (view !== "overview") out.view = view;
   if (view === "expenses" && state.sub && state.sub !== "ledger") out.sub = state.sub;
-  if (view === "overview" && state.report && state.report !== "summary") out.report = state.report;
+  if (view === "overview" && state.report && state.report !== DEFAULT_REPORT_VIEW) out.report = state.report;
   if (view === "expenses" && state.sub === "fixed" && state.section && state.section !== "vehicles") out.section = state.section;
   return out;
 }

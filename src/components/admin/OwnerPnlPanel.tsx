@@ -31,12 +31,12 @@ import { STATUS_TEXT } from "@/lib/status-colors";
 
 /** View switch (Dolmar, Nov 28 2026): one report at a time, same filters. */
 export const PNL_VIEWS = [
-  { id: "summary", label: "Summary" },
   { id: "by_car", label: "By Vehicle" },
   { id: "by_category", label: "By Category" },
   { id: "by_month", label: "By Month" },
   { id: "by_source", label: "By Source" },
   { id: "by_renter", label: "By Renter" },
+  { id: "summary", label: "Summary" },
 ] as const;
 export type PnlViewId = (typeof PNL_VIEWS)[number]["id"];
 

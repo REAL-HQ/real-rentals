@@ -66,7 +66,9 @@ describe("navigation", () => {
       expect(resolveAdminTab({ urlTab: tab, tier: "owner", navTabs: [] })).toBe("accounting");
       expect(resolveAdminTab({ urlTab: tab, tier: "coordinator", navTabs: [] })).toBe("overview");
     }
-    expect(legacyAccountingSearch("owner_pnl", { view: "by_car" })?.report).toBe("by_car");
+    // By Vehicle is the default report since Dec 8 2026, so the old link lands on it with no report in the URL.
+    expect(resolveAccountingState(legacyAccountingSearch("owner_pnl", { view: "by_car" })!, "owner").report).toBe("by_car");
+    expect(legacyAccountingSearch("owner_pnl", { view: "by_month" })?.report).toBe("by_month");
     expect(legacyAccountingSearch("fixed_costs", { section: "gps" })?.section).toBe("gps");
     expect(legacyAccountingSearch("expenses", { add: "1" })?.add).toBe("1");
     expect(legacyAccountingSearch("bookings", {})).toBeNull();
@@ -97,7 +99,9 @@ describe("tabs and permissions", () => {
     expect(resolveAccountingState({ view: "expenses", sub: "fixed" }, "manager").sub).toBe("ledger");
     expect(resolveAccountingState({ view: "expenses" }, "owner").sub).toBe("ledger");
     expect(resolveAccountingState({ add: "1" }, "owner")).toMatchObject({ view: "expenses", sub: "ledger" });
-    expect(accountingSearch({ view: "overview", report: "summary" })).toEqual({ tab: "accounting" });
+    // Dec 8 2026: By Vehicle is the default report, so it is the one left out of the URL. Summary is written out.
+    expect(accountingSearch({ view: "overview", report: "by_car" })).toEqual({ tab: "accounting" });
+    expect(accountingSearch({ view: "overview", report: "summary" })).toEqual({ tab: "accounting", report: "summary" });
   });
 });
 

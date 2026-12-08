@@ -9,6 +9,7 @@ import {
   ACCOUNTING_TITLE,
   EXPENSE_SUBTABS,
   REPORT_VIEWS,
+  DEFAULT_REPORT_VIEW,
   accountingViewsFor,
   expenseSubtabsFor,
   overviewSource,
@@ -333,7 +334,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // ---- view switches
   const setView = (view: AccountingView) => go({ view: view === "overview" ? undefined : view, sub: undefined, report: undefined, section: undefined, ...resetListState });
   const setSub = (sub: ExpenseSubtab) => go({ view: "expenses", sub: sub === "ledger" ? undefined : sub, section: undefined, ...resetListState });
-  const setReport = (report: ReportView) => go({ report: report === "summary" ? undefined : report }, true);
+  const setReport = (report: ReportView) => go({ report: report === DEFAULT_REPORT_VIEW ? undefined : report }, true);
   const setQ = useCallback((next: string) => go({ q: next.trim() ? next : undefined, page: undefined }, true), [go]);
 
   // ---- three-dot actions
