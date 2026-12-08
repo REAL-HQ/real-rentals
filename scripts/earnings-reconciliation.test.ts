@@ -491,7 +491,7 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
  *   green  #4CD964  1.84:1    orange #FF9500  2.20:1    red #FF3B30  3.55:1    yellow #FFCC33  1.51:1
  * Only red reaches the 3:1 large-text level; none reaches 4.5:1. Dolmar asked for the hue itself on
  * the green, orange and red numbers, so they are not darkened. Yellow's number is dark (#111114,
- * 18.85:1) and only its top bar is yellow. The filled Actual Net card carries dark text: 10.25:1 on
+ * 18.85:1). No card has a colored top bar. The filled Actual Net card carries dark text: 10.25:1 on
  * green, 5.31:1 on red.
  */
 describe("the six summary cards", () => {
@@ -615,17 +615,20 @@ describe("the six summary cards", () => {
     expect(negative.number[2]).toBe("-$0.01");
   });
 
-  test("the other five are white with a 4px top bar in a STATUS_COLORS base hue, and the number in the same hue (yellow's number is dark)", () => {
+  test("the other five are plain white with the neutral border and no colored top bar, and the number in a STATUS_COLORS base hue (yellow's number is dark)", () => {
     const base = [STATUS_COLORS.green, STATUS_COLORS.yellow, STATUS_COLORS.orange, STATUS_COLORS.red] as string[];
     expect(base).toEqual(["#4CD964", "#FFCC33", "#FF9500", "#FF3B30"]);
     const expected: Record<string, string> = { Revenue: STATUS_COLORS.green, Expenses: STATUS_COLORS.red, "Upcoming Revenue": STATUS_COLORS.yellow, Overdue: STATUS_COLORS.orange, "Projected Net": STATUS_COLORS.green };
     for (const part of dec.parts.filter((p) => !p.filled)) {
       expect(part.markup).toMatch(/^<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3\.5 border-\[#EDEDF0\] bg-white"/);
       expect(part.background).toBeNull();
-      expect(part.markup).toContain('class="absolute inset-x-0 top-0 h-1"');
-      expect(part.bar).toBe(expected[part.label]!);
-      expect(base).toContain(part.bar!);
-      expect(part.number[1]).toBe(part.label === "Upcoming Revenue" ? STATUS_ON_FILL : part.bar!);
+      // Dec 8 2026: the 4px colored top bar is gone from every card.
+      expect(part.bar).toBeNull();
+      expect(part.markup).not.toContain("data-kpi-bar");
+      expect(part.markup).not.toContain("top-0 h-1");
+      expect(base).toContain(expected[part.label]!);
+      expect(STATUS_COLORS[part.tone]).toBe(expected[part.label]!);
+      expect(part.number[1]).toBe(part.label === "Upcoming Revenue" ? STATUS_ON_FILL : expected[part.label]!);
       expect(part.number[1]).toBe(kpiNumberColor(part.tone));
       expect(part.markup).toContain("font-bold");
     }
