@@ -289,16 +289,15 @@ export function EarningsHubView({
       </div>
 
       <KpiRow allYears={year === null} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
-      {periodText ? <p className="mt-3 text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
-
-      <div className="mt-4 flex justify-end">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1" data-testid="earnings-hub-footer">
+        {periodText ? <p className="text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
         <button
           type="button"
           onClick={() => onHistory()}
-          className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#D03020] hover:underline"
+          className="ml-auto inline-flex items-center gap-1 text-[13px] font-semibold text-[#D03020] hover:underline"
           data-testid="earnings-hub-history"
         >
-          Transaction History <ArrowRight className="h-3.5 w-3.5" />
+          View Payments <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </section>

@@ -279,6 +279,23 @@ describe("header source", () => {
     expect(src).toContain("earnings-hub-period");
     expect(src).not.toContain("earnings-hub-earned-note");
   });
+  test("the period label and the View Payments link share one row under the cards (Dec 8 2026)", () => {
+    const row = src.match(/<div className="([^"]*)" data-testid="earnings-hub-footer">([\s\S]*?)\n      <\/div>/);
+    expect(row).not.toBeNull();
+    const cls = row![1].split(" ");
+    for (const c of ["mt-3", "flex", "flex-wrap", "items-center", "justify-between", "gap-x-4", "gap-y-1"]) expect(cls).toContain(c);
+    const body = row![2];
+    // Both live inside that one row, label first; neither keeps a top margin or wrapper of its own.
+    expect(body.indexOf('data-testid="earnings-hub-period"')).toBeGreaterThan(-1);
+    expect(body.indexOf('data-testid="earnings-hub-history"')).toBeGreaterThan(body.indexOf('data-testid="earnings-hub-period"'));
+    expect(body).not.toMatch(/mt-\d/);
+    expect(body).not.toContain("justify-end");
+    // With no period text the link is the only child and still sits on the right.
+    expect(body).toMatch(/className="ml-auto inline-flex items-center/);
+    expect(body).toContain("onClick={() => onHistory()}");
+    expect(body).toMatch(/View Payments <ArrowRight/);
+    expect(src).not.toContain("Transaction History <ArrowRight");
+  });
   test("the Expenses card is filled with the chart's own red (Dec 8 2026: one palette for cards and bars)", () => {
     const card = src.match(/<KpiCard id="expenses"[^\n]*/)?.[0] ?? "";
     expect(card).toContain("fill={STATUS_CARD.red}");
