@@ -17,7 +17,7 @@ Base: `https://drivereal.com/api/public/fleet/`
 |---|---|---|
 | `status` | read: whole-journey digest, one lead's journey and next step, lookup by any phone/email, a renter's balance | [fleet-status.md](fleet-status.md) |
 | `applicants` | read: review queue and one applicant's review packet | [fleet-applicant-review.md](fleet-applicant-review.md) |
-| `applicant-decision` | approve (no hard blockers), decline (reason required; `skip_notify` skips the email and text), or needs_staff | [fleet-applicant-review.md](fleet-applicant-review.md) |
+| `applicant-decision` | approve (no hard blockers; `approved_by_staff` override for a Partial application, Dec 9), decline (reason required; `skip_notify` skips the email and text), or needs_staff | [fleet-applicant-review.md](fleet-applicant-review.md) |
 | `profile-note` | append a note on the driver profile, attributed to FLEET | [fleet-applicant-review.md](fleet-applicant-review.md) |
 | `contact-status` | set a lead's Contact Status (Attempted, Voicemail, Contacted, Follow-Up, Documents, Unresponsive only), Latest Note and Next Follow-Up like staff do; contact columns only, never `applications.status`; refuses Interested/Declined/Unqualified (403), closed leads, newer staff changes, downgrades and paused leads; author shows FLEET | [fleet-contact-status.md](fleet-contact-status.md) |
 | `license-facts` | save DOB / expiry / number / state read off the license photo (never "verified") | fleet-license-facts.md (PR 376) |

@@ -231,6 +231,62 @@ describe("terms confirmation waived for approved applicants, staff or FLEET (Dol
     }
   });
 
+  test("approved_by_staff (Dec 9 2026): an Approved applicant with no approval entry sends without a renter YES, and the reason is audited", async () => {
+    const db = fakeDb(withAudit("approved", []));
+    const r = await call(db, { lead_id: A, approved_by_staff: "Dolmar approved Jose by text on Dec 9" });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ ok: true, agreement_id: "agr-1", confirmation_id: null, terms_confirmation_waived: true, approved_by: "Staff (approved_by_staff)", approved_by_staff: "Dolmar approved Jose by text on Dec 9" });
+    expect(r.issued).toHaveLength(1);
+    const waiver = r.audits.find((e) => e.action === "agreement.terms_confirmation_waived_approved");
+    expect(waiver.summary).toContain("approved_by_staff: Dolmar approved Jose by text on Dec 9");
+    expect(waiver.metadata).toMatchObject({ approved_by_staff: "Dolmar approved Jose by text on Dec 9", approval_audit_id: null, approved_by_kind: "staff" });
+    expect(r.audits.find((e) => e.action === "agreement.fleet_sent").metadata).toMatchObject({ channel: "waived_approved", approved_by_staff: "Dolmar approved Jose by text on Dec 9" });
+    expect(db.state.agreement_terms_confirmations).toHaveLength(0);
+  });
+  test("approved_by_staff on top of a recorded approval keeps that approval and adds the reason", async () => {
+    const db = fakeDb(withAudit("approved", [fleetRow()]));
+    const r = await call(db, { lead_id: A, approved_by_staff: "Dolmar approved on Dec 9" });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ approved_by: "FLEET (automated)", approved_by_staff: "Dolmar approved on Dec 9" });
+    expect(r.audits.find((e) => e.action === "agreement.terms_confirmation_waived_approved").metadata).toMatchObject({ approval_audit_id: "aud-f", approved_by_staff: "Dolmar approved on Dec 9" });
+  });
+  test("approved_by_staff needs 8+ characters, and the applicant must be Approved: nothing is sent otherwise", async () => {
+    for (const reason of ["ok", "short", "       "]) {
+      const r = await call(fakeDb(withAudit("approved", [])), { lead_id: A, approved_by_staff: reason });
+      expect(r.status).toBe(400);
+      expect(r.issued).toHaveLength(0);
+    }
+    for (const status of ["partial", "new", "reviewing", "declined", "suspended", "active"]) {
+      const r = await call(fakeDb(withAudit(status, [])), { lead_id: A, approved_by_staff: "Dolmar approved on Dec 9" });
+      expect([status, r.status === 400 || r.status === 409]).toEqual([status, true]);
+      expect(r.issued).toHaveLength(0);
+      expect(r.audits.some((e) => e.action === "agreement.terms_confirmation_waived_approved")).toBe(false);
+    }
+  });
+  test("approved_by_staff does not skip the other gates: DNC, an agreement already out, and the agreement blockers (DMV, license fields, address, term, vehicle, rate, deposit)", async () => {
+    const reason = { lead_id: A, approved_by_staff: "Dolmar approved on Dec 9" };
+    const dnc = await call(fakeDb(withAudit("approved", [])), reason, { dnc: true });
+    expect([dnc.status, dnc.body.error]).toEqual([409, expect.stringContaining("DNC List")]);
+    const out = await call(fakeDb(withAudit("approved", [])), reason, { open: true });
+    expect(out.status).toBe(409);
+    const blockers = [{ field: "dmv_check", label: "State DMV Check", why: "No Valid check in the last 24 hours" }, { field: "license_number", label: "License Number", why: "missing" }];
+    const blocked = await call(fakeDb(withAudit("approved", [])), reason, { check: { ...okCheck, blockers } });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.blockers).toHaveLength(2);
+    const noVehicle = await call(fakeDb(withAudit("approved", [])), reason, { check: { ...okCheck, vehicleId: null } });
+    expect(noVehicle.status).toBe(409);
+    const noRate = await call(fakeDb(withAudit("approved", [])), reason, { check: { ...okCheck, weeklyRate: null } });
+    expect(noRate.status).toBe(409);
+    for (const r of [dnc, out, blocked, noVehicle, noRate]) expect(r.issued).toHaveLength(0);
+  });
+  test("a full terms_confirmation still works as before; the reason is ignored when it is sent", async () => {
+    const db = fakeDb(withAudit("approved", []));
+    const r = await call(db, { lead_id: A, terms_confirmation: conf(), approved_by_staff: "Dolmar approved on Dec 9" });
+    expect(r.status).toBe(201);
+    expect(r.body.terms_confirmation_waived).toBeUndefined();
+    expect(db.state.agreement_terms_confirmations).toHaveLength(1);
+  });
+
   test("DNC List still blocks: staff-approved waiver and confirmed sends both refuse", async () => {
     const calls: any[] = [];
     const db = fakeDb(withAudit("approved", [approvedRow()]));

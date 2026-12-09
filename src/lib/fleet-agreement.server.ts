@@ -66,7 +66,10 @@ export type AgreementDeps = FleetDeps & {
   dncSuppressed?: (admin: Admin, who: { applicationId: string; phone: string | null; email: string | null }) => Promise<boolean>;
 };
 
-export type StaffApproval = { approved_by_kind: "staff" | "fleet"; approved_at: string; approver_user_id: string | null; approver_email: string | null; approver_role: string | null; audit_id: string | null };
+export type StaffApproval = { approved_by_kind: "staff" | "fleet"; approved_at: string; approver_user_id: string | null; approver_email: string | null; approver_role: string | null; audit_id: string | null; /** approved_by_staff: the written reason FLEET sent with this call. */ staff_reason?: string | null };
+
+/** Shortest written approved_by_staff reason send-agreement takes. */
+export const STAFF_REASON_MIN_CHARS = 8;
 
 /**
  * Who made the applicant's current approval. Approval is recorded as the
@@ -297,6 +300,14 @@ export async function handleFleetSendAgreement(request: Request, deps: Agreement
   const isStaff = !!rawConf && typeof rawConf === "object" && String(rawConf.channel ?? "").toLowerCase() === "staff";
   // No confirmation at all: allowed only for an Approved applicant with an approval on record (checked below).
   const waiverCandidate = rawConf == null;
+  // approved_by_staff (Dec 9 2026): a written reason instead of a renter YES.
+  // Used only when terms_confirmation is absent. The applicant must still be
+  // Approved; every other check below still runs.
+  let staffReason: string | null = null;
+  if (body.approved_by_staff != null && body.approved_by_staff !== "") {
+    staffReason = cleanText(body.approved_by_staff, 500);
+    if (staffReason.length < STAFF_REASON_MIN_CHARS) return fleetJson(400, { ok: false, error: `approved_by_staff must be a written reason of at least ${STAFF_REASON_MIN_CHARS} characters (who approved and why no renter text is needed).` });
+  }
   let conf: { ok: true; value: TermsConfirmation } | null = null;
   if (waiverCandidate) {
     // decided after the applicant is read
@@ -329,8 +340,15 @@ export async function handleFleetSendAgreement(request: Request, deps: Agreement
   if (!app.data || app.data.deleted_at) return fleetJson(404, { ok: false, error: "Applicant not found." });
   let staffApproval: StaffApproval | null = null;
   if (waiverCandidate) {
-    if (String(app.data.status) === "approved") staffApproval = await (deps.staffApproval ?? loadStaffApproval)(admin, leadId);
-    if (!staffApproval) return fleetJson(400, { ok: false, error: "terms_confirmation is required.", hint: "Waived only for an Approved applicant with an approval on record (staff, owner or FLEET)." });
+    if (String(app.data.status) === "approved") {
+      staffApproval = await (deps.staffApproval ?? loadStaffApproval)(admin, leadId);
+      if (staffReason) {
+        staffApproval = staffApproval
+          ? { ...staffApproval, staff_reason: staffReason }
+          : { approved_by_kind: "staff", approved_at: now.toISOString(), approver_user_id: null, approver_email: null, approver_role: "Staff (approved_by_staff)", audit_id: null, staff_reason: staffReason };
+      }
+    }
+    if (!staffApproval) return fleetJson(400, { ok: false, error: "terms_confirmation is required.", hint: "Send terms_confirmation, or approved_by_staff (a written reason of 8+ characters) for an Approved applicant. Also waived without either for an Approved applicant with an approval on record (staff, owner or FLEET)." });
   }
   if (String(app.data.status) !== "approved") {
     const active = String(app.data.status) === "active";
@@ -460,7 +478,7 @@ async function sendWaived(x: {
   const terms = { weekly_rate: check.weeklyRate, reservation_fee: x.feeCharged, deposit: check.deposit, start_date: check.startDate, vehicle_id: check.vehicleId };
   await audit({
     action: "agreement.terms_confirmation_waived_approved",
-    summary: `Terms confirmation waived for ${FLEET_ACTOR_LABEL}: applicant approved by ${approver}`.slice(0, 300),
+    summary: `Terms confirmation waived for ${FLEET_ACTOR_LABEL}: applicant approved by ${approver}${sa.staff_reason ? ` (approved_by_staff: ${sa.staff_reason})` : ""}`.slice(0, 300),
     entityType: "application",
     entityId: leadId,
     metadata: {
@@ -473,6 +491,7 @@ async function sendWaived(x: {
       approved_by_role: sa.approver_role,
       approved_at: sa.approved_at,
       approval_audit_id: sa.audit_id,
+      ...(sa.staff_reason ? { approved_by_staff: sa.staff_reason } : {}),
       idempotency_key: x.idem,
       terms,
     },
@@ -491,7 +510,7 @@ async function sendWaived(x: {
     summary: `Rental agreement sent by ${FLEET_ACTOR_LABEL}; applicant approved by ${approver} (terms confirmation waived)`.slice(0, 300),
     entityType: "application",
     entityId: leadId,
-    metadata: { decided_by: FLEET_ACTOR_LABEL, agreement_id: sent.id, confirmation_id: null, channel: "waived_approved", terms_confirmation_waived: true, approved_by_kind: sa.approved_by_kind, approved_by_email: sa.approver_email, approved_at: sa.approved_at, terms },
+    metadata: { decided_by: FLEET_ACTOR_LABEL, agreement_id: sent.id, confirmation_id: null, channel: "waived_approved", terms_confirmation_waived: true, approved_by_kind: sa.approved_by_kind, approved_by_email: sa.approver_email, approved_at: sa.approved_at, ...(sa.staff_reason ? { approved_by_staff: sa.staff_reason } : {}), terms },
   });
   {
     const { recordFleetLifecycleStep } = await import("@/lib/fleet-lifecycle.server");
@@ -505,6 +524,7 @@ async function sendWaived(x: {
     terms_confirmation_waived: true,
     approved_by: approver,
     approved_at: sa.approved_at,
+    ...(sa.staff_reason ? { approved_by_staff: sa.staff_reason } : {}),
     delivery: sent.delivery,
     terms: { weekly_rate: check.weeklyRate, deposit: check.deposit, start_date: check.startDate, vehicle: check.vehicleLabel },
   });
