@@ -275,6 +275,20 @@ describe("FLEET endpoint", () => {
     expect(db.state.applications[0].mvr_status).toBe("pending");
     expect((await S.handleFleetBackgroundReport(req({ provider: "fl_dmv", lead_id: APP, report_url: "https://rent-id.io/rentid/req_1793719376790_jn4khlc48" }), { admin: db, env: ENV, audit, gate: on })).status).toBe(400);
   });
+  test("FL DMV check with document_ids: evidence already filed under screening is linked; another category or driver is refused (Dec 9 2026)", async () => {
+    const db = fakeDb(seed());
+    const body = { provider: "fl_dmv", lead_id: APP, license_status: "valid", license_state: "FL", checked_at: "2026-11-21T18:30:00Z", note: "FLHSMV check, screenshot attached.", document_ids: [DOC] };
+    const ok = await S.handleFleetBackgroundReport(req(body), { admin: db, env: ENV, audit, gate: on, now: () => new Date("2026-11-21T19:00:00Z") });
+    const j: any = await ok.json();
+    expect(ok.status).toBe(201);
+    expect(j).toMatchObject({ report_type: "dmv_license_check", status: "reported", document_ids: [DOC] });
+    expect(db.state.background_report_documents).toHaveLength(1);
+    for (const bad of [{ document_ids: [DOC_OTHER] }, { document_ids: ["not-a-uuid"] }, { document_ids: "x" }]) {
+      const r = await S.handleFleetBackgroundReport(req({ ...body, ...bad, idempotency_key: `bad-${JSON.stringify(bad)}` }), { admin: db, env: ENV, audit, gate: on, now: () => new Date("2026-11-21T19:00:00Z") });
+      expect(r.status).toBe(400);
+    }
+    expect(db.state.background_reports).toHaveLength(1);
+  });
   test("a file that cannot be filed saves no entry", async () => {
     const db = fakeDb(seed());
     const res = await S.handleFleetBackgroundReport(req({ lead_id: APP, order_id: "N4KHLC48", criminal_record: "detected", content_base64: "x" }), { admin: db, env: ENV, audit, gate: on, fileDocument: async () => ({ ok: false, status: 409, error: "The FLEET Document Uploads switch is Off." }) });

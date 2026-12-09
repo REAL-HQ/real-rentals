@@ -438,12 +438,21 @@ export async function handleFleetBackgroundReport(request: Request, deps: Backgr
   if (body.content_base64 != null && body.content_base64 !== "") incoming.push({ fileName: body.file_name, contentBase64: body.content_base64 });
   if (incoming.length > MAX_FILES_PER_REPORT) return fleetJson(400, { ok: false, error: `Up to ${MAX_FILES_PER_REPORT} files per call.` });
   const label = `Background Report${reference ? ` ${reference}` : ""}`.slice(0, 140);
-  const documentIds: string[] = [];
+  // document_ids: evidence already filed on this driver (category screening),
+  // for example the screenshot FLEET uploaded to driver-document. saveBackgroundReport
+  // checks each belongs to the driver and is a screening file.
+  let existingDocIds: string[] = [];
+  if (body.document_ids != null) {
+    if (!Array.isArray(body.document_ids) || body.document_ids.some((d: unknown) => !UUID_RE.test(String(d)))) return fleetJson(400, { ok: false, error: "document_ids must be a list of document UUIDs." });
+    existingDocIds = [...new Set(body.document_ids.map((d: unknown) => String(d)))] as string[];
+    if (existingDocIds.length + incoming.length > MAX_FILES_PER_REPORT) return fleetJson(400, { ok: false, error: `Up to ${MAX_FILES_PER_REPORT} files per call.` });
+  }
+  const documentIds: string[] = [...existingDocIds];
   for (const [i, f] of incoming.entries()) {
     const filed = await (deps.fileDocument ?? defaultFileDocument(deps))({ leadId, label, fileName: f.fileName ?? `background-report-${i + 1}`, contentBase64: f.contentBase64 });
     if (!filed.ok) {
       return fleetJson(filed.status >= 400 ? filed.status : 503, {
-        ok: false, error: `File ${i + 1}: ${filed.error} The background report was not saved${documentIds.length ? `; ${documentIds.length} earlier file(s) are under Documents → Screening and a retry will not duplicate them` : ""}.`, reason: "file_not_saved", filed_document_ids: documentIds,
+        ok: false, error: `File ${i + 1}: ${filed.error} The background report was not saved${documentIds.length > existingDocIds.length ? `; ${documentIds.length - existingDocIds.length} earlier file(s) are under Documents → Screening and a retry will not duplicate them` : ""}.`, reason: "file_not_saved", filed_document_ids: documentIds.slice(existingDocIds.length),
       });
     }
     documentIds.push(filed.documentId);

@@ -262,3 +262,57 @@ resolution_note`. Only the server writes; staff can read.
 - Out-of-state licenses (`out_of_state_license`) escalate to staff. A different
   Florida address on the license is not a flag; both addresses are kept on the
   profile (`driver_addresses`, migration not applied by the PR).
+
+## Changes (Dec 9, 2026): staff-approved override for a Partial application
+
+Dolmar approves an applicant; FLEET finishes it through the API with no renter step. `applicant-decision` with `decision: "approve"` takes these optional fields (all need `approved_by_staff`):
+
+| Field | Rule |
+|---|---|
+| `approved_by_staff` | Written reason, 8 to 500 characters (who approved, when, how). Turns the override on. |
+| `dob` | `YYYY-MM-DD`, read from the license. 16 to 100 years ago. Saved to `applications.dob` before approval (audited with the old value). |
+| `license_expiration` | `YYYY-MM-DD`, 2000 to 2100. Saved to `applications.license_expiration` (audited). An expired date still blocks. |
+| `age_exception_reason` | Written reason, 8+ characters. The only way past `under_min_age` (and the readiness "Driver under 23" line). |
+
+```json
+{
+  "lead_id": "44556b7c-09d4-4956-9853-aeaecde0c5aa",
+  "decision": "approve",
+  "reason": "Dolmar approved Jose; license and income on file",
+  "approved_by_staff": "Dolmar approved Jose by text on Dec 9, 2026, 10:40 AM ET",
+  "dob": "1995-04-02",
+  "license_expiration": "2029-04-02",
+  "age_exception_reason": "only if under 23: Dolmar allows it"
+}
+```
+
+What the override changes: the `not_submitted` blocker (status Partial) is waived, and the "not driving for a gig app yet" rule that sends any escalation to staff is skipped, because a person already decided. The escalations are written to the audit trail.
+
+What stays refused (409, nothing approved): blacklist and DMV (both checked inside the approval core), declined, suspended, active, closed, duplicate, deleted, legal hold, missing or rejected required documents, a flagged background or driving record, an expired license, an open Needs Staff flag, and under-age without `age_exception_reason`.
+
+Audit: `application.fleet_license_dates_set` (old and new dates), `application.fleet_approved` (summary says "staff-approved override"; metadata has `approved_by_staff`, `previous_status`, `waived_blockers`, `escalations_not_blocking`, `age_exception_reason`, `dates_set`), and the `fleet_review_decisions` row (`assessment.staff_override`). The reply adds `staff_override: { applied, previous_status, waived_blockers, dates_set }`.
+
+If the approval core refuses after the dates are saved (for example a blacklist hit), the dates stay saved and the audit row shows it.
+
+## Changes (Dec 9, 2026): logging an FL DMV check (no new endpoint)
+
+`POST /api/public/fleet/background-report` already logs it and `send-agreement`, approval and the Reservation Fee link already read it (docs/dmv-license-check.md, "Screening tab reports count"). FLEET logged Adam's Dec 6 check this way (background record 84139190). Needs the Background Reports (FLEET) switch On and the background_reports migration.
+
+```json
+{
+  "provider": "fl_dmv",
+  "lead_id": "44556b7c-09d4-4956-9853-aeaecde0c5aa",
+  "license_status": "valid",
+  "license_state": "FL",
+  "checked_at": "2026-12-09T15:20:00Z",
+  "note": "FLHSMV Driver License Check: Valid.",
+  "document_ids": ["<id of a screening document>"],
+  "idempotency_key": "dmv-jose-1209"
+}
+```
+
+`license_status` `valid` or `active` counts as Valid; suspended, revoked, expired and anything else is Not Valid. `checked_at` may not be in the future, and the gate uses the earlier of it and when the entry was filed, so a backdated time cannot make a stale check look fresh. Evidence: `files: [{file_name, content_base64}]` or `content_base64` (needs Document Uploads (FLEET)), or `document_ids` (new Dec 9: documents already filed on this driver under category screening).
+
+## Send-agreement without a renter YES
+
+See docs/fleet-send-agreement.md ("approved_by_staff").

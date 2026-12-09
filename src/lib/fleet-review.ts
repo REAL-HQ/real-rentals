@@ -16,7 +16,7 @@
  * background-check values are reported exactly as recorded.
  */
 import { REQUIRED_VAULT_CATEGORIES, requirementCategory } from "@/lib/required-docs";
-import { MIN_RENTER_AGE } from "@/lib/renter-age";
+import { MIN_RENTER_AGE, UNDER_MIN_AGE_LABEL } from "@/lib/renter-age";
 import {
   addressFromApplication,
   addressFromReading,
@@ -276,6 +276,30 @@ export function readyForReview(app: Record<string, any>, docs: readonly FleetDoc
   if (!app || app.deleted_at) return false;
   if (!(FLEET_REVIEW_STAGES as readonly string[]).includes(String(app.status ?? "").toLowerCase())) return false;
   return docPicture(docs, app).missing_required.length === 0;
+}
+
+/** Shortest written reason a staff-approval override (approved_by_staff, age_exception_reason) takes. */
+export const STAFF_APPROVAL_MIN_CHARS = 8;
+
+/**
+ * Staff-approved override (Dolmar, Dec 9 2026). Dolmar approved the applicant,
+ * so FLEET may finish the approval of a Partial (unsubmitted) application.
+ * Only two hard blockers can be waived, and nothing else is touched:
+ *   not_submitted  (status partial; the only status this applies to)
+ *   under_min_age  only when a written age exception is recorded
+ * Blacklist, declined, suspended, active, duplicate, deleted, legal hold,
+ * missing documents, a flagged screening, an expired license, an open Needs
+ * Staff flag and the DMV check all stay in force.
+ */
+export function applyStaffApprovalOverride(blockers: readonly ReviewItem[], opts: { ageException: boolean }): { remaining: ReviewItem[]; waived: ReviewItem[] } {
+  const remaining: ReviewItem[] = [];
+  const waived: ReviewItem[] = [];
+  for (const b of blockers) {
+    const underAge = b.code === "under_min_age" || (b.code === "disqualifier" && b.message === UNDER_MIN_AGE_LABEL);
+    if (b.code === "not_submitted" || (underAge && opts.ageException)) waived.push(b);
+    else remaining.push(b);
+  }
+  return { remaining, waived };
 }
 
 export function assessForFleet(input: FleetReviewInput): FleetReviewAssessment {

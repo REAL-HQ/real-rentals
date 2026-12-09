@@ -29,10 +29,12 @@ import {
   type FleetDeps,
 } from "@/lib/fleet-api.server";
 import {
+  applyStaffApprovalOverride,
   assessForFleet,
   FLEET_ACTOR_LABEL,
   FLEET_REVIEW_STAGES,
   readyForReview,
+  STAFF_APPROVAL_MIN_CHARS,
   withCategoryFiles,
   type FleetDoc,
 } from "@/lib/fleet-review";
@@ -43,6 +45,7 @@ import { last10Digits, normalizeDriverEmail } from "@/lib/driver-contacts";
 import { listDriverAddresses } from "@/lib/driver-addresses.server";
 import { APPLICATION_ADDRESS_LABEL, addressFromApplication, formatAddress } from "@/lib/driver-addresses";
 import { readRentidSettings } from "@/lib/fleet-rentid.server";
+import { validateReading } from "@/lib/fleet-license.server";
 import { appendNote } from "@/lib/blacklist";
 import {
   declineApplicantSms,
@@ -143,12 +146,15 @@ async function priorDeclinedCount(admin: Admin, app: Record<string, any>): Promi
 }
 
 /** Everything FLEET needs to decide one applicant. Null when not found. */
-export async function buildReviewPacket(admin: Admin, leadId: string, opts: { includeUrls?: boolean; now?: Date } = {}) {
+export async function buildReviewPacket(admin: Admin, leadId: string, opts: { includeUrls?: boolean; now?: Date; assessAs?: { dob?: string; license_expiration?: string } } = {}) {
   const now = opts.now ?? new Date();
   const appRes = await admin.from("applications").select(APP_SELECT).eq("id", leadId).maybeSingle();
   if (appRes.error) throw new Error("Could not read the application.");
-  const app = appRes.data as Record<string, any> | null;
-  if (!app) return null;
+  const stored = appRes.data as Record<string, any> | null;
+  if (!stored) return null;
+  // assessAs: dates a staff-approved override is about to save. Readiness and
+  // the assessment see them, so the age and license rules judge the new values.
+  const app = opts.assessAs ? { ...stored, ...opts.assessAs } : stored;
   const { latestLicenseReading } = await import("@/lib/fleet-license.server");
   const [docsRes, scrRes, agRes, flags, prior, decisionsRes, licenseReading, rentid] = await Promise.all([
     admin.from("documents").select(DOC_SELECT).eq("driver_id", leadId),
@@ -505,6 +511,33 @@ const FLEET_NO_SESSION_RPC = async () => ({
  * skip_notify applies only to decline. Omitted or false sends the decline
  * email and text. true skips both. The internal reason is never in the notice.
  */
+type StaffOverride = { reason: string | null; ageException: string | null; dates: { dob?: string; license_expiration?: string } | null } | { error: string };
+
+/** approved_by_staff, age_exception_reason, dob, license_expiration. Pure; no I/O. */
+export function parseStaffOverride(body: Record<string, any>, decision: string, now: Date): StaffOverride {
+  const has = (v: unknown) => v != null && v !== "";
+  const anyField = has(body.approved_by_staff) || has(body.age_exception_reason) || has(body.dob) || has(body.license_expiration);
+  if (!anyField) return { reason: null, ageException: null, dates: null };
+  if (decision !== "approve") return { error: "approved_by_staff, age_exception_reason, dob and license_expiration apply only to decision approve." };
+  const reason = cleanText(body.approved_by_staff, 500);
+  if (reason.length < STAFF_APPROVAL_MIN_CHARS) return { error: `approved_by_staff is required with dob, license_expiration or age_exception_reason (a written reason, at least ${STAFF_APPROVAL_MIN_CHARS} characters, naming who approved).` };
+  let ageException: string | null = null;
+  if (has(body.age_exception_reason)) {
+    ageException = cleanText(body.age_exception_reason, 500);
+    if (ageException.length < STAFF_APPROVAL_MIN_CHARS) return { error: `age_exception_reason must be a written reason of at least ${STAFF_APPROVAL_MIN_CHARS} characters.` };
+  }
+  let dates: { dob?: string; license_expiration?: string } | null = null;
+  if (has(body.dob) || has(body.license_expiration)) {
+    const checked = validateReading({ dob: body.dob, license_expiration: body.license_expiration }, now);
+    if (!checked.ok) return { error: checked.error };
+    dates = {
+      ...(checked.values.dob ? { dob: checked.values.dob } : {}),
+      ...(checked.values.license_expiration ? { license_expiration: checked.values.license_expiration } : {}),
+    };
+  }
+  return { reason, ageException, dates };
+}
+
 export async function handleFleetApplicantDecision(request: Request, deps: DecisionDeps = {}): Promise<Response> {
   const parsed = await fleetRequestBody(request, deps);
   if ("response" in parsed) return parsed.response;
@@ -530,6 +563,12 @@ export async function handleFleetApplicantDecision(request: Request, deps: Decis
   if (idem === "invalid") return fleetJson(400, { ok: false, error: "idempotency_key must be 1-120 characters." });
   const codes = Array.isArray(body.escalation_codes) ? body.escalation_codes.map((c: unknown) => cleanText(c, 60)).filter(Boolean).slice(0, 30) : [];
 
+  // Staff-approved override (Dolmar, Dec 9 2026): approve a Partial application
+  // after a person approved it. approved_by_staff is the written reason;
+  // dob, license_expiration and age_exception_reason only ride with it.
+  const staffOverride = parseStaffOverride(body, raw, now);
+  if ("error" in staffOverride) return fleetJson(400, { ok: false, error: staffOverride.error });
+
   // Idempotent replay.
   if (idem) {
     const prior = await admin.from("fleet_review_decisions").select("id,application_id,decision,created_at").eq("idempotency_key", idem).maybeSingle();
@@ -542,7 +581,7 @@ export async function handleFleetApplicantDecision(request: Request, deps: Decis
 
   let packet: Awaited<ReturnType<typeof buildReviewPacket>>;
   try {
-    packet = await buildReviewPacket(admin, leadId, { now });
+    packet = await buildReviewPacket(admin, leadId, { now, ...(staffOverride.dates ? { assessAs: staffOverride.dates } : {}) });
   } catch {
     return fleetJson(503, { ok: false, error: "Could not read the applicant." });
   }
@@ -682,16 +721,45 @@ export async function handleFleetApplicantDecision(request: Request, deps: Decis
     const noted = note ? await saveNote([profileNoteLine(FLEET_ACTOR_LABEL, now, note)]) : { saved: false };
     return fleetJson(200, { ok: true, duplicate: true, decision: "approve", lead_id: leadId, already_approved: true, ...(note ? { note_saved: noted.saved } : {}) });
   }
-  if (a.hard_blockers.length) {
-    return fleetJson(409, { ok: false, error: "Approval refused: hard blockers exist. Fix them or send needs_staff.", hard_blockers: a.hard_blockers });
+  const override = staffOverride.reason ? applyStaffApprovalOverride(a.hard_blockers, { ageException: !!staffOverride.ageException }) : null;
+  const blockers = override ? override.remaining : a.hard_blockers;
+  if (blockers.length) {
+    return fleetJson(409, { ok: false, error: "Approval refused: hard blockers exist. Fix them or send needs_staff.", hard_blockers: blockers, ...(override ? { staff_override: "checked", waived: override.waived.map((b) => b.code) } : {}) });
   }
   // Not driving for a gig app yet: no trip/rating record, so FLEET approves
   // only a clean file. Any escalation means staff decide (Dolmar, t339u).
-  if (a.no_track_record && a.escalations.length) {
+  // A recorded staff approval is that decision, so the override skips this
+  // and the escalations are written to the audit trail instead.
+  if (a.no_track_record && a.escalations.length && !override) {
     return fleetJson(409, {
       ok: false,
       error: "Approval refused: this applicant is not driving for a gig app yet, so FLEET can approve only a clean file. Send needs_staff with these reasons.",
       escalations: a.escalations,
+    });
+  }
+  const overrideAudit = override && staffOverride.reason ? {
+    approved_by_staff: staffOverride.reason,
+    previous_status: packet.status == null ? null : String(packet.status),
+    waived_blockers: override.waived.map((b) => b.code),
+    escalations_not_blocking: a.escalations.map((e) => e.code),
+    ...(staffOverride.ageException ? { age_exception_reason: staffOverride.ageException } : {}),
+    ...(staffOverride.dates ? { dates_set: staffOverride.dates } : {}),
+  } : null;
+  if (staffOverride.dates) {
+    // Save the dates read from the license before approving, so the agreement
+    // gates see them. The same fields the staff edit and license-facts write.
+    const beforeRead = await admin.from("applications").select("dob,license_expiration").eq("id", leadId).maybeSingle();
+    const before = { dob: beforeRead.data?.dob ?? null, license_expiration: beforeRead.data?.license_expiration ?? null };
+    const saved = await admin.from("applications").update(staffOverride.dates).eq("id", leadId).is("deleted_at", null).select("id");
+    if (saved.error || !Array.isArray(saved.data) || saved.data.length !== 1) {
+      return fleetJson(503, { ok: false, error: "Could not save dob and license_expiration. Nothing was approved." });
+    }
+    await audit({
+      action: "application.fleet_license_dates_set",
+      summary: `Date of birth and license expiration set by ${FLEET_ACTOR_LABEL} with a staff approval`.slice(0, 300),
+      entityType: "application",
+      entityId: leadId,
+      metadata: { decided_by: FLEET_ACTOR_LABEL, approved_by_staff: staffOverride.reason, dob: { from: before.dob, to: staffOverride.dates.dob ?? null }, license_expiration: { from: before.license_expiration, to: staffOverride.dates.license_expiration ?? null } },
     });
   }
   const approve: ApproveCore = deps.approve ?? (await import("@/lib/applications.functions")).approveApplicationCore;
@@ -701,19 +769,19 @@ export async function handleFleetApplicantDecision(request: Request, deps: Decis
     actor: null,
     createdBy: null,
     rpc: FLEET_NO_SESSION_RPC,
-    decidedBy: { label: FLEET_ACTOR_LABEL, reason },
+    decidedBy: { label: FLEET_ACTOR_LABEL, reason: staffOverride.reason ? `${reason} [approved_by_staff: ${staffOverride.reason}]`.slice(0, 1000) : reason },
     // D30: FLEET says it sent its approval text (P12), so the approval email is skipped.
     ...(body.approval_text_sent === true ? { skipApprovalEmail: true } : {}),
   });
   if (!res.ok) return fleetJson(409, { ok: false, error: res.error ?? "Approval was refused." });
-  const ins = await record("approved");
+  const ins = await record("approved", overrideAudit ? { staff_override: overrideAudit } : {});
   if (ins.error) console.error("[fleet-review] approval decision not recorded", ins.error?.code ?? "", ins.error?.message ?? "");
   await audit({
     action: "application.fleet_approved",
-    summary: `Approved by ${FLEET_ACTOR_LABEL}: ${reason}`.slice(0, 300),
+    summary: `Approved by ${FLEET_ACTOR_LABEL}${overrideAudit ? " (staff-approved override)" : ""}: ${reason}`.slice(0, 300),
     entityType: "application",
     entityId: leadId,
-    metadata: { decided_by: FLEET_ACTOR_LABEL, reason, escalation_codes: codes, decision_id: ins.data?.id ?? null, approval_email: res.approvalEmail ?? null },
+    metadata: { decided_by: FLEET_ACTOR_LABEL, reason, escalation_codes: codes, decision_id: ins.data?.id ?? null, approval_email: res.approvalEmail ?? null, ...(overrideAudit ?? {}) },
   });
   // The Approved stage is the application status itself; this is the trail
   // that says FLEET did it (shown as "By FLEET" on the profile).
@@ -727,6 +795,7 @@ export async function handleFleetApplicantDecision(request: Request, deps: Decis
     decision_id: ins.data?.id ?? null,
     approval_email: res.approvalEmail ?? null,
     next: "Approved. Agreements are sent separately; the Reserved step sends login details.",
+    ...(overrideAudit ? { staff_override: { applied: true, previous_status: overrideAudit.previous_status, waived_blockers: overrideAudit.waived_blockers, dates_set: staffOverride.dates ?? null } } : {}),
     admin_url: packet.admin_url,
     ...(note ? { note_saved: noted.saved } : {}),
   });

@@ -144,3 +144,16 @@ has an approval on record, FLEET may send the agreement without
 - Sending `terms_confirmation` anyway keeps the confirmed-terms flow exactly as above.
 
 The DNC List check applies to every FLEET agreement send, confirmed or waived.
+
+## Changes (Dec 9, 2026): approved_by_staff instead of a renter YES
+
+Dolmar does not want renters texting YES. Omit `terms_confirmation` and send a written reason:
+
+```json
+{ "lead_id": "44556b7c-09d4-4956-9853-aeaecde0c5aa", "approved_by_staff": "Dolmar approved Jose and the terms by text on Dec 9, 2026" }
+```
+
+- `approved_by_staff`: 8 to 500 characters. Used only when `terms_confirmation` is absent (ignored if one is sent).
+- The applicant must be Approved. With the reason, no approval entry is needed on record (before, an Approved applicant without a staff, owner or FLEET approval entry was refused). A recorded approval is kept and the reason is added.
+- Logged: `agreement.terms_confirmation_waived_approved` (summary and metadata `approved_by_staff`) and `agreement.fleet_sent` (`channel: "waived_approved"`, `approved_by_staff`). The reply includes `approved_by_staff`.
+- Every other gate stays: Approved status, DNC List, no agreement already out, a Valid DMV check under 24 hours old, license number, state and expiry, home address, contract of 4 weeks to 11 months, vehicle, rate, deposit and the blacklist (all in the agreement blockers).
