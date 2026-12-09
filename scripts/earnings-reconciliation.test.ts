@@ -30,7 +30,7 @@ import { earningsYearChoices } from "../src/lib/earnings-page-scope";
 import { formatReconciliation, reconcileScope, SHARED_METRICS } from "./earnings-reconciliation-lib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { actualNetHelp, EarningsHubView, KPI_CARDS, KPI_NUMBER_SIZE, KPI_ROW_CONTAINER_CLASS, KPI_ROW_GRID_CLASS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
+import { actualNetHelp, EarningsHubView, KPI_CARDS, KPI_CENTER_CARD_CLASS, KPI_NUMBER_SIZE, KPI_ROW_CONTAINER_CLASS, KPI_ROW_GRID_CLASS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
 import { reserveFor } from "../src/lib/reserve-balance";
 import { STATUS_COLORS, STATUS_ON_FILL, STATUS_TEXT } from "../src/lib/status-colors";
 
@@ -494,14 +494,14 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
  * 18.85:1) and only its top bar is yellow. The filled Actual Net card carries dark text: 10.25:1 on
  * green, 5.31:1 on red.
  */
-describe("the six summary cards", () => {
+describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 9 2026)", () => {
   const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
   const lum = (hex: string) => {
     const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
     return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
   };
   const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi! + 0.05) / (lo! + 0.05); };
-  const IDS = ["earnings-kpi-revenue", "earnings-kpi-expenses", "earnings-kpi-profit", "earnings-kpi-projected", "earnings-hub-overdue", "earnings-kpi-projected-net"] as const;
+  const IDS = ["earnings-kpi-revenue", "earnings-kpi-expenses", "earnings-kpi-profit", "earnings-kpi-projected", "earnings-kpi-projected-net"] as const;
 
   function cards(scope: (typeof SCOPES)[number], vehicleId: string | null, override?: Partial<EarningsKpis>) {
     const result = reconcile(scope, vehicleId);
@@ -535,39 +535,56 @@ describe("the six summary cards", () => {
       const overlay = result.overlay!;
       const totals = result.statement.totals;
       const shown = parts.map((part) => part.number[2]);
-      const keys = ["revenueCents", "expensesCents", "actualNetCents", "upcomingCents", "overdueCents", "projectedNetCents"] as const;
+      const keys = ["revenueCents", "expensesCents", "actualNetCents", "upcomingCents", "projectedNetCents"] as const;
       expect(shown).toEqual(keys.map((key) => usd(totals[key])));
       expect(shown).toEqual(keys.map((key) => usd(overlay[key])));
       expect(shown).toEqual(keys.map((key) => usd(period[key])));
+      // Overdue: the orange line under Upcoming Revenue, the same figure the old card printed; hidden at $0.
+      const upcoming = parts[3]!.markup;
+      if (period.overdueCents !== 0) {
+        expect(upcoming).toContain(`>${usd(period.overdueCents)} overdue<`);
+        expect(usd(period.overdueCents)).toBe(usd(totals.overdueCents));
+        expect(usd(period.overdueCents)).toBe(usd(overlay.overdueCents));
+      } else {
+        expect(upcoming).not.toContain("earnings-hub-overdue");
+      }
       // Projected Net is the shared formula's own figure, not a sum made in the card.
       expect(period.projectedNetCents).toBe(period.projectedRevenueCents - period.projectedExpensesCents);
     });
   }
 
   const dec = cards(SCOPES[0]!, null);
-  test("exactly six cards, in order, with these labels, each showing only its label, the ? and one number", () => {
-    expect(KPI_CARDS.map((card) => card.label)).toEqual(["Revenue", "Expenses", "Actual Net (So Far)", "Upcoming Revenue", "Overdue", "Projected Net"]);
+  test("exactly five cards, in order, with these labels, each showing its label, the ? and one number (plus the Overdue line on Upcoming Revenue)", () => {
+    expect(KPI_CARDS.map((card) => card.label)).toEqual(["Revenue", "Expenses", "Actual Net (So Far)", "Upcoming Revenue", "Projected Net"]);
     expect(dec.parts.map((part) => part.label)).toEqual(KPI_CARDS.map((card) => card.label));
     expect(dec.parts.map((part) => part.testId)).toEqual([...IDS]);
-    for (const part of dec.parts) expect(part.text).toBe(`${part.label} ? ${part.number[2]}`);
+    for (const part of dec.parts) {
+      const overdueLine = part.testId === "earnings-kpi-projected" ? ` ${usd(dec.period.overdueCents)} overdue ?` : "";
+      expect(part.text).toBe(`${part.label} ? ${part.number[2]}${overdueLine}`);
+    }
+    // Actual Net sits in the middle: two cards on each side.
+    expect(dec.parts.findIndex((part) => part.testId === "earnings-kpi-profit")).toBe(2);
     expect(dec.html).toContain(`class="${KPI_ROW_CONTAINER_CLASS}" data-testid="earnings-kpis-container"><div class="${KPI_ROW_GRID_CLASS}" data-testid="earnings-kpis">`);
   });
 
-  test("the six-card row sizes from its own width (a container query), never from the window", () => {
+  test("the five-card row sizes from its own width (a container query), never from the window", () => {
     // The 90% back-office zoom makes viewport breakpoints fire 10% late, so none may sit on this grid.
     expect(KPI_ROW_CONTAINER_CLASS.split(" ")).toContain("@container");
     const grid = KPI_ROW_GRID_CLASS.split(" ");
-    expect(grid).toEqual(["grid", "grid-cols-2", "gap-2", "@[480px]:grid-cols-3", "@[760px]:grid-cols-6"]);
+    expect(grid).toEqual(["grid", "grid-cols-2", "gap-2", "@[640px]:grid-cols-5"]);
+    // Two columns below 640: Actual Net takes the full width, so the narrow layout is symmetric (2, 1, 2).
+    expect(KPI_CENTER_CARD_CLASS.split(" ")).toEqual(["col-span-2", "@[640px]:col-span-1"]);
+    expect(dec.parts[2]!.markup).toMatch(/^<div class="[^"]*\bcol-span-2 @\[640px\]:col-span-1\b/);
     for (const name of [...grid, ...KPI_ROW_CONTAINER_CLASS.split(" ")]) expect(name).not.toMatch(/^(sm|md|lg|xl|2xl|max-(sm|md|lg|xl|2xl)):/);
-    // At the six-column threshold the row is six equal columns on one line: no wrap, no flex, no auto-fit.
-    expect(grid.filter((name) => name.startsWith("@[760px]:"))).toEqual(["@[760px]:grid-cols-6"]);
+    // At the five-column threshold the row is five equal columns on one line: no wrap, no flex, no auto-fit.
+    expect(grid.filter((name) => name.startsWith("@[640px]:"))).toEqual(["@[640px]:grid-cols-5"]);
     expect(KPI_ROW_GRID_CLASS).not.toMatch(/flex-wrap|auto-fit|auto-fill/);
     // A 1024px window at 90%: 1024 / 0.9 = 1138 layout px, less the 342 px shell = 796 for the row, above the 760 threshold.
     const row = Math.floor(1024 / 0.9) - (220 + 32 + 32 + 28 + 28 + 2);
     expect(row).toBe(795);
-    expect(row).toBeGreaterThanOrEqual(760);
+    expect(row).toBeGreaterThanOrEqual(640);
     // At the threshold each card still has room for "$11,344.23" (about 92 px at 18px bold).
-    expect((760 - 5 * 8) / 6 - 24).toBeGreaterThanOrEqual(92);
+    expect((640 - 4 * 8) / 5 - 24).toBeGreaterThanOrEqual(92);
     expect(KPI_NUMBER_SIZE).toBe("clamp(18px, 2cqi, 24px)");
     for (const part of dec.parts) {
       expect(part.markup).toContain("font-size:clamp(18px, 2cqi, 24px)");
@@ -644,13 +661,30 @@ describe("the six summary cards", () => {
     expect(Number(contrast(STATUS_COLORS.red, STATUS_ON_FILL).toFixed(2))).toBe(5.31);
   });
 
-  test("Overdue still opens Payments on the Overdue filter", () => {
-    const overdue = dec.parts[4]!;
+  test("Overdue (the line under Upcoming Revenue) still opens Payments on the Overdue filter", () => {
+    const upcoming = dec.parts[3]!;
     expect(dec.period.overdueCents).toBeGreaterThan(0);
-    expect(overdue.testId).toBe("earnings-hub-overdue");
-    expect(overdue.markup).toContain('aria-label="Open Overdue On Payments"');
+    expect(upcoming.testId).toBe("earnings-kpi-projected");
+    expect(upcoming.markup).toContain('data-testid="earnings-hub-overdue"');
+    expect(upcoming.markup).toContain('aria-label="Open Overdue On Payments"');
+    expect(upcoming.markup).toContain('aria-label="What Is Overdue"');
+    expect(dec.html).not.toContain("earnings-kpi-overdue");
     const source = readFileSync("src/components/admin/accounting/EarningsHubHeader.tsx", "utf8");
-    expect(source).toContain('onOpen={onPayments && overdue ? () => onPayments("overdue") : undefined}');
+    expect(source).toContain('onOpen={onPayments ? () => onPayments("overdue") : undefined}');
+  });
+
+  test("no Overdue line when nothing is overdue", () => {
+    const none = cards(SCOPES[0]!, null);
+    const html = renderToStaticMarkup(createElement(EarningsHubView, {
+      hub: null, loading: false, problem: null, incomplete: false, year: SCOPES[0]!.year, month: SCOPES[0]!.month, day: TODAY,
+      onBar: () => {}, outlook: null, outlookFailed: false, onHistory: () => {}, onPayments: () => {},
+      kpis: kpisFromStatement(none.period, { refundsCents: 0 }), kpisLoading: false,
+      period: { upcomingCents: none.period.upcomingCents, overdueCents: 0, known: true },
+    }));
+    expect(html).not.toContain("earnings-hub-overdue");
+    expect(html).not.toContain(" overdue<");
+    // The row keeps five cards and no empty line slots.
+    expect(html).not.toContain("data-kpi-detail-slot");
   });
 
   test("the page hands the cards the statement's own figures", () => {

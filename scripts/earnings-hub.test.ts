@@ -289,6 +289,17 @@ describe("header source", () => {
     expect(src).toContain("justify-center");
     expect(src).toContain("text-center");
   });
+  test("legend follows the cards and the bar stack (Dec 9 2026): collected buckets, Expenses, Upcoming, Overdue", () => {
+    const legend = src.slice(src.indexOf('data-testid="earnings-hub-legend"'), src.indexOf("<KpiRow"));
+    const buckets = legend.indexOf("EARNINGS_BUCKETS.filter");
+    const expenses = legend.indexOf("label={EXPENSES_SERIES.label}");
+    const outlook = legend.indexOf("OUTLOOK_SERIES.map");
+    expect(buckets).toBeGreaterThan(-1);
+    expect(buckets).toBeLessThan(expenses);
+    expect(expenses).toBeLessThan(outlook);
+    expect(EARNINGS_BUCKETS.slice(0, 3).map((b) => b.label)).toEqual(["Rent", "Reservations", "Incidentals"]);
+    expect(OUTLOOK_SERIES.map((o) => o.label)).toEqual(["Upcoming", "Overdue"]);
+  });
   test("copy rules: no em dashes, Owner not Partner, no deposit wording", () => {
     const lib = readFileSync(new URL("../src/lib/earnings-hub.ts", import.meta.url), "utf8");
     for (const text of [src, lib]) {

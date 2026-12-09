@@ -21,7 +21,7 @@ const cardText = (html: string, id: string) => {
   const start = html.indexOf(`data-testid="${id}"`);
   expect(start).toBeGreaterThan(-1);
   const rest = html.slice(start);
-  const next = rest.slice(20).search(/data-testid="earnings-(kpi-|hub-overdue|hub-period)/);
+  const next = rest.slice(20).search(/data-testid="earnings-(kpi-|hub-period)/);
   return rest.slice(rest.indexOf(">") + 1, next === -1 ? undefined : next + 20).replace(/<[^>]+>/g, " ").replace(/<[^>]*$/, "").replace(/\s+/g, " ").trim();
 };
 
@@ -37,7 +37,8 @@ describe("cards: label, (?) and the main number only", () => {
     expect(html).not.toContain("earnings-kpi-reserves");
     expect(cardText(html, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
     expect(cardText(html, "earnings-kpi-projected")).toBe("Upcoming Revenue ? -");
-    expect(cardText(html, "earnings-hub-overdue")).toBe("Overdue ? -");
+    // Dec 9 2026: no Overdue card. Its figure is a line under Upcoming Revenue, hidden while unknown.
+    expect(html).not.toContain("earnings-hub-overdue");
   });
   test("a failure state is the main value itself, with no caption under it", () => {
     const failed = render(null, RESERVE, true);
@@ -45,11 +46,20 @@ describe("cards: label, (?) and the main number only", () => {
     expect(cardText(failed, "earnings-kpi-projected")).toBe("Upcoming Revenue ? Unavailable");
     expect(cardText(failed, "earnings-kpi-projected-net")).toBe("Projected Net ? Unavailable");
   });
-  test("KpiCard has no detail or caption slot left", () => {
+  test("the one line under a number is Overdue, on Upcoming Revenue only (Dolmar, Dec 9 2026)", () => {
     const src = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
-    const card = src.slice(src.indexOf("function KpiCard("));
-    expect(card).not.toContain("detail");
-    expect(src.slice(src.indexOf("function KpiRow("), src.indexOf("function KpiCard("))).not.toContain("detail=");
+    const row = src.slice(src.indexOf("function KpiRow("), src.indexOf("function KpiCard("));
+    expect(row.match(/detail=\{/g)).toHaveLength(1);
+    expect(row).toContain("detail={showOverdue ? (\n          <OverdueLine");
+    const withOverdue = renderToStaticMarkup(
+      <EarningsHubView
+        hub={null} loading={false} problem={null} incomplete={false} year={2026} month={null} day="2026-12-07"
+        onBar={() => {}} outlook={null} outlookFailed={false} period={{ upcomingCents: 775_000, overdueCents: 95_000, known: true }}
+        kpis={KPIS} kpisLoading={false} reserve={RESERVE} onHistory={() => {}} onPayments={() => {}}
+      />,
+    );
+    expect(cardText(withOverdue, "earnings-kpi-projected")).toBe("Upcoming Revenue ? $7,750.00 $950.00 overdue ?");
+    expect(cardText(withOverdue, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
   });
 });
 
