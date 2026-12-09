@@ -329,6 +329,8 @@ export function EarningsHubView({
         {EARNINGS_BUCKETS.filter((b) => b.id !== "other" || (hub?.totals.other ?? 0) !== 0).map((b) => (
           <LegendItem key={b.id} label={b.label} help={b.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />} />
         ))}
+        {/* Same order as the bar stack, bottom to top (Dolmar, Dec 9 2026): collected, Expenses, Upcoming, Overdue. */}
+        <LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />} />
         {OUTLOOK_SERIES.map((o) => {
           const cents = outlook ? (o.id === "upcoming" ? outlook.upcomingCents : outlook.overdueCents) : null;
           if (o.id === "upcoming" && cents === 0) return null;
@@ -337,7 +339,6 @@ export function EarningsHubView({
             <LegendItem key={o.id} label={o.label} help={o.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />} />
           );
         })}
-        <LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />} />
         {hub && hub.refundsCents > 0 ? (
           <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border bg-white" style={{ borderColor: STATUS_COLORS.grayLight }} />} />
         ) : null}
@@ -389,13 +390,15 @@ export function netProfitHelp(periodWord: string, reserveCents: number | null | 
   return `${base} Reserve set-aside for the period: ${cardMoney(reserveCents)}.${after}`;
 }
 
-/** The six cards, in order (Dolmar, Dec 8 2026). Only Actual Net is filled. */
+/**
+ * The five cards, in order (Dolmar, Dec 9 2026): two each side of Actual Net, which is centered and
+ * the only filled card. Overdue is no longer a card; it is the orange line under Upcoming Revenue.
+ */
 export const KPI_CARDS = [
   { id: "revenue", label: "Revenue", tone: "green" },
   { id: "expenses", label: "Expenses", tone: "red" },
   { id: "profit", label: "Actual Net (So Far)", tone: "green" },
   { id: "projected", label: "Upcoming Revenue", tone: "yellow" },
-  { id: "overdue", label: "Overdue", tone: "orange" },
   { id: "projected-net", label: "Projected Net", tone: "green" },
 ] as const;
 export type KpiTone = "green" | "red" | "yellow" | "orange";
@@ -426,7 +429,7 @@ export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | nu
 }
 
 /**
- * The six cards size from the ROW's own width, never from the window (Dolmar, Dec 8 2026). The back
+ * The cards size from the ROW's own width, never from the window (Dolmar, Dec 8 2026). The back
  * office is drawn at 90% (html.admin-scale { zoom: .9 } from 768px), and viewport breakpoints do not
  * know that: they fire on the unzoomed window, so `xl:grid-cols-6` waited for a 1280px window even
  * though the page had the room of a 1422px one, and the six cards wrapped. A container query reads
@@ -435,12 +438,17 @@ export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | nu
  * Measured at a 1024px window (Chromium, zoom 0.9): layout width 1024 / 0.9 = 1138 CSS px, minus the
  * shell: 220 rail (shellChrome.rail w-[220px]) + 32 + 32 page gutter (shellSpace.gutter md:px-8)
  * + 28 + 28 card padding (earnings-hub sm:p-7) + 2 card border = 342, leaving 796 CSS px for the row.
- * Six columns need 760: (760 - 5 x 8 gap) / 6 = 120 per card, less 24 padding = 96 for the number, and
- * "$11,344.23" in 18px bold tabular figures is about 92 wide. So six columns from 760, three from
- * 480, two below (a phone). No viewport breakpoint belongs on this grid.
+ * Five cards since Dec 9 2026 (Overdue moved under Upcoming Revenue). Five columns need 640:
+ * (640 - 4 x 8 gap) / 5 = 121.6 per card, less 24 padding = 97 for the number, and "$11,344.23" in
+ * 18px bold tabular figures is about 92 wide. So one row of five equal columns from 640, with Actual
+ * Net in the middle. Below that (a phone or a narrow pane) two columns: Revenue and Expenses, then
+ * Actual Net across the full width (KPI_CENTER_CARD_CLASS), then Upcoming Revenue and Projected Net,
+ * so the narrow layout stays symmetric too. No viewport breakpoint belongs on this grid.
  */
 export const KPI_ROW_CONTAINER_CLASS = "@container mt-6";
-export const KPI_ROW_GRID_CLASS = "grid grid-cols-2 gap-2 @[480px]:grid-cols-3 @[760px]:grid-cols-6";
+export const KPI_ROW_GRID_CLASS = "grid grid-cols-2 gap-2 @[640px]:grid-cols-5";
+/** Actual Net (So Far): full width in the two-column layout, one equal column in the row of five. */
+export const KPI_CENTER_CARD_CLASS = "col-span-2 @[640px]:col-span-1";
 /** The card number: 18px in the tightest six-column row, growing with the row to 24px. Container units, so the 90% scale cannot mislead it. */
 export const KPI_NUMBER_SIZE = "clamp(18px, 2cqi, 24px)";
 
@@ -493,6 +501,8 @@ function KpiRow({
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
   const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
   const net = loading ? null : scoped.netCents;
+  // The Overdue line under Upcoming Revenue: only when something is overdue (hidden at $0, while loading, or when the read failed).
+  const showOverdue = overdue != null && overdue !== 0;
   return (
     <div className={KPI_ROW_CONTAINER_CLASS} data-testid="earnings-kpis-container">
     <div className={KPI_ROW_GRID_CLASS} data-testid="earnings-kpis">
@@ -503,8 +513,9 @@ function KpiRow({
         help={grossRevenueHelp(periodWord, loading ? null : kpis?.refundsCents)}
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
+        detailSlot={showOverdue}
       />
-      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} />
+      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} detailSlot={showOverdue} />
       <KpiCard
         id="profit"
         label="Actual Net (So Far)"
@@ -513,19 +524,26 @@ function KpiRow({
         help={actualNetHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve, reserve, reserveLoading)}
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
+        className={KPI_CENTER_CARD_CLASS}
+        detailSlot={showOverdue}
       />
-      <KpiCard id="projected" label="Upcoming Revenue" tone="yellow" help={upcomingHelp} value={money(projected, outlookFailed && projected == null)} loading={false} />
       <KpiCard
-        id="overdue"
-        label="Overdue"
-        tone="orange"
-        help={overdueHelp}
-        value={money(overdue, outlookFailed && overdue == null)}
+        id="projected"
+        label="Upcoming Revenue"
+        tone="yellow"
+        help={upcomingHelp}
+        value={money(projected, outlookFailed && projected == null)}
         loading={false}
-        onOpen={onPayments && overdue ? () => onPayments("overdue") : undefined}
-        testId="earnings-hub-overdue"
+        detailSlot={showOverdue}
+        detail={showOverdue ? (
+          <OverdueLine
+            cents={overdue}
+            help={overdueHelp}
+            onOpen={onPayments ? () => onPayments("overdue") : undefined}
+          />
+        ) : null}
       />
-      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} />
+      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue} />
     </div>
     </div>
   );
@@ -541,7 +559,16 @@ function KpiCard({
   filled = false,
   onOpen,
   testId,
+  className = "",
+  detail = null,
+  detailSlot = false,
 }: {
+  /** Extra grid classes (Actual Net spans the two-column layout). */
+  className?: string;
+  /** A small line under the number (the Overdue line on Upcoming Revenue). */
+  detail?: ReactNode;
+  /** Keep a detail line's height even when this card has none, so the numbers in the row stay level. */
+  detailSlot?: boolean;
   /** The card's palette hue (STATUS_COLORS base). A white card shows it as a 4px top bar and in its number. */
   tone: KpiTone;
   /** The whole card in its hue with dark text. Actual Net only. */
@@ -558,7 +585,7 @@ function KpiCard({
   const numberStyle: CSSProperties = { color: fill ? fill.fg : kpiNumberColor(tone), fontSize: KPI_NUMBER_SIZE };
   return (
     <div
-      className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-white"}`}
+      className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-white"}${className ? ` ${className}` : ""}`}
       style={fill ? { background: fill.bg, borderColor: fill.bg, color: fill.fg } : undefined}
       data-filled={fill ? "true" : undefined}
       data-tone={tone}
@@ -570,6 +597,8 @@ function KpiCard({
         <span className="min-w-0">{label}</span>
         <HelpTip label={label} help={help} {...(fill ? { color: fill.fg } : {})} />
       </div>
+      {/* The number and its optional line below move together, so every number in the row sits on one level. */}
+      <div className="min-w-0">
       {loading ? (
         <div className={`mt-2 h-7 w-24 animate-pulse rounded-md ${fill ? "bg-current opacity-25" : "bg-[#EDEDF0]"}`} aria-busy="true" />
       ) : onOpen ? (
@@ -577,6 +606,30 @@ function KpiCard({
       ) : (
         <div className="mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
       )}
+      {detail ?? (detailSlot ? <div aria-hidden="true" className={KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
+      </div>
+    </div>
+  );
+}
+
+/** One line under a card's number: the same height whether it holds the Overdue line or is an empty slot. */
+const KPI_DETAIL_LINE_CLASS = "mt-0.5 flex h-4 items-center gap-1 text-[12px] font-semibold leading-4";
+
+/**
+ * Overdue, under the Upcoming Revenue number (Dolmar, Dec 9 2026). It replaces the Overdue card:
+ * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
+ */
+function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
+  const text = `${formatEarnings(cents, true)} overdue`;
+  const style: CSSProperties = { color: STATUS_COLORS.orange };
+  return (
+    <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="orange">
+      {onOpen ? (
+        <button type="button" onClick={onOpen} style={style} className="min-w-0 whitespace-nowrap text-left tabular-nums underline decoration-[#D6D6DB] underline-offset-2 hover:decoration-current" aria-label="Open Overdue On Payments">{text}</button>
+      ) : (
+        <span style={style} className="min-w-0 whitespace-nowrap tabular-nums">{text}</span>
+      )}
+      <HelpTip label="Overdue" help={help} />
     </div>
   );
 }
