@@ -40,6 +40,7 @@ import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
+import { unbilledRows } from "@/lib/unbilled-rows";
 import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
@@ -188,7 +189,7 @@ export function PaymentsPanel({
   const setShowManual = (open: boolean) => setManualView(open ? "open" : "");
   const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("view", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
   const canSeeCollections = tier === "owner" || tier === "manager";
-  const [rentals, setRentals] = useState<{ id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
+  const [rentals, setRentals] = useState<{ id: string; application_id?: string | null; vehicle_id?: string | null; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
   // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh
   // key so a change here reloads Bookings and Overview too (ledger-refresh.ts).
   const ledgerVersion = useLedgerVersion();
@@ -239,7 +240,7 @@ export function PaymentsPanel({
       .then(({ data }) => setVehicles((data as any) || []));
     supabase
       .from("rentals")
-      .select("id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,autopay_next_charge_on,start_date,end_date,balance_due_cents")
+      .select("id,application_id,vehicle_id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,autopay_next_charge_on,start_date,end_date,balance_due_cents")
       .eq("status", "active")
       .then(({ data }) => setRentals((data as any) || []));
   }, [preview, ledgerVersion]);
@@ -431,6 +432,14 @@ export function PaymentsPanel({
     .reduce((s, p) => s + rowOwed(p as any), 0);
   // Owed now with no row yet (a daily plan's unbilled day): the same ledger charges
   // Bookings "Owes" counts, so Outstanding matches Bookings (rental-ledger.ts unbilledOwed).
+  const unbilledList = useMemo(() => {
+    if (!ledgerSnapshot.data) return [];
+    if (typeFilter !== "all" && typeFilter !== "rent") return [];
+    const statusOk = statusFilter === "all" || statusFilter === DUE_TAB_FILTER || statusFilter === "paid" || statusFilter === "overdue";
+    if (!statusOk) return [];
+    const info = new Map(rentals.map((r) => [r.id, { driverId: r.application_id ?? null, vehicleId: r.vehicle_id ?? null }]));
+    return unbilledRows(ledgerSnapshot.data.rentals, info, { overdueOnly: statusFilter === "overdue", kinds: typeFilter === "rent" ? ["rent"] : undefined });
+  }, [ledgerSnapshot.data, rentals, typeFilter, statusFilter]);
   const unbilledInView = useMemo(() => {
     if (!ledgerSnapshot.data) return 0;
     if (typeFilter !== "all" && typeFilter !== "rent") return 0;
@@ -438,6 +447,8 @@ export function PaymentsPanel({
     if (!statusOk) return 0;
     return unbilledOwed(ledgerSnapshot.data.rentals, { overdueOnly: statusFilter === "overdue", kinds: typeFilter === "rent" ? ["rent"] : undefined }).total;
   }, [ledgerSnapshot.data, typeFilter, statusFilter]);
+  // The rows listed for it: the tabs that list open rent (All, Due, Overdue). The Paid tab only totals it.
+  const unbilledShown = statusFilter === "paid" ? [] : unbilledList;
   const outstandingTotal = Math.round((totalDue + unbilledInView) * 100) / 100;
   // The Eastern day is a dependency, so the week and month cards move at midnight ET on an open page.
   const etDayNow = useEasternDay();
@@ -447,10 +458,15 @@ export function PaymentsPanel({
     [livePayments, coveredIds, rentals, collectionItems, dailyPlans, etDayNow],
   );
 
+  // Rent owed with no row yet, counted with its tab (rows listed with it, unbilled-rows.ts).
+  const unbilledCount = (overdueOnly: boolean) => {
+    if (!ledgerSnapshot.data) return 0;
+    return unbilledRows(ledgerSnapshot.data.rentals, new Map(), { overdueOnly }).length;
+  };
   const statusCount = (status: string) => {
-    if (status === "all") return ledgerPayments.filter((payment) => !isHiddenFromAll(payment)).length;
-    if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment, coveredIds)).length;
-    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds)).length;
+    if (status === "all") return ledgerPayments.filter((payment) => !isHiddenFromAll(payment)).length + unbilledCount(false);
+    if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment, coveredIds)).length + unbilledCount(false);
+    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds)).length + unbilledCount(true);
     if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any, new Date(), coveredIds)).length;
     if (status === "paid") return ledgerPayments.filter((payment) => isPaidTabRow(payment, coveredIds)).length;
     return ledgerPayments.filter((payment) => payment.status === status).length;
@@ -634,6 +650,39 @@ export function PaymentsPanel({
             </tr>
           </thead>
           <tbody className="[&>tr>td:not([colspan])]:py-3">
+            {unbilledShown.map((u) => {
+              const d = u.driverId ? driverMap[u.driverId] : null;
+              const v = u.vehicleId ? vehicleMap[u.vehicleId] : null;
+              const statusText = u.overdue ? "Overdue" : "Due";
+              return (
+                <tr
+                  key={u.key}
+                  data-testid="payments-unbilled-row"
+                  {...rowNav(navigate, u.driverId ? { tab: "drivers", id: u.driverId } : null, "border-t border-[#EDEDF0]")}
+                >
+                  <td className="px-3 align-middle text-[13px] font-medium text-[#111114] max-lg:whitespace-nowrap">{d?.full_name || (u.driverId ? "Unnamed driver" : "—")}</td>
+                  <td className="px-3 align-middle">
+                    {u.vehicleId ? (
+                      <LinkedVehicleCell vehicleId={u.vehicleId} fallback={v ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin } : undefined} />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="px-3 text-[13px]">{u.label}</td>
+                  <td className="px-3 text-right tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
+                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums">{fmtDate(u.dueDate)}</td>
+                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap">—</td>
+                  <td className="px-3">
+                    <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
+                    <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
+                  </td>
+                  <td className="px-3 text-[13px]">—</td>
+                  <td className="px-3 text-right tabular-nums text-[13px] text-[#9A9AA3]">$0</td>
+                  <td className="px-3 text-right tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
+                  <td className="px-3"></td>
+                </tr>
+              );
+            })}
             {sorted.map((p) => {
               const d = p.driver_id ? driverMap[p.driver_id] : null;
               const v = p.vehicle_id ? vehicleMap[p.vehicle_id] : null;
@@ -781,7 +830,7 @@ export function PaymentsPanel({
                 </tr>
               );
             })}
-            {sorted.length === 0 && (
+            {sorted.length === 0 && unbilledShown.length === 0 && (
               <tr>
                 <td colSpan={11} className="p-4">
                   <EmptyState

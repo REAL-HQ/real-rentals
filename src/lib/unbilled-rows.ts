@@ -1,0 +1,50 @@
+// Rent a rental owes that has no payments row yet (a daily plan's unbilled day, or a weekly
+// date reached with no invoice). The Overdue Now card, Outstanding and Bookings already count it
+// (unbilledOwed in rental-ledger.ts). These are the same ledger charges as list rows, so the rows
+// on Payments add up to the cards (Dolmar t1050u, Dec 10 2026). Read-only: nothing is written.
+import type { ChargeKind, LedgerRentalSummary } from "@/lib/rental-ledger";
+
+export type UnbilledRentalInfo = { driverId: string | null; vehicleId: string | null };
+
+export type UnbilledRow = {
+  /** Stable React key, never a payments id. */
+  key: string;
+  rentalId: string;
+  /** The application id payments rows use as driver_id. */
+  driverId: string | null;
+  vehicleId: string | null;
+  kind: ChargeKind;
+  label: string;
+  dueDate: string | null;
+  amount: number;
+  overdue: boolean;
+};
+
+/** Same filter as unbilledOwed, so the rows always sum to the figure the cards read. */
+export function unbilledRows(
+  rentals: readonly Pick<LedgerRentalSummary, "rentalId" | "charges">[],
+  info: ReadonlyMap<string, UnbilledRentalInfo>,
+  opts: { overdueOnly?: boolean; kinds?: readonly ChargeKind[] } = {},
+): UnbilledRow[] {
+  const out: UnbilledRow[] = [];
+  for (const r of rentals) {
+    r.charges.forEach((c, index) => {
+      if (c.paymentId) return;
+      if (opts.overdueOnly && !c.overdue) return;
+      if (opts.kinds && !opts.kinds.includes(c.kind)) return;
+      const who = info.get(r.rentalId);
+      out.push({
+        key: `unbilled:${r.rentalId}:${c.dueDate ?? ""}:${index}`,
+        rentalId: r.rentalId,
+        driverId: who?.driverId ?? null,
+        vehicleId: who?.vehicleId ?? null,
+        kind: c.kind,
+        label: c.label,
+        dueDate: c.dueDate,
+        amount: c.amount,
+        overdue: c.overdue,
+      });
+    });
+  }
+  return out.sort((a, b) => String(b.dueDate ?? "").localeCompare(String(a.dueDate ?? "")));
+}
