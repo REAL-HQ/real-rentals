@@ -10,8 +10,9 @@
  *
  * Costs are the Owner P&L's own expense events (same rows, linked service
  * and expense counted once): anything recorded through the Service section,
- * every vehicle expense whatever its category, and renter reimbursements.
- * All expenses and reimbursements come out of the reserve (Dolmar, Dec 9 2026).
+ * every vehicle expense except a car purchase or loan payment
+ * (RESERVE_EXCLUDED_CATEGORIES), and renter reimbursements. A cost comes out
+ * of the reserve first and Revenue covers the rest (Dolmar, Dec 9 2026).
  */
 
 export type ReserveCost = {
@@ -48,9 +49,14 @@ export type ReserveBalance = {
 
 export const ZERO_RESERVE: ReserveCarBalance = { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 };
 
-/** Every expense counts: service, any vehicle expense category, and renter reimbursements. */
-export function countsAgainstReserve(_cost: Pick<ReserveCost, "category" | "service">): boolean {
-  return true;
+/** Car purchase and loan payments never come out of the reserve (Dolmar, Dec 9 2026). */
+export const RESERVE_EXCLUDED_CATEGORIES = ["finance", "purchase"] as const;
+const EXCLUDED = new Set<string>(RESERVE_EXCLUDED_CATEGORIES);
+
+/** Every expense counts (service, any other vehicle expense category, renter reimbursements) except finance and purchase. */
+export function countsAgainstReserve(cost: Pick<ReserveCost, "category" | "service">): boolean {
+  if (cost.service) return true;
+  return !EXCLUDED.has((cost.category ?? "").trim().toLowerCase());
 }
 
 const dayNumber = (ymd: string) => Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))) / 86_400_000;
