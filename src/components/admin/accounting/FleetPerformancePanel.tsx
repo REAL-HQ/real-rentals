@@ -16,7 +16,7 @@ import { SegmentPills } from "./AccountingToolbar";
 import { STATUS_COLORS } from "@/lib/status-colors";
 
 /** One Weekly Rate explanation, for Performance and Earnings > By Vehicle. */
-export const WEEKLY_RATE_HELP = "The weekly price on the rental that had this vehicle in the period. With more than one rental or rate, the average weighted by the days each one had the vehicle. A vehicle with no rented day in the period shows its listed weekly rate. It is the agreed price, not what was collected; Daily Rate is from collections.";
+export const WEEKLY_RATE_HELP = "Agreed weekly price for this car.";
 
 /** Weekly Rate is staff only: the owner portal reads no rates, so the column is left out there. */
 export const PERFORMANCE_COLS: { id: PerformanceSort; label: string; help: string; staffOnly?: boolean }[] = [

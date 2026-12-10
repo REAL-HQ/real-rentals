@@ -206,10 +206,9 @@ describe("Reserve in the Actual Net tooltip and the Reserve column", () => {
     const html = render({ since: "2026-11-01", row });
     expect(html).not.toContain("earnings-kpi-reserves");
     expect(html).not.toContain(">Reserves<");
-    expect(actualNetHelp("selected year", null, null, { since: "2026-11-01", row })).toContain("Reserve balance: $531.82.");
-    // Dec 8 2026: main number only. Spent and Paid From Revenue moved into the (?) tooltip.
+    // Dec 9 2026: the (?) is one short line; the balance is in the By Vehicle Reserve column.
+    expect(actualNetHelp("selected year", null, null, { since: "2026-11-01", row })).toBe("Revenue minus expenses so far. Reserve not included.");
     expect(html).not.toContain("Paid From Revenue");
-    expect(reservesCardHelp("Nov 1, 2026", { setAsideCents: 70_000, spentCents: 16_818, paidFromRevenueCents: 125_750, balanceCents: 53_182 })).toContain("Spent $168.18 · $1,257.50 Paid From Revenue.");
     expect(html).toContain("grid grid-cols-2 gap-2 @[640px]:grid-cols-5");
     expect(html.indexOf("earnings-kpi-profit")).toBeLessThan(html.indexOf('earnings-kpi-projected"'));
   });
@@ -227,6 +226,6 @@ describe("Reserve in the Actual Net tooltip and the Reserve column", () => {
     expect(panel).toContain("reserveRowTip(row.reserve, money)");
     // The footnote is gone (Dolmar, Dec 8 2026); the column (?) tooltip says it.
     expect(panel).not.toContain("pnl-reserve-note");
-    expect(RESERVE_COLUMN_HELP).toContain("all-time balance through today");
+    expect(RESERVE_COLUMN_HELP).toBe("This car's all-time reserve balance.");
   });
 });
