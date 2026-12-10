@@ -112,7 +112,7 @@ describe("monthly Expenses come from the Expenses card's own source", () => {
 describe("the chart and its overlay", () => {
   test("Expenses is the palette red and Incidentals is unchanged", () => {
     expect(EXPENSES_SERIES).toMatchObject({ id: "expenses", label: "Expenses", color: STATUS_COLORS.red });
-    expect(EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")).toMatchObject({ label: "Incidentals", color: STATUS_COLORS.red });
+    expect(EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")).toMatchObject({ label: "Incidentals", color: STATUS_COLORS.blue });
     expect(EARNINGS_MONTH_SERIES).toContain("expenses");
   });
 
@@ -264,8 +264,8 @@ describe("the chart and its overlay", () => {
   test("Incidentals is striped: a pattern fill on the bar and the same stripe on the legend and overlay swatches; Expenses stays solid", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
-    // Same palette red underneath, a white stripe at partial opacity on top.
-    expect(INCIDENTALS_STRIPE).toMatchObject({ bucket: "reimbursements", base: STATUS_COLORS.red, stripe: "#FFFFFF" });
+    // Palette blue underneath (Dec 9 2026), a white stripe at partial opacity on top.
+    expect(INCIDENTALS_STRIPE).toMatchObject({ bucket: "reimbursements", base: STATUS_COLORS.blue, stripe: "#FFFFFF" });
     expect(INCIDENTALS_STRIPE.stripeOpacity).toBeGreaterThan(0);
     expect(INCIDENTALS_STRIPE.stripeOpacity).toBeLessThan(1);
     // The bar: one <pattern> in <defs>, its id from useId, used only by the Incidentals segment.
@@ -274,8 +274,8 @@ describe("the chart and its overlay", () => {
     expect(chart).toContain("fill={segment.id === INCIDENTALS_STRIPE.bucket ? `url(#${stripeId})` : segment.color}");
     expect(chart).toContain("fillOpacity={CHART_BAR_OPACITY}");
     // Swatches: striped for Incidentals, solid for everything else.
-    const striped = seriesSwatchStyle("reimbursements", STATUS_COLORS.red);
-    expect(striped.backgroundColor).toBe(STATUS_COLORS.red);
+    const striped = seriesSwatchStyle("reimbursements", STATUS_COLORS.blue);
+    expect(striped.backgroundColor).toBe(STATUS_COLORS.blue);
     expect(String(striped.backgroundImage)).toContain("repeating-linear-gradient(135deg");
     expect(seriesSwatchStyle("rent", STATUS_COLORS.green)).toEqual({ background: STATUS_COLORS.green });
     expect(header).toContain("style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id}");

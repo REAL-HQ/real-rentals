@@ -39,10 +39,11 @@ const TIP_SIZE_GUESS = { width: 270, height: 380 } as const;
 const TIP_OVERFLOW_BELOW = 190;
 
 /**
- * Incidentals is the same palette red as Expenses, so it is drawn striped (Dolmar, Dec 8 2026):
- * the red base with a diagonal white stripe at partial opacity. Expenses stays solid red.
+ * Incidentals is money renters pay, so it is drawn in the palette blue with a diagonal white stripe
+ * at partial opacity (Dolmar, Dec 9 2026: the old red stripe read as a cost next to Expenses).
+ * No other series on Earnings uses blue.
  */
-export const INCIDENTALS_STRIPE = { bucket: "reimbursements", base: STATUS_COLORS.red, stripe: "#FFFFFF", stripeOpacity: 0.6, size: 6, width: 2.5 } as const;
+export const INCIDENTALS_STRIPE = { bucket: "reimbursements", base: STATUS_COLORS.blue, stripe: "#FFFFFF", stripeOpacity: 0.6, size: 6, width: 2.5 } as const;
 
 /** The square beside a series name (legend and hover overlay): solid, or striped for Incidentals. */
 export function seriesSwatchStyle(id: string, color: string): CSSProperties {

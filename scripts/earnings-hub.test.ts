@@ -62,7 +62,7 @@ describe("earningsBucket", () => {
     const inc = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!;
     expect(rent).toMatchObject({ label: "Rent", color: "#4CD964" });
     expect(res).toMatchObject({ label: "Reservations", color: "#8E8E93" });
-    expect(inc).toMatchObject({ label: "Incidentals", color: "#FF3B30", help: "Tolls, damage and fees billed back to renters." });
+    expect(inc).toMatchObject({ label: "Incidentals", color: "#007AFF", help: "Tolls, damage and fees billed back to renters." });
     expect(new Set([rent.color, res.color, inc.color]).size).toBe(3);
     expect(res.help).toContain("Reservation Fees");
     expect(inc.help.toLowerCase()).not.toContain("passed to renters");

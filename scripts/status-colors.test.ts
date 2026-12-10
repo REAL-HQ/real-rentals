@@ -40,7 +40,7 @@ describe("shared status palette", () => {
     const outlook = (id: string) => OUTLOOK_SERIES.find((item) => item.id === id)!;
     expect(bucket("rent").color).toBe(STATUS_COLORS.green);
     expect(bucket("reservation").color).toBe(STATUS_COLORS.gray);
-    expect(bucket("reimbursements").color).toBe(STATUS_COLORS.red);
+    expect(bucket("reimbursements").color).toBe(STATUS_COLORS.blue);
     expect(bucket("other").color).toBe(STATUS_COLORS.grayLight);
     expect(outlook("upcoming").color).toBe(STATUS_COLORS.yellow);
     expect(outlook("overdue").color).toBe(STATUS_COLORS.orange);
@@ -57,7 +57,8 @@ describe("shared status palette", () => {
     }));
     for (const series of [...EARNINGS_BUCKETS, ...OUTLOOK_SERIES]) {
       expect(html).toContain(series.label);
-      expect(html).toContain(`style="background:${series.color}"`);
+      // Incidentals is the striped swatch (blue base, Dec 9 2026); every other row is a solid swatch.
+      expect(html).toContain(series.id === "reimbursements" ? `style="background-color:${series.color};` : `style="background:${series.color}"`);
     }
     expect(html).toContain('data-testid="earnings-hub-tip"');
   });
