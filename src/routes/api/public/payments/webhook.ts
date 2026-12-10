@@ -654,6 +654,37 @@ async function failedWeekAlreadyPaid(admin: any, invoice: any, rentalId: string)
   return (await failedInvoiceWeekCovered(admin, rentalId, invoice)) === true;
 }
 
+/**
+ * Automations → Hold Paid Week Invoice (off by default). Stripe drafted a weekly renewal for a
+ * week the site already shows paid (Pay Early that could not move autopay, or a staff one-time
+ * link): set the draft to not finalize on its own so the card is not charged, and tell staff.
+ * Never marks it paid or voids it; staff decide. Never throws.
+ */
+async function holdDraftForPaidWeek(invoice: any, env: StripeEnv): Promise<void> {
+  try {
+    if (!invoice?.id || invoice.status !== 'draft' || invoice.billing_reason !== 'subscription_cycle') return;
+    if (!(Number(invoice.amount_due ?? 0) > 0) || invoiceCadence(invoice) === 'daily') return;
+    const admin: any = getSupabase();
+    const { gateFor, loadAutomationControls } = await import('@/lib/automation-controls.server');
+    if (gateFor(await loadAutomationControls(admin), 'paid_week_invoice_hold') !== 'send') return;
+    const subscriptionId = subscriptionIdOfInvoice(invoice);
+    if (!subscriptionId) return;
+    const rental = ((await admin.from('rentals').select('id').eq('stripe_subscription_id', subscriptionId).eq('status', 'active').limit(1)).data ?? [])[0];
+    if (!rental) return;
+    if (!(await failedWeekAlreadyPaid(admin, invoice, rental.id))) return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    await stripe.invoices.update(invoice.id, { auto_advance: false });
+    await admin.from('notifications').insert({
+      title: 'Paid Week Invoice Held',
+      body: `Stripe drafted $${(Number(invoice.amount_due) / 100).toFixed(2)} for the week of ${bellDate(invoiceDueDay(invoice))}, which is already paid. It will not charge on its own. Void it or mark it paid outside Stripe.`,
+      kind: 'payment',
+      read: false,
+    }).then(() => {}, () => {});
+  } catch (err) {
+    console.error('[payments] paid-week draft hold failed', err);
+  }
+}
+
 function bellDate(iso: string | null): string {
   if (!iso) return 'an earlier week';
   const d = new Date(`${iso}T12:00:00Z`);
@@ -1226,6 +1257,9 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       }
       break;
     }
+    case 'invoice.created':
+      await holdDraftForPaidWeek(event.data.object, env);
+      break;
     case 'invoice.payment_failed':
       await upsertPaymentFromInvoice(event.data.object, 'failed');
       break;
