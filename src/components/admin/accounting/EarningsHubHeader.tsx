@@ -127,6 +127,7 @@ export function EarningsHubHeader({
     category,
     day,
     collectLines: true,
+    lane: "chart",
   }, !!span);
   // The years on the chart: the selected year, or under All Years every year from the first one with data.
   const chartYears = useMemo<number[]>(() => {

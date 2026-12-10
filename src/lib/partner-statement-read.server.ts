@@ -1,6 +1,7 @@
 import { createReadOnlyStripe } from "./stripe-reader.server";
 import type { PartnerCharge } from "./partner-statement";
 import { renterHintOf } from "./renter-lookup";
+import { createWindowCache } from "./stripe-window-cache";
 
 /**
  * Read-only Stripe charges for Partner Statement and Owner P&L.
@@ -46,8 +47,17 @@ export function readLivePartnerCharges(window: { gte: number; lt: number }, sign
   return readPartnerCharges(createReadOnlyStripe("live", { cache: true }) as unknown as ReadOnlyStripeGateway, window, { signal });
 }
 
+type ChargeRead = Awaited<ReturnType<typeof readPartnerCharges>>;
+// The Earnings page reads a whole year (chart) and a month (cards) at the same time. The month sits inside
+// the year, so it reuses the year's charge list instead of listing Stripe again.
+const liveChargeWindows = createWindowCache<PartnerCharge, ChargeRead>({
+  rowsOf: (result) => (result.ok ? result.charges : null),
+  narrow: (_result, rows) => ({ ok: true, charges: rows }),
+  createdOf: (charge) => charge.created,
+});
+
 export function readLivePartnerChargesTimed(window: { gte: number; lt: number }, timeoutMs: number, signal?: AbortSignal) {
-  return readPartnerCharges(createReadOnlyStripe("live", { cache: true }) as unknown as ReadOnlyStripeGateway, window, { signal, timeoutMs });
+  return liveChargeWindows.read(window, (w) => readPartnerCharges(createReadOnlyStripe("live", { cache: true }) as unknown as ReadOnlyStripeGateway, w, { signal, timeoutMs }));
 }
 
 function remaining(deadline: number, now: () => number): number {
