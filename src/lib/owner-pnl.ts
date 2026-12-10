@@ -650,7 +650,8 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
   }
   const paidBack = reimbursementExpenses(input.reimbursements ?? [], { from: window.from, before: window.to });
   if (!paidBack.complete) expensesComplete = false;
-  for (const part of paidBack.parts) addExpense("reimbursement", part.cents, part.vehicleId);
+  // Dated so the reserve and the By Vehicle breakdown see them too (Dolmar, Dec 9 2026: reimbursements come out of the reserve).
+  for (const part of paidBack.parts) addExpense("reimbursement", part.cents, part.vehicleId, { date: part.paidOn, service: false });
 
   let unattributed = 0;
   let conflicting = 0;

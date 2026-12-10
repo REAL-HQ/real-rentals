@@ -4,9 +4,9 @@ import { RESERVE_COLUMN_HELP } from "../src/lib/reserve-balance";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import {
-  RESERVE_EXPENSE_CATEGORIES,
   buildReserveBalance,
   countsAgainstReserve,
+  RESERVE_EXCLUDED_CATEGORIES,
   reserveAccruedThrough,
   reserveCardDetail,
   reserveFor,
@@ -72,16 +72,15 @@ describe("reserve balance rules", () => {
     expect(out.byCar.a.setAsideCents - out.byCar.a.spentCents).toBe(out.byCar.a.balanceCents);
   });
 
-  test("only service and repair categories count", () => {
-    expect([...RESERVE_EXPENSE_CATEGORIES]).toEqual(["maintenance", "repair", "tires", "towing", "cleaning"]);
-    for (const category of RESERVE_EXPENSE_CATEGORIES) expect(countsAgainstReserve({ category, service: false })).toBe(true);
-    for (const category of ["registration", "insurance", "gps", "fuel", "parking", "tolls", "finance", "purchase", "other", "reimbursement"]) {
-      expect(countsAgainstReserve({ category, service: false })).toBe(false);
+  test("every expense category and reimbursements count except finance and purchase (Dolmar, Dec 9 2026)", () => {
+    for (const category of ["maintenance", "repair", "tires", "towing", "cleaning", "registration", "insurance", "gps", "fuel", "parking", "tolls", "other", "reimbursement", null]) {
+      expect(countsAgainstReserve({ category, service: false })).toBe(true);
     }
-    // Anything recorded through the Service section counts, whatever its service category.
+    expect([...RESERVE_EXCLUDED_CATEGORIES]).toEqual(["finance", "purchase"]);
+    for (const category of ["finance", "purchase", " Purchase "]) expect(countsAgainstReserve({ category, service: false })).toBe(false);
     expect(countsAgainstReserve({ category: "oil_change", service: true })).toBe(true);
-    const out = build([cost("a", "2026-11-30", 80, "insurance"), cost("a", "2026-11-30", 60, "registration"), cost("a", "2026-11-30", 40, "tires")]);
-    expect(out.byCar.a.spentCents).toBe(4_000);
+    const out = build([cost("a", "2026-11-30", 80, "insurance"), cost("a", "2026-11-30", 60, "registration"), cost("a", "2026-11-30", 40, "tires"), cost("a", "2026-11-30", 18.18, "reimbursement"), cost("a", "2026-11-30", 50, "finance"), cost("a", "2026-11-30", 90, "purchase")]);
+    expect(out.byCar.a.spentCents).toBe(19_818);
     expect(out.byCar.a.paidFromRevenueCents).toBe(0);
   });
 
@@ -156,13 +155,22 @@ describe("reserve balance on the Owner P&L view", () => {
     expect(rb.byCar.v2.spentCents + rb.byCar.v2.paidFromRevenueCents).toBe(3_000);
   });
 
-  test("excluded categories never touch the reserve", () => {
-    const rows = ["registration", "insurance", "gps", "fuel", "parking", "tolls", "finance", "purchase", "other"].map((category, i) => (
+  test("every expense category but finance and purchase, and renter reimbursements, come out of the reserve (Dolmar, Dec 9 2026)", () => {
+    const rows = ["registration", "insurance", "gps", "fuel", "parking", "tolls", "finance", "purchase", "other", "reimbursement"].map((category, i) => (
       { id: `x${i}`, vehicleId: "v1", category, amount: "10.00", incurredOn: "2026-11-18", maintenanceRecordId: null }
     ));
-    const v = view({ expenses: [...rows, { id: "t1", vehicleId: "v1", category: "tires", amount: "15.00", incurredOn: "2026-11-18", maintenanceRecordId: null }] });
-    const car = v.reserveBalance!.byCar.v1;
-    expect(car.spentCents + car.paidFromRevenueCents).toBe(1_500);
+    const v = view({
+      expenses: [...rows, { id: "t1", vehicleId: "v1", category: "tires", amount: "15.00", incurredOn: "2026-11-18", maintenanceRecordId: null }],
+      reimbursements: [{ id: "r1", vehicle_id: "v2", amount: "18.18", paid_on: "2026-11-19" }],
+    } as Partial<PnlDir>);
+    const rb = v.reserveBalance!;
+    // $115 less the $10 GPS row (Fixed Costs already charge it on a fleet car, so the P&L drops it) and the $10 finance and $10 purchase rows.
+    expect(rb.byCar.v1.spentCents + rb.byCar.v1.paidFromRevenueCents).toBe(8_500);
+    expect(rb.byCar.v2.spentCents + rb.byCar.v2.paidFromRevenueCents).toBe(1_818);
+    // The By Vehicle Expenses lines still add up to the cell, reimbursement included.
+    const v2 = v.cars.find((car) => car.id === "v2")!;
+    expect(v2.expenseCents).toBe(1_818);
+    expect(v2.expenseParts).toEqual([{ category: "reimbursement", label: "Renter Reimbursements", cents: 1_818 }]);
   });
 
   test("all-time: the period and the vehicle filter do not change it, and Net is untouched", () => {
