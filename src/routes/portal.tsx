@@ -38,7 +38,10 @@ import {
   getRentalBilling,
   payRentalBalance,
   type RentalBilling,
+  getPayEarlyOffer,
+  payRentEarly,
 } from "@/lib/rental-payments.functions";
+import { PayEarlyButton } from "@/components/portal/PayEarlyButton";
 import { getMyAgreements, signMyAgreement, getAgreementPdf } from "@/lib/agreements.functions";
 import { recordReservationFeeSmsConsent } from "@/lib/sms-consent-signing.functions";
 import { ReservationFeeNextStep } from "@/components/esign/ReservationFeeNextStep";
@@ -2355,6 +2358,8 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   const queryClient = useContext(QueryClientContext) ?? null;
   const loadBilling = usePortalRead(getRentalBilling);
   const payBalance = usePortalWrite(payRentalBalance);
+  const loadPayEarly = usePortalRead(getPayEarlyOffer);
+  const payEarly = usePortalWrite(payRentEarly);
   const paymentSort = useTableSort(data.payments, {
     date: { kind: "date", get: (p) => p.paid_date },
     type: { kind: "text", get: (p) => p.type },
@@ -2448,6 +2453,20 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
               >
                 {busy ? "Charging…" : `Pay Now — ${fmt(billing.outstandingCents / 100)}`}
               </button>
+            )}
+            {!viewOnly && !billing.processing && (
+              <PayEarlyButton
+                loadOffer={() => loadPayEarly()}
+                pay={(o) => payEarly({ data: o }) as any}
+                disabled={busy}
+                onPaid={() => {
+                  void queryClient?.invalidateQueries({ queryKey: ["driver-dashboard"] });
+                  void queryClient?.invalidateQueries({ queryKey: ["driver-billing"] });
+                  void queryClient?.invalidateQueries({ queryKey: ["renter-payment-banner"] });
+                  invalidateLedger(queryClient);
+                  void loadBilling().then(setBilling).catch(() => {});
+                }}
+              />
             )}
             <UpdateCardButton />
           </div>

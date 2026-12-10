@@ -530,3 +530,44 @@ export const getRentalBilling = createServerFn({ method: 'GET' })
       processing,
     };
   });
+// ─── Driver Portal: Pay Early (next autopay week) ─────────────────────────
+// Behind Automations → Pay Early (Portal), Off by default. See pay-early.ts.
+
+export const getPayEarlyOffer = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(previewInput)
+  .handler(async ({ context, data }): Promise<import('@/lib/pay-early').PayEarlyOffer> => {
+    // View As (staff) never sees a pay button for someone else's card.
+    if (data?.previewDriverId) return { show: false, reason: 'off' };
+    const { payEarlyOfferFor, payEarlyStripeEnv } = await import('@/lib/pay-early.server');
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { collectRows } = await import('@/lib/payment-collection.server');
+    return payEarlyOfferFor(context.userId, {
+      admin: supabaseAdmin,
+      stripe: () => createStripeClient(payEarlyStripeEnv()),
+      collectRows: collectRows as any,
+    });
+  });
+
+export const payRentEarly = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  // Only the week and amount the renter saw. The Stripe mode is the server's (payEarlyStripeEnv);
+  // anything else the browser sends is dropped here.
+  .inputValidator((data: { dueDate: string; amountCents: number }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data?.dueDate ?? ''))) throw new Error('Invalid week');
+    if (!Number.isFinite(data.amountCents) || data.amountCents < 50) throw new Error('Amount must be at least $0.50');
+    return { dueDate: String(data.dueDate), amountCents: Math.round(Number(data.amountCents)) };
+  })
+  .handler(async ({ data, context }) => {
+    const { refuseStaffPortalWrite } = await import('@/lib/driver-preview.server');
+    await refuseStaffPortalWrite(context.userId);
+    const { payRentEarlyCore, payEarlyStripeEnv } = await import('@/lib/pay-early.server');
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { collectRows } = await import('@/lib/payment-collection.server');
+    return payRentEarlyCore({ dueDate: data.dueDate, amountCents: data.amountCents }, context.userId, {
+      admin: supabaseAdmin,
+      stripe: () => createStripeClient(payEarlyStripeEnv()),
+      collectRows: collectRows as any,
+      errorMessage: getStripeErrorMessage,
+    });
+  });
