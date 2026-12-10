@@ -52,13 +52,13 @@ export type StatementInput = {
   tollsCents?: number | null;
 };
 
-const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
-const FEES_HELP = "Stripe processing fees. A company cost, not split by car, so each car net is revenue minus refunds minus expenses.";
-const RESERVE_HELP = "A set-aside. It is not an expense and it does not lower Net. It shrinks, down to $0, to keep each car at its goal. Real repairs still show in Expenses.";
-const NET_AFTER_RESERVE_HELP = "Net minus the reserve set-aside. The set-aside is not an expense.";
-const NET_HELP = "Gross revenue minus refunds, expenses, tolls and tickets, fixed costs and fees. Renter reimbursements are included in expenses. The reserve set-aside is shown below and is not included.";
-const TOLLS_HELP = "Toll and ticket bills for this period. They lower Net on this statement and on the Earnings tiles.";
-const REVENUE_HELP = "Verified Stripe charges plus recorded payments, before refunds. Held funds are excluded.";
+const REFUNDS_HELP = "Money returned to renters.";
+const FEES_HELP = "Processing fees. Not split by car.";
+const RESERVE_HELP = "Money set aside for repairs. Not an expense.";
+const NET_AFTER_RESERVE_HELP = "Net minus the reserve set-aside.";
+const NET_HELP = "Revenue minus refunds and all costs.";
+const TOLLS_HELP = "Toll and ticket bills for this period.";
+const REVENUE_HELP = "Money collected, before refunds.";
 
 /** Explanatory paragraphs that moved onto ? tips. Factual notes stay on the page. */
 const STANDING_NOTES = new Set([
@@ -110,8 +110,8 @@ export function statementRows(input: StatementInput): StatementRow[] {
     const cur = fx.current;
     const prior = fx.previous;
     const since = fx.since
-      ? `Counted in full each month from ${formatDateUs(fx.since)}. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`
-      : "Company costs counted in full each month. Commercial insurance, GPS, and Spare Trackers are split across the cars.";
+      ? `Monthly costs, counted in full since ${formatDateUs(fx.since)}.`
+      : "Monthly costs, counted in full each month.";
     const line = (id: string, label: string, help: string, pick: (l: FixedPick) => number, parentId: string | null): StatementRow => ({
       id,
       label,
@@ -123,9 +123,9 @@ export function statementRows(input: StatementInput): StatementRow[] {
       change: prior ? pick(cur) - pick(prior) : null,
     });
     rows.push(line("fixed", "Fixed Costs", since, (l) => reserveSetAside(l).expenseCents, "expenses"));
-    rows.push(line("commercial", "Commercial Insurance", "The fleet's commercial insurance, split across the cars.", (l) => l.commercialCents, "fixed"));
-    rows.push(line("renter_insurance", "Renter Insurance", "Renter policy cost charged as a fixed cost.", (l) => l.renterCents, "fixed"));
-    rows.push(line("gps", "GPS", "Tracker fees, spare trackers included. A recorded GPS bill is left out when Fixed Costs already charge one.", (l) => l.gpsCents, "fixed"));
+    rows.push(line("commercial", "Commercial Insurance", "Split across the cars.", (l) => l.commercialCents, "fixed"));
+    rows.push(line("renter_insurance", "Renter Insurance", "Charged as a fixed cost.", (l) => l.renterCents, "fixed"));
+    rows.push(line("gps", "GPS", "Monthly fee per car.", (l) => l.gpsCents, "fixed"));
   }
   const feesChange = input.companyFeesCents === null || input.priorCompanyFeesCents === null ? null : input.companyFeesCents - input.priorCompanyFeesCents;
   rows.push({

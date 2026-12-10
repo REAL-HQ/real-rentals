@@ -40,7 +40,7 @@ describe("shared status palette", () => {
     const outlook = (id: string) => OUTLOOK_SERIES.find((item) => item.id === id)!;
     expect(bucket("rent").color).toBe(STATUS_COLORS.green);
     expect(bucket("reservation").color).toBe(STATUS_COLORS.gray);
-    expect(bucket("reimbursements").color).toBe(STATUS_COLORS.red);
+    expect(bucket("reimbursements").color).toBe(STATUS_COLORS.blue);
     expect(bucket("other").color).toBe(STATUS_COLORS.grayLight);
     expect(outlook("upcoming").color).toBe(STATUS_COLORS.yellow);
     expect(outlook("overdue").color).toBe(STATUS_COLORS.orange);

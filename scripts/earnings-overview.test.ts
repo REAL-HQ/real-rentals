@@ -116,9 +116,9 @@ describe("top rows and attention", () => {
 describe("Incidentals copy", () => {
   test("the red series keeps its id and sums toll, damage and fee", () => {
     const series = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements");
-    expect(series).toMatchObject({ label: "Incidentals", color: "#FF3B30", help: INCIDENTALS_HELP });
-    expect(INCIDENTALS_HELP).toBe("Tolls, violations, damage, fuel and fees billed back to renters.");
-    expect(EXPENSES_HELP).toBe("Costs the company pays, like maintenance, repairs, insurance, and renter reimbursements. Renter reimbursements are included. Deducted from gross revenue.");
+    expect(series).toMatchObject({ label: "Incidentals", color: "#007AFF", help: INCIDENTALS_HELP });
+    expect(INCIDENTALS_HELP).toBe("Tolls, damage and fees billed back to renters.");
+    expect(EXPENSES_HELP).toBe("Costs to run the fleet, like maintenance and repairs.");
     expect(earningsBucket("toll")).toBe("reimbursements");
     expect(earningsBucket("damage")).toBe("reimbursements");
     expect(earningsBucket("fee")).toBe("reimbursements");

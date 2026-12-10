@@ -33,7 +33,8 @@ describe("periods: labels, windows and the arrows", () => {
     expect(P({ view: "year", allTime: true }).label).toBe("All Time");
     expect(dayRangeLabel("2026-11-29", "2026-12-05")).toBe("Nov 29 – Dec 5, 2026");
     expect(dayRangeLabel("2026-12-27", "2027-01-02")).toBe("Dec 27, 2026 – Jan 2, 2027");
-    for (const kind of [P({}), P({ view: "week" }), P({ view: "day" }), P({ view: "year" }), P({ allTime: true })]) expect(actualNetHelp(kind)).toContain(`for ${kind.label}`);
+    // Dec 9 2026: the Actual Net (?) is one short sentence; the period is in the table header and the cells.
+    for (const kind of [P({}), P({ view: "week" }), P({ view: "day" }), P({ view: "year" }), P({ allTime: true })]) expect(actualNetHelp(kind)).toBe("Revenue minus expenses for this car.");
   });
 
   test("weeks run Sunday to Saturday; a current period reads through today, a past one in full, All Time is the all-time read", () => {
@@ -161,11 +162,9 @@ describe("Projected Net and the goal scale with the period", () => {
     expect(html).toContain("+$49.54 over the goal");
     expect(html).toContain(`Projected: $1,219.41 a month × ${monthsText(7 / 31)}`);
     expect(html).toMatch(/color:#111114[^>]*>\$275\.35</);
-    expect(projectedNetHelp(P({ view: "year" }), 120_000)).toContain("$1,200.00 a month per car");
-    // The projection is the one definition for every period; only the goal is still scaled from the monthly figure.
+    // Dec 9 2026: the column (?) is one short sentence; the scaled goal and gap stay in the cell tooltip above.
     for (const period of [P({ view: "year" }), P({ allTime: true }), P({ view: "day" }), P({})]) {
-      expect(projectedNetHelp(period, 100_000)).toContain("Projected Revenue minus Projected Expenses for the whole of");
-      expect(projectedNetHelp(period, 100_000)).toContain("scaled to the period");
+      expect(projectedNetHelp(period, 100_000)).toBe("Expected net for this car, compared with its goal.");
     }
   });
 
@@ -220,13 +219,10 @@ describe('"so far"', () => {
   });
 
   test("the Fixed Costs and Actual Net tooltips say the running period stops today and Projected Net does not", () => {
-    for (const help of [actualNetHelp(P({})), fixedColumnHelp(P({}))]) {
-      expect(help).toContain("run through today: Dec 1–8, 2026 (month to date)");
-      expect(help).toContain("match the Actual Net (So Far) card");
-      expect(help).toContain("Projected Net is the full-period figure.");
-    }
+    // Dec 9 2026: the (?) texts are one short sentence; the running period is said in the cells ("So Far").
+    expect(actualNetHelp(P({}))).toBe("Revenue minus expenses for this car.");
+    expect(fixedColumnHelp(P({}))).toBe("Monthly fixed costs for this car.");
     expect(actualNetHelp(P({ month: 11 }))).not.toContain("still running");
-    expect(fixedColumnHelp(P({ view: "week", date: "2026-12-01" }))).toContain("flat monthly fees: each month counts in full from the 1st");
     for (const help of [fixedColumnHelp(P({ view: "week", date: "2026-12-01" })), fixedColumnHelp(null)]) expect(help).not.toMatch(/prorated|by the day|share/i);
   });
 });

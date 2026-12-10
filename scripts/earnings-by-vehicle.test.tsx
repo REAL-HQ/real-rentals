@@ -106,7 +106,7 @@ describe("By Vehicle table", () => {
     for (const gone of ["Days Rented", "Days Idle", "Utilization", "row.daysRented", "row.daysIdle", "row.utilizationPct"]) expect(table).not.toContain(gone);
     for (const kept of ['label="Vehicle"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Actual Net"', 'label="Reserve"', 'label="Payback"']) expect(table).toContain(kept);
     // The footnote is gone; the Reserve (?) tooltip says it instead.
-    expect(RESERVE_COLUMN_HELP).toContain("all-time balance through today");
+    expect(RESERVE_COLUMN_HELP).toBe("This car's all-time reserve balance.");
   });
 
   test("Projected Net sits right after Actual Net and sorts", () => {
@@ -157,17 +157,13 @@ describe("By Vehicle table", () => {
   test("tooltips: every explanation that was a heading, link or footnote is in a column (?)", () => {
     const projectedHelp = projectedNetHelp(null, NET_GOAL_PER_CAR * 100);
     // One definition (lib/earnings-metrics.ts), never weekly rate x weeks.
-    expect(projectedHelp).toContain("Projected Revenue minus Projected Expenses");
-    expect(projectedHelp).toContain("Revenue plus its Upcoming and Overdue rent");
-    expect(projectedHelp).toContain("fixed costs for any month of the period that has not started yet");
+    // Dec 9 2026 (Dolmar t1032u): every column (?) is one short sentence with no figures.
+    expect(projectedHelp).toBe("Expected net for this car, compared with its goal.");
     expect(projectedHelp).not.toContain("monthly rent minus");
-    expect(projectedHelp).toContain("$1,000.00 a month");
-    expect(projectedHelp).toContain("gap to the net goal");
-    expect(RESERVE_COLUMN_HELP).toContain("does not change with the month or year chosen");
-    expect(actualNetHelp(null)).toContain("Performance tab");
-    expect(actualNetHelp(null)).toContain("they are the Company Costs row");
-    expect(fixedColumnHelp(null)).toContain("Expenses > Fixed > Vehicles");
-    expect(VEHICLE_COLUMN_HELP).toContain("always the current renter");
+    expect(RESERVE_COLUMN_HELP).toBe("This car's all-time reserve balance.");
+    expect(actualNetHelp(null)).toBe("Revenue minus expenses for this car.");
+    expect(fixedColumnHelp(null)).toBe("Monthly fixed costs for this car.");
+    expect(VEHICLE_COLUMN_HELP).toBe("Plate and current renter.");
   });
 
   test("removed from By Vehicle: the heading, the Fixed Costs link, the period bar and both footnotes", () => {
