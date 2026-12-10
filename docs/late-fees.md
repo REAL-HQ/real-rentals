@@ -5,8 +5,8 @@ starting the day after the due date. It keeps applying during the 48-hour
 grace period (the grace period delays the disable, not the fee). It stops
 once the car is returned to the shop. Rent only.
 
-How it runs: the daily sweep (`/api/public/cron/late-fees`, pg_cron
-`late-fees-daily` at 6:30 AM ET) adds the day's fee to the unpaid rent row
+How it runs: the sweep (`/api/public/cron/late-fees`, pg_cron
+`late-fees-daily`, hourly at :10, so a new day's fee lands just after midnight ET) adds the day's fee to the unpaid rent row
 (`payments.late_fees` and `balance_due`). It computes the total that should be
 owed and adds the difference, so a repeat run adds nothing and a missed day
 catches up. The setting is `app_settings.late_fee_policy`

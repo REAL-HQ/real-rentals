@@ -5,7 +5,7 @@
 -- Policy (D33-D36, Nov 9 + Nov 15): $50 per day, firm from the day after the
 -- due date, and it keeps applying during the 48-hour grace period (the grace
 -- period delays the disable, not the fee). No cap. Rent only (not tolls or
--- damage). The daily sweep (cron late-fees-daily, 6:30 AM ET) adds the fee to
+-- damage). The daily sweep (cron late-fees-daily, hourly at :10) adds the fee to
 -- the unpaid rent row (payments.late_fees and balance_due), once per day.
 --
 -- Needs the code in this PR first (feat/late-fees-50): it skips renters in an
