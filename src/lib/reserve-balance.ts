@@ -3,18 +3,16 @@
  *
  * Each car has its own reserve. The set-aside is the one the Fixed Costs
  * calculator already applies per car (makeFixedCalculator byCar.reserveCents),
- * counted from the day Fixed Costs start through today. A car's service costs
+ * counted from the day Fixed Costs start through today. A car's expenses
  * come out of the reserve that car had built up on the day of the cost. The
  * part beyond that is Paid From Revenue and is never taken out of a set-aside
  * that accrues later. All-time: the period filter does not change it.
  *
- * Service costs are the Owner P&L's own expense events (same rows, linked
- * service and expense counted once): anything recorded through the Service
- * section, plus a vehicle expense in one of RESERVE_EXPENSE_CATEGORIES.
+ * Costs are the Owner P&L's own expense events (same rows, linked service
+ * and expense counted once): anything recorded through the Service section,
+ * every vehicle expense whatever its category, and renter reimbursements.
+ * All expenses and reimbursements come out of the reserve (Dolmar, Dec 9 2026).
  */
-
-export const RESERVE_EXPENSE_CATEGORIES = ["maintenance", "repair", "tires", "towing", "cleaning"] as const;
-const COUNTED = new Set<string>(RESERVE_EXPENSE_CATEGORIES);
 
 export type ReserveCost = {
   vehicleId: string;
@@ -31,9 +29,9 @@ export type ReserveSegment = { from: string; through: string; reserveByCar: Reco
 
 export type ReserveCarBalance = {
   setAsideCents: number;
-  /** Service costs covered by the reserve. */
+  /** Expenses covered by the reserve. */
   spentCents: number;
-  /** Service costs the reserve could not cover on the day they were incurred. */
+  /** Expenses the reserve could not cover on the day they were incurred. */
   paidFromRevenueCents: number;
   /** setAsideCents minus spentCents. Never below 0. */
   balanceCents: number;
@@ -50,9 +48,9 @@ export type ReserveBalance = {
 
 export const ZERO_RESERVE: ReserveCarBalance = { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 };
 
-export function countsAgainstReserve(cost: Pick<ReserveCost, "category" | "service">): boolean {
-  if (cost.service) return true;
-  return COUNTED.has((cost.category ?? "").trim().toLowerCase());
+/** Every expense counts: service, any vehicle expense category, and renter reimbursements. */
+export function countsAgainstReserve(_cost: Pick<ReserveCost, "category" | "service">): boolean {
+  return true;
 }
 
 const dayNumber = (ymd: string) => Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))) / 86_400_000;

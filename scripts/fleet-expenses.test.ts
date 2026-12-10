@@ -203,9 +203,9 @@ describe("rules", () => {
     expect(rules.parseExpenseCategory("Reimbursement")).toEqual({ ok: true, value: "reimbursement" });
     expect(fns.EXPENSE_CATEGORY_HINTS.maintenance).toBe("Oil changes, tires and similar.");
     expect(fns.EXPENSE_CATEGORY_HINTS.reimbursement).toBeUndefined();
-    // Not a service cost and not paid from the car's reserve, like renter reimbursements.
+    // Not a service cost, but it comes out of the car's reserve like every expense (Dolmar, Dec 9 2026).
     expect(isServiceExpense("reimbursement")).toBe(false);
-    expect(countsAgainstReserve({ category: "reimbursement", service: false })).toBe(false);
+    expect(countsAgainstReserve({ category: "reimbursement", service: false })).toBe(true);
     const monthly = readFileSync("src/lib/finance-monthly-pl.ts", "utf8");
     expect(monthly).toContain('reimbursement: "Reimbursement",');
     const fields = readFileSync("src/components/admin/accounting/ExpenseFields.tsx", "utf8");

@@ -488,7 +488,7 @@ export function buildOwnerPnlView(input: {
   const fxPrevious: FixedForWindow | null = fixedCalc && fixedOn && input.range.previous ? fixedCalc(input.range.previous, input.revenueKnown && covered(input.range.previous), filter.vehicleId) : null;
   const fxAll: FixedForWindow | null = fixedCalc ? fixedCalc(input.range.allTime, input.allTimeRevenueKnown, null) : null;
   const reserveKnown = input.reserveRevenueKnown ?? input.allTimeRevenueKnown;
-  // Reserve balance: the same per-car set-aside, month by month, less each car's service costs in date order.
+  // Reserve balance: the same per-car set-aside, month by month, less each car's expenses and reimbursements in date order.
   const reserveBalance: ReserveBalance | null = fixedCalc && fixedBasis
     ? buildReserveBalance({
       since: fixedBasis.since,
