@@ -19,8 +19,8 @@ The whole journey on one page (names and ids only, no phone numbers):
 | `queues.approved_no_vehicle` | approved, no car yet → `/fleet/assign-vehicle` |
 | `queues.approved_no_agreement` | approved with a car, no agreement → confirm terms, `/fleet/send-agreement` |
 | `queues.agreements_unsigned` | sent/viewed agreements with `hours_since_sent` and email/text delivery status → `/fleet/resend-link` |
-| `queues.signed_no_pickup` | signed, no reservation → `/fleet/pickup-slots` |
-| `queues.pickups_next_2_days` | reserved pickups today through 2 days out (Eastern) |
+| `queues.signed_no_pickup` | signed, no booked pickup (a Pending Reservation with no pickup time still counts here) → `/fleet/pickup-slots` |
+| `queues.pickups_next_2_days` | booked pickups (reserved, or a Pending Reservation with a pickup time; not On Hold) today through 2 days out (Eastern) |
 | `rentals.active`, `rentals.autopay` | active rentals, how many on autopay |
 | `rentals.past_due` | active rentals with overdue rent (`overdue_owed`, `late_fees_owed`, `oldest_due`) |
 | `rentals.failed_payments_7d` | unpaid rows whose last attempt failed in the last 7 days |
@@ -37,7 +37,10 @@ One renter's journey:
 
 - `steps`: `applied`, `contacted`, `documents` (with `missing`), `approved`,
   `vehicle_assigned`, `agreement_sent`, `agreement_signed`, `reservation_fee`
-  (`paid | waived | not_required | due | unknown`), `pickup_booked`,
+  (`paid | waived | not_required | due | unknown`; read from the open rental, which
+  includes `pending_reservation` and `on_hold`, else a paid payment row of type
+  `reservation`, reason `reservation_fee` or legacy `deposit`), `pickup_booked`
+  (reserved or on_hold, or a `pending_reservation` once a pickup time is stored),
   `card_on_file`, `insurance` (always `owner: "staff"`), `active`.
 - `next`: `{ step, owner, detail, api }`. `owner` is `fleet` (an endpoint
   exists; `api` names it), `renter` (waiting on them), `staff` (a person must

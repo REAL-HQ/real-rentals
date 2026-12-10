@@ -25,6 +25,8 @@ import { type DailyRentPlan } from "@/lib/rent-standing";
 import { fleetContactsFor, lookupLeadByContact } from "@/lib/driver-contacts.server";
 import { missingItems, type MissingItemKey } from "@/lib/missing-items";
 import { readReservationDetails } from "@/lib/reservations";
+import { isReservationRow } from "@/lib/payment-category";
+import { pendingHoldHidesBookPickup } from "@/lib/pending-reservation";
 import { loadStaffCoverage, planStaffHandoffSms, publicCoverage } from "@/lib/staff-coverage.server";
 
 type Admin = any;
@@ -36,6 +38,27 @@ export const DONE_STAGES = ["declined", "closed", "duplicate"] as const;
 /** Payment rows that no longer owe anything. */
 export const SETTLED_PAYMENT = ["paid", "void", "voided", "refunded", "cancelled", "canceled", "waived", "entered_in_error"];
 const OPEN_AGREEMENT = ["sent", "viewed", "signing"];
+/**
+ * Rentals that hold a car before activation. pending_reservation is the soft
+ * hold written when the Reservation Fee is paid (pending-reservation.ts);
+ * on_hold is a staff-paused reservation. pending and upcoming are legacy.
+ */
+export const OPEN_RENTAL_STATUSES = ["reserved", "pending", "upcoming", "on_hold", "pending_reservation"] as const;
+const isOpenRental = (r: Record<string, any>) => (OPEN_RENTAL_STATUSES as readonly string[]).includes(String(r.status ?? "").toLowerCase());
+/**
+ * A pickup is booked on an open rental, except a Pending Reservation with no
+ * pickup time stored yet (same rule as Book Pickup, pendingHoldHidesBookPickup).
+ */
+export function rentalHasBookedPickup(r: Record<string, any> | null | undefined): boolean {
+  if (!r || !isOpenRental(r)) return false;
+  const st = String(r.status ?? "").toLowerCase();
+  if (st === "pending_reservation") return pendingHoldHidesBookPickup(st, r.reservation_note);
+  return true;
+}
+/** A paid Reservation Fee row: type reservation, reason reservation_fee, or a legacy deposit row. */
+const isPaidReservationFeeRow = (p: Record<string, any>) =>
+  String(p.status ?? "").toLowerCase() === "paid" &&
+  (String(p.type ?? "").toLowerCase() === "deposit" || isReservationRow(p) || String(p.reason ?? "").trim().toLowerCase() === "reservation_fee");
 
 export type Owner = "fleet" | "renter" | "staff" | "none";
 export type NextStep = { step: string; owner: Owner; detail: string; api: string | null };
@@ -147,7 +170,7 @@ export function reservationFeeState(app: Record<string, any>, rental: Record<str
   const rs = String(rental?.reservation_deposit_status ?? "").toLowerCase();
   if (["paid", "applied", "succeeded"].includes(rs)) return "paid";
   if (rs === "waived") return "waived";
-  if (payments.some((p) => String(p.type) === "deposit" && String(p.status).toLowerCase() === "paid")) return "paid";
+  if (payments.some(isPaidReservationFeeRow)) return "paid";
   if (String(app.deposit_status ?? "").toLowerCase() === "paid" || app.deposit_paid === true) return "paid";
   if (rental && rental.reservation_deposit_required === false) return "not_required";
   if (rental?.reservation_deposit_required === true || rs === "pending" || rs === "due") return "due";
@@ -164,15 +187,17 @@ export function computeJourney(i: JourneyInput) {
   const signed = liveAgreements.find((a) => a.signed_at && a.status === "signed") ?? null;
   const rentals = [...i.rentals].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
   const active = rentals.find((r) => r.status === "active") ?? null;
-  const reserved = rentals.find((r) => ["reserved", "pending", "upcoming"].includes(String(r.status))) ?? null;
+  // A booked hold first, so an older pickup-less pending hold never hides it.
+  const reserved = rentals.find(rentalHasBookedPickup) ?? rentals.find(isOpenRental) ?? null;
   const rental = active ?? reserved ?? rentals[0] ?? null;
   const fee = reservationFeeState(app, reserved ?? active, i.payments);
   const cardOnFile = !!(app.card_on_file_at || rental?.card_on_file_at);
-  // A booked pickup is a Reserved rental: its start_date is the pickup day and the
-  // time lives in reservation_note (reservations.ts). applications.pickup_date is
+  // A booked pickup is an open rental (rentalHasBookedPickup): its start_date is the
+  // pickup day and the time lives in reservation_note (reservations.ts). A Pending
+  // Reservation counts once a pickup time is stored. applications.pickup_date is
   // only the day the applicant asked for on the form.
-  const pickupBooked = !!reserved;
-  const pickupDate: string | null = reserved?.start_date ?? null;
+  const pickupBooked = rentalHasBookedPickup(reserved);
+  const pickupDate: string | null = pickupBooked ? reserved?.start_date ?? null : null;
   const pickupTime: string | null = reserved ? readReservationDetails(reserved.reservation_note).pickupTime : null;
 
   const steps = {
@@ -366,7 +391,7 @@ export async function fleetDigest(admin: Admin, now: Date) {
   const [appsRes, agrRes, rentRes, payRes, nsRes, whRes] = await Promise.all([
     admin.from("applications").select("id,full_name,status,vehicle_id,created_at,insurance_status,primary_application_id,contact_status").in("status", [...OPEN_STAGES, "active"]).is("deleted_at", null).limit(2000),
     admin.from("agreements").select(AGR_COLS).in("status", [...OPEN_AGREEMENT, "signed"]).is("voided_at", null).limit(2000),
-    admin.from("rentals").select(RENTAL_COLS).in("status", ["active", "reserved", "pending", "upcoming", "closed"]).limit(2000),
+    admin.from("rentals").select(RENTAL_COLS).in("status", ["active", ...OPEN_RENTAL_STATUSES, "closed"]).limit(2000),
     admin.from("payments").select(PAY_COLS).not("status", "in", `(${SETTLED_PAYMENT.join(",")})`).limit(2000),
     admin.from("fleet_review_decisions").select("application_id,reason,escalation_codes,created_at").eq("decision", "needs_staff").is("resolved_at", null).order("created_at", { ascending: true }).limit(500),
     admin.from("fleet_webhook_deliveries").select("event_type,status,created_at").gte("created_at", since24).limit(5000),
@@ -384,7 +409,7 @@ export async function fleetDigest(admin: Admin, now: Date) {
   for (const g of agreements) if (g.application_id) (agrBy.get(g.application_id) ?? agrBy.set(g.application_id, []).get(g.application_id)!).push(g);
   const rentals = arr(rentRes);
   const reservedBy = new Map<string, any>();
-  for (const r of rentals) if (["reserved", "pending", "upcoming"].includes(r.status) && r.application_id) reservedBy.set(r.application_id, r);
+  for (const r of rentals) if (rentalHasBookedPickup(r) && r.application_id) reservedBy.set(r.application_id, r);
 
   const approved = apps.filter((a) => a.status === "approved");
   const approvedNoVehicle = approved.filter((a) => !a.vehicle_id);
@@ -393,7 +418,8 @@ export async function fleetDigest(admin: Admin, now: Date) {
   const signedIds = new Set(agreements.filter((g) => g.status === "signed").map((g) => g.application_id));
   const signedNoPickup = approved.filter((a) => signedIds.has(a.id) && !reservedBy.has(a.id));
   const pickups = rentals
-    .filter((r) => ["reserved", "pending", "upcoming"].includes(r.status) && r.start_date && r.start_date >= today && r.start_date <= in2)
+    // On Hold is paused by staff, so it is not an upcoming handover.
+    .filter((r) => rentalHasBookedPickup(r) && r.status !== "on_hold" && r.start_date && r.start_date >= today && r.start_date <= in2)
     .map((r) => ({ r, time: readReservationDetails(r.reservation_note).pickupTime }))
     .sort((x, y) => `${x.r.start_date} ${x.time ?? ""}`.localeCompare(`${y.r.start_date} ${y.time ?? ""}`));
 
