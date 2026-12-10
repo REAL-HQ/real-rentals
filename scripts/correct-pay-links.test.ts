@@ -318,3 +318,41 @@ describe("webhook: the failed week's due date", () => {
     expect(db._state.payments[0].due_date).toBe("2026-11-09");
   });
 });
+
+// A declined renewal for a week the renter already paid another way (Lisette, Dec 2026):
+// no renter email or text, no team failure alert, not Past Due; one staff bell.
+describe("webhook: failed charge for a week already paid", () => {
+  const created = Math.floor(Date.UTC(2026, 11, 11, 5, 30) / 1000); // Dec 11, 12:30 AM ET
+  const paidEarly = { id: "p-early", rental_id: RENTAL, due_date: "2026-12-11", paid_date: "2026-12-09", status: "paid", type: "rent", amount: 350, stripe_invoice_id: null };
+  test("covered: no text, no renter email, no team alert, staff bell 'Charged A Week Already Paid'", async () => {
+    const s = seed({ on: ["payment_failed_text"] });
+    (s.rentals[0] as Row).weekly_rate = 350;
+    s.payments = [paidEarly] as any;
+    const db = fakeDb(s);
+    const sms = spySms();
+    const emails: string[] = [];
+    const spy = (name: string) => async () => { emails.push(name); return { ok: true }; };
+    const res = await realPostVerifiedPaymentWebhook({ type: "invoice.payment_failed", data: { object: failedInvoice({ created }) } }, db, "live", {
+      sendSms: sms.send, now: NOON_ET,
+      sendEmail: spy("sendEmail") as any, sendPaymentFailedEmail: spy("failed") as any, sendRentReminderEmail: spy("reminder") as any,
+      sendTeamAlert: spy("team") as any, sendPaymentReceiptEmail: spy("receipt") as any, sendCardExpiringEmail: spy("card") as any, alert: spy("alert") as any,
+    });
+    expect(res.status).toBe(200);
+    expect(sms.calls).toHaveLength(0);
+    expect(emails).toEqual([]);
+    const bell = db._state.notifications.find((n: Row) => n.title === "Charged A Week Already Paid");
+    expect(bell).toBeTruthy();
+    expect(bell.body).toContain("Dec 11, 2026");
+    expect(bell.body).not.toContain("—");
+    expect(db._state.rentals[0].payment_status).not.toBe("past_due");
+  });
+  test("control: the same failure with nothing paid still texts and emails as before", async () => {
+    const s = seed({ on: ["payment_failed_text"] });
+    (s.rentals[0] as Row).weekly_rate = 350;
+    const db = fakeDb(s);
+    const sms = spySms();
+    await postVerifiedPaymentWebhook({ type: "invoice.payment_failed", data: { object: failedInvoice({ created }) } }, db, "live", { sendSms: sms.send, now: NOON_ET });
+    expect(sms.calls).toHaveLength(1);
+    expect(db._state.notifications.some((n: Row) => n.title === "Charged A Week Already Paid")).toBe(false);
+  });
+});

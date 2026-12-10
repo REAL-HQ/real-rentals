@@ -67,6 +67,13 @@ export async function sendFailedPaymentText(
     if (staff === "unavailable") return { sent: false, reason: "pause_unavailable" };
     if (staff.paused) return { sent: false, reason: "staff_text_pause" };
   }
+  // The week this invoice bills is already paid another way (an early or one-time
+  // payment, cash, a paid invoice): never text the renter about it.
+  {
+    const covered = await failedInvoiceWeekCovered(admin, input.rentalId, input.invoice);
+    if (covered === "unavailable") return { sent: false, reason: "cover_unavailable" };
+    if (covered) return { sent: false, reason: "covered" };
+  }
   const link = failedInvoiceLink(input.invoice);
   if (!link) return { sent: false, reason: "no_link" };
   if (!input.phone) return { sent: false, reason: "no_phone" };
@@ -119,6 +126,31 @@ export async function sendFailedPaymentText(
   } catch (err) {
     console.error("[payments] failed-payment text failed", err);
     return { sent: false, reason: "send_failed" };
+  }
+}
+
+/**
+ * True when the week a failed Stripe invoice bills is already paid on other rows
+ * (rent-period-covered.ts, stage "owed"; the invoice never covers itself).
+ * "unavailable" when the payments could not be read (callers send nothing).
+ */
+export async function failedInvoiceWeekCovered(admin: any, rentalId: string, invoice: any): Promise<boolean | "unavailable"> {
+  try {
+    const created = Number(invoice?.created);
+    if (!Number.isFinite(created) || created <= 0) return false;
+    const { easternDateOf } = await import("@/lib/rent-reminders");
+    const rental = await admin.from("rentals").select("weekly_rate").eq("id", rentalId).maybeSingle();
+    if (rental?.error) return "unavailable";
+    const rows = await admin.from("payments").select("amount, status, type, due_date, stripe_invoice_id, refunded_amount").eq("rental_id", rentalId).eq("status", "paid");
+    if (rows?.error) return "unavailable";
+    const rate = Number(rental?.data?.weekly_rate ?? 0) || Number(invoice?.amount_due ?? 0) / 100;
+    const { isRentPeriodCovered } = await import("@/lib/rent-period-covered");
+    return isRentPeriodCovered({
+      dueDate: easternDateOf(created), weeklyRate: rate, stage: "owed",
+      rows: rows?.data ?? [], excludeInvoiceId: typeof invoice?.id === "string" ? invoice.id : null,
+    }).covered;
+  } catch {
+    return "unavailable";
   }
 }
 
