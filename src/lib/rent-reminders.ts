@@ -166,6 +166,11 @@ export type RentalBillingState = {
   stripeSubscriptionId?: string | null;
   /** A daily rent plan is in force (app_settings.daily_rent_plans): no late fee, no automatic weekly reminder. */
   dailyPlan?: { rate: number; startsOn: string } | null;
+  /**
+   * The week starting dueDate is already paid (rent-period-covered.ts): an early or
+   * one-time payment, a paid invoice, or (owed notices only) a $0 balance. No stage sends.
+   */
+  covered?: boolean;
 };
 
 export type StageDecision =
@@ -210,6 +215,8 @@ function failureMoment(s: RentalBillingState): number | null {
  */
 export function decideStage(s: RentalBillingState, now: Date, sent: Set<string> | ClaimMap, ctx: StageContext = {}): StageDecision {
   if (!s.dueDate) return { send: false, reason: "no_due_date" };
+  // A week already paid another way gets no heads-up, due, overdue or daily notice.
+  if (s.covered) return { send: false, reason: "period_covered" };
   const claims = toClaimMap(sent);
   const { date: today, hour } = easternParts(now);
   const days = dayDiff(s.dueDate, today); // -1 = due tomorrow, 0 = due today, 1+ = late

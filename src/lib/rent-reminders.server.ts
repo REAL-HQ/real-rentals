@@ -34,6 +34,7 @@ import { dayDiff } from "@/lib/rent-reminders";
 import { loadLateFeeContext, type LateFeeContext } from "@/lib/late-fee-forgiveness.server";
 import { loadDailyRentPlans } from "@/lib/daily-rent-plans.server";
 import { activeDailyPlan, rentStanding } from "@/lib/rent-standing";
+import { isRentPeriodCovered } from "@/lib/rent-period-covered";
 
 export const RENT_REMINDER_TEMPLATES_KEY = "rent_reminder_templates";
 
@@ -266,7 +267,7 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
   const stripeSnap = deps.stripeSnapshot ?? liveStripeSnapshot;
   const paidInvoicesOf = deps.stripePaidInvoices ?? livePaidInvoices;
   const paidRows = async (rentalId: string) => {
-    const p = await admin.from("payments").select("amount, status, type, due_date, stripe_invoice_id").eq("rental_id", rentalId).eq("status", "paid");
+    const p = await admin.from("payments").select("amount, status, type, due_date, stripe_invoice_id, refunded_amount").eq("rental_id", rentalId).eq("status", "paid");
     return p.error ? null : (p.data ?? []);
   };
   const states: RentalBillingState[] = [];
@@ -311,7 +312,7 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
           try { invoices = await paidInvoicesOf(r.stripe_customer_id); } catch { invoices = []; }
         }
         if (!rows) { errors++; continue; }
-        if (paidForWeek(failed.createdOn, base.weeklyRate, rows, invoices) + 0.005 >= base.weeklyRate && base.weeklyRate > 0) failed = undefined as any;
+        if (isRentPeriodCovered({ dueDate: failed.createdOn, weeklyRate: base.weeklyRate, stage: "owed", rows, invoices, excludeInvoiceId: failed.id }).covered) failed = undefined as any;
       }
       if (failed) {
         // {{amount}} is the linked invoice's own amount; newer open invoices are listed separately.
@@ -321,8 +322,14 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
           otherInvoices: snap.failedInvoices.slice(1).map((i) => ({ url: i.hostedUrl, amount: i.amountDue, createdOn: i.createdOn })),
         });
       } else {
+        // The next autopay week, paid early or another way (a one-time Payment Link,
+        // cash): no heads-up. Read from the site's own rows; the renewal invoice for
+        // that week does not exist yet, and a Payment Link may sit on another customer.
+        const rows = await paidRows(r.id);
+        if (!rows) { errors++; continue; }
+        const covered = isRentPeriodCovered({ dueDate: snap.nextChargeOn, weeklyRate: base.weeklyRate, stage: "upcoming", rows }).covered;
         states.push({
-          ...base, mode: "stripe", dueDate: snap.nextChargeOn, owing: false, rentOwed: 0,
+          ...base, mode: "stripe", dueDate: snap.nextChargeOn, owing: false, rentOwed: 0, covered,
           stripeCustomerId: (r.stripe_customer_id as string | null) ?? null,
           stripeSubscriptionId: r.stripe_subscription_id as string,
         });
@@ -338,10 +345,13 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
           // Renter paid by Stripe without autopay (first-week invoice, one-off link).
           try { invoices = await paidInvoicesOf(r.stripe_customer_id); } catch { errors++; continue; }
         }
-        paid = paidForWeek(due, base.weeklyRate, rows, invoices);
+        paid = isRentPeriodCovered({ dueDate: due, weeklyRate: base.weeklyRate, stage: "upcoming", rows, invoices }).paid;
       }
       const owed = manualOwed({ dueDate: due, today, weeklyRate: base.weeklyRate, paidTowardDue: paid });
-      states.push({ ...base, mode: "manual", dueDate: due, owing: owed.owing, rentOwed: owed.rentOwed });
+      // Paid in full for the week (early, or before staff moved next_payment_due): no notice at all,
+      // including the day-before heads-up, which manualOwed never looks at.
+      const covered = base.weeklyRate > 0 && paid + 0.005 >= base.weeklyRate;
+      states.push({ ...base, mode: "manual", dueDate: due, owing: owed.owing, rentOwed: owed.rentOwed, covered });
     }
   }
   return { states, errors };

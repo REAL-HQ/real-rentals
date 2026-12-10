@@ -22,7 +22,8 @@ import { invoicePaymentMethod, stripeChargePaymentMethod } from '@/lib/stripe-pa
 import { dueDateOf, extractPaymentReceiptFields, paidDateOf, shouldNotifyRenter } from '@/lib/renter-payments';
 import { resolveStripePaymentMatch } from '@/lib/renter-payments-match.server';
 import { safeReceiptUrl } from '@/lib/payment-received';
-import { linkOrFlagSubscription, renderWebhookReminder, sendFailedPaymentText, webhookReminderSlot, type SmsSender } from '@/lib/failed-payment-notice.server';
+import { failedInvoiceWeekCovered, linkOrFlagSubscription, renderWebhookReminder, sendFailedPaymentText, webhookReminderSlot, type SmsSender } from '@/lib/failed-payment-notice.server';
+import { COVERED_CHARGE_BELL_TITLE } from '@/lib/rent-period-covered';
 
 /**
  * Test seams; the route never sets any of them, so production always uses the
@@ -632,6 +633,33 @@ async function refreshPaymentStatusFromLedger(admin: any, rentalId: string): Pro
   }
 }
 
+/**
+ * A failed weekly invoice for a week the renter already paid another way (an early or
+ * one-time payment, cash): the site's ledger (invoiceDayCovered, the same rule as the
+ * balance) or the paid rows for that week (rent-period-covered.ts) cover it. Never the
+ * invoice's own row. A read error counts as not covered (the usual notices go out).
+ */
+async function failedWeekAlreadyPaid(admin: any, invoice: any, rentalId: string): Promise<boolean> {
+  try {
+    const invoiceDue = invoiceDueDay(invoice);
+    const amount = Number(invoice?.amount_due ?? 0) / 100;
+    const res = await admin.from('payments').select(LEDGER_PAY_COLS).eq('rental_id', rentalId);
+    if (!res?.error && invoiceDue) {
+      const payments = ((res.data ?? []) as any[]).map((r) => ({ ...standingFromPaymentRow(r), stripeInvoiceId: r.stripe_invoice_id ?? null }));
+      if (invoiceDayCovered({ invoiceId: String(invoice.id), invoiceDue, amount, payments })) return true;
+    }
+  } catch {
+    // fall through to the paid-rows check
+  }
+  return (await failedInvoiceWeekCovered(admin, rentalId, invoice)) === true;
+}
+
+function bellDate(iso: string | null): string {
+  if (!iso) return 'an earlier week';
+  const d = new Date(`${iso}T12:00:00Z`);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
 async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed', opts: { outOfBand?: boolean } = {}) {
   // Paid outside Stripe: no receipt, no welcome, never a second paid row for a paid day,
   // and the rental's status comes from the whole ledger (invoice-out-of-band.ts).
@@ -818,6 +846,21 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
       .or(`notified_status.is.null,notified_status.lt.${key}`)
       .select('id'));
     if (!claimed.data?.length) return;
+  }
+
+  // A declined renewal for a week already paid another way: no renter email or text,
+  // no team failure alert, and the rental is not set Past Due. Staff get one bell per
+  // Stripe attempt to void the invoice or mark it paid outside Stripe.
+  const weekCovered = status !== 'paid' && cadence !== 'daily' && await failedWeekAlreadyPaid(admin, invoice, rental.id);
+  if (weekCovered) {
+    await refreshPaymentStatusFromLedger(admin, rental.id);
+    await admin.from('notifications').insert({
+      title: COVERED_CHARGE_BELL_TITLE,
+      body: `Stripe tried to charge $${amount.toFixed(2)} for the week of ${bellDate(invoiceDueDay(invoice))}, which is already paid. The charge failed. No text or email went to the renter. Void the invoice or mark it paid outside Stripe.`,
+      kind: 'payment',
+      read: false,
+    }).then(() => {}, () => {});
+    return;
   }
 
   if (cadence === 'daily') {

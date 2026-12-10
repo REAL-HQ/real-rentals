@@ -730,3 +730,80 @@ describe("payment text pause (deal)", () => {
     expect(w).toMatch(/const pause = await activePaymentPause\(admin, rentalId\);\s*if \(pause === 'unavailable' \|\| pause\.paused\) \{[\s\S]{0,120}\} else \{\s*const failedNotice = await sendPaymentFailedEmail/);
   });
 });
+
+// Lisette, Dec 10 2026 10:05 AM ET: paid $350 on Dec 9 for the week of Dec 11 through a
+// one-time Payment Link (a paid rent row due Dec 11, no invoice, on another Stripe customer),
+// yet the autopay "due tomorrow" text and email went out. A covered week sends nothing.
+describe("covered period (rent-period-covered.ts)", () => {
+  const ALL = [...RENT_REMINDER_SWITCHES];
+  const DEC10_1005 = new Date("2026-12-10T15:05:00Z");
+  const lisette = (payments: Row[]) => {
+    const s = seed({ on: ALL, manualDue: "2026-12-30" });
+    s.payments = payments;
+    return fakeDb(s);
+  };
+  const earlyRow = (over: Row = {}) => ({ id: "p-early", rental_id: R_STRIPE, due_date: "2026-12-11", paid_date: "2026-12-09", status: "paid", type: "rent", amount: 350, stripe_invoice_id: null, ...over });
+  const stripeSms = (sp: ReturnType<typeof spies>) => sp.sms.filter((s) => s.rentalId === R_STRIPE);
+  const stripeEmail = (sp: ReturnType<typeof spies>) => sp.email.filter((e) => e.to === "regina@example.com");
+
+  test("Lisette's fixture: paid early for the week of Dec 11, no text and no email at 10:05 AM Dec 10", async () => {
+    const db = lisette([earlyRow()]);
+    const sp = spies();
+    const run = await runRentReminders(db, sp.deps(DEC10_1005, okSnap("2026-12-11")));
+    expect(stripeSms(sp)).toHaveLength(0);
+    expect(stripeEmail(sp)).toHaveLength(0);
+    expect(run.skipped.period_covered).toBe(2); // sms + email
+    expect(db._state.rent_reminder_log.filter((r: Row) => r.rental_id === R_STRIPE)).toHaveLength(0);
+  });
+  test("control: nothing paid for Dec 11 sends the heads-up once per channel", async () => {
+    const db = lisette([]);
+    const sp = spies();
+    await runRentReminders(db, sp.deps(DEC10_1005, okSnap("2026-12-11")));
+    expect(stripeSms(sp)).toHaveLength(1);
+    expect(stripeSms(sp)[0].kind).toBe("rent_reminder_due_tomorrow");
+    expect(stripeEmail(sp)).toHaveLength(1);
+  });
+  test("a partial early payment does not cover the week", async () => {
+    const sp = spies();
+    await runRentReminders(lisette([earlyRow({ amount: 200 })]), sp.deps(DEC10_1005, okSnap("2026-12-11")));
+    expect(stripeSms(sp)).toHaveLength(1);
+  });
+  test("void, refunded and failed rows never cover the week", async () => {
+    for (const status of ["void", "refunded", "failed", "waived"]) {
+      const sp = spies();
+      await runRentReminders(lisette([earlyRow({ status })]), sp.deps(DEC10_1005, okSnap("2026-12-11")));
+      expect(stripeSms(sp)).toHaveLength(1);
+    }
+    const sp = spies();
+    await runRentReminders(lisette([earlyRow({ refunded_amount: 350 })]), sp.deps(DEC10_1005, okSnap("2026-12-11")));
+    expect(stripeSms(sp)).toHaveLength(1);
+  });
+  test("last week's paid rent does not cover next week", async () => {
+    const sp = spies();
+    await runRentReminders(lisette([earlyRow({ due_date: "2026-12-04", paid_date: "2026-12-04", stripe_invoice_id: "in_dec4" })]), sp.deps(DEC10_1005, okSnap("2026-12-11")));
+    expect(stripeSms(sp)).toHaveLength(1);
+  });
+  test("manual payer paid in full before the due date: no due-tomorrow notice", async () => {
+    const db = fakeDb(seed({ on: ALL, manualDue: "2026-11-10", manualPaid: 350 }));
+    const sp = spies();
+    const run = await runRentReminders(db, sp.deps(at("2026-11-09", 10), okSnap("2026-11-16")));
+    expect(sp.sms.filter((s) => s.rentalId === R_MANUAL)).toHaveLength(0);
+    expect(run.skipped.period_covered).toBeGreaterThan(0);
+  });
+  test("decideStage: a covered state never sends, at any stage", () => {
+    for (const [d, h, over] of [
+      ["2026-11-08", 11, {}], ["2026-11-09", 12, { owing: true, mode: "manual" }], ["2026-11-11", 12, { owing: true }],
+    ] as const) {
+      expect(decideStage(base({ ...(over as any), covered: true }), at(d, h), new Map(), E)).toEqual({ send: false, reason: "period_covered" });
+    }
+  });
+  test("Payment Failed Text: a failed invoice for a week already paid another way is not texted", async () => {
+    const db = fakeDb({ ...seed({ on: ["payment_failed_text"] }), payments: [earlyRow({ due_date: "2026-11-09" })] });
+    const calls: any[] = [];
+    const invoice = { id: "in_failed", created: Math.floor(at("2026-11-09", 0, 30).getTime() / 1000), hosted_invoice_url: INVOICE_URL, amount_due: 35000 };
+    const r = await sendFailedPaymentText(db, { invoice, amount: 350, rentalId: R_STRIPE, applicationId: APP_S, firstName: "Lisette", phone: "3212870986" },
+      { sendSms: async (a: any) => { calls.push(a); return { ok: true }; }, now: at("2026-11-09", 12) });
+    expect(r).toEqual({ sent: false, reason: "covered" });
+    expect(calls).toHaveLength(0);
+  });
+});
