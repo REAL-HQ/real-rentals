@@ -185,9 +185,31 @@ describe("rules", () => {
     const fn = readFileSync("src/lib/expenses.functions.ts", "utf8");
     const ui = [...fn.matchAll(/\{ value: "([a-z]+)", label:/g)].map((m) => m[1]);
     expect([...rules.FLEET_EXPENSE_CATEGORIES]).toEqual(ui);
-    const mig = readFileSync("supabase/migrations/20260925161000_vehicle_expenses.sql", "utf8");
-    const check = /category IN \(([\s\S]*?)\)\),/.exec(mig)![1];
-    expect([...check.matchAll(/'([a-z]+)'/g)].map((m) => m[1])).toEqual(ui);
+    // The latest migration that sets the check (Reimbursement added Dec 9 2026). The database order is not the menu order.
+    const mig = readFileSync("drizzle/migrations/0031_add_vehicle_expenses_reimbursement_category.sql", "utf8");
+    const check = /category IN \(([\s\S]*?)\)\);/.exec(mig)![1];
+    expect([...check.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()).toEqual([...ui].sort());
+  });
+
+  test("Reimbursement is an expense category; Routine Maintenance help is short (Dolmar t1038u, t1039u)", async () => {
+    const fns = await import("../src/lib/expenses.functions");
+    const labels = await import("../src/components/admin/accounting/labels");
+    const { isServiceExpense } = await import("../src/lib/partner-portal-nav");
+    const { countsAgainstReserve } = await import("../src/lib/reserve-balance");
+    expect(fns.EXPENSE_CATEGORIES.find((c) => c.value === "reimbursement")?.label).toBe("Reimbursement");
+    expect(fns.EXPENSE_CATEGORIES.at(-1)?.value).toBe("other");
+    expect(labels.EXPENSE_CATEGORY_OPTIONS.find((c) => c.value === "reimbursement")?.label).toBe("Reimbursement");
+    expect(labels.expenseCategoryLabel("reimbursement")).toBe("Reimbursement");
+    expect(rules.parseExpenseCategory("Reimbursement")).toEqual({ ok: true, value: "reimbursement" });
+    expect(fns.EXPENSE_CATEGORY_HINTS.maintenance).toBe("Oil changes, tires and similar.");
+    expect(fns.EXPENSE_CATEGORY_HINTS.reimbursement).toBeUndefined();
+    // Not a service cost and not paid from the car's reserve, like renter reimbursements.
+    expect(isServiceExpense("reimbursement")).toBe(false);
+    expect(countsAgainstReserve({ category: "reimbursement", service: false })).toBe(false);
+    const monthly = readFileSync("src/lib/finance-monthly-pl.ts", "utf8");
+    expect(monthly).toContain('reimbursement: "Reimbursement",');
+    const fields = readFileSync("src/components/admin/accounting/ExpenseFields.tsx", "utf8");
+    expect(fields).toContain("hint={EXPENSE_CATEGORY_HINTS[fields.category]}");
   });
 
   test("amount: positive, at most 2 decimals, numbers or plain numeric strings", () => {

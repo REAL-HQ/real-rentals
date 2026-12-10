@@ -9,7 +9,7 @@ import { vendorKey } from "@/lib/maintenance-rules";
 export const FLEET_EXPENSES_KEY = "fleet_expenses";
 export const FLEET_RENTAL_RECORDS_KEY = "fleet_rental_records";
 
-/** Same list as vehicle_expenses_category_check and Admin > Expenses (a test keeps them in step). */
+/** Same values as vehicle_expenses_category_check and the same order as Admin > Expenses (a test keeps them in step). */
 export const FLEET_EXPENSE_CATEGORIES = [
   "registration",
   "insurance",
@@ -24,6 +24,7 @@ export const FLEET_EXPENSE_CATEGORIES = [
   "finance",
   "purchase",
   "gps",
+  "reimbursement",
   "other",
 ] as const;
 export type FleetExpenseCategory = (typeof FLEET_EXPENSE_CATEGORIES)[number];

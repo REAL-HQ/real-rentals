@@ -207,6 +207,7 @@ const EXPENSE_LABELS: Record<string, string> = {
   parking: "Parking / Storage",
   tolls: "Tolls",
   gps: "GPS Tracking",
+  reimbursement: "Reimbursement",
   other: "Other",
 };
 

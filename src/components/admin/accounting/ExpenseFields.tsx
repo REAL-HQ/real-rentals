@@ -9,6 +9,7 @@ import { formatDateUs } from "@/lib/fixed-costs";
 import type { ExpenseDraftFields, IntakeSuggestion } from "@/lib/expense-intake";
 import { SearchableSelect } from "./SearchableSelect";
 import { EXPENSE_CATEGORY_OPTIONS, money } from "./labels";
+import { EXPENSE_CATEGORY_HINTS } from "@/lib/expenses.functions";
 
 export const EXPENSE_METHOD_OPTIONS = [
   { value: "card", label: "Card" },
@@ -48,12 +49,12 @@ export function DateField({ value, onChange, label = "Date", invalid }: { value:
   );
 }
 
-function Field({ label, error, children, full }: { label: string; error?: string; children: ReactNode; full?: boolean }) {
+function Field({ label, error, hint, children, full }: { label: string; error?: string; hint?: string; children: ReactNode; full?: boolean }) {
   return (
     <label className={`block min-w-0 ${full ? "sm:col-span-2" : ""}`}>
       <span className="mb-1 block text-[12px] font-medium text-[#55555E]">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-[11px] text-[#D03020]">{error}</span> : null}
+      {error ? <span className="mt-1 block text-[11px] text-[#D03020]">{error}</span> : hint ? <span className="mt-1 block text-[11px] text-[#8A8A93]" data-testid="expense-category-hint">{hint}</span> : null}
     </label>
   );
 }
@@ -120,7 +121,7 @@ export function ExpenseFields({
             <VehicleCombobox vehicles={vehicles} value={fields.vehicleId || null} onChange={(id) => onChange({ vehicleId: id ?? "" })} allowNone={false} placeholder="Select Vehicle" aria-label="Vehicle" />
           )}
         </Field>
-        <Field label="Category" error={errors.category}>
+        <Field label="Category" error={errors.category} hint={EXPENSE_CATEGORY_HINTS[fields.category]}>
           <SearchableSelect label="Category" allLabel="Pick A Category" allowAll={false} options={EXPENSE_CATEGORY_OPTIONS} value={fields.category} onChange={(v) => onChange({ category: v })} invalid={!!errors.category} testId="expense-category" />
         </Field>
         <Field label="Vendor">
