@@ -276,8 +276,12 @@ export async function runOwnerPnlView(input: {
     : stripeWindow;
   const coversAllTime = stripeWindow.gte <= range.allTime.gte && stripeWindow.lt >= range.allTime.lt;
   const started = Date.now();
+  // Car photos start the moment the directory is in, beside the Stripe and Fixed Costs reads, not after them.
+  // Cosmetic: a failed read leaves the map empty and the rows keep their plate and VIN.
+  const directoryRead = timed("directory", () => input.load());
+  const thumbsRead = directoryRead.then((dir) => (dir ? readThumbnails((dir.vehicles ?? []).map((vehicle) => vehicle.id)) : null)).catch(() => null);
   const [directory, listed, fees, fixedResult] = await Promise.all([
-    timed("directory", () => input.load()),
+    directoryRead,
     timed("charges", () => input.readCharges(chargeWindow)),
     timed("fees", () => input.readFeeLines(stripeWindow)),
     timed("fixed", async (): Promise<{ ok: true; fixed: FixedPnlBasis | null } | { ok: false }> => {
@@ -313,20 +317,32 @@ export async function runOwnerPnlView(input: {
   if (!view) return { status: "unavailable", reason: "The range could not be dated", view: null };
   const thumbStarted = Date.now();
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { loadVehicleThumbnailPaths } = await import("@/lib/vehicle-thumbs.server");
     const { isVehicleUuid } = await import("@/lib/vehicle-cell");
     const ids = view.cars.map((car) => car.id).filter(isVehicleUuid);
-    if (ids.length) {
-      const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
-      for (const car of view.cars) car.thumbnailPath = thumbs.get(car.id) ?? null;
-    }
+    const preloaded = await thumbsRead;
+    // A car the directory did not list (it should not happen) is read now, so no photo is ever dropped.
+    const missing = ids.filter((id) => !preloaded || !preloaded.asked.has(id));
+    const late = missing.length ? await readThumbnails(missing) : null;
+    for (const car of view.cars) car.thumbnailPath = late?.paths.get(car.id) ?? preloaded?.paths.get(car.id) ?? null;
   } catch {
     // Plate and VIN stay on the row even if photos cannot be read.
   }
   console.info(`[owner-pnl] thumbs ${Date.now() - thumbStarted}ms`);
   console.info(`[owner-pnl] total ${Date.now() - started}ms preset=${input.preset} charges=${charges.length} fees=${fees.ok ? fees.txns.length : 0} allTime=${coversAllTime ? 1 : 0}`);
   return { status: "ready", view };
+}
+
+async function readThumbnails(vehicleIds: string[]): Promise<{ asked: Set<string>; paths: Map<string, string> } | null> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadVehicleThumbnailPaths } = await import("@/lib/vehicle-thumbs.server");
+    const { isVehicleUuid } = await import("@/lib/vehicle-cell");
+    const ids = vehicleIds.filter(isVehicleUuid);
+    if (!ids.length) return { asked: new Set(), paths: new Map() };
+    return { asked: new Set(ids), paths: await loadVehicleThumbnailPaths(supabaseAdmin, ids) };
+  } catch {
+    return null;
+  }
 }
 
 async function timed<T>(phase: string, run: () => Promise<T>): Promise<T> {

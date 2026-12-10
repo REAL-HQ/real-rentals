@@ -1,5 +1,6 @@
 import { STRIPE_READER_MAX_PAGES, STRIPE_READER_PAGE_SIZE, paginateStripeList } from "./stripe-reader";
 import { createReadOnlyStripe } from "./stripe-reader.server";
+import { createWindowCache } from "./stripe-window-cache";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "./owner-pnl-fees";
 
 /**
@@ -79,8 +80,17 @@ export function readLiveOwnerPnlFees(window: { gte: number; lt: number }, signal
   return readOwnerPnlFees(createReadOnlyStripe("live", { cache: true }) as unknown as OwnerFeeStripeGateway, window, { signal });
 }
 
+type FeeLineRead = { ok: true; txns: OwnerFeeTxn[] } | { ok: false };
+// The Earnings page reads a whole year (chart) and a month (cards) at the same time. The month sits inside
+// the year, so it reuses the year's balance transactions instead of listing Stripe again.
+const liveFeeWindows = createWindowCache<OwnerFeeTxn, FeeLineRead>({
+  rowsOf: (result) => (result.ok ? result.txns : null),
+  narrow: (_result, rows) => ({ ok: true, txns: rows }),
+  createdOf: (txn) => txn.created,
+});
+
 export function readLiveOwnerPnlFeeLines(window: { gte: number; lt: number }, timeoutMs?: number, signal?: AbortSignal) {
-  return readOwnerPnlFeeLines(createReadOnlyStripe("live", { cache: true }) as unknown as OwnerFeeStripeGateway, window, { signal, timeoutMs });
+  return liveFeeWindows.read(window, (w) => readOwnerPnlFeeLines(createReadOnlyStripe("live", { cache: true }) as unknown as OwnerFeeStripeGateway, w, { signal, timeoutMs }));
 }
 
 function remaining(deadline: number, now: () => number): number {

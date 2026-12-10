@@ -17,7 +17,7 @@ import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR, formatDateUs, type ProjectedCarNet 
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
-import { withOwnerPnlFlight } from "@/lib/owner-pnl-flight";
+import { withOwnerPnlFlight, type OwnerPnlLane } from "@/lib/owner-pnl-flight";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatementRows, type AttentionItem, type StatementRow } from "@/lib/earnings-overview";
@@ -103,12 +103,14 @@ export type OwnerPnlParams = {
   day?: string;
   /** Also return every income line, so the Revenue ledger does not read again. */
   collectLines?: boolean;
+  /** "chart" for the Earnings chart's own whole-year read, so the page's cards do not queue behind it. */
+  lane?: OwnerPnlLane;
 };
 
 /** The one Owner P&L read. Refreshes when an expense is added or edited. */
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
-  const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false } = params;
+  const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false, lane = "page" } = params;
   const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   // The response is tagged with every param it was read for (keyed-read.ts): a
@@ -164,7 +166,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
       } finally {
         if (!cancelled) setLoading(false);
       }
-    });
+    }, lane);
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, enabled, key, expensesTick]);
