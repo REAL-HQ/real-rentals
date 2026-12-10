@@ -5,21 +5,22 @@ import { FIXED_COSTS_ENABLED } from "./fixed-costs-flag";
 import { FIXED_COSTS_SINCE, type FixedPnlBasis } from "./owner-pnl-fixed";
 
 /** Server only: reads the live tables and builds the Fixed Costs report. */
-export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
+export async function loadFixedCostsReport(options: { skipInsuranceFollowUps?: boolean } = {}): Promise<FixedCostsResponse> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // fixed_cost_items is new (migration 20261128170000); typed loosely until generated types include it.
   const admin = supabaseAdmin as unknown as { from: (t: string) => any };
 
-  const overridesQ = await supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle();
-  const overrides = cleanOverrides(overridesQ.data?.value);
-  // The Owner's fleet-wide net goal (By Vehicle > Goal). No row, or a read that fails, is the $1,000 default.
-  const goalQ = await supabaseAdmin.from("app_settings").select("value").eq("key", NET_GOAL_SETTING).maybeSingle();
-  const goal = cleanNetGoal(goalQ.data?.value);
-  const [vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
+  // One round trip, not five in a row: the two settings, vehicles, active rentals and cost items are independent reads.
+  // The Owner's fleet-wide net goal (By Vehicle > Goal): no row, or a read that fails, is the $1,000 default.
+  const [overridesQ, goalQ, vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
+    supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle(),
+    supabaseAdmin.from("app_settings").select("value").eq("key", NET_GOAL_SETTING).maybeSingle(),
     supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
     admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,updated_at").eq("active", true).limit(FETCH_LIMIT),
   ]);
+  const overrides = cleanOverrides(overridesQ.data?.value);
+  const goal = cleanNetGoal(goalQ.data?.value);
   if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
   if (rentalsQ.error) throw new Error(rentalsQ.error.message);
   const setupNeeded = isMissingTable(itemsQ.error);
@@ -57,7 +58,8 @@ export async function loadFixedCostsReport(): Promise<FixedCostsResponse> {
     overrides,
     goal,
   });
-  if (!setupNeeded) {
+  // The Owner P&L only needs the cost totals, so it skips the advisory Check Policy follow-ups.
+  if (!setupNeeded && !options.skipInsuranceFollowUps) {
     const { attachInsuranceFollowUps } = await import("./insurance-cost-sync.server");
     await attachInsuranceFollowUps(admin, report, allRentals.filter((r) => r.status === "active").map((r) => ({ ...r, renter: r.application_id ? names.get(r.application_id) ?? null : null })), items);
   }
@@ -76,9 +78,11 @@ export const FIXED_COSTS_SINCE_SETTING = "fixed_costs_since";
 export async function loadFixedPnlBasis(): Promise<FixedPnlBasis | null> {
   if (!FIXED_COSTS_ENABLED) return null;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const loaded = await loadFixedCostsReport();
+  const [loaded, q] = await Promise.all([
+    loadFixedCostsReport({ skipInsuranceFollowUps: true }),
+    supabaseAdmin.from("app_settings").select("value").eq("key", FIXED_COSTS_SINCE_SETTING).maybeSingle(),
+  ]);
   if (loaded.status !== "ok" || !loaded.report) return null;
-  const q = await supabaseAdmin.from("app_settings").select("value").eq("key", FIXED_COSTS_SINCE_SETTING).maybeSingle();
   const raw = typeof q.data?.value === "string" ? q.data.value : null;
   const since = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : FIXED_COSTS_SINCE;
   return { since, cars: loaded.report.cars, spareMonthly: loaded.report.totals.spareMonthly, netGoal: loaded.report.netGoal };
