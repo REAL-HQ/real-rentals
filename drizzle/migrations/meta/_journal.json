@@ -218,6 +218,13 @@
       "when": 1796745528069,
       "tag": "0030_application_status_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796866525150,
+      "tag": "0031_add_vehicle_expenses_reimbursement_category",
+      "breakpoints": true
     }
   ]
 }
