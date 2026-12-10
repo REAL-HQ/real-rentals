@@ -15,14 +15,14 @@ import { ZERO_PARTS, earningsMetrics, type EarningsMetrics } from "@/lib/earning
 
 export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other";
 
-/** Company costs only: the red chart series. Incidentals (renter payments) is the blue striped series. */
+/** Company costs only: the red chart series. Incidentals (renter payments) is the blue series. */
 export const EXPENSES_HELP = "Costs to run the fleet, like maintenance and repairs.";
 
 /** Toll, damage, and fee payments billed back to renters. The red chart series. */
 export const INCIDENTALS_HELP = "Tolls, damage and fees billed back to renters.";
 
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
-  // Shared palette: Rent green, Reservations gray, Incidentals blue (striped), Other light gray.
+  // Shared palette: Rent green, Reservations gray, Incidentals blue, Other light gray.
   { id: "rent", label: "Rent", color: STATUS_COLORS.green, help: "Rent collected this period." },
   { id: "reservation", label: "Reservations", color: STATUS_COLORS.gray, help: "Reservation Fees collected this period." },
   { id: "reimbursements", label: "Incidentals", color: STATUS_COLORS.blue, help: INCIDENTALS_HELP },

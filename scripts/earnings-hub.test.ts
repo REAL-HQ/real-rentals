@@ -258,10 +258,8 @@ describe("header source", () => {
     expect(chart).not.toContain("<Cell");
     expect(chart).toContain("<ReferenceArea x1={selected} x2={selected} fill={CHART_HOVER_BAND}");
     expect(chart).toContain("fontWeight={selected ? 700 : 400}");
-    // No gradient fills on bars. The one allowed gradient is the Incidentals striped legend swatch (Dec 8 2026).
-    expect(chart).not.toContain("linearGradient");
-    expect(chart.match(/gradient/gi)!.length).toBe(1);
-    expect(chart).toContain("repeating-linear-gradient(135deg, transparent 0 2px");
+    // No gradient or stripe anywhere: Incidentals is solid blue since Dec 9 2026.
+    expect(chart).not.toMatch(/gradient/i);
     expect(src).toContain("earnings-hub-period");
     expect(src).not.toContain("earnings-hub-earned-note");
   });

@@ -57,8 +57,7 @@ describe("shared status palette", () => {
     }));
     for (const series of [...EARNINGS_BUCKETS, ...OUTLOOK_SERIES]) {
       expect(html).toContain(series.label);
-      // Incidentals is the striped swatch (blue base, Dec 9 2026); every other row is a solid swatch.
-      expect(html).toContain(series.id === "reimbursements" ? `style="background-color:${series.color};` : `style="background:${series.color}"`);
+      expect(html).toContain(`style="background:${series.color}"`);
     }
     expect(html).toContain('data-testid="earnings-hub-tip"');
   });

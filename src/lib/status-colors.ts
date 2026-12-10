@@ -5,7 +5,7 @@ export const STATUS_COLORS = {
   yellowSoft: "#FFE566", // Pending Reservation
   orange: "#FF9500",     // Overdue (only orange in the app)
   red: "#FF3B30",        // Maintenance / Needs Setup / Unavailable / Service / Expenses
-  blue: "#007AFF",       // For Sale / Incidentals (striped, Earnings; Dolmar Dec 9 2026)
+  blue: "#007AFF",       // For Sale / Incidentals (solid, Earnings; Dolmar Dec 9 2026)
   gray: "#8E8E93",       // Reservations (Dolmar's gray choice)
   grayLight: "#C7C7CC",  // Available / Other / Fee / Billed
 } as const;

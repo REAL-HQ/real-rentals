@@ -28,7 +28,7 @@ import {
 } from "../src/lib/earnings-hub";
 import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "../src/lib/status-colors";
 import { EARNINGS_MONTH_SERIES } from "../src/components/chart-hover";
-import { EarningsChart, INCIDENTALS_STRIPE, MonthTip, seriesSwatchStyle } from "../src/components/admin/accounting/EarningsChart";
+import { EarningsChart, MonthTip, seriesSwatchStyle } from "../src/components/admin/accounting/EarningsChart";
 import { ZERO_PARTS, earningsMetrics } from "../src/lib/earnings-metrics";
 import { EarningsHubView, type EarningsKpis } from "../src/components/admin/accounting/EarningsHubHeader";
 
@@ -261,37 +261,30 @@ describe("the chart and its overlay", () => {
     expect(formatAxis(250_000)).toBe("$2.5k");
   });
 
-  test("Incidentals is striped: a pattern fill on the bar and the same stripe on the legend and overlay swatches; Expenses stays solid", () => {
+  test("Incidentals is solid palette blue (Dolmar, Dec 9 2026): no stripe on the bar, the legend or the overlay", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
-    // Palette blue underneath (Dec 9 2026), a white stripe at partial opacity on top.
-    expect(INCIDENTALS_STRIPE).toMatchObject({ bucket: "reimbursements", base: STATUS_COLORS.blue, stripe: "#FFFFFF" });
-    expect(INCIDENTALS_STRIPE.stripeOpacity).toBeGreaterThan(0);
-    expect(INCIDENTALS_STRIPE.stripeOpacity).toBeLessThan(1);
-    // The bar: one <pattern> in <defs>, its id from useId, used only by the Incidentals segment.
-    expect(chart).toContain("useId()");
-    expect(chart).toContain("<pattern id={stripeId}");
-    expect(chart).toContain("fill={segment.id === INCIDENTALS_STRIPE.bucket ? `url(#${stripeId})` : segment.color}");
+    expect(EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!.color).toBe(STATUS_COLORS.blue);
+    // The bar: every segment is its own solid color, no pattern.
+    for (const gone of ["<pattern", "INCIDENTALS_STRIPE", "stripeId", "repeating-linear-gradient"]) expect(chart).not.toContain(gone);
+    expect(chart).toContain("fill={segment.color}");
     expect(chart).toContain("fillOpacity={CHART_BAR_OPACITY}");
-    // Swatches: striped for Incidentals, solid for everything else.
-    const striped = seriesSwatchStyle("reimbursements", STATUS_COLORS.blue);
-    expect(striped.backgroundColor).toBe(STATUS_COLORS.blue);
-    expect(String(striped.backgroundImage)).toContain("repeating-linear-gradient(135deg");
+    // Swatches: solid for every series.
+    expect(seriesSwatchStyle("reimbursements", STATUS_COLORS.blue)).toEqual({ background: STATUS_COLORS.blue });
     expect(seriesSwatchStyle("rent", STATUS_COLORS.green)).toEqual({ background: STATUS_COLORS.green });
     expect(header).toContain("style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id}");
     expect(header).toContain("style={{ background: EXPENSES_SERIES.color }}");
-    // Rendered overlay: the Incidentals row carries the stripe, the Expenses row is solid red.
+    // Rendered overlay: the Incidentals row is solid blue, the Expenses row solid red.
     const row = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 0, overdue: 0, expenses: 210_000 };
     const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} />);
-    expect(html).toMatch(/style="background-color:[^"]*;background-image:repeating-linear-gradient\(135deg[^"]*" data-swatch="reimbursements"/);
+    expect(html).toContain(`style="background:${STATUS_COLORS.blue}" data-swatch="reimbursements"`);
     expect(html).toMatch(/style="background:[^"]*" data-swatch="rent"/);
-    // Rendered chart: the pattern is in the SVG and the Incidentals bar points at it.
+    // Rendered chart: the Incidentals segment is filled with the blue itself.
     const svg = renderToStaticMarkup(
       <EarningsChart fixedSize={{ width: 600, height: 300 }} outlook={null} hub={{ months: [{ month: "2026-11", label: "Nov", totalCents: 500_000, buckets: { rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0 } }] } as never} />,
     );
-    const id = /<pattern id="(earnings-incidentals-stripe-[A-Za-z0-9_-]*)"/.exec(svg)?.[1];
-    expect(id).toBeTruthy();
-    expect(svg).toContain(`fill="url(#${id})"`);
+    expect(svg).not.toContain("<pattern");
+    expect(svg).toContain(`fill="${STATUS_COLORS.blue}"`);
   });
 
   test("one bar per month: Expenses is a red segment inside it, never a bar of its own; legend carries Expenses with help", () => {
