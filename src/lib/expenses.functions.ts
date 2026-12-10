@@ -27,8 +27,14 @@ export const EXPENSE_CATEGORIES = [
   { value: "finance", label: "Finance / lease payment" },
   { value: "purchase", label: "Purchase" },
   { value: "gps", label: "GPS & telematics" },
+  { value: "reimbursement", label: "Reimbursement" },
   { value: "other", label: "Other" },
 ] as const;
+
+/** Short help shown under the Category picker (Dolmar, Dec 9 2026). */
+export const EXPENSE_CATEGORY_HINTS: Partial<Record<string, string>> = {
+  maintenance: "Oil changes, tires and similar.",
+};
 
 const CATEGORY_VALUES = EXPENSE_CATEGORIES.map((c) => c.value) as unknown as [string, ...string[]];
 

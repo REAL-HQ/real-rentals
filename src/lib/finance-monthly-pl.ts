@@ -60,6 +60,7 @@ const EXPENSE_LABELS: Record<string, string> = {
   finance: "Finance And Lease",
   purchase: "Purchase",
   gps: "GPS And Telematics",
+  reimbursement: "Reimbursement",
   other: "Other",
 };
 
