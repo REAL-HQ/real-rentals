@@ -420,6 +420,11 @@ ok(
   "the empty state offers the catalog instead of a dead end",
 );
 ok(
+  /Availability changes daily\.\s+Start your application and we will confirm your car on a quick call\./.test(fleet) &&
+    !/Availability changes daily\s*—/.test(fleet),
+  "the fleet intro is two plain sentences with no em dash",
+);
+ok(
   /\} finally \{[\s\S]{0,260}setLoaded\(true\)/.test(fleet),
   "the fallback is reached even when the inventory query rejects",
 );

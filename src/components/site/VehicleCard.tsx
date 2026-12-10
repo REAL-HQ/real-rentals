@@ -66,7 +66,7 @@ export function VehicleCard({ model }: { model: PublicVehicleCardModel }) {
             usingRepresentative
               ? `${model.title}, representative ${model.bodyTypeLabel}`
               : model.subtitle
-                ? `${model.title} — ${model.subtitle}`
+                ? `${model.title}, ${model.subtitle}`
                 : model.title
           }
           className="car-img w-full h-full object-cover"

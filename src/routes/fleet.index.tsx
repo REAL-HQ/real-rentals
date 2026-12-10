@@ -439,8 +439,8 @@ function FleetPage() {
             <FadeUp className="text-center max-w-2xl mx-auto">
               <h2 className="text-2xl md:text-3xl">Vehicles Built For Gig Work.</h2>
               <p className="mt-3 text-muted-foreground leading-relaxed">
-                These are the types of vehicles we regularly offer. Availability changes daily
-                — start your application and we will confirm your car on a quick call.
+                These are the types of vehicles we regularly offer. Availability changes daily.
+                Start your application and we will confirm your car on a quick call.
               </p>
             </FadeUp>
             <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
