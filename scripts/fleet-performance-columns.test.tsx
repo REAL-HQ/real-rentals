@@ -130,8 +130,8 @@ describe("Performance table", () => {
   });
   test("help says how Weekly Rate is chosen and that Days Idle uses elapsed days", () => {
     const help = (id: string) => PERFORMANCE_COLS.find((c) => c.id === id)!.help;
-    expect(help("weeklyRate")).toContain("weighted by the days");
-    expect(help("weeklyRate")).toContain("listed weekly rate");
+    // Dec 9 2026: the Weekly Rate (?) is shared with By Vehicle on Earnings, now one short sentence.
+    expect(help("weeklyRate")).toBe("Agreed weekly price for this car.");
     expect(help("daysIdle")).toContain("Never below zero");
     expect(help("weeksRented")).toContain("divided by 7");
   });

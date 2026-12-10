@@ -64,46 +64,24 @@ describe("cards: label, (?) and the main number only", () => {
 });
 
 describe("the details moved into the (?) tooltips", () => {
-  test("Net Profit: reserve set-aside and net after reserve for the period, from the same values", () => {
+  // Dec 9 2026 (Dolmar t1032u): every card (?) is one short sentence, with no figures and no reserve detail.
+  test("Net Profit: one short sentence", () => {
+    for (const reserve of [KPIS.reserveCents, null, undefined, 0]) expect(netProfitHelp("selected year", reserve, null)).toBe("Revenue minus expenses.");
+  });
+  test("Actual Net (So Far): one short line, saying only that the reserve is left out", () => {
     const after = netAfterReserve(KPIS.profitCents, KPIS.reserveCents!);
     expect(after).toBe(764_176);
-    const help = netProfitHelp("selected year", KPIS.reserveCents, after);
-    expect(help).toContain("Reserve set-aside for the period: $358.24. Net after reserve: $7,641.76.");
-    expect(help).toContain("Actual Net: Revenue minus Expenses for the selected year.");
-    expect(help).not.toContain("shown below");
-  });
-  test("Net Profit: nothing about a reserve when there is none", () => {
-    for (const none of [null, undefined, 0]) {
-      const help = netProfitHelp("selected month", none, null);
-      expect(help).not.toContain("Reserve set-aside for the period");
-      expect(help).not.toContain("Net after reserve");
-    }
-  });
-  test("Actual Net (So Far): the tooltip carries the Reserve balance the removed Reserves card showed, then its detail", () => {
-    const after = netAfterReserve(KPIS.profitCents, KPIS.reserveCents!);
     const help = actualNetHelp("selected year", KPIS.reserveCents, after, RESERVE);
-    expect(help.startsWith(netProfitHelp("selected year", KPIS.reserveCents, after))).toBe(true);
-    expect(help).toContain("Net after reserve: $7,641.76.");
-    expect(help).toContain(`Reserve balance: $531.82. ${reservesCardHelp("Nov 1, 2026", RESERVE.row)}`);
-    // Still loading, or the all-time totals did not arrive: no figure is made up.
-    expect(actualNetHelp("selected year", null, null, RESERVE, true)).not.toContain("Reserve balance:");
-    expect(actualNetHelp("selected year", null, null, { since: "2026-11-01", row: null })).not.toContain("Reserve balance:");
-    // Not the Owner P&L with Fixed Costs: the net text alone.
-    expect(actualNetHelp("selected year", null, null, null)).toBe(netProfitHelp("selected year", null, null));
+    expect(help).toBe("Revenue minus expenses so far. Reserve not included.");
+    expect(help).not.toMatch(/\$|Reserve balance|Net after reserve|Paid From Revenue|Spent/);
+    expect(actualNetHelp("selected year", null, null, null)).toBe("Revenue minus expenses so far.");
   });
-  test("Reserves: the all-time text plus Spent and Paid From Revenue for the same scope", () => {
-    const help = reservesCardHelp("Nov 1, 2026", RESERVE.row);
-    expect(help.startsWith(reserveHelp("Nov 1, 2026"))).toBe(true);
-    expect(help).toContain("Spent $168.18 · $1,257.50 Paid From Revenue.");
-    // One selected car: its own row is what the card passes in.
-    expect(reservesCardHelp("Nov 1, 2026", { setAsideCents: 12_258, spentCents: 10_000, paidFromRevenueCents: 0, balanceCents: 2_258 })).toContain("Spent $100.00 · $0.00 Paid From Revenue.");
+  test("Reserves text: short, with the start date only", () => {
+    expect(reserveHelp("Nov 1, 2026")).toBe("All-time reserve balance since Nov 1, 2026.");
     expect(reservesCardHelp("Nov 1, 2026", null)).toBe(reserveHelp("Nov 1, 2026"));
   });
-  test("Revenue: refunds are taken off the figure, and the (?) says how much", () => {
-    expect(grossRevenueHelp("selected year", 60_446)).toContain("Refunds taken off for the period: $604.46.");
-    expect(grossRevenueHelp("selected year", 60_446)).toContain("with refunds taken off");
-    expect(grossRevenueHelp("selected year", 0)).not.toContain("Refunds taken off for the period");
-    expect(grossRevenueHelp("selected year", null)).not.toContain("Refunds taken off for the period");
+  test("Revenue: one short sentence, no refund figure", () => {
+    for (const refunds of [60_446, 0, null]) expect(grossRevenueHelp("selected year", refunds)).toBe("Money collected, after refunds.");
   });
 });
 

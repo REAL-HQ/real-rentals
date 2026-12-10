@@ -594,15 +594,15 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     }
   });
 
-  test("no Reserves card, and no Net Profit label; the Reserve balance is in the Actual Net (So Far) tooltip", () => {
+  test("no Reserves card, and no Net Profit label; the Actual Net (So Far) tooltip only says the reserve is left out", () => {
     expect(dec.html).not.toContain("earnings-kpi-reserves");
     expect(dec.parts.map((part) => part.label)).not.toContain("Reserves");
     expect(dec.parts.map((part) => part.label)).not.toContain("Net Profit");
     const cardCents = dec.result.statement.reserve!.cardCents;
     const pageView = view("custom", "2026-12-01", TODAY, null);
     const help = actualNetHelp("selected month", null, null, { since: pageView.reserveBalance!.since, row: reserveFor(pageView.reserveBalance!, null) });
-    // The removed card's figure, which is also the By Vehicle table's Reserve total.
-    expect(help).toContain(`Reserve balance: ${usd(cardCents)}.`);
+    // Dec 9 2026: no figure in the (?). The balance is the By Vehicle table's Reserve total.
+    expect(help).toBe("Revenue minus expenses so far. Reserve not included.");
     expect(cardCents).toBe(dec.result.statement.reserve!.rowsCents);
     const source = readFileSync("src/components/admin/accounting/EarningsHubHeader.tsx", "utf8");
     expect(source).toContain("help={actualNetHelp(periodWord, loading ? null : kpis?.reserveCents, afterReserve, reserve, reserveLoading)}");

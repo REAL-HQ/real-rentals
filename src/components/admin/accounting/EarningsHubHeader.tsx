@@ -305,7 +305,7 @@ export function EarningsHubView({
             </span>
             <span className="inline-flex items-center gap-1.5 text-[18px] font-semibold text-[#55555E] sm:text-[20px]">
               {earnedTitle}
-              <HelpTip label={earnedTitle} help={`${CHART_NOTE} Refunds are already taken off this total.`} />
+              <HelpTip label={earnedTitle} help={CHART_NOTE} />
             </span>
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
@@ -379,15 +379,12 @@ const cardMoney = (cents: number) => formatEarnings(cents, true);
 export const REVENUE_CARD_LABEL = "Revenue";
 
 export function grossRevenueHelp(periodWord: string, refundsCents: number | null | undefined): string {
-  const base = `Collected in the ${periodWord}, with refunds taken off. Verified Stripe charges plus recorded payments. Held funds are excluded. The same figure as the headline and the By Vehicle total.`;
-  return refundsCents ? `${base} Refunds taken off for the period: ${cardMoney(refundsCents)}.` : base;
+  // Dolmar, Dec 9 2026: one short sentence, no figures.
+  return "Money collected, after refunds.";
 }
 
 export function netProfitHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null): string {
-  const base = `Actual Net: Revenue minus Expenses for the ${periodWord}. Expenses are vehicle expenses, this period's fixed costs in full (GPS and insurance are flat monthly fees, counted from the 1st of their month) and company costs (Stripe fees, tolls and tickets, Spare Trackers). A period still running holds the revenue collected so far. The reserve set-aside is not included.`;
-  if (!reserveCents) return base;
-  const after = afterReserveCents != null ? ` Net after reserve: ${cardMoney(afterReserveCents)}.` : "";
-  return `${base} Reserve set-aside for the period: ${cardMoney(reserveCents)}.${after}`;
+  return "Revenue minus expenses.";
 }
 
 /**
@@ -411,15 +408,14 @@ export function kpiNumberColor(tone: KpiTone): string {
   return tone === "yellow" ? STATUS_ON_FILL : STATUS_COLORS[tone];
 }
 
-export const PROJECTED_NET_HELP = "Projected Revenue minus Projected Expenses for the period. Projected Revenue is Revenue plus Upcoming Revenue plus Overdue. Projected Expenses are the expenses so far plus the fixed costs of any month that has not started yet; the month now running already has its fixed costs in full. A finished period equals its Actual Net. The same figure as the chart's Projected Net and the By Vehicle Total.";
+export const PROJECTED_NET_HELP = "Revenue plus upcoming and overdue, minus expenses.";
 
-/** Actual Net (So Far) help: the net text, then the all-time Reserve balance the Reserves card used to show. */
+/**
+ * Actual Net (So Far) help (Dolmar, Dec 9 2026): one short line. The reserve figures that used to
+ * follow it are in the By Vehicle Reserve column, so the card only says the reserve is left out.
+ */
 export function actualNetHelp(periodWord: string, reserveCents: number | null | undefined, afterReserveCents: number | null, reserve: ReserveCard | null, reserveLoading = false): string {
-  const base = netProfitHelp(periodWord, reserveCents, afterReserveCents);
-  if (!reserve) return base;
-  const row = reserveLoading ? null : reserve.row;
-  const balance = row ? ` Reserve balance: ${cardMoney(row.balanceCents)}.` : "";
-  return `${base}${balance} ${reservesCardHelp(formatDateUs(reserve.since), row)}`;
+  return reserve || reserveCents ? "Revenue minus expenses so far. Reserve not included." : "Revenue minus expenses so far.";
 }
 
 /** All-time text, then the spent and paid-from-revenue figures for the same scope (the company, or the selected car). */
@@ -492,12 +488,8 @@ function KpiRow({
   const projected = owed ? owed.upcomingCents : null;
   const overdue = owed ? owed.overdueCents : null;
   const periodWord = allYears ? "selected years" : month == null ? "selected year" : "selected month";
-  const upcomingHelp = month == null
-    ? OUTLOOK_SERIES.find((o) => o.id === "upcoming")!.help
-    : "Rent scheduled in this month that is not collected yet. Not in Earned.";
-  const overdueHelp = month == null
-    ? OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help
-    : "Open balance still unpaid as of today. It includes earlier months still unpaid, which count in the current month, so a finished month shows $0. Not in Earned.";
+  const upcomingHelp = OUTLOOK_SERIES.find((o) => o.id === "upcoming")!.help;
+  const overdueHelp = OUTLOOK_SERIES.find((o) => o.id === "overdue")!.help;
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
   const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
   const net = loading ? null : scoped.netCents;

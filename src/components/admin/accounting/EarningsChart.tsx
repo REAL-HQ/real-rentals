@@ -12,11 +12,6 @@ import {
   MONTH_BAR_SEGMENTS,
   OUTLOOK_SERIES,
   MONTH_LABELS,
-  PROJECTED_NET_HELP,
-  PROJECTED_NET_HELP_AHEAD,
-  PROJECTED_NET_LABEL,
-  PROJECTED_EXPENSES_LABEL,
-  PROJECTED_REVENUE_LABEL,
   chartBarTopCents,
   chartScale,
   earningsChartRows,
@@ -223,9 +218,11 @@ function MonthTick({ x = 0, y = 0, payload, selectedMonth, showYear, onSelect }:
 }
 
 /**
- * The hover overlay, read top to bottom like a statement: Collected and its lines, the month's
- * Actual Net, what is Not Included, then Projected Revenue, Expenses as a negative, and the big
- * Projected Net.
+ * The hover overlay (Dolmar, Dec 9 2026), read top to bottom as one sum: Collected and its lines,
+ * Expenses as one red negative line, then the month's Actual Net as the biggest number, which is
+ * what the bar shows. Upcoming and Overdue follow in one small muted section, only when one of
+ * them is not $0 (usually the month now running), listing only the ones that are not $0. No
+ * projected figures here: those stay on the cards.
  */
 export function MonthTip({ active, payload, year, side = "right", innerRef, currentMonth = null }: {
   active?: boolean;
@@ -249,44 +246,37 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
   const figure = (key: string, value: number) => (typeof row[key] === "number" ? Number(row[key]) : value);
   const collected = figure("tipRevenue", fallback.revenueCents);
   const expenses = figure("tipExpenses", fallback.expensesCents);
-  const projected = figure("tipProjectedRevenue", fallback.projectedRevenueCents);
-  const projectedExpenses = figure("tipProjectedExpenses", fallback.projectedExpensesCents);
-  const projectedNet = figure("tipProjectedNet", fallback.projectedNetCents);
+  // earningsMetrics: actualNetCents = revenueCents - expensesCents, so Collected minus Expenses is this figure.
   const actualNet = figure("tipActualNet", fallback.actualNetCents);
+  const outlook = OUTLOOK_SERIES.filter((o) => Number(row[o.id] || 0) !== 0);
   const soFar = !!month && month === currentMonth;
   const loss = STATUS_COLORS.red;
   return (
     <div ref={innerRef} className="w-max min-w-[210px] rounded-xl bg-[#111114] px-3.5 py-3 text-[12.5px] leading-[18px] text-white shadow-lg" style={side === "left" ? { transform: "translateX(-100%)" } : undefined} data-testid="earnings-hub-tip" data-side={side}>
       <div className="text-[11px] tracking-[0.08em] text-white/60">{String(row.label).toUpperCase()} {shownYear}</div>
-      <div className="mt-1 text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</div>
-      <div className="mb-2 text-[20px] font-bold tabular-nums">{formatEarnings(collected)}</div>
-      {rows.map((b) => (
-        <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
-      ))}
-      {/* Actual Net: Collected minus Expenses, directly under what was collected. */}
-      <div className="mt-2" data-testid="earnings-hub-tip-actual-net">
-        <div className="text-[11px] font-medium tracking-[0.04em] text-white/70" data-testid={soFar ? "earnings-hub-tip-so-far" : undefined}>{soFar ? `${ACTUAL_NET_LABEL} (So Far)` : ACTUAL_NET_LABEL}</div>
-        <div className="text-[20px] font-bold tabular-nums" style={actualNet < 0 ? { color: loss } : undefined}>{actualNet < 0 ? formatNegative(actualNet) : formatEarnings(actualNet)}</div>
+      <div className="mt-1 flex items-baseline justify-between gap-4" data-testid="earnings-hub-tip-collected">
+        <span className="text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</span>
+        <b className="text-[15px] tabular-nums">{formatEarnings(collected)}</b>
       </div>
-      <div className="mt-2 border-t border-white/15 pt-2">
-        <div className="mb-1 text-[11px] text-white/50">Not Included</div>
-        {OUTLOOK_SERIES.map((o) => (
-          <div key={o.id} className="flex justify-between gap-4 text-white/70"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b></div>
+      <div className="mt-1 space-y-0.5 text-white/80">
+        {rows.map((b) => (
+          <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
         ))}
       </div>
-      <div className="mt-2 space-y-0.5 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-statement">
-        <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-projected"><span>{PROJECTED_REVENUE_LABEL}</span><b className="tabular-nums">{formatEarnings(projected)}</b></div>
-        <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
-        {/* Shown only when fixed costs are still ahead (a month not started yet): Expenses plus those. */}
-        {projectedExpenses !== expenses ? (
-          <div className="flex justify-between gap-4" data-testid="earnings-hub-tip-projected-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border" style={{ borderColor: EXPENSES_SERIES.color }} />{PROJECTED_EXPENSES_LABEL}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(projectedExpenses)}</b></div>
-        ) : null}
+      {/* Expenses: the red part of the bar, taken off what was collected. */}
+      <div className="mt-2 flex justify-between gap-4 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
+      {/* Actual Net: Collected minus Expenses, the biggest number, at the bottom of the sum. */}
+      <div className="mt-2 border-t border-white/25 pt-2" data-testid="earnings-hub-tip-actual-net">
+        <div className="text-[11px] font-medium tracking-[0.04em] text-white/70" data-testid={soFar ? "earnings-hub-tip-so-far" : undefined}>{soFar ? `${ACTUAL_NET_LABEL} (So Far)` : ACTUAL_NET_LABEL}</div>
+        <div className="text-[22px] font-bold leading-7 tabular-nums" style={actualNet < 0 ? { color: loss } : undefined}>{actualNet < 0 ? formatNegative(actualNet) : formatEarnings(actualNet)}</div>
       </div>
-      <div className="mt-2 border-t border-white/25 pt-2" data-testid="earnings-hub-tip-projected-net">
-        <div className="text-[11px] font-medium tracking-[0.04em] text-white/70">{PROJECTED_NET_LABEL}</div>
-        <div className="text-[20px] font-bold tabular-nums" style={projectedNet < 0 ? { color: loss } : undefined}>{projectedNet < 0 ? formatNegative(projectedNet) : formatEarnings(projectedNet)}</div>
-        <div className="text-[11px] text-white/50">{projectedExpenses !== expenses ? PROJECTED_NET_HELP_AHEAD : PROJECTED_NET_HELP}</div>
-      </div>
+      {outlook.length ? (
+        <div className="mt-2 space-y-0.5 border-t border-white/15 pt-2 text-[11.5px] text-white/60" data-testid="earnings-hub-tip-outlook">
+          {outlook.map((o) => (
+            <div key={o.id} className="flex justify-between gap-4" data-testid={`earnings-hub-tip-${o.id}`}><span className="flex items-center gap-2"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: o.color }} />{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b></div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

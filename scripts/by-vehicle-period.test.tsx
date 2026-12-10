@@ -203,8 +203,7 @@ describe("Weekly Rate column", () => {
     expect(panel).not.toContain('label="Net / Mo"');
     expect(panel).not.toContain('label="Projected Net / Mo"');
     expect(panel).not.toContain('label="Net"');
-    expect(projectedNetHelp(null, 100_000)).toContain("Projected");
-    expect(projectedNetHelp(null, 100_000)).toContain("Projected Revenue minus Projected Expenses");
+    expect(projectedNetHelp(null, 100_000)).toBe("Expected net for this car, compared with its goal.");
   });
 });
 
@@ -270,7 +269,7 @@ describe("cell breakdowns add up to the cell", () => {
     // A finished month is the monthly amount: no share line, no "of $X/mo".
     for (const text of ["Reserve", "Set aside", "Not a cost", "Share", "/mo"]) expect(html).not.toContain(text);
     expect(html).not.toContain("pnl-breakdown-aside");
-    expect(fixedColumnHelp(null)).toContain("The reserve set-aside is not included");
+    expect(fixedColumnHelp(null)).toBe("Monthly fixed costs for this car.");
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain('<BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} />');
     expect(panel).toContain('<BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row, fixedSpan)} />');
@@ -288,7 +287,7 @@ describe("cell breakdowns add up to the cell", () => {
     // No day-share wording anywhere in the popover.
     expect(html).not.toMatch(/\bDays?\b|Share|Prorat/i);
     // The card the Total row matches is named as it is on screen.
-    expect(actualNetHelp(null)).toContain("so Total is the Actual Net (So Far) card.");
+    expect(actualNetHelp(null)).toBe("Revenue minus expenses for this car.");
     expect(panel).not.toContain("Net Profit card");
   });
 

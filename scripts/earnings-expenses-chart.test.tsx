@@ -156,30 +156,52 @@ describe("the chart and its overlay", () => {
     return html.slice(open, at).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   };
 
-  test("the overlay reads like a statement: Projected Revenue, Expenses as a red negative, a divider, then a big Projected Net", () => {
+  test("the overlay reads as one sum (Dec 9 2026): Collected and its lines, Expenses as a red negative, then the big Actual Net", () => {
     const row = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 120_000, overdue: 35_000, expenses: 210_000 };
     const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
     expect(html).toContain("NOV 2026");
-    // Projected Revenue is a regular line now, not the big total.
-    expect(text(html, "earnings-hub-tip-projected")).toBe("Projected Revenue $6,550");
-    expect(html.slice(html.indexOf('data-testid="earnings-hub-tip-projected"'), html.indexOf('data-testid="earnings-hub-tip-expenses"'))).not.toContain("text-[20px]");
-    // Expenses: red, shown as a negative.
-    const expenses = html.slice(html.indexOf('data-testid="earnings-hub-tip-expenses"'), html.indexOf('data-testid="earnings-hub-tip-projected-net"'));
-    expect(expenses).toContain(`style="color:${STATUS_COLORS.red}">\u2212$2,100<`);
-    // The divider, then the big Projected Net with its caption.
-    const net = html.slice(html.indexOf('data-testid="earnings-hub-tip-projected-net"'));
-    expect(net).toMatch(/^data-testid="earnings-hub-tip-projected-net"/);
-    expect(html).toMatch(/class="mt-2 border-t border-white\/25 pt-2" data-testid="earnings-hub-tip-projected-net"/);
-    expect(text(html, "earnings-hub-tip-projected-net")).toBe("Projected Net $4,450 Projected Revenue \u2212 Expenses for the month");
-    expect(net).toContain("text-[20px] font-bold");
+    expect(text(html, "earnings-hub-tip-collected")).toBe("Collected $5,000");
+    // Expenses: one red line, shown as a negative, right after the Collected block.
+    expect(text(html, "earnings-hub-tip-expenses")).toBe("Expenses \u2212$2,100");
+    expect(html.slice(html.indexOf('data-testid="earnings-hub-tip-expenses"'))).toContain(`style="color:${STATUS_COLORS.red}">\u2212$2,100<`);
+    // Actual Net: Collected minus Expenses, the biggest number in the overlay.
+    expect(text(html, "earnings-hub-tip-actual-net")).toBe("Actual Net $2,900");
+    expect(html).toMatch(/class="mt-2 border-t border-white\/25 pt-2" data-testid="earnings-hub-tip-actual-net"/);
+    const sizes = [...html.matchAll(/text-\[(\d+(?:\.\d+)?)px\]/g)].map((m) => Number(m[1]));
+    expect(Math.max(...sizes)).toBe(22);
+    expect(sizes.filter((size) => size === 22)).toHaveLength(1);
+    expect(html.slice(html.indexOf('data-testid="earnings-hub-tip-actual-net"'))).toContain("text-[22px] font-bold");
+    // Upcoming and Overdue: one small muted section after Actual Net.
+    expect(text(html, "earnings-hub-tip-upcoming")).toBe("Upcoming $1,200");
+    expect(text(html, "earnings-hub-tip-overdue")).toBe("Overdue $350");
     // Order, top to bottom.
-    const order = ["Collected", "earnings-hub-tip-actual-net", "Not Included", "earnings-hub-tip-projected", "earnings-hub-tip-expenses", "earnings-hub-tip-projected-net"].map((mark) => html.indexOf(mark));
+    const order = ["earnings-hub-tip-collected", "Rent", "Incidentals", "earnings-hub-tip-expenses", "earnings-hub-tip-actual-net", "earnings-hub-tip-outlook"].map((mark) => html.indexOf(mark));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    expect(html).toContain("Incidentals");
+    // No projected figures and no Not Included heading.
+    for (const gone of ["Projected", "Not Included", "earnings-hub-tip-statement", "earnings-hub-tip-projected"]) expect(html).not.toContain(gone);
   });
 
-  test("Actual Net sits under Collected: plain in a past month, tagged so far in the month still running", () => {
+  test("Upcoming and Overdue show only when not $0, each on its own", () => {
+    const base = { label: "Nov", month: "2026-11", total: 666_023, rent: 622_523, reservation: 30_000, reimbursements: 13_500, other: 0, expenses: 348_519 };
+    const past = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...base, upcoming: 0, overdue: 0 } }]} currentMonth="2026-12" />);
+    expect(past).not.toContain("earnings-hub-tip-outlook");
+    expect(past).not.toContain("Upcoming");
+    expect(past).not.toContain("Overdue");
+    // Nov 2026 as shown live: $6,660 collected, \u2212$3,485, Actual Net $3,175.
+    expect(text(past, "earnings-hub-tip-collected")).toBe("Collected $6,660");
+    expect(text(past, "earnings-hub-tip-expenses")).toBe("Expenses \u2212$3,485");
+    expect(text(past, "earnings-hub-tip-actual-net")).toBe("Actual Net $3,175");
+    const onlyOverdue = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...base, month: "2026-12", label: "Dec", upcoming: 0, overdue: 95_000 } }]} currentMonth="2026-12" />);
+    expect(text(onlyOverdue, "earnings-hub-tip-outlook")).toBe("Overdue $950");
+    expect(onlyOverdue).not.toContain("earnings-hub-tip-upcoming");
+    const both = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...base, month: "2026-12", label: "Dec", upcoming: 775_000, overdue: 95_000 } }]} currentMonth="2026-12" />);
+    expect(text(both, "earnings-hub-tip-outlook")).toBe("Upcoming $7,750 Overdue $950");
+    expect(both).toContain(`style="background:${STATUS_COLORS.yellow}"`);
+    expect(both).toContain(`style="background:${STATUS_COLORS.orange}"`);
+  });
+
+  test("Actual Net closes the sum: plain in a past month, tagged so far in the month still running", () => {
     const row = { label: "Dec", month: "2026-12", total: 249_423, rent: 249_423, reservation: 0, reimbursements: 0, other: 0, upcoming: 815_000, overdue: 10_000, expenses: 81_372 };
     const running = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
     expect(text(running, "earnings-hub-tip-actual-net")).toBe("Actual Net (So Far) $1,681");
@@ -189,13 +211,12 @@ describe("the chart and its overlay", () => {
     expect(past).not.toContain("so far");
   });
 
-  test("a negative Projected Net and a negative Actual Net show in red", () => {
+  test("a negative Actual Net shows in red", () => {
     const row = { label: "Jan", month: "2026-01", total: 10_000, rent: 10_000, reservation: 0, reimbursements: 0, other: 0, upcoming: 0, overdue: 0, expenses: 34_000 };
     const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
-    const net = html.slice(html.indexOf('data-testid="earnings-hub-tip-projected-net"'));
-    expect(net).toContain(`tabular-nums" style="color:${STATUS_COLORS.red}">\u2212$240<`);
-    const actual = html.slice(html.indexOf('data-testid="earnings-hub-tip-actual-net"'), html.indexOf("Not Included"));
+    const actual = html.slice(html.indexOf('data-testid="earnings-hub-tip-actual-net"'));
     expect(actual).toContain(`style="color:${STATUS_COLORS.red}">\u2212$240<`);
+    expect(html).not.toContain("Projected");
   });
 
   test.each([

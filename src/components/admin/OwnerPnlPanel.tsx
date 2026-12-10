@@ -368,7 +368,7 @@ export function OwnerPnlReport({
       )}
 
       {pnlView === "by_source" && (
-        <Section title="Income By Source" help="Stripe is the verified charge. Cash App, Zelle, Venmo, wire, and cash are recorded payments. A shared reference is counted once." testId="pnl-by-source">
+        <Section title="Income By Source" help="Where payments came from." testId="pnl-by-source">
           {view.current.sources.length === 0 ? <Empty>Source totals are blank until income is complete.</Empty> : sourceRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Income In This Range"}</Empty> : (
             <SimpleTable
               limit={5}
@@ -386,7 +386,7 @@ export function OwnerPnlReport({
       )}
 
       {pnlView === "by_renter" && (
-        <Section title="Revenue By Renter" help="Renter name only. Income in this range that could be tied to one renter." testId="pnl-by-renter">
+        <Section title="Revenue By Renter" help="Revenue tied to each renter." testId="pnl-by-renter">
           {renterRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Renter Totals In This Range"}</Empty> : (
             <SimpleTable
               limit={5}
@@ -410,10 +410,10 @@ export function OwnerPnlReport({
               columns={[
                 { key: "month", header: grain === "day" ? "Day" : grain === "week" ? "Week" : "Month", kind: "date", get: (point) => point.key, cell: (point) => point.label },
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (point) => point.revenueCents, cell: (point) => money(point.revenueCents) },
-                ...(breakdownTotal.refundsCents !== 0 ? [{ key: "refunds", header: "Refunds", help: "Money returned to renters on these days. Revenue minus Refunds adds up to the Revenue card, and Net already has them taken off.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.refundsCents ?? 0, cell: (point: BreakdownRow) => money(point.refundsCents ?? 0) }] : []),
+                ...(breakdownTotal.refundsCents !== 0 ? [{ key: "refunds", header: "Refunds", help: "Money returned to renters.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.refundsCents ?? 0, cell: (point: BreakdownRow) => money(point.refundsCents ?? 0) }] : []),
                 { key: "expenses", header: "Expenses", help: EXPENSES_HELP, kind: "number", firstDir: "desc", align: "right", get: (point) => point.expenseCents, cell: (point) => money(point.expenseCents) },
-                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Fixed costs are flat monthly fees, counted in full on the 1st of the month: commercial insurance, GPS and Spare Trackers, and renter insurance.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
-                { key: "company", header: "Fees And Tolls", help: "Stripe fees, and toll and ticket bills by the day they are dated. Expenses + Fixed Costs + Fees And Tolls add up to the Expenses card.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.companyCents ?? 0, cell: (point: BreakdownRow) => money(point.companyCents ?? 0) },
+                ...(view.fixed ? [{ key: "fixed", header: "Fixed Costs", help: "Monthly fixed costs, counted on the 1st.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.fixedCents ?? 0, cell: (point: BreakdownRow) => money(point.fixedCents ?? 0) }] : []),
+                { key: "company", header: "Fees And Tolls", help: "Processing fees and toll bills.", kind: "number" as const, firstDir: "desc" as const, align: "right" as const, get: (point: BreakdownRow) => point.companyCents ?? 0, cell: (point: BreakdownRow) => money(point.companyCents ?? 0) },
                 { key: "net", header: "Net", kind: "number", firstDir: "desc", align: "right", get: (point) => point.netCents, cell: (point) => money(point.netCents) },
               ]}
               rows={breakdown}
@@ -434,7 +434,7 @@ export function OwnerPnlReport({
       )}
 
       {pnlView === "by_category" && (
-        <Section title="Category Breakdown" help={`${EXPENSES_HELP} Grouped by the category on each vehicle expense, then the fixed-cost lines, Stripe fees, and tolls and tickets, so the rows add up to the Expenses card. A linked service and its expense count once.`} testId="pnl-by-category">
+        <Section title="Category Breakdown" help="Expenses grouped by category." testId="pnl-by-category">
           {categoryRows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Expenses In This Range"}</Empty> : (
             <SimpleTable
               columns={[
@@ -468,7 +468,7 @@ export function OwnerPnlReport({
                       <SortHead label="Revenue" align="center" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
                       <SortHead label="Expenses" help={EXPENSES_HELP} align="center" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
                       {showFixed ? <SortHead wrap label="Fixed Costs" help={fixedColumnHelp(period)} align="center" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
-                      <th scope="col" className={`${cellPad} py-2.5 font-medium text-center`}><span className="inline-flex items-center justify-center gap-0.5 text-[#9A9AA3]">Fees <HelpTip label="Fees" help="Stripe fees are not split by car, so this column stays blank on a car. They are in the Company Costs row, under Expenses." /></span></th>
+                      <th scope="col" className={`${cellPad} py-2.5 font-medium text-center`}><span className="inline-flex items-center justify-center gap-0.5 text-[#9A9AA3]">Fees <HelpTip label="Fees" help="Processing fees, shown in the Company Costs row." /></span></th>
                       {/* Payback shows under All Time only. The table always ends Actual Net, Projected Net, Reserve. */}
                       {allTime ? <SortHead label="Payback" title={PAYBACK_HELP} align="center" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} pad={cellPad} /> : null}
                       <SortHead wrap band="green" label="Actual Net" help={actualNetHelp(period)} align="center" active={sort === "netCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("netCents")} pad={cellPad} />
@@ -580,9 +580,9 @@ export function OwnerPnlReport({
 const BREAKDOWN_TITLE: Record<BreakdownGrain, string> = { day: "Daily Performance", week: "Weekly Performance", month: "Monthly Performance" };
 
 function breakdownHelp(grain: BreakdownGrain, capped: boolean): string {
-  if (grain === "day") return "Revenue, expenses, fixed costs, and net for each day of the month in view, through today.";
-  if (grain === "week") return "Revenue, expenses, fixed costs, and net for each week of the month in view. Weeks run Sunday through Saturday; a week that crosses into another month counts only its days in this one.";
-  return capped ? "The latest 36 months." : "Revenue, expenses, fixed costs, and net for each month in view.";
+  if (grain === "day") return "Revenue, costs and net by day.";
+  if (grain === "week") return "Revenue, costs and net by week.";
+  return capped ? "The latest 36 months." : "Revenue, costs and net by month.";
 }
 
 /**
@@ -664,20 +664,20 @@ function soFarNote(period: VehiclePeriodInfo | null | undefined): string {
 
 /** Actual Net column help. It names the period in view; the header carries no period suffix. */
 export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return `Actual money for ${periodName(period)}: Revenue (collected, refunds taken off) minus Expenses and Fixed Costs for this car. Company costs (Stripe fees, tolls and tickets, Spare Trackers) are not split by car: they are the Company Costs row, so Total is the Actual Net (So Far) card.${soFarNote(period)} Days rented, days idle and utilization are on the Performance tab.`;
+  return "Revenue minus expenses for this car.";
 }
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
 export function fixedColumnHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return `GPS, Commercial Insurance and Renter Insurance for this car in ${periodName(period)}. They are flat monthly fees: each month counts in full from the 1st, so a day or week holds them only when it has the 1st of the month.${soFarNote(period)} The reserve set-aside is not included; it has its own column. Hover or tap an amount for the lines. Each car's monthly costs are on Expenses > Fixed > Vehicles.`;
+  return "Monthly fixed costs for this car.";
 }
 
 /** Projected Net column help: the one definition, and the goal it is compared with. */
 export function projectedNetHelp(period: VehiclePeriodInfo | null | undefined, monthlyGoalCents: number): string {
-  return `Projected Revenue minus Projected Expenses for the whole of ${periodName(period)}. Projected Revenue is this car's Revenue plus its Upcoming and Overdue rent. Projected Expenses are its Expenses and Fixed Costs so far plus its fixed costs for any month of the period that has not started yet. A finished period has nothing upcoming and no fixed costs ahead, so it shows Actual Net plus anything from it still overdue. The small line under it is the gap to the net goal for the period: ${money(monthlyGoalCents)} a month per car unless a car has its own override, scaled to the period. Green with a plus when the car is at or above the goal, red and "short" when it is below. Hover an amount for how it adds up. Total equals the chart's Projected Net.`;
+  return "Expected net for this car, compared with its goal.";
 }
 
-export const COMPANY_COSTS_HELP = "Costs the company pays that are not split by car: Stripe fees, tolls and tickets, and Spare Trackers. Hover the amount for each type. Shown for All Vehicles only; with a car, renter, source or category filter on, the cards leave these costs out too, so the cards and this table still match.";
+export const COMPANY_COSTS_HELP = "Costs not split by car, like fees and tolls.";
 
 /** The Company Costs popover: each type with its amount. The lines add up to the cell. */
 export function companyBreakdown(row: CompanyMetricsRow): CellBreakdown | null {
@@ -726,7 +726,7 @@ function SpecialProjected({ metrics, aheadLabel }: { metrics: EarningsMetrics; a
 }
 
 export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
-export const VEHICLE_COLUMN_HELP = "Under the car: its plate and whoever has it today (the active renter, or the renter holding it). Available means nobody has it. This is always the current renter, whatever period is chosen.";
+export const VEHICLE_COLUMN_HELP = "Plate and current renter.";
 
 /** The gray line under a car: its current renter, linked to the driver profile, or Available. */
 export function CurrentRenter({ renter }: { renter: PnlCarRow["currentRenter"] }) {
@@ -920,7 +920,7 @@ function PnlStatement({ rows, onShown }: { rows: readonly StatementRow[]; /** Th
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-[#111114]">
           P&L Statement
-          <HelpTip label="P&L Statement" help="This period beside the prior period of the same length. Held funds stay off the net." />
+          <HelpTip label="P&L Statement" help="This period next to the one before." />
         </h3>
         {hasZero ? (
           <button type="button" data-testid="pnl-show-zeros" onClick={() => setShowZeros((value) => !value)} className="text-[13px] font-semibold text-[#D03020]">
@@ -985,7 +985,7 @@ function NeedsAttention({ view, items }: { view: OwnerPnlView; items: readonly A
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#111114]">
           Needs Attention
-          <HelpTip label="Needs Attention" help="Open charges are not due yet. Held funds stay off the net. Unattributed payments have no single car or renter. Overdue is the card above." />
+          <HelpTip label="Needs Attention" help="Open charges, held funds and unmatched payments." />
         </span>
         {items.map((item) => (
           <span key={item.id} className="text-[13px] text-[#55555E]" data-testid={`pnl-attention-${item.id}`}>

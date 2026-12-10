@@ -228,7 +228,8 @@ describe("renter reimbursements are expenses", () => {
       filters: { from: "2026-10-01", through: "2026-10-31" },
     });
     expect(ledger.totalCents).toBe(parts.cents);
-    expect(EXPENSES_HELP).toContain("Renter reimbursements are included");
+    // Dec 9 2026: the (?) is one short sentence; renter reimbursements are still counted, as the totals above prove.
+    expect(EXPENSES_HELP).toBe("Costs to run the fleet, like maintenance and repairs.");
     const pnl = readFileSync("src/lib/owner-pnl.ts", "utf8");
     const tiles = readFileSync("src/lib/expenses.functions.ts", "utf8");
     const list = readFileSync("src/lib/accounting-expense-ledger.ts", "utf8");

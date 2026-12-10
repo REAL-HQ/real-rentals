@@ -7,6 +7,9 @@ import { readFileSync } from "node:fs";
 import { STATUS_CARD, STATUS_COLORS } from "../src/lib/status-colors";
 import {
   CHART_BAR_OPACITY,
+  CHART_NOTE,
+  EXPENSES_SERIES,
+  REFUNDS_HELP,
   EARNINGS_BUCKETS,
   OUTLOOK_SERIES,
   adoptEarningsScope,
@@ -59,9 +62,9 @@ describe("earningsBucket", () => {
     const inc = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!;
     expect(rent).toMatchObject({ label: "Rent", color: "#4CD964" });
     expect(res).toMatchObject({ label: "Reservations", color: "#8E8E93" });
-    expect(inc).toMatchObject({ label: "Incidentals", color: "#FF3B30", help: "Tolls, violations, damage, fuel and fees billed back to renters." });
+    expect(inc).toMatchObject({ label: "Incidentals", color: "#FF3B30", help: "Tolls, damage and fees billed back to renters." });
     expect(new Set([rent.color, res.color, inc.color]).size).toBe(3);
-    expect(res.help).toContain("Reservations");
+    expect(res.help).toContain("Reservation Fees");
     expect(inc.help.toLowerCase()).not.toContain("passed to renters");
   });
 });
@@ -243,7 +246,9 @@ describe("header source", () => {
   test("the tooltip total is Collected, and a selected month is the gray column and bold label only", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
     expect(chart).toContain("Collected");
-    expect(chart).toContain("Not Included");
+    // Dec 9 2026: the overlay ends at Actual Net, with no Not Included heading and no projected figures.
+    expect(chart).not.toContain("Not Included");
+    expect(chart).not.toContain("PROJECTED_NET_LABEL");
     expect(chart).not.toContain("chartBarOpacity");
     // One <Bar> element, mapped over the month's segments: one bar per month, every segment full color.
     expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(1);
@@ -299,6 +304,25 @@ describe("header source", () => {
     expect(expenses).toBeLessThan(outlook);
     expect(EARNINGS_BUCKETS.slice(0, 3).map((b) => b.label)).toEqual(["Rent", "Reservations", "Incidentals"]);
     expect(OUTLOOK_SERIES.map((o) => o.label)).toEqual(["Upcoming", "Overdue"]);
+  });
+  test("every Earnings (?) is short (Dolmar t1032u, Dec 9 2026): at most 2 short sentences, no figures, no parentheticals", async () => {
+    const header = await import("../src/components/admin/accounting/EarningsHubHeader");
+    const pnl = await import("../src/components/admin/OwnerPnlPanel");
+    const reserve = await import("../src/lib/reserve-balance");
+    const fleet = await import("../src/components/admin/accounting/FleetPerformancePanel");
+    const texts = [
+      ...EARNINGS_BUCKETS.map((b) => b.help), ...OUTLOOK_SERIES.map((o) => o.help), EXPENSES_SERIES.help, REFUNDS_HELP, CHART_NOTE,
+      header.grossRevenueHelp("selected month", 60_446), header.actualNetHelp("selected month", 35_824, 1, { since: "2026-11-01", row: null }), header.PROJECTED_NET_HELP,
+      pnl.actualNetHelp(null), pnl.fixedColumnHelp(null), pnl.projectedNetHelp(null, 100_000), pnl.COMPANY_COSTS_HELP, pnl.VEHICLE_COLUMN_HELP,
+      reserve.RESERVE_COLUMN_HELP, reserve.reserveHelp("Nov 1, 2026"), fleet.WEEKLY_RATE_HELP,
+    ];
+    for (const text of texts) {
+      expect(text.split(/\s+/).length, text).toBeLessThanOrEqual(12);
+      expect((text.match(/[.!?](\s|$)/g) ?? []).length, text).toBeLessThanOrEqual(2);
+      expect(text, text).not.toMatch(/\$|\(|\u2014|deposit|Stripe|GPS|tracker|insurance/i);
+    }
+    const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
+    for (const m of panel.matchAll(/help="([^"]+)"/g)) expect(m[1]!.split(/\s+/).length, m[1]).toBeLessThanOrEqual(12);
   });
   test("copy rules: no em dashes, Owner not Partner, no deposit wording", () => {
     const lib = readFileSync(new URL("../src/lib/earnings-hub.ts", import.meta.url), "utf8");

@@ -16,17 +16,17 @@ import { ZERO_PARTS, earningsMetrics, type EarningsMetrics } from "@/lib/earning
 export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other";
 
 /** Company costs only. Not the red chart series (that series is Incidentals). */
-export const EXPENSES_HELP = "Costs the company pays, like maintenance, repairs, insurance, and renter reimbursements. Renter reimbursements are included. Deducted from gross revenue.";
+export const EXPENSES_HELP = "Costs to run the fleet, like maintenance and repairs.";
 
 /** Toll, damage, and fee payments billed back to renters. The red chart series. */
-export const INCIDENTALS_HELP = "Tolls, violations, damage, fuel and fees billed back to renters.";
+export const INCIDENTALS_HELP = "Tolls, damage and fees billed back to renters.";
 
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
   // Shared palette: Rent green, Reservations gray, Incidentals red, Other light gray.
-  { id: "rent", label: "Rent", color: STATUS_COLORS.green, help: "Rent collected in this period, including daily plan days." },
-  { id: "reservation", label: "Reservations", color: STATUS_COLORS.gray, help: "Reservations collected. Each one is credited to the first week of rent." },
+  { id: "rent", label: "Rent", color: STATUS_COLORS.green, help: "Rent collected this period." },
+  { id: "reservation", label: "Reservations", color: STATUS_COLORS.gray, help: "Reservation Fees collected this period." },
   { id: "reimbursements", label: "Incidentals", color: STATUS_COLORS.red, help: INCIDENTALS_HELP },
-  { id: "other", label: "Other", color: STATUS_COLORS.grayLight, help: "Late fees and other charges paid by renters." },
+  { id: "other", label: "Other", color: STATUS_COLORS.grayLight, help: "Late fees and other renter charges." },
 ];
 
 /**
@@ -82,7 +82,7 @@ export function historyByRentalRows(lines: readonly {
   return out;
 }
 
-export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
+export const REFUNDS_HELP = "Money returned to renters.";
 
 /**
  * Plan step 2: money not collected yet. Shown in the chart and legend, never in
@@ -91,8 +91,8 @@ export const REFUNDS_HELP = "Money returned to renters. Taken off the total.";
 export type OutlookSeries = "upcoming" | "overdue";
 export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color: string; help: string }[] = [
   // Shared palette: Upcoming yellow; Overdue is the app's only orange.
-  { id: "upcoming", label: "Upcoming", color: STATUS_COLORS.yellow, help: "Rent scheduled for later this year. Not collected yet and not in Earned." },
-  { id: "overdue", label: "Overdue", color: STATUS_COLORS.orange, help: "Rent and charges that were due and not paid yet, including earlier months still unpaid. Same as Overdue Now on Payments. Open balance as of today." },
+  { id: "upcoming", label: "Upcoming", color: STATUS_COLORS.yellow, help: "Rent scheduled but not collected yet." },
+  { id: "overdue", label: "Overdue", color: STATUS_COLORS.orange, help: "Rent past due and still unpaid." },
 ];
 
 /**
@@ -104,7 +104,7 @@ export const EXPENSES_SERIES = {
   id: "expenses",
   label: "Expenses",
   color: STATUS_COLORS.red,
-  help: `${EXPENSES_HELP} Shown as the red part of each month's bar. The months add up to the Expenses card.`,
+  help: EXPENSES_HELP,
 } as const;
 
 /**
@@ -246,7 +246,7 @@ export function monthlyExpenseCents(input: {
 }
 
 /** The note under the legend (plan upgrade 6): why the chart is not a tax total. */
-export const CHART_NOTE = "The chart counts money on the day it was paid. Upcoming and Overdue are not in the total.";
+export const CHART_NOTE = "Money collected this period, after refunds.";
 
 export const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
