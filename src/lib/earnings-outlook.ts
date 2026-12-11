@@ -10,7 +10,10 @@
  * - Overdue: fleetOverdue split by the month each amount was due. An active
  *   rental counts its ledger's overdue (or its overdue rows when those say
  *   more), the same max() fleetOverdue takes. Rows on other rentals count by
- *   their own balance.
+ *   their own balance and are marked `closed`: they belong to an earlier
+ *   renter, so they stay in Collections and the Earnings projections leave
+ *   them out (scopedOutlook). Dolmar t1058u, Dec 10 2026: a closed rental's
+ *   debt on CZO7DA was landing in the current renter's Projected Net.
  *
  * Amounts are whole cents. Each entry carries the vehicle so the hub's Vehicle
  * filter narrows both series.
@@ -38,6 +41,12 @@ export type OutlookEntry = {
   overdueCents: number;
   /** Set only when a remainder could not be attached to a real rental or vehicle. */
   unassigned?: boolean;
+  /**
+   * Set when the overdue amount is on a rental that is not active (a closed or returned rental, or
+   * a row tied to no rental). It still counts toward Payments > Overdue Now, but it is not the car's
+   * current renter's money, so Earnings projections skip it.
+   */
+  closed?: boolean;
 };
 
 export type EarningsOutlook = {
@@ -47,8 +56,10 @@ export type EarningsOutlook = {
   upcomingThrough: string;
   entries: OutlookEntry[];
   upcomingCents: number;
-  /** Equals fleetOverdue(...).total in cents: Payments > Overdue Now. */
+  /** Equals fleetOverdue(...).total in cents: Payments > Overdue Now. Includes closedOverdueCents. */
   overdueCents: number;
+  /** The part of overdueCents on rentals that are not active (entries marked closed). */
+  closedOverdueCents: number;
 };
 
 const cents = (dollars: number) => Math.round(dollars * 100);
@@ -66,10 +77,10 @@ export function buildEarningsOutlook(input: {
   const upcomingFrom = addDaysISO(today, 1);
   const upcomingThrough = `${today.slice(0, 4)}-12-31`;
   const map = new Map<string, OutlookEntry>();
-  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number, driverId: string | null = null) => {
+  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number, driverId: string | null = null, closed = false) => {
     if (!amount) return;
-    const key = `${month}|${vehicleId ?? ""}|${driverId ?? ""}`;
-    const e = map.get(key) ?? map.set(key, { month, vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0 }).get(key)!;
+    const key = `${month}|${vehicleId ?? ""}|${driverId ?? ""}|${closed ? "closed" : ""}`;
+    const e = map.get(key) ?? map.set(key, { month, vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0, ...(closed ? { closed: true } : {}) }).get(key)!;
     e[field] += amount;
   };
 
@@ -127,7 +138,8 @@ export function buildEarningsOutlook(input: {
   const rows = overdueRows(payments, covered);
   for (const p of rows) {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
-    add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)), driverFor(p));
+    // Not on an active rental: an earlier renter's balance (Collections), marked closed.
+    add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)), driverFor(p), true);
   }
   for (const l of ledgers) {
     const vehicleId = vehicleOf.get(l.rentalId) ?? null;
@@ -164,7 +176,9 @@ export function buildEarningsOutlook(input: {
   const target = cents(fleetOverdue(ledgers, input.payments, covered, today).total);
   if (target !== overdueCents) {
     const gap = target - overdueCents;
-    const real = entries.filter((x) => x.overdueCents > 0);
+    // Prefer an active rental's line, so a rounding cent never moves into or out of the projections unseen.
+    const real = entries.filter((x) => x.overdueCents > 0 && !x.closed);
+    if (!real.length) real.push(...entries.filter((x) => x.overdueCents > 0));
     if (real.length) {
       real.sort((a, b) => b.overdueCents - a.overdueCents || a.month.localeCompare(b.month))[0]!.overdueCents += gap;
     } else if (gap !== 0) {
@@ -172,7 +186,8 @@ export function buildEarningsOutlook(input: {
     }
     overdueCents = target;
   }
-  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents };
+  const closedOverdueCents = entries.filter((e) => e.closed).reduce((s, e) => s + e.overdueCents, 0);
+  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents };
 }
 
 /** Upcoming and Overdue for one year's months (and one vehicle, when set), in cents. */

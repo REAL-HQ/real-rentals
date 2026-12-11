@@ -200,7 +200,8 @@ export function overdueMonth(dueMonth: string, today: string): string {
  * Upcoming and Overdue for a scope, from the shared rental ledger (lib/earnings-outlook.ts). Null
  * while that read has not arrived. The period, the Vehicle filter and the Renter filter narrow
  * both; a Source or Category filter turns both off (receivablesOn). Upcoming counts in the month
- * it is due; Overdue counts in overdueMonth().
+ * it is due; Overdue counts in overdueMonth(). Overdue counts only active rentals: entries the
+ * outlook marks `closed` (balances left on closed rentals) are skipped.
  */
 export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null | undefined, scope: MetricsScope): ScopedOutlook | null {
   if (!outlook) return null;
@@ -221,6 +222,10 @@ export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null |
     if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
     const carKey = entry.vehicleId ?? "";
     add(entry.month, carKey, entry.upcomingCents, 0);
+    // Only the car's current (active) rentals count toward Overdue in the projections. A closed
+    // rental's unpaid balance is an earlier renter's debt: it stays in Collections and Payments >
+    // Overdue Now, never in this car's Projected Net (Dolmar t1058u, Dec 10 2026).
+    if (entry.closed) continue;
     add(overdueMonth(entry.month, scope.today), carKey, 0, entry.overdueCents);
   }
   return out;
