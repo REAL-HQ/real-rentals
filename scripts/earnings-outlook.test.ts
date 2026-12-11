@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { buildEarningsOutlook, outlookForYear } from "../src/lib/earnings-outlook";
 import { buildLedgerSnapshot, ledgerPaymentFromRow, ledgerRentalFromRow } from "../src/lib/rental-ledger";
 import { CHART_NOTE, OUTLOOK_SERIES } from "../src/lib/earnings-hub";
+import { earningsMetrics, metricsScope, scopedOutlook, ZERO_PARTS } from "../src/lib/earnings-metrics";
 
 const TODAY = "2026-12-04";
 const rental = (id: string, vehicle: string, extra: Record<string, unknown> = {}) => ({
@@ -101,5 +102,60 @@ describe("copy", () => {
     const fn = readFileSync(new URL("../src/lib/earnings-outlook.functions.ts", import.meta.url), "utf8");
     expect(fn).toContain('requireTier(context.userId, "owner")');
     expect(fn).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+  });
+});
+
+// Dolmar t1058u (Dec 10 2026): a closed rental's unpaid balance on a car is an earlier renter's
+// debt. It stays in Payments > Overdue Now and Collections, but never in the car's Projected Net.
+describe("projections count only active rentals' overdue", () => {
+  const T = "2026-12-10";
+  const rows = [
+    // car-z: the current renter is paid up (rent Dec 7, next due Dec 14).
+    rental("cur", "car-z", { weekly_rate: 350, start_date: "2026-12-07", next_payment_due: "2026-12-14", autopay_next_charge_on: "2026-12-14" }),
+    // car-y: an active renter who is behind.
+    rental("late", "car-y", { weekly_rate: 350, start_date: "2026-11-02", next_payment_due: "2026-12-16", autopay_next_charge_on: "2026-12-16" }),
+    // car-z's earlier renter: closed, still owes $450 rent and a $150 fee.
+    rental("old", "car-z", { status: "closed", weekly_rate: 350, start_date: "2026-11-10", end_date: "2026-11-19", balance_due_cents: 60000 }),
+  ];
+  const pays = [
+    pay("c1", "cur", { amount: 300, net_collected: 300, due_date: "2026-12-07", paid_date: "2026-12-07", vehicle_id: "car-z" }),
+    pay("y1", "late", { status: "overdue", amount: 350, balance_due: 400, late_fees: 50, net_collected: null, due_date: "2026-12-09", paid_date: null, vehicle_id: "car-y" }),
+    pay("o1", "old", { status: "overdue", amount: 350, balance_due: 450, late_fees: 100, net_collected: null, due_date: "2026-11-17", paid_date: null, vehicle_id: "car-z" }),
+    pay("o2", "old", { status: "unpaid", type: "fee", reason: "Replacement key", amount: 150, balance_due: 150, net_collected: null, due_date: "2026-11-19", paid_date: null, vehicle_id: "car-z" }),
+  ];
+  const outlook = buildEarningsOutlook({ today: T, rentalRows: rows, payments: pays });
+  const dec = metricsScope({ year: 2026, month: 12, today: T });
+
+  test("the outlook still equals Payments > Overdue Now and marks the closed rental's part", () => {
+    const active = rows.filter((r) => r.status === "active").map(ledgerRentalFromRow);
+    const snap = buildLedgerSnapshot({ today: T, rentals: active, payments: pays });
+    expect(outlook.overdueCents).toBe(Math.round(snap.overdue.total * 100));
+    expect(outlook.closedOverdueCents).toBe(60000);
+    expect(outlook.entries.filter((e) => e.closed).every((e) => e.vehicleId === "car-z")).toBe(true);
+  });
+
+  test("a closed rental's balance is left out of the car's Overdue; the active rental's overdue counts", () => {
+    const scoped = scopedOutlook(outlook, dec)!;
+    expect(scoped.byCar.get("car-z")?.overdueCents ?? 0).toBe(0);
+    expect(scoped.byCar.get("car-y")?.overdueCents).toBe(40000);
+    expect(scoped.overdueCents).toBe(40000);
+    // Upcoming is unchanged: Dec 14, 21, 28 for car-z.
+    expect(scoped.byCar.get("car-z")?.upcomingCents).toBe(3 * 35000);
+  });
+
+  test("Projected Net for the car drops by the closed rental's $600 and nothing else", () => {
+    const scoped = scopedOutlook(outlook, dec)!;
+    const z = scoped.byCar.get("car-z")!;
+    const parts = { ...ZERO_PARTS, collectedCents: 39087, vehicleExpenseCents: 8800, upcomingCents: z.upcomingCents, overdueCents: z.overdueCents };
+    const m = earningsMetrics(parts);
+    expect(m.projectedRevenueCents).toBe(39087 + 105000);
+    expect(m.projectedNetCents).toBe(39087 + 105000 - 8800);
+    const before = earningsMetrics({ ...parts, overdueCents: 60000 });
+    expect(before.projectedNetCents - m.projectedNetCents).toBe(60000);
+  });
+
+  test("the Vehicle filter on car-z shows no overdue either", () => {
+    const scoped = scopedOutlook(outlook, { ...dec, vehicleId: "car-z" })!;
+    expect(scoped.overdueCents).toBe(0);
   });
 });
