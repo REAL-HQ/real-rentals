@@ -31,6 +31,7 @@ import {
   type PickupScheduleSettings,
 } from "@/lib/pickup-schedule";
 import { readReservationDetails } from "@/lib/reservations";
+import { SLOT_HOLDING_RENTAL_STATUSES } from "@/lib/pending-reservation";
 
 const FLEET_ACTOR = "FLEET (automated)";
 
@@ -39,9 +40,14 @@ export type PickupDeps = FleetDeps & {
   reserve?: (admin: any, data: { applicationId: string; vehicleId: string; pickupDate: string; pickupTime: string; pickupLocation: string; note?: string; requireReservationFee?: boolean }) => Promise<{ id: string; loginEmail: string }>;
 };
 
-/** slotKey(date, time) for every reserved rental from `fromDate` on. */
+/**
+ * slotKey(date, time) for every rental that holds a pickup slot from `fromDate`
+ * on: reserved, and pending_reservation with a pickup time (a Pending
+ * Reservation is rebooked in place, so it keeps its row and its slot).
+ * Cancelled, closed, released and expired rows leave their status, so they free the slot.
+ */
 export async function bookedSlots(admin: any, fromDate: string): Promise<Set<string>> {
-  const { data, error } = await admin.from("rentals").select("start_date,reservation_note").eq("status", "reserved").gte("start_date", fromDate).limit(1000);
+  const { data, error } = await admin.from("rentals").select("start_date,reservation_note").in("status", [...SLOT_HOLDING_RENTAL_STATUSES]).gte("start_date", fromDate).limit(1000);
   if (error) throw new Error(error.message);
   const out = new Set<string>();
   for (const r of (data ?? []) as any[]) {
@@ -107,7 +113,7 @@ export async function handleFleetPickupSlots(request: Request, deps: PickupDeps 
   if (!UUID_RE.test(vehicleId)) return fleetJson(409, { ok: false, error: "No vehicle: send vehicle_id or assign a vehicle to the applicant first." });
 
   // Idempotent repeat: same applicant already holds this exact slot + car.
-  const { data: mine } = await admin.from("rentals").select("id,vehicle_id,start_date,reservation_note").eq("application_id", leadId).eq("status", "reserved").limit(5);
+  const { data: mine } = await admin.from("rentals").select("id,vehicle_id,start_date,reservation_note").eq("application_id", leadId).in("status", [...SLOT_HOLDING_RENTAL_STATUSES]).limit(5);
   const existing = ((mine ?? []) as any[]).find((r) => r.start_date === slot.date && r.vehicle_id === vehicleId && readReservationDetails(r.reservation_note).pickupTime === slot.time);
   const pickup = { date: slot.date, time: slot.time, start_at: slotIso(slot.date, slot.time, s.timezone), label: slotLabel(slot.date, slot.time), location, field_rep: s.fieldRep.name };
   if (existing) return fleetJson(200, { ok: true, duplicate: true, rental_id: existing.id, lead_id: leadId, pickup });

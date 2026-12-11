@@ -265,6 +265,81 @@ describe("FLEET pickup-slots endpoint", () => {
   });
 });
 
+describe("pending reservations hold their pickup slot", () => {
+  const KEY = "k".repeat(40);
+  const NOW = new Date("2026-12-11T14:00:00Z");
+  const settings = { ...S, defaultLocation: "123 Main St, Tampa, FL" };
+  const B = "55555555-5555-4555-8555-555555555555";
+  const rental = (id: string, status: string, app: string, date: string, time: string | null) => ({
+    id, status, application_id: app, vehicle_id: app === A ? V : "v2", start_date: date,
+    reservation_note: time ? NOTE(time) : JSON.stringify({ reservation_details: 1, pending_reservation: true, pickup_time: null, pickup_location: null, note: null }),
+  });
+  async function call(rentals: Row[], body: Row) {
+    const reserves: any[] = [];
+    const db = fakeDb({ applications: [{ id: A, status: "approved", full_name: "T", vehicle_id: V, deleted_at: null }, { id: B, status: "approved", full_name: "U", vehicle_id: "v3", deleted_at: null }], rentals });
+    const res = await fp.handleFleetPickupSlots(new Request("https://x/api/public/fleet/pickup-slots", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify(body) }), {
+      admin: db, env: { FLEET_API_KEY: KEY }, now: () => NOW, settings, audit: async () => {},
+      reserve: async (_a: any, d: any) => { reserves.push(d); return { id: "new", loginEmail: "off" }; },
+    });
+    return { status: res.status, body: await res.json(), reserves };
+  }
+  const tue = (r: { body: any }) => r.body.slots.filter((s: any) => s.date === "2026-12-15").map((s: any) => s.time);
+
+  test("list: a pending_reservation with a pickup time takes its slot (Tue 12/15 9:30)", async () => {
+    const r = await call([rental("p1", "pending_reservation", A, "2026-12-15", "09:30")], { action: "list", days: 14, limit: 200 });
+    expect(tue(r)).toEqual(["10:30", "11:30"]);
+  });
+  test("list: reserved still takes its slot; pending hold with no pickup time takes none", async () => {
+    const r = await call([rental("r1", "reserved", B, "2026-12-15", "10:30"), rental("p2", "pending_reservation", A, "2026-12-11", null)], { action: "list", days: 14, limit: 200 });
+    expect(tue(r)).toEqual(["09:30", "11:30"]);
+    expect(r.body.slots.filter((s: any) => s.date === "2026-12-11" && s.time === "11:30")).toHaveLength(1);
+  });
+  test("list: cancelled, closed and expired rentals free the slot", async () => {
+    const rows = ["cancelled", "closed", "expired", "released"].map((st, i) => rental(`x${i}`, st, A, "2026-12-15", "09:30"));
+    const r = await call(rows, { action: "list", days: 14, limit: 200 });
+    expect(tue(r)).toEqual(["09:30", "10:30", "11:30"]);
+  });
+  test("book: someone else cannot take a pending reservation's slot", async () => {
+    const r = await call([rental("p1", "pending_reservation", A, "2026-12-15", "09:30")], { action: "book", lead_id: B, start_at: "2026-12-15T09:30:00-05:00", vehicle_id: "66666666-6666-4666-8666-666666666666" });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toContain("booked");
+    expect(r.reserves).toHaveLength(0);
+  });
+  test("book: the renter's own repeat of the slot their pending reservation holds is a duplicate, not blocked", async () => {
+    const r = await call([rental("p1", "pending_reservation", A, "2026-12-15", "09:30")], { action: "book", lead_id: A, start_at: "2026-12-15T09:30:00-05:00" });
+    expect(r.body).toMatchObject({ ok: true, duplicate: true, rental_id: "p1" });
+    expect(r.reserves).toHaveLength(0);
+  });
+  test("book: a pending renter can move to a different open slot", async () => {
+    const r = await call([rental("p1", "pending_reservation", A, "2026-12-15", "09:30")], { action: "book", lead_id: A, start_at: "2026-12-16T09:30:00-05:00" });
+    expect(r.status).toBe(201);
+    expect(r.reserves[0]).toMatchObject({ applicationId: A, pickupDate: "2026-12-16", pickupTime: "09:30" });
+  });
+  test("migration: the unique index also covers pending_reservation, not cancelled or no-time holds", async () => {
+    const pg = new PGlite();
+    await pg.exec(`CREATE SCHEMA private;
+      CREATE FUNCTION private.reservation_pickup_time(note text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT substring(note FROM '"reservation_details":1.*"pickup_time":"([0-2][0-9]:[0-5][0-9])"') $$;
+      CREATE TABLE public.rentals (id uuid primary key default gen_random_uuid(), status text, start_date date, reservation_note text);
+      CREATE UNIQUE INDEX rentals_one_reserved_per_pickup_slot ON public.rentals (start_date, private.reservation_pickup_time(reservation_note))
+        WHERE status = 'reserved' AND private.reservation_pickup_time(reservation_note) IS NOT NULL;`);
+    const SQL = readFileSync("proposed/pickup-slot-index-pending.sql", "utf8");
+    const ins = (status: string, note: string, date = "2026-12-15") => pg.query(`INSERT INTO rentals (status, start_date, reservation_note) VALUES ($1, $2, $3)`, [status, date, note]);
+    // Before: a pending row and a reserved row can share a slot (the gap).
+    await ins("pending_reservation", NOTE("09:30"));
+    await ins("reserved", NOTE("09:30"));
+    await pg.query(`DELETE FROM rentals WHERE status = 'reserved'`);
+    await pg.exec(SQL);
+    await pg.exec(SQL);
+    await expect(ins("reserved", NOTE("09:30"))).rejects.toThrow(/rentals_one_reserved_per_pickup_slot/);
+    await expect(ins("pending_reservation", NOTE("09:30"))).rejects.toThrow(/rentals_one_reserved_per_pickup_slot/);
+    await ins("pending_reservation", NOTE("10:30"));
+    await ins("cancelled", NOTE("09:30"));
+    await ins("pending_reservation", JSON.stringify({ reservation_details: 1, pending_reservation: true, pickup_time: null }));
+    await ins("pending_reservation", JSON.stringify({ reservation_details: 1, pending_reservation: true, pickup_time: null }));
+    expect(SQL).toMatch(/NOT APPLIED/);
+  });
+});
+
 describe("wiring", () => {
   const read = (p: string) => readFileSync(p, "utf8");
   test("routes, hooks, settings and dialog", () => {

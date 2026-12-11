@@ -36,6 +36,15 @@ export const APPLICATION_INSURANCE_LABEL = "Insurance (from application)";
 export const HELD_RENTAL_STATUSES = ["reserved", "on_hold", "active", PENDING_RESERVATION_STATUS] as const;
 
 /**
+ * Rental statuses whose stored pickup time holds a pickup slot (date + time).
+ * A Pending Reservation keeps its row when the pickup is booked or moved
+ * (reuseOpenHoldForPickup), so it holds the slot just like a reserved row.
+ * Matches the same-day check in createReservationCore. A pending hold with no
+ * pickup time yet holds nothing (no pickup_time to read).
+ */
+export const SLOT_HOLDING_RENTAL_STATUSES = ["reserved", PENDING_RESERVATION_STATUS] as const;
+
+/**
  * Statuses PR 517 counts as a booked pickup (hides Book Pickup).
  * pending_reservation is intentionally absent.
  */
