@@ -7,8 +7,9 @@
  * they fall on a weekend), Christmas Eve and New Year's Eve are always
  * blocked, plus any date in blockedDates. The Friday after Thanksgiving is open.
  *
- * A booked slot is a rentals row with status "reserved" whose start_date and
- * reservation_note pickup_time match the slot (see reservations.ts).
+ * A booked slot is a rentals row with status "reserved" or "pending_reservation"
+ * whose start_date and reservation_note pickup_time match the slot (see
+ * reservations.ts and SLOT_HOLDING_RENTAL_STATUSES in pending-reservation.ts).
  */
 
 export const PICKUP_SCHEDULE_SETTINGS_KEY = "pickup_schedule";
@@ -291,8 +292,8 @@ export function slotLabel(date: string, time: string): string {
 }
 
 /**
- * Open slots, earliest first. `booked` holds slotKey(date, time) of reserved
- * rentals. Slots starting within minNoticeMinutes of `now` are skipped, and
+ * Open slots, earliest first. `booked` holds slotKey(date, time) of rentals
+ * that hold a slot (reserved or pending_reservation with a pickup time). Slots starting within minNoticeMinutes of `now` are skipped, and
  * so are holidays and blocked dates.
  */
 export function openPickupSlots(s: PickupScheduleSettings, now: Date, booked: ReadonlySet<string>, opts: { days?: number; limit?: number } = {}): PickupSlot[] {

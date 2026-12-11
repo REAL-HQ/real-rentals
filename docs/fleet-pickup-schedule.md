@@ -33,11 +33,13 @@ Closed dates. No slots are offered or bookable on:
 The Friday after Thanksgiving is open. Settings shows the closed dates in the
 next 60 days.
 
-One booking per slot: a slot is taken by any rental with status Reserved
-on that date and pickup time. The app checks before saving, and
+One booking per slot: a slot is taken by any rental with status Reserved or
+Pending Reservation on that date and pickup time (a Pending Reservation is
+rebooked in place, so it keeps its slot). The app checks before saving, and
 `proposed/pickup-schedule-v1.sql` adds a unique index
 (`rentals_one_reserved_per_pickup_slot`) so two saves at the same moment
-cannot both win. A cancelled reservation frees its slot.
+cannot both win; `proposed/pickup-slot-index-pending.sql` extends that index to
+Pending Reservation rows. A cancelled, closed or released reservation frees its slot.
 
 Reserved dialog (Bookings → Booked, and Next Step): shows the open slots,
 earliest first, preselects the earliest, shows the field rep, and fills the
