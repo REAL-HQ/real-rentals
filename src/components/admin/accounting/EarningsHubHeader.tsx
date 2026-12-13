@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "@/lib/status-colors";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
@@ -24,7 +25,7 @@ import {
 import { netAfterReserve } from "@/lib/owner-pnl-fixed";
 import { formatDateUs } from "@/lib/fixed-costs";
 import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
-import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, monthMetrics, outlookByChartMonth, scopedOutlook, type EarningsMetrics } from "@/lib/earnings-metrics";
+import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, monthMetrics, outlookByChartMonth, scopedOutlook, type CarCounts, type EarningsMetrics } from "@/lib/earnings-metrics";
 import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { EarningsChart, seriesSwatchStyle } from "./EarningsChart";
@@ -47,10 +48,16 @@ export type EarningsKpis = {
   reserveCents?: number | null;
   /** Projected Net for the period: the statement's own figure (earningsMetrics().projectedNetCents), the same one the overlay and the table Totals print. */
   projectedNetCents?: number | null;
+  /** Cars rented in the period through today (Actual Net). Null while unknown. */
+  actualCars?: number | null;
+  /** Actual cars plus cars with Upcoming or Overdue rent in the period (Projected Net). */
+  projectedCars?: number | null;
+  /** Cars with Upcoming or Overdue rent in the period (Upcoming Revenue). Null while the outlook is unknown. */
+  upcomingCars?: number | null;
 };
 
 /** The cards' figures, straight from the page's one statement. No math here: every value is a field of the shared metrics. */
-export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents: number | null; reserveCents?: number | null }): EarningsKpis {
+export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents: number | null; reserveCents?: number | null; cars?: CarCounts | null }): EarningsKpis {
   return {
     revenueCents: period.revenueCents,
     expensesCents: period.expensesCents,
@@ -58,6 +65,9 @@ export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents
     projectedNetCents: period.projectedNetCents,
     refundsCents: extra.refundsCents,
     reserveCents: extra.reserveCents ?? null,
+    actualCars: extra.cars?.actual ?? null,
+    upcomingCars: extra.cars?.upcoming ?? null,
+    projectedCars: extra.cars?.projected ?? null,
   };
 }
 
@@ -447,7 +457,18 @@ export const KPI_ROW_GRID_CLASS = "grid grid-cols-2 gap-2 @[640px]:grid-cols-5";
 /** Actual Net (So Far): full width in the two-column layout, one equal column in the row of five. */
 export const KPI_CENTER_CARD_CLASS = "col-span-2 @[640px]:col-span-1";
 /** The card number: 18px in the tightest six-column row, growing with the row to 24px. Container units, so the 90% scale cannot mislead it. */
+/**
+ * The "N Cars" pill sits at the top right of the Actual Net and Projected Net titles when the row is
+ * wide enough for title, ? and pill on ONE line (measured: 1120px of row, about 1320px of window).
+ * Narrower, the same count moves to the line under the number, so a title never wraps because of it.
+ */
+// Tailwind needs the whole class spelled out where it is used: "@[1120px]:block" and "@[1120px]:hidden" below.
 export const KPI_NUMBER_SIZE = "clamp(18px, 2cqi, 24px)";
+
+export const ACTUAL_CARS_HELP = "Cars rented so far this period.";
+export const PROJECTED_CARS_HELP = "Cars rented this period, plus cars with rent still due.";
+export const UPCOMING_CARS_HELP = "Cars with rent still due this period.";
+export const carsLabel = (n: number) => (n === 1 ? "1 Car" : n + " Cars");
 
 function KpiRow({
   allYears = false,
@@ -496,6 +517,8 @@ function KpiRow({
   const net = loading ? null : scoped.netCents;
   // The Overdue line under Upcoming Revenue: only when something is overdue (hidden at $0, while loading, or when the read failed).
   const showOverdue = overdue != null && overdue !== 0;
+  // Any count on screen: every card then keeps the narrow count line (see KpiCard).
+  const anyCount = !loading && (kpis?.actualCars != null || kpis?.upcomingCars != null || kpis?.projectedCars != null);
   return (
     <div className={KPI_ROW_CONTAINER_CLASS} data-testid="earnings-kpis-container">
     <div className={KPI_ROW_GRID_CLASS} data-testid="earnings-kpis">
@@ -506,9 +529,9 @@ function KpiRow({
         help={grossRevenueHelp(periodWord, loading ? null : kpis?.refundsCents)}
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
-        detailSlot={showOverdue}
+        detailSlot={showOverdue} countSlot={anyCount}
       />
-      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} detailSlot={showOverdue} />
+      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} detailSlot={showOverdue} countSlot={anyCount} />
       <KpiCard
         id="profit"
         label="Actual Net (So Far)"
@@ -518,16 +541,18 @@ function KpiRow({
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
         className={KPI_CENTER_CARD_CLASS}
-        detailSlot={showOverdue}
+        detailSlot={showOverdue} countSlot={anyCount}
+        count={!loading && kpis?.actualCars != null ? { n: kpis.actualCars, help: ACTUAL_CARS_HELP } : null}
       />
       <KpiCard
         id="projected"
+        count={kpis?.upcomingCars != null && owed ? { n: kpis.upcomingCars, help: UPCOMING_CARS_HELP } : null}
         label="Upcoming Revenue"
         tone="yellow"
         help={upcomingHelp}
         value={money(projected, outlookFailed && projected == null)}
         loading={false}
-        detailSlot={showOverdue}
+        detailSlot={showOverdue} countSlot={anyCount}
         detail={showOverdue ? (
           <OverdueLine
             cents={overdue}
@@ -536,7 +561,7 @@ function KpiRow({
           />
         ) : null}
       />
-      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue} />
+      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
     </div>
     </div>
   );
@@ -555,7 +580,13 @@ function KpiCard({
   className = "",
   detail = null,
   detailSlot = false,
+  count = null,
+  countSlot = false,
 }: {
+  /** True when any card in the row shows a count, so a card without one still keeps the narrow count line. */
+  countSlot?: boolean;
+  /** How many cars are behind this card's number. */
+  count?: { n: number; help: string } | null;
   /** Extra grid classes (Actual Net spans the two-column layout). */
   className?: string;
   /** A small line under the number (the Overdue line on Upcoming Revenue). */
@@ -578,7 +609,7 @@ function KpiCard({
   const numberStyle: CSSProperties = { color: fill ? fill.fg : kpiNumberColor(tone), fontSize: KPI_NUMBER_SIZE };
   return (
     <div
-      className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3.5 ${fill ? "" : "border-[#EDEDF0] bg-white"}${className ? ` ${className}` : ""}`}
+      className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-3.5 @[1120px]:px-3 ${fill ? "" : "border-[#EDEDF0] bg-white"}${className ? ` ${className}` : ""}`}
       style={fill ? { background: fill.bg, borderColor: fill.bg, color: fill.fg } : undefined}
       data-filled={fill ? "true" : undefined}
       data-tone={tone}
@@ -586,9 +617,10 @@ function KpiCard({
     >
       {fill ? null : <span aria-hidden="true" data-kpi-bar="true" className="absolute inset-x-0 top-0 h-1" style={{ background: STATUS_COLORS[tone] }} />}
       {/* The label may take two lines in a narrow card; the numbers stay level along the bottom. */}
-      <div className={`flex items-start gap-1.5 text-[12px] font-medium leading-4 ${fill ? "" : "text-[#55555E]"}`}>
+      <div className={`flex items-start gap-1 @[1120px]:gap-1.5 text-[12px] font-medium leading-4 ${fill ? "" : "text-[#55555E]"}`}>
         <span className="min-w-0">{label}</span>
         <HelpTip label={label} help={help} {...(fill ? { color: fill.fg } : {})} />
+        {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled={!!fill} /></span> : null}
       </div>
       {/* The number and its optional line below move together, so every number in the row sits on one level. */}
       <div className="min-w-0">
@@ -600,6 +632,12 @@ function KpiCard({
         <div className="mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
       )}
       {detail ?? (detailSlot ? <div aria-hidden="true" className={KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
+      {/* Narrow rows: the count sits on its own line under the number, and every card keeps that line so the numbers stay level. Wide rows: the count is in the title row and this line is gone. */}
+      {countSlot ? (
+        <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
+          {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled={!!fill} plain /></span> : null}
+        </div>
+      ) : null}
       </div>
     </div>
   );
@@ -624,5 +662,35 @@ function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onO
       )}
       <HelpTip label="Overdue" help={help} />
     </div>
+  );
+}
+
+/** "7 Cars": a small muted count. Tap or hover says what it counts. On the filled card it is dark on a light tint. */
+function CarCount({ n, help, filled, plain = false }: { n: number; help: string; filled: boolean; plain?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const label = carsLabel(n);
+  const pill = filled ? { background: "rgba(17,17,20,0.12)", color: STATUS_ON_FILL } : { background: "#F4F4F6", color: "#55555E" };
+  const text = filled ? { color: STATUS_ON_FILL, opacity: 0.75 } : { color: "#55555E" };
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label={label}
+            style={plain ? text : pill}
+            className={plain ? "whitespace-nowrap text-[12px] font-semibold leading-4 tabular-nums" : "inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-none tabular-nums"}
+            data-testid="earnings-kpi-cars"
+          >
+            {label}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-[260px] rounded-xl border-[#D6D6DB] px-4 py-3 text-[12.5px] leading-[18px] text-[#111114] shadow-lg">
+          <div className="font-semibold">{label}</div>
+          <div className="mt-1 text-[#55555E]">{help}</div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

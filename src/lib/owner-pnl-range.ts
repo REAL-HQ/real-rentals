@@ -105,6 +105,8 @@ export type PnlCarRow = {
   weeklyRateSource?: "rental" | "listed" | null;
   weeklyRateCount?: number;
   daysRented: number;
+  /** True when this car was out on a rental on at least one day of the range (never a reservation, a draft or a cancelled one). With a Renter filter, only that renter's rentals count. Earnings cards: the cars behind Actual Net. */
+  rentedInRange?: boolean;
   daysIdle: number;
   utilizationPct: number | null;
   paybackPct: number | null;
@@ -583,6 +585,7 @@ export function buildOwnerPnlView(input: {
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
+      rentedInRange: rentedInRange(directory.rentals, id, input.range.current.from, input.range.current.through, filter.driverId),
       daysIdle: Math.max(0, spanDays - rented),
       utilizationPct: spanDays > 0 ? Math.round((rented / spanDays) * 1000) / 10 : null,
       paybackPct: price && price > 0 ? Math.round((allNet / price) * 1000) / 10 : null,
@@ -1178,6 +1181,11 @@ export function firstRentalByCar(rentals: readonly Pick<OwnerRentalLink, "vehicl
     if (!have || start < have) out.set(rental.vehicleId, start);
   }
   return out;
+}
+
+/** Was the car out on a rental on any day of the range? Same rule as daysRented; a Renter filter keeps only that renter's rentals. */
+export function rentedInRange(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string, driverId?: string | null): boolean {
+  return daysRented(driverId ? rentals.filter((r) => r.driverId === driverId) : rentals, vehicleId, from, through) > 0;
 }
 
 function daysRented(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string): number {

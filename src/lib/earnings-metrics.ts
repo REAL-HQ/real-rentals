@@ -299,6 +299,25 @@ export function periodParts(view: StatementView, tollsCents: number | null | und
   };
 }
 
+/**
+ * The cars behind the Earnings cards (Dolmar, Dec 13 2026).
+ *   actual    cars out on a rental on any day of the period through today (PnlCarRow.rentedInRange), archived cars included.
+ *   upcoming  cars with Upcoming or Overdue rent in the period: the outlook's own rule (active rentals only, closed balances skipped).
+ *   projected actual plus upcoming, each car once.
+ * Null when the figure is not known: no car rows carry rentedInRange (actual), or the outlook has not arrived (upcoming, projected).
+ */
+export type CarCounts = { actual: number | null; upcoming: number | null; projected: number | null };
+export function carCounts(cars: readonly Pick<PnlCarRow, "id" | "rentedInRange">[], scoped: ScopedOutlook | null): CarCounts {
+  const known = cars.length === 0 || cars.some((car) => car.rentedInRange !== undefined);
+  const rented = new Set(cars.filter((car) => car.rentedInRange === true).map((car) => car.id));
+  const owing = scoped ? new Set([...scoped.byCar].filter(([id, v]) => id !== "" && (v.upcomingCents > 0 || v.overdueCents > 0)).map(([id]) => id)) : null;
+  return {
+    actual: known ? rented.size : null,
+    upcoming: owing ? owing.size : null,
+    projected: known && owing ? new Set([...rented, ...owing]).size : null,
+  };
+}
+
 export type CarMetricsRow = { kind: "car"; car: PnlCarRow; parts: MetricParts; metrics: EarningsMetrics };
 export type ArchivedMetricsRow = { kind: "archived"; cars: { id: string; label: string; plate: string | null; metrics: EarningsMetrics }[]; parts: MetricParts; metrics: EarningsMetrics };
 export type CompanyMetricsRow = { kind: "company"; lines: CompanyLine[]; /** Spare Trackers for the days still ahead. Part of Projected Expenses only. */ aheadCents: number; parts: MetricParts; metrics: EarningsMetrics };
@@ -316,6 +335,8 @@ export type EarningsStatement = {
   totals: EarningsMetrics;
   /** All-time Reserve balance: the card's figure, and the sum of the rows' balances. Null when unknown. */
   reserve: { cardCents: number; rowsCents: number } | null;
+  /** The cars behind Actual Net, Upcoming Revenue and Projected Net. */
+  carCounts: CarCounts;
 };
 
 function carParts(car: PnlCarRow, scoped: ScopedOutlook | null, scope: MetricsScope, fixedOn: boolean): MetricParts {
@@ -381,6 +402,7 @@ export function buildEarningsStatement(input: { view: StatementView; tollsCents:
     archived,
     company,
     totals: earningsMetrics(all.reduce((sum, p) => addParts(sum, p), ZERO_PARTS)),
+    carCounts: carCounts(view.cars, scoped),
     reserve: card ? { cardCents: card.balanceCents, rowsCents: cars.reduce((sum, row) => sum + (row.car.reserveBalanceCents ?? 0), 0) } : null,
   };
 }

@@ -637,7 +637,7 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(base).toEqual(["#4CD964", "#FFCC33", "#FF9500", "#FF3B30"]);
     const expected: Record<string, string> = { Revenue: STATUS_COLORS.green, Expenses: STATUS_COLORS.red, "Upcoming Revenue": STATUS_COLORS.yellow, Overdue: STATUS_COLORS.orange, "Projected Net": STATUS_COLORS.green };
     for (const part of dec.parts.filter((p) => !p.filled)) {
-      expect(part.markup).toMatch(/^<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-3 py-3\.5 border-\[#EDEDF0\] bg-white"/);
+      expect(part.markup).toMatch(/^<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-2\.5 py-3\.5 @\[1120px\]:px-3 border-\[#EDEDF0\] bg-white"/);
       expect(part.background).toBeNull();
       expect(part.markup).toContain('class="absolute inset-x-0 top-0 h-1"');
       expect(part.bar).toBe(expected[part.label]!);
