@@ -44,6 +44,7 @@ import { ManageLateFeesDialog } from "./ManageLateFeesDialog";
 import { ReturnFlowDialog } from "./ReturnFlowDialog";
 import { RETURN_FLOW_ENABLED } from "@/lib/return-flow";
 import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
+import { CardPendingChip } from "./InsuranceCardPending";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -269,6 +270,7 @@ export function ActiveRentalsPanel({
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
                       <span className="block truncate">{row.driverName}</span>
                       {row.renterTags ? <RenterTags tags={row.renterTags} className="mt-0.5 flex-wrap" /> : null}
+                      {row.cardPending ? <span className="mt-0.5 block"><CardPendingChip note={row.cardPending.note} /></span> : null}
                     </td>
                     <td className="px-2 py-2 align-middle text-[#111114]">
                       <VehicleCell

@@ -270,10 +270,14 @@ export const listActiveRentals = createServerFn({ method: "POST" })
       (media.data ?? []) as VehicleThumbnailMedia[],
       thumbnailSettings.data ?? [],
     );
+    // Card Pending (insurance-card-pending.ts): an updated card is still coming. A failed read shows no chip.
+    const { loadCardPendings } = await import("@/lib/insurance-card-pending.server");
+    const cardPendings = await loadCardPendings(supabaseAdmin, applicationIds);
 
     return {
       rows: rows.map((row) => ({
         ...row,
+        cardPending: row.applicationId && cardPendings.has(row.applicationId) ? { note: cardPendings.get(row.applicationId)!.note } : null,
         thumbnailPath: row.vehicleId ? thumbnailFor.get(row.vehicleId) ?? null : null,
         ...(() => {
           const lifetime = revenue.ok && row.applicationId ? revenue.totals[row.applicationId] ?? 0 : null;

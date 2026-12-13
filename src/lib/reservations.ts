@@ -121,6 +121,8 @@ export type ReservationRow = {
   feeHoldStartedAt?: string | null;
   /** "Insurance: Declined (Renter)" when that decision is on record (insurance-decision.ts). */
   insuranceDeclined?: string | null;
+  /** Staff only: an updated insurance card is still coming (insurance-card-pending.ts). The issued card counts. */
+  cardPending?: { note: string | null } | null;
 };
 
 /**

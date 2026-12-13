@@ -48,6 +48,7 @@ import { BookingVehicleHistory } from "@/components/admin/BookingVehicleHistory"
 import { CloseoutSummary } from "@/components/admin/CloseoutSummary";
 import { CLOSEOUT_SUMMARY_ENABLED, closeoutApplies } from "@/lib/closeout-summary";
 import { DANGER_BADGE } from "@/lib/badge-tone";
+import { CardPendingBadge } from "@/components/admin/InsuranceCardPending";
 
 // A booking, read.
 //
@@ -181,6 +182,7 @@ export function BookingDetails({
                   </StatusPill>
                 )}
                 {b && <RecordNumber label="Booking" value={persistedNumber(b, "bookingNumber")} />}
+                {b && d?.driver?.applicationId ? <CardPendingBadge applicationId={d.driver.applicationId} /> : null}
               </div>
               <p className="mt-1 break-words text-[13px] text-[#55555E] lg:break-normal">
                 {b ? (
