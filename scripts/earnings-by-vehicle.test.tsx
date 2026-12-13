@@ -163,7 +163,7 @@ describe("By Vehicle table", () => {
     expect(RESERVE_COLUMN_HELP).toBe("This car's all-time reserve balance.");
     expect(actualNetHelp(null)).toBe("Revenue minus expenses for this car.");
     expect(fixedColumnHelp(null)).toBe("Monthly fixed costs for this car.");
-    expect(VEHICLE_COLUMN_HELP).toBe("Plate and current renter.");
+    expect(VEHICLE_COLUMN_HELP).toBe("Plate and current renter or status.");
   });
 
   test("removed from By Vehicle: the heading, the Fixed Costs link, the period bar and both footnotes", () => {
@@ -177,8 +177,8 @@ describe("By Vehicle table", () => {
     expect(accounting).toMatch(/carPeriodOn \? filterSummary\(filters, keys\.filter\(\(key\) => key !== "period" && key !== "vehicle"\)/);
   });
 
-  test("the Vehicle subline: plate and the current renter, linked to the driver profile, or Available", () => {
-    expect(table).toContain("detailsAfterPlate={<CurrentRenter renter={row.currentRenter} />}");
+  test("the Vehicle subline: plate and the current renter, linked to the driver profile, or its status", () => {
+    expect(table).toContain("detailsAfterPlate={<CurrentRenter renter={row.currentRenter} status={row.vehicleStatus} />}");
     const linked = renderToStaticMarkup(<CurrentRenter renter={{ name: "Adam Waez", applicationId: null }} />);
     expect(linked).toContain(">Adam Waez<");
     expect(renderToStaticMarkup(<CurrentRenter renter={null} />)).toContain(">Available<");

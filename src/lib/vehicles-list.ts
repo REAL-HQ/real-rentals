@@ -198,6 +198,18 @@ export function availabilityLabel(row: Pick<VehicleListRow, "on_rent" | "status"
   return (row.status ?? "—").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/**
+ * The line under a car's plate when nobody has it (Earnings By Vehicle): its Vehicles page status,
+ * so a car in the shop reads Maintenance. Archived reads Unlisted, as on the Vehicles page. No
+ * status at all reads Available, as before.
+ */
+export function idleVehicleLabel(status: string | null | undefined): string {
+  const s = String(status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!s) return "Available";
+  if (s === "archived") return "Unlisted";
+  return availabilityLabel({ on_rent: false, status: s });
+}
+
 /** URL/Status filter value: vehicles with an active rental, not the stored status. */
 export const ON_RENT_STATUS_FILTER = "on_rent";
 

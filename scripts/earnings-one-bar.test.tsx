@@ -366,8 +366,8 @@ describe("every fleet car is listed; cars out of the fleet are hidden", () => {
     expect(idle.currentRenter).toBeNull();
     expect(idle.plate).toBe("PV3");
     expect(idle.projected).toBeDefined();
-    // The "PLATE · Available" subline.
-    expect(report).toContain('if (!renter) return <span data-testid="pnl-car-renter" data-renter="none">Available</span>;');
+    // The "PLATE · Available" subline (or the car's status, such as Maintenance).
+    expect(report).toContain('if (!renter) return <span data-testid="pnl-car-renter" data-renter="none">{idleVehicleLabel(status)}</span>;');
   });
 
   test("All Years: a car still in the fleet shows even if it never earned", () => {
