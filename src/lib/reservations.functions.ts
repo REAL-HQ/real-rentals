@@ -269,12 +269,17 @@ export const listReservations = createServerFn({ method: "GET" })
     const { loadInsuranceDecisions } = await import("@/lib/insurance-decision.server");
     const { insuranceDeclinedLabel } = await import("@/lib/insurance-decision");
     const decisions = await loadInsuranceDecisions(supabaseAdmin, appIds);
+    // Card Pending (staff only): an updated card is still coming; the issued card counts.
+    const { loadCardPendings } = await import("@/lib/insurance-card-pending.server");
+    const cardPendings = await loadCardPendings(supabaseAdmin, appIds);
     return {
       settings,
       reservationFeeOn,
       rows: attached.reservations.map((row) => {
         const decision = row.applicationId ? decisions.get(row.applicationId) : undefined;
-        return decision ? { ...row, insuranceDeclined: insuranceDeclinedLabel(decision) } : row;
+        const pending = row.applicationId ? cardPendings.get(row.applicationId) : undefined;
+        const withDecision = decision ? { ...row, insuranceDeclined: insuranceDeclinedLabel(decision) } : row;
+        return pending ? { ...withDecision, cardPending: { note: pending.note } } : withDecision;
       }),
       awaitingFees: await nameAwaitingFees(supabaseAdmin, attached.awaiting, appBy),
     };

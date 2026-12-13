@@ -32,6 +32,7 @@ import { ReserveCarDialog } from "./ReserveCarDialog";
 import { SwitchReservationVehicleDialog } from "./SwitchReservationVehicleDialog";
 import { OnHoldBadge, PutOnHoldDialog, ResumeHoldDialog } from "./OnHoldDialogs";
 import { InsuranceDeclineDialog } from "./InsuranceDecision";
+import { CardPendingChip } from "./InsuranceCardPending";
 import { ReservationActivateDialog } from "./ReservationActivateDialog";
 import { RenterCreditsCard } from "./RenterCreditsCard";
 import { convertReservationFeeToCredit } from "@/lib/rental-hold.functions";
@@ -385,11 +386,12 @@ export function ReservationsPanel({
                       {isPendingReservationStatus(row.status) ? (
                         <span className="mt-0.5 flex flex-col items-start gap-0.5" data-reservation-status="pending_reservation">
                           <span className="inline-flex rounded-full bg-[#FFF4CC] px-2 py-0.5 text-[11px] font-medium text-[#7A5B00]">{PENDING_RESERVATION_LABEL}</span>
-                          <span className="text-[11px] text-[#7A5B00]" data-insurance-declined={row.insuranceDeclined ? "true" : undefined}>{row.insuranceDeclined ?? WAITING_ON_INSURANCE_CARD}</span>
+                          <span className="text-[11px] text-[#7A5B00]" data-insurance-declined={row.insuranceDeclined ? "true" : undefined}>{row.insuranceDeclined ?? (row.cardPending ? null : WAITING_ON_INSURANCE_CARD)}</span>
                         </span>
                       ) : row.insuranceDeclined ? (
                         <span className="mt-0.5 block text-[11px] text-[#55555E]" data-insurance-declined="true">{row.insuranceDeclined}</span>
                       ) : null}
+                      {row.cardPending ? <span className="mt-0.5 block"><CardPendingChip note={row.cardPending.note} /></span> : null}
                       {row.bookedBy === "renter" ? (
                         <span
                           data-booked-by="renter"

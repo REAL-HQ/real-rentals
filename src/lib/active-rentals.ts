@@ -215,6 +215,8 @@ export type ActiveRentalRow = {
   rentalRevenue?: number | null;
   /** Returning ("2nd Rental") and swapped tags for this rental. Absent for a first rental with no swap. */
   renterTags?: import("./renter-history").RenterTags | null;
+  /** Staff only: an updated insurance card is still coming (insurance-card-pending.ts). */
+  cardPending?: { note: string | null } | null;
 };
 
 function paymentRank(payment: PaymentFact): string {
