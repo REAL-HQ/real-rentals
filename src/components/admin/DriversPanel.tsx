@@ -140,6 +140,7 @@ import {
 } from "./DriverScreening";
 import { RenterPolicyStatusCard } from "./RenterPolicyStatusCard";
 import { InsuranceDecisionCard } from "./InsuranceDecision";
+import { CardPendingBadge, InsuranceCardPendingCard } from "./InsuranceCardPending";
 import { RenterTags } from "./RenterTags";
 import { listRenterTags } from "@/lib/renter-history.functions";
 import type { RenterTags as RenterTagInfo } from "@/lib/renter-history";
@@ -3029,6 +3030,7 @@ function DriverDetail({
                     </span>
                   )}
                   <RenterTags tags={profileRenterTags} />
+                  <CardPendingBadge applicationId={driver.id} />
                   {(driver.resubmission_count ?? 0) > 0 && (
                     <span className="text-[10px] font-semibold text-[#55555E] bg-[#F4F4F6] rounded px-1.5 py-0.5">
                       Merged {driver.resubmission_count} Duplicate
@@ -3328,6 +3330,7 @@ function DriverDetail({
                         reading the raw application columns — so the same
                         licence could appear three times with different
                         controls and the insurance document appeared nowhere. */}
+                    <div className="mb-4"><InsuranceCardPendingCard applicationId={driver.id} /></div>
                     <ApplicantDocuments
                       applicationId={driver.id}
                       docs={vaultDocs}
