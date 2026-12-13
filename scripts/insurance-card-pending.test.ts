@@ -1,10 +1,15 @@
-// Card Pending: the first insurance card stays on file and counts; staff see a
-// "Card Pending" chip until a newer card is filed or staff clear it.
+// ID Card Pending: the first insurance card stays on file and counts; staff see an
+// "ID Card Pending" chip until a newer card is filed or staff clear it. Then a
+// confirmed reservation shows "Pickup Pending" until the rental goes active.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   CARD_PENDING_CLEARED_ACTION,
+  CARD_PENDING_CLEARED_LABEL,
   CARD_PENDING_LABEL,
+  CARD_PENDING_TITLE,
+  PICKUP_PENDING_LABEL,
+  reservedStageTag,
   CARD_PENDING_SET_ACTION,
   checkCardPendingNote,
   currentCardPending,
@@ -37,10 +42,15 @@ function fakeDb(docs: any[], audit: any[] = []) {
   return { from: builder, state } as any;
 }
 
-describe("Card Pending rules", () => {
-  test("the label is short Title Case and the note is trimmed and capped", () => {
-    expect(CARD_PENDING_LABEL).toBe("Card Pending");
-    expect(CARD_PENDING_LABEL.split(" ").length).toBeLessThanOrEqual(2);
+describe("ID Card Pending rules", () => {
+  test("the label is the wording Dolmar asked for, and the note is trimmed and capped", () => {
+    // Dolmar asked for exactly "ID Card Pending" (Dec 13 2026), so this label is three words.
+    expect(CARD_PENDING_LABEL).toBe("ID Card Pending");
+    expect(CARD_PENDING_TITLE).toBe("ID Card Pending");
+    expect(CARD_PENDING_CLEARED_LABEL).toBe("ID Card Pending Cleared");
+    expect(PICKUP_PENDING_LABEL).toBe("Pickup Pending");
+    // no old wording left on any staff label
+    for (const l of [CARD_PENDING_LABEL, CARD_PENDING_TITLE, CARD_PENDING_CLEARED_LABEL]) expect(l).not.toMatch(/^Card Pending|Updated Card/);
     expect(checkCardPendingNote("  Dec 15  start   date ")).toEqual({ ok: true, note: "Dec 15 start date" });
     expect(checkCardPendingNote("   ")).toEqual({ ok: true, note: null });
     expect(checkCardPendingNote("x".repeat(121)).ok).toBe(false);
@@ -77,7 +87,27 @@ describe("Card Pending rules", () => {
   });
 });
 
-describe("Card Pending server", () => {
+describe("Reserved process tag", () => {
+  test("confirmed reservation: ID Card Pending while a card is coming, then Pickup Pending", () => {
+    expect(reservedStageTag({ status: "reserved", cardPending: true })).toBe("id_card_pending");
+    expect(reservedStageTag({ status: "reserved", cardPending: false })).toBe("pickup_pending");
+    expect(reservedStageTag({ status: " Reserved ", cardPending: false })).toBe("pickup_pending");
+  });
+  test("Pending Reservation and On Hold never show Pickup Pending, but keep ID Card Pending", () => {
+    expect(reservedStageTag({ status: "pending_reservation", cardPending: false })).toBeNull();
+    expect(reservedStageTag({ status: "on_hold", cardPending: false })).toBeNull();
+    expect(reservedStageTag({ status: "pending_reservation", cardPending: true })).toBe("id_card_pending");
+    expect(reservedStageTag({ status: "on_hold", cardPending: true })).toBe("id_card_pending");
+  });
+  test("picked up (active) or anything else shows no process tag", () => {
+    expect(reservedStageTag({ status: "active", cardPending: false })).toBeNull();
+    expect(reservedStageTag({ status: "active", cardPending: true })).toBeNull();
+    expect(reservedStageTag({ status: "ended", cardPending: false })).toBeNull();
+    expect(reservedStageTag({ status: null, cardPending: false })).toBeNull();
+  });
+});
+
+describe("ID Card Pending server", () => {
   test("marking needs a card on file", async () => {
     const db = fakeDb([]);
     await expect(markCardPending(db, actor, { applicationId: APP, note: "x" })).rejects.toThrow("Upload The Card First.");
@@ -111,15 +141,18 @@ describe("Card Pending server", () => {
   });
 });
 
-describe("Card Pending screens (source checks)", () => {
+describe("ID Card Pending screens (source checks)", () => {
   const read = (p: string) => readFileSync(p, "utf8");
   const ui = read("src/components/admin/InsuranceCardPending.tsx");
   test("chip is on Reserved rows, Active rows, the profile and the booking header", () => {
-    expect(read("src/components/admin/ReservationsPanel.tsx")).toContain("<CardPendingChip");
+    expect(read("src/components/admin/ReservationsPanel.tsx")).toContain("<ReservedStageChip");
     expect(read("src/components/admin/ActiveRentalsPanel.tsx")).toContain("<CardPendingChip");
     expect(read("src/components/admin/DriversPanel.tsx")).toContain("<CardPendingBadge");
     expect(read("src/components/admin/DriversPanel.tsx")).toContain("<InsuranceCardPendingCard");
     expect(read("src/components/admin/BookingDetails.tsx")).toContain("<CardPendingBadge");
+    expect(read("src/components/admin/BookingDetails.tsx")).toContain("<ReservedStageBadge");
+    expect(ui).toContain('data-testid="pickup-pending-chip"');
+    expect(ui).not.toContain('"Card Pending Cleared"');
   });
   test("Reserved row drops Waiting On Insurance Card when a card is on file", () => {
     expect(read("src/components/admin/ReservationsPanel.tsx")).toContain("row.cardPending ? null : WAITING_ON_INSURANCE_CARD");

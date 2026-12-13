@@ -269,7 +269,7 @@ export const listReservations = createServerFn({ method: "GET" })
     const { loadInsuranceDecisions } = await import("@/lib/insurance-decision.server");
     const { insuranceDeclinedLabel } = await import("@/lib/insurance-decision");
     const decisions = await loadInsuranceDecisions(supabaseAdmin, appIds);
-    // Card Pending (staff only): an updated card is still coming; the issued card counts.
+    // ID Card Pending (staff only): an updated card is still coming; the issued card counts.
     const { loadCardPendings } = await import("@/lib/insurance-card-pending.server");
     const cardPendings = await loadCardPendings(supabaseAdmin, appIds);
     return {
