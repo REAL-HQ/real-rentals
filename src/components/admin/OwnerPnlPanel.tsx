@@ -12,6 +12,7 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { SortHeaderButton } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
+import { idleVehicleLabel } from "@/lib/vehicles-list";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR, formatDateUs, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
@@ -301,7 +302,7 @@ export function OwnerPnlReport({
   useEffect(() => {
     if (!onExportRows || pnlView !== "by_car") return;
     onExportRows("by_car", byVehicleExportRows({
-      cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.currentRenter?.name ?? (row.inFleet === false ? null : "Available"), weeklyRate: row.weeklyRate, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
+      cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.currentRenter?.name ?? (row.inFleet === false ? null : idleVehicleLabel(row.vehicleStatus)), weeklyRate: row.weeklyRate, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
       archived: archivedRow,
       company: companyRow,
       totals: totalMetrics,
@@ -488,7 +489,7 @@ export function OwnerPnlReport({
                             vehicleId={row.id}
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
                             thumbnailPath={row.thumbnailPath ?? null}
-                            detailsAfterPlate={<CurrentRenter renter={row.currentRenter} />}
+                            detailsAfterPlate={<CurrentRenter renter={row.currentRenter} status={row.vehicleStatus} />}
                           />
                         </td>
                         <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
@@ -728,11 +729,11 @@ function SpecialProjected({ metrics, aheadLabel }: { metrics: EarningsMetrics; a
 }
 
 export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
-export const VEHICLE_COLUMN_HELP = "Plate and current renter.";
+export const VEHICLE_COLUMN_HELP = "Plate and current renter or status.";
 
-/** The gray line under a car: its current renter, linked to the driver profile, or Available. */
-export function CurrentRenter({ renter }: { renter: PnlCarRow["currentRenter"] }) {
-  if (!renter) return <span data-testid="pnl-car-renter" data-renter="none">Available</span>;
+/** The gray line under a car: its current renter, linked to the driver profile, else its Vehicles page status (Available, Maintenance, ...). */
+export function CurrentRenter({ renter, status }: { renter: PnlCarRow["currentRenter"]; status?: string | null }) {
+  if (!renter) return <span data-testid="pnl-car-renter" data-renter="none">{idleVehicleLabel(status)}</span>;
   if (!renter.applicationId) return <span data-testid="pnl-car-renter">{renter.name}</span>;
   return (
     <Link

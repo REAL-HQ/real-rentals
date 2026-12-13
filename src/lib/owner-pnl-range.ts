@@ -128,6 +128,8 @@ export type PnlCarRow = {
    * the filters. applicationId opens the driver profile; null when the rental names none.
    */
   currentRenter?: { name: string; applicationId: string | null } | null;
+  /** vehicles.status today (maintenance, available, ...). Labels the line under the plate when nobody has the car. */
+  vehicleStatus?: string | null;
   /**
    * True while the car is still in the fleet: vehicles.archived_at is empty and vehicles.status is
    * not sold, retired, totaled or archived (fixed-costs isInFleet). By Vehicle lists every such car,
@@ -579,6 +581,7 @@ export function buildOwnerPnlView(input: {
       } : {}),
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
+      vehicleStatus: vehicle?.status ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
       firstRentalDate: firstRentals.get(id) ?? null,
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),

@@ -85,6 +85,8 @@ export type OwnerVehicleRef = {
   model: string | null;
   licensePlate: string | null;
   vin?: string | null;
+  /** vehicles.status (available, maintenance, rented, ...). The same field the Vehicles page labels. */
+  status?: string | null;
 };
 export type OwnerIncomeSource = "stripe" | "cash_app" | "zelle" | "venmo" | "wire" | "cash" | "other";
 export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: string }[] = [
