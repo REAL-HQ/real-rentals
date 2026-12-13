@@ -567,7 +567,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
         <EarningsHubHeader
           day={day}
           kpis={!ownerFuture && owner.view && statement?.period
-            ? kpisFromStatement(statement.period, { refundsCents: owner.view.current.refundsCents, reserveCents: ownerKpis(owner.view).reserveCents })
+            ? kpisFromStatement(statement.period, { refundsCents: owner.view.current.refundsCents, reserveCents: ownerKpis(owner.view).reserveCents, cars: statement.carCounts })
             : null}
           period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
           activityYears={owner.view?.activityYears}
