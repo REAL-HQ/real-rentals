@@ -450,3 +450,42 @@ export async function waiveLateFeeAndSync(
   const { paymentUpdates, warnings } = await lowerRowsToLedger(admin, before, after, "The waiver is saved and the daily sweep will not add those fees.");
   return { id: saved.id, paymentUpdates, warnings };
 }
+
+
+/**
+ * Status column deal chips (Paused Until, Waived, Capped, Deal $X) for every active rental, read from the
+ * database only. Kept apart from getRentalLateFees on purpose: that one walks Stripe per rental, and adding
+ * the late fee context there made it fail live (most likely the host's per-request subrequest budget), so
+ * the Status column lost every chip (Dec 13 2026, Schrita's Deal $500 and Paused Until). This makes a fixed
+ * number of queries, whatever the number of rentals, and never calls Stripe.
+ */
+export async function loadDealChips(admin: Admin, today: string): Promise<{ rentalId: string; openWeeks: string[]; deals: import("@/lib/late-fee-deals").LateFeeDealChip[] }[]> {
+  const { lateFeeDealChips } = await import("@/lib/late-fee-deals");
+  const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+  const { activeDailyPlan } = await import("@/lib/rent-standing");
+  const rentals = await admin.from("rentals").select("id").eq("status", "active");
+  if (rentals?.error) throw new Error("Could Not Read Rentals.");
+  const ids: string[] = ((rentals?.data ?? []) as any[]).map((r) => r.id);
+  if (!ids.length) return [];
+  const [ctx, pay, plans] = await Promise.all([
+    loadLateFeeContext(admin, ids),
+    admin.from("payments").select("rental_id,due_date,notes,late_fees").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today),
+    loadDailyRentPlans(admin).catch(() => new Map()),
+  ]);
+  const weeksBy = new Map<string, string[]>();
+  const rowsBy = new Map<string, { notes: unknown; lateFees: unknown }[]>();
+  for (const p of (pay?.error ? [] : pay?.data ?? []) as any[]) {
+    push(weeksBy, p.rental_id, String(p.due_date).slice(0, 10));
+    push(rowsBy, p.rental_id, { notes: p.notes, lateFees: p.late_fees });
+  }
+  return ids.map((id) => {
+    const openWeeks = [...new Set(weeksBy.get(id) ?? [])].sort();
+    const daily = activeDailyPlan((plans as Map<string, any>).get(id) ?? null, today);
+    const deals = daily ? [] : lateFeeDealChips({
+      today, dueDates: openWeeks, policy: ctx.policy,
+      waivers: ctx.waiversBy.get(id) ?? [], deals: ctx.dealsBy.get(id) ?? [], caps: ctx.capsBy.get(id) ?? [],
+      dealRows: rowsBy.get(id) ?? [],
+    });
+    return { rentalId: id, openWeeks, deals };
+  });
+}
