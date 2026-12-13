@@ -8,9 +8,10 @@
 //   Waived $X                days staff waived that have already passed.
 //   Capped N Days            fees stop after N days (rent_late_fee_caps, proposed).
 
+import { activeDeal, dealChipLabel } from "@/lib/late-fee-deal-amount";
 import { buildLedgerWeek, r2, type LedgerCap, type LedgerDeal, type LedgerPolicy, type LedgerWaiver } from "@/lib/late-fee-ledger";
 
-export type LateFeeDealChip = { kind: "paused" | "waived" | "capped"; label: string; title: string };
+export type LateFeeDealChip = { kind: "paused" | "waived" | "capped" | "deal"; label: string; title: string };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -34,6 +35,8 @@ export function lateFeeDealChips(args: {
   waivers: LedgerWaiver[];
   deals: LedgerDeal[];
   caps: LedgerCap[];
+  /** Open rent rows (notes and recorded late fees) of the weeks still owed, for a deal amount staff agreed. */
+  dealRows?: { notes?: unknown; lateFees?: unknown }[];
 }): LateFeeDealChip[] {
   const dues = [...new Set(args.dueDates.map((d) => String(d).slice(0, 10)).filter(Boolean))].sort();
   if (!dues.length) return [];
@@ -66,6 +69,12 @@ export function lateFeeDealChips(args: {
   if (caps.length) {
     const n = Math.min(...caps.map((c) => Math.max(0, Math.floor(Number(c.maxDays)))));
     chips.push({ kind: "capped", label: `Capped ${n} ${n === 1 ? "Day" : "Days"}`, title: "Late fees stop after that many days of fees." });
+  }
+  // Deal amount: staff agreed a figure for the week (Manage Late Fees > Deal). Shown only while the row still holds it.
+  const deals = (args.dealRows ?? []).map((r) => activeDeal(r.notes, r.lateFees)).filter((d): d is NonNullable<typeof d> => !!d);
+  if (deals.length) {
+    const total = Math.round(deals.reduce((t, d) => t + d.total, 0) * 100) / 100;
+    chips.push({ kind: "deal", label: dealChipLabel({ ...deals[0]!, total }), title: "Staff agreed this amount for the week." });
   }
   return chips;
 }

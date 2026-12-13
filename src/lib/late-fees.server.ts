@@ -8,6 +8,7 @@
 // so re-running the sweep (or running it twice in a day) never charges the
 // same day twice.
 
+import { parseDeal } from "@/lib/late-fee-deal-amount";
 import { activeDailyPlan, isRentRowCovered, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
 export type LateFeePolicy = {
@@ -240,7 +241,7 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
 
   const { data: overdue } = await supabaseAdmin
     .from("payments")
-    .select("id,driver_id,rental_id,type,amount,balance_due,late_fees,due_date,status,late_fee_applied_through")
+    .select("id,driver_id,rental_id,type,amount,balance_due,late_fees,due_date,status,late_fee_applied_through,notes")
     .lt("due_date", todayStr)
     // Not "pending": a charge Stripe is still processing (or has not confirmed) must not be
     // reopened as owed, or a second attempt could start while the first may have collected.
@@ -311,6 +312,12 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
           run.details!.push({ payment_id: p.id, rental_id: p.rental_id, due_date: p.due_date, addition: 0, reason: "daily rent plan" });
           continue;
         }
+      }
+      if (parseDeal(p.notes)) {
+        // Staff agreed an amount for this week (Manage Late Fees > Deal): the sweep leaves the row alone.
+        run.skipped++;
+        run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition: 0, reason: "deal amount set" });
+        continue;
       }
       const rentalDeals = p.rental_id ? deals.get(p.rental_id) ?? [] : [];
       if (rentalDeals.some((w) => todayStr >= w.from && todayStr <= w.through)) {
