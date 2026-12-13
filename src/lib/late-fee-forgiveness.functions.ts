@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireManager, requireOwner } from "@/lib/roles.server";
 import { logAudit } from "@/lib/audit";
+import type { DealRow } from "@/lib/late-fee-deal-amount";
 import { FORGIVE_REASONS, forgiveReasonLabel, type Ledger, type LedgerPolicy } from "@/lib/late-fee-ledger";
 
 // Manage Late Fees (Bookings > Active Overdue cell, Payments Late Fees cell,
@@ -18,6 +19,8 @@ export type LateFeeLedgerResponse = {
   storage: "table" | "waivers";
   today: string;
   canUndo: boolean;
+  /** Open rent rows a deal amount can be set on (Add Fees or Agreed Total). */
+  dealRows: DealRow[];
 };
 
 export const getLateFeeLedger = createServerFn({ method: "GET" })
@@ -26,12 +29,13 @@ export const getLateFeeLedger = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<LateFeeLedgerResponse> => {
     const actor = await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { readRentalLedger } = await import("@/lib/late-fee-forgiveness.server");
+    const { readRentalLedger, openDealRows } = await import("@/lib/late-fee-forgiveness.server");
     const { easternParts } = await import("@/lib/rent-reminders");
     const read = await readRentalLedger(supabaseAdmin as any, data.rentalId, easternParts(new Date()).date);
     return {
       rentalId: read.rentalId, mode: read.mode, rentOwed: read.rentOwed, ledger: read.ledger, policy: read.policy,
       storage: read.storage, today: read.today, canUndo: actor.tier === "owner" && read.storage === "table",
+      dealRows: openDealRows(read.rows),
     };
   });
 
@@ -115,4 +119,29 @@ export const capRentalLateFees = createServerFn({ method: "POST" })
       metadata: { ...data, open_before: res.openBefore, open_after: res.openAfter, payment_updates: res.paymentUpdates, warnings: res.warnings, actor_email: actor.email ?? null, stripe_touched: false, renter_notified: false },
     });
     return { ok: true as const, maxDays: res.maxDays, openBefore: res.openBefore, openAfter: res.openAfter, warnings: res.warnings };
+  });
+
+/** A deal amount staff agreed with a renter: add late fees to the open rent row, or set the week's agreed total. Manager and above. Sends nothing, never touches Stripe. */
+export const setRentalLateFeeDeal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    rentalId: z.string().uuid(),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    mode: z.enum(["add", "total"]),
+    amount: z.number().positive().max(100000),
+    note: z.string().max(300).nullable(),
+  }).strict().parse(d))
+  .handler(async ({ data, context }) => {
+    const actor = await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { setLateFeeDealAmount } = await import("@/lib/late-fee-forgiveness.server");
+    const res = await setLateFeeDealAmount(supabaseAdmin as any, data, { userId: actor.userId, email: actor.email ?? null });
+    await logAudit(actor, {
+      action: "late_fee.deal_amount",
+      summary: (data.mode === "add" ? "Added $" + data.amount.toFixed(2) + " to late fees" : "Set the agreed total to $" + res.total.toFixed(2)) + " for the week due " + res.dueDate + " (late fees $" + res.lateFeesBefore.toFixed(2) + " to $" + res.lateFeesAfter.toFixed(2) + ")",
+      entityType: "rental",
+      entityId: data.rentalId,
+      metadata: { ...data, payment_id: res.paymentId, late_fees_before: res.lateFeesBefore, late_fees_after: res.lateFeesAfter, balance_before: res.balanceBefore, balance_after: res.balanceAfter, total: res.total, actor_email: actor.email ?? null, stripe_touched: false, renter_notified: false },
+    });
+    return { ok: true as const, ...res };
   });

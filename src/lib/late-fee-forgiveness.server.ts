@@ -14,6 +14,7 @@
 // day's fee, a later day while an earlier one stays) says it needs the update
 // and changes nothing.
 import { dealWindows, loadFeeCaps } from "@/lib/late-fees.server";
+import { formatDealTag, parseDeal, planDealAmount, rowParts, withDealTag, type DealMode, type DealRow } from "@/lib/late-fee-deal-amount";
 import {
   buildLedger,
   forgiveReasonLabel,
@@ -112,7 +113,7 @@ export type RentalLedgerRead = {
   storage: "table" | "waivers";
   today: string;
   /** Rent rows by due date, for lowering late_fees / balance_due. */
-  rows: { id: string; due_date: string; status: string; late_fees: number; balance_due: number | null; amount: number }[];
+  rows: { id: string; due_date: string; status: string; late_fees: number; balance_due: number | null; amount: number; notes?: string | null }[];
 };
 
 /** One rental's ledger: weeks still owed (as the Active tab works them out) plus recently paid weeks that carried fees. */
@@ -122,7 +123,7 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
   const s = states.find((x) => x.rentalId === rentalId) ?? null;
   const ctx = await loadLateFeeContext(admin, [rentalId]);
   const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * 86400000).toISOString().slice(0, 10);
-  const pays = await admin.from("payments").select("id,type,status,amount,late_fees,balance_due,due_date,paid_date,created_at").eq("rental_id", rentalId).gte("due_date", since);
+  const pays = await admin.from("payments").select("id,type,status,amount,late_fees,balance_due,due_date,paid_date,created_at,notes").eq("rental_id", rentalId).gte("due_date", since);
   const payRows: any[] = pays?.error ? [] : pays?.data ?? [];
   const rentRows = payRows.filter((p) => String(p.type ?? "rent") === "rent" && p.due_date);
 
@@ -162,7 +163,7 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
   return {
     rentalId, driverName: s?.firstName ?? null, mode: s?.mode ?? "manual", rentOwed: s?.rentOwed ?? 0, ledger, policy: ctx.policy,
     storage: ctx.forgivenessTable ? "table" : "waivers", today,
-    rows: rentRows.map((p) => ({ id: p.id, due_date: String(p.due_date).slice(0, 10), status: String(p.status), late_fees: Number(p.late_fees ?? 0), balance_due: p.balance_due == null ? null : Number(p.balance_due), amount: Number(p.amount ?? 0) })),
+    rows: rentRows.map((p) => ({ id: p.id, due_date: String(p.due_date).slice(0, 10), status: String(p.status), late_fees: Number(p.late_fees ?? 0), balance_due: p.balance_due == null ? null : Number(p.balance_due), amount: Number(p.amount ?? 0), notes: (p.notes as string | null) ?? null })),
   };
 }
 
@@ -319,6 +320,48 @@ export async function undoLateFeeForgiveness(admin: Admin, input: { forgivenessI
   return { id: row.id, rentalId: row.rental_id as string, dueDate: String(row.due_date).slice(0, 10), feeDate: row.fee_date ? String(row.fee_date).slice(0, 10) : null, amount: Number(row.amount), restoredToRow: restored };
 }
 
+
+/** Open rent rows (never paid, processing or closed) with money still owed, oldest first. */
+export function openDealRows(rows: RentalLedgerRead["rows"]): DealRow[] {
+  return rows
+    .filter((r) => ADJUSTABLE_STATUSES.includes(r.status) && rowParts({ amount: r.amount, balanceDue: r.balance_due, lateFees: r.late_fees }).balance > 0)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date))
+    .map((r) => {
+      const parts = rowParts({ amount: r.amount, balanceDue: r.balance_due, lateFees: r.late_fees });
+      const deal = parseDeal(r.notes);
+      return { paymentId: r.id, dueDate: r.due_date, amount: r.amount, balanceDue: r.balance_due, lateFees: parts.lateFees, rent: parts.rent, balance: parts.balance, deal: deal && Math.abs(deal.fees - parts.lateFees) < 0.005 ? deal : null };
+    });
+}
+
+export type DealInput = { rentalId: string; dueDate: string; mode: DealMode; amount: number; note: string | null };
+export type DealResult = { paymentId: string; dueDate: string; mode: DealMode; lateFeesBefore: number; lateFeesAfter: number; balanceBefore: number; balanceAfter: number; total: number };
+
+/**
+ * Staff agreed a figure with a renter: add late fees to the open rent row, or set the week's agreed total. Updates that
+ * row's late_fees and balance_due (every view reads them) and tags its notes so the Status column shows the deal and the
+ * daily sweep leaves the row alone. Guarded on what we read, so a payment or sweep in between is never overwritten.
+ * Never touches Stripe, never sends anything, never changes a paid, processing or closed row.
+ */
+export async function setLateFeeDealAmount(admin: Admin, input: DealInput, actor: { userId: string; email: string | null }, opts: { now?: Date } = {}): Promise<DealResult> {
+  const due = String(input.dueDate).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error("Pick A Due Week.");
+  if (input.mode !== "add" && input.mode !== "total") throw new Error("Pick Add Fees Or Agreed Total.");
+  const found = await admin.from("payments").select("id,type,status,amount,late_fees,balance_due,due_date,notes").eq("rental_id", input.rentalId).eq("type", "rent").eq("due_date", due).in("status", ADJUSTABLE_STATUSES);
+  if (found?.error) throw new Error("Could Not Read The Rent Row. Nothing Was Changed.");
+  const rows = (found?.data ?? []) as any[];
+  if (rows.length !== 1) throw new Error(rows.length ? "More Than One Open Rent Row For That Week. Nothing Was Changed." : "That Week Has No Open Rent Row.");
+  const row = rows[0];
+  const plan = planDealAmount({ amount: Number(row.amount ?? 0), balanceDue: row.balance_due == null ? null : Number(row.balance_due), lateFees: Number(row.late_fees ?? 0) }, input.mode, input.amount);
+  if (!plan.ok) throw new Error(plan.problem);
+  const { easternParts } = await import("@/lib/rent-reminders");
+  const today = easternParts(opts.now ?? new Date()).date;
+  const who = actor.email ? actor.email.split("@")[0] : "Team";
+  const tag = formatDealTag({ total: plan.total, fees: plan.lateFeesAfter, date: today, note: who + (input.note?.trim() ? ": " + input.note.trim() : "") });
+  const patch = { late_fees: plan.lateFeesAfter, balance_due: plan.balanceAfter, notes: withDealTag(row.notes, tag) };
+  const u = await admin.from("payments").update(patch).eq("id", row.id).eq("status", row.status).eq("late_fees", row.late_fees).select("id");
+  if (u?.error || !u?.data?.length) throw new Error("This Rent Row Changed. Refresh And Try Again. Nothing Was Changed.");
+  return { paymentId: row.id, dueDate: due, mode: input.mode, lateFeesBefore: plan.lateFeesBefore, lateFeesAfter: plan.lateFeesAfter, balanceBefore: plan.balanceBefore, balanceAfter: plan.balanceAfter, total: plan.total };
+}
 
 export const CAPS_TABLE = "rent_late_fee_caps";
 export const MAX_CAP_DAYS = 30;

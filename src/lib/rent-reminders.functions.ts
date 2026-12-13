@@ -55,14 +55,16 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
     const { loadLateFeeContext, ADJUSTABLE_STATUSES } = await import("@/lib/late-fee-forgiveness.server");
     const ids = states.map((s) => s.rentalId);
     const openWeeksBy = new Map<string, string[]>();
+    const dealRowsBy = new Map<string, { notes: unknown; lateFees: unknown }[]>();
     let ctx: Awaited<ReturnType<typeof loadLateFeeContext>> | null = null;
     if (ids.length) {
       try {
         ctx = await loadLateFeeContext(supabaseAdmin as any, ids);
-        const pay = await supabaseAdmin.from("payments").select("rental_id,due_date").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today);
+        const pay = await supabaseAdmin.from("payments").select("rental_id,due_date,notes,late_fees").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today);
         for (const p of (pay.error ? [] : pay.data ?? []) as any[]) {
           const list = openWeeksBy.get(p.rental_id) ?? openWeeksBy.set(p.rental_id, []).get(p.rental_id)!;
           list.push(String(p.due_date).slice(0, 10));
+          (dealRowsBy.get(p.rental_id) ?? dealRowsBy.set(p.rental_id, []).get(p.rental_id)!).push({ notes: p.notes, lateFees: p.late_fees });
         }
       } catch {
         ctx = null;
@@ -74,6 +76,7 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
         ? lateFeeDealChips({
             today, dueDates: openWeeks, policy: ctx.policy,
             waivers: ctx.waiversBy.get(s.rentalId) ?? [], deals: ctx.dealsBy.get(s.rentalId) ?? [], caps: ctx.capsBy.get(s.rentalId) ?? [],
+            dealRows: dealRowsBy.get(s.rentalId) ?? [],
           })
         : [];
       // Every week still owed (a Stripe renter can have more than one failed invoice), read

@@ -17,10 +17,13 @@ import {
   type LedgerWeek,
 } from "@/lib/late-fee-ledger";
 import { SortableColumnHeader } from "./SortableColumnHeader";
+import { HelpTip } from "./accounting/HelpTip";
+import { planDealAmount, type DealMode } from "@/lib/late-fee-deal-amount";
 import { useTableSort } from "@/lib/use-table-sort";
 import {
   forgiveRentalLateFees,
   getLateFeeLedger,
+  setRentalLateFeeDeal,
   undoRentalLateFeeForgiveness,
   type LateFeeLedgerResponse,
 } from "@/lib/late-fee-forgiveness.functions";
@@ -61,6 +64,7 @@ export function ManageLateFeesDialog({
   const read = useServerFn(getLateFeeLedger);
   const forgive = useServerFn(forgiveRentalLateFees);
   const undo = useServerFn(undoRentalLateFeeForgiveness);
+  const saveDeal = useServerFn(setRentalLateFeeDeal);
   const [data, setData] = useState<LateFeeLedgerResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -70,6 +74,10 @@ export function ManageLateFeesDialog({
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dealWeek, setDealWeek] = useState("");
+  const [dealMode, setDealMode] = useState<DealMode>("add");
+  const [dealAmount, setDealAmount] = useState("");
+  const [dealNote, setDealNote] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -98,6 +106,28 @@ export function ManageLateFeesDialog({
   const waiverCheck = plan && !plan.problem && data?.storage === "waivers" && ledger ? planAsWaivers(ledger, plan) : null;
   const blocked = waiverCheck && !waiverCheck.ok ? `${waiverCheck.why} needs the pending database update. Until it is approved, forgive whole days starting from the oldest, or Forgive All.` : null;
   const canSubmit = !!plan && !plan.problem && !blocked && !!reason && (reason !== "other" || !!note.trim()) && !busy;
+
+  const dealRows = data?.dealRows ?? [];
+  const dealRow = dealRows.find((r) => r.dueDate === dealWeek) ?? dealRows[0] ?? null;
+  const dealPlan = dealRow && Number(dealAmount) > 0 ? planDealAmount({ amount: dealRow.amount, balanceDue: dealRow.balanceDue, lateFees: dealRow.lateFees }, dealMode, Number(dealAmount)) : null;
+  const canSaveDeal = !!dealRow && !!dealPlan && dealPlan.ok && !busy;
+
+  const submitDeal = async () => {
+    if (!dealRow || !dealPlan || !dealPlan.ok) return;
+    setBusy(true);
+    try {
+      const res = await saveDeal({ data: { rentalId, dueDate: dealRow.dueDate, mode: dealMode, amount: r2(Number(dealAmount)), note: dealNote.trim() || null } });
+      toast.success(`Deal Saved: Late Fees ${usd(res.lateFeesAfter)}. Nothing Was Sent To The Renter.`);
+      invalidateLedger();
+      setDealAmount(""); setDealNote("");
+      setReload((n) => n + 1);
+      onChanged?.();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could Not Save The Deal");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
@@ -236,6 +266,56 @@ export function ManageLateFeesDialog({
                 ) : null}
               </div>
             ) : null}
+            <div className="grid gap-3 rounded-lg border border-[#EDEDF0] p-3" data-testid="late-fee-deal-section">
+              <div className="flex items-center gap-2 text-[13px] font-semibold">
+                Deal
+                <HelpTip label="Deal" help="Record a late fee amount you agreed with the renter for one week." />
+              </div>
+              {!dealRow ? (
+                <p className="text-[12px] text-muted-foreground" data-testid="late-fee-deal-empty">No Open Rent Week.</p>
+              ) : (
+                <>
+                  {dealRows.length > 1 ? (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">Week</label>
+                      <AppSelect className={input} value={dealRow.dueDate} onChange={(e) => setDealWeek(e.target.value)} aria-label="Week">
+                        {dealRows.map((r) => <option key={r.paymentId} value={r.dueDate}>{fmtDay(r.dueDate)}</option>)}
+                      </AppSelect>
+                    </div>
+                  ) : null}
+                  <p className="text-[12px] text-[#55555E]" data-testid="late-fee-deal-row">
+                    Week Due {fmtDay(dealRow.dueDate)} · Rent {usd(dealRow.rent)} · Late Fees {usd(dealRow.lateFees)} · Owes {usd(dealRow.balance)}
+                    {dealRow.deal ? ` · Deal ${usd(dealRow.deal.total)}` : ""}
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">Deal</label>
+                      <AppSelect className={input} value={dealMode} onChange={(e) => setDealMode(e.target.value as DealMode)} aria-label="Deal Type">
+                        <option value="add">Add Fees</option>
+                        <option value="total">Agreed Total</option>
+                      </AppSelect>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">Amount</label>
+                      <input className={input} inputMode="decimal" placeholder="$0.00" aria-label="Deal Amount" value={dealAmount} onChange={(e) => setDealAmount(e.target.value.replace(/[^0-9.]/g, ""))} />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">Note (Optional)</label>
+                      <input className={input} value={dealNote} maxLength={300} onChange={(e) => setDealNote(e.target.value)} aria-label="Deal Note" />
+                    </div>
+                  </div>
+                  {dealPlan && !dealPlan.ok ? <p className="text-[12px] text-[#D03020]">{dealPlan.problem}</p> : null}
+                  {dealPlan && dealPlan.ok ? (
+                    <p className="text-[12px] text-muted-foreground" data-testid="late-fee-deal-preview">
+                      Late fees become {usd(dealPlan.lateFeesAfter)} and the week owes {usd(dealPlan.balanceAfter)}. The daily sweep leaves this week alone.
+                    </p>
+                  ) : null}
+                  <div className="flex justify-end">
+                    <button type="button" className={primary} disabled={!canSaveDeal} onClick={submitDeal} data-testid="late-fee-deal-save">{busy ? "Saving…" : "Save Deal"}</button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         ) : null}
         <DialogFooter>
