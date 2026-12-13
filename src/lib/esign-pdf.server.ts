@@ -223,6 +223,10 @@ export type PreviewDocInput = {
   companySignerTitle: string | null;
   generatedAt: string;
   signerRole?: SignerRole;
+  /** Staff read-only view of a sent document: footer text. Default is the preview footer. */
+  footerText?: string;
+  /** Watermark on every page. Default "PREVIEW - NOT SENT"; null for none. */
+  watermark?: string | null;
 };
 
 /**
@@ -245,8 +249,10 @@ export async function renderPreviewPdf(d: PreviewDocInput): Promise<Uint8Array> 
   const ink = rgb(0.07, 0.07, 0.08), muted = rgb(0.45, 0.45, 0.5), wm = rgb(0.82, 0.19, 0.13);
 
   const pages: PDFPage[] = [];
+  const footerText = d.footerText ?? `PREVIEW - NOT SENT - ${d.templateLabel} - Fingerprint ${d.fingerprint.slice(0, 16)}`;
+  const watermark = d.watermark === undefined ? "PREVIEW - NOT SENT" : d.watermark;
   const footer = (p: PDFPage) =>
-    p.drawText(clean(`PREVIEW - NOT SENT - ${d.templateLabel} - Fingerprint ${d.fingerprint.slice(0, 16)}`), { x: M, y: 30, size: 8, font, color: muted });
+    p.drawText(clean(footerText), { x: M, y: 30, size: 8, font, color: muted });
   const newPage = () => { const p = pdf.addPage([W, H]); pages.push(p); footer(p); return p; };
   let page: PDFPage = newPage();
   let y = H - M;
@@ -273,12 +279,12 @@ export async function renderPreviewPdf(d: PreviewDocInput): Promise<Uint8Array> 
     pdf.removePage(0); pages.length = 0;
     const laid = await layoutStructured(pdf, {
       title: d.title, body: d.body,
-      footerText: `PREVIEW - NOT SENT - ${d.templateLabel} - Fingerprint ${d.fingerprint.slice(0, 16)}`,
+      footerText,
       companySignerName: d.companySignerName, companySignerTitle: d.companySignerTitle, signed: null,
       ...(d.signerRole && d.signerRole !== "Renter" ? { signerRole: d.signerRole } : {}),
     });
-    for (const p of laid) {
-      p.drawText("PREVIEW - NOT SENT", { x: 120, y: 360, size: 46, font: bold, color: wm, opacity: 0.12, rotate: degrees(35) });
+    if (watermark) for (const p of laid) {
+      p.drawText(watermark, { x: 120, y: 360, size: 46, font: bold, color: wm, opacity: 0.12, rotate: degrees(35) });
     }
     return pdf.save({ useObjectStreams: false });
   }
@@ -301,8 +307,8 @@ export async function renderPreviewPdf(d: PreviewDocInput): Promise<Uint8Array> 
   if (d.companySignerTitle) write(d.companySignerTitle, 10.5);
   write("Company countersignature is applied when the agreement is sent", 9.5, font, muted);
 
-  for (const p of pages) {
-    p.drawText("PREVIEW - NOT SENT", { x: 120, y: 360, size: 46, font: bold, color: wm, opacity: 0.12, rotate: degrees(35) });
+  if (watermark) for (const p of pages) {
+    p.drawText(watermark, { x: 120, y: 360, size: 46, font: bold, color: wm, opacity: 0.12, rotate: degrees(35) });
   }
   return pdf.save({ useObjectStreams: false });
 }

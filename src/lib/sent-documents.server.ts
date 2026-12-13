@@ -92,7 +92,7 @@ export type SentDocumentRow = {
   actions: SentActions;
 };
 
-const SENT_COLS = [
+export const SENT_COLS = [
   "id", "source", "title", "status", "signer_name", "signer_email", "application_id", "archive_status", "document_id",
   "created_at", "sent_at", "viewed_at", "signed_at", "token_expires_at",
   "driver_name:merge_data->>driver_name",

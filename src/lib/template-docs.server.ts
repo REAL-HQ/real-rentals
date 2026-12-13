@@ -39,7 +39,7 @@ export async function prepareTemplate(id: TemplateDocId, input: Record<string, u
 export type RenderedTemplate = { bytes: Uint8Array; fields: DocSigBox[]; pages: number };
 
 /** Lay out the filled text. Preview adds a watermark; the sent copy carries the signer boxes. */
-export async function renderTemplatePdf(p: TemplatePrep, company: { name: string; title: string | null }, opts: { preview: boolean; generatedAt: string }): Promise<RenderedTemplate> {
+export async function renderTemplatePdf(p: TemplatePrep, company: { name: string; title: string | null }, opts: { preview: boolean; generatedAt: string; blank?: boolean }): Promise<RenderedTemplate> {
   const pdf = await PDFDocument.create();
   const fixed = new Date(opts.generatedAt);
   pdf.setTitle(opts.preview ? `PREVIEW - ${p.title}` : p.title);
@@ -49,7 +49,7 @@ export async function renderTemplatePdf(p: TemplatePrep, company: { name: string
   pdf.setCreationDate(fixed);
   pdf.setModificationDate(fixed);
   const boxes: DocSigBox[] = [];
-  const footer = `${opts.preview ? "PREVIEW - NOT SENT - " : ""}REAL RENTALS - ${p.title} - Version ${TEMPLATE_DOC_VERSION} - Fingerprint ${p.fingerprint.slice(0, 16)}`;
+  const footer = `${opts.blank ? "BLANK TEMPLATE - " : opts.preview ? "PREVIEW - NOT SENT - " : ""}REAL RENTALS - ${p.title} - Version ${TEMPLATE_DOC_VERSION} - Fingerprint ${p.fingerprint.slice(0, 16)}`;
   const pages = await layoutStructured(pdf, {
     title: p.title,
     body: p.body,
@@ -61,7 +61,7 @@ export async function renderTemplatePdf(p: TemplatePrep, company: { name: string
   });
   if (opts.preview) {
     const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-    for (const pg of pages) pg.drawText("PREVIEW - NOT SENT", { x: 120, y: 360, size: 46, font: bold, color: rgb(0.82, 0.19, 0.13), opacity: 0.12, rotate: degrees(35) });
+    for (const pg of pages) pg.drawText(opts.blank ? "TEMPLATE" : "PREVIEW - NOT SENT", { x: 120, y: 360, size: 46, font: bold, color: rgb(0.82, 0.19, 0.13), opacity: 0.12, rotate: degrees(35) });
   }
   if (!boxes.some((b) => b.type === "signature")) throw new Error("The signature line could not be placed");
   return { bytes: await pdf.save({ useObjectStreams: false }), fields: boxes, pages: pages.length };
