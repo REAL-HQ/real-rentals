@@ -16,6 +16,7 @@ import { ownerDateLabel } from "@/lib/owner-agreement";
 import {
   TEMPLATE_DOC_VERSION,
   earliestOwnerEnd,
+  money2,
   initialValues,
   isYmd,
   paymentSchedule,
@@ -25,6 +26,7 @@ import {
   type TemplateField,
   type TemplateValues,
 } from "@/lib/template-docs";
+import { loanTerms } from "@/lib/loan-agreement";
 import { previewTemplateDoc, sendTemplateDoc, templateDocPrefill } from "@/lib/template-docs.functions";
 
 const input = "w-full rounded-md border border-border bg-white px-3 py-2 text-sm";
@@ -147,6 +149,7 @@ export function TemplateDocComposer({ template, onSent, onClose }: { template: T
   }
 
   const schedule = template.id === "payment_plan" ? paymentSchedule(values) : [];
+  const loan = template.id === "loan_agreement" ? loanTerms(values) : null;
   const earliest = template.id === "owner_termination" ? earliestOwnerEnd(values) : null;
 
   return (
@@ -183,6 +186,16 @@ export function TemplateDocComposer({ template, onSent, onClose }: { template: T
         <div className="mt-3 rounded-lg border border-border bg-white p-3 text-xs" data-testid="payment-plan-schedule">
           <div className={label}>Schedule</div>
           <ul className="mt-1 space-y-0.5">{schedule.map((r) => <li key={r.n}>Payment {r.n}: {ownerDateLabel(r.date)}, ${r.amount.toFixed(2)}</li>)}</ul>
+        </div>
+      )}
+      {loan && (
+        <div className="mt-3 rounded-lg border border-border bg-white p-3 text-xs" data-testid="loan-summary">
+          <div className={label}>Totals</div>
+          <ul className="mt-1 space-y-0.5">
+            <li>Total Repaid: {money2(loan.total)}</li>
+            <li>Interest: {money2(loan.interest)} ({Number.isInteger(loan.pct) ? loan.pct : loan.pct.toFixed(2)}%)</li>
+            <li>Final Payment: {ownerDateLabel(loan.final)}</li>
+          </ul>
         </div>
       )}
       {earliest && <p className="mt-2 text-xs text-muted-foreground" data-testid="owner-termination-earliest">Earliest End Date: {ownerDateLabel(earliest.date)} ({earliest.why})</p>}

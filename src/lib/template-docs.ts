@@ -14,6 +14,7 @@
 // broker or tracking vendor names; nothing about remote vehicle controls.
 import { layoutSafeValue } from "@/lib/agreement-layout";
 import { OWNER_TERM_DEFAULTS, ownerDateLabel, usd, numberWords } from "@/lib/owner-agreement";
+import { LOAN_DEFAULTS, loanProblems, loanSigner, renderLoanBody } from "@/lib/loan-agreement";
 
 // Default dollar amounts come from the live terms in the repo, never invented
 // (scripts/template-docs.test.ts checks each against its source):
@@ -37,6 +38,7 @@ export const TEMPLATE_DOC_IDS = [
   "toll_fee_authorization",
   "vehicle_intake",
   "owner_termination",
+  "loan_agreement",
 ] as const;
 export type TemplateDocId = (typeof TEMPLATE_DOC_IDS)[number];
 
@@ -81,7 +83,7 @@ export type TemplateDoc = {
   label: string;
   title: string;
   description: string;
-  audience: "renter" | "owner";
+  audience: "renter" | "owner" | "lender";
   /** Record kinds staff may link it to. The first is the default. */
   links: ("rental" | "driver" | "owner" | "none")[];
   fields: TemplateField[];
@@ -256,6 +258,26 @@ export const TEMPLATE_DOCS: readonly TemplateDoc[] = [
       { key: "returnNotes", label: "Return Notes", kind: "textarea" },
     ],
   },
+  {
+    id: "loan_agreement",
+    label: "Loan Agreement",
+    title: "Loan Agreement",
+    description: "Loan from a lender, repaid in fixed monthly payments. The lender signs.",
+    audience: "lender",
+    links: ["none"],
+    fields: [
+      { key: "lenderName", label: "Lender Name", kind: "text", required: true, help: "Person or trust that lends the money" },
+      { key: "lenderAddress", label: "Lender Address", kind: "text", required: true },
+      { key: "signerName", label: "Signer Name", kind: "text", help: "Leave blank when the Lender signs" },
+      { key: "signerTitle", label: "Signer Title", kind: "text", placeholder: "Trustee" },
+      { key: "loanAmount", label: "Loan Amount", kind: "money", required: true },
+      { key: "payments", label: "Payments", kind: "number", required: true, default: LOAN_DEFAULTS.payments, help: "Monthly payments, also the term in months" },
+      { key: "monthlyPayment", label: "Monthly Payment", kind: "money", required: true },
+      { key: "firstPayment", label: "First Payment", kind: "date", required: true, help: "Due on the 1st through the 28th" },
+      { key: "lateFee", label: "Late Fee", kind: "money", required: true, default: LOAN_DEFAULTS.lateFee },
+      { key: "graceDays", label: "Grace Days", kind: "number", required: true, default: LOAN_DEFAULTS.graceDays, help: "Business days before a payment is late" },
+    ],
+  },
 ];
 
 export function templateDoc(id: string | null | undefined): TemplateDoc | null {
@@ -426,6 +448,9 @@ export function templateProblems(id: string, v: TemplateValues): string[] {
       if (!/^[A-HJ-NPR-Z0-9]{17}$/i.test(v.vin.trim())) p.push("VIN must be 17 letters and numbers");
       if (!/^\d{4}$/.test(v.year.trim())) p.push("Year must be 4 digits");
       break;
+    case "loan_agreement":
+      p.push(...loanProblems(v));
+      break;
     case "owner_termination": {
       if (v.endDate < v.noticeDate) p.push("End Date can't be before Notice Date");
       const e = earliestOwnerEnd(v);
@@ -485,6 +510,7 @@ function head(t: TemplateDoc, intro: string[]): string[] {
 /** The filled body (layout markup). The signer is the recipient. */
 export function renderTemplateBody(id: TemplateDocId, v: TemplateValues): string {
   const t = templateDoc(id)!;
+  if (id === "loan_agreement") return renderLoanBody(v, TEMPLATE_DOC_VERSION);
   const L: string[] = [];
   switch (id) {
     case "pickup_date_change": {
@@ -733,7 +759,7 @@ export function renderTemplateBody(id: TemplateDocId, v: TemplateValues): string
 export function signerRoleLabel(id: TemplateDocId, v: TemplateValues): string {
   const t = templateDoc(id)!;
   if (id === "additional_driver") return v.signerRole === "Additional Driver" ? "Additional Driver" : "Primary Renter";
-  return t.audience === "owner" ? "Owner" : "Renter";
+  return t.audience === "lender" ? "Lender" : t.audience === "owner" ? "Owner" : "Renter";
 }
 
 /** Only the template's own fields, trimmed, are kept. */
@@ -747,6 +773,7 @@ export function cleanValues(id: TemplateDocId, input: Record<string, unknown>): 
 /** The person the document names as its signer (must be the recipient). */
 export function expectedSigner(id: TemplateDocId, v: TemplateValues): { name: string; field: string } {
   if (id === "additional_driver") return v.signerRole === "Additional Driver" ? { name: v.driverName ?? "", field: "Driver Name" } : { name: v.primaryRenter ?? "", field: "Primary Renter" };
+  if (id === "loan_agreement") return loanSigner(v);
   return templateDoc(id)!.audience === "owner" ? { name: v.ownerName ?? "", field: "Owner Name" } : { name: v.renterName ?? "", field: "Renter Name" };
 }
 
