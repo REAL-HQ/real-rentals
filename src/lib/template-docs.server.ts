@@ -49,10 +49,13 @@ export async function renderTemplatePdf(p: TemplatePrep, company: { name: string
   pdf.setCreationDate(fixed);
   pdf.setModificationDate(fixed);
   const boxes: DocSigBox[] = [];
+  // Loan Agreement: the bank rows go into the sent copy only, never the preview or the blank view.
+  let body = p.body;
+  if (p.id === "loan_agreement" && !opts.preview && !opts.blank) body = (await import("@/lib/loan-wire.server")).applyWireDetails(body);
   const footer = `${opts.blank ? "BLANK TEMPLATE - " : opts.preview ? "PREVIEW - NOT SENT - " : ""}REAL RENTALS - ${p.title} - Version ${TEMPLATE_DOC_VERSION} - Fingerprint ${p.fingerprint.slice(0, 16)}`;
   const pages = await layoutStructured(pdf, {
     title: p.title,
-    body: p.body,
+    body,
     footerText: footer,
     companySignerName: company.name,
     companySignerTitle: company.title,

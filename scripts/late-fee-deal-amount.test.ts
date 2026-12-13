@@ -274,6 +274,6 @@ describe("source rules", () => {
   });
   test("the Status panel renders the deal chip with the others", () => {
     expect(read("src/components/admin/ActiveRentalsPanel.tsx")).toContain('data-testid="late-fee-deal"');
-    expect(read("src/lib/rent-reminders.functions.ts")).toContain("dealRows: dealRowsBy.get(s.rentalId)");
+    expect(read("src/lib/late-fee-forgiveness.server.ts")).toContain("dealRows: rowsBy.get(id)");
   });
 });

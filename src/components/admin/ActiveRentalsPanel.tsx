@@ -35,7 +35,8 @@ import {
 import { activeLengthDays, orderByLength, owesAmount, type BookingsListMode, type RentalLengthOrder } from "@/lib/rental-length-order";
 import { RentalLengthSort } from "./RentalLengthSort";
 import { listActiveRentals } from "@/lib/active-rentals.functions";
-import { getRentalLateFees, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
+import { getRentalLateFeeDeals, getRentalLateFees, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
+import type { LateFeeDealChip } from "@/lib/late-fee-deals";
 import { money } from "@/lib/rent-reminders";
 import { RecordPaymentDialog, WaiveLateFeeDialog, lateFeeLabel } from "./RentPaymentActions";
 import { autopayRowLabel, formatChargeDate } from "@/lib/autopay-status";
@@ -88,6 +89,9 @@ export function ActiveRentalsPanel({
   const [loaded, setLoaded] = useState({ payments: true, issues: true, incidents: true, documents: true });
   const [loading, setLoading] = useState(!previewRows);
   const fetchFees = useServerFn(getRentalLateFees);
+  const fetchDeals = useServerFn(getRentalLateFeeDeals);
+  // Deal chips come from their own database-only read, so a slow or failed Stripe read never hides them.
+  const [dealsBy, setDealsBy] = useState<Map<string, LateFeeDealChip[]>>(new Map());
   const [fees, setFees] = useState<Map<string, RentalLateFeeStatus>>(new Map());
   const [feesLoaded, setFeesLoaded] = useState(!!previewRows);
   const [reload] = useState(0);
@@ -97,6 +101,15 @@ export function ActiveRentalsPanel({
   // Reload this board and every other money view (the version bump reloads this one).
   const refresh = () => invalidate();
   const [dialog, setDialog] = useState<{ kind: "pay" | "waive" | "return" | "fees"; row: ActiveRentalRow } | null>(null);
+
+  useEffect(() => {
+    if (previewRows) return;
+    let alive = true;
+    fetchDeals()
+      .then((res) => { if (alive) setDealsBy(new Map(res.rows.map((r) => [r.rentalId, r.deals]))); })
+      .catch(() => { if (alive) setDealsBy(new Map()); });
+    return () => { alive = false; };
+  }, [fetchDeals, previewRows, ledgerVersion]);
 
   useEffect(() => {
     if (previewRows) return;
@@ -329,10 +342,10 @@ export function ActiveRentalsPanel({
                             setDialog({ kind: "fees", row });
                           }}
                         >
-                          <OverdueCellBody row={row} fee={fee} feesLoaded={feesLoaded} lateDue={lateDue} lateAmount={lateAmount} today={today} />
+                          <OverdueCellBody row={row} fee={fee} deals={dealsBy.get(row.id) ?? fee?.deals ?? []} feesLoaded={feesLoaded} lateDue={lateDue} lateAmount={lateAmount} today={today} />
                         </button>
                       ) : (
-                        <OverdueCellBody row={row} fee={fee} feesLoaded={feesLoaded} lateDue={lateDue} lateAmount={lateAmount} today={today} />
+                        <OverdueCellBody row={row} fee={fee} deals={dealsBy.get(row.id) ?? []} feesLoaded={feesLoaded} lateDue={lateDue} lateAmount={lateAmount} today={today} />
                       )}
                     </td>
                     <td className={`${ROW_MENU_COLUMN} py-2`}>
@@ -450,8 +463,7 @@ export function ActiveRentalsPanel({
   );
 }
 
-function OverdueCellBody({ row, fee, feesLoaded, lateDue, lateAmount, today }: { row: ActiveRentalRow; fee: RentalLateFeeStatus | undefined; feesLoaded: boolean; lateDue: boolean; lateAmount: number; today: string }) {
-  const deals = fee?.deals ?? [];
+function OverdueCellBody({ row, fee, deals, feesLoaded, lateDue, lateAmount, today }: { row: ActiveRentalRow; fee: RentalLateFeeStatus | undefined; deals: LateFeeDealChip[]; feesLoaded: boolean; lateDue: boolean; lateAmount: number; today: string }) {
   return (
     <>
       <OverdueStatus days={row.overdueDays} due={row.nextPaymentDue} today={today} />
