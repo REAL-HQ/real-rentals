@@ -1,4 +1,5 @@
 import { autopayDetailLabel } from "@/lib/autopay-status";
+import { fmtDate } from "@/lib/date-format";
 import { dailyRateLabel } from "@/lib/rent-standing";
 export { pastRentalBadge } from "@/lib/return-flow";
 // Browser-safe shapes and helpers for Bookings (List + Details).
@@ -233,6 +234,29 @@ export function bookingDates(
   if (!startDate) return "Start date not recorded";
   if (endDate) return `${startDate} → ${endDate}`;
   return phase === "active" ? `${startDate} → Open-ended` : `${startDate} → End date not recorded`;
+}
+
+/**
+ * The booking popup header's date line: "Dec 15, 2026 – Dec 22, 2026".
+ * Date-only strings stay on their stored calendar day (fmtDate). With no end
+ * date it shows only the start date; an active open-ended rental still says
+ * Open-ended, because that is a real arrangement, not missing data.
+ */
+export function bookingHeaderDates(
+  startDate: string | null,
+  endDate: string | null,
+  phase: BookingPhase,
+): string {
+  const start = fmtDate(startDate);
+  const end = fmtDate(endDate);
+  if (!start) return end ? `Ends ${end}` : "Start date not recorded";
+  if (end) return `${start} – ${end}`;
+  return phase === "active" ? `${start} – Open-ended` : start;
+}
+
+/** The header's Booking # chip only shows once the database has assigned a number. */
+export function showBookingNumberTag(bookingNumber: number | null | undefined): boolean {
+  return typeof bookingNumber === "number" && Number.isInteger(bookingNumber) && bookingNumber > 0;
 }
 
 export function vehicleLabelOf(
