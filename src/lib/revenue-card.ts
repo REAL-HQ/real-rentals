@@ -96,3 +96,18 @@ export async function readWithRetry<T>(
   }
   return last as T;
 }
+
+/**
+ * How many cars brought in the money on the Revenue card: distinct vehicles among the paid or
+ * refunded rows dated in the range that still kept money after refunds.
+ */
+export function revenueCarCount(rows: readonly { vehicle_id?: string | null; paid_date?: string | null; amount?: number | string | null; refunded_amount?: number | string | null }[], from: string, to: string): number {
+  const cars = new Set<string>();
+  for (const r of rows) {
+    const day = String(r.paid_date ?? "").slice(0, 10);
+    if (!r.vehicle_id || day < from || day > to) continue;
+    if (Number(r.amount ?? 0) - Number(r.refunded_amount ?? 0) <= 0) continue;
+    cars.add(String(r.vehicle_id));
+  }
+  return cars.size;
+}

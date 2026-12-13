@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { buildFleetPerformance, performanceWindow } from "@/lib/fleet-performance";
+import { buildFleetPerformance, performanceWindow, isPerformanceVehicle } from "@/lib/fleet-performance";
 import { buildPricingSuggestions, dailyPremium, type PricingRow } from "@/lib/pricing-suggestions";
 import { vinLast6 } from "@/lib/vehicle-label";
 
@@ -20,14 +20,14 @@ export const getPricingSuggestions = createServerFn({ method: "POST" })
     const today = etToday();
     const win = performanceWindow(today, "last_90");
     const [veh, rentals, payments, plans] = await Promise.all([
-      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,weekly_rate").neq("status", "sold").limit(1000),
+      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),
       supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date").neq("status", "cancelled").limit(5000),
       supabaseAdmin.from("payments").select("vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,refunded_amount")
         .or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000),
       loadDailyRentPlans(supabaseAdmin),
     ]);
     for (const r of [veh, rentals, payments]) if (r.error) throw new Error(r.error.message);
-    const rows = ((veh.data ?? []) as any[]).filter((v) => String(v.status ?? "") !== "archived");
+    const rows = ((veh.data ?? []) as any[]).filter(isPerformanceVehicle);
     const ids = rows.map((v) => String(v.id));
     const weekly = new Map(rows.map((v) => [String(v.id), v.weekly_rate == null ? null : Number(v.weekly_rate)]));
     const rentalVehicle = new Map(((rentals.data ?? []) as any[]).map((r) => [String(r.id), String(r.vehicle_id ?? "")]));

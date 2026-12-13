@@ -18,6 +18,17 @@ export type PerformancePeriod = (typeof PERFORMANCE_PERIODS)[number]["id"];
 /** Rentals that put a vehicle on the road. Reservations and cancellations are not rented days. */
 export const RENTED_STATUSES: ReadonlySet<string> = new Set(["active", "closed", "returned", "completed"]);
 
+/**
+ * Cars that belong in Performance (table, fleet cards, Pricing and the Owner view): not sold and
+ * not archived. Archived cars are leaving the fleet, so counting their idle days would drag
+ * fleet utilization down.
+ */
+export function isPerformanceVehicle(v: { status?: unknown; archived_at?: unknown }): boolean {
+  if (v.archived_at) return false;
+  const status = String(v.status ?? "");
+  return status !== "sold" && status !== "archived";
+}
+
 export function performanceWindow(today: string, period: PerformancePeriod): { from: string; through: string; days: number } {
   const from = period === "year" ? `${today.slice(0, 4)}-01-01` : addDays(today, period === "last_30" ? -29 : -89);
   const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000) + 1;

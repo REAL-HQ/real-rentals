@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { buildFleetPerformance, performanceWindow, type FleetPerformance } from "@/lib/fleet-performance";
+import { buildFleetPerformance, isPerformanceVehicle, performanceWindow, type FleetPerformance } from "@/lib/fleet-performance";
 import { vinLast6 } from "@/lib/vehicle-label";
 
 export type PerformanceVehicle = { id: string; year: number | null; make: string | null; model: string | null; plate: string | null; vinLast6: string | null; thumbnailPath: string | null };
@@ -20,13 +20,13 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
     const today = etToday();
     const win = performanceWindow(today, data.period);
     const [veh, rentals, payments] = await Promise.all([
-      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,weekly_rate").neq("status", "sold").limit(1000),
+      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),
       supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date,weekly_rate").neq("status", "cancelled").limit(5000),
       supabaseAdmin.from("payments").select("vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,refunded_amount")
         .or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000),
     ]);
     for (const r of [veh, rentals, payments]) if (r.error) throw new Error(r.error.message);
-    const rows = (veh.data ?? []) as any[];
+    const rows = ((veh.data ?? []) as any[]).filter(isPerformanceVehicle);
     const ids = rows.map((v) => String(v.id));
     const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
     const vehicles: PerformanceVehicle[] = rows.map((v) => ({

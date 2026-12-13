@@ -219,14 +219,14 @@ export const getMyPartnerPerformance = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { admin, partner } = await partnerScope(context.userId, data.previewPartnerId, "performance");
     if (String(partner.status).toLowerCase() !== "active") return { locked: true as const };
-    const { buildFleetPerformance, performanceWindow } = await import("@/lib/fleet-performance");
+    const { buildFleetPerformance, isPerformanceVehicle, performanceWindow } = await import("@/lib/fleet-performance");
     const { vinLast6 } = await import("@/lib/vehicle-label");
     const { etToday } = await import("@/lib/money-rules");
     const today = etToday();
     const win = performanceWindow(today, data.period);
-    const veh = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,status").eq("partner_id", partner.id).neq("status", "sold").limit(500);
+    const veh = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").eq("partner_id", partner.id).neq("status", "sold").limit(500);
     if (veh.error) throw new Error(veh.error.message);
-    const rows = (veh.data ?? []) as any[];
+    const rows = ((veh.data ?? []) as any[]).filter(isPerformanceVehicle);
     const ids = rows.map((v) => String(v.id));
     const vehicles = rows.map((v) => ({ id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null, plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: null as string | null }));
     if (!ids.length) return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: [], rentals: [], payments: [] }) };
