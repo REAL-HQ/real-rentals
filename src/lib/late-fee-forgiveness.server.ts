@@ -13,7 +13,7 @@
 // mechanism the sweep and texts already honor. Anything finer (a part of a
 // day's fee, a later day while an earlier one stays) says it needs the update
 // and changes nothing.
-import { dealWindows } from "@/lib/late-fees.server";
+import { dealWindows, loadFeeCaps } from "@/lib/late-fees.server";
 import {
   buildLedger,
   forgiveReasonLabel,
@@ -23,6 +23,7 @@ import {
   r2,
   type ForgiveMode,
   type Ledger,
+  type LedgerCap,
   type LedgerDeal,
   type LedgerForgiveness,
   type LedgerPolicy,
@@ -48,6 +49,8 @@ export type LateFeeContext = {
   waiversBy: Map<string, LedgerWaiver[]>;
   forgivenessBy: Map<string, LedgerForgiveness[]>;
   dealsBy: Map<string, LedgerDeal[]>;
+  /** Deal caps on chargeable days per week (rent_late_fee_caps). Empty until proposed/late-fee-caps-v1.sql is applied. */
+  capsBy: Map<string, LedgerCap[]>;
   /** False until the late_fee_forgiveness migration is applied. */
   forgivenessTable: boolean;
 };
@@ -56,7 +59,7 @@ const push = <T,>(m: Map<string, T[]>, k: string, v: T) => (m.get(k) ?? m.set(k,
 
 /** Everything the ledger needs besides the weeks, for a set of rentals. Missing tables read as empty. */
 export async function loadLateFeeContext(admin: Admin, rentalIds: string[]): Promise<LateFeeContext> {
-  const ctx: LateFeeContext = { policy: ledgerPolicyFrom(null), waiversBy: new Map(), forgivenessBy: new Map(), dealsBy: new Map(), forgivenessTable: true };
+  const ctx: LateFeeContext = { policy: ledgerPolicyFrom(null), waiversBy: new Map(), forgivenessBy: new Map(), dealsBy: new Map(), capsBy: new Map(), forgivenessTable: true };
   const policyRes = await admin.from("app_settings").select("value").eq("key", "late_fee_policy").maybeSingle();
   if (!policyRes?.error) ctx.policy = ledgerPolicyFrom(policyRes?.data?.value);
   if (!rentalIds.length) {
@@ -64,10 +67,11 @@ export async function loadLateFeeContext(admin: Admin, rentalIds: string[]): Pro
     ctx.forgivenessTable = !(probe?.error && isMissingTable(probe.error, FORGIVENESS_TABLE));
     return ctx;
   }
-  const [w, f, deals] = await Promise.all([
+  const [w, f, deals, caps] = await Promise.all([
     admin.from("rent_late_fee_waivers").select("rental_id,due_date,waived_through,waived_by_email,created_at,reason").in("rental_id", rentalIds),
     admin.from(FORGIVENESS_TABLE).select("id,rental_id,due_date,fee_date,amount,reason,note,forgiven_by_email,created_at,undone_at").in("rental_id", rentalIds),
     dealWindows(admin, rentalIds).catch(() => new Map()),
+    loadFeeCaps(admin, rentalIds).catch(() => new Map<string, LedgerCap[]>()),
   ]);
   for (const x of (w?.error ? [] : w?.data ?? []) as any[]) {
     push(ctx.waiversBy, x.rental_id, { dueDate: String(x.due_date).slice(0, 10), waivedThrough: x.waived_through ? String(x.waived_through).slice(0, 10) : null, byEmail: x.waived_by_email ?? null, at: x.created_at ?? null, reason: x.reason ?? null });
@@ -84,6 +88,7 @@ export async function loadLateFeeContext(admin: Admin, rentalIds: string[]): Pro
     }
   }
   for (const [id, list] of deals as Map<string, LedgerDeal[]>) ctx.dealsBy.set(id, list);
+  for (const [id, list] of caps as Map<string, LedgerCap[]>) ctx.capsBy.set(id, list);
   return ctx;
 }
 
@@ -125,6 +130,13 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
   const owingDues = new Set<string>();
   if (s?.owing && s.dueDate) owingDues.add(s.dueDate.slice(0, 10));
   for (const o of s?.otherInvoices ?? []) if (o.createdOn) owingDues.add(o.createdOn.slice(0, 10));
+  // A rent row still open past its date is owed too, even when Stripe has no failed invoice for it (a renter whose
+  // subscription invoice was voided and replaced by a one-off one): the Due cell adds up these same rows.
+  for (const p of rentRows) {
+    const due = String(p.due_date).slice(0, 10);
+    if (due >= today || String(p.status) === "collections" || !ADJUSTABLE_STATUSES.includes(String(p.status))) continue;
+    if (Number(p.balance_due ?? p.amount ?? 0) > 0) owingDues.add(due);
+  }
   const rowFor = (due: string) => rentRows.find((p) => String(p.due_date).slice(0, 10) === due && ADJUSTABLE_STATUSES.includes(String(p.status)))
     ?? rentRows.find((p) => String(p.due_date).slice(0, 10) === due && !SETTLED.includes(String(p.status)));
   for (const due of owingDues) weeks.push({ dueDate: due, asOf: today, owing: true, paymentId: rowFor(due)?.id ?? null });
@@ -144,7 +156,7 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
     : 0;
 
   const ledger = buildLedger({
-    policy: ctx.policy, weeks, waivers: ctx.waiversBy.get(rentalId) ?? [], deals: ctx.dealsBy.get(rentalId) ?? [],
+    policy: ctx.policy, weeks, waivers: ctx.waiversBy.get(rentalId) ?? [], deals: ctx.dealsBy.get(rentalId) ?? [], caps: ctx.capsBy.get(rentalId) ?? [],
     forgiveness: ctx.forgivenessBy.get(rentalId) ?? [], paidLateFees,
   });
   return {
@@ -305,4 +317,93 @@ export async function undoLateFeeForgiveness(admin: Admin, input: { forgivenessI
     }
   }
   return { id: row.id, rentalId: row.rental_id as string, dueDate: String(row.due_date).slice(0, 10), feeDate: row.fee_date ? String(row.fee_date).slice(0, 10) : null, amount: Number(row.amount), restoredToRow: restored };
+}
+
+
+export const CAPS_TABLE = "rent_late_fee_caps";
+export const MAX_CAP_DAYS = 30;
+
+export type CapInput = { rentalId: string; dueDate: string; /** Null removes the cap. */ maxDays: number | null; reason: string };
+export type CapResult = {
+  maxDays: number | null;
+  dueDate: string;
+  /** What the week's open late fees were before and after (the rent row is lowered to match when a cap cuts it). */
+  openBefore: number;
+  openAfter: number;
+  paymentUpdates: { paymentId: string; lateFeesBefore: number; lateFeesAfter: number; balanceBefore: number | null; balanceAfter: number | null }[];
+  warnings: string[];
+};
+
+/**
+ * A deal that stops a week's late fees after N days ("fees capped at 3 days"). Saves the cap
+ * (rent_late_fee_caps), lowers the open rent row to what the cap allows, and the daily sweep honors
+ * it from then on. Null removes the cap; the sweep then catches the fees up to the policy. Sends nothing.
+ * Needs the proposed table: without it nothing is changed.
+ */
+export async function setLateFeeCap(admin: Admin, input: CapInput, actor: { userId: string; email: string | null }, opts: { now?: Date; deps?: Record<string, unknown> } = {}): Promise<CapResult> {
+  const reason = input.reason.trim();
+  if (!reason) throw new Error("Enter A Reason.");
+  const due = String(input.dueDate).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error("Pick A Due Week.");
+  if (input.maxDays != null && !(Number.isInteger(input.maxDays) && input.maxDays >= 0 && input.maxDays <= MAX_CAP_DAYS)) throw new Error(`Days Must Be 0 To ${MAX_CAP_DAYS}.`);
+  const { easternParts } = await import("@/lib/rent-reminders");
+  const today = easternParts(opts.now ?? new Date()).date;
+  const before = await readRentalLedger(admin, input.rentalId, today, opts.deps);
+  const week = before.ledger.weeks.find((w) => w.dueDate === due && w.owing);
+  if (!week) throw new Error("That Week Is Not Owed Right Now.");
+  const probe = await admin.from(CAPS_TABLE).select("id").limit(1);
+  if (probe?.error && isMissingTable(probe.error, CAPS_TABLE)) throw new Error("Caps Need The Pending Database Update. Nothing Was Changed.");
+
+  if (input.maxDays == null) {
+    const del = await admin.from(CAPS_TABLE).delete().eq("rental_id", input.rentalId).eq("due_date", due);
+    if (del?.error) throw new Error("Could Not Remove The Cap. Nothing Was Changed.");
+  } else {
+    const up = await admin.from(CAPS_TABLE).upsert({
+      rental_id: input.rentalId, due_date: due, max_days: input.maxDays, reason: reason.slice(0, 500),
+      set_by: actor.userId, set_by_email: actor.email,
+    }, { onConflict: "rental_id,due_date" }).select("id").single();
+    if (up?.error || !up?.data) throw new Error("Could Not Save The Cap. Nothing Was Changed.");
+  }
+
+  const after = await readRentalLedger(admin, input.rentalId, today, opts.deps);
+  const weekAfter = after.ledger.weeks.find((w) => w.dueDate === due);
+  const { paymentUpdates, warnings } = await lowerRowsToLedger(admin, before, after, "The cap is saved and the daily sweep will not add more fees.");
+  return { maxDays: input.maxDays, dueDate: due, openBefore: week.open, openAfter: weekAfter?.open ?? week.open, paymentUpdates, warnings };
+}
+
+/**
+ * After a deal changes the ledger (a waiver or a cap), lower each open rent row by what its week dropped, so
+ * the rent row, the Due cell, the Status column and the balance all agree. Never raises a row, never touches
+ * a paid or processing row, never touches Stripe.
+ */
+export async function lowerRowsToLedger(admin: Admin, before: RentalLedgerRead, after: RentalLedgerRead, savedNote: string): Promise<{ paymentUpdates: CapResult["paymentUpdates"]; warnings: string[] }> {
+  const paymentUpdates: CapResult["paymentUpdates"] = [];
+  const warnings: string[] = [];
+  for (const w of before.ledger.weeks) {
+    if (!w.owing) continue;
+    const a = after.ledger.weeks.find((x) => x.dueDate === w.dueDate);
+    const drop = r2(w.open - (a?.open ?? w.open));
+    if (drop <= 0) continue;
+    const red = paymentReduction(before.rows.find((r) => r.id === w.paymentId), drop);
+    if (red && (await applyRowReduction(admin, red))) paymentUpdates.push({ paymentId: red.row.id, lateFeesBefore: red.row.late_fees, lateFeesAfter: red.lateFeesAfter, balanceBefore: red.row.balance_due, balanceAfter: red.balanceAfter });
+    else warnings.push(`The rent row for the week due ${w.dueDate} could not be lowered. ${savedNote} Refresh and check.`);
+  }
+  return { paymentUpdates, warnings };
+}
+
+/** Waive a week's late fees (whole week, or through a date) and lower the open rent row to match. Sends nothing. */
+export async function waiveLateFeeAndSync(
+  admin: Admin,
+  input: { rentalId: string; dueDate: string; waivedThrough: string | null; reason: string; amountWaived: number | null },
+  actor: { userId: string; email: string | null },
+  opts: { now?: Date; deps?: Record<string, unknown> } = {},
+): Promise<{ id: string; paymentUpdates: CapResult["paymentUpdates"]; warnings: string[] }> {
+  const { easternParts } = await import("@/lib/rent-reminders");
+  const { waiveRentLateFee } = await import("@/lib/rent-reminders.server");
+  const today = easternParts(opts.now ?? new Date()).date;
+  const before = await readRentalLedger(admin, input.rentalId, today, opts.deps);
+  const saved = await waiveRentLateFee(admin, input, actor);
+  const after = await readRentalLedger(admin, input.rentalId, today, opts.deps);
+  const { paymentUpdates, warnings } = await lowerRowsToLedger(admin, before, after, "The waiver is saved and the daily sweep will not add those fees.");
+  return { id: saved.id, paymentUpdates, warnings };
 }

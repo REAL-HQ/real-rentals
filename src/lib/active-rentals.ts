@@ -185,6 +185,8 @@ export type ActiveRentalRow = {
   rentOwed?: number | null;
   /** Everything owed now on the shared ledger (rent, fees, tolls, other). Null when payments did not load. */
   owedNow?: number | null;
+  /** Late fees owed now on the shared ledger: the recorded fees on the unpaid rent rows, the same figure as the Fees part of the Due cell. Null when payments did not load. */
+  lateFeesOwed?: number | null;
   /** Owed now by kind, and the "Rent $350 · Tolls $135.23" line. */
   owedByKind?: Record<ChargeKind, number> | null;
   owedBreakdown?: string | null;
@@ -322,6 +324,7 @@ export function buildActiveRentalRows(args: {
         dailyRate: ledger?.dailyRate ?? null,
         rentOwed: ledger ? ledger.standing.rentOwed : null,
         owedNow: ledger ? ledger.owedNow : null,
+        lateFeesOwed: ledger ? ledger.overdueLateFees : null,
         owedByKind: ledger ? ledger.owedByKind : null,
         owedBreakdown: ledger ? owedBreakdownLabel(ledger.owedByKind) : null,
         upcoming: ledger ? ledger.upcoming : null,

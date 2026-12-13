@@ -35,6 +35,7 @@ import { activeLengthDays, orderByLength, owesAmount, type BookingsListMode, typ
 import { RentalLengthSort } from "./RentalLengthSort";
 import { listActiveRentals } from "@/lib/active-rentals.functions";
 import { getRentalLateFees, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
+import { money } from "@/lib/rent-reminders";
 import { RecordPaymentDialog, WaiveLateFeeDialog, lateFeeLabel } from "./RentPaymentActions";
 import { autopayRowLabel, formatChargeDate } from "@/lib/autopay-status";
 import { OverdueStatus } from "./OverdueStatus";
@@ -236,9 +237,12 @@ export function ActiveRentalsPanel({
               {sorted.rows.map((row) => {
                 const vehiclePlate = (row.vehicleLabel || "").split(" · ").slice(1).join(" · ") || null;
                 const fee = fees.get(row.id);
-                // Late only shows beside an overdue badge: a rental the shared rent standing calls
-                // Current (rent paid on any row, or a daily plan) never carries a Late amount.
-                const lateDue = (fee?.lateFee ?? 0) > 0 && !fee?.waived && (row.overdueDays ?? 0) > 0;
+                // Late shows the fees recorded on the unpaid rent rows, the same figure as Fees in the Due cell,
+                // so the two can never disagree. Only when payments did not load does it fall back to the
+                // Stripe-based estimate. It only shows beside an overdue badge: a rental the shared rent standing
+                // calls Current (rent paid on any row, or a daily plan) never carries a Late amount.
+                const lateAmount = row.lateFeesOwed != null ? row.lateFeesOwed : fee && !fee.waived ? fee.lateFee : 0;
+                const lateDue = lateAmount > 0 && (row.overdueDays ?? 0) > 0;
                 return (
                   <tr
                     key={row.id}
@@ -323,10 +327,10 @@ export function ActiveRentalsPanel({
                             setDialog({ kind: "fees", row });
                           }}
                         >
-                          <OverdueCellBody row={row} fee={fee} feesLoaded={feesLoaded} lateDue={lateDue} today={today} />
+                          <OverdueCellBody row={row} fee={fee} feesLoaded={feesLoaded} lateDue={lateDue} lateAmount={lateAmount} today={today} />
                         </button>
                       ) : (
-                        <OverdueCellBody row={row} fee={fee} feesLoaded={feesLoaded} lateDue={lateDue} today={today} />
+                        <OverdueCellBody row={row} fee={fee} feesLoaded={feesLoaded} lateDue={lateDue} lateAmount={lateAmount} today={today} />
                       )}
                     </td>
                     <td className={`${ROW_MENU_COLUMN} py-2`}>
@@ -362,7 +366,7 @@ export function ActiveRentalsPanel({
                             {fees.get(row.id) ? (
                               <DropdownMenuItem onSelect={() => setDialog({ kind: "fees", row })}>Manage Late Fees</DropdownMenuItem>
                             ) : null}
-                            {fees.get(row.id)?.owing ? (
+                            {fees.get(row.id)?.owing || (fees.get(row.id)?.openWeeks.length ?? 0) > 0 ? (
                               <DropdownMenuItem onSelect={() => setDialog({ kind: "waive", row })}>Waive Late Fee</DropdownMenuItem>
                             ) : null}
                             {fees.get(row.id) ? <DropdownMenuSeparator /> : null}
@@ -436,6 +440,7 @@ export function ActiveRentalsPanel({
           rentalId={dialog.row.id}
           driverName={dialog.row.driverName}
           status={fees.get(dialog.row.id)}
+          recordedFee={dialog.row.lateFeesOwed ?? null}
           onSaved={() => refresh()}
         />
       ) : null}
@@ -443,13 +448,14 @@ export function ActiveRentalsPanel({
   );
 }
 
-function OverdueCellBody({ row, fee, feesLoaded, lateDue, today }: { row: ActiveRentalRow; fee: RentalLateFeeStatus | undefined; feesLoaded: boolean; lateDue: boolean; today: string }) {
+function OverdueCellBody({ row, fee, feesLoaded, lateDue, lateAmount, today }: { row: ActiveRentalRow; fee: RentalLateFeeStatus | undefined; feesLoaded: boolean; lateDue: boolean; lateAmount: number; today: string }) {
+  const deals = fee?.deals ?? [];
   return (
     <>
       <OverdueStatus days={row.overdueDays} due={row.nextPaymentDue} today={today} />
       {lateDue ? (
         <span className="mt-1 block text-xs font-medium text-[#D03020]" data-testid="late-fee">
-          Late {lateFeeLabel(fee, feesLoaded)}
+          Late {money(lateAmount)}
         </span>
       ) : fee && fee.forgiven > 0 ? (
         <span className="mt-1 block text-xs text-muted-foreground" data-testid="late-fee">
@@ -460,6 +466,11 @@ function OverdueCellBody({ row, fee, feesLoaded, lateDue, today }: { row: Active
           {lateFeeLabel(fee, feesLoaded)}
         </span>
       )}
+      {deals.map((d) => (
+        <span key={d.kind} className="block whitespace-nowrap text-[11px] font-medium text-[#55555E]" data-testid="late-fee-deal" data-deal-kind={d.kind} title={d.title}>
+          {d.label}
+        </span>
+      ))}
     </>
   );
 }

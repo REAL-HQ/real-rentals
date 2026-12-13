@@ -30,7 +30,7 @@
 // Stripe renters only ever get their own invoice page (invoice.stripe.com).
 // The day-before autopay heads-up has no link at all. Never another way to pay.
 import { isHostedInvoiceUrl } from "@/lib/failed-payment-link";
-import { FALLBACK_LEDGER_POLICY, buildLedgerWeek, type LedgerDeal, type LedgerForgiveness, type LedgerPolicy } from "@/lib/late-fee-ledger";
+import { FALLBACK_LEDGER_POLICY, buildLedgerWeek, type LedgerCap, type LedgerDeal, type LedgerForgiveness, type LedgerPolicy } from "@/lib/late-fee-ledger";
 
 export const LATE_FEE_PER_DAY = 50;
 /** Overdue notices are only sent for failures this recent (days), and never for ones before the switch went on. */
@@ -123,11 +123,11 @@ function round2(n: number): number {
  * forgiveness are all honored. With no policy, deals or forgiveness on the
  * state this equals lateFeeFor().
  */
-export function weekLateFee(s: Pick<RentalBillingState, "waivers" | "forgiveness" | "deals" | "lateFeePolicy">, dueDate: string, today: string): { daysLate: number; fee: number; forgiven: number } {
+export function weekLateFee(s: Pick<RentalBillingState, "waivers" | "forgiveness" | "deals" | "caps" | "lateFeePolicy">, dueDate: string, today: string): { daysLate: number; fee: number; forgiven: number } {
   const w = buildLedgerWeek({
     policy: s.lateFeePolicy ?? FALLBACK_LEDGER_POLICY,
     week: { dueDate, asOf: today, owing: true },
-    waivers: s.waivers, deals: s.deals, forgiveness: s.forgiveness,
+    waivers: s.waivers, deals: s.deals, caps: s.caps, forgiveness: s.forgiveness,
   });
   return { daysLate: Math.max(0, dayDiff(dueDate, today)), fee: w.open, forgiven: w.forgiven };
 }
@@ -160,6 +160,8 @@ export type RentalBillingState = {
   forgiveness?: LedgerForgiveness[];
   /** Approved payment deal windows: no fee accrues on those days (matches the daily sweep). */
   deals?: LedgerDeal[];
+  /** Deal caps on chargeable days per week (rent_late_fee_caps), so quotes match the sweep. */
+  caps?: LedgerCap[];
   /** app_settings.late_fee_policy as ledger numbers; absent = $50/day, no cap. */
   lateFeePolicy?: LedgerPolicy;
   stripeCustomerId?: string | null;
