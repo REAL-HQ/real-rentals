@@ -81,7 +81,8 @@ import { getStripeCollections } from "@/lib/stripe-collections.functions";
 import { getProjectedRevenueSummary } from "@/lib/projected-revenue.functions";
 import type { ProjectedRevenueSummary } from "@/lib/projected-revenue";
 import { centsToDollars } from "@/lib/projected-revenue";
-import { readWithRetry, recordedRevenueTotal, revenueCardDisplay } from "@/lib/revenue-card";
+import { readWithRetry, recordedRevenueTotal, revenueCardDisplay, revenueCarCount } from "@/lib/revenue-card";
+import { CarCountPill } from "./CarCountPill";
 import { earningsInRange, rangeBucketLine, stripeCheck, STRIPE_CHECK_BADGE, type RangeEarnings } from "@/lib/earnings-range";
 import { formatEarnings } from "@/lib/earnings-hub";
 import { useNavigate } from "@tanstack/react-router";
@@ -215,6 +216,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const [revenue, setRevenue] = useState<number | null>(null);
   // One Number (plan step 4): the hub buckets and the Stripe-linked part of the shown figure.
   const [revenueSplit, setRevenueSplit] = useState<RangeEarnings | null>(null);
+  const [revenueCars, setRevenueCars] = useState<number | null>(null);
   const [priorRevenue, setPriorRevenue] = useState<number | null>(null);
   const [revenueLoading, setRevenueLoading] = useState(true);
   const [revenueFailed, setRevenueFailed] = useState(false);
@@ -427,7 +429,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       const q = (r: DayRange) =>
         supabase
           .from("payments")
-          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date", { count: "exact" })
+          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date, vehicle_id", { count: "exact" })
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", r.from)
@@ -447,6 +449,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       const shownTotal = split ? split.totalCents / 100 : null;
       setRevenue(shownTotal);
       setRevenueSplit(split);
+      setRevenueCars(split ? revenueCarCount((cur.data ?? []) as never, range.from, range.to) : null);
       setRevenueFailed(shownTotal === null);
       setInternalNonStripe(strict?.nonStripe ?? null);
       setOverlapOwed(paymentOverlap(cur));
@@ -548,6 +551,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
         <RevenueCard
           amount={revenue}
           split={revenueSplit}
+          cars={revenueCars}
           delta={revenueDelta}
           loading={revenueLoading}
           failed={revenueFailed}
@@ -1092,6 +1096,7 @@ function ActionCard({
 export function RevenueCard({
   amount,
   split = null,
+  cars = null,
   delta,
   loading,
   failed = false,
@@ -1111,6 +1116,8 @@ export function RevenueCard({
 }: {
   amount: number | null;
   split?: RangeEarnings | null;
+  /** Cars with money counted in this range. Null hides the pill. */
+  cars?: number | null;
   delta: number | null;
   loading: boolean;
   failed?: boolean;
@@ -1200,6 +1207,7 @@ export function RevenueCard({
         >
           {coverage}
         </span>
+        {cars != null && shownAmount != null ? <span className="ml-auto"><CarCountPill n={cars} help="Cars that brought in revenue this period." testId="revenue-cars" /></span> : null}
       </div>
       <div className="mt-1 text-[22px] font-semibold tracking-tight tabular-nums leading-none">
         {shownAmount != null ? usd(shownAmount) : shownLoading ? <span className="text-[#C7C7CC]">—</span> : (

@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { FIXED_COSTS_LOAD_ERROR, loadWithRetry } from "@/lib/fixed-costs-load";
 import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
 import { useServerFn } from "@tanstack/react-start";
+import { CarCountPill } from "./CarCountPill";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppSelect } from "@/components/ui/app-select";
@@ -389,7 +390,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
           <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
-          <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} />
+          <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} cars={{ n: t.carCount, help: "Cars the commercial policy cost is split across." }} />
           <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={renterHint} />
           <Total onClick={() => setSection("reserve")} active={section === "reserve"} label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
         </div>
@@ -912,12 +913,16 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Total({ label, value, hint, strong = false, onClick, active = false }: { label: string; value: string; hint?: string; strong?: boolean; onClick?: () => void; active?: boolean }) {
-  const cls = `rounded-xl border px-4 py-3 text-left ${strong ? "border-[#111114] bg-[#111114] text-white" : active ? "border-[#111114] bg-white" : "border-[#EDEDF0] bg-white"}${onClick ? " cursor-pointer hover:border-[#111114]" : ""}`;
+function Total({ label, value, hint, strong = false, onClick, active = false, cars }: { label: string; value: string; hint?: string; strong?: boolean; onClick?: () => void; active?: boolean; cars?: { n: number; help: string } }) {
+  const cls = `@container rounded-xl border px-4 py-3 text-left ${strong ? "border-[#111114] bg-[#111114] text-white" : active ? "border-[#111114] bg-white" : "border-[#EDEDF0] bg-white"}${onClick ? " cursor-pointer hover:border-[#111114]" : ""}`;
   const body = (
     <>
-      <div className={`text-[12px] ${strong ? "text-white/70" : "text-[#55555E]"}`}>{label}</div>
+      <div className={`flex items-center gap-2 text-[12px] ${strong ? "text-white/70" : "text-[#55555E]"}`}>
+        <span className="min-w-0 whitespace-nowrap">{label}</span>
+        {cars ? <span className="ml-auto hidden @[250px]:inline-flex"><CarCountPill n={cars.n} help={cars.help} filled={strong} testId="fixed-costs-cars" /></span> : null}
+      </div>
       <div className="mt-1 text-[22px] font-semibold tabular-nums">{value}</div>
+      {cars ? <div className="mt-1 @[250px]:hidden"><CarCountPill n={cars.n} help={cars.help} filled={strong} testId="fixed-costs-cars-line" /></div> : null}
       {hint ? <div className={`mt-0.5 text-[12px] ${strong ? "text-white/70" : "text-[#D03020]"}`}>{hint}</div> : null}
     </>
   );
