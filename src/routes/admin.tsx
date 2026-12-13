@@ -169,6 +169,8 @@ type AdminSearch = {
   expiry?: string;
   manual?: string;
   stype?: string;
+  /** Documents: the open full-screen viewer (an agreement id, or template:<id>). */
+  doc?: string;
   open?: string;
   subs?: string;
   istatus?: string;
@@ -258,6 +260,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   expiry: ["drivers"],
   manual: ["payments"],
   stype: ["documents"],
+  doc: ["documents"],
   open: ["partners"],
   subs: ["partners"],
   istatus: ["issues"],
@@ -309,7 +312,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 };
 
 /** Per-panel navigation keys (see AdminSearch). */
-const NAV_PARAMS = ["expiry", "manual", "stype", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
+const NAV_PARAMS = ["expiry", "manual", "stype", "doc", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
 
 /** Search keys only Accounting reads. */
 const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;

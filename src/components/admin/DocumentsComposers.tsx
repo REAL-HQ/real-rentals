@@ -17,6 +17,8 @@ import { LINK_LABEL, recipientProblems, type DocumentTemplate, type LinkKind } f
 import { ownerDateLabel } from "@/lib/owner-agreement";
 import { fmtTimeEt } from "@/lib/date-format";
 import { SortableColumnHeader } from "./SortableColumnHeader";
+import { ROW_OPEN_CLASS, rowOpenProps } from "@/lib/row-click";
+import { SentStatusBadge } from "./SentDocumentViewer";
 import { useTableSort } from "@/lib/use-table-sort";
 import {
   searchDocumentRecords,
@@ -300,21 +302,10 @@ function fmtDay(ts: string | null): string {
   return ownerDateLabel(ymd);
 }
 
-const TONE: Record<string, string> = {
-  Signed: "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
-  Voided: "bg-[#F4F4F6] text-[#55555E]",
-  Viewed: "bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
-  Expired: "bg-[rgba(255,59,48,0.10)] text-[#D70015]",
-  Sent: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
-  Draft: "bg-[#F4F4F6] text-[#55555E]",
-};
-
-export function SentStatusBadge({ status }: { status: string }) {
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE[status] ?? TONE.Draft}`}>{status}</span>;
-}
+export { SentStatusBadge };
 
 /** The one Sent list across every document type. Type filter lives on the page title row. */
-export function SentDocuments({ reloadKey, type = "all", previewRows }: { reloadKey: number; type?: string; previewRows?: SentDocumentRow[] }) {
+export function SentDocuments({ reloadKey, type = "all", previewRows, onView }: { reloadKey: number; type?: string; previewRows?: SentDocumentRow[]; onView?: (row: SentDocumentRow) => void }) {
   const list = useServerFn(listSentDocuments);
   const linkFn = useServerFn(getDocumentLink);
   const emailFn = useServerFn(emailSentDocumentLink);
@@ -377,7 +368,7 @@ export function SentDocuments({ reloadKey, type = "all", previewRows }: { reload
                 const a = r.actions;
                 const off = busy === r.id;
                 return (
-                  <tr key={r.id} className="border-t border-border align-top">
+                  <tr key={r.id} data-testid={`documents-sent-row-${r.id}`} aria-label={`View ${r.type}`} {...(onView ? rowOpenProps(() => onView(r)) : {})} className={`border-t border-border align-top ${onView ? ROW_OPEN_CLASS : ""}`}>
                     <td className="p-3"><div className="font-medium">{r.type}</div><div className="text-[11px] text-muted-foreground">{r.number ?? r.title}{r.feePct !== null ? ` · Fee ${r.feePct}%` : ""}</div></td>
                     <td className="p-3">{r.recipientName ?? "-"}<div className="text-[11px] text-muted-foreground">{r.recipientEmail ?? ""}</div></td>
                     <td className="p-3"><div className="whitespace-nowrap">{fmtDay(r.sentAt)}</div>{r.sentAt && fmtTimeEt(r.sentAt) ? <div className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtTimeEt(r.sentAt)}</div> : null}</td>

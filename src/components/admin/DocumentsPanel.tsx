@@ -24,6 +24,9 @@ import { templateDoc } from "@/lib/template-docs";
 import { TemplateDocComposer } from "@/components/admin/TemplateDocComposer";
 import { LinkedTemplateComposer, PdfDocumentComposer, SentDocuments } from "@/components/admin/DocumentsComposers";
 import { previewOwnerAgreement, sendOwnerAgreement } from "@/lib/owner-agreement.functions";
+import { SentDocumentViewer, type ViewerSeed } from "@/components/admin/SentDocumentViewer";
+import { docParam, parseDocParam, templateViewable, type ViewerSource } from "@/lib/document-viewer";
+import { ROW_OPEN_CLASS, rowOpenProps } from "@/lib/row-click";
 
 type OwnerOption = { id: string; name: string; email: string | null; phone: string | null; business_name?: string | null; address_line1?: string | null; address_line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
 
@@ -103,7 +106,7 @@ function DocumentsHeader({ view, type, onType }: { view: DocumentsView; type: st
  * The open tab is ?view=sent (default) or ?view=templates.
  */
 export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; rows?: SentDocumentRow[] } } = {}) {
-  const search = useRouterSearch({ strict: false }) as { view?: string; partner?: string };
+  const search = useRouterSearch({ strict: false }) as { view?: string; partner?: string; doc?: string };
   const navigate = useNavigate();
   const presetPartner = search?.partner || null;
   const [template, setTemplate] = useState<string | null>(presetPartner ? "owner_agreement" : null);
@@ -111,6 +114,23 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
   const [reloadKey, setReloadKey] = useState(0);
   const [sentType, setSentType] = useAdminSearchState<string>("stype", "all");
   const reload = () => setReloadKey((k) => k + 1);
+  // Read-only full-screen viewer: a Sent row or a blank template. ?doc= reopens it from a staff link.
+  const [viewing, setViewing] = useState<{ source: ViewerSource; seed?: ViewerSeed } | null>(null);
+  const deepDoc = typeof search?.doc === "string" ? search.doc : null;
+  useEffect(() => {
+    if (preview) return;
+    const source = parseDocParam(deepDoc);
+    if (source) setViewing((cur) => (cur && docParam(cur.source) === docParam(source) ? cur : { source }));
+  }, [deepDoc, preview]);
+  const closeViewer = useCallback(() => {
+    setViewing(null);
+    if (preview || !deepDoc) return;
+    void navigate({
+      to: "/admin", resetScroll: false,
+      search: (prev: Record<string, unknown>) => { const { doc: _doc, ...rest } = prev; return rest; },
+      replace: true,
+    } as never);
+  }, [navigate, preview, deepDoc]);
   const rawView = typeof search?.view === "string" ? search.view : undefined;
 
   const setView = useCallback((next: string) => {
@@ -157,18 +177,25 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
     <Tabs value={view} onValueChange={setView} className="space-y-6" data-testid="documents-panel">
       <DocumentsHeader view={view} type={sentType} onType={setSentType} />
       <TabsContent value="sent" className="mt-0">
-        <SentDocuments reloadKey={reloadKey} type={sentType} previewRows={preview?.rows} />
+        <SentDocuments reloadKey={reloadKey} type={sentType} previewRows={preview?.rows} onView={(r) => setViewing({ source: { kind: "sent", id: r.id }, seed: { title: r.type, recipientName: r.recipientName, status: r.status } })} />
       </TabsContent>
       <TabsContent value="templates" className="mt-0 space-y-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-          {DOCUMENT_TEMPLATES.map((t) => (
-            <div key={t.id} className={`flex flex-col rounded-xl border bg-white p-4 ${template === t.id ? "border-[#D03020]" : "border-border"}`} data-testid={`doc-template-${t.id}`}>
+          {DOCUMENT_TEMPLATES.map((t) => {
+            const viewable = templateViewable(t.id);
+            const openView = () => setViewing({ source: { kind: "template", id: t.id }, seed: { title: t.label } });
+            return (
+            <div key={t.id} className={`flex flex-col rounded-xl border bg-white p-4 ${template === t.id ? "border-[#D03020]" : "border-border"} ${viewable ? ROW_OPEN_CLASS : ""}`} data-testid={`doc-template-${t.id}`} {...(viewable ? rowOpenProps(openView) : {})}>
               <div className="font-medium">{t.label}</div>
               <p className="mt-1 flex-1 text-xs text-muted-foreground">{t.description}</p>
               <p className="mt-2 text-[11px] text-[#55555E]">{t.requires === "none" ? "Send To Anyone" : `Needs A ${LINK_LABEL[t.requires]}`}</p>
-              <button type="button" onClick={() => setTemplate(t.id)} className="mt-3 self-start rounded-md bg-[#D03020] px-3 py-1.5 text-xs font-medium text-white">{t.action}</button>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setTemplate(t.id)} className="rounded-md bg-[#D03020] px-3 py-1.5 text-xs font-medium text-white">{t.action}</button>
+                {viewable && <button type="button" onClick={openView} data-testid={`doc-template-view-${t.id}`} className="rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-[#28282E] hover:bg-[#F4F4F6]">View</button>}
+              </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {chosen?.id === "owner_agreement" && (
@@ -182,6 +209,7 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
           <LinkedTemplateComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />
         )}
       </TabsContent>
+      {viewing && <SentDocumentViewer key={docParam(viewing.source)} source={viewing.source} seed={viewing.seed} onClose={closeViewer} />}
     </Tabs>
   );
 }
