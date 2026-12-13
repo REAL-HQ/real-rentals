@@ -270,7 +270,7 @@ export const listActiveRentals = createServerFn({ method: "POST" })
       (media.data ?? []) as VehicleThumbnailMedia[],
       thumbnailSettings.data ?? [],
     );
-    // Card Pending (insurance-card-pending.ts): an updated card is still coming. A failed read shows no chip.
+    // ID Card Pending (insurance-card-pending.ts): an updated card is still coming. A failed read shows no chip.
     const { loadCardPendings } = await import("@/lib/insurance-card-pending.server");
     const cardPendings = await loadCardPendings(supabaseAdmin, applicationIds);
 

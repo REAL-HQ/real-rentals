@@ -3,14 +3,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { FileCheck2 } from "lucide-react";
 import { clearInsuranceCardPending, getInsuranceCardPending, markInsuranceCardPending } from "@/lib/insurance-card-pending.functions";
-import { CARD_PENDING_LABEL, CARD_PENDING_NOTE_MAX, CARD_PENDING_TITLE, type CardPending } from "@/lib/insurance-card-pending";
+import { CARD_PENDING_CLEARED_LABEL, CARD_PENDING_LABEL, CARD_PENDING_NOTE_MAX, CARD_PENDING_TITLE, PICKUP_PENDING_LABEL, reservedStageTag, type CardPending } from "@/lib/insurance-card-pending";
 import { fmtDate } from "@/lib/date-format";
 
-/** Same event the Insurance Reminder banner uses: any change here refreshes every Card Pending chip on screen. */
+/** Same event the Insurance Reminder banner uses: any change here refreshes every ID Card Pending chip on screen. */
 export const CARD_PENDING_CHANGED_EVENT = "real:card-pending-changed";
 
 /**
- * The small "Card Pending" chip. Staff only: the renter's card is already on
+ * The small "ID Card Pending" chip. Staff only: the renter's card is already on
  * file and counts; this says a corrected card is still coming.
  */
 export function CardPendingChip({ note, className }: { note?: string | null; className?: string }) {
@@ -23,6 +23,27 @@ export function CardPendingChip({ note, className }: { note?: string | null; cla
       {CARD_PENDING_LABEL}
     </span>
   );
+}
+
+/** "Pickup Pending": a confirmed reservation waiting for the renter to pick up. Staff only. */
+export function PickupPendingChip({ className }: { className?: string }) {
+  return (
+    <span
+      data-testid="pickup-pending-chip"
+      title="Reserved and waiting for pickup"
+      className={`inline-flex shrink-0 cursor-default items-center whitespace-nowrap rounded-full bg-[#E6F0FB] px-2 py-0.5 text-[11px] font-medium leading-none text-[#1F4E86] ${className ?? ""}`}
+    >
+      {PICKUP_PENDING_LABEL}
+    </span>
+  );
+}
+
+/** The one process tag for a Reserved row: ID Card Pending, then Pickup Pending. */
+export function ReservedStageChip({ status, cardPending, className }: { status: string | null | undefined; cardPending: { note: string | null } | null | undefined; className?: string }) {
+  const tag = reservedStageTag({ status, cardPending: !!cardPending });
+  if (tag === "id_card_pending") return <CardPendingChip note={cardPending?.note} className={className} />;
+  if (tag === "pickup_pending") return <PickupPendingChip className={className} />;
+  return null;
 }
 
 function useCardPending(applicationId: string | null | undefined) {
@@ -47,6 +68,16 @@ function useCardPending(applicationId: string | null | undefined) {
 export function CardPendingBadge({ applicationId }: { applicationId: string | null | undefined }) {
   const { pending } = useCardPending(applicationId);
   return pending ? <CardPendingChip note={pending.note} /> : null;
+}
+
+/**
+ * Booking header: same process tag as the Reserved row. Before the flag has
+ * loaded it shows nothing, so Pickup Pending never flashes over ID Card Pending.
+ */
+export function ReservedStageBadge({ applicationId, status }: { applicationId: string | null | undefined; status: string | null | undefined }) {
+  const { pending, loaded } = useCardPending(applicationId);
+  if (applicationId && !loaded) return null;
+  return <ReservedStageChip status={status} cardPending={pending} />;
 }
 
 /**
@@ -84,7 +115,7 @@ export function InsuranceCardPendingCard({ applicationId }: { applicationId: str
     setBusy(true);
     try {
       await clear({ data: { applicationId } });
-      toast.success("Card Pending Cleared");
+      toast.success(CARD_PENDING_CLEARED_LABEL);
       changed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could Not Clear");

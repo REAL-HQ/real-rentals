@@ -1,5 +1,5 @@
 /**
- * "Card Pending": the insurer issued an initial insurance ID card, and a
+ * "ID Card Pending": the insurer issued an initial insurance ID card, and a
  * corrected or updated card is still coming (for example the start date was
  * moved after the first card went out).
  *
@@ -15,16 +15,38 @@
  * current Insurance Card created after the card that was on file when the flag
  * was set ends it. Staff can also clear it by hand.
  */
-import { isIssuedRenterInsuranceCard } from "@/lib/pending-reservation";
+import { isIssuedRenterInsuranceCard, isPendingReservationStatus } from "@/lib/pending-reservation";
+import { isOnHoldStatus } from "@/lib/rental-hold";
 
 export const CARD_PENDING_SET_ACTION = "insurance.card_update_pending";
 export const CARD_PENDING_CLEARED_ACTION = "insurance.card_update_pending_cleared";
 export const CARD_PENDING_ACTIONS = [CARD_PENDING_SET_ACTION, CARD_PENDING_CLEARED_ACTION] as const;
 
 /** The chip staff see. */
-export const CARD_PENDING_LABEL = "Card Pending";
+export const CARD_PENDING_LABEL = "ID Card Pending";
 /** Chip tooltip and checkbox label. */
-export const CARD_PENDING_TITLE = "Updated Card Pending";
+export const CARD_PENDING_TITLE = "ID Card Pending";
+/** Toast after staff clear the flag. */
+export const CARD_PENDING_CLEARED_LABEL = "ID Card Pending Cleared";
+
+/** Next tag in the process: a confirmed reservation waiting for pickup. */
+export const PICKUP_PENDING_LABEL = "Pickup Pending";
+
+export type ReservedStageTag = "id_card_pending" | "pickup_pending" | null;
+
+/**
+ * The one process tag for a Reserved row (staff only). A confirmed
+ * reservation (status reserved) shows ID Card Pending while a corrected card
+ * is coming, then Pickup Pending until the rental goes active. Pending
+ * Reservation and On Hold keep their own displays; they still show ID Card
+ * Pending when the flag is set, and never Pickup Pending.
+ */
+export function reservedStageTag(row: { status: string | null | undefined; cardPending: boolean }): ReservedStageTag {
+  const status = String(row.status ?? "").trim().toLowerCase();
+  if (row.cardPending) return status === "active" ? null : "id_card_pending";
+  if (isPendingReservationStatus(status) || isOnHoldStatus(status)) return null;
+  return status === "reserved" ? "pickup_pending" : null;
+}
 export const CARD_PENDING_NOTE_MAX = 120;
 
 export type CardPending = {

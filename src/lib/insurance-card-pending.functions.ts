@@ -5,7 +5,7 @@ import type { CardPending } from "@/lib/insurance-card-pending";
 
 const UUID = z.string().uuid();
 
-/** Staff read: the Card Pending flag in force for a renter, and whether an issued card is on file. */
+/** Staff read: the ID Card Pending flag in force for a renter, and whether an issued card is on file. */
 export const getInsuranceCardPending = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ applicationId: UUID }).parse(d))
@@ -17,7 +17,7 @@ export const getInsuranceCardPending = createServerFn({ method: "POST" })
     return loadCardPending(supabaseAdmin, data.applicationId);
   });
 
-/** Staff: mark Updated Card Pending (needs a card already on file). Audit row only. */
+/** Staff: mark ID Card Pending (needs a card already on file). Audit row only. */
 export const markInsuranceCardPending = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ applicationId: UUID, note: z.string().trim().max(120).optional() }).parse(d))

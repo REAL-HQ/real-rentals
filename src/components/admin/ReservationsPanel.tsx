@@ -33,7 +33,7 @@ import { ReserveCarDialog } from "./ReserveCarDialog";
 import { SwitchReservationVehicleDialog } from "./SwitchReservationVehicleDialog";
 import { OnHoldBadge, PutOnHoldDialog, ResumeHoldDialog } from "./OnHoldDialogs";
 import { InsuranceDeclineDialog } from "./InsuranceDecision";
-import { CardPendingChip } from "./InsuranceCardPending";
+import { ReservedStageChip } from "./InsuranceCardPending";
 import { ReservationActivateDialog } from "./ReservationActivateDialog";
 import { RenterCreditsCard } from "./RenterCreditsCard";
 import { convertReservationFeeToCredit } from "@/lib/rental-hold.functions";
@@ -393,7 +393,8 @@ export function ReservationsPanel({
                       ) : row.insuranceDeclined ? (
                         <span className="mt-0.5 block text-[11px] text-[#55555E]" data-insurance-declined="true">{row.insuranceDeclined}</span>
                       ) : null}
-                      {row.cardPending ? <span className="mt-0.5 block"><CardPendingChip note={row.cardPending.note} /></span> : null}
+                      {/* One process tag: ID Card Pending, then Pickup Pending until the rental goes active. */}
+                      <span className="mt-0.5 block empty:hidden" data-testid="reserved-stage-tag"><ReservedStageChip status={row.status} cardPending={row.cardPending} /></span>
                       {row.bookedBy === "renter" ? (
                         <span
                           data-booked-by="renter"

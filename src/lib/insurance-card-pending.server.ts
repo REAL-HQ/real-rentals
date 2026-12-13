@@ -1,5 +1,5 @@
 /**
- * Server side of Card Pending (see insurance-card-pending.ts). Kept free of
+ * Server side of ID Card Pending (see insurance-card-pending.ts). Kept free of
  * createServerFn so tests drive it with a fake database. Audit rows only.
  */
 import {
@@ -33,7 +33,7 @@ async function loadCards(admin: Admin, ids: readonly string[]): Promise<Map<stri
 }
 
 /**
- * The Card Pending flag in force per application. A failed read returns no
+ * The ID Card Pending flag in force per application. A failed read returns no
  * flags: the tag is a hint for staff, never a gate.
  */
 export async function loadCardPendings(admin: Admin, applicationIds: readonly string[]): Promise<Map<string, CardPending>> {
@@ -80,7 +80,7 @@ export async function loadCardPending(admin: Admin, applicationId: string): Prom
 }
 
 /**
- * Mark "Updated Card Pending". Needs an issued card already on file: the card
+ * Mark "ID Card Pending". Needs an issued card already on file: the card
  * stays the renter's card, this only tells the team a newer one is coming.
  * Writes one audit row and nothing else. Throws when it is not saved.
  */
@@ -99,7 +99,7 @@ export async function markCardPending(admin: Admin, actor: CardPendingActor, inp
     action: CARD_PENDING_SET_ACTION,
     entity_type: "application",
     entity_id: input.applicationId,
-    summary: `Updated insurance card pending for ${String(app.data.full_name ?? "this renter")}`.slice(0, 300),
+    summary: `ID Card Pending for ${String(app.data.full_name ?? "this renter")}`.slice(0, 300),
     metadata: { application_id: input.applicationId, note: note.note, card_as_of: cardAsOf },
   });
   if (ins?.error) throw new Error("Could Not Save. Nothing Was Changed.");
@@ -115,7 +115,7 @@ export async function clearCardPending(admin: Admin, actor: CardPendingActor, in
     action: CARD_PENDING_CLEARED_ACTION,
     entity_type: "application",
     entity_id: input.applicationId,
-    summary: "Updated insurance card pending cleared",
+    summary: "ID Card Pending cleared",
     metadata: { application_id: input.applicationId, cleared_by: "staff" },
   });
   if (ins?.error) throw new Error("Could Not Clear. Nothing Was Changed.");
