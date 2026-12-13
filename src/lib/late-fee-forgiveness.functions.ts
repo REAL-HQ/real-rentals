@@ -92,3 +92,27 @@ export const undoRentalLateFeeForgiveness = createServerFn({ method: "POST" })
     });
     return { ok: true as const, amount: res.amount };
   });
+
+/** A deal that stops a week's late fees after N days (or removes that cap with null). Manager and above. Sends nothing. */
+export const capRentalLateFees = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    rentalId: z.string().uuid(),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    maxDays: z.number().int().min(0).max(30).nullable(),
+    reason: z.string().min(1).max(500),
+  }).strict().parse(d))
+  .handler(async ({ data, context }) => {
+    const actor = await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { setLateFeeCap } = await import("@/lib/late-fee-forgiveness.server");
+    const res = await setLateFeeCap(supabaseAdmin as any, data, { userId: actor.userId, email: actor.email ?? null });
+    await logAudit(actor, {
+      action: "late_fee.capped",
+      summary: res.maxDays == null ? `Removed the late fee cap for the week due ${res.dueDate}` : `Capped late fees at ${res.maxDays} day${res.maxDays === 1 ? "" : "s"} for the week due ${res.dueDate}`,
+      entityType: "rental",
+      entityId: data.rentalId,
+      metadata: { ...data, open_before: res.openBefore, open_after: res.openAfter, payment_updates: res.paymentUpdates, warnings: res.warnings, actor_email: actor.email ?? null, stripe_touched: false, renter_notified: false },
+    });
+    return { ok: true as const, maxDays: res.maxDays, openBefore: res.openBefore, openAfter: res.openAfter, warnings: res.warnings };
+  });

@@ -35,6 +35,8 @@ export function ledgerPolicyFrom(raw: unknown): LedgerPolicy {
 
 export type LedgerWaiver = { dueDate: string; waivedThrough: string | null; byEmail?: string | null; at?: string | null; reason?: string | null };
 export type LedgerDeal = { from: string; through: string };
+/** A deal that limits the week's fees to N chargeable days (rent_late_fee_caps). Waived and deal days do not count toward N. */
+export type LedgerCap = { dueDate: string; maxDays: number };
 export type LedgerForgiveness = {
   id: string;
   dueDate: string;
@@ -94,6 +96,10 @@ export type LedgerWeek = {
   wholeWeekWaived: boolean;
   /** Nominal fees on days staff waived (rent_late_fee_waivers); never counted in gross. */
   waived: number;
+  /** The deal cap on chargeable days for this week, when one is set (rent_late_fee_caps). */
+  capDays: number | null;
+  /** True when the deal cap stopped a fee that would otherwise have been charged. */
+  capDaysReached: boolean;
 };
 
 export type Ledger = { weeks: LedgerWeek[]; totalOpen: number; totalForgiven: number; totalPaid: number; totalGross: number; totalWaived: number };
@@ -112,6 +118,7 @@ export function buildLedgerWeek(args: {
   week: LedgerWeekInput;
   waivers?: LedgerWaiver[];
   deals?: LedgerDeal[];
+  caps?: LedgerCap[];
   forgiveness?: LedgerForgiveness[];
   /** Late-fee dollars collected separately (one-off late_fee payments) applied to this week, oldest day first. */
   paidPool?: number;
@@ -125,6 +132,9 @@ export function buildLedgerWeek(args: {
   let running = 0;
   let chargeIndex = 0;
   let capReached = false;
+  const capRow = (args.caps ?? []).find((c) => String(c.dueDate).slice(0, 10) === due) ?? null;
+  const capDays = capRow ? Math.max(0, Math.floor(Number(capRow.maxDays))) : null;
+  let capDaysReached = false;
   for (let day = 1; day <= daysLate; day++) {
     if (day <= policy.grace) continue;
     const feeDate = addDays(due, day);
@@ -139,6 +149,7 @@ export function buildLedgerWeek(args: {
       fees.push({ id, dueDate: due, feeDate, day, amount: 0, paid: 0, forgiven: 0, open: 0, status: "paused", credits: [] });
       continue;
     }
+    if (capDays != null && chargeIndex >= capDays) { capDaysReached = true; break; }
     chargeIndex++;
     let amount = policy.daily + (chargeIndex === 1 ? policy.flat : 0);
     if (policy.cap > 0) amount = Math.min(amount, Math.max(0, policy.cap - running));
@@ -187,7 +198,7 @@ export function buildLedgerWeek(args: {
   const sum = (k: "amount" | "forgiven" | "paid" | "open") => r2(chargeable.reduce((t, f) => t + f[k], 0));
   return {
     dueDate: due, owing: week.owing, settled: !!week.settled, paymentId: week.paymentId ?? null, fees,
-    gross: sum("amount"), forgiven: sum("forgiven"), paid: sum("paid"), open: sum("open"), capReached, wholeWeekWaived: !!whole,
+    gross: sum("amount"), forgiven: sum("forgiven"), paid: sum("paid"), open: sum("open"), capReached, wholeWeekWaived: !!whole, capDays, capDaysReached,
     waived: (() => { const n = r2(fees.filter((f) => f.status === "waived").reduce((t, f) => t + f.amount, 0)); return policy.cap > 0 ? Math.min(n, policy.cap) : n; })(),
   };
 }
@@ -197,6 +208,7 @@ export function buildLedger(args: {
   weeks: LedgerWeekInput[];
   waivers?: LedgerWaiver[];
   deals?: LedgerDeal[];
+  caps?: LedgerCap[];
   forgiveness?: LedgerForgiveness[];
   /** Total of separately collected late fees (paid late_fee rows), spread oldest week first across owing weeks. */
   paidLateFees?: number;
@@ -208,7 +220,7 @@ export function buildLedger(args: {
   let pool = r2(Math.max(0, args.paidLateFees ?? 0));
   const weeks: LedgerWeek[] = [];
   for (const w of inputs) {
-    const built = buildLedgerWeek({ policy: args.policy, week: w, waivers: args.waivers, deals: args.deals, forgiveness: args.forgiveness, paidPool: w.settled ? 0 : pool });
+    const built = buildLedgerWeek({ policy: args.policy, week: w, waivers: args.waivers, deals: args.deals, caps: args.caps, forgiveness: args.forgiveness, paidPool: w.settled ? 0 : pool });
     if (!w.settled) pool = r2(Math.max(0, pool - built.paid));
     weeks.push(built);
   }

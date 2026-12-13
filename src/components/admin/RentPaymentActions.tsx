@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MANUAL_METHODS, easternParts, money } from "@/lib/rent-reminders";
 import { recordRentPayment, waiveLateFee, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
+import { capRentalLateFees } from "@/lib/late-fee-forgiveness.functions";
 import { invalidateLedger } from "@/lib/ledger-refresh";
 
 // Active Rentals → Record Payment (manual payers only) and Waive Late Fee.
@@ -82,23 +83,40 @@ export function RecordPaymentDialog({
   );
 }
 
+type FeeDealMode = "week" | "today" | "date" | "cap";
+
 export function WaiveLateFeeDialog({
-  open, onOpenChange, rentalId, driverName, status, onSaved,
+  open, onOpenChange, rentalId, driverName, status, recordedFee, onSaved,
 }: {
-  open: boolean; onOpenChange: (v: boolean) => void; rentalId: string; driverName: string; status: RentalLateFeeStatus | undefined; onSaved: () => void;
+  open: boolean; onOpenChange: (v: boolean) => void; rentalId: string; driverName: string; status: RentalLateFeeStatus | undefined;
+  /** Late fees recorded on the unpaid rent rows (what the Status column shows). Falls back to the Stripe-based estimate. */
+  recordedFee?: number | null; onSaved: () => void;
 }) {
   const save = useServerFn(waiveLateFee);
-  const [wholeWeek, setWholeWeek] = useState(true);
+  const saveCap = useServerFn(capRentalLateFees);
+  const [mode, setMode] = useState<FeeDealMode>("week");
+  const [throughDate, setThroughDate] = useState(easternParts(new Date()).date);
+  const [capDays, setCapDays] = useState("3");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const dueDate = status?.dueDate ?? null;
+  // The oldest rent week still owed (from the rent rows), else the Stripe invoice's date.
+  const dueDate = status?.openWeeks?.[0] ?? status?.dueDate ?? null;
+  const feeNow = recordedFee ?? status?.lateFee ?? null;
   const submit = async () => {
     if (!dueDate) { toast.error("No Due Date To Waive"); return; }
     if (!reason.trim()) { toast.error("Enter A Reason"); return; }
+    const days = Number(capDays);
+    if (mode === "cap" && !(Number.isInteger(days) && days >= 0 && days <= 30)) { toast.error("Days Must Be 0 To 30"); return; }
+    if (mode === "date" && throughDate < dueDate) { toast.error("Pick A Date After The Due Date"); return; }
     setBusy(true);
     try {
-      await save({ data: { rentalId, dueDate, wholeWeek, reason: reason.trim(), amountWaived: status?.lateFee ?? null } });
-      toast.success("Late Fee Waived");
+      if (mode === "cap") {
+        await saveCap({ data: { rentalId, dueDate, maxDays: days, reason: reason.trim() } });
+        toast.success(`Late Fees Capped At ${days} Day${days === 1 ? "" : "s"}`);
+      } else {
+        await save({ data: { rentalId, dueDate, wholeWeek: mode === "week", ...(mode === "date" ? { throughDate } : {}), reason: reason.trim(), amountWaived: feeNow } });
+        toast.success("Late Fee Waived");
+      }
       invalidateLedger();
       onOpenChange(false);
       onSaved();
@@ -114,14 +132,22 @@ export function WaiveLateFeeDialog({
         <DialogHeader><DialogTitle>Waive Late Fee: {driverName}</DialogTitle></DialogHeader>
         <div className="grid gap-3 text-sm">
           <p className="text-[#55555E]">
-            Week Due {dueDate ?? "Unknown"} · Late Fee Now {status ? money(status.lateFee) : "Unavailable"}. Nothing is sent to the renter.
+            Week Due {dueDate ?? "Unknown"} · Late Fee Now {feeNow == null ? "Unavailable" : money(feeNow)}. Nothing is sent to the renter.
           </p>
           <Field label="Waive">
-            <AppSelect className={input} value={wholeWeek ? "week" : "today"} onChange={(e) => setWholeWeek(e.target.value === "week")} aria-label="Waive">
+            <AppSelect className={input} value={mode} onChange={(e) => setMode(e.target.value as FeeDealMode)} aria-label="Waive">
               <option value="week">Whole Week</option>
               <option value="today">Through Today Only</option>
+              <option value="date">Through Date</option>
+              <option value="cap">Cap Days</option>
             </AppSelect>
           </Field>
+          {mode === "date" ? (
+            <Field label="Through"><input type="date" className={input} value={throughDate} min={dueDate ?? undefined} onChange={(e) => setThroughDate(e.target.value)} aria-label="Through Date" /></Field>
+          ) : null}
+          {mode === "cap" ? (
+            <Field label="Days"><input type="number" min={0} max={30} step={1} className={input} value={capDays} onChange={(e) => setCapDays(e.target.value)} aria-label="Cap Days" /></Field>
+          ) : null}
           <Field label="Reason"><input className={input} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" /></Field>
         </div>
         <DialogFooter>

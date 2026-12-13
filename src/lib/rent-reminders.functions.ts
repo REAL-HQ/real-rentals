@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
 import { logAudit } from "@/lib/audit";
+import { lateFeeDealChips, type LateFeeDealChip } from "@/lib/late-fee-deals";
 import {
   DEFAULT_TEMPLATES,
   MANUAL_METHODS,
@@ -33,6 +34,10 @@ export type RentalLateFeeStatus = {
   /** Late fees staff forgave on the weeks still owed. */
   forgiven: number;
   balance: number;
+  /** Due dates of the rent rows still owed past their date. This is what the Status column and the waive and cap tools work from (the Stripe-only view above misses a renter whose subscription invoice was replaced by a one-off one). */
+  openWeeks: string[];
+  /** Special late fee deals on those weeks, for the Status column: paused, waived or capped. */
+  deals: LateFeeDealChip[];
   /** Set when a daily rent plan is in force: dollars per ET day. */
   dailyRate?: number | null;
 };
@@ -45,7 +50,32 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
     const { loadBillingStates } = await import("@/lib/rent-reminders.server");
     const today = easternParts(new Date()).date;
     const { states, errors } = await loadBillingStates(supabaseAdmin as any, {}, today);
+    // Weeks still owed come from the rent rows themselves (the same rows the Due cell adds up), and the deal
+    // notes from the same tables the daily sweep reads, so the Status column cannot disagree with either.
+    const { loadLateFeeContext, ADJUSTABLE_STATUSES } = await import("@/lib/late-fee-forgiveness.server");
+    const ids = states.map((s) => s.rentalId);
+    const openWeeksBy = new Map<string, string[]>();
+    let ctx: Awaited<ReturnType<typeof loadLateFeeContext>> | null = null;
+    if (ids.length) {
+      try {
+        ctx = await loadLateFeeContext(supabaseAdmin as any, ids);
+        const pay = await supabaseAdmin.from("payments").select("rental_id,due_date").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today);
+        for (const p of (pay.error ? [] : pay.data ?? []) as any[]) {
+          const list = openWeeksBy.get(p.rental_id) ?? openWeeksBy.set(p.rental_id, []).get(p.rental_id)!;
+          list.push(String(p.due_date).slice(0, 10));
+        }
+      } catch {
+        ctx = null;
+      }
+    }
     const rows = states.map((s) => {
+      const openWeeks = [...new Set(openWeeksBy.get(s.rentalId) ?? [])].sort();
+      const deals = ctx && !s.dailyPlan
+        ? lateFeeDealChips({
+            today, dueDates: openWeeks, policy: ctx.policy,
+            waivers: ctx.waiversBy.get(s.rentalId) ?? [], deals: ctx.dealsBy.get(s.rentalId) ?? [], caps: ctx.capsBy.get(s.rentalId) ?? [],
+          })
+        : [];
       // Every week still owed (a Stripe renter can have more than one failed invoice), read
       // through the same ledger as Manage Late Fees: waivers, deal days, cap and forgiveness.
       // Daily rent plans carry no late fee (rent-standing.ts); what is owed is the unpaid days.
@@ -54,7 +84,7 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
         return {
           rentalId: s.rentalId, mode: s.mode, dueDate: s.dueDate, owing: s.owing, rentOwed: s.rentOwed,
           daysLate, lateFee: 0, forgiven: 0, waived: false, balance: Math.round(s.rentOwed * 100) / 100,
-          dailyRate: s.dailyPlan.rate,
+          openWeeks: [], deals: [], dailyRate: s.dailyPlan.rate,
         };
       }
       const dues = s.owing && s.dueDate ? [s.dueDate, ...(s.otherInvoices ?? []).map((o) => o.createdOn)] : [];
@@ -64,7 +94,7 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
       const primary = s.owing && s.dueDate ? lateFeeFor({ dueDate: s.dueDate, today, waivers: s.waivers }) : { daysLate: 0, fee: 0, waived: false };
       return {
         rentalId: s.rentalId, mode: s.mode, dueDate: s.dueDate, owing: s.owing, rentOwed: s.rentOwed,
-        daysLate: primary.daysLate, lateFee, forgiven,
+        daysLate: primary.daysLate, lateFee, forgiven, openWeeks, deals,
         waived: s.owing && lateFee <= 0 && (primary.waived || forgiven > 0),
         balance: Math.round((s.rentOwed + lateFee) * 100) / 100,
       };
@@ -104,16 +134,18 @@ export const waiveLateFee = createServerFn({ method: "POST" })
     rentalId: z.string().uuid(),
     dueDate: isoDate,
     wholeWeek: z.boolean(),
+    /** Waive the days up to this date (today or later). Absent = through today. Ignored for a whole week. */
+    throughDate: isoDate.optional(),
     reason: z.string().min(1).max(500),
     amountWaived: z.number().min(0).max(100000).nullable(),
   }).strict().parse(d))
   .handler(async ({ data, context }) => {
     const actor = await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { waiveRentLateFee } = await import("@/lib/rent-reminders.server");
+    const { waiveLateFeeAndSync } = await import("@/lib/late-fee-forgiveness.server");
     const today = easternParts(new Date()).date;
-    const waivedThrough = data.wholeWeek ? null : (today < data.dueDate ? data.dueDate : today);
-    const res = await waiveRentLateFee(supabaseAdmin as any, {
+    const waivedThrough = data.wholeWeek ? null : (data.throughDate ?? (today < data.dueDate ? data.dueDate : today));
+    const res = await waiveLateFeeAndSync(supabaseAdmin as any, {
       rentalId: data.rentalId, dueDate: data.dueDate, waivedThrough, reason: data.reason, amountWaived: data.amountWaived,
     }, { userId: actor.userId, email: actor.email ?? null });
     await logAudit(actor, {

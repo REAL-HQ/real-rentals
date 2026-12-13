@@ -82,6 +82,8 @@ export function computeLateFee(args: {
   excludedDays?: number;
   /** Dollars staff forgave on this payment's week (late_fee_forgiveness), taken off after the cap. */
   forgivenAmount?: number;
+  /** A deal that limits this week to N chargeable days (rent_late_fee_caps). Null or absent = no deal cap. */
+  capDays?: number | null;
 }): FeeComputation {
   const { policy, dueDate, today, alreadyCharged, appliedThrough } = args;
   const none = { addition: 0, appliedThrough: appliedThrough ?? dueDate, reason: "" };
@@ -96,7 +98,9 @@ export function computeLateFee(args: {
     return { ...none, reason: "already assessed today" };
   }
 
-  const chargeableDays = Math.max(0, daysLate - policy.grace_days - Math.max(0, Math.floor(args.excludedDays ?? 0)));
+  let chargeableDays = Math.max(0, daysLate - policy.grace_days - Math.max(0, Math.floor(args.excludedDays ?? 0)));
+  // A deal cap ("fees stop after N days") limits the chargeable days; the policy ceiling below still applies.
+  if (args.capDays != null && Number.isFinite(args.capDays)) chargeableDays = Math.min(chargeableDays, Math.max(0, Math.floor(args.capDays)));
 
   // Compute what the total *should* be today and charge the difference,
   // rather than incrementing. Two things fall out of that: a missed run
@@ -152,6 +156,23 @@ const etDay = (iso: unknown): string | null => {
   return Number.isFinite(t) ? easternToday(new Date(t)) : null;
 };
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * Deal caps by rental and due date (rent_late_fee_caps: "fees stop after N days").
+ * Absent until its migration is applied (drizzle/migrations/0032_late_fee_caps.sql): then no week has a cap.
+ */
+export async function loadFeeCaps(admin: any, rentalIds: string[]): Promise<Map<string, { dueDate: string; maxDays: number }[]>> {
+  const out = new Map<string, { dueDate: string; maxDays: number }[]>();
+  if (!rentalIds.length) return out;
+  const res = await admin.from("rent_late_fee_caps").select("rental_id,due_date,max_days").in("rental_id", rentalIds);
+  if (res?.error) return out;
+  for (const c of (res?.data ?? []) as any[]) {
+    const max = Number(c.max_days);
+    if (!Number.isFinite(max) || max < 0) continue;
+    (out.get(c.rental_id) ?? out.set(c.rental_id, []).get(c.rental_id)!).push({ dueDate: String(c.due_date).slice(0, 10), maxDays: Math.floor(max) });
+  }
+  return out;
+}
 
 export type DealWindow = { from: string; through: string };
 /**
@@ -256,6 +277,7 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
     paidRentBy = await loadPaidRentByRental(supabaseAdmin, rentalIds);
     dailyPlans = await loadDailyRentPlans(supabaseAdmin);
   }
+  const capsBy = rentalIds.length ? await loadFeeCaps(supabaseAdmin, rentalIds) : new Map<string, { dueDate: string; maxDays: number }[]>();
   const waiversBy = new Map<string, any[]>();
   for (const w of (waiverRes.error ? [] : waiverRes.data ?? []) as any[]) (waiversBy.get(w.rental_id) ?? waiversBy.set(w.rental_id, []).get(w.rental_id)!).push(w);
   // Late fees stop once the car is back at the shop (D33).
@@ -310,6 +332,7 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
         appliedThrough: (p.late_fee_applied_through as string | null) ?? null,
         excludedDays: excluded.days,
         forgivenAmount: p.rental_id ? forgivenBy.get(`${p.rental_id}|${String(p.due_date).slice(0, 10)}`) ?? 0 : 0,
+        capDays: p.rental_id ? (capsBy.get(p.rental_id) ?? []).find((c) => c.dueDate === String(p.due_date).slice(0, 10))?.maxDays ?? null : null,
       });
       run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition: result.addition, reason: excluded.wholeWeekWaived ? "week waived" : asOf !== todayStr ? `${result.reason || "nothing due"} (car returned ${asOf})` : result.reason });
       if (opts.dryRun) {

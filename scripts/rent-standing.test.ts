@@ -239,7 +239,9 @@ describe("every display reads the same rule", () => {
   });
   test("the Late amount only shows beside an overdue badge", () => {
     const src = readFileSync("src/components/admin/ActiveRentalsPanel.tsx", "utf8");
-    expect(src).toMatch(/lateDue = \(fee\?\.lateFee \?\? 0\) > 0 && !fee\?\.waived && \(row\.overdueDays \?\? 0\) > 0/);
+    // Late reads the fees recorded on the unpaid rent rows (Dec 12 2026, t1067u), and still only beside an overdue badge.
+    expect(src).toMatch(/lateAmount = row\.lateFeesOwed != null \? row\.lateFeesOwed : fee && !fee\.waived \? fee\.lateFee : 0/);
+    expect(src).toMatch(/lateDue = lateAmount > 0 && \(row\.overdueDays \?\? 0\) > 0/);
   });
   test("Payments: Type column and filter use the shared category; Outstanding skips weeks paid on another row", () => {
     const src = readFileSync("src/components/admin/PaymentsPanel.tsx", "utf8");

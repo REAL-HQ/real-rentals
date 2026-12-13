@@ -279,7 +279,7 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
       phone: app.phone ?? null, email: app.email ?? null, weeklyRate: Number(r.weekly_rate ?? 0),
       waivers: waiversBy.get(r.id) ?? [],
       ...(feeCtx
-        ? { forgiveness: feeCtx.forgivenessBy.get(r.id) ?? [], deals: feeCtx.dealsBy.get(r.id) ?? [], lateFeePolicy: feeCtx.policy }
+        ? { forgiveness: feeCtx.forgivenessBy.get(r.id) ?? [], deals: feeCtx.dealsBy.get(r.id) ?? [], caps: feeCtx.capsBy.get(r.id) ?? [], lateFeePolicy: feeCtx.policy }
         : {}),
     };
     const plan = activeDailyPlan(dailyPlans.get(r.id) ?? null, today);
