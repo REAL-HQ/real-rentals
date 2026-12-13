@@ -3,7 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
 import { logAudit } from "@/lib/audit";
-import { lateFeeDealChips, type LateFeeDealChip } from "@/lib/late-fee-deals";
+import type { LateFeeDealChip } from "@/lib/late-fee-deals";
 import {
   DEFAULT_TEMPLATES,
   MANUAL_METHODS,
@@ -52,33 +52,25 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
     const { states, errors } = await loadBillingStates(supabaseAdmin as any, {}, today);
     // Weeks still owed come from the rent rows themselves (the same rows the Due cell adds up), and the deal
     // notes from the same tables the daily sweep reads, so the Status column cannot disagree with either.
-    const { loadLateFeeContext, ADJUSTABLE_STATUSES } = await import("@/lib/late-fee-forgiveness.server");
+    // Deal chips are NOT built here (see getRentalLateFeeDeals): this request already walks Stripe per rental, and the
+    // extra late fee context reads made it fail live (most likely the host's subrequest budget), and every chip vanished.
+    const { ADJUSTABLE_STATUSES } = await import("@/lib/late-fee-forgiveness.server");
     const ids = states.map((s) => s.rentalId);
     const openWeeksBy = new Map<string, string[]>();
-    const dealRowsBy = new Map<string, { notes: unknown; lateFees: unknown }[]>();
-    let ctx: Awaited<ReturnType<typeof loadLateFeeContext>> | null = null;
     if (ids.length) {
       try {
-        ctx = await loadLateFeeContext(supabaseAdmin as any, ids);
-        const pay = await supabaseAdmin.from("payments").select("rental_id,due_date,notes,late_fees").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today);
+        const pay = await supabaseAdmin.from("payments").select("rental_id,due_date").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today);
         for (const p of (pay.error ? [] : pay.data ?? []) as any[]) {
           const list = openWeeksBy.get(p.rental_id) ?? openWeeksBy.set(p.rental_id, []).get(p.rental_id)!;
           list.push(String(p.due_date).slice(0, 10));
-          (dealRowsBy.get(p.rental_id) ?? dealRowsBy.set(p.rental_id, []).get(p.rental_id)!).push({ notes: p.notes, lateFees: p.late_fees });
         }
       } catch {
-        ctx = null;
+        // Open weeks are a nicety for the Waive window; Stripe's failed invoice date is the fallback.
       }
     }
     const rows = states.map((s) => {
       const openWeeks = [...new Set(openWeeksBy.get(s.rentalId) ?? [])].sort();
-      const deals = ctx && !s.dailyPlan
-        ? lateFeeDealChips({
-            today, dueDates: openWeeks, policy: ctx.policy,
-            waivers: ctx.waiversBy.get(s.rentalId) ?? [], deals: ctx.dealsBy.get(s.rentalId) ?? [], caps: ctx.capsBy.get(s.rentalId) ?? [],
-            dealRows: dealRowsBy.get(s.rentalId) ?? [],
-          })
-        : [];
+      const deals: LateFeeDealChip[] = [];
       // Every week still owed (a Stripe renter can have more than one failed invoice), read
       // through the same ledger as Manage Late Fees: waivers, deal days, cap and forgiveness.
       // Daily rent plans carry no late fee (rent-standing.ts); what is owed is the unpaid days.
@@ -103,6 +95,19 @@ export const getRentalLateFees = createServerFn({ method: "GET" })
       };
     });
     return { rows, errors };
+  });
+
+/**
+ * Status column deal chips for every active rental (Paused Until, Waived, Capped, Deal $X). Database only, a fixed
+ * number of queries, no Stripe, so it cannot fail for the reason getRentalLateFees did. Manager and above.
+ */
+export const getRentalLateFeeDeals = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ rows: { rentalId: string; openWeeks: string[]; deals: LateFeeDealChip[] }[] }> => {
+    await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadDealChips } = await import("@/lib/late-fee-forgiveness.server");
+    return { rows: await loadDealChips(supabaseAdmin as any, easternParts(new Date()).date) };
   });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
