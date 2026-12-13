@@ -49,7 +49,7 @@ export type LateFeeContext = {
   waiversBy: Map<string, LedgerWaiver[]>;
   forgivenessBy: Map<string, LedgerForgiveness[]>;
   dealsBy: Map<string, LedgerDeal[]>;
-  /** Deal caps on chargeable days per week (rent_late_fee_caps). Empty until proposed/late-fee-caps-v1.sql is applied. */
+  /** Deal caps on chargeable days per week (rent_late_fee_caps). Empty until drizzle/migrations/0032_late_fee_caps.sql has run. */
   capsBy: Map<string, LedgerCap[]>;
   /** False until the late_fee_forgiveness migration is applied. */
   forgivenessTable: boolean;

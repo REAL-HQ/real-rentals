@@ -286,18 +286,25 @@ describe("wiring and the proposed update", () => {
     expect(cap).toContain("requireManager");
     expect(cap).not.toContain("requireOwner");
   });
-  test("the cap table is proposed, not in migrations, and is read-tolerant", () => {
-    const sql = read("proposed/late-fee-caps-v1.sql");
-    expect(sql).toMatch(/PROPOSED, NOT APPLIED/);
+  test("the cap table ships as drizzle migration 0032 (idempotent, journaled), not in supabase/migrations", () => {
+    const sql = read("drizzle/migrations/0032_late_fee_caps.sql");
     expect(sql).toMatch(/CREATE TABLE IF NOT EXISTS public\.rent_late_fee_caps/);
     expect(sql).toMatch(/UNIQUE \(rental_id, due_date\)/);
     expect(sql).toMatch(/max_days integer NOT NULL CHECK \(max_days >= 0 AND max_days <= 30\)/);
     expect(sql).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(sql).toMatch(/DROP POLICY IF EXISTS/);
+    expect(sql).toMatch(/DROP TRIGGER IF EXISTS/);
+    expect(sql).not.toMatch(/\b(UPDATE|DELETE FROM|INSERT INTO)\s+public\.(payments|rentals|rent_late_fee_waivers)/i);
+    const journal = JSON.parse(read("drizzle/migrations/meta/_journal.json"));
+    const last = journal.entries.at(-1);
+    expect(last).toMatchObject({ idx: 32, tag: "0032_late_fee_caps", breakpoints: true });
+    expect(last.when).toBeGreaterThan(journal.entries.at(-2).when);
+    expect(existsSync("drizzle/migrations/meta/0032_snapshot.json")).toBe(true);
     for (const f of readdirSync("supabase/migrations")) expect(read(`supabase/migrations/${f}`)).not.toContain("rent_late_fee_caps");
-    expect(existsSync("proposed/late-fee-caps-v1.sql")).toBe(true);
+    expect(existsSync("proposed/late-fee-caps-v1.sql")).toBe(false);
   });
   test("no renter phone numbers or emails in the new code", () => {
-    for (const p of ["src/lib/late-fee-deals.ts", "scripts/status-late-fees.test.ts", "proposed/late-fee-caps-v1.sql"]) {
+    for (const p of ["src/lib/late-fee-deals.ts", "scripts/status-late-fees.test.ts", "drizzle/migrations/0032_late_fee_caps.sql"]) {
       expect(read(p)).not.toMatch(/\+1\d{10}|\b[\w.]+@(gmail|yahoo|outlook|icloud)\.com/);
     }
   });

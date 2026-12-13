@@ -159,7 +159,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 
 /**
  * Deal caps by rental and due date (rent_late_fee_caps: "fees stop after N days").
- * Absent until its migration is applied (proposed/late-fee-caps-v1.sql): then no week has a cap.
+ * Absent until its migration is applied (drizzle/migrations/0032_late_fee_caps.sql): then no week has a cap.
  */
 export async function loadFeeCaps(admin: any, rentalIds: string[]): Promise<Map<string, { dueDate: string; maxDays: number }[]>> {
   const out = new Map<string, { dueDate: string; maxDays: number }[]>();

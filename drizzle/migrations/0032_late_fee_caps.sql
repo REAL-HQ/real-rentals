@@ -1,25 +1,10 @@
--- =============================================================================
--- Late fee caps (a deal that stops a week's late fees after N days)       v1
--- PROPOSED, NOT APPLIED. Needs Dolmar's approval before it runs on production.
---
--- Why: Dolmar works out special deals with renters ("fees stop after 3 days").
--- Waiving days (rent_late_fee_waivers, whole week or through a date) and pausing
--- fees during an approved payment deal (payment_text_pauses) already exist. A
--- limit on how many days of fees can build up did not. This adds that, and only that.
---
--- What reads it (all tolerate the table being absent, so merging code first is safe):
---   * the daily late fee sweep (late-fees.server.ts applyLateFees): chargeable days
---     for the week are limited to max_days. Waived and deal days do not count.
---   * the late fee ledger, the reminder texts and Manage Late Fees (late-fee-ledger.ts).
---   * Bookings > Active Status column: shows "Capped N Days".
---   * Waive Late Fee dialog, "Cap Days" (setLateFeeCap): saves the row and lowers the
---     open rent row (late_fees and balance_due) to what the cap allows.
---
--- One row per rental and due week. max_days = 0 means no fees for that week.
--- Nothing here sends a message, touches Stripe, or changes an existing row.
+-- Late fee caps: a deal that stops a week's late fees after N days ("Capped 3 Days").
+-- Approved by Dolmar Dec 12 2026 ("publish", t1068u) with PR 757. Additive and idempotent: one new table,
+-- its RLS policy, grants and an updated_at trigger. No existing row is changed; nothing is sent; Stripe untouched.
+-- Read by the daily late fee sweep, the late fee ledger, reminder texts, Manage Late Fees and the
+-- Bookings > Active Status column. Every reader tolerates the table being absent.
+-- One row per rental and due week; max_days = 0 means no fees for that week.
 -- Rollback: DROP TABLE public.rent_late_fee_caps;  (fees already lowered stay lowered)
--- =============================================================================
-
 CREATE TABLE IF NOT EXISTS public.rent_late_fee_caps (
   id uuid PRIMARY KEY DEFAULT extensions.gen_random_uuid(),
   rental_id uuid NOT NULL REFERENCES public.rentals(id) ON DELETE CASCADE,
@@ -32,17 +17,20 @@ CREATE TABLE IF NOT EXISTS public.rent_late_fee_caps (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (rental_id, due_date)
 );
-
+--> statement-breakpoint
 ALTER TABLE public.rent_late_fee_caps ENABLE ROW LEVEL SECURITY;
-
+--> statement-breakpoint
 DROP POLICY IF EXISTS "Managers manage late fee caps" ON public.rent_late_fee_caps;
+--> statement-breakpoint
 CREATE POLICY "Managers manage late fee caps" ON public.rent_late_fee_caps
   FOR ALL TO authenticated USING (private.is_manager()) WITH CHECK (private.is_manager());
-
+--> statement-breakpoint
 REVOKE ALL ON public.rent_late_fee_caps FROM anon;
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.rent_late_fee_caps TO authenticated;
+--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.rent_late_fee_caps TO service_role;
-
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.touch_rent_late_fee_caps()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
 BEGIN
@@ -50,7 +38,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
+--> statement-breakpoint
 DROP TRIGGER IF EXISTS rent_late_fee_caps_touch ON public.rent_late_fee_caps;
+--> statement-breakpoint
 CREATE TRIGGER rent_late_fee_caps_touch BEFORE UPDATE ON public.rent_late_fee_caps
   FOR EACH ROW EXECUTE FUNCTION public.touch_rent_late_fee_caps();
