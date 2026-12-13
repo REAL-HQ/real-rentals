@@ -230,7 +230,7 @@ describe("rendered lists", () => {
     assert.equal(html.includes(">Open<"), false);
     assert.match(html, /\$12,345/);
     assert.match(html, /data-testid="revenue-cell"[^>]*>—</);
-    assert.match(html, /data-row-href="\/admin\?tab=bookings&amp;view=past&amp;id=r1"/);
+    assert.match(html, /data-row-href="\/admin\?tab=bookings&amp;view=active&amp;id=r1&amp;detail=open"/);
     assert.match(html, /aria-label="Actions For Dana Rivers"/);
     assert.match(html, /tabindex="0"/);
   });

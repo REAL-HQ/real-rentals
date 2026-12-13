@@ -46,7 +46,7 @@ describe("Bookings Reserved tab", () => {
     assert.doesNotMatch(panel, />Open<\/th>/);
     assert.match(panel, /<VehicleCell/);
     assert.match(panel, /vinLast6: row\.vinLast6/);
-    assert.match(panel, /view: "past", id: row\.id/);
+    assert.match(panel, /bookingRowSearch\("reserved", row\.id\)/);
     assert.match(panel, /Reserve A Car/);
     assert.match(panel, /No Reserved Vehicles/);
     assert.equal(/"Deposit"|Record Deposit|Deposit Off|>Booked</.test(panel), false);

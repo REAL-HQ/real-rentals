@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CalendarCheck, Loader2, MoreHorizontal } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
+import { BOOKING_FROM_LIST_STATE, bookingRowSearch } from "@/lib/bookings-workspace";
 import { EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { VehicleCell } from "./VehicleCell";
@@ -375,8 +376,9 @@ export function ReservationsPanel({
                     data-testid="reserved-row"
                     data-reservation-id={row.id}
                     {...rowOpenProps(
-                      () => void navigate({ to: "/admin", search: { tab: "bookings", view: "past", id: row.id } as never }),
-                      rowHref({ tab: "bookings", view: "past", id: row.id }),
+                      // Open the record over this tab, so closing it comes back here.
+                      () => void navigate({ to: "/admin", search: bookingRowSearch("reserved", row.id), state: BOOKING_FROM_LIST_STATE } as never),
+                      rowHref(bookingRowSearch("reserved", row.id)),
                     )}
                   >
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
