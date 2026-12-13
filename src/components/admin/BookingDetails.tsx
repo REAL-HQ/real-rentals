@@ -41,7 +41,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { useTableSort } from "@/lib/use-table-sort";
 import { contractTodayIso, newAgreementDue } from "@/lib/agreement-dates";
-import { BOOKING_PHASE_LABEL, autopayBadge, bookingDates, bookingVehicleName } from "@/lib/bookings-list";
+import { BOOKING_PHASE_LABEL, type BookingPhase, autopayBadge, bookingDates, bookingVehicleName } from "@/lib/bookings-list";
 import { persistedNumber } from "@/lib/record-numbers";
 import { RecordNumber } from "@/components/admin/RecordNumber";
 import { BookingVehicleHistory } from "@/components/admin/BookingVehicleHistory";
@@ -102,7 +102,8 @@ export function BookingDetails({
   onOpenTab,
 }: {
   rentalId: string;
-  onClose: () => void;
+  /** Gets the booking's phase once it has loaded, so a tab-neutral link can close to the tab it belongs on. */
+  onClose: (phase?: BookingPhase) => void;
   /** Open the applicant's record. Takes applications.id — never rentals.driver_id. */
   onOpenDriver: (applicationId: string) => void;
   onOpenVehicle: (vehicleId: string) => void;
@@ -133,13 +134,15 @@ export function BookingDetails({
     void refresh();
   }, [refresh]);
 
+  const loadedPhase = d?.booking?.phase;
+  const close = useCallback(() => onClose(loadedPhase), [onClose, loadedPhase]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) close();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [close]);
 
   const b = d?.booking;
   const money = !!d?.canSeeMoney;
@@ -151,7 +154,7 @@ export function BookingDetails({
       // Only a click on the backdrop itself closes the record — the same rule
       // the vehicle record follows, so a click inside never loses the page.
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) close();
       }}
     >
       <div
@@ -203,7 +206,7 @@ export function BookingDetails({
               </p>
             </div>
             <button
-              onClick={onClose}
+              onClick={close}
               aria-label="Close"
               className="shrink-0 rounded-md p-1.5 text-[#9A9AA3] hover:text-[#111114] hover:bg-[#F4F4F6]"
             >

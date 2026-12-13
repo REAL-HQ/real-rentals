@@ -2,6 +2,7 @@ import { useMemo, useEffect, useState } from "react";
 import { dailyRateLabel } from "@/lib/rent-standing";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
+import { BOOKING_FROM_LIST_STATE, bookingRowSearch } from "@/lib/bookings-workspace";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarCheck, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
@@ -263,8 +264,9 @@ export function ActiveRentalsPanel({
                     className={`border-b border-[#EDEDF0] last:border-0 ${ROW_OPEN_CLASS}`}
                     data-testid="active-rental-row"
                     {...rowOpenProps(
-                      () => void navigate({ to: "/admin", search: { tab: "bookings", view: "past", id: row.id } as never }),
-                      rowHref({ tab: "bookings", view: "past", id: row.id }),
+                      // Open the record over this tab, so closing it comes back here.
+                      () => void navigate({ to: "/admin", search: bookingRowSearch("active", row.id), state: BOOKING_FROM_LIST_STATE } as never),
+                      rowHref(bookingRowSearch("active", row.id)),
                     )}
                   >
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">

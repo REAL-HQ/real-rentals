@@ -191,6 +191,7 @@ export function BookingsPanel({
   previewMenuOpen = false,
   previewCredits,
   previewNow,
+  onCloseRecord,
 }: {
   externalSearch?: string;
   openId?: string | null;
@@ -213,6 +214,8 @@ export function BookingsPanel({
   previewCredits?: CancelledRentalCredit[];
   /** Fixed clock for the days-left pill. */
   previewNow?: Date;
+  /** Closes the open record instead of returning to this list (a tab-neutral link closes to the booking's own tab). */
+  onCloseRecord?: (phase?: BookingPhase) => void;
 } = {}) {
   const navigate = useNavigate();
   const [lengthOrder, setLengthOrder] = useState<BookingsListMode>(initialLengthOrder);
@@ -706,7 +709,7 @@ export function BookingsPanel({
       {openId && (
         <BookingDetails
           rentalId={openId}
-          onClose={() => setViewing(null)}
+          onClose={(phase) => (onCloseRecord ? onCloseRecord(phase) : setViewing(null))}
           // The driver link takes applications.id — the person's record — and
           // never rentals.driver_id, which is a portal login.
           onOpenDriver={(applicationId) =>

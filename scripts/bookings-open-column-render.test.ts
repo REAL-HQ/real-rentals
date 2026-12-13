@@ -181,7 +181,7 @@ describe("real Bookings tables line each header up with its cell", () => {
     assert.match(lined[7], /^\(menu\) => $/);
     assert.equal(html.includes(">Open<"), false);
     assert.equal((html.match(/<th\b/g) ?? []).length, 8);
-    assert.match(html, /data-row-href="\/admin\?tab=bookings&amp;view=past&amp;id=a1"/);
+    assert.match(html, /data-row-href="\/admin\?tab=bookings&amp;view=active&amp;id=a1&amp;detail=open"/);
   });
 
   it("Completed: Revenue follows Rent. Cancelled keeps Credit and leaves Revenue out. No Open column", () => {

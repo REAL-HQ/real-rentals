@@ -221,6 +221,8 @@ type AdminSearch = {
   ready?: string;
   /** Active → All Rentals: active | completed | cancelled. */
   phase?: string;
+  /** Bookings: "open" when a Reserved or Active row opened the booking record over its own tab (see bookingRecordHost). */
+  detail?: string;
   /** Active → All Rentals: one vehicle's rentals. */
   vehicle?: string;
   /** Incidents form prefilled from a driver issue. Does not create the incident. */
@@ -285,6 +287,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   view: ["vehicles", "bookings", "accounting", "documents", "payments", "maintenance"],
   ready: ["vehicles"],
   phase: ["bookings"],
+  detail: ["bookings"],
   vehicle: ["bookings"],
   issue: ["issues"],
   sub: ["accounting"],
@@ -326,7 +329,7 @@ export function rootSearch(tab: string): AdminSearch {
 function ownedSearch(tab: string, search: AdminSearch): AdminSearch {
   const out: AdminSearch = { tab };
   if (search.msg) out.msg = search.msg;
-  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) {
+  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "detail", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) {
     const value = search[key];
     if (value !== undefined && PARAM_OWNER[key].includes(tab)) {
       // TypeScript cannot see that the key and value agree; they do.
@@ -369,7 +372,7 @@ export const Route = createFileRoute("/admin")({
     if (raw.add === "1" || raw.add === 1 || raw.add === true) out.add = "1";
     if (str(raw.section)) out.section = str(raw.section);
     if (typeof raw.q === "number") out.q = String(raw.q);
-    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
+    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "detail", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
     if (out.span !== "month" && out.span !== "day") delete out.span;
@@ -1242,6 +1245,7 @@ function Admin() {
                 canManageReservations={tierAllows(tier, "manager")}
                 isOwner={tier === "owner"}
                 view={search?.view}
+                detail={search?.detail}
                 listState={{
                   q: search?.q,
                   phase: search?.phase,

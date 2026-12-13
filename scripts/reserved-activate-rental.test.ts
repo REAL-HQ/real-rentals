@@ -48,6 +48,6 @@ describe("wiring", () => {
 
   test("the Owner flag comes from the staff tier, not from the row", () => {
     expect(read("src/routes/admin.tsx")).toContain('isOwner={tier === "owner"}\n                view={search?.view}');
-    expect(read("src/components/admin/BookingsWorkspace.tsx")).toContain("<ReservationsPanel canManage={canManageReservations} isOwner={isOwner} focusRentalId={openId} />");
+    expect(read("src/components/admin/BookingsWorkspace.tsx")).toContain('<ReservationsPanel canManage={canManageReservations} isOwner={isOwner} focusRentalId={recordHost === "overlay" ? null : openId} />');
   });
 });
