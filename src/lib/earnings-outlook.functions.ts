@@ -19,5 +19,8 @@ export const getEarningsOutlook = createServerFn({ method: "POST" })
     // Paused weekly subscriptions (Stripe pause_collection), so a paused week is not projected.
     const { loadRentPauses } = await import("@/lib/rent-pause.server");
     const rentPauses = await loadRentPauses(rentalRows, today);
-    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses });
+    // Reserved rentals and scheduled one-off charges: expected, not on an active schedule yet.
+    const { loadExpectedRows } = await import("@/lib/expected-charges.server");
+    const { reservedRows, reservedPayments, scheduledCharges } = await loadExpectedRows(supabaseAdmin);
+    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges });
   });
