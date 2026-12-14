@@ -28,6 +28,7 @@ import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } fr
 import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, monthMetrics, outlookByChartMonth, scopedOutlook, type CarCounts, type EarningsMetrics } from "@/lib/earnings-metrics";
 import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
+import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 import { EarningsChart, seriesSwatchStyle } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
 
@@ -127,7 +128,9 @@ export function EarningsHubHeader({
   // All Years reads from the first year with anything recorded through today, so every month has its expenses.
   const firstListedYear = Math.min(thisYear, ...(activityYears?.length ? activityYears : [thisYear]));
   const span = year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day);
-  const read = useOwnerPnlView({
+  // The chart's Revenue and Expenses and its Upcoming and Overdue refresh on one tick and show together (money-refresh.ts).
+  const moneyTick = useMoneyRefreshTick();
+  const pnlRead = useOwnerPnlView({
     preset: "custom",
     from: span?.from ?? "",
     through: span?.through ?? "",
@@ -138,7 +141,12 @@ export function EarningsHubHeader({
     day,
     collectLines: true,
     lane: "chart",
+    refreshTick: moneyTick,
   }, !!span);
+  const outlookLive = useEarningsOutlook(!!span, day, moneyTick);
+  const shownPair = useShownPair({ key: pnlRead.key, pnl: pnlRead.view, outlook: outlookLive.data }, pnlRead.refreshing || outlookLive.refreshing);
+  const read = { ...pnlRead, view: shownPair.pnl };
+  const outlookRead = { ...outlookLive, data: shownPair.outlook };
   // The years on the chart: the selected year, or under All Years every year from the first one with data.
   const chartYears = useMemo<number[]>(() => {
     if (year !== null) return [year];
@@ -156,7 +164,6 @@ export function EarningsHubHeader({
     });
   }, [read.view, year, thisYear, chartYears, vehicleId]);
   // Plan step 2: Upcoming and Overdue from the shared rental ledger (same rule as Payments).
-  const outlookRead = useEarningsOutlook(!!span, day);
   // The chart's own scope: the whole year (or every year), with the page's filters. The same shared rules as the cards.
   const chartScope = useMemo(() => metricsScope({ year, month: null, today: day, vehicleId, driverId, source, category }), [year, day, vehicleId, driverId, source, category]);
   const chartMonths = useMemo(() => earningsChartMonths(chartYears), [chartYears]);
@@ -179,7 +186,7 @@ export function EarningsHubHeader({
       .catch(() => { if (!cancelled) setTollRead({ key: tollScope, byMonth: null }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tollScope, readLedger]);
+  }, [tollScope, readLedger, moneyTick]);
   const expensesByMonth = useMemo(
     () => (read.view ? monthlyExpenseCents({ year: year ?? thisYear, years: chartYears, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
     [read.view, year, thisYear, chartYears, tollRead, tollScope],
