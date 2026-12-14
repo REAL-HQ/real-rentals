@@ -171,8 +171,8 @@ describe("The pills on the cards", () => {
   });
   test("help text: one short plain sentence, no dollar figures, no em dash", () => {
     expect(ACTUAL_CARS_HELP).toBe("Cars rented so far this period.");
-    expect(UPCOMING_CARS_HELP).toBe("Cars with rent still due this period.");
-    expect(PROJECTED_CARS_HELP).toBe("Cars rented this period, plus cars with rent still due.");
+    expect(UPCOMING_CARS_HELP).toBe("Cars with rent still due this period, including reservations.");
+    expect(PROJECTED_CARS_HELP).toBe("Cars rented this period, plus cars with rent still due, including reservations.");
     for (const text of [ACTUAL_CARS_HELP, UPCOMING_CARS_HELP, PROJECTED_CARS_HELP]) expect(text).not.toMatch(/\$|\u2014|--/);
   });
   test("kpisFromStatement passes the three counts through", () => {
