@@ -1,4 +1,5 @@
 import { autopayDetailLabel } from "@/lib/autopay-status";
+import { fmtDate } from "@/lib/date-format";
 import { dailyRateLabel } from "@/lib/rent-standing";
 export { pastRentalBadge } from "@/lib/return-flow";
 // Browser-safe shapes and helpers for Bookings (List + Details).
@@ -57,6 +58,31 @@ export type BookingSort = (typeof BOOKING_SORTS)[number];
  * leaves behind. Both spellings of cancelled appear in this codebase, so both
  * are read here and neither is rewritten in the database.
  */
+/** The status label for a rental that ended in a repo. One word, staff only. */
+export const REPO_LABEL = "Repo";
+
+/**
+ * A closed rental that ended in a repo. Reads the Collections columns
+ * (rentals.close_reason, rentals.repossessed_on); an active or reserved rental
+ * is never a repo, whatever those say.
+ */
+export function isRepoRental(r: { status?: unknown; close_reason?: unknown; repossessed_on?: unknown } | null | undefined): boolean {
+  if (!r) return false;
+  const phase = bookingPhase(r.status == null ? null : String(r.status));
+  if (phase === "active" || phase === "reserved") return false;
+  return String(r.close_reason ?? "").trim().toLowerCase() === "repossessed" || (r.repossessed_on != null && String(r.repossessed_on).trim() !== "");
+}
+
+/** The status a booking shows: "Repo" for a rental that ended in a repo, else its phase label. */
+export function bookingStatusLabel(b: { phase: BookingPhase; repo?: boolean | null }): string {
+  return b.repo && b.phase !== "active" && b.phase !== "reserved" ? REPO_LABEL : BOOKING_PHASE_LABEL[b.phase];
+}
+
+/** Chip tone: Repo is a danger (red) chip; everything else keeps its phase tone. */
+export function bookingStatusTone<T extends string>(b: { phase: BookingPhase; repo?: boolean | null }, phaseTone: Record<BookingPhase, T>): T | "red" {
+  return bookingStatusLabel(b) === REPO_LABEL ? "red" : phaseTone[b.phase];
+}
+
 export function bookingPhase(status: string | null | undefined): BookingPhase {
   const s = String(status ?? "").toLowerCase();
   if (s === "active") return "active";
@@ -154,6 +180,8 @@ export type BookingRow = {
   plate: string | null;
   /** Last 6 of the VIN, for the shared vehicle cell. */
   vinLast6?: string | null;
+  /** True when the rental ended in a repo (rentals.close_reason = repossessed, or a repo date is recorded). Shown as "Repo". */
+  repo?: boolean;
   /**
    * Past tab only. Title Case length from the start to the actual end
    * (recorded end date, or the swap completion date). Absent when there is
@@ -233,6 +261,29 @@ export function bookingDates(
   if (!startDate) return "Start date not recorded";
   if (endDate) return `${startDate} → ${endDate}`;
   return phase === "active" ? `${startDate} → Open-ended` : `${startDate} → End date not recorded`;
+}
+
+/**
+ * The booking popup header's date line: "Dec 15, 2026 – Dec 22, 2026".
+ * Date-only strings stay on their stored calendar day (fmtDate). With no end
+ * date it shows only the start date; an active open-ended rental still says
+ * Open-ended, because that is a real arrangement, not missing data.
+ */
+export function bookingHeaderDates(
+  startDate: string | null,
+  endDate: string | null,
+  phase: BookingPhase,
+): string {
+  const start = fmtDate(startDate);
+  const end = fmtDate(endDate);
+  if (!start) return end ? `Ends ${end}` : "Start date not recorded";
+  if (end) return `${start} – ${end}`;
+  return phase === "active" ? `${start} – Open-ended` : start;
+}
+
+/** The header's Booking # chip only shows once the database has assigned a number. */
+export function showBookingNumberTag(bookingNumber: number | null | undefined): boolean {
+  return typeof bookingNumber === "number" && Number.isInteger(bookingNumber) && bookingNumber > 0;
 }
 
 export function vehicleLabelOf(
