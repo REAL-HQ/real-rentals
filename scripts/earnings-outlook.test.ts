@@ -51,8 +51,8 @@ describe("buildEarningsOutlook", () => {
     expect(oct).toBe(7500);
   });
 
-  test("Upcoming is scheduled rent from tomorrow through Dec 31, ending with the rental", () => {
-    expect(outlook.upcomingFrom).toBe("2026-12-05");
+  test("Upcoming is rent from today through Dec 31, ending with the rental", () => {
+    expect(outlook.upcomingFrom).toBe("2026-12-04");
     expect(outlook.upcomingThrough).toBe("2026-12-31");
     const a = outlook.entries.filter((e) => e.vehicleId === "car-a").reduce((s, e) => s + e.upcomingCents, 0);
     const b = outlook.entries.filter((e) => e.vehicleId === "car-b").reduce((s, e) => s + e.upcomingCents, 0);
@@ -66,9 +66,11 @@ describe("buildEarningsOutlook", () => {
     expect(o.upcomingCents).toBe(0);
   });
 
-  test("on Dec 31 nothing is upcoming this year", () => {
+  test("on Dec 31 only rent due that day is upcoming this year", () => {
     const o = buildEarningsOutlook({ today: "2026-12-31", rentalRows: rentals, payments: [] });
-    expect(o.upcomingCents).toBe(0);
+    // car-a is due Dec 31 and it is unpaid; car-b ended Dec 21. Nothing after Dec 31 counts.
+    expect(o.upcomingCents).toBe(45000);
+    expect(o.entries.every((e) => !e.upcomingCents || e.month === "2026-12")).toBe(true);
   });
 });
 
