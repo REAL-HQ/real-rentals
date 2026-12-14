@@ -11,6 +11,7 @@ import {
   bookingSearchTargets,
   bookingUnavailable,
   isBookingPhaseFilter,
+  isRepoRental,
   statusesForBookingList,
   isPastPhase,
   vehicleLabelOf,
@@ -82,9 +83,9 @@ const SERVICE_WITH_MONEY =
   "id,item,category,status,priority,due_date,performed_on,odometer,vendor_name_raw,total_cost";
 
 const RENTAL_OPERATIONAL =
-  "id,status,start_date,end_date,created_at,vehicle_id,driver_id,application_id,pickup_reading_id,return_reading_id";
+  "id,status,start_date,end_date,created_at,vehicle_id,driver_id,application_id,pickup_reading_id,return_reading_id,close_reason,repossessed_on";
 const RENTAL_WITH_MONEY =
-  "id,status,start_date,end_date,created_at,vehicle_id,driver_id,application_id,pickup_reading_id,return_reading_id,weekly_rate,deposit_amount,deposit_held,deposit_status,deposit_refund_amount,payment_status,next_payment_due,autopay_active";
+  "id,status,start_date,end_date,created_at,vehicle_id,driver_id,application_id,pickup_reading_id,return_reading_id,close_reason,repossessed_on,weekly_rate,deposit_amount,deposit_held,deposit_status,deposit_refund_amount,payment_status,next_payment_due,autopay_active";
 
 const listInput = (d: unknown) =>
   z
@@ -512,6 +513,7 @@ export const listBookings = createServerFn({ method: "POST" })
         vehicleLabel: vehicleLabelOf(veh as never) ?? null,
         plate: (veh?.license_plate as string | null) ?? null,
         vinLast6: vinLast6(veh?.vin as string | null) || null,
+        ...(isRepoRental(r) && phaseOf === "completed" ? { repo: true } : {}),
         thumbnailPath: r.vehicle_id ? thumbs.get(String(r.vehicle_id)) ?? null : null,
       };
       if (canSeeMoney) {
@@ -969,6 +971,7 @@ export const getBooking = createServerFn({ method: "POST" })
       vehicleLabel: vehicleLabelOf(vehRow as never) ?? null,
       plate: (vehRow?.license_plate as string | null) ?? null,
       vinLast6: vinLast6(vehRow?.vin as string | null) || null,
+      ...(isRepoRental(rental) && phaseOf === "completed" ? { repo: true } : {}),
       thumbnailPath: rental.vehicle_id ? (await loadVehicleThumbnailPaths(sb, [String(rental.vehicle_id)])).get(String(rental.vehicle_id)) ?? null : null,
     };
     if (canSeeMoney) {

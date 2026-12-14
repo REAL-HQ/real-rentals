@@ -41,7 +41,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { useTableSort } from "@/lib/use-table-sort";
 import { contractTodayIso, newAgreementDue } from "@/lib/agreement-dates";
-import { BOOKING_PHASE_LABEL, type BookingPhase, autopayBadge, bookingHeaderDates, bookingVehicleName, showBookingNumberTag } from "@/lib/bookings-list";
+import { type BookingPhase, autopayBadge, bookingHeaderDates, bookingStatusLabel, bookingStatusTone, bookingVehicleName, showBookingNumberTag } from "@/lib/bookings-list";
 import { persistedNumber } from "@/lib/record-numbers";
 import { RecordNumber } from "@/components/admin/RecordNumber";
 import { BookingVehicleHistory } from "@/components/admin/BookingVehicleHistory";
@@ -92,6 +92,15 @@ const titleCase = (v: string | null | undefined) =>
     : String(v)
         .replace(/_/g, " ")
         .replace(/^\w/, (c) => c.toUpperCase());
+
+/** Header status chip tone by phase; a repo shows red (bookingStatusTone). */
+const HEADER_PHASE_TONE: Record<BookingPhase, "green" | "red" | "amber" | "neutral"> = {
+  active: "green",
+  cancelled: "red",
+  swap: "amber",
+  reserved: "amber",
+  completed: "neutral",
+};
 
 export function BookingDetails({
   rentalId,
@@ -171,17 +180,9 @@ export function BookingDetails({
                 {b && (
                   <StatusPill
                     status={b.phase}
-                    tone={
-                      b.phase === "active"
-                        ? "green"
-                        : b.phase === "cancelled"
-                          ? "red"
-                          : b.phase === "swap" || b.phase === "reserved"
-                            ? "amber"
-                            : "neutral"
-                    }
+                    tone={bookingStatusTone(b, HEADER_PHASE_TONE)}
                   >
-                    {BOOKING_PHASE_LABEL[b.phase]}
+                    {bookingStatusLabel(b)}
                   </StatusPill>
                 )}
                 {/* Booking # is assigned by the database; until one exists, show no chip instead of an empty one. */}
