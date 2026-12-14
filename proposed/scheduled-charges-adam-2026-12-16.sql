@@ -1,4 +1,4 @@
--- PROPOSED, NOT RUN. Needs proposed/scheduled-charges-v1.sql installed first.
+-- RUN ONCE on the live database Dec 14 2026 (Dolmar approved, t1110u): row c25ca4a0-ae13-4d16-b5bd-3be676dcff7e. Do not run again.
 -- Adam, rental adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72 (CZO7DA): $250 on Dec 16 2026 at 10:30 AM ET,
 -- a Stripe PaymentIntent with metadata { rentalId, reason: "rent", for_date } that FLEET runs.
 -- This row only tells Earnings to expect it. It does not charge anything. Dolmar approves before it is run.

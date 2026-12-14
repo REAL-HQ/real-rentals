@@ -1,4 +1,6 @@
--- PROPOSED, NOT APPLIED. Scheduled one-off charges for the Earnings projections
+-- APPLIED to the live database Dec 14 2026 (Dolmar approved, t1110u) through the Lovable query tool, not as a Drizzle
+-- migration, so drizzle/migrations has no record of it. Do not add this file to drizzle/migrations or supabase/migrations.
+-- Scheduled one-off charges for the Earnings projections
 -- (Dolmar t1110u, Dec 14 2026: "they're projected to happen, we adjust down if it doesn't happen").
 --
 -- A charge staff or FLEET will run on a set day that does not exist in Stripe yet
