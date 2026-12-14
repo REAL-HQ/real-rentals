@@ -480,7 +480,7 @@ export const KPI_CENTER_CARD_CLASS = "col-span-2 @[640px]:col-span-1";
 export const KPI_NUMBER_SIZE = "clamp(18px, 2cqi, 24px)";
 
 /** Repo Balance line under Overdue (Dec 14 2026): closed and repo balances that Overview and Payments still count as past due. */
-export const REPO_BALANCE_LINE_HELP = "Past due on closed or repo rentals, counted as past due on Overview and Payments but left out of Projected Net.";
+export const REPO_BALANCE_LINE_HELP = "Past due on closed or repo rentals, not in Projected Net.";
 
 export const ACTUAL_CARS_HELP = "Cars rented so far this period.";
 export const PROJECTED_CARS_HELP = "Cars rented this period, plus cars with rent still due, including reservations.";
