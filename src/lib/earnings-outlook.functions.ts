@@ -16,5 +16,8 @@ export const getEarningsOutlook = createServerFn({ method: "POST" })
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();
     const { rentalRows, payments, plans } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
-    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans });
+    // Paused weekly subscriptions (Stripe pause_collection), so a paused week is not projected.
+    const { loadRentPauses } = await import("@/lib/rent-pause.server");
+    const rentPauses = await loadRentPauses(rentalRows, today);
+    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses });
   });

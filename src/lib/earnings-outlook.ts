@@ -5,8 +5,13 @@
  * total always equals Payments > Overdue Now, and Upcoming is the rent the
  * schedule still expects this year.
  *
- * - Upcoming: scheduled rent on active rentals from tomorrow through Dec 31
- *   (scheduledRent, daily plans honored), by the month it is due.
+ * - Upcoming: rent on active rentals from today through Dec 31, by the month
+ *   it is due. Today counts only what is still unpaid and not already in
+ *   Overdue (the ledger's rent charges due today), so a paid week is never
+ *   counted twice and Projected Net does not dip on a due date before the
+ *   charge goes through (Dolmar, Dec 14 2026). Tomorrow on is the schedule
+ *   (scheduledRent, daily plans honored). Weeks due inside a rent pause
+ *   (rent-pause.ts: the subscription's Stripe pause) are left out.
  * - Overdue: fleetOverdue split by the month each amount was due. An active
  *   rental counts its ledger's overdue (or its overdue rows when those say
  *   more), the same max() fleetOverdue takes. Rows on other rentals count by
@@ -30,6 +35,7 @@ import {
 } from "@/lib/rental-ledger";
 import { addDaysISO, type DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
 
 export type OutlookEntry = {
   /** YYYY-MM */
@@ -51,7 +57,7 @@ export type OutlookEntry = {
 
 export type EarningsOutlook = {
   today: string;
-  /** Upcoming runs from this day through Dec 31 of today's year. */
+  /** Upcoming runs from this day (today) through Dec 31 of today's year. */
   upcomingFrom: string;
   upcomingThrough: string;
   entries: OutlookEntry[];
@@ -60,6 +66,8 @@ export type EarningsOutlook = {
   overdueCents: number;
   /** The part of overdueCents on rentals that are not active (entries marked closed). */
   closedOverdueCents: number;
+  /** Rent left out of Upcoming because it falls due inside a rent pause. */
+  pausedCents: number;
 };
 
 const cents = (dollars: number) => Math.round(dollars * 100);
@@ -70,11 +78,16 @@ export function buildEarningsOutlook(input: {
   rentalRows: readonly Record<string, unknown>[];
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  /** Rent pauses by rental id (rent-pause.server.ts). Missing = none. */
+  rentPauses?: RentPauses | null;
 }): EarningsOutlook {
   const { today } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
   const thisMonth = today.slice(0, 7);
-  const upcomingFrom = addDaysISO(today, 1);
+  const upcomingFrom = today;
+  const tomorrow = addDaysISO(today, 1);
+  const pauses = input.rentPauses ?? null;
+  let pausedCents = 0;
   const upcomingThrough = `${today.slice(0, 4)}-12-31`;
   const map = new Map<string, OutlookEntry>();
   const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number, driverId: string | null = null, closed = false) => {
@@ -109,21 +122,28 @@ export function buildEarningsOutlook(input: {
   const byRental = new Map<string, LedgerPayment[]>();
   for (const p of payments) if (p.rentalId) (byRental.get(p.rentalId) ?? byRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
 
-  // Upcoming: what the schedule still expects this year, by due month.
-  if (upcomingFrom <= upcomingThrough) {
+  // Upcoming, tomorrow on: what the schedule still expects this year, by due month.
+  // Today's unpaid rent is added below, from the ledger, once Overdue is known.
+  if (tomorrow <= upcomingThrough) {
     for (const row of active) {
       const rental = ledgerRentalFromRow(row);
       const plan = plans.get(rental.id) ?? null;
       const vehicleId = vehicleOf.get(rental.id) ?? null;
       const driverId = driverOfRental.get(rental.id) ?? null;
-      const sched = scheduledRent(rental, upcomingFrom, upcomingThrough, plan);
+      const sched = scheduledRent(rental, tomorrow, upcomingThrough, plan);
       const weekly = Number(rental.weeklyRate ?? 0) || 0;
-      for (const d of sched.dates) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(weekly), driverId);
+      for (const d of sched.dates) {
+        if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(weekly); continue; }
+        add(d.slice(0, 7), vehicleId, "upcomingCents", cents(weekly), driverId);
+      }
       if (plan && sched.dailyDays > 0) {
         // Daily plan days, one month at a time.
-        let d = [upcomingFrom, plan.startsOn, rental.startDate ?? upcomingFrom].sort().at(-1)!;
+        let d = [tomorrow, plan.startsOn, rental.startDate ?? tomorrow].sort().at(-1)!;
         const last = [upcomingThrough, plan.endsOn ?? upcomingThrough, rental.endDate ?? upcomingThrough].sort()[0]!;
-        for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) add(d.slice(0, 7), vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0), driverId);
+        for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) {
+          if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(plan.dailyRate ?? 0); continue; }
+          add(d.slice(0, 7), vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0), driverId);
+        }
       }
     }
   }
@@ -141,6 +161,8 @@ export function buildEarningsOutlook(input: {
     // Not on an active rental: an earlier renter's balance (Collections), marked closed.
     add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)), driverFor(p), true);
   }
+  // Rows this section counts as Overdue, so today's Upcoming never repeats one.
+  const countedInOverdue = new Set<string>();
   for (const l of ledgers) {
     const vehicleId = vehicleOf.get(l.rentalId) ?? null;
     const driverId = driverOfRental.get(l.rentalId) ?? null;
@@ -149,6 +171,7 @@ export function buildEarningsOutlook(input: {
     const ledgerCents = cents(l.overdueNow);
     if (Math.max(rowsCents, ledgerCents) <= 0) continue;
     if (rowsCents >= ledgerCents) {
+      for (const p of mine) if (p.id) countedInOverdue.add(p.id);
       for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", cents(rowBalance(p)), driverId);
       continue;
     }
@@ -163,6 +186,38 @@ export function buildEarningsOutlook(input: {
     if (left > 0) {
       const oldest = l.overdueDays && l.overdueDays > 0 ? addDaysISO(today, -l.overdueDays) : today;
       add(oldest.slice(0, 7), vehicleId, "overdueCents", left, driverId);
+    }
+  }
+
+  // Upcoming, today: rent due today that is still unpaid. A paid week has no
+  // charge (it is in Revenue), an overdue row already counted above is skipped,
+  // and a paused day is left out.
+  // A renter behind on an earlier week has no charge for today in the ledger
+  // (it bills one reached week at a time), but today's week is still expected
+  // and is not paid: weeks are paid in order, so a next due date before today
+  // means today's week is open. That week counts at the weekly rate.
+  if (today <= upcomingThrough) {
+    const rentalById = new Map(active.map((row) => [String(row.id), row]));
+    for (const l of ledgers) {
+      const vehicleId = vehicleOf.get(l.rentalId) ?? null;
+      const driverId = driverOfRental.get(l.rentalId) ?? null;
+      const paused = isRentPaused(pauses, l.rentalId, today, today);
+      let todayRent = 0;
+      let hadCharge = false;
+      for (const c of l.charges) {
+        if (c.kind !== "rent" || c.overdue || c.dueDate !== today) continue;
+        hadCharge = true;
+        if (c.paymentId && countedInOverdue.has(c.paymentId)) continue;
+        todayRent += cents(c.amount);
+      }
+      if (!hadCharge && l.cadence === "weekly" && l.nextRentDue && l.nextRentDue < today) {
+        const row = rentalById.get(l.rentalId);
+        const rental = row ? ledgerRentalFromRow(row) : null;
+        if (rental && scheduledRent(rental, today, today, plans.get(rental.id) ?? null).dates.includes(today)) todayRent += cents(Number(rental.weeklyRate ?? 0) || 0);
+      }
+      if (todayRent <= 0) continue;
+      if (paused) { pausedCents += todayRent; continue; }
+      add(thisMonth, vehicleId, "upcomingCents", todayRent, driverId);
     }
   }
 
@@ -187,7 +242,7 @@ export function buildEarningsOutlook(input: {
     overdueCents = target;
   }
   const closedOverdueCents = entries.filter((e) => e.closed).reduce((s, e) => s + e.overdueCents, 0);
-  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents };
+  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents, pausedCents };
 }
 
 /** Upcoming and Overdue for one year's months (and one vehicle, when set), in cents. */
