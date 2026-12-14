@@ -35,7 +35,7 @@ import { HelpTip } from "./HelpTip";
 type Outlook = NonNullable<ReturnType<typeof outlookByChartMonth>>;
 
 /** Upcoming and Overdue for the period in view, from the page's one statement (lib/earnings-metrics.ts). `known` is false until the outlook read arrives. */
-export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean };
+export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean; /** Past-due balances on closed or repo rentals, left out of Projected Net but shown as the Repo Balance line. */ collectionsCents?: number };
 
 /** `row` is null when the all-time totals did not finish loading. */
 export type ReserveCard = { since: string; row: ReserveCarBalance | null };
@@ -97,7 +97,10 @@ export function EarningsHubHeader({
   onBar,
   onHistory,
   onPayments,
+  collectionsCents = 0,
 }: {
+  /** Past-due balances on closed or repo rentals in the period, shown beside Overdue as "Repo Balance". */
+  collectionsCents?: number;
   /** The Goal button (Owner), shown top right on the headline's row. */
   goal?: ReactNode;
   /** Upcoming and Overdue for the cards. Without it the cards read the chart's own months. */
@@ -229,6 +232,7 @@ export function EarningsHubHeader({
       expensesByMonth={expensesByMonth}
       metricsByMonth={metricsByMonth}
       period={period}
+      collectionsCents={collectionsCents}
       outlookFailed={outlookRead.failed}
       kpis={kpis}
       kpisLoading={!!kpisLoading}
@@ -262,7 +266,10 @@ export function EarningsHubView({
   goal = null,
   onHistory,
   onPayments,
+  collectionsCents = 0,
 }: {
+  /** Past-due balances on closed or repo rentals in the period, shown beside Overdue as "Repo Balance". */
+  collectionsCents?: number;
   /** The Goal button, shown top right on the headline's row. */
   goal?: ReactNode;
   /** Expenses for each chart month, cents. Same source as the Expenses card. */
@@ -362,7 +369,7 @@ export function EarningsHubView({
         ) : null}
       </div>
 
-      <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} />
+      <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} collectionsCents={collectionsCents} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1" data-testid="earnings-hub-footer">
         {periodText ? <p className="text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
         <button
@@ -472,9 +479,12 @@ export const KPI_CENTER_CARD_CLASS = "col-span-2 @[640px]:col-span-1";
 // Tailwind needs the whole class spelled out where it is used: "@[1120px]:block" and "@[1120px]:hidden" below.
 export const KPI_NUMBER_SIZE = "clamp(18px, 2cqi, 24px)";
 
+/** Repo Balance line under Overdue (Dec 14 2026): closed and repo balances that Overview and Payments still count as past due. */
+export const REPO_BALANCE_LINE_HELP = "Past due on closed or repo rentals, counted as past due on Overview and Payments but left out of Projected Net.";
+
 export const ACTUAL_CARS_HELP = "Cars rented so far this period.";
-export const PROJECTED_CARS_HELP = "Cars rented this period, plus cars with rent still due.";
-export const UPCOMING_CARS_HELP = "Cars with rent still due this period.";
+export const PROJECTED_CARS_HELP = "Cars rented this period, plus cars with rent still due, including reservations.";
+export const UPCOMING_CARS_HELP = "Cars with rent still due this period, including reservations.";
 export const carsLabel = (n: number) => (n === 1 ? "1 Car" : n + " Cars");
 
 function KpiRow({
@@ -486,9 +496,11 @@ function KpiRow({
   outlook,
   outlookFailed,
   onPayments,
+  collectionsCents = 0,
   reserve,
   reserveLoading,
 }: {
+  collectionsCents?: number;
   allYears?: boolean;
   period?: PeriodOutlook | null;
   reserve: ReserveCard | null;
@@ -523,7 +535,10 @@ function KpiRow({
   const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
   const net = loading ? null : scoped.netCents;
   // The Overdue line under Upcoming Revenue: only when something is overdue (hidden at $0, while loading, or when the read failed).
-  const showOverdue = overdue != null && overdue !== 0;
+  const collections = owed && collectionsCents > 0 ? collectionsCents : 0;
+  const showOverdue = (overdue != null && overdue !== 0) || collections > 0;
+  // With the Repo Balance line the slot is two lines tall on every card, so the numbers stay level.
+  const detailLines = collections > 0 ? 2 : 1;
   // Any count on screen: every card then keeps the narrow count line (see KpiCard).
   const anyCount = !loading && (kpis?.actualCars != null || kpis?.upcomingCars != null || kpis?.projectedCars != null);
   return (
@@ -536,9 +551,9 @@ function KpiRow({
         help={grossRevenueHelp(periodWord, loading ? null : kpis?.refundsCents)}
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
-        detailSlot={showOverdue} countSlot={anyCount}
+        detailSlot={showOverdue ? detailLines : false} countSlot={anyCount}
       />
-      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} detailSlot={showOverdue} countSlot={anyCount} />
+      <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} />
       <KpiCard
         id="profit"
         label="Actual Net (So Far)"
@@ -548,7 +563,7 @@ function KpiRow({
         value={loading ? null : money(scoped.netCents, !loading && !kpis)}
         loading={loading}
         className={KPI_CENTER_CARD_CLASS}
-        detailSlot={showOverdue} countSlot={anyCount}
+        detailSlot={showOverdue ? detailLines : false} countSlot={anyCount}
         count={!loading && kpis?.actualCars != null ? { n: kpis.actualCars, help: ACTUAL_CARS_HELP } : null}
       />
       <KpiCard
@@ -559,16 +574,17 @@ function KpiRow({
         help={upcomingHelp}
         value={money(projected, outlookFailed && projected == null)}
         loading={false}
-        detailSlot={showOverdue} countSlot={anyCount}
+        detailSlot={showOverdue ? detailLines : false} countSlot={anyCount}
         detail={showOverdue ? (
           <OverdueLine
-            cents={overdue}
+            cents={overdue ?? 0}
+            collectionsCents={collections}
             help={overdueHelp}
             onOpen={onPayments ? () => onPayments("overdue") : undefined}
           />
         ) : null}
       />
-      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
+      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
     </div>
     </div>
   );
@@ -599,7 +615,7 @@ function KpiCard({
   /** A small line under the number (the Overdue line on Upcoming Revenue). */
   detail?: ReactNode;
   /** Keep a detail line's height even when this card has none, so the numbers in the row stay level. */
-  detailSlot?: boolean;
+  detailSlot?: boolean | number;
   /** The card's palette hue (STATUS_COLORS base). A white card shows it as a 4px top bar and in its number. */
   tone: KpiTone;
   /** The whole card in its hue with dark text. Actual Net only. */
@@ -638,7 +654,7 @@ function KpiCard({
       ) : (
         <div className="mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
       )}
-      {detail ?? (detailSlot ? <div aria-hidden="true" className={KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
+      {detail ?? (detailSlot ? <div aria-hidden="true" className={detailSlot === 2 ? KPI_DETAIL_SLOT_TWO_CLASS : KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
       {/* Narrow rows: the count sits on its own line under the number, and every card keeps that line so the numbers stay level. Wide rows: the count is in the title row and this line is gone. */}
       {countSlot ? (
         <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
@@ -652,15 +668,18 @@ function KpiCard({
 
 /** One line under a card's number: the same height whether it holds the Overdue line or is an empty slot. */
 const KPI_DETAIL_LINE_CLASS = "mt-0.5 flex h-4 items-center gap-1 text-[12px] font-semibold leading-4";
+/** The empty slot when the Overdue line has a Repo Balance line under it. */
+const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
 
 /**
  * Overdue, under the Upcoming Revenue number (Dolmar, Dec 9 2026). It replaces the Overdue card:
  * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
  */
-function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
+function OverdueLine({ cents, collectionsCents = 0, help, onOpen }: { cents: number; collectionsCents?: number; help: string; onOpen?: () => void }) {
   const text = `${formatEarnings(cents, true)} overdue`;
   const style: CSSProperties = { color: STATUS_COLORS.orange };
   return (
+    <div className="min-w-0" data-testid="earnings-hub-overdue-block">
     <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="orange">
       {onOpen ? (
         <button type="button" onClick={onOpen} style={style} className="min-w-0 whitespace-nowrap text-left tabular-nums underline decoration-[#D6D6DB] underline-offset-2 hover:decoration-current" aria-label="Open Overdue On Payments">{text}</button>
@@ -668,6 +687,13 @@ function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onO
         <span style={style} className="min-w-0 whitespace-nowrap tabular-nums">{text}</span>
       )}
       <HelpTip label="Overdue" help={help} />
+    </div>
+    {collectionsCents > 0 ? (
+      <div className={KPI_DETAIL_LINE_CLASS + " !mt-0"} data-testid="earnings-hub-repo-balance" data-tone="red">
+        <span className="min-w-0 whitespace-nowrap tabular-nums text-[#D03020]">{formatEarnings(collectionsCents, true)} Repo Balance</span>
+        <HelpTip label="Repo Balance" help={REPO_BALANCE_LINE_HELP} />
+      </div>
+    ) : null}
     </div>
   );
 }

@@ -56,7 +56,7 @@ import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersFo
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader, kpisFromStatement } from "./EarningsHubHeader";
 import { earningsHistorySearch, historyByRentalRows } from "@/lib/earnings-hub";
-import { buildEarningsStatement, metricsScope, scopeTollCents } from "@/lib/earnings-metrics";
+import { buildEarningsStatement, metricsScope, scopeTollCents, scopedClosedOverdueCents } from "@/lib/earnings-metrics";
 import { earningsYearChoices } from "@/lib/earnings-page-scope";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { selectRevenue } from "@/lib/accounting-revenue";
@@ -578,6 +578,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             ? kpisFromStatement(statement.period, { refundsCents: owner.view.current.refundsCents, reserveCents: ownerKpis(owner.view).reserveCents, cars: statement.carCounts })
             : null}
           period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
+          collectionsCents={outlookRead.data ? scopedClosedOverdueCents(outlookRead.data, earningsScope) : 0}
           activityYears={owner.view?.activityYears}
           goal={<NetGoalButton goal={netGoal} onSaved={onGoalSaved} />}
           kpisLoading={!ownerFuture && owner.loading && !owner.view}

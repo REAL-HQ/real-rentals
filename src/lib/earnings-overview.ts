@@ -52,6 +52,8 @@ export type StatementInput = {
   tollsCents?: number | null;
 };
 
+/** Summary line for recorded costs on cars (Dec 14 2026): not the Expenses card, which also holds fixed costs, Stripe fees and tolls. */
+const CAR_COSTS_HELP = "Recorded costs on cars, before fixed costs, fees and tolls.";
 const REFUNDS_HELP = "Money returned to renters.";
 const FEES_HELP = "Processing fees. Not split by car.";
 const RESERVE_HELP = "Money set aside for repairs. Not an expense.";
@@ -90,7 +92,7 @@ export function statementRows(input: StatementInput): StatementRow[] {
   const rows: StatementRow[] = [
     { id: "revenue", label: "Revenue", help: REVENUE_HELP, current: input.current.revenueCents, previous: prev?.revenueCents ?? null, change: change?.revenueCents ?? null, parentId: null, always: true },
     { id: "refunds", label: "Refunds", help: REFUNDS_HELP, current: input.current.refundsCents, previous: prev?.refundsCents ?? null, change: change?.refundsCents ?? null, parentId: null, always: false },
-    { id: "expenses", label: "Expenses", help: EXPENSES_HELP, current: input.current.expenseCents, previous: prev?.expenseCents ?? null, change: change?.expenseCents ?? null, parentId: null, always: true },
+    { id: "expenses", label: "Car Costs", help: CAR_COSTS_HELP, current: input.current.expenseCents, previous: prev?.expenseCents ?? null, change: change?.expenseCents ?? null, parentId: null, always: true },
   ];
   const tolls = ledgerTollCents(input.tollsCents);
   if (tolls !== 0) {

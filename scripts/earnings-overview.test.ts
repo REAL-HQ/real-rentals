@@ -32,11 +32,11 @@ function input(over: Partial<StatementInput> = {}): StatementInput {
 }
 
 describe("statement rows", () => {
-  test("always shows Revenue, Expenses and Net, and hides a zero refund line", () => {
+  test("always shows Revenue, Car Costs and Net, and hides a zero refund line", () => {
     const rows = statementRows(input());
     const shown = visibleStatementRows(rows, { showZeros: false, expandedIds: [] }).map((row) => row.label);
-    expect(shown).toEqual(["Revenue", "Expenses", "Fees", "Net"]);
-    expect(rows.find((row) => row.id === "expenses")?.help).toBe(EXPENSES_HELP);
+    expect(shown).toEqual(["Revenue", "Car Costs", "Fees", "Net"]);
+    expect(rows.find((row) => row.id === "expenses")?.help).toBe("Recorded costs on cars, before fixed costs, fees and tolls.");
     const withZeros = visibleStatementRows(rows, { showZeros: true, expandedIds: [] }).map((row) => row.id);
     expect(withZeros).toContain("refunds");
   });
@@ -64,7 +64,7 @@ describe("statement rows", () => {
     expect(onlyFixed).not.toContain("fixed");
     expect(onlyFixed).not.toContain("commercial");
     const open = visibleStatementRows(rows, { showZeros: false, expandedIds: ["expenses", "fixed"] }).map((row) => row.label);
-    expect(open).toEqual(["Revenue", "Expenses", "Fixed Costs", "Commercial Insurance", "Renter Insurance", "GPS", "Fees", "Net", "Reserve Set-Aside", "Net After Reserve"]);
+    expect(open).toEqual(["Revenue", "Car Costs", "Fixed Costs", "Commercial Insurance", "Renter Insurance", "GPS", "Fees", "Net", "Reserve Set-Aside", "Net After Reserve"]);
     const reserve = rows.find((row) => row.id === "reserve");
     const after = rows.find((row) => row.id === "net_after_reserve");
     expect(reserve).toMatchObject({ label: "Reserve Set-Aside", current: 50, parentId: null });

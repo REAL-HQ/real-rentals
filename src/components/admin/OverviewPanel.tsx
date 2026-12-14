@@ -584,7 +584,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           control="view"
           surface="yellow"
           tint={overdueAmt > 0 ? "red" : undefined}
-          badge={overdueAmt > 0 ? overdueCount : undefined}
+          badge={overdueAmt > 0 ? (overdueRenters || overdueCount) : undefined}
           expanded={summaryExpanded}
           onExpand={() => setSummaryExpanded((value) => !value)}
           details={<>

@@ -231,6 +231,26 @@ export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null |
   return out;
 }
 
+/**
+ * Past-due balances left on closed or returned rentals (a repo, for example), for the same scope as
+ * scopedOutlook. Earnings projections leave them out (Dolmar t1058u, Dec 10 2026), but Overview
+ * Collections and Payments > Overdue Now count them, so the Earnings card shows them as their own
+ * "Repo Balance" line: active overdue + this = the past-due total everywhere else.
+ */
+export function scopedClosedOverdueCents(outlook: Pick<EarningsOutlook, "entries"> | null | undefined, scope: MetricsScope): number {
+  if (!outlook || !receivablesOn(scope)) return 0;
+  const inScope = (month: string) => month <= scope.endMonth && !(scope.fromMonth && month < scope.fromMonth);
+  let cents = 0;
+  for (const entry of outlook.entries) {
+    if (!entry.closed || !entry.overdueCents) continue;
+    if (scope.vehicleId && entry.vehicleId !== scope.vehicleId) continue;
+    if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
+    if (!inScope(overdueMonth(entry.month, scope.today))) continue;
+    cents += entry.overdueCents;
+  }
+  return cents;
+}
+
 /** Upcoming and Overdue per chart month (YYYY-MM keys, in chart order). Anything overdue from before the first month sits on the first one. */
 export function outlookByChartMonth(scoped: ScopedOutlook | null, months: readonly string[]): { upcomingByMonth: number[]; overdueByMonth: number[]; upcomingCents: number; overdueCents: number } | null {
   if (!scoped) return null;

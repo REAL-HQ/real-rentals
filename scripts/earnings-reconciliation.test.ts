@@ -458,10 +458,10 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
       expect(csv.slice(1).map((row) => row[0])).toEqual(shown.map((row) => row.label));
       const line = (label: string) => cents(csv.find((row) => row[0] === label)?.[1] ?? 0);
       expect(line("Revenue") - line("Refunds")).toBe(period.revenueCents);
-      // Fixed Costs is a line under Expenses on screen; opened, every expense line adds up to the Expenses card.
+      // Fixed Costs is a line under Car Costs on screen; opened, every expense line adds up to the Expenses card.
       const open = summaryExportRows(visibleStatementRows(lines, { showZeros: true, expandedIds: ["expenses"] }));
       const openLine = (label: string) => cents(open.find((row) => row[0] === label)?.[1] ?? 0);
-      expect(openLine("Expenses") + openLine("Tolls & Tickets") + openLine("Fixed Costs") + openLine("Fees")).toBe(period.expensesCents);
+      expect(openLine("Car Costs") + openLine("Tolls & Tickets") + openLine("Fixed Costs") + openLine("Fees")).toBe(period.expensesCents);
       // The statement's bottom line is the Actual Net (So Far) card.
       expect(line("Net")).toBe(period.actualNetCents);
     });
