@@ -11,7 +11,7 @@ export const RENEWALS_FETCH_LIMIT = 1000;
  */
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {
   upcoming: "Upcoming",
-  pending: "Processing",
+  pending: "Pending",
   current: "Due",
   paid: "Paid",
   overdue: "Overdue",

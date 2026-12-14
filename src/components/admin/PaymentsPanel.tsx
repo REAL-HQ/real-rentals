@@ -87,7 +87,7 @@ const STATUSES = [
 export const COLLECTIONS_TAB_FILTER = "collections-tab";
 const STATUS_LABEL: Record<string, string> = {
   upcoming: "Upcoming",
-  pending: "Processing",
+  pending: "Pending",
   current: "Due",
   paid: "Paid",
   overdue: "Overdue",

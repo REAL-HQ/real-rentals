@@ -24,7 +24,7 @@ export function assertDriverReceiptsEnabled(): void {
 /** Same words as the payments screen. */
 const STATUS_LABEL: Record<string, string> = {
   upcoming: "Upcoming",
-  pending: "Processing",
+  pending: "Pending",
   current: "Due",
   paid: "Paid",
   overdue: "Overdue",
