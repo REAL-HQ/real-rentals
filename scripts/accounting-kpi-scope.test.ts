@@ -232,7 +232,7 @@ describe("data that arrives after the first render (cards load fix)", () => {
     const pnl = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
     expect(pnl).toContain("autoRetried");
     expect(pnl).toContain("retry };");
-    expect(pnl).toContain("return { response, view, loading, problem, retry }");
+    expect(pnl).toContain("return { response, view, loading, problem, refreshing, key, retry }");
     expect(readFileSync("src/components/admin/accounting/ExpenseLedger.tsx", "utf8")).toContain("resFilterKey !== filterKey");
     expect(readFileSync("src/components/admin/accounting/RevenueLedger.tsx", "utf8")).toContain("resFilterKey !== filterKey");
     expect(readFileSync("src/components/admin/RenterReimbursements.tsx", "utf8")).toContain("rowsKey !== readKey");

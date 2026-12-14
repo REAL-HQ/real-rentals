@@ -74,6 +74,7 @@ import { LEDGER_COLUMNS, REIMBURSEMENT_COLUMNS, REVENUE_COLUMNS, useColumnVisibi
 import { EXPENSE_CATEGORY_OPTIONS, INCOME_SOURCE_OPTIONS, RECEIPT_STATUS_OPTIONS, REIMBURSEMENT_METHOD_OPTIONS, REVENUE_STATUS_OPTIONS, expenseCategoryLabel } from "./labels";
 import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 import { pillExportName } from "@/lib/earnings-pill-export";
+import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
@@ -184,7 +185,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- the ONE financial read for cards + Overview (owner) or vehicle P&L (manager)
   const kpiOn = (key: string) => kpiKeys.includes(key as never);
-  const owner = useOwnerPnlView({
+  // Revenue, Expenses and Actual Net (this read) and Upcoming and Overdue (the outlook) refresh on one tick
+  // and show together, so the cards never mix an old half with a new one (money-refresh.ts, t1113u).
+  const moneyTick = useMoneyRefreshTick();
+  const ownerRead = useOwnerPnlView({
     preset: filters.period,
     from: filters.from,
     through: filters.through,
@@ -194,7 +198,12 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     category: kpiOn("category") && !ledgerOnlyCategory ? filters.category : "",
     day,
     collectLines: true,
+    refreshTick: moneyTick,
   }, source === "owner_pnl" && !ownerFuture);
+  const outlookLive = useEarningsOutlook(ownerOverview, day, moneyTick);
+  const shownPair = useShownPair({ key: ownerRead.key, pnl: ownerRead.view, outlook: outlookLive.data }, ownerRead.refreshing || outlookLive.refreshing);
+  const owner = { ...ownerRead, view: shownPair.pnl };
+  const outlookRead = { ...outlookLive, data: shownPair.outlook };
   // By Vehicle follows the page's one filter bar: it shows the page read, for the page period and vehicle.
   const carPeriodOn = ownerOverview && state.report === "by_car";
   // The goal just saved shows at once; the re-read below then brings the same value back from the server.
@@ -354,7 +363,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       .then((page) => { if (!cancelled) setTollRead({ key: tollScope, cents: page?.tollsCents ?? null, byDay: page?.tollsByDay ?? null, byMonth: page?.tollsByMonth ?? null }); })
       .catch(() => { if (!cancelled) setTollRead({ key: tollScope, cents: null, byDay: null, byMonth: null }); });
     return () => { cancelled = true; };
-  }, [source, tollScope, refreshKey, readLedger]);
+  }, [source, tollScope, refreshKey, readLedger, moneyTick]);
   const tollsNow = tollRead && tollRead.key === tollScope ? tollRead : null;
   // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
   // overlay, By Vehicle and every other pill.
@@ -365,7 +374,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   }), [pageScope, day, filters.renterId, filters.source, filters.category, kpiKeys.join(",")]);
   // On Overview the figure is already scoped: $0 with a filter on. Elsewhere it is the ledger's own total, as before.
   const sharedTolls = !tollsNow ? undefined : ownerOverview ? scopeTollCents(earningsScope, tollsNow.cents) : tollsNow.cents;
-  const outlookRead = useEarningsOutlook(ownerOverview, day);
   const statement = useMemo(
     () => (ownerOverview && !ownerFuture && owner.view ? buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
     [ownerOverview, ownerFuture, owner.view, sharedTolls, outlookRead.data, earningsScope],

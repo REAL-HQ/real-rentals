@@ -106,12 +106,17 @@ export type OwnerPnlParams = {
   collectLines?: boolean;
   /** "chart" for the Earnings chart's own whole-year read, so the page's cards do not queue behind it. */
   lane?: OwnerPnlLane;
+  /**
+   * money-refresh.ts useMoneyRefreshTick(): a new value re-reads in the background, keeping the
+   * last read on screen until the new one arrives (the same tick re-reads Upcoming and Overdue).
+   */
+  refreshTick?: number;
 };
 
 /** The one Owner P&L read. Refreshes when an expense is added or edited. */
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
-  const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false, lane = "page" } = params;
+  const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false, lane = "page", refreshTick = 0 } = params;
   const [reading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   // The response is tagged with every param it was read for (keyed-read.ts): a
@@ -119,6 +124,11 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, lines: collectLines ? "1" : "", day });
   const [stored, setStored] = useState<KeyedRead<OwnerPnlViewResponse> | null>(null);
   const [expensesTick, setExpensesTick] = useState(0);
+  // A refresh tick re-reads in the background: the read on screen stays until the new one lands.
+  const [refreshing, setRefreshing] = useState(false);
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
+  const lastTick = useRef(refreshTick);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
   // (a cold server right after a publish can fail or time out the first call).
   // It reuses the refresh tick, so a retry is just another refresh.
@@ -134,8 +144,14 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
     if (!enabled) return;
     if (preset === "custom" && (!from || !through)) return;
     let cancelled = false;
-    setLoading(true);
-    setProblem(null);
+    const byTick = refreshTick !== lastTick.current;
+    lastTick.current = refreshTick;
+    const background = byTick && !!readFor(storedRef.current, key);
+    setRefreshing(background);
+    if (!background) {
+      setLoading(true);
+      setProblem(null);
+    }
     // The retry and a filter change wait. A second full read does not start
     // while this one is still in flight.
     void withOwnerPnlFlight(async () => {
@@ -165,18 +181,18 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
         }
         setProblem(error instanceof Error ? error.message : "Admin P&L unavailable");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) { setLoading(false); setRefreshing(false); }
       }
     }, lane);
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [read, enabled, key, expensesTick]);
+  }, [read, enabled, key, expensesTick, refreshTick]);
 
   // Only the response read for these exact params (period, filters, ET day) is ever shown.
   const response = readFor(stored, key);
   const loading = reading || (enabled && !response && !problem);
   const view = response?.status === "ready" ? response.view : null;
-  return { response, view, loading, problem, retry };
+  return { response, view, loading, problem, refreshing, key, retry };
 }
 
 /**
