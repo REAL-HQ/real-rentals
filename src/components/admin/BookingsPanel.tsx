@@ -14,6 +14,8 @@ import {
   BOOKING_LIST_PAGE_SIZE,
   BOOKING_PHASE_LABEL,
   bookingDates,
+  bookingStatusLabel,
+  bookingStatusTone,
   bookingVehicleName,
   isBookingPhaseFilter,
   rentRateText,
@@ -393,7 +395,7 @@ export function BookingsPanel({
     driver: { kind: "text", get: (b) => b.driverName },
     vehicle: { kind: "text", get: (b) => vehicleSortText({ label: b.vehicleLabel, plate: b.plate, vinLast6: b.vinLast6, unitNumber: b.unitNumber }) },
     dates: { kind: "date", get: (b) => b.startDate },
-    status: { kind: "status", get: (b) => BOOKING_PHASE_LABEL[b.phase] },
+    status: { kind: "status", get: (b) => bookingStatusLabel(b) },
     credit: { kind: "number", get: (b) => creditFor(b)?.amount ?? null, firstDir: "desc" },
     rent: { kind: "number", get: (b) => (b.dailyRate != null && Number(b.dailyRate) > 0 ? b.dailyRate : b.weeklyRate), firstDir: "desc" },
     revenue: { kind: "number", get: (b) => b.driverRevenue, firstDir: "desc" },
@@ -499,8 +501,8 @@ export function BookingsPanel({
                     <NewAgreementDueBadge phase={b.phase} startDate={b.startDate} />
                   </td>
                   <td className="px-2 py-2 align-top">
-                    <StatusPill status={b.phase} tone={PHASE_TONE[b.phase]}>
-                      {BOOKING_PHASE_LABEL[b.phase]}
+                    <StatusPill status={b.phase} tone={bookingStatusTone(b, PHASE_TONE)}>
+                      {bookingStatusLabel(b)}
                     </StatusPill>
                   </td>
                   {showCreditColumn ? (
@@ -588,8 +590,8 @@ export function BookingsPanel({
                 <div className="min-w-0 flex-1">
                   <DriverCell b={b} />
                 </div>
-                <StatusPill className="shrink-0" status={b.phase} tone={PHASE_TONE[b.phase]}>
-                  {BOOKING_PHASE_LABEL[b.phase]}
+                <StatusPill className="shrink-0" status={b.phase} tone={bookingStatusTone(b, PHASE_TONE)}>
+                  {bookingStatusLabel(b)}
                 </StatusPill>
               </div>
               <div className="mt-2 text-[13px] text-muted-foreground">
