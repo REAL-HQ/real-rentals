@@ -440,7 +440,7 @@ function DriverShell({ tabs, tab, onTab, identity, userKey, chrome, testId, chil
   const [mobileNav, setMobileNav] = useState(false);
   const { dash, overview, docRows, alerts } = useDriverOverviewData();
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
-  const owes = overview ? overview.balance.status === "Due Now" || overview.balance.status === "Past Due" : false;
+  const owes = overview ? overview.balance.status === "Due Now" || overview.balance.status === "Due Today" || overview.balance.status === "Past Due" : false;
   const summaryDue = (dash?.balance?.balanceDueNow ?? 0) >= 0.5;
   const canPay = Boolean(overview && overview.balance.status !== "Processing" && (summaryDue || (owes && overview.balance.amount >= 0.5)));
   const navButtons = (onPick?: () => void) => (
@@ -2434,9 +2434,14 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
               </div>
             </div>
           </div>
-          {billing.paymentStatus === "past_due" && (
+          {(billing.pastDue ?? billing.paymentStatus === "past_due") && (
             <div className="mt-4 rounded-lg bg-[rgba(255,59,48,0.10)] border border-[rgba(255,59,48,0.30)] text-[#D70015] text-sm p-3">
               Your rent payment is past due. Update your card or pay the balance below.
+            </div>
+          )}
+          {billing.pastDue === false && billing.paymentStatus === "past_due" && billing.outstandingCents > 0 && (
+            <div className="mt-4 rounded-lg bg-[rgba(255,204,51,0.20)] border border-[rgba(255,204,51,0.40)] text-[#946800] text-sm p-3" data-testid="portal-due-today">
+              Your rent payment is due today. Pay the balance below.
             </div>
           )}
           {billing.processing && (

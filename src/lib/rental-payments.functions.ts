@@ -460,6 +460,31 @@ async function ledgerOwedDollars(rentalId: string): Promise<number | null> {
   }
 }
 
+/** The portal's Past Due decision from the shared ledger (read only). */
+async function ledgerStanding(rentalId: string): Promise<{ owedNow: number; pastDue: boolean } | null> {
+  try {
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { loadDailyRentPlans } = await import('@/lib/daily-rent-plans.server');
+    const { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday, rentalLedger, coveredRentIds, overdueRows } = await import('@/lib/rental-ledger');
+    const { withoutSupersededCharges } = await import('@/lib/superseded-charges');
+    const [{ data: lr }, { data: lp }, plans] = await Promise.all([
+      (supabaseAdmin as any).from('rentals').select(LEDGER_RENTAL_COLUMNS).eq('id', rentalId).maybeSingle(),
+      (supabaseAdmin as any).from('payments').select(LEDGER_PAYMENT_COLUMNS).eq('rental_id', rentalId).limit(1000),
+      loadDailyRentPlans(supabaseAdmin),
+    ]);
+    if (!lr) return null;
+    const today = ledgerToday();
+    const payments = withoutSupersededCharges(((lp ?? []) as any[]).map(ledgerPaymentFromRow));
+    const plan = plans.get(rentalId) ?? null;
+    const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(lr), payments, dailyPlan: plan });
+    const plansMap = new Map(plan ? [[rentalId, plan]] : []);
+    const rows = overdueRows(payments, coveredRentIds(payments, plansMap), today);
+    return { owedNow: ledger.owedNow, pastDue: ledger.overdueNow > 0.004 || rows.length > 0 };
+  } catch {
+    return null;
+  }
+}
+
 // ─── Driver Portal: get rental billing snapshot ───────────────────────────
 
 export type RentalBilling = {
@@ -472,6 +497,13 @@ export type RentalBilling = {
   card: { brand: string | null; last4: string | null; expMonth: number | null; expYear: number | null } | null;
   nextChargeDate: string | null;
   outstandingCents: number;
+  /**
+   * Past due worked out from the rental's payment rows on the shared ledger: true only when
+   * something was due before today (ET). rentals.payment_status turns past_due on any failed
+   * charge, including one due today, so the portal reads this instead (Dolmar, Dec 15 2026).
+   * Undefined when the ledger could not be read.
+   */
+  pastDue?: boolean;
   /** A payment is in flight or waiting for Stripe to confirm it: no new payment until it settles. */
   processing: boolean;
 };
@@ -496,7 +528,8 @@ export const getRentalBilling = createServerFn({ method: 'GET' })
     const { rentalBalance } = await import('@/lib/payment-collection.server');
     const { portalAmountDueCents } = await import('@/lib/driver-overview');
     const { processing, cents: rowCents } = await rentalBalance(supabase, rental.id);
-    const outstandingCents = portalAmountDueCents(rowCents, await ledgerOwedDollars(rental.id));
+    const standing = await ledgerStanding(rental.id);
+    const outstandingCents = portalAmountDueCents(rowCents, standing ? standing.owedNow : null);
     // The shared ledger (rental-ledger.ts, autopay-status.ts), the same Bookings, the
     // renter profile and Payments read: the daily rate while a daily plan is in force,
     // Autopay On, and Next Charge = when Stripe charges the card (never a Due date that
@@ -522,6 +555,7 @@ export const getRentalBilling = createServerFn({ method: 'GET' })
       dailyRate,
       autopayActive,
       paymentStatus: rental.payment_status ?? 'current',
+      ...(standing ? { pastDue: standing.pastDue } : {}),
       card: rental.card_last4 ? {
         brand: rental.card_brand, last4: rental.card_last4, expMonth: rental.card_exp_month, expYear: rental.card_exp_year,
       } : null,

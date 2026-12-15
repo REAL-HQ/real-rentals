@@ -16,6 +16,7 @@ import {
 } from "@/lib/rental-ledger";
 import { OWED_STATUSES as SHARED_OWED_STATUSES, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { isPastDueDay } from "@/lib/due-today";
 
 /** Statuses the Overdue filter and the Overdue Now card count (no 'collections'). */
 export const OVERDUE_STATUSES: ReadonlySet<string> = new Set<string>(COLLECTIONS_WATCH_STATUSES);
@@ -144,8 +145,10 @@ export function feesOnlyLeft(p: SummaryPayment): boolean {
   return onlyLateFeesLeft({ type: p.type, status: p.status, amount: p.amount, dueDate: p.due_date, balanceDue: p.balance_due, lateFees: p.late_fees } as StandingPayment);
 }
 
-export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>): boolean {
+export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>, today: string = etToday()): boolean {
   if (!OVERDUE_STATUSES.has(String(p.status ?? ""))) return false;
+  // Due today is not overdue until the ET day ends, even after a failed attempt (due-today.ts).
+  if (!isPastDueDay(p.due_date, today)) return false;
   return rowStillOpen(p, coveredIds);
 }
 

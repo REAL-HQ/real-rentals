@@ -1,6 +1,7 @@
 // Today's Ops board rules. No database access.
 import { COLLECTIONS_WATCH_STATUSES } from "./collections-watch";
 import { isIssueClosed } from "./driver-issues";
+import { isPastDueDay } from "./due-today";
 
 export const OPS_TIME_ZONE = "America/New_York";
 export const OPS_ROW_LIMIT = 100;
@@ -100,6 +101,8 @@ export type OpsPayment = {
   status: string;
   amount: number | null;
   driver_name: string | null;
+  /** payments.due_date. Due today is not overdue until the ET day ends (due-today.ts). */
+  due_date?: string | null;
 };
 
 export type OpsDocument = {
@@ -259,7 +262,7 @@ export function buildTodaysOps(input: TodaysOpsInput): TodaysOpsBoard {
   const approved = page(uniqueById(input.applications.filter((row) => isApprovedReady(row))), caps.approved_ready);
   const returns = page(uniqueById(input.rentals.filter((row) => isReturnWindow(row, today, tomorrow))), caps.returns);
   const due = page(uniqueById(input.rentals.filter((row) => isPaymentDueToday(row, today))), caps.payments_due);
-  const overdue = page(uniqueById(input.payments.filter((row) => isCollectionsWatchStatus(row.status))), caps.overdue);
+  const overdue = page(uniqueById(input.payments.filter((row) => isCollectionsWatchStatus(row.status) && isPastDueDay(row.due_date, today))), caps.overdue);
   const documents = page(input.documents, caps.documents);
   const incidents = page(uniqueById(input.incidents.filter((row) => isOpenIncidentStatus(row.status))), caps.incidents);
   const roadside = page(uniqueById(input.issues.filter((row) => isOpenRoadsideIssue(row))), caps.roadside);

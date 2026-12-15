@@ -445,7 +445,10 @@ export async function fleetDigest(admin: Admin, now: Date) {
   } catch { /* a missing setting reads as weekly */ }
   const pastDue = active
     .map((r) => ({ r, b: withReportedOwes(summarizeBalance(payByRental.get(r.id) ?? [], r, now), payByRental.get(r.id) ?? [], r, now, dailyPlans.get(r.id) ?? null) }))
-    .filter((x) => x.b.overdue_owed > 0 || String(x.r.payment_status) === "past_due")
+    // Decided by the shared ledger's overdue_owed (overdue only once the due date has passed in ET).
+    // rentals.payment_status turns past_due on any failed charge, including one due today, so it no
+    // longer puts a rental on this list by itself (Dolmar, Dec 15 2026).
+    .filter((x) => x.b.overdue_owed > 0)
     .map((x) => ({ rental_id: x.r.id, lead_id: x.r.application_id, name: name(x.r.application_id), overdue_owed: x.b.overdue_owed, late_fees_owed: x.b.late_fees_owed, oldest_due: x.b.oldest_overdue_due_date, autopay: x.r.autopay_active === true }));
   const failedRecent = payments.filter((p) => String(p.status).toLowerCase() === "failed" && String(p.last_attempt_at ?? p.created_at ?? "") >= since7d);
   const returnedWithBalance = rentals.filter((r) => r.status === "closed" && num(r.balance_due_cents) > 0);

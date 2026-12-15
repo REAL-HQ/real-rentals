@@ -395,7 +395,7 @@ export function PaymentsPanel({
       : statusFilter === DUE_TAB_FILTER
         ? ledgerPayments.filter((p) => isDueTabRow(p, coveredIds))
       : statusFilter === "overdue"
-        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds))
+        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds, etToday()))
         : statusFilter === FAILED_RECENT_FILTER
           ? ledgerPayments.filter((p) => isRecentFailure(p as any, new Date(), coveredIds))
         : statusFilter === "paid"
@@ -466,7 +466,7 @@ export function PaymentsPanel({
   const statusCount = (status: string) => {
     if (status === "all") return ledgerPayments.filter((payment) => !isHiddenFromAll(payment)).length + unbilledCount(false);
     if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment, coveredIds)).length + unbilledCount(false);
-    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds)).length + unbilledCount(true);
+    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds, etToday())).length + unbilledCount(true);
     if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any, new Date(), coveredIds)).length;
     if (status === "paid") return ledgerPayments.filter((payment) => isPaidTabRow(payment, coveredIds)).length;
     return ledgerPayments.filter((payment) => payment.status === status).length;

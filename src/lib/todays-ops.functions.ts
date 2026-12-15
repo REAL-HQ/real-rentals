@@ -76,7 +76,7 @@ export const getTodaysOps = createServerFn({ method: "POST" })
         .limit(OPS_ROW_LIMIT),
       supabaseAdmin
         .from("payments")
-        .select("id,status,amount,driver_id,type,reason,notes", { count: "exact" })
+        .select("id,status,amount,driver_id,type,reason,notes,due_date", { count: "exact" })
         .in("status", [...COLLECTIONS_WATCH_STATUSES])
         .order("due_date", { ascending: true })
         .limit(OPS_ROW_LIMIT),
@@ -168,6 +168,7 @@ export const getTodaysOps = createServerFn({ method: "POST" })
       status: row.status,
       amount: row.amount,
       driver_name: row.driver_id ? driverNames.get(row.driver_id) ?? null : null,
+      due_date: (row as { due_date?: string | null }).due_date ?? null,
     }));
     const documents: OpsDocument[] = (expiring as OpsDocument[]).slice(0, OPS_ROW_LIMIT);
     const incidents: OpsIncident[] = (incidentsQ.data ?? []).map((row) => ({

@@ -16,9 +16,18 @@ export const getDriverPayStatuses = createServerFn({ method: "POST" })
     await requireTier(context.userId, "coordinator");
     const sb = context.supabase as any;
     let rq = sb.from("rentals").select("id,application_id,status,deposit_amount,deposit_held,deposit_status,deposit_refund_amount");
-    let pq = sb.from("payments").select("driver_id,rental_id,type,amount,balance_due,net_collected,refunded_amount,status,due_date");
+    let pq = sb.from("payments").select("driver_id,rental_id,type,reason,notes,amount,balance_due,net_collected,refunded_amount,status,due_date,paid_date");
     if (data.driverIds) { rq = rq.in("application_id", data.driverIds); pq = pq.in("driver_id", data.driverIds); }
     const [r, p] = await Promise.all([rq, pq]);
     if (r.error || p.error) throw new Error("Could not load payment records.");
-    return computePayCells(r.data ?? [], p.data ?? []);
+    // Daily plans decide which daily charges a later payment covered (read only).
+    let dailyPlans: Map<string, import("@/lib/rent-standing").DailyRentPlan> | null = null;
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+      dailyPlans = await loadDailyRentPlans(supabaseAdmin);
+    } catch {
+      dailyPlans = null;
+    }
+    return computePayCells(r.data ?? [], p.data ?? [], new Date(), dailyPlans);
   });
