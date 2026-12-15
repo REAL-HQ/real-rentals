@@ -398,3 +398,50 @@ describe("webhook linking", () => {
     assert.equal(db._state.payments.length, 0);
   });
 });
+
+
+// ---------------------------------------------------------------- week 1 already paid (Dec 15 2026)
+describe("activation when week 1 is already paid", () => {
+  const KR = "44444444-4444-4444-8444-444444444444";
+  const KA = "55555555-5555-4555-8555-555555555555";
+  it("week1PaidNextDue counts the $300 balance plus the $50 Reservation Fee", async () => {
+    const { week1PaidNextDue } = await import("../src/lib/stripe-link.ts");
+    const fee = { type: "reservation", reason: "reservation_fee", notes: "reservation_fee:x credited_week1:r", status: "paid", amount: 50, due_date: "2026-12-09", paid_date: "2026-12-09" };
+    const bal = { type: "rent", reason: "Week 1 rent balance due at pickup (applied $50 reservation fee)", status: "paid", amount: 300, due_date: "2026-12-15", paid_date: "2026-12-15" };
+    assert.equal(week1PaidNextDue({ startDate: "2026-12-15", weeklyRate: 350, payments: [fee, bal] }), "2026-12-22");
+    assert.equal(week1PaidNextDue({ startDate: "2026-12-15", weeklyRate: 350, payments: [bal] }), null);
+    assert.equal(week1PaidNextDue({ startDate: "2026-12-15", weeklyRate: 350, payments: [{ ...fee, notes: "reservation_fee:x kept:staff" }, bal] }), null);
+    // A rent row from another week does not count toward week 1.
+    assert.equal(week1PaidNextDue({ startDate: "2026-12-15", weeklyRate: 350, payments: [fee, { ...bal, due_date: "2026-12-01", paid_date: "2026-12-01" }] }), null);
+  });
+
+  it("activation moves next due and next charge to start + 7 days (Kameron)", async () => {
+    const db = fakeDb({
+      rentals: [{ id: KR, application_id: KA, vehicle_id: "v9", status: "active", start_date: "2026-12-15", weekly_rate: 350, next_payment_due: "2026-12-15", autopay_next_charge_on: "2026-12-15", stripe_customer_id: "cus_k", stripe_subscription_id: "sub_k" }],
+      applications: [{ id: KA, email: "renter@example.com", stripe_customer_id: "cus_k" }],
+      payments: [
+        { id: "fee", rental_id: KR, driver_id: KA, type: "reservation", reason: "reservation_fee", notes: "reservation_fee:x credited_week1:" + KR, status: "paid", amount: 50, due_date: "2026-12-09", paid_date: "2026-12-09" },
+        { id: "bal", rental_id: KR, driver_id: KA, type: "rent", reason: "Week 1 rent balance due at pickup (applied $50 reservation fee)", status: "paid", amount: 300, due_date: "2026-12-15", paid_date: "2026-12-15", stripe_invoice_id: "in_k1" },
+      ],
+    });
+    // The $300 invoice alone is below the weekly rate, so the invoice rule cannot move the date.
+    const stripe = fakeStripe({ invoices: [inv({ id: "in_k1", customer: "cus_k", amount_paid: 30000, amount_due: 30000, created: ts("2026-12-15T14:05:56Z"), status_transitions: { paid_at: ts("2026-12-15T14:05:57Z") } })] });
+    const out = await linkRentalOnActivation(db, stripe, KR);
+    assert.equal(out.error, undefined);
+    assert.equal(db._state.rentals[0].next_payment_due, "2026-12-22");
+    assert.equal(db._state.rentals[0].autopay_next_charge_on, "2026-12-22");
+    assert.equal(db._state.rentals[0].payment_status, "current");
+    assert.equal(db._state.payments.filter((p: any) => p.stripe_invoice_id === "in_k1").length, 1);
+  });
+
+  it("activation leaves the start date when week 1 is not covered", async () => {
+    const db = fakeDb({
+      rentals: [{ id: KR, application_id: KA, vehicle_id: "v9", status: "active", start_date: "2026-12-15", weekly_rate: 350, next_payment_due: "2026-12-15", autopay_next_charge_on: null, stripe_customer_id: "cus_k", stripe_subscription_id: null }],
+      applications: [{ id: KA, email: "renter@example.com", stripe_customer_id: "cus_k" }],
+      payments: [{ id: "fee", rental_id: KR, driver_id: KA, type: "reservation", reason: "reservation_fee", notes: "reservation_fee:x", status: "paid", amount: 50, due_date: "2026-12-09", paid_date: "2026-12-09" }],
+    });
+    await linkRentalOnActivation(db, fakeStripe({}), KR);
+    assert.equal(db._state.rentals[0].next_payment_due, "2026-12-15");
+    assert.equal(db._state.rentals[0].autopay_next_charge_on, null);
+  });
+});

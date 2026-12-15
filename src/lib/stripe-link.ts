@@ -20,7 +20,12 @@ export type LinkCandidate = {
   stripeCustomerId: string | null;
   applicationStripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
+  /** Rental status (active, reserved, pending_pickup). Optional for older callers. */
+  status?: string | null;
 };
+
+/** Rentals a Stripe payment can belong to: out now, or reserved / waiting on pickup (Dec 15 2026). */
+export const OPEN_RENTAL_STATUSES = ["active", "reserved", "pending_pickup"] as const;
 
 export type StripeRef = {
   metadata?: Record<string, unknown> | null;
@@ -49,6 +54,12 @@ export function metadataIds(ref: StripeRef): { rentalId: string | null; applicat
 
 function settle(hits: LinkCandidate[], by: "metadata" | "customer", subscriptionId: string | null): LinkMatch | null {
   if (hits.length === 0) return null;
+  // One renter with an active rental and a reserved one: the active rental keeps the link.
+  if (hits.length > 1) {
+    const active = hits.filter((h) => String(h.status ?? "").toLowerCase() === "active");
+    const sameRenter = new Set(hits.map((h) => h.applicationId ?? h.rentalId)).size === 1;
+    if (sameRenter && active.length === 1) hits = active;
+  }
   if (hits.length > 1) return { kind: "ambiguous", by, rentalIds: hits.map((h) => h.rentalId) };
   const hit = hits[0];
   const base = { rentalId: hit.rentalId, applicationId: hit.applicationId, by };
@@ -171,6 +182,40 @@ export function nextDueAfterPaidWeeks(currentDue: string | null, paid: { created
   if (!latest) return currentDue;
   const next = addDaysIso(latest, 7);
   return currentDue && currentDue > next ? currentDue : next;
+}
+
+/**
+ * Week 1 already paid at activation (Kameron, Dec 15 2026): paid rent rows dated in the first week
+ * (start-2 .. start+6) plus paid Reservation Fees on the rental (credited to week 1, never one kept
+ * by staff) that cover the weekly rate. Returns start + 7, or null when week 1 is not covered.
+ */
+export function week1PaidNextDue(args: {
+  startDate: string | null;
+  weeklyRate: number;
+  payments: { type?: string | null; reason?: string | null; notes?: string | null; status?: string | null; amount?: unknown; refunded_amount?: unknown; due_date?: string | null; paid_date?: string | null }[];
+}): string | null {
+  const start = typeof args.startDate === "string" ? args.startDate.slice(0, 10) : null;
+  if (!start || !(args.weeklyRate > 0)) return null;
+  let paid = 0;
+  for (const p of args.payments) {
+    if (String(p.status ?? "").toLowerCase() !== "paid") continue;
+    const amount = Math.max(0, Number(p.amount ?? 0) - Number(p.refunded_amount ?? 0));
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const type = String(p.type ?? "").toLowerCase();
+    const notes = String(p.notes ?? "");
+    const isFee = type === "reservation" || String(p.reason ?? "").toLowerCase() === "reservation_fee" || /reservation_fee:/.test(notes);
+    if (isFee) {
+      if (/\bkept:/.test(notes)) continue;
+      paid += amount;
+      continue;
+    }
+    if (type !== "rent") continue;
+    const d = String(p.due_date ?? p.paid_date ?? "").slice(0, 10);
+    if (!d) continue;
+    const off = dayDiff(start, d);
+    if (off >= -EARLY_PAYMENT_DAYS && off <= 6) paid += amount;
+  }
+  return paid + 0.005 >= args.weeklyRate ? addDaysIso(start, 7) : null;
 }
 
 // ------------------------------------------------------------ reconciliation

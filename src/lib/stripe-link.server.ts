@@ -15,6 +15,7 @@ import { extractPaymentReceiptFields } from "@/lib/renter-payments";
 import {
   matchStripeToRental,
   nextDueAfterPaidWeeks,
+  week1PaidNextDue,
   paidInvoiceOf,
   paymentRowForPaidInvoice,
   reconcileReportIsEmpty,
@@ -26,6 +27,7 @@ import {
   type StripeRef,
 } from "@/lib/stripe-link";
 import { easternParts } from "@/lib/rent-reminders";
+import { OPEN_RENTAL_STATUSES } from "@/lib/stripe-link";
 
 type Admin = any;
 
@@ -101,8 +103,10 @@ export async function ensureCustomerAtApproval(admin: Admin, stripe: StripeLike,
   }
 }
 
+// Open rentals, not only active: a pickup checkout is paid while the rental is still reserved
+// (Kameron, Dec 15 2026), and its customer / subscription must still be linked.
 async function activeCandidates(admin: Admin): Promise<LinkCandidate[] | null> {
-  const rentals = await admin.from("rentals").select("id, application_id, stripe_customer_id, stripe_subscription_id").eq("status", "active");
+  const rentals = await admin.from("rentals").select("id, application_id, stripe_customer_id, stripe_subscription_id, status").in("status", [...OPEN_RENTAL_STATUSES]);
   if (rentals.error) return null;
   const list: any[] = rentals.data ?? [];
   const appIds = [...new Set(list.map((r) => r.application_id).filter(Boolean))];
@@ -115,6 +119,7 @@ async function activeCandidates(admin: Admin): Promise<LinkCandidate[] | null> {
     stripeCustomerId: r.stripe_customer_id ?? null,
     applicationStripeCustomerId: r.application_id ? appCus.get(r.application_id) ?? null : null,
     stripeSubscriptionId: r.stripe_subscription_id ?? null,
+    status: r.status ?? null,
   }));
 }
 
@@ -262,7 +267,7 @@ export async function linkRentalOnActivation(admin: Admin, stripe: StripeLike, r
   try {
     const { data: rental } = await admin
       .from("rentals")
-      .select("id, application_id, vehicle_id, status, start_date, weekly_rate, next_payment_due, stripe_customer_id, stripe_subscription_id")
+      .select("id, application_id, vehicle_id, status, start_date, weekly_rate, next_payment_due, autopay_next_charge_on, stripe_customer_id, stripe_subscription_id")
       .eq("id", rentalId)
       .maybeSingle();
     if (!rental || rental.status !== "active") return { ...out, error: "rental_not_active" };
@@ -297,8 +302,21 @@ export async function linkRentalOnActivation(admin: Admin, stripe: StripeLike, r
     const imp = await importPaidInvoices(admin, rental, paid);
     out.imported = imp.inserted;
 
-    const nextDue = nextDueAfterPaidWeeks(rental.next_payment_due ?? null, paid.map((p) => ({ createdOn: p.createdOn, amount: p.amountPaid })), Number(rental.weekly_rate ?? 0));
+    let nextDue = nextDueAfterPaidWeeks(rental.next_payment_due ?? null, paid.map((p) => ({ createdOn: p.createdOn, amount: p.amountPaid })), Number(rental.weekly_rate ?? 0));
+    // Week 1 paid as a balance plus the credited Reservation Fee ($300 + $50) never reached the
+    // weekly rate on one invoice, so the due date stayed on the start date (Kameron, Dec 15 2026).
+    const ledger = await admin.from("payments").select("type, reason, notes, status, amount, refunded_amount, due_date, paid_date").eq("rental_id", rentalId);
+    const week1Next = ledger?.error ? null : week1PaidNextDue({
+      startDate: rental.start_date ?? null,
+      weeklyRate: Number(rental.weekly_rate ?? 0),
+      payments: (ledger?.data ?? []) as any[],
+    });
+    if (week1Next && (!nextDue || nextDue < week1Next)) nextDue = week1Next;
     if (nextDue && nextDue !== rental.next_payment_due) { patch.next_payment_due = nextDue; patch.payment_status = "current"; }
+    // Autopay's next charge is never earlier than the first unpaid week.
+    if (week1Next && (subscriptionId || rental.autopay_next_charge_on) && (!rental.autopay_next_charge_on || String(rental.autopay_next_charge_on).slice(0, 10) < week1Next)) {
+      patch.autopay_next_charge_on = week1Next;
+    }
     out.nextDue = nextDue;
 
     if (Object.keys(patch).length) {

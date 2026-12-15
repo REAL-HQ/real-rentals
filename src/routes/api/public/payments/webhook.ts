@@ -184,6 +184,44 @@ async function saveReservationFeeCard(session: any, env: StripeEnv) {
   }).select().maybeSingle().then(() => {}, () => {});
 }
 
+/**
+ * A subscription Checkout built outside the site (FLEET's pickup balance, Dec 15 2026) saves the
+ * renter's card only on the subscription. The driver profile reads applications.card_last4, so it
+ * showed "Not Saved" while Bookings showed Autopay On. Store the subscription's card on the
+ * renter's application and the linked rental: an empty card, or a different card than autopay
+ * now charges, is replaced. Never fails the event.
+ */
+async function saveSubscriptionCard(session: any, env: StripeEnv, link: any) {
+  try {
+    const subscriptionId = stripeId(session.subscription);
+    const customerId = stripeId(session.customer);
+    if (!subscriptionId || session.status === 'expired') return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const sub: any = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] });
+    let pm: any = sub?.default_payment_method;
+    if (typeof pm === 'string' && stripe.paymentMethods?.retrieve) pm = await stripe.paymentMethods.retrieve(pm);
+    if (!pm || typeof pm !== 'object' || !pm.card?.last4) return;
+    const admin: any = getSupabase();
+    const fields = cardFieldsOf(pm);
+    const rentalId: string | null = link && (link.kind === 'link' || link.kind === 'already') ? link.rentalId : null;
+    let applicationId: string | null = link && (link.kind === 'link' || link.kind === 'already') ? (link.applicationId ?? null) : null;
+    if (!applicationId && customerId) {
+      const apps = await admin.from('applications').select('id').eq('stripe_customer_id', customerId).limit(2);
+      if (!apps?.error && (apps?.data ?? []).length === 1) applicationId = apps.data[0].id;
+    }
+    const save = async (table: 'applications' | 'rentals', id: string) => {
+      const cur = await admin.from(table).select('id, card_last4, stripe_payment_method_id').eq('id', id).maybeSingle();
+      if (cur?.error || !cur?.data) return;
+      if (cur.data.card_last4 && cur.data.stripe_payment_method_id === pm.id) return;
+      await admin.from(table).update(fields).eq('id', id);
+    };
+    if (applicationId) await save('applications', applicationId);
+    if (rentalId) await save('rentals', rentalId);
+  } catch (err) {
+    console.error('[webhook] subscription card save failed', err);
+  }
+}
+
 /** A paid Reservation Fee holds the car right away (the cron also catches it on pickup day). */
 async function holdReservationAfterFee(pi: any) {
   if (pi?.metadata?.reason !== 'reservation_fee') return;
@@ -216,12 +254,13 @@ async function handleCheckoutCompleted(session: any, env: StripeEnv) {
     // Link the renter's customer / subscription to the rental. The money is
     // recorded from invoice.paid / payment_intent.succeeded, not here.
     const { linkStripeObjectToRental } = await import('@/lib/stripe-link.server');
-    await linkStripeObjectToRental(getSupabase(), {
+    const link = await linkStripeObjectToRental(getSupabase(), {
       metadata: session.metadata ?? null,
       clientReferenceId: session.client_reference_id ?? null,
       customerId: stripeId(session.customer),
       subscriptionId: session.mode === 'subscription' ? stripeId(session.subscription) : null,
     });
+    if (session.mode === 'subscription') await saveSubscriptionCard(session, env, link);
     return;
   }
   if (session.mode !== 'setup') return;
@@ -305,8 +344,9 @@ async function customerLinked(admin: any, customerId: string | null): Promise<bo
 /** A log line must not turn a delivered event into a retry. */
 async function warnUnmatchedInvoice(admin: any, invoice: any, status: 'paid' | 'failed', subscriptionId: string | null) {
   try {
+    // Warned even when the customer is on an application: a linked customer with no
+    // single rental is exactly the case staff must see (Dec 15 2026).
     const customerId = customerIdOf(invoice);
-    if (await customerLinked(admin, customerId)) return;
     const raw = status === 'paid'
       ? Number(invoice?.amount_paid ?? invoice?.amount_due ?? 0)
       : Number(invoice?.amount_due ?? invoice?.amount_paid ?? 0);
@@ -691,6 +731,73 @@ function bellDate(iso: string | null): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
+const INVOICE_ROW_COLS = 'id, status, stripe_invoice_id, stripe_invoice_number, stripe_hosted_invoice_url, stripe_invoice_pdf_url, stripe_receipt_url, stripe_charge_id, stripe_customer_id, stripe_payment_intent_id, stripe_subscription_id, stripe_paid_at';
+
+/** Payment rows already holding this invoice, its payment intent, or its charge (each unique). */
+async function existingInvoicePayments(admin: any, invoice: any, receipts: { stripe_payment_intent_id?: string | null; stripe_charge_id?: string | null }): Promise<any[]> {
+  const rows = new Map<string, any>();
+  const add = (res: any) => { for (const row of (must(res).data ?? []) as any[]) rows.set(row.id, row); };
+  if (invoice?.id) add(await admin.from('payments').select(INVOICE_ROW_COLS).eq('stripe_invoice_id', invoice.id));
+  if (receipts.stripe_payment_intent_id) add(await admin.from('payments').select(INVOICE_ROW_COLS).eq('stripe_payment_intent_id', receipts.stripe_payment_intent_id));
+  if (receipts.stripe_charge_id) add(await admin.from('payments').select(INVOICE_ROW_COLS).eq('stripe_charge_id', receipts.stripe_charge_id));
+  return [...rows.values()];
+}
+
+/** The Stripe columns an invoice can fill on its payments row. */
+function receiptValues(invoice: any, receipts: ReturnType<typeof extractPaymentReceiptFields>, subscriptionId: string | null): Record<string, unknown> {
+  return {
+    stripe_invoice_id: invoice?.id ?? null,
+    stripe_invoice_number: receipts.stripe_invoice_number,
+    stripe_hosted_invoice_url: receipts.stripe_hosted_invoice_url,
+    stripe_invoice_pdf_url: receipts.stripe_invoice_pdf_url,
+    stripe_receipt_url: receipts.stripe_receipt_url,
+    stripe_charge_id: receipts.stripe_charge_id,
+    stripe_customer_id: receipts.stripe_customer_id,
+    stripe_payment_intent_id: receipts.stripe_payment_intent_id,
+    stripe_subscription_id: subscriptionId,
+    stripe_paid_at: receipts.stripe_paid_at,
+  };
+}
+
+/** Write only columns that are empty on the row and known now. Never clears a stored id. */
+async function fillPaymentNulls(admin: any, rows: any[], values: Record<string, unknown>): Promise<void> {
+  for (const row of rows) {
+    // Only Stripe id and link columns, never status, amount or dates owned by the app.
+    const stripeIdFill: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(values)) {
+      if (!key.startsWith('stripe_')) continue;
+      if (value == null || value === '') continue;
+      if (row[key] == null || row[key] === '') stripeIdFill[key] = value;
+    }
+    if (Object.keys(stripeIdFill).length) must(await admin.from('payments').update(stripeIdFill).eq('id', row.id));
+  }
+}
+
+/** The first invoice of a subscription, paid while its matched rental is reserved or waiting on pickup. */
+function pickupBalanceInvoice(invoice: any, match: { rentalId: string | null; ambiguous: boolean; rentalStatus?: string | null }): boolean {
+  if (String(invoice?.billing_reason ?? '') !== 'subscription_create') return false;
+  if (!match.rentalId || match.ambiguous) return false;
+  const status = String(match.rentalStatus ?? '').toLowerCase();
+  return status !== '' && status !== 'active';
+}
+
+function invoiceDiscountCents(invoice: any): number {
+  const list: any[] = Array.isArray(invoice?.total_discount_amounts) ? invoice.total_discount_amounts : [];
+  return list.reduce((sum, d) => sum + (Number.isFinite(Number(d?.amount)) ? Number(d.amount) : 0), 0);
+}
+
+/** Same reason text staff and FLEET use for the pickup balance (rows d5e6e703, d2abee22). */
+function pickupBalanceReason(invoice: any): string {
+  const off = invoiceDiscountCents(invoice);
+  const dollars = off % 100 === 0 ? String(off / 100) : (off / 100).toFixed(2);
+  return off > 0 ? 'Week 1 rent balance due at pickup (applied $' + dollars + ' reservation fee)' : 'Week 1 rent balance due at pickup';
+}
+
+function pickupBalanceNote(invoice: any, subscriptionId: string | null): string {
+  const num = invoice?.number ? ' ' + invoice.number : '';
+  return 'Recorded from Stripe (subscription ' + (subscriptionId ?? 'unknown') + ' first invoice' + num + '); rental was not active yet, so no renter notice was sent.';
+}
+
 async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed', opts: { outOfBand?: boolean } = {}) {
   // Paid outside Stripe: no receipt, no welcome, never a second paid row for a paid day,
   // and the rental's status comes from the whole ledger (invoice-out-of-band.ts).
@@ -723,16 +830,29 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // An invoice we cannot tie to any rental or application is not written as a
   // payments row until a single active rental matches by customer, email,
   // phone or billing name. Otherwise it is queued for staff and warned.
-  if (!match.rentalId && !match.driverId) {
+  // A paid invoice is never stored as an application-only row (rental_id null) or on a
+  // guessed rental: it is tied to exactly one rental, or it goes to Unmatched Payments
+  // (Kameron's $300 pickup, Dec 15 2026). A row that already exists for this invoice,
+  // payment intent or charge only has its empty Stripe columns filled.
+  const guessed = match.ambiguous && (match.via === 'customer_application' || match.via === 'application_metadata');
+  if ((!match.rentalId && !match.driverId) || (status === 'paid' && (!match.rentalId || guessed))) {
     if (status === "paid") {
+      const prior = await existingInvoicePayments(admin, invoice, receipts);
+      if (prior.length) {
+        await fillPaymentNulls(admin, prior, receiptValues(invoice, receipts, subscriptionId));
+        return;
+      }
       const { recordInvoiceWithoutRental } = await import("@/lib/one-off-payment.server");
-      const saved = await recordInvoiceWithoutRental(admin, invoice);
+      const saved = await recordInvoiceWithoutRental(admin, invoice, guessed && match.rentalId ? { queueAs: 'ambiguous' } : {});
       if (saved.recorded) return;
     }
     await warnUnmatchedInvoice(admin, invoice, status, subscriptionId);
     return;
   }
-  const notify = shouldNotifyRenter(match);
+  // First invoice of a pickup subscription paid while the rental is still reserved: the
+  // Week 1 pickup balance. Stored paid with no renter notices; activation stays manual.
+  const pickup = status === 'paid' && pickupBalanceInvoice(invoice, match);
+  const notify = !pickup && shouldNotifyRenter(match);
   const rental = match.rentalId
     ? { id: match.rentalId, application_id: match.driverId, vehicle_id: match.vehicleId }
     : null;
@@ -753,6 +873,16 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     return;
   }
 
+  // The same money already recorded under another id (a payment intent or charge on a row
+  // with no or a different invoice id): fill that row's empty Stripe columns, never a second row.
+  {
+    const prior = (await existingInvoicePayments(admin, invoice, receipts)).filter((row) => row.stripe_invoice_id !== invoice.id);
+    if (prior.length) {
+      await fillPaymentNulls(admin, prior, receiptValues(invoice, receipts, subscriptionId));
+      return;
+    }
+  }
+
   // One row per invoice (unique index). A duplicate insert is ignored.
   // Matched rentals stay on the existing pending → paid/failed notice path.
   // Application-only, unmatched, or ambiguous rows are stored as a terminal
@@ -765,7 +895,8 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     amount,
     balance_due: status === 'paid' ? 0 : owed,
     type: 'rent',
-    reason: 'rent',
+    reason: pickup ? pickupBalanceReason(invoice) : 'rent',
+    ...(pickup ? { notes: pickupBalanceNote(invoice, subscriptionId) } : {}),
     status: notify ? 'pending' : (status === 'paid' ? 'paid' : 'failed'),
     notified_status: notify ? null : status,
     failure_reason: !notify && status === 'failed' ? failure : null,
@@ -788,20 +919,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   }));
 
   // Fill receipt links on a replay without changing status or notified_status.
-  // Also attach a later match onto a previously unmatched row (nulls only).
-  must(await admin.from('payments').update({
-    stripe_invoice_number: receipts.stripe_invoice_number,
-    stripe_hosted_invoice_url: receipts.stripe_hosted_invoice_url,
-    stripe_invoice_pdf_url: receipts.stripe_invoice_pdf_url,
-    stripe_receipt_url: receipts.stripe_receipt_url,
-    stripe_charge_id: receipts.stripe_charge_id,
-    stripe_customer_id: receipts.stripe_customer_id,
-    stripe_payment_intent_id: receipts.stripe_payment_intent_id,
-    stripe_subscription_id: subscriptionId,
-    // Only stamp a paid time when Stripe actually collected. A failed
-    // replay must not clear stripe_paid_at on an already-paid row.
-    ...(receipts.stripe_paid_at ? { stripe_paid_at: receipts.stripe_paid_at } : {}),
-  }).eq('stripe_invoice_id', invoice.id));
+  // Nulls only: a replay whose payload lacks an id (2026 invoices carry no payment
+  // intent or charge) never clears one already stored.
+  await fillPaymentNulls(admin, await existingInvoicePayments(admin, invoice, { stripe_payment_intent_id: null, stripe_charge_id: null }), receiptValues(invoice, receipts, subscriptionId));
 
   // Application-only (paid before activation), ambiguous, or another
   // subscription: stored without notices; activation attaches it later.

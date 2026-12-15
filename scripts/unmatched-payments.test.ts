@@ -168,3 +168,55 @@ describe("fallback match and unmatched queue", () => {
     await expect(assignUnmatchedPayment(db, { id: "11111111-1111-4111-8111-111111111111", rentalId: RENTAL, actorId: "staff-1" })).rejects.toThrow(/Dismissed/);
   });
 });
+
+
+// ---------------------------------------------------------------- outside checkouts (Dec 15 2026)
+describe("unmatched queue: paid invoices with no single rental", () => {
+  const OPEN_APP = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const inv = (over: Row = {}): Row => ({
+    id: "in_twoopen", object: "invoice", number: "TWO-0001", status: "paid", billing_reason: "subscription_create",
+    customer: "cus_twoopen", customer_email: "renter@example.com", amount_paid: 30000, amount_due: 30000, created: 1797343556, currency: "usd",
+    status_transitions: { paid_at: 1797343557 }, metadata: {},
+    parent: { type: "subscription_details", subscription_details: { metadata: {}, subscription: "sub_twoopen" } },
+    lines: { data: [{ amount: 30000, metadata: {}, price: { recurring: { interval: "week", interval_count: 1 } } }] },
+    ...over,
+  });
+  const stripe = {
+    invoicePayments: { list: async () => ({ data: [] }) },
+    subscriptions: { retrieve: async () => ({ id: "sub_twoopen", status: "active", metadata: {}, items: { data: [] } }) },
+  };
+  const post = (db: any, object: Row) => quiet(() => postVerifiedPaymentWebhook({ type: "invoice.paid", data: { object } } as any, db, "live", { stripe } as any));
+
+  test("two open rentals for the customer go to Unmatched Payments, not a guessed row", async () => {
+    const db = fakeDb({
+      rentals: [
+        { id: RENTAL, application_id: OPEN_APP, vehicle_id: "veh-1", status: "reserved", start_date: "2026-12-15", stripe_customer_id: null, stripe_subscription_id: null },
+        { id: RENTAL2, application_id: OPEN_APP, vehicle_id: "veh-2", status: "reserved", start_date: "2026-12-16", stripe_customer_id: null, stripe_subscription_id: null },
+      ],
+      applications: [{ id: OPEN_APP, email: "renter@example.com", full_name: "Pat Q", stripe_customer_id: "cus_twoopen" }],
+      payments: [], notifications: [], app_settings: [], unmatched_stripe_payments: [],
+    });
+    const res = await post(db, inv());
+    expect(res.status).toBe(200);
+    expect(db._state.payments).toHaveLength(0);
+    expect(db._state.unmatched_stripe_payments).toHaveLength(1);
+    expect(db._state.unmatched_stripe_payments[0].stripe_invoice_id).toBe("in_twoopen");
+    expect(db._state.unmatched_stripe_payments[0].why).toBe("ambiguous");
+    expect(db._state.unmatched_stripe_payments[0].amount_cents).toBe(30000);
+    // A replay does not queue it twice.
+    await post(db, inv());
+    expect(db._state.unmatched_stripe_payments).toHaveLength(1);
+  });
+
+  test("a customer linked to an application with no open rental is queued, never an application-only paid row", async () => {
+    const db = fakeDb({
+      rentals: [{ id: RENTAL, application_id: OPEN_APP, vehicle_id: "veh-1", status: "cancelled", start_date: "2026-11-01" }],
+      applications: [{ id: OPEN_APP, email: "renter@example.com", full_name: "Pat Q", stripe_customer_id: "cus_twoopen" }],
+      payments: [], notifications: [], app_settings: [], unmatched_stripe_payments: [],
+    });
+    const res = await post(db, inv({ id: "in_noopen" }));
+    expect(res.status).toBe(200);
+    expect(db._state.payments.filter((p: Row) => p.status === "paid" && !p.rental_id)).toHaveLength(0);
+    expect(db._state.unmatched_stripe_payments.map((r: Row) => r.stripe_invoice_id)).toEqual(["in_noopen"]);
+  });
+});

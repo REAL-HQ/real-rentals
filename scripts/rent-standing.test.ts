@@ -259,3 +259,24 @@ describe("every display reads the same rule", () => {
     expect(readFileSync("src/lib/rent-reminders.functions.ts", "utf8")).toMatch(/if \(s\.dailyPlan\)/);
   });
 });
+
+
+// Dec 15 2026 (Kameron): a Reservation Fee marked credited_week1 pays toward week 1.
+describe("credited Reservation Fee counts toward week 1", () => {
+  const fee = p({ type: "reservation", reason: "reservation_fee", notes: "reservation_fee:x credited_week1:r1", amount: 50, dueDate: "2026-12-09", paidDate: "2026-12-09" });
+  const bal = p({ amount: 300, dueDate: "2026-12-15", paidDate: "2026-12-15", reason: "Week 1 rent balance due at pickup (applied $50 reservation fee)" });
+  test("$300 balance + credited $50 covers a $350 week 1", () => {
+    const s = rentStanding({ today: "2026-12-15", nextPaymentDue: "2026-12-15", weeklyRate: 350, payments: [fee, bal], startDate: "2026-12-15" });
+    expect(s.rentOwed).toBe(0);
+    expect(s.nextDue).toBe("2026-12-22");
+  });
+  test("without the credit note the fee is not rent and $50 is still owed", () => {
+    const s = rentStanding({ today: "2026-12-15", nextPaymentDue: "2026-12-15", weeklyRate: 350, payments: [{ ...fee, notes: "reservation_fee:x" }, bal], startDate: "2026-12-15" });
+    expect(s.rentOwed).toBe(50);
+    expect(s.nextDue).toBe("2026-12-15");
+  });
+  test("a credited fee never counts as rent for a later week", () => {
+    const s = rentStanding({ today: "2026-12-22", nextPaymentDue: "2026-12-22", weeklyRate: 350, payments: [fee, bal, p({ amount: 300, dueDate: "2026-12-22", paidDate: "2026-12-22" })], startDate: "2026-12-15" });
+    expect(s.rentOwed).toBe(50);
+  });
+});
