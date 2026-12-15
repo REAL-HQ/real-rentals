@@ -203,16 +203,34 @@ export function PickupSection({ booking, onBook }: { booking: PickupBookingState
   );
 }
 
+const NEXT_STEPS: { title: string; body: string }[] = [
+  { title: "We Confirm Your Insurance", body: "We'll text you once it's approved. That confirms your pickup time." },
+  { title: "Reminder Text Before Pickup", body: "We text you a reminder before your pickup with the time and address." },
+  { title: "Pickup Day", body: "Bring your driver's license. After you look over the car, you'll pay the rest of your first week." },
+];
+
+function NextSteps({ id }: { id: string }) {
+  return (
+    <section aria-labelledby={id} className="mt-6 text-left">
+      <h2 id={id} className="mb-3 text-[15px] font-semibold text-[#111114]">What Happens Next</h2>
+      {NEXT_STEPS.map((s, i) => (
+        <div key={s.title} className={`flex gap-3 py-2.5 ${i ? "border-t border-[#EDEDF0]" : ""}`}>
+          <div className="mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#D03020] text-[13px] font-bold text-white">{i + 1}</div>
+          <div>
+            <h3 className="text-sm font-semibold leading-tight text-[#111114]">{s.title}</h3>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-[#55555E]">{s.body}</p>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function PaymentReceivedDetails({ view, onBook }: { view: OkView; onBook?: (startAt: string) => Promise<BookPickupResult> }) {
   const { receipt, rental, booking } = view;
   const car = vehicleLabel(rental.vehicle);
   const paidOn = fmtPaidDate(receipt.paidAt);
   const start = fmtDay(rental.startDate);
-  const steps: { title: string; body: string }[] = [
-    { title: "We Confirm Your Insurance", body: "We'll text you once it's approved. That confirms your pickup time." },
-    { title: "Reminder Text Before Pickup", body: "We text you a reminder before your pickup with the time and address." },
-    { title: "Pickup Day", body: "Bring your driver's license. Your first week's balance, minus the $50, is charged to your card on file." },
-  ];
   return (
     <div data-testid="reservation-fee-return-paid-rich" className="rounded-xl border border-[#EDEDF0] bg-white px-6 pt-8 pb-7 md:px-9 md:pt-10 md:pb-8">
       <div className="mb-6 text-center">
@@ -247,18 +265,7 @@ export function PaymentReceivedDetails({ view, onBook }: { view: OkView; onBook?
 
       <PickupSection booking={booking} onBook={onBook} />
 
-      <section aria-labelledby="next-heading" className="mt-6 text-left">
-        <h2 id="next-heading" className="mb-3 text-[15px] font-semibold text-[#111114]">What Happens Next</h2>
-        {steps.map((s, i) => (
-          <div key={s.title} className={`flex gap-3 py-2.5 ${i ? "border-t border-[#EDEDF0]" : ""}`}>
-            <div className="mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#D03020] text-[13px] font-bold text-white">{i + 1}</div>
-            <div>
-              <h3 className="text-sm font-semibold leading-tight text-[#111114]">{s.title}</h3>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-[#55555E]">{s.body}</p>
-            </div>
-          </div>
-        ))}
-      </section>
+      <NextSteps id="next-heading" />
 
       <p data-testid="refund-line" className="mt-4 rounded-[10px] border border-[#F4C7C2] bg-[#FFF6F5] px-3.5 py-3 text-left text-[13px] leading-relaxed text-[#28282E]">{REFUND_LINE}</p>
 
@@ -293,6 +300,7 @@ export function PaymentReceivedFallback() {
         Your car is being held for you.
       </p>
       <p className="mt-4 text-[15px] leading-relaxed text-[#28282E]">{FALLBACK_PICKUP_NOTE}</p>
+      <NextSteps id="fallback-next-heading" />
       <p data-testid="refund-line" className="mt-4 rounded-[10px] border border-[#F4C7C2] bg-[#FFF6F5] px-3.5 py-3 text-left text-[13px] leading-relaxed text-[#28282E]">{REFUND_LINE}</p>
       <a
         data-testid="text-us"

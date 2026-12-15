@@ -401,7 +401,8 @@ describe("page", () => {
     expect(html).not.toMatch(/not refundable if you change your mind/i);
     expect(html).not.toMatch(/don(?:&#x27;|')t show up for pickup/i);
     expect(html).not.toMatch(/declined/i);
-    expect(html).toContain("minus the $50");
+    expect(html).toContain("After you look over the car, you&#x27;ll pay the rest of your first week.");
+    expect(html).not.toMatch(/card on file|autopay|automatic/i);
     expect(html).toMatch(/Payment received\.<br\/?>\s*Your car is being held for you\./);
     expect(html).not.toContain("Payment received. Your car is being held for you.");
     expect(html).not.toMatch(/portal/i);
