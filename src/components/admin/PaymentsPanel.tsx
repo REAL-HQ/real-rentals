@@ -146,6 +146,10 @@ function paymentStatusLabel(p: { status?: string | null; type?: string | null; r
   if (isReservationFeePayment(p) && (p.status === "refunded" || refundReasonFromNotes(p.notes))) {
     return reservationFeeRefundedDetail(refundReasonFromNotes(p.notes));
   }
+  // An open charge due today (a toll, ticket or fee) is Due Today until the ET day ends.
+  const st = String(p.status ?? "").toLowerCase();
+  const due = String(paymentDealDue(p as any) ?? p.due_date ?? "").slice(0, 10);
+  if (["unpaid", "pending", "current", "upcoming"].includes(st) && due && due === etToday() && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit") return "Due Today";
   return STATUS_LABEL[String(p.status ?? "")] ?? enumDisplayLabel(String(p.status ?? ""));
 }
 
@@ -657,7 +661,7 @@ export function PaymentsPanel({
             {unbilledShown.map((u) => {
               const d = u.driverId ? driverMap[u.driverId] : null;
               const v = u.vehicleId ? vehicleMap[u.vehicleId] : null;
-              const statusText = u.overdue ? "Overdue" : "Due";
+              const statusText = u.overdue ? "Overdue" : u.dueDate && String(u.dueDate).slice(0, 10) === etToday() ? "Due Today" : "Due";
               return (
                 <tr
                   key={u.key}
@@ -722,7 +726,7 @@ export function PaymentsPanel({
                   </td>
                   <td className="px-3">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p)}</StatusPill>
+                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? (paymentStatusLabel(p) === "Due Today" ? "due_today" : p.status))}>{cover.statusLabel ?? paymentStatusLabel(p)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -730,7 +734,7 @@ export function PaymentsPanel({
                     >
                       <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
                         <span className="inline-flex items-center gap-1">
-                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
+                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? (paymentStatusLabel(p) === "Due Today" ? "due_today" : p.status))}>
                             {cover.statusLabel ?? paymentStatusLabel(p)}
                           </StatusPill>
                           <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />

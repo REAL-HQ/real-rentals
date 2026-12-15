@@ -510,6 +510,13 @@ export function rentalLedger(args: {
     nextDue = { date, amount: money(fromCharges + fromUpcoming) };
   }
 
+  // Under an open payment deal, the next payment is everything due on the deal date (the moved
+  // balance, its late fees, the deal week and any toll or fee due that day), so the Next Payment
+  // line reads the deal total, not just the deal week's rent.
+  const dealDatesOpen = [...dealByRow.values()].map((d) => d.deal).filter((d) => d >= today).sort();
+  const dealNext = dealDatesOpen.length > 0 && !!nextDue && nextDue.date === dealDatesOpen[0];
+  if (dealNext && nextDue) upcoming = { date: nextDue.date, amount: nextDue.amount };
+
   const autopay = isAutopayOn(rental);
 
   // Rent period status for the Due column.
@@ -550,8 +557,8 @@ export function rentalLedger(args: {
     overdueLateFees,
     owedByKind,
     overdueByKind,
-    overdueDays: standing.overdueDays,
-    nextRentDue,
+    overdueDays: dealByRow.size ? (overdueNow > 0.004 ? Math.max(1, daysBetween([...dealByRow.values()].map((d) => d.deal).sort()[0]!, today)) : 0) : standing.overdueDays,
+    nextRentDue: dealNext && nextDue ? nextDue.date : nextRentDue,
     upcoming,
     nextDue,
     rentStatus,

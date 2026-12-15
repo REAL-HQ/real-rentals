@@ -4,6 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { parsePaymentDeal, paymentDealDue, effectiveDueDate, withPaymentDealDates } from "../src/lib/payment-deal";
 import { settlePaymentDealIntent } from "../src/lib/payment-deal-settle.server";
 import { rentalLedger } from "../src/lib/rental-ledger";
+import { tollChargePill } from "../src/lib/toll-charge-deadlines";
+import { rentalStatusText } from "../src/lib/active-rentals";
 
 const TAG = "[payment-deal due=2026-12-16 rent=700.00 fees=150.00 total=850.00]";
 const RENTAL = "rental-1";
@@ -26,6 +28,9 @@ describe("payment-deal parsing", () => {
     expect(paymentDealDue({ notes: TAG, due_date: "2026-12-16" })).toBeNull();
     expect(paymentDealDue({ notes: TAG, due_date: "2026-12-20" })).toBeNull();
     expect(paymentDealDue({ notes: "none", due_date: "2026-12-09" })).toBeNull();
+    // A closed row no longer carries the deal date.
+    for (const status of ["paid", "void", "waived", "refunded", "cancelled"]) expect(paymentDealDue({ notes: TAG, due_date: "2026-12-09", status })).toBeNull();
+    expect(paymentDealDue({ notes: TAG, due_date: "2026-12-09", status: "overdue" })).toBe("2026-12-16");
   });
   test("effective due date and mapped rows", () => {
     expect(effectiveDueDate({ notes: TAG, due_date: "2026-12-09" })).toBe("2026-12-16");
@@ -47,16 +52,24 @@ describe("ledger under an open deal", () => {
     const l = rentalLedger({ today: "2026-12-15", rental, payments } as any);
     expect(l.overdueNow).toBe(0);
     expect(l.nextDue).toEqual({ date: "2026-12-16", amount: 882.62 });
+    // Every next-due field agrees: the Bookings Due column and the portal Next Payment.
+    expect(l.nextRentDue).toBe("2026-12-16");
+    expect(l.upcoming).toEqual({ date: "2026-12-16", amount: 882.62 });
+    expect(l.overdueDays ?? 0).toBe(0);
+    expect(l.owedNow).toBe(532.62);
   });
   test("Dec 16: due today is not overdue until the ET day ends", () => {
     const l = rentalLedger({ today: "2026-12-16", rental, payments } as any);
     expect(l.owedNow).toBe(882.62);
     expect(l.overdueNow).toBe(0);
     expect(l.rentStatus).toBe("due_today");
+    expect(l.nextRentDue).toBe("2026-12-16");
+    expect(l.overdueDays ?? 0).toBe(0);
   });
   test("Dec 17: overdue", () => {
     const l = rentalLedger({ today: "2026-12-17", rental, payments } as any);
     expect(l.overdueNow).toBe(882.62);
+    expect(l.overdueDays).toBe(1);
   });
 });
 
@@ -152,5 +165,21 @@ describe("settlePaymentDealIntent", () => {
     expect((await settlePaymentDealIntent(a, { ...pi, amount_received: 35000 }, "2026-12-16")).handled).toBe(false);
     expect((await settlePaymentDealIntent(a, { ...pi, metadata: {} }, "2026-12-16")).handled).toBe(false);
     expect(a.db.payments!.length).toBe(2);
+  });
+});
+
+describe("due-today labels", () => {
+  test("Bookings status chip reads Due Today on the due date", () => {
+    expect(rentalStatusText({ overdueDays: 0, nextPaymentDue: "2026-12-16" } as any, "2026-12-16")).toBe("Due Today");
+    expect(rentalStatusText({ overdueDays: 0, nextPaymentDue: "2026-12-16" } as any, "2026-12-15")).toBe("Current");
+  });
+  test("Tolls & Citations pill: grey until the Pay By day ends, then red", () => {
+    const toll = { status: "unpaid", renterPayBy: "2026-12-16" };
+    expect(tollChargePill(toll, "2026-12-15")).toEqual({ label: "Due", status: "due_today" });
+    expect(tollChargePill(toll, "2026-12-16")).toEqual({ label: "Due Today", status: "due_today" });
+    expect(tollChargePill(toll, "2026-12-17")).toEqual({ label: "Unpaid", status: "overdue" });
+    expect(tollChargePill({ status: "overdue", renterPayBy: "2026-12-16" }, "2026-12-17")).toEqual({ label: "Overdue", status: "overdue" });
+    expect(tollChargePill({ status: "paid", renterPayBy: "2026-12-16" }, "2026-12-17")).toBeNull();
+    expect(tollChargePill({ status: "unpaid", renterPayBy: null }, "2026-12-17")).toBeNull();
   });
 });

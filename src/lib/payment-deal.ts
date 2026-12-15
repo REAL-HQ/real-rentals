@@ -32,12 +32,16 @@ export function parsePaymentDeal(notes: unknown): PaymentDeal | null {
   return last;
 }
 
-type RowLike = { notes?: unknown; dueDate?: string | null; due_date?: string | null };
+type RowLike = { notes?: unknown; dueDate?: string | null; due_date?: string | null; status?: unknown };
+
+/** A deal only applies while its row is still open. Once the row is paid, void or waived the tag is history. */
+const DEAL_CLOSED = new Set(["paid", "void", "voided", "waived", "refunded", "cancelled", "canceled", "expired", "collections"]);
 
 /** The deal date on a row, only when it moves the row later than its own due date. */
 export function paymentDealDue(row: RowLike): string | null {
   const d = parsePaymentDeal(row.notes);
   if (!d) return null;
+  if (row.status != null && DEAL_CLOSED.has(String(row.status).trim().toLowerCase())) return null;
   const own = day(row.dueDate ?? row.due_date);
   return own && d.due <= own ? null : d.due;
 }

@@ -466,6 +466,11 @@ function ColumnGroup({ widths }: { widths: readonly string[] }) {
   );
 }
 
+/** A scheduled item that is still Due on today is Due Today until the ET day ends. */
+function itemStatusLabel(day: WeekDay, status: keyof typeof WEEK_ITEM_STATUS_LABEL): string {
+  return status === "due" && day.isToday ? "Due Today" : WEEK_ITEM_STATUS_LABEL[status];
+}
+
 function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHead = false }: { day: WeekDay; rentals: Record<string, WeekRenter>; payers: Record<string, WeekRenter>; stickyHead?: boolean } & Required<Renderers>) {
   const who = (rentalId: string | null, driverId?: string | null) =>
     (rentalId && rentals[rentalId]) || (driverId && payers[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
@@ -475,7 +480,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
     vehicle: { kind: "text", get: (s) => vehicleText(s.rentalId) },
     charge: { kind: "text", get: (s) => s.label },
     amount: { kind: "number", firstDir: "desc", get: (s) => s.amount },
-    status: { kind: "status", get: (s) => WEEK_ITEM_STATUS_LABEL[s.status] },
+    status: { kind: "status", get: (s) => itemStatusLabel(day, s.status) },
     paysBy: { kind: "text", get: (s) => (s.autopay ? "Autopay" : "Manual") },
     paidOn: { kind: "date", get: (s) => earliestPaidDay(s.applied) },
   });
@@ -514,7 +519,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                   {renderVehicle(r.vehicleId)}
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#55555E]">
                     <span>{s.label}</span>
-                    <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]}>{WEEK_ITEM_STATUS_LABEL[s.status]}</span>
+                    <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]}>{itemStatusLabel(day, s.status)}</span>
                     <span>{s.autopay ? "Autopay" : "Manual"}</span>
                   </div>
                   <AppliedTimings applied={s.applied} />
@@ -546,7 +551,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{s.label}</td>
                       <td className={`${tdAmount} font-medium`}>{usd(s.amount)}</td>
-                      <td className={tdStatus}><span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]} data-testid="week-day-status">{WEEK_ITEM_STATUS_LABEL[s.status]}</span></td>
+                      <td className={tdStatus}><span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]} data-testid="week-day-status">{itemStatusLabel(day, s.status)}</span></td>
                       <td className={`${td} whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
                       <td className={`${td} whitespace-nowrap`}><AppliedTimings applied={s.applied} /></td>
                     </tr>

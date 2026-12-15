@@ -656,6 +656,8 @@ export type BookingDetail = {
       adminFee: number | null;
       status: string | null;
       occurredAt: string | null;
+      /** The renter's Pay By date, when the deadlines migration is applied. */
+      renterPayBy?: string | null;
     }>;
     deposit: {
       amount: number | null;
@@ -894,11 +896,13 @@ export const getBooking = createServerFn({ method: "POST" })
               : `rental_id.eq.${data.rentalId}`,
           )
           .order("due_date", { ascending: false, nullsFirst: false }),
-        sb
-          .from("toll_charges")
-          .select("id,charge_type,agency,amount,admin_fee,status,occurred_at")
-          .eq("rental_id", data.rentalId)
-          .order("occurred_at", { ascending: false, nullsFirst: false }),
+        (async () => {
+          // renter_pay_by comes from 20261126200000_toll_charge_deadlines.sql; read without it where that column is absent.
+          const cols = "id,charge_type,agency,amount,admin_fee,status,occurred_at";
+          const withPayBy = await sb.from("toll_charges").select(cols + ",renter_pay_by").eq("rental_id", data.rentalId).order("occurred_at", { ascending: false, nullsFirst: false });
+          if (!withPayBy.error) return withPayBy;
+          return await sb.from("toll_charges").select(cols).eq("rental_id", data.rentalId).order("occurred_at", { ascending: false, nullsFirst: false });
+        })(),
       ]);
       // A due row a separate paid row already settled is not listed (superseded-charges.ts).
       const { withoutSupersededCharges } = await import("@/lib/superseded-charges");
@@ -931,6 +935,7 @@ export const getBooking = createServerFn({ method: "POST" })
         adminFee: c.admin_fee == null ? null : Number(c.admin_fee),
         status: (c.status as string | null) ?? null,
         occurredAt: (c.occurred_at as string | null) ?? null,
+        renterPayBy: (c.renter_pay_by as string | null | undefined) ?? null,
       }));
       paymentCount = payments.length;
       chargeCount = chargeRows.length;

@@ -1,6 +1,7 @@
 import { dailyRateLabel } from "@/lib/rent-standing";
 import { paymentDealDue } from "@/lib/payment-deal";
 import { etToday } from "@/lib/money-rules";
+import { tollChargePill } from "@/lib/toll-charge-deadlines";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { LateFeesCard } from "./LateFeesCard";
@@ -812,6 +813,14 @@ function addDaysIso(d: string, n: number): string {
   return x.toISOString().slice(0, 10);
 }
 
+/** An open charge due today (a toll, ticket or fee) is Due Today until the ET day ends. */
+function dueTodayOpen(p: { status?: string | null; dueDate?: string | null; type?: string | null }): boolean {
+  const st = String(p.status ?? "").toLowerCase();
+  if (!["unpaid", "pending", "current", "upcoming", "overdue", "past_due", "late"].includes(st)) return false;
+  if (["deposit", "reservation"].includes(String(p.type ?? ""))) return false;
+  return !!p.dueDate && String(p.dueDate).slice(0, 10) === etToday();
+}
+
 function Money({ d }: { d: BookingDetail }) {
   const payments = withDealRows(d);
   const peers = payments.map((row) => standingFromPayment(row));
@@ -929,8 +938,8 @@ function Money({ d }: { d: BookingDetail }) {
                     {p.status === "paid" || (cover.statusLabel === "Paid" && !cover.feesOnly) ? "—" : usd(outstanding)}
                   </td>
                   <td className="py-1.5 pl-3">
-                    <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
-                      {p.status === "due_today" ? "Due Today" : p.status === "due" ? "Due" : statusLabel}
+                    <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(dueTodayOpen(p) ? "due_today" : cover.statusLabel ?? p.status)}>
+                      {p.status === "due_today" ? "Due Today" : p.status === "due" ? "Due" : dueTodayOpen(p) ? "Due Today" : statusLabel}
                     </StatusPill>
                     {cover.note ? (
                       <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
@@ -966,7 +975,10 @@ function Money({ d }: { d: BookingDetail }) {
                 {c.adminFee ? (
                   <span className="text-[#9A9AA3]">+ {usd(c.adminFee)} fee</span>
                 ) : null}
-                <StatusPill status={c.status ?? undefined}>{titleCase(c.status) ?? "—"}</StatusPill>
+{(() => {
+                  const pill = tollChargePill(c, etToday());
+                  return pill ? <StatusPill status={pill.status} tone={paymentStatusTone(pill.status)}>{pill.label}</StatusPill> : <StatusPill status={c.status ?? undefined}>{titleCase(c.status) ?? "—"}</StatusPill>;
+                })()}
               </div>
             ))}
           </div>

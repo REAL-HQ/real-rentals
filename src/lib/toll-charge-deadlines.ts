@@ -223,3 +223,18 @@ function acceptMatch(
   }
   return { ok: true, id: row.id, by };
 }
+
+const TOLL_PILL_OPEN = new Set(["unpaid", "pending", "open", "due", "overdue", "past_due", "late", "billed"]);
+
+/**
+ * Tolls & Citations pill for an open charge with a Pay By date: grey Due before it, grey Due Today on it,
+ * and red Unpaid or Overdue only after that ET day ends. Other charges keep their stored status.
+ */
+export function tollChargePill(c: { status?: string | null; renterPayBy?: string | null }, today: string): { label: string; status: string } | null {
+  const st = String(c.status ?? "").trim().toLowerCase();
+  const payBy = String(c.renterPayBy ?? "").slice(0, 10);
+  if (!TOLL_PILL_OPEN.has(st) || !payBy) return null;
+  if (today < payBy) return { label: "Due", status: "due_today" };
+  if (today === payBy) return { label: "Due Today", status: "due_today" };
+  return st === "unpaid" ? { label: "Unpaid", status: "overdue" } : { label: "Overdue", status: "overdue" };
+}
