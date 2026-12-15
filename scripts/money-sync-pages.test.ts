@@ -113,18 +113,25 @@ describe("labels", () => {
     expect(src).not.toContain("badge={overdueAmt > 0 ? overdueCount : undefined}");
   });
 
-  test("Earnings shows the Repo Balance line under Overdue, with a short ? note and no dollar figure in it", () => {
-    const html = renderToStaticMarkup(createElement(KpiRowForTest, { overdueCents: 110000, collectionsCents: 60000 }));
-    expect(html).toContain('data-testid="earnings-hub-repo-balance"');
-    expect(html).toContain("$600.00 Repo Balance");
-    expect(html).toContain("$1,100.00 overdue");
+  test("Earnings still computes the Repo Balance but no longer shows it on the Upcoming Revenue card (Dolmar, Dec 15 2026)", () => {
+    // Still accounted for: the closed/repo balance is computed and still adds up to the past-due total.
+    expect(scopedClosedOverdueCents(outlook, scope())).toBe(60000);
+    expect(scopedOutlook(outlook, scope())!.overdueCents + scopedClosedOverdueCents(outlook, scope())).toBe(Math.round(snapshot.overdue.total * 100));
+    const panel = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("scopedClosedOverdueCents(outlookRead.data, earningsScope)");
+    const html = renderToStaticMarkup(createElement(KpiRowForTest, { overdueCents: 50000, collectionsCents: 60000 }));
+    expect(html).not.toContain('data-testid="earnings-hub-repo-balance"');
+    expect(html).not.toContain("Repo Balance");
+    expect(html).toContain("$500.00 overdue");
+    // The detail slot under the cards is one line again, not the two-line Repo Balance slot.
+    expect(html).not.toContain("h-8");
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     const help = /REPO_BALANCE_LINE_HELP = "([^"]+)"/.exec(header)![1]!;
     expect(help).not.toMatch(/\$|\u2014/);
     expect(help.replace(/\.$/, "")).not.toContain(". ");
   });
 
-  test("without a closed balance the Repo Balance line is not shown", () => {
+  test("with no repo balance the card looks the same", () => {
     const html = renderToStaticMarkup(createElement(KpiRowForTest, { overdueCents: 110000, collectionsCents: 0 }));
     expect(html).not.toContain("earnings-hub-repo-balance");
     expect(html).toContain("$1,100.00 overdue");
