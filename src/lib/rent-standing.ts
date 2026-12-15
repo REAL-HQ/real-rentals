@@ -21,7 +21,7 @@
 // an explicit day list, or a larger daily payment spread forward from its own
 // due date one day at a time. A later day is not covered once earlier days
 // have used the money. Weekly rent still uses the cover window below.
-import { isRentRow, type CategorizableRow } from "@/lib/payment-category";
+import { isRentRow, paymentCategory, type CategorizableRow } from "@/lib/payment-category";
 
 export const COVER_EARLY_DAYS = 2; // same as EARLY_PAYMENT_DAYS in stripe-link.ts
 export const COVER_LATE_DAYS = 6;
@@ -327,15 +327,41 @@ export function activeDailyPlan(plan: DailyRentPlan | null | undefined, today: s
   return plan;
 }
 
+/** A paid Reservation Fee already applied to week 1 rent (notes carry credited_week1). */
+export function isCreditedWeek1Fee(p: StandingPayment): boolean {
+  return paymentCategory(p) === "reservation" && status(p) === "paid" && /credited_week1/.test(String(p.notes ?? ""));
+}
+
+/**
+ * Credited Reservation Fees count as paid rent for the rental's first week (Kameron, Dec 15 2026:
+ * $300 balance + $50 credited fee read as $50 still owed). Dated on the start date when known.
+ */
+function creditedWeek1AsRent(payments: StandingPayment[], startDate: string | null | undefined): StandingPayment[] {
+  const start = day(startDate ?? null);
+  return payments.filter(isCreditedWeek1Fee).map((p) => ({
+    ...p,
+    type: "rent",
+    reason: "rent",
+    notes: null,
+    status: "paid",
+    dueDate: start ?? p.dueDate,
+    paidDate: start ?? p.paidDate ?? null,
+    stripeInvoiceId: null,
+    stripePaymentIntentId: null,
+  }));
+}
+
 export function rentStanding(args: {
   today: string;
   nextPaymentDue: string | null;
   weeklyRate: number | null;
   payments: StandingPayment[];
   dailyPlan?: DailyRentPlan | null;
+  /** The rental's start date: a credited Reservation Fee pays toward the week starting here. */
+  startDate?: string | null;
 }): RentStanding {
   const { today } = args;
-  const rent = args.payments.filter(isRentRow);
+  const rent = [...args.payments.filter(isRentRow), ...creditedWeek1AsRent(args.payments, args.startDate)];
   const plan = activeDailyPlan(args.dailyPlan, today);
   const weekly = n(args.weeklyRate);
   const cover = { dailyPlan: args.dailyPlan ?? null };

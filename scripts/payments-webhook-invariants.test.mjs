@@ -69,7 +69,10 @@ for (const s of allUpdates) {
     && !/\bfailure_reason:/.test(s.text)
     && !/\bbalance_due:/.test(s.text)
     && !/(?<![_A-Za-z])amount:/.test(s.text);
-  if (isNoticeClaim || isReceiptLinkFill) continue;
+  // fillPaymentNulls writes only empty stripe_* columns, so it can never un-pay a row.
+  const isStripeIdFill = /\.update\(stripeIdFill\)/.test(s.text)
+    && /if \(!key\.startsWith\('stripe_'\)\) continue;/.test(readFileSync(FILE, 'utf8'));
+  if (isNoticeClaim || isReceiptLinkFill || isStripeIdFill) continue;
   assert.match(s.text, /\.neq\('status',\s*'paid'\)/,
     `${FILE}:${s.line} updates payments without .neq('status','paid') — this can un-pay a collected row`);
   assert.match(s.text, /\.neq\('status',\s*'refunded'\)/,

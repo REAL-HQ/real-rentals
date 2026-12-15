@@ -260,7 +260,9 @@ describe("payments webhook receipts", () => {
     assert.equal(db._state.payments[0].stripe_subscription_id, "sub_old");
   });
 
-  it("stores an application-only payment without sending rental notices", async () => {
+  // Dec 15 2026: a paid invoice is never stored application-only (rental_id null); with no open
+  // rental it goes to Unmatched Payments for staff (the collections trigger also failed on those rows).
+  it("queues an application-only payment for staff without sending rental notices", async () => {
     const db = fakeDb({
       rentals: [],
       applications: [{ id: APP, stripe_customer_id: "cus_heather", email: "heather@example.com", full_name: "Heather Bell" }],
@@ -278,13 +280,8 @@ describe("payments webhook receipts", () => {
       }) },
     }, db);
     assert.equal(res.status, 200);
-    assert.equal(db._state.payments.length, 1);
-    const row = db._state.payments[0];
-    assert.equal(row.driver_id, APP);
-    assert.equal(row.rental_id, null);
-    assert.equal(row.status, "paid");
-    assert.equal(row.notified_status, "paid");
-    assert.equal(row.stripe_invoice_number, "B2GPF4RB-0001");
+    assert.equal(db._state.payments.length, 0);
+    assert.deepEqual((db._state.unmatched_stripe_payments ?? []).map((r: Row) => r.stripe_invoice_id), ["in_heather"]);
     assert.equal((db._state.notifications ?? []).length, 0);
   });
 
@@ -301,7 +298,7 @@ describe("payments webhook receipts", () => {
     assert.equal((db._state.notifications ?? []).length, 0);
   });
 
-  it("matches a one-time invoice with no subscription from application metadata", async () => {
+  it("queues a one-time invoice that names only an application (no open rental)", async () => {
     const db = fakeDb({
       rentals: [],
       applications: [{ id: "baa6dacd-fcfe-47b7-84a1-04952903f514", email: "js@example.com" }],
@@ -320,9 +317,158 @@ describe("payments webhook receipts", () => {
       }) },
     }, db);
     assert.equal(res.status, 200);
-    assert.equal(db._state.payments[0].driver_id, "baa6dacd-fcfe-47b7-84a1-04952903f514");
-    assert.equal(db._state.payments[0].rental_id, null);
-    assert.equal(db._state.payments[0].notified_status, "paid");
+    assert.equal(db._state.payments.length, 0);
+    assert.deepEqual((db._state.unmatched_stripe_payments ?? []).map((r: Row) => r.stripe_invoice_id), ["in_1Uazl0"]);
     assert.equal((db._state.notifications ?? []).length, 0);
+  });
+});
+
+
+// ---------------------------------------------------------------- outside checkouts (Dec 15 2026)
+// A pickup checkout built by hand in Stripe (no rental metadata, subscription mode, $350 less a
+// $50 Reservation Fee coupon) paid while the rental is still reserved. Shape copied from the real
+// invoice with renter details replaced.
+const RES_APP = "11111111-1111-4111-8111-111111111111";
+const RES_RENTAL = "22222222-2222-4222-8222-222222222222";
+const RES_RENTAL2 = "33333333-3333-4333-8333-333333333333";
+const pickupInvoice = (over: Row = {}): Row => ({
+  id: "in_pickup1", object: "invoice", number: "PICK-0001", status: "paid", billing_reason: "subscription_create",
+  customer: "cus_pickup", customer_email: "renter@example.com", amount_paid: 30000, amount_due: 30000, subtotal: 35000, total: 30000,
+  total_discount_amounts: [{ amount: 5000, discount: "di_1" }], created: 1797343556, currency: "usd",
+  status_transitions: { paid_at: 1797343557 }, hosted_invoice_url: "https://invoice.stripe.com/i/test", invoice_pdf: "https://pay.stripe.com/invoice/test/pdf",
+  parent: { type: "subscription_details", subscription_details: { metadata: { reason: "weekly_rent" }, subscription: "sub_pickup" } },
+  lines: { data: [{ amount: 35000, metadata: {}, period: { start: 1797343556, end: 1797948356 }, price: { recurring: { interval: "week", interval_count: 1 } } }] },
+  metadata: {},
+  ...over,
+});
+const pickupStripe = {
+  invoicePayments: { list: async () => ({ data: [{ status: "paid", payment: { type: "payment_intent", payment_intent: "pi_pickup" } }] }) },
+  subscriptions: { retrieve: async () => ({ id: "sub_pickup", status: "active", metadata: {}, items: { data: [] } }) },
+};
+const reservedSeed = (rentals: Row[] = [{ id: RES_RENTAL, application_id: RES_APP, vehicle_id: VEHICLE, status: "reserved", start_date: "2026-12-15", stripe_customer_id: null, stripe_subscription_id: null }]) => ({
+  rentals,
+  applications: [{ id: RES_APP, email: "renter@example.com", full_name: "Test Renter", stripe_customer_id: "cus_pickup" }],
+  payments: [{ id: "resfee", rental_id: RES_RENTAL, driver_id: RES_APP, type: "reservation", reason: "reservation_fee", amount: 50, status: "paid", stripe_payment_intent_id: "pi_resfee" }] as Row[],
+  notifications: [] as Row[],
+  unmatched_stripe_payments: [] as Row[],
+});
+const hush = async <T>(fn: () => Promise<T>): Promise<T> => {
+  const w = console.warn, e = console.error, i = console.info;
+  console.warn = () => {}; console.error = () => {}; console.info = () => {};
+  try { return await fn(); } finally { console.warn = w; console.error = e; console.info = i; }
+};
+const deliver = (db: any, type: string, invoice: Row) => hush(() => postVerifiedPaymentWebhook({ type, data: { object: invoice } } as any, db as any, "live", { stripe: pickupStripe } as any));
+
+describe("payments webhook: checkouts built outside the site", () => {
+  it("a reserved rental with no metadata gets the Week 1 pickup balance, not an application-only row", async () => {
+    const db = fakeDb(reservedSeed());
+    const res = await deliver(db, "invoice.paid", pickupInvoice());
+    assert.equal(res.status, 200);
+    const row = db._state.payments.find((p: Row) => p.stripe_invoice_id === "in_pickup1");
+    assert.ok(row, "payment row written");
+    assert.equal(row.rental_id, RES_RENTAL);
+    assert.equal(row.driver_id, RES_APP);
+    assert.equal(row.vehicle_id, VEHICLE);
+    assert.equal(row.type, "rent");
+    assert.equal(row.reason, "Week 1 rent balance due at pickup (applied $50 reservation fee)");
+    assert.equal(row.amount, 300);
+    assert.equal(row.status, "paid");
+    assert.equal(row.notified_status, "paid");
+    assert.equal(row.paid_date, "2026-12-15");
+    assert.equal(row.due_date, "2026-12-15");
+    // Activation stays manual.
+    assert.equal(db._state.rentals[0].status, "reserved");
+    assert.equal(db._state.unmatched_stripe_payments.length, 0);
+  });
+
+  it("metadata rental_id picks the named rental when the renter has two open rentals", async () => {
+    const db = fakeDb(reservedSeed([
+      { id: RES_RENTAL, application_id: RES_APP, vehicle_id: VEHICLE, status: "reserved", start_date: "2026-12-15" },
+      { id: RES_RENTAL2, application_id: RES_APP, vehicle_id: "veh-2", status: "reserved", start_date: "2026-12-20" },
+    ]));
+    const inv = pickupInvoice({ parent: { type: "subscription_details", subscription_details: { metadata: { rental_id: RES_RENTAL2 }, subscription: "sub_pickup" } } });
+    assert.equal((await deliver(db, "invoice.paid", inv)).status, 200);
+    const row = db._state.payments.find((p: Row) => p.stripe_invoice_id === "in_pickup1");
+    assert.equal(row.rental_id, RES_RENTAL2);
+    assert.equal(row.vehicle_id, "veh-2");
+  });
+
+  it("invoice.paid and invoice.payment_succeeded replays write one row", async () => {
+    const db = fakeDb(reservedSeed());
+    for (const type of ["invoice.paid", "invoice.payment_succeeded", "invoice.paid"]) {
+      assert.equal((await deliver(db, type, pickupInvoice())).status, 200);
+    }
+    assert.equal(db._state.payments.filter((p: Row) => p.stripe_invoice_id === "in_pickup1").length, 1);
+  });
+
+  it("a replay against a row staff already recorded keeps its Stripe ids", async () => {
+    const seed = reservedSeed();
+    seed.payments.push({
+      id: "staff", rental_id: RES_RENTAL, driver_id: RES_APP, type: "rent", amount: 300, status: "paid", notified_status: "paid",
+      stripe_invoice_id: "in_pickup1", stripe_payment_intent_id: "pi_pickup", stripe_charge_id: "ch_pickup",
+      stripe_receipt_url: "https://pay.stripe.com/receipts/x", stripe_invoice_number: null,
+    });
+    const db = fakeDb(seed);
+    assert.equal((await deliver(db, "invoice.paid", pickupInvoice())).status, 200);
+    const rows = db._state.payments.filter((p: Row) => p.stripe_invoice_id === "in_pickup1");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].stripe_payment_intent_id, "pi_pickup");
+    assert.equal(rows[0].stripe_charge_id, "ch_pickup");
+    assert.equal(rows[0].stripe_receipt_url, "https://pay.stripe.com/receipts/x");
+    // Empty columns are filled.
+    assert.equal(rows[0].stripe_invoice_number, "PICK-0001");
+    assert.equal(rows[0].status, "paid");
+  });
+
+  it("an existing row found by payment intent is filled, never duplicated", async () => {
+    const seed = reservedSeed();
+    seed.payments.push({ id: "byPi", rental_id: RES_RENTAL, driver_id: RES_APP, type: "rent", amount: 300, status: "paid", stripe_payment_intent_id: "pi_pickup", stripe_invoice_id: null });
+    const db = fakeDb(seed);
+    const inv = pickupInvoice({ payment_intent: "pi_pickup" });
+    assert.equal((await deliver(db, "invoice.paid", inv)).status, 200);
+    const rows = db._state.payments.filter((p: Row) => p.type === "rent");
+    assert.equal(rows.length, 1);
+  });
+
+  it("normal site renewals on an active rental are unchanged", async () => {
+    const db = fakeDb(rentalSeed);
+    const res = await hush(() => postVerifiedPaymentWebhook({ type: "invoice.paid", data: { object: paidInvoice({ billing_reason: "subscription_cycle" }) } } as any, db as any, "live", { stripe: pickupStripe } as any));
+    assert.equal(res.status, 200);
+    const row = db._state.payments.find((p: Row) => p.stripe_invoice_id === "in_1Paid");
+    assert.equal(row.rental_id, RENTAL);
+    assert.equal(row.reason, "rent");
+    assert.equal(row.status, "paid");
+  });
+
+  it("the first invoice on an active rental keeps the normal rent reason", async () => {
+    const db = fakeDb(rentalSeed);
+    await hush(() => postVerifiedPaymentWebhook({ type: "invoice.paid", data: { object: paidInvoice({ billing_reason: "subscription_create" }) } } as any, db as any, "live", { stripe: pickupStripe } as any));
+    const row = db._state.payments.find((p: Row) => p.stripe_invoice_id === "in_1Paid");
+    assert.equal(row.reason, "rent");
+  });
+});
+
+
+describe("checkout built outside the site saves the renter's card", () => {
+  it("stores the subscription card on the application and the reserved rental", async () => {
+    const db = fakeDb({
+      rentals: [{ id: RES_RENTAL, application_id: RES_APP, vehicle_id: VEHICLE, status: "reserved", start_date: "2026-12-15", stripe_customer_id: null, stripe_subscription_id: null, card_last4: null, stripe_payment_method_id: null }],
+      applications: [{ id: RES_APP, email: "renter@example.com", full_name: "Test Renter", stripe_customer_id: "cus_pickup", card_last4: null, stripe_payment_method_id: "pm_old_fee" }],
+      payments: [], notifications: [], unmatched_stripe_payments: [],
+    });
+    const stripe = {
+      subscriptions: { retrieve: async () => ({ id: "sub_pickup", default_payment_method: { id: "pm_sub", card: { brand: "visa", last4: "9851", exp_month: 4, exp_year: 2029 } } }) },
+    };
+    const session = { id: "cs_pickup", object: "checkout.session", mode: "subscription", status: "complete", payment_status: "paid", customer: "cus_pickup", subscription: "sub_pickup", metadata: { reason: "pickup_balance" }, client_reference_id: null };
+    const res = await hush(() => postVerifiedPaymentWebhook({ type: "checkout.session.completed", data: { object: session } } as any, db as any, "live", { stripe } as any));
+    assert.equal(res.status, 200);
+    const app = db._state.applications[0];
+    assert.equal(app.card_last4, "9851");
+    assert.equal(app.card_brand, "visa");
+    assert.equal(app.stripe_payment_method_id, "pm_sub");
+    const rental = db._state.rentals[0];
+    assert.equal(rental.card_last4, "9851");
+    assert.equal(rental.stripe_subscription_id, "sub_pickup");
+    assert.equal(rental.status, "reserved");
   });
 });

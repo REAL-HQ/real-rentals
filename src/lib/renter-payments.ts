@@ -51,15 +51,19 @@ export type PaymentMatch = {
   driverId: string | null;
   vehicleId: string | null;
   /** How the renter was chosen, for the dry-run and staff unmatched list. */
-  via: "subscription" | "customer_rental" | "customer_application" | "application_metadata" | "prior_payment" | "unmatched";
+  via: "rental_metadata" | "subscription" | "customer_rental" | "customer_application" | "application_metadata" | "prior_payment" | "unmatched";
   /** More than one renter or rental could claim this payment. */
   ambiguous: boolean;
   reason?: string;
   invoiceSubscriptionId?: string | null;
   rentalSubscriptionId?: string | null;
+  /** Status of the matched rental (active, reserved, ...), when one was matched. */
+  rentalStatus?: string | null;
 };
 
 export type StripePaymentIdentity = {
+  /** rentalId / rental_id from the invoice, its subscription, or its first line. */
+  rentalId?: string | null;
   invoiceId?: string | null;
   subscriptionId?: string | null;
   customerId?: string | null;
@@ -207,6 +211,8 @@ function stripePaidAtFrom(invoice: any, chargeObj?: any): string | null {
   return null;
 }
 
+const OPEN_STATUSES = new Set(["active", "reserved", "pending_pickup"]);
+
 function preferredRental(rows: RentalMatchRow[]): { rental: RentalMatchRow | null; ambiguous: boolean } {
   if (rows.length === 0) return { rental: null, ambiguous: false };
   if (rows.length === 1) return { rental: rows[0], ambiguous: false };
@@ -245,7 +251,19 @@ export function matchRenterPayment(
     rentalSubscriptionId: match.rentalId
       ? (input.rentals.find((row) => row.id === match.rentalId)?.stripe_subscription_id ?? null)
       : null,
+    rentalStatus: match.rentalId
+      ? (input.rentals.find((row) => row.id === match.rentalId)?.status ?? null)
+      : null,
   });
+
+  // A rental named in Stripe metadata (rentalId / rental_id) wins over every other clue.
+  const hintedRentalId = isUuid(identity.rentalId) ? identity.rentalId : null;
+  if (hintedRentalId) {
+    const hit = input.rentals.find((row) => row.id === hintedRentalId);
+    if (hit) {
+      return finish({ rentalId: hit.id, driverId: hit.application_id, vehicleId: hit.vehicle_id, via: "rental_metadata", ambiguous: false });
+    }
+  }
 
   if (subscriptionId) {
     const hits = input.rentals.filter((row) => row.stripe_subscription_id === subscriptionId);
@@ -306,7 +324,9 @@ export function matchRenterPayment(
     }
     if (apps.length === 1) {
       const rentalsForApp = input.rentals.filter((row) => row.application_id === apps[0].id);
-      const picked = preferredRental(rentalsForApp);
+      // Prefer the renter's open rentals (active, reserved, pending pickup) over closed ones.
+      const open = rentalsForApp.filter((row) => OPEN_STATUSES.has(String(row.status ?? "").toLowerCase()));
+      const picked = preferredRental(open.length ? open : rentalsForApp);
       return finish({
         rentalId: picked.rental?.id ?? null,
         driverId: apps[0].id,

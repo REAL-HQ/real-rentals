@@ -344,6 +344,7 @@ export function rentalLedger(args: {
     weeklyRate: rental.weeklyRate == null || rental.weeklyRate === "" ? null : weekly,
     payments: standingRows,
     dailyPlan: plan,
+    startDate: rental.startDate ?? null,
   });
   const cover = { dailyPlan: plan };
   const rentRows = standingRows.filter((p) => chargeKindOf(p) === "rent");

@@ -9,6 +9,24 @@ import {
   type RentalMatchRow,
 } from "@/lib/renter-payments";
 
+const OPEN_RENTAL_STATUSES = ["active", "reserved", "pending_pickup"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** rentalId / rental_id from the invoice, its subscription details, or its first line (FLEET uses snake_case). */
+export function rentalIdHintOf(invoice: any): string | null {
+  const sources = [
+    invoice?.metadata,
+    invoice?.parent?.subscription_details?.metadata,
+    invoice?.subscription_details?.metadata,
+    invoice?.lines?.data?.[0]?.metadata,
+  ];
+  for (const m of sources) {
+    const v = m?.rentalId ?? m?.rental_id;
+    if (typeof v === "string" && UUID_RE.test(v.trim())) return v.trim();
+  }
+  return null;
+}
+
 const RENTAL_COLS = "id, application_id, vehicle_id, status, stripe_subscription_id, stripe_customer_id, updated_at, start_date";
 
 function mergeById<T extends { id: string }>(rows: T[]): T[] {
@@ -38,6 +56,7 @@ export async function resolveStripePaymentMatch(
     subscriptionId: subscriptionIdOf(invoice),
     customerId: customerIdOf(invoice),
     applicationId: applicationIdOf(invoice),
+    rentalId: rentalIdHintOf(invoice),
   };
 
   const rentals: RentalMatchRow[] = [];
@@ -48,6 +67,7 @@ export async function resolveStripePaymentMatch(
     rentals.push(...await mustData<RentalMatchRow>(await admin.from("rentals").select(RENTAL_COLS).eq(column, value)));
   };
 
+  if (identity.rentalId) await loadRentals("id", identity.rentalId);
   if (identity.subscriptionId) {
     await loadRentals("stripe_subscription_id", identity.subscriptionId);
     if (!rentals.length && options?.afterSubscriptionMiss) {
@@ -65,6 +85,11 @@ export async function resolveStripePaymentMatch(
   if (identity.applicationId && !applications.some((row) => row.id === identity.applicationId)) {
     const found = await mustData<ApplicationMatchRow>(await admin.from("applications").select("id, stripe_customer_id").eq("id", identity.applicationId));
     applications.push(...found);
+  }
+  // The customer's application may have a reserved rental that carries no Stripe ids yet
+  // (a pickup checkout built outside the site). Load each matched application's open rentals.
+  for (const appId of new Set(applications.map((row) => row.id))) {
+    rentals.push(...await mustData<RentalMatchRow>(await admin.from("rentals").select(RENTAL_COLS).eq("application_id", appId).in("status", OPEN_RENTAL_STATUSES)));
   }
   if (identity.subscriptionId) {
     priorPayments.push(...await mustData<PriorPaymentMatchRow>(await admin.from("payments").select("rental_id, driver_id, vehicle_id, stripe_customer_id, stripe_subscription_id").eq("stripe_subscription_id", identity.subscriptionId).limit(20)));

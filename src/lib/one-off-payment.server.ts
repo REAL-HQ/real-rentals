@@ -436,7 +436,7 @@ export async function settleOpenCharge(
  * invoice.paid with no rental and no application: match one active rental by
  * customer, email, phone or billing name, or queue it. Does not email the renter.
  */
-export async function recordInvoiceWithoutRental(admin: Admin, invoice: any): Promise<{ recorded: boolean }> {
+export async function recordInvoiceWithoutRental(admin: Admin, invoice: any, opts: { queueAs?: "ambiguous" } = {}): Promise<{ recorded: boolean }> {
   const { ignoredZeroOrTrialInvoice } = await import("@/lib/zero-rent-invoice");
   if (ignoredZeroOrTrialInvoice(invoice)) return { recorded: false };
   const invoiceId = stripeId(invoice?.id);
@@ -471,6 +471,12 @@ export async function recordInvoiceWithoutRental(admin: Admin, invoice: any): Pr
   if (!id.paymentMethod) id.paymentMethod = invoicePaymentMethod(invoice);
   if (!id.renterName && typeof invoice.customer_name === "string") id.renterName = invoice.customer_name.trim() || null;
   if (id.amountCents <= 0) return { recorded: false };
+  // The webhook already found more than one open rental: staff choose, nothing is guessed.
+  if (opts.queueAs) {
+    const { storeUnmatchedPayment } = await import("@/lib/unmatched-payments.server");
+    await storeUnmatchedPayment(admin, id, opts.queueAs);
+    return { recorded: false };
+  }
   const match = await matchRental(admin, id);
   if (!match.rental || !match.by) {
     const { storeUnmatchedPayment } = await import("@/lib/unmatched-payments.server");
