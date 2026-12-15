@@ -13,6 +13,61 @@ import { CHECKOUT_SESSION_ID_TEMPLATE } from "@/lib/reservation-fee";
 
 export const PAYMENT_SUCCESS_PATH = "/payment-success";
 
+/**
+ * Next Payment step content.
+ *   dated   "Your next payment of $350.00 is due Dec 22, 2026."
+ *   weekly  "Your weekly payment is due every Tuesday."
+ *   unknown "We'll text you a reminder before each payment is due."
+ */
+export type NextPayment =
+  | { kind: "dated"; amount: number; dueDate: string }
+  | { kind: "weekly"; weekday: string }
+  | { kind: "unknown" };
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** Weekday name of a YYYY-MM-DD day, or null. */
+export function weekdayOf(day: string | null | undefined): string | null {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const [y, m, d] = day.split("-").map(Number);
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? null;
+}
+
+/** Unix seconds to the Eastern calendar day, YYYY-MM-DD. */
+export function easternDayOf(sec: unknown): string | null {
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(n * 1000));
+  return /^\d{4}-\d{2}-\d{2}$/.test(parts) ? parts : null;
+}
+
+/** "Dec 22, 2026" from YYYY-MM-DD. */
+export function fmtDueDay(day: string | null | undefined): string | null {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const [y, m, d] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(
+    new Date(Date.UTC(y, m - 1, d)),
+  );
+}
+
+/** The sentence under "Next Payment". Never mentions autopay or a card. */
+export function nextPaymentText(n: NextPayment | null | undefined): string {
+  if (n?.kind === "dated") {
+    const day = fmtDueDay(n.dueDate);
+    if (day && n.amount > 0) {
+      const amt = `$${n.amount.toFixed(2)}`;
+      return `Your next payment of ${amt} is due ${day}.`;
+    }
+  }
+  if (n?.kind === "weekly" && n.weekday) return `Your weekly payment is due every ${n.weekday}.`;
+  return "We'll text you a reminder before each payment is due.";
+}
+
 export type PaymentSuccessView =
   | {
       ok: true;
@@ -22,6 +77,8 @@ export type PaymentSuccessView =
       paidAt: string | null;
       /** "2013 Ford Fusion", when the car can be determined. */
       vehicle: string | null;
+      /** What comes next, for the Next Payment step. */
+      nextPayment: NextPayment;
     }
   | { ok: false; reason: "not_paid" | "not_found" | "unavailable" };
 

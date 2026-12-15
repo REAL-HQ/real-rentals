@@ -1,18 +1,19 @@
 /**
  * Pickup payment confirmation card (pure: props in, no data reads).
- * Thanks the renter, confirms the payment, and lists pickup next steps.
+ * Thanks the renter after the pickup balance, confirms the payment, and lists
+ * what comes next now that they have the car.
  * Never shows a street address, never mentions autopay or a card on file,
  * never says "deposit".
  */
 import type { ReactNode } from "react";
-import { CheckCircle2, IdCard, MessageSquare, Phone, Smartphone } from "lucide-react";
+import { CalendarClock, CheckCircle2, LayoutDashboard, Phone, Wrench } from "lucide-react";
 import {
   COMPANY_PHONE_DISPLAY,
   COMPANY_PHONE_E164,
   fmtPaidDate,
   money,
 } from "@/lib/payment-received";
-import type { PaymentSuccessView } from "@/lib/payment-success";
+import { nextPaymentText, type PaymentSuccessView } from "@/lib/payment-success";
 
 export type ThanksState =
   | { kind: "loading" }
@@ -20,19 +21,7 @@ export type ThanksState =
   | { kind: "paid"; view: Extract<PaymentSuccessView, { ok: true }> }
   | { kind: "not_paid" };
 
-const STEPS = [
-  { icon: IdCard, title: "Bring Your License", body: "Bring your driver's license to pickup." },
-  {
-    icon: MessageSquare,
-    title: "Watch For Our Text",
-    body: "We'll text you your pickup time and directions from our team.",
-  },
-  {
-    icon: Smartphone,
-    title: "Keep Your Phone On",
-    body: "Keep your phone on so you don't miss our call or text.",
-  },
-];
+const REMINDER = "We'll text you a reminder before each payment is due.";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -57,6 +46,24 @@ export function PickupPaymentThanks({ state }: { state: ThanksState }) {
   const notPaid = state.kind === "not_paid";
   const paid = state.kind === "paid" ? state.view : null;
   const paidOn = paid ? fmtPaidDate(paid.paidAt) : null;
+  const steps = [
+    {
+      icon: CalendarClock,
+      title: "Next Payment",
+      body: paid ? nextPaymentText(paid.nextPayment) : REMINDER,
+    },
+    {
+      icon: Wrench,
+      title: "Monthly Check-In",
+      body: "Bring the car in once a month for a quick maintenance check. We'll text you to schedule it.",
+    },
+    {
+      icon: LayoutDashboard,
+      title: "Driver Portal",
+      body: "See your rental, payments and documents anytime.",
+    },
+    { icon: Phone, title: "Need Help?", body: "Call or text us if anything comes up with the car." },
+  ];
 
   return (
     <div
@@ -75,7 +82,7 @@ export function PickupPaymentThanks({ state }: { state: ThanksState }) {
       <p className="mt-2 text-[15px] leading-snug text-[#55555E]">
         {notPaid
           ? "We couldn't confirm this payment yet. If you just paid, give it a minute and refresh this page."
-          : "Thank you for renting with Real Rentals."}
+          : "Thank you for renting with Real Rentals. Enjoy the ride."}
       </p>
 
       {paid ? (
@@ -108,7 +115,7 @@ export function PickupPaymentThanks({ state }: { state: ThanksState }) {
           <h2 id="next-heading" className="mb-2 text-[15px] font-semibold text-[#111114]">
             Next Steps
           </h2>
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <div
               key={s.title}
               className={`flex gap-3 py-2.5 ${i ? "border-t border-[#EDEDF0]" : ""}`}

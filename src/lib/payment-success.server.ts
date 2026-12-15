@@ -9,7 +9,7 @@
  *   "(year make model)" part of the line item description. Read-only.
  */
 import { isCheckoutSessionId, fmtPaidDate } from "@/lib/payment-received";
-import { vehicleFromLineDescription, type PaymentSuccessView } from "@/lib/payment-success";
+import { easternDayOf, vehicleFromLineDescription, weekdayOf, type NextPayment, type PaymentSuccessView } from "@/lib/payment-success";
 
 type Admin = any;
 type StripeLike = any;
@@ -109,6 +109,115 @@ async function vehicleFor(
   return null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function findRental(admin: Admin, session: any): Promise<any | null> {
+  const cols = "id,weekly_rate,next_payment_due,autopay_next_charge_on,status,created_at";
+  const meta = {
+    ...(session?.subscription && typeof session.subscription === "object" ? session.subscription.metadata : {}),
+    ...(session?.metadata ?? {}),
+  };
+  const rentalId = str(meta.rental_id) ?? str(meta.rentalId);
+  if (rentalId && UUID_RE.test(rentalId)) {
+    const { data } = await admin.from("rentals").select(cols).eq("id", rentalId).maybeSingle();
+    if (data) return data;
+  }
+  const subId =
+    typeof session?.subscription === "string" ? session.subscription : str(session?.subscription?.id);
+  if (subId) {
+    const { data } = await admin.from("rentals").select(cols).eq("stripe_subscription_id", subId).limit(2);
+    const rows = (data ?? []) as any[];
+    if (rows.length === 1) return rows[0];
+  }
+  const customer = typeof session?.customer === "string" ? session.customer : str(session?.customer?.id);
+  if (customer) {
+    const { data } = await admin
+      .from("rentals")
+      .select(cols)
+      .eq("stripe_customer_id", customer)
+      .in("status", ["reserved", "active", "pending"])
+      .order("created_at", { ascending: false })
+      .limit(2);
+    const rows = (data ?? []) as any[];
+    if (rows.length === 1) return rows[0];
+  }
+  return null;
+}
+
+/**
+ * Next Payment for the renter. Read-only.
+ *  1. The Checkout's Stripe subscription (pickup balance sessions are
+ *     subscription mode): next date = the item's current period end, amount =
+ *     the recurring price(s). A discount still on the subscription after this
+ *     payment makes the amount uncertain, so the amount is not shown then.
+ *  2. The rental row: weekly_rate with next_payment_due (or
+ *     autopay_next_charge_on), only when that day is after the payment day.
+ *  3. Weekday only, from the subscription anchor or the rental start date.
+ *  4. Unknown: the page says we will text a reminder.
+ */
+async function nextPaymentFor(admin: Admin, stripe: StripeLike, session: any): Promise<NextPayment> {
+  const paidDay = easternDayOf(session?.created);
+  let sub: any = session?.subscription && typeof session.subscription === "object" ? session.subscription : null;
+  const subId = typeof session?.subscription === "string" ? session.subscription : str(sub?.id);
+  if (!sub && subId) {
+    try {
+      sub = await stripe.subscriptions.retrieve(subId);
+    } catch {
+      sub = null;
+    }
+  }
+  let rental: any = null;
+  try {
+    rental = await findRental(admin, session);
+  } catch {
+    rental = null;
+  }
+
+  const items: any[] = Array.isArray(sub?.items?.data) ? sub.items.data : [];
+  const weeklySub =
+    items.length > 0 &&
+    items.every((i) => i?.price?.recurring?.interval === "week" && Number(i?.price?.recurring?.interval_count ?? 1) === 1);
+  const live = sub && ["active", "trialing", "past_due"].includes(String(sub.status)) && !sub.cancel_at_period_end && !sub.pause_collection;
+
+  if (live && weeklySub) {
+    const endSec = Math.max(
+      ...items.map((i) => Number(i?.current_period_end ?? 0)),
+      Number(sub?.current_period_end ?? 0),
+    );
+    let dueDay = easternDayOf(endSec);
+    if (Number(sub?.trial_end) > 0) dueDay = easternDayOf(sub.trial_end);
+    const discounts = [
+      ...(Array.isArray(sub?.discounts) ? sub.discounts : []),
+      ...(sub?.discount ? [sub.discount] : []),
+    ];
+    const cents = items.reduce((n, i) => n + Number(i?.price?.unit_amount ?? 0) * Number(i?.quantity ?? 1), 0);
+    if (dueDay && (!paidDay || dueDay > paidDay)) {
+      if (discounts.length === 0 && cents > 0) return { kind: "dated", amount: Math.round(cents) / 100, dueDate: dueDay };
+      const wd = weekdayOf(dueDay);
+      if (wd) return { kind: "weekly", weekday: wd };
+    }
+  }
+
+  if (rental) {
+    const rate = Number(rental.weekly_rate);
+    const due = [rental.next_payment_due, rental.autopay_next_charge_on]
+      .map((d) => (typeof d === "string" ? d.slice(0, 10) : null))
+      .find((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d) && (!paidDay || d > paidDay));
+    if (due && Number.isFinite(rate) && rate > 0 && !sub) return { kind: "dated", amount: Math.round(rate * 100) / 100, dueDate: due };
+    if (due) {
+      const wd = weekdayOf(due);
+      if (wd) return { kind: "weekly", weekday: wd };
+    }
+  }
+
+  const anchorDay = easternDayOf(sub?.billing_cycle_anchor) ?? (typeof rental?.start_date === "string" ? rental.start_date.slice(0, 10) : null);
+  if (!sub || weeklySub) {
+    const wd = weekdayOf(anchorDay);
+    if (wd) return { kind: "weekly", weekday: wd };
+  }
+  return { kind: "unknown" };
+}
+
 export async function lookupPaymentSuccess(
   admin: Admin,
   sessionId: string,
@@ -160,6 +269,7 @@ export async function lookupPaymentSuccess(
     amount: Math.round(amountCents) / 100,
     paidAt: Number.isFinite(paidSec) && paidSec > 0 ? new Date(paidSec * 1000).toISOString() : null,
     vehicle,
+    nextPayment: await nextPaymentFor(admin, stripe, session),
   };
 }
 
