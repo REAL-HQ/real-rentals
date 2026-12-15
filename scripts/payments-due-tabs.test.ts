@@ -66,7 +66,7 @@ describe("quick tabs", () => {
     expect(panel).toContain('role="tablist" aria-label="Payment Status"');
     expect(panel).toContain('useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all")');
     expect(panel).toContain('statusFilter === DUE_TAB_FILTER\n        ? ledgerPayments.filter((p) => isDueTabRow(p, coveredIds))');
-    expect(panel).toContain('statusFilter === "overdue"\n        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds))');
+    expect(panel).toContain('statusFilter === "overdue"\n        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds, etToday()))');
     expect(panel).toContain("isRecentFailure(p as any, new Date(), coveredIds)");
     expect(panel).toContain("isPaidTabRow(p, coveredIds)");
     expect(panel).toContain('const outstandingBase = statusFilter === "paid"');

@@ -31,6 +31,7 @@ import {
 } from "@/lib/rent-standing";
 import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { isPastDueDay } from "@/lib/due-today";
 import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 
 // ---------------------------------------------------------------------------
@@ -196,12 +197,13 @@ export type LedgerCharge = {
 };
 
 /** Status of the rent period shown in a Due column. */
-export type RentDueStatus = "none" | "paid" | "upcoming" | "due" | "overdue" | "billed" | "failed";
+export type RentDueStatus = "none" | "paid" | "upcoming" | "due" | "due_today" | "overdue" | "billed" | "failed";
 export const RENT_DUE_STATUS_LABEL: Record<RentDueStatus, string> = {
   none: "None",
   paid: "Paid",
   upcoming: "Upcoming",
   due: "Due",
+  due_today: "Due Today",
   overdue: "Overdue",
   billed: "Billed",
   failed: "Failed",
@@ -470,7 +472,11 @@ export function rentalLedger(args: {
     const period = rows.filter((p) => chargeKindOf(p) === "rent" && ymd(p.dueDate) === nextRentDue && (p.amount == null || p.amount === "" || n(p.amount) > 0.004));
     const paid = period.filter((p) => statusOf(p) === "paid");
     const pick = (paid.length ? paid : period).sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))[0] ?? null;
-    if (pick && statusOf(pick) === "failed") rentStatus = "failed";
+    if (pick && statusOf(pick) === "failed") {
+      // A failed attempt on the due date itself is "Due Today" until the ET day ends,
+      // unless an earlier charge is already overdue (due-today.ts, Dolmar Dec 15 2026).
+      rentStatus = nextRentDue === today && !((standing.overdueDays ?? 0) > 0) ? "due_today" : "failed";
+    }
     else if ((standing.overdueDays ?? 0) > 0) rentStatus = "overdue";
     else if (pick && statusOf(pick) === "paid") rentStatus = "paid";
     else if (nextRentDue > today) rentStatus = pick ? "billed" : "upcoming";
@@ -761,10 +767,12 @@ export function lateFeesInsideBalance(p: LedgerPayment): number {
 }
 
 /** Overdue rows that still owe (covered rent rows only when late fees are left). Reservation holds are never overdue. */
-export function overdueRows<T extends LedgerPayment>(payments: readonly T[], covered: ReadonlySet<string>): T[] {
+export function overdueRows<T extends LedgerPayment>(payments: readonly T[], covered: ReadonlySet<string>, today: string): T[] {
   return payments.filter((p) => {
     if (isReservationHold(p)) return false;
     if (!OVERDUE_ROW_STATUSES.has(statusOf(p))) return false;
+    // Due today is not overdue until the ET day ends, even after a failed attempt (due-today.ts).
+    if (!isPastDueDay(p.dueDate, today)) return false;
     if (p.id && covered.has(p.id) && !onlyLateFeesLeft(standingOf(p))) return false;
     return rowBalance(p) > 0;
   });
@@ -776,7 +784,7 @@ export function rowBalance(p: { balanceDue?: unknown; amount?: unknown }): numbe
 }
 
 export function summarizeOverdue(payments: readonly LedgerPayment[], covered: ReadonlySet<string>, today: string): OverdueSummary {
-  const list = overdueRows(payments, covered);
+  const list = overdueRows(payments, covered, today);
   let oldest: number | null = null;
   for (const p of list) {
     const d = ymd(p.dueDate);
@@ -807,7 +815,7 @@ export function fleetOverdue(
   today: string,
 ): OverdueSummary {
   const activeIds = new Set(ledgers.map((l) => l.rentalId));
-  const rows = overdueRows(withoutSupersededCharges(payments), covered);
+  const rows = overdueRows(withoutSupersededCharges(payments), covered, today);
   const rowsByRental = new Map<string, LedgerPayment[]>();
   const other: LedgerPayment[] = [];
   for (const p of rows) {

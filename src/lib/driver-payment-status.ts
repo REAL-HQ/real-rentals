@@ -1,5 +1,6 @@
-import { isRentRowCovered, type StandingPayment } from "@/lib/rent-standing";
+import { isRentRowCovered, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { ledgerToday } from "@/lib/rental-ledger";
+import { isDueToday, isPastDueDay } from "@/lib/due-today";
 
 /**
  * The single driver Payment / Deposit status calculation. Derived only from
@@ -23,13 +24,18 @@ export type PayRow = {
   refunded_amount: number | string | null;
   status: string | null;
   due_date: string | null;
+  /** Tells a daily-plan charge from other rent (rent-standing.ts isDailyPlanCharge). */
+  reason?: string | null;
+  notes?: string | null;
+  paid_date?: string | null;
 };
 
-export type PaymentStatus = "none" | "not_due" | "due" | "partial" | "current" | "overdue" | "failed";
+export type PaymentStatus = "none" | "not_due" | "due" | "due_today" | "partial" | "current" | "overdue" | "failed";
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   none: "—",
   not_due: "Not Due",
   due: "Due",
+  due_today: "Due Today",
   partial: "Partial",
   current: "Current",
   overdue: "Overdue",
@@ -48,7 +54,13 @@ const ACTIVE_RENTAL = new Set(["active", "pending", "reserved"]);
  * Precedence: Failed > Overdue > Partial > Due > Not Due > Current > —.
  * A problem anywhere on the account wins over good standing elsewhere.
  */
-export function derivePaymentStatus(rentals: PayRental[], payments: PayRow[], today = new Date()): PaymentStatus {
+export function derivePaymentStatus(
+  rentals: PayRental[],
+  payments: PayRow[],
+  today = new Date(),
+  /** Daily rent plans by rental id (app_settings.daily_rent_plans). A daily-plan day is covered only by money applied to that day, the same rule Bookings uses. */
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null,
+): PaymentStatus {
   // The America/New_York calendar day, the same "today" the shared ledger uses
   // (rental-ledger.ts), so a row due today is not Overdue after 7 PM ET.
   const day = ledgerToday(today);
@@ -57,14 +69,24 @@ export function derivePaymentStatus(rentals: PayRental[], payments: PayRow[], to
   // paid. A row still marked failed but with nothing left owing is resolved too.
   // Rent paid on another row for the same week (a Payment Link, cash) settles it too,
   // the same rule Bookings > Active uses (rent-standing.ts).
-  const asStanding = (p: PayRow): StandingPayment => ({ type: p.type ?? "rent", status: p.status, amount: p.amount, dueDate: p.due_date });
+  const asStanding = (p: PayRow): StandingPayment => ({ type: p.type ?? "rent", reason: p.reason ?? null, notes: p.notes ?? null, status: p.status, amount: p.amount, dueDate: p.due_date, paidDate: p.paid_date ?? null });
   const standingRows = rows.map(asStanding);
   const resolved = (p: PayRow) =>
     CLOSED.has(p.status ?? "") || (FAILED.has(p.status ?? "") && p.balance_due != null && n(p.balance_due) <= 0)
-    || isRentRowCovered(asStanding(p), standingRows.filter((_, i) => (rows[i].rental_id ?? null) === (p.rental_id ?? null)));
+    || isRentRowCovered(
+      asStanding(p),
+      standingRows.filter((_, i) => (rows[i].rental_id ?? null) === (p.rental_id ?? null)),
+      { dailyPlan: p.rental_id ? dailyPlans?.get(p.rental_id) ?? null : null },
+    );
   const open = rows.filter((p) => !resolved(p));
-  if (open.some((p) => FAILED.has(p.status ?? ""))) return "failed";
-  if (open.some((p) => LATE.has(p.status ?? "") || (p.due_date != null && p.due_date < day))) return "overdue";
+  // Due today is not late until the ET day ends (due-today.ts, Dolmar Dec 15 2026).
+  const pastDue = (p: PayRow) => isPastDueDay(p.due_date, day);
+  const failed = open.filter((p) => FAILED.has(p.status ?? ""));
+  if (failed.some(pastDue)) return "failed";
+  if (open.some((p) => (LATE.has(p.status ?? "") && (p.due_date == null || pastDue(p))) || pastDue(p))) return "overdue";
+  // A failed attempt whose due date is today, with nothing older owed: Due Today.
+  if (failed.length && failed.every((p) => isDueToday(p.due_date, day))) return "due_today";
+  if (failed.length) return "failed";
   const dueNow = open.filter((p) => p.due_date == null || p.due_date <= day);
   if (dueNow.some((p) => n(p.balance_due) > 0 && n(p.balance_due) < n(p.amount))) return "partial";
   if (dueNow.length) return "due";
@@ -101,6 +123,7 @@ export function computePayCells(
   rentals: (PayRental & { application_id: string | null })[],
   payments: (PayRow & { driver_id: string | null })[],
   today = new Date(),
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null,
 ): Record<string, PayCells> {
   const idx: Record<string, { rentals: PayRental[]; payments: PayRow[] }> = {};
   const slot = (k: string) => (idx[k] ??= { rentals: [], payments: [] });
@@ -108,7 +131,7 @@ export function computePayCells(
   for (const p of payments) if (p.driver_id) slot(p.driver_id).payments.push(p);
   const out: Record<string, PayCells> = {};
   for (const [k, v] of Object.entries(idx))
-    out[k] = { pay: PAYMENT_STATUS_LABEL[derivePaymentStatus(v.rentals, v.payments, today)], dep: deriveDepositDisplay(v.rentals, v.payments) };
+    out[k] = { pay: PAYMENT_STATUS_LABEL[derivePaymentStatus(v.rentals, v.payments, today, dailyPlans)], dep: deriveDepositDisplay(v.rentals, v.payments) };
   return out;
 }
 export const NO_PAY_CELLS: PayCells = { pay: "—", dep: { text: "—", detail: null } };

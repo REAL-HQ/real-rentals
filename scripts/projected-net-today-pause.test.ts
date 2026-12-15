@@ -44,14 +44,15 @@ describe("rent due today", () => {
     expect(upcomingOf(o, "car-a")).toBe(2 * 35000);
   });
 
-  test("a failed charge due today counted in Overdue is not also in Upcoming", () => {
+  test("a failed charge due today stays in Upcoming, not Overdue, until the ET day ends (Dolmar, Dec 15 2026)", () => {
     const failed = pay("a-w2", "a", { status: "failed", due_date: TODAY, paid_date: null, net_collected: null, balance_due: 350 });
     const o = buildEarningsOutlook({ today: TODAY, rentalRows: [rental("a")], payments: [firstWeek("a"), failed] });
-    const up = upcomingOf(o, "car-a");
-    const od = overdueOf(o, "car-a");
-    // Dec 14 lands in exactly one of the two series.
-    expect(up + od).toBe(3 * 35000);
-    expect(up === 2 * 35000 || up === 3 * 35000).toBe(true);
+    // Dec 14, 21, 28 upcoming; nothing overdue. Dec 14 lands in exactly one of the two series.
+    expect(upcomingOf(o, "car-a")).toBe(3 * 35000);
+    expect(overdueOf(o, "car-a")).toBe(0);
+    // The next ET day it is overdue, and no longer upcoming.
+    const next = buildEarningsOutlook({ today: "2026-12-15", rentalRows: [rental("a")], payments: [firstWeek("a"), failed] });
+    expect(overdueOf(next, "car-a")).toBe(35000);
   });
 
   test("no week is in both Upcoming and Overdue: overdue last week stays Overdue, today is Upcoming", () => {

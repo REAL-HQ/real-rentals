@@ -141,7 +141,8 @@ const built = buildTodaysOps({
     { id: "later", status: "active", end_date: "2026-10-23", next_payment_due: tomorrow, driver_name: "Eve", vehicle_label: "Car B" },
   ],
   payments: [
-    { id: "owe", status: "past_due", amount: 120, driver_name: "Dee" },
+    { id: "owe", status: "past_due", amount: 120, driver_name: "Dee", due_date: "2026-10-14" },
+    { id: "today", status: "failed", amount: 50, driver_name: "Fay", due_date: today },
     { id: "fine", status: "current", amount: 80, driver_name: "Eve" },
   ],
   documents: [{ vehicle_id: "veh", label: "Car A", what: "Registration", expires_on: "2026-10-25", days: 4 }],
@@ -165,6 +166,7 @@ ok(byId("approved_ready").items.map((item) => item.id).join() === "pick,ready", 
 ok(byId("returns").items[0].detail === "Ends Today" && byId("returns").items[0].search.tab === "bookings", "a return today links to Active");
 ok(byId("payments_due").items.length === 1 && byId("payments_due").items[0].detail === "Due Today", "only the rental due today is in Payments Due Today");
 ok(byId("overdue").items.length === 1 && byId("overdue").items[0].search.filter === "overdue" && byId("overdue").items[0].detail.includes("$120.00"), "overdue links to the Payments overdue filter");
+ok(!byId("overdue").items.some((item) => item.label === "Fay"), "a failed charge due today is not in Overdue Payments (Dolmar, Dec 15 2026)");
 ok(byId("documents").items[0].search.id === "veh" && byId("documents").items[0].detail === "Registration · Expires In 4 Days", "a document links to its vehicle");
 ok(byId("incidents").items.length === 1 && byId("incidents").items[0].search.tab === "issues" && byId("incidents").items[0].search.filter === "incident" && !byId("incidents").items[0].search.id, "an incident opens Issues filtered to incidents");
 ok(byId("roadside").items.length === 1 && byId("roadside").items[0].search.tab === "issues" && byId("roadside").items[0].search.filter === "driver", "a tow opens Issues filtered to driver reports");
@@ -190,6 +192,7 @@ const many = Array.from({ length: OPS_ROW_LIMIT + 1 }, (_, index) => ({
   status: "late",
   amount: 1,
   driver_name: "Pat",
+  due_date: "2026-10-01",
 }));
 const capped = buildTodaysOps({
   today,

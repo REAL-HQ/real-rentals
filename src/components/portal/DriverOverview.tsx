@@ -41,7 +41,7 @@ export function DriverOverviewPage({ overview, loading, payments, weeksRented, b
   const o = overview;
   const dash = <span className="text-[#C7C7CC]">-</span>;
   const docs = o?.documents ?? [];
-  const owes = o ? o.balance.status === "Due Now" || o.balance.status === "Past Due" : false;
+  const owes = o ? o.balance.status === "Due Now" || o.balance.status === "Due Today" || o.balance.status === "Past Due" : false;
   const canPay = Boolean(o && owes && o.balance.amount >= 0.5);
   const cardCanPay = Boolean(balance && balance.balanceDueNow >= 0.5 && o?.balance.status !== "Processing");
 

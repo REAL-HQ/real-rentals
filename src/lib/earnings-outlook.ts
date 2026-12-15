@@ -176,7 +176,7 @@ export function buildEarningsOutlook(input: {
   });
   const covered = coveredRentIds(payments, plans);
   const activeIds = new Set(ledgers.map((l) => l.rentalId));
-  const rows = overdueRows(payments, covered);
+  const rows = overdueRows(payments, covered, today);
   for (const p of rows) {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
     // Not on an active rental: an earlier renter's balance (Collections), marked closed.
