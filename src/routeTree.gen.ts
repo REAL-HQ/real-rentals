@@ -23,6 +23,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as OwnersRouteImport } from './routes/owners'
 import { Route as PartnerRouteImport } from './routes/partner'
+import { Route as PaymentSuccessRouteImport } from './routes/payment-success'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RenewRouteImport } from './routes/renew'
@@ -164,6 +165,11 @@ const OwnersRoute = OwnersRouteImport.update({
 const PartnerRoute = PartnerRouteImport.update({
   id: '/partner',
   path: '/partner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaymentSuccessRoute = PaymentSuccessRouteImport.update({
+  id: '/payment-success',
+  path: '/payment-success',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortalRoute = PortalRouteImport.update({
@@ -584,6 +590,7 @@ export interface FileRoutesByFullPath {
   '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
+  '/payment-success': typeof PaymentSuccessRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/renew': typeof RenewRoute
@@ -672,6 +679,7 @@ export interface FileRoutesByTo {
   '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
+  '/payment-success': typeof PaymentSuccessRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/renew': typeof RenewRoute
@@ -761,6 +769,7 @@ export interface FileRoutesById {
   '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
   '/partner': typeof PartnerRoute
+  '/payment-success': typeof PaymentSuccessRoute
   '/portal': typeof PortalRoute
   '/privacy': typeof PrivacyRoute
   '/renew': typeof RenewRoute
@@ -851,6 +860,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/owners'
     | '/partner'
+    | '/payment-success'
     | '/portal'
     | '/privacy'
     | '/renew'
@@ -939,6 +949,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/owners'
     | '/partner'
+    | '/payment-success'
     | '/portal'
     | '/privacy'
     | '/renew'
@@ -1027,6 +1038,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/owners'
     | '/partner'
+    | '/payment-success'
     | '/portal'
     | '/privacy'
     | '/renew'
@@ -1116,6 +1128,7 @@ export interface RootRouteChildren {
   OwnerRoute: typeof OwnerRoute
   OwnersRoute: typeof OwnersRoute
   PartnerRoute: typeof PartnerRoute
+  PaymentSuccessRoute: typeof PaymentSuccessRoute
   PortalRoute: typeof PortalRoute
   PrivacyRoute: typeof PrivacyRoute
   RenewRoute: typeof RenewRoute
@@ -1288,6 +1301,13 @@ declare module '@tanstack/react-router' {
       path: '/partner'
       fullPath: '/partner'
       preLoaderRoute: typeof PartnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/payment-success': {
+      id: '/payment-success'
+      path: '/payment-success'
+      fullPath: '/payment-success'
+      preLoaderRoute: typeof PaymentSuccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portal': {
@@ -1812,6 +1832,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRoute: OwnerRoute,
   OwnersRoute: OwnersRoute,
   PartnerRoute: PartnerRoute,
+  PaymentSuccessRoute: PaymentSuccessRoute,
   PortalRoute: PortalRoute,
   PrivacyRoute: PrivacyRoute,
   RenewRoute: RenewRoute,
