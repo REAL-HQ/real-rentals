@@ -164,7 +164,8 @@ export function buildFleetPerformance(input: {
     const dueDay = etDay(String(p.due_date ?? "") || null);
     if (!dueDay || dueDay < win.from || dueDay > win.through || isNotBilledStatus(p.status)) continue;
     const credit = creditedOn(p);
-    const overdue = OVERDUE_ROW_STATUSES.has(statusOf(p)) || (!credit && dueDay < today);
+    // Due today is not late yet, even after a failed attempt (due-today.ts, Dolmar Dec 15 2026).
+    const overdue = dueDay < today && (OVERDUE_ROW_STATUSES.has(statusOf(p)) || !credit);
     if (!credit && !overdue) continue;
     const slot = due.get(vid) ?? { due: 0, onTime: 0 };
     slot.due += 1;

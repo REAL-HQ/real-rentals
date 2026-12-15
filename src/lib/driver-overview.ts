@@ -71,7 +71,7 @@ export function portalAmountDueCents(rowCents: number, ledgerOwedDollars: number
   return Math.max(0, Math.round(ledgerOwedDollars * 100));
 }
 
-export type DriverBalanceStatus = "Paid Up" | "Due Now" | "Past Due" | "Processing";
+export type DriverBalanceStatus = "Paid Up" | "Due Now" | "Due Today" | "Past Due" | "Processing";
 
 export type DriverOverview = {
   hasRental: boolean;
@@ -91,8 +91,10 @@ export function driverOverview(
   const owedCents = billing && billing.rentalId ? billing.outstandingCents : Math.round(Number(rental?.owed_now ?? 0) * 100);
   let status: DriverBalanceStatus = "Paid Up";
   if (billing?.processing) status = "Processing";
-  else if (billing?.paymentStatus === "past_due") status = "Past Due";
-  else if (owedCents > 0) status = "Due Now";
+  // Past Due only when the ledger says something was due before today (ET). A stored past_due
+  // whose only unpaid item is due today reads Due Today (due-today.ts, Dolmar Dec 15 2026).
+  else if (billing?.pastDue ?? billing?.paymentStatus === "past_due") status = "Past Due";
+  else if (owedCents > 0) status = billing?.paymentStatus === "past_due" ? "Due Today" : "Due Now";
   const nextDate = rental?.next_due?.date ?? rental?.next_payment_due ?? null;
   const nextAmount = rental ? rental.next_due?.amount ?? rental.weekly_rate : null;
   const v = dash?.vehicle ?? null;
@@ -113,7 +115,7 @@ export function driverAlerts(
 ): PortalFeedItem[] {
   const out: PortalFeedItem[] = [];
   if (overview) {
-    if (overview.balance.status === "Past Due" || overview.balance.status === "Due Now") {
+    if (overview.balance.status === "Past Due" || overview.balance.status === "Due Now" || overview.balance.status === "Due Today") {
       out.push({ id: "pay:due", kind: "payment", title: overview.balance.status === "Past Due" ? "Payment Past Due" : "Payment Due", body: `$${overview.balance.amount.toFixed(2)} Due`, at: null, tab: "payments", action: true });
     }
     for (const d of overview.documents) {

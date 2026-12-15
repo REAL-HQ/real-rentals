@@ -52,7 +52,7 @@ const DOCUMENT_DETAIL = {
   soon: "Expiring soon",
 } as const;
 
-const OUTSTANDING_PAYMENT: ReadonlySet<PaymentStatus> = new Set(["due", "partial", "overdue", "failed"]);
+const OUTSTANDING_PAYMENT: ReadonlySet<PaymentStatus> = new Set(["due", "due_today", "partial", "overdue", "failed"]);
 
 export function assertPortalPickupChecklistEnabled(): void {
   if (PORTAL_PICKUP_CHECKLIST_ENABLED !== true) {

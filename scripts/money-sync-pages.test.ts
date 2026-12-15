@@ -8,6 +8,8 @@
  *   Earnings overdue (active) + Earnings Repo Balance (closed) = Payments > Overdue Now = Overview.
  * The records are shaped like the live ones on Dec 14 2026: three active rentals past due
  * ($500 + $550 + $50) and a repo rental with $600 still owed on the same car as a current renter.
+ * Since Dec 15 2026 a payment due today is not overdue until the ET day ends (Dolmar: "it's still
+ * due today. The day isn't over yet"), so Regina's $50 failed on Dec 14 is Due Today, not past due.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -63,7 +65,7 @@ const scope = (extra: Partial<{ year: number | null; month: number | null; vehic
 
 describe("past due is one total across pages", () => {
   test("Payments > Overdue Now (and Overview Collections) is active + closed", () => {
-    expect(Math.round(snapshot.overdue.total * 100)).toBe(170000);
+    expect(Math.round(snapshot.overdue.total * 100)).toBe(165000);
     expect(outlook.overdueCents).toBe(Math.round(snapshot.overdue.total * 100));
     expect(outlook.closedOverdueCents).toBe(60000);
   });
@@ -72,7 +74,7 @@ describe("past due is one total across pages", () => {
     for (const s of [scope(), scope({ month: null }), scope({ year: null })]) {
       const active = scopedOutlook(outlook, s)!.overdueCents;
       const closed = scopedClosedOverdueCents(outlook, s);
-      expect(active).toBe(110000);
+      expect(active).toBe(105000);
       expect(closed).toBe(60000);
       expect(active + closed).toBe(Math.round(snapshot.overdue.total * 100));
     }
@@ -92,7 +94,16 @@ describe("past due is one total across pages", () => {
 
   test("Bookings balances add up to the same past-due total", () => {
     const total = rentals.reduce((sum, r) => sum + bookingBalance({ today: TODAY, rental: ledgerRentalFromRow(r), payments: payments.filter((p) => p.rentalId === r.id) }), 0);
-    expect(Math.round(total * 100)).toBe(Math.round(snapshot.overdue.total * 100));
+    // Bookings balances are what is owed, so they still hold Regina's $50 due today.
+    expect(Math.round(total * 100)).toBe(170000);
+    expect(Math.round(total * 100)).toBe(Math.round(snapshot.overdue.total * 100) + 5000);
+  });
+
+  test("the next ET day Regina's $50 is overdue and every page agrees again", () => {
+    const next = buildLedgerSnapshot({ today: "2026-12-15", rentals: rentals.map(ledgerRentalFromRow), payments });
+    const o = buildEarningsOutlook({ today: "2026-12-15", rentalRows: rentals, payments });
+    expect(Math.round(next.overdue.total * 100)).toBe(170000);
+    expect(o.overdueCents).toBe(170000);
   });
 });
 

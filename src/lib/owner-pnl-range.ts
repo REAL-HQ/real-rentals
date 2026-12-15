@@ -1144,7 +1144,7 @@ export function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFil
   let openCount = 0;
   for (const payment of scoped) {
     const row = ownerSummaryPayment(payment);
-    if (isOverdueRow(row, covered) || !countsAsOwed(row, covered)) continue;
+    if (isOverdueRow(row, covered, today) || !countsAsOwed(row, covered)) continue;
     const onlyFees = covered.has(payment.id) && feesOnlyLeft(row);
     const cents = onlyFees ? decimalSourceCents(payment.lateFees ?? null) : owedCents(payment);
     if (cents === null || cents <= 0) continue;

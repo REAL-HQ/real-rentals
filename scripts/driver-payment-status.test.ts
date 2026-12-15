@@ -27,10 +27,16 @@ describe("payment status", () => {
   it("partial balance → Partial", () => expect(s([R()], [P({ balance_due: 100 })], T)).toBe("partial"));
   it("past due date or late status → Overdue", () => {
     expect(s([R()], [P({ due_date: "2026-10-01" })], T)).toBe("overdue");
-    expect(s([R()], [P({ status: "past_due", due_date: "2026-10-20" })], T)).toBe("overdue");
+    expect(s([R()], [P({ status: "past_due", due_date: "2026-10-20" })], T)).toBe("not_due"); // due later: not overdue until its day ends
+    expect(s([R()], [P({ status: "past_due", due_date: "2026-10-07" })], T)).toBe("overdue");
   });
   it("failed wins over overdue and partial", () =>
-    expect(s([R()], [P({ due_date: "2026-10-01" }), P({ balance_due: 10 }), P({ status: "failed" })], T)).toBe("failed"));
+    expect(s([R()], [P({ due_date: "2026-10-01" }), P({ balance_due: 10 }), P({ status: "failed", due_date: "2026-10-06" })], T)).toBe("failed"));
+  it("failed on the due date itself → Due Today, not Failed (Dolmar, Dec 15 2026)", () => {
+    expect(s([R()], [P({ status: "failed" })], T)).toBe("due_today");
+    expect(s([R()], [P({ status: "failed" })], new Date("2026-10-09T01:00:00Z"))).toBe("due_today"); // 9 PM ET Oct 8
+    expect(s([R()], [P({ status: "failed" })], new Date("2026-10-09T12:00:00Z"))).toBe("failed");
+  });
   it("all paid → Current (active, returned, closed)", () => {
     const paid = [P({ status: "paid", balance_due: 0, due_date: "2026-10-01" })];
     expect(s([R()], paid, T)).toBe("current");
