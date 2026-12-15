@@ -33,6 +33,7 @@ import {
 import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
+import { paymentDealDue } from "@/lib/payment-deal";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -206,6 +207,31 @@ export function expectedItemsInRange(args: {
     weeks.push(d);
     out.push({ key: `${rental.id}:row:${p.id ?? d}`, rentalId: rental.id, date: d, kind: "rent", label: "Rent", amount: money(n(p.amount)), paymentId: p.id ?? null });
   }
+  // Payment deals (payment-deal.ts): an open rent balance moved to an agreed date is scheduled
+  // on that date, split into its rent and its late fees, instead of staying on its own due date.
+  const movedIds = new Set<string>();
+  for (const p of mine) {
+    if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || PAID.has(statusOf(p)) || statusOf(p) === "refunded") continue;
+    const deal = paymentDealDue(p);
+    if (!deal) continue;
+    const own = ymd(p.dueDate);
+    const bal = p.balanceDue == null || p.balanceDue === "" ? n(p.amount) + n(p.lateFees) : n(p.balanceDue);
+    if (bal <= 0.004) continue;
+    const fees = money(Math.min(Math.max(0, n(p.lateFees)), bal));
+    const rent = money(Math.max(0, bal - fees));
+    // Drop the week as scheduled on its own due date, so it is counted once, on the deal date.
+    if (own) {
+      for (let i = out.length - 1; i >= 0; i--) {
+        const x = out[i]!;
+        if (x.kind === "rent" && (x.paymentId === p.id || Math.abs(daysBetween(x.date, own)) <= 2)) { out.splice(i, 1); }
+      }
+    }
+    if (p.id) movedIds.add(p.id);
+    if (deal < from || deal > through) continue;
+    if (rent > 0.004) out.push({ key: `${rental.id}:deal-rent:${p.id ?? deal}`, rentalId: rental.id, date: deal, kind: "rent", label: "Rent", amount: rent, paymentId: p.id ?? null });
+    if (fees > 0.004) out.push({ key: `${rental.id}:deal-fees:${p.id ?? deal}`, rentalId: rental.id, date: deal, kind: "fee", label: "Late Fee", amount: fees, paymentId: p.id ?? null });
+  }
+
   // One-off charges due in the window.
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== rental.id) continue;

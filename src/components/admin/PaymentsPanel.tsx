@@ -1,3 +1,4 @@
+import { paymentDealDue } from "@/lib/payment-deal";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
@@ -135,7 +136,10 @@ function fmtDate(iso?: string | null) {
 function isReservationFeePayment(p: { reason?: string | null; notes?: string | null }) {
   return p.reason === RESERVATION_FEE_REASON || /reservation_fee:/.test(String(p.notes ?? ""));
 }
-function paymentStatusLabel(p: { status?: string | null; type?: string | null; reason?: string | null; notes?: string | null }) {
+function paymentStatusLabel(p: { status?: string | null; type?: string | null; reason?: string | null; notes?: string | null; due_date?: string | null }) {
+  // Under an open payment deal the row is Due on the deal date, not Overdue, until that day ends.
+  const dealDue = paymentDealDue(p as any);
+  if (dealDue && dealDue >= etToday() && ["overdue", "past_due", "late", "failed"].includes(String(p.status ?? "").toLowerCase())) return dealDue === etToday() ? "Due Today" : "Due";
   if (String(p.notes ?? "").includes("reservation_fee_no_hold") && String(p.status ?? "") === "paid") return "Paid · No Car Held";
   if (String(p.status ?? "").toLowerCase() === "expired") return "Expired";
   if (isUnpaidReservationFee(p)) return "Awaiting Reservation Fee";
@@ -711,7 +715,7 @@ export function PaymentsPanel({
                     ${Number(p.amount).toLocaleString()}
                   </td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums">
-                    {fmtDate(p.due_date)}
+                    {fmtDate(paymentDealDue(p as any) ?? p.due_date)}
                   </td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
                     {fmtDate(paidOnDate(p as any))}

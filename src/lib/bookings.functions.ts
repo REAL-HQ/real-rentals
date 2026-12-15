@@ -646,6 +646,7 @@ export type BookingDetail = {
       dueDate: string | null;
       paidDate: string | null;
       netCollected: number | null;
+      notes?: string | null;
     }>;
     charges: Array<{
       id: string;
@@ -919,6 +920,8 @@ export const getBooking = createServerFn({ method: "POST" })
         dueDate: (p.due_date as string | null) ?? null,
         paidDate: (p.paid_date as string | null) ?? null,
         netCollected: p.net_collected == null ? null : Number(p.net_collected),
+        // Payment deal tags (payment-deal.ts) move the due date shown on the booking.
+        notes: (p.notes as string | null) ?? null,
       }));
       const chargeRows = ((charges.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
         id: String(c.id),

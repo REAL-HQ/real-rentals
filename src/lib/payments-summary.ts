@@ -1,3 +1,4 @@
+import { paymentDealDue } from "@/lib/payment-deal";
 // The summary cards at the top of Payments (Overdue Now, Due This Week, Collected This Week,
 // In Collections, Failed Payments). Pure: PaymentsPanel passes the same rows, covered-row set
 // and owed rule it uses for the table and the Outstanding total, so the cards and the rows
@@ -148,7 +149,8 @@ export function feesOnlyLeft(p: SummaryPayment): boolean {
 export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>, today: string = etToday()): boolean {
   if (!OVERDUE_STATUSES.has(String(p.status ?? ""))) return false;
   // Due today is not overdue until the ET day ends, even after a failed attempt (due-today.ts).
-  if (!isPastDueDay(p.due_date, today)) return false;
+  // A payment deal moves the due date to the agreed day (payment-deal.ts).
+  if (!isPastDueDay(paymentDealDue(p as any) ?? p.due_date, today)) return false;
   return rowStillOpen(p, coveredIds);
 }
 

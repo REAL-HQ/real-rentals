@@ -434,7 +434,15 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
   } else {
     // Intents created elsewhere (legacy): keyed by intent id, inserted once.
     const { data: existing } = await admin.from('payments').select('id').eq('stripe_payment_intent_id', pi.id).maybeSingle();
-    if (existing) {
+    // A payment deal link (metadata.rentalId, amount = the deal total): the deal row is marked
+    // paid and the deal week gets its own paid row (payment-deal-settle.server.ts). Checked on
+    // every paid event, including replays, so a step that failed partway is finished.
+    const dealSettled = status === 'paid' && !!rentalId
+      ? (await (await import('@/lib/payment-deal-settle.server')).settlePaymentDealIntent(admin, pi, today())).handled
+      : false;
+    if (dealSettled) {
+      changed = 1;
+    } else if (existing) {
       let q = admin.from('payments').update(status === 'paid'
         ? { status: 'paid', paid_date: today(), balance_due: 0, failure_reason: null }
         : { status: 'failed', failure_reason: failure }).eq('id', existing.id).neq('status', 'paid').neq('status', 'refunded');
