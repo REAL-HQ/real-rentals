@@ -535,10 +535,9 @@ function KpiRow({
   const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
   const net = loading ? null : scoped.netCents;
   // The Overdue line under Upcoming Revenue: only when something is overdue (hidden at $0, while loading, or when the read failed).
-  const collections = owed && collectionsCents > 0 ? collectionsCents : 0;
-  const showOverdue = (overdue != null && overdue !== 0) || collections > 0;
-  // With the Repo Balance line the slot is two lines tall on every card, so the numbers stay level.
-  const detailLines = collections > 0 ? 2 : 1;
+  // Repo Balance is still computed and passed in (collectionsCents) but is not shown on this card (Dolmar, Dec 15 2026).
+  const showOverdue = overdue != null && overdue !== 0;
+  const detailLines = 1;
   // Any count on screen: every card then keeps the narrow count line (see KpiCard).
   const anyCount = !loading && (kpis?.actualCars != null || kpis?.upcomingCars != null || kpis?.projectedCars != null);
   return (
@@ -578,7 +577,6 @@ function KpiRow({
         detail={showOverdue ? (
           <OverdueLine
             cents={overdue ?? 0}
-            collectionsCents={collections}
             help={overdueHelp}
             onOpen={onPayments ? () => onPayments("overdue") : undefined}
           />
@@ -675,7 +673,7 @@ const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
  * Overdue, under the Upcoming Revenue number (Dolmar, Dec 9 2026). It replaces the Overdue card:
  * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
  */
-function OverdueLine({ cents, collectionsCents = 0, help, onOpen }: { cents: number; collectionsCents?: number; help: string; onOpen?: () => void }) {
+function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
   const text = `${formatEarnings(cents, true)} overdue`;
   const style: CSSProperties = { color: STATUS_COLORS.orange };
   return (
@@ -688,12 +686,6 @@ function OverdueLine({ cents, collectionsCents = 0, help, onOpen }: { cents: num
       )}
       <HelpTip label="Overdue" help={help} />
     </div>
-    {collectionsCents > 0 ? (
-      <div className={KPI_DETAIL_LINE_CLASS + " !mt-0"} data-testid="earnings-hub-repo-balance" data-tone="red">
-        <span className="min-w-0 whitespace-nowrap tabular-nums text-[#D03020]">{formatEarnings(collectionsCents, true)} Repo Balance</span>
-        <HelpTip label="Repo Balance" help={REPO_BALANCE_LINE_HELP} />
-      </div>
-    ) : null}
     </div>
   );
 }
