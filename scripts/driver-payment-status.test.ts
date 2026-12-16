@@ -89,5 +89,26 @@ describe("shared list/profile calculation", () => {
   });
 });
 
+describe("audit fixes (Dec 15 2026)", () => {
+  it("an unpaid or failed row due later is open, Not Due, never Failed", () => {
+    expect(s([R()], [P({ status: "unpaid", due_date: "2026-10-09" })], T)).toBe("not_due");
+    expect(s([R()], [P({ status: "failed", due_date: "2026-10-12" })], T)).toBe("not_due");
+    expect(s([R()], [P({ status: "unpaid", due_date: "2026-10-01" })], T)).toBe("failed");
+  });
+  it("a payment deal moves the due date: Oct 1 row moved to Oct 9 is Not Due Oct 8, Due Oct 9, Overdue Oct 10", () => {
+    const deal = P({ status: "overdue", due_date: "2026-10-01", balance_due: 500, notes: "[payment-deal due=2026-10-09 rent=350.00 fees=150.00 total=500.00] moved" });
+    expect(s([R()], [deal], T)).toBe("not_due");
+    expect(s([R()], [deal], new Date("2026-10-09T12:00:00Z"))).toBe("due");
+    expect(s([R()], [deal], new Date("2026-10-10T12:00:00Z"))).toBe("overdue");
+  });
+  it("Schrita's shape on the Drivers list: deal row plus a toll due tomorrow reads Not Due", () => {
+    const out = computePayCells([{ ...R(), application_id: "a" }], [
+      { ...P({ status: "overdue", due_date: "2026-10-01", balance_due: 500, notes: "[payment-deal due=2026-10-09 total=500.00]" }), driver_id: "a" },
+      { ...P({ type: "toll", status: "unpaid", amount: 32.62, balance_due: 32.62, due_date: "2026-10-09" }), driver_id: "a" },
+    ], T);
+    expect(out.a.pay).toBe("Not Due");
+  });
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

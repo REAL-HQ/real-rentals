@@ -84,6 +84,8 @@ export type TollCharge = {
   stripe_payment_link_id?: string | null;
   driver_name?: string | null;
   vehicle_label?: string | null;
+  /** "FDOT" (or "agency") when admin_fee is the toll agency's own fee, not ours (pass-through.ts agencyFeeNamed). */
+  agency_fee?: string | null;
 };
 
 /**
@@ -233,6 +235,13 @@ export const listTollCharges = createServerFn({ method: "POST" })
         ? supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate").in("id", vehIds)
         : Promise.resolve({ data: [] as any[] }),
     ]);
+    // The agency's fee is named in the toll row's notes or in the notes of the payment it is billed on.
+    const payIds = Array.from(new Set(rows.map((r: any) => r.payment_id).filter(Boolean)));
+    const { data: payNoteRows } = payIds.length
+      ? await supabaseAdmin.from("payments").select("id,notes").in("id", payIds)
+      : { data: [] as any[] };
+    const payNotes = new Map((payNoteRows ?? []).map((p: any) => [p.id, p.notes ?? null]));
+    const { agencyFeeNamed } = await import("@/lib/pass-through");
     const appById = new Map((apps ?? []).map((a: any) => [a.id, a.full_name]));
     const vehById = new Map(
       (vehicles ?? []).map((v: any) => [
@@ -254,6 +263,7 @@ export const listTollCharges = createServerFn({ method: "POST" })
       stripe_payment_link_id: r.stripe_payment_link_id ?? null,
       driver_name: r.application_id ? (appById.get(r.application_id) ?? null) : null,
       vehicle_label: vehById.get(r.vehicle_id) ?? null,
+      agency_fee: agencyFeeNamed(r.notes, r.payment_id ? (payNotes.get(r.payment_id) as string | null) ?? null : null),
     }));
   });
 

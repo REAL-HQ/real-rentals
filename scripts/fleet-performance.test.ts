@@ -66,3 +66,36 @@ describe("Fleet Performance (plan step 8)", () => {
     expect(src).not.toMatch(/phone/i);
   });
 });
+
+describe("On Time audit fixes (Dec 15 2026): one due per rent week, nothing hidden", () => {
+  const T = "2026-12-15";
+  const rentalsX = ["z", "late", "ontime", "deal", "void"].map((v) => ({ id: "r-" + v, vehicle_id: v, status: "active", start_date: "2026-11-20", end_date: null }));
+  const row = (perf: ReturnType<typeof buildFleetPerformance>, id: string) => perf.rows.find((r) => r.vehicleId === id)!;
+  const pay = (v: string, o: Record<string, unknown>) => ({ type: "rent", reason: "rent", notes: null, refunded_amount: 0, balance_due: 0, late_fees: 0, vehicle_id: v, rental_id: "r-" + v, ...o });
+  const payments = [
+    // A $0 record is not a due.
+    pay("z", { id: "z0", status: "paid", amount: 0, net_collected: 0, due_date: "2026-11-23", paid_date: "2026-11-23" }),
+    // Stale overdue Dec 3 week paid Dec 7 by another row: one due, late (Damon's Dec 10 week shape).
+    pay("late", { id: "l-stale", status: "overdue", amount: 350, balance_due: 350, due_date: "2026-12-03", paid_date: null, net_collected: 0 }),
+    pay("late", { id: "l-pay", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-07", paid_date: "2026-12-07" }),
+    // Stale failed Dec 3 week paid the same day on a Payment Link row: one due, on time.
+    pay("ontime", { id: "o-stale", status: "failed", amount: 350, balance_due: 350, due_date: "2026-12-03", paid_date: null, net_collected: 0 }),
+    pay("ontime", { id: "o-pay", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-03", paid_date: "2026-12-03" }),
+    // Dec 9 row moved by a deal to Dec 16: not due yet on Dec 15.
+    pay("deal", { id: "d1", status: "overdue", amount: 350, balance_due: 500, late_fees: 150, due_date: "2026-12-09", paid_date: null, net_collected: 0, notes: "[payment-deal due=2026-12-16 rent=700.00 fees=150.00 total=850.00]" }),
+    // A row whose Stripe invoice was voided owes nothing.
+    pay("void", { id: "v1", status: "failed", amount: 350, balance_due: 350, due_date: "2026-12-01", paid_date: null, net_collected: 0, notes: "Stripe invoice voided Dec 2 (replaced by a Payment Link)." }),
+  ];
+  const perf = buildFleetPerformance({ today: T, period: "last_30", vehicleIds: ["z", "late", "ontime", "deal", "void"], rentals: rentalsX, payments });
+  test("a $0 row is not counted", () => expect(row(perf, "z").rentDue).toBe(0));
+  test("a stale row covered by a LATER payment is one due and counts late; the paying row is not counted again", () =>
+    expect(row(perf, "late")).toMatchObject({ rentDue: 1, paidOnTime: 0, onTimePct: 0 }));
+  test("a stale row covered on or before its due date is one due and counts on time", () =>
+    expect(row(perf, "ontime")).toMatchObject({ rentDue: 1, paidOnTime: 1, onTimePct: 100 }));
+  test("a deal-moved row is due on the deal date, not overdue before it", () => {
+    expect(row(perf, "deal").rentDue).toBe(0);
+    const after = buildFleetPerformance({ today: "2026-12-17", period: "last_30", vehicleIds: ["deal"], rentals: rentalsX, payments });
+    expect(row(after, "deal")).toMatchObject({ rentDue: 1, paidOnTime: 0 });
+  });
+  test("a row whose Stripe invoice was voided is not a due", () => expect(row(perf, "void").rentDue).toBe(0));
+});

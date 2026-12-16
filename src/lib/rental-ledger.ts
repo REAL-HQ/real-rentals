@@ -168,7 +168,7 @@ export function isReservationHold(p: LedgerPayment): boolean {
   return chargeKindOf(p) === "reservation" && !SETTLED.has(statusOf(p));
 }
 
-function standingOf(p: LedgerPayment): StandingPayment {
+export function standingOf(p: LedgerPayment): StandingPayment {
   return {
     type: p.type ?? "rent",
     reason: p.reason ?? null,
