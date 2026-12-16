@@ -59,3 +59,12 @@ export async function loadPaymentCovers(supabaseAdmin: any, opts: { rentalIds?: 
   }
   return paymentCoversFromRows((res.data ?? []) as Record<string, unknown>[]);
 }
+
+/** Active deals for these rentals, or none when the record cannot be read (a money read never fails on it). */
+export async function rentalDeals(supabaseAdmin: any, rentalIds: readonly string[]): Promise<DealRecord[]> {
+  try {
+    return await loadActiveDeals(supabaseAdmin, { rentalIds });
+  } catch {
+    return [];
+  }
+}

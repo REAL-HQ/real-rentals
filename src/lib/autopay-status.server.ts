@@ -14,7 +14,10 @@ export async function loadRentalLedger(admin: Admin, rentalId: string): Promise<
     loadDailyRentPlans(admin),
   ]);
   if (!lr) return null;
+  const { rentalDeals } = await import("@/lib/deal-records.server");
+  const deals = await rentalDeals(admin, [rentalId]);
   return rentalLedger({
+    deals,
     today: ledgerToday(),
     rental: ledgerRentalFromRow(lr),
     payments: ((lp ?? []) as any[]).map(ledgerPaymentFromRow),

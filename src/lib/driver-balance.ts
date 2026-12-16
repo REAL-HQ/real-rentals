@@ -168,12 +168,15 @@ export function driverBalanceSummary(args: {
   dailyPlan?: DailyRentPlan | null;
   credits?: readonly BalanceCreditInput[];
   now?: Date;
+  /** Active deals on record (deal-schedule.ts); none = the schedule as before. */
+  deals?: readonly import("@/lib/deal-schedule").DealRecord[] | null;
 }): DriverBalanceSummary {
   const ledger = rentalLedger({
     today: args.today,
     rental: args.rental,
     payments: args.payments,
     dailyPlan: args.dailyPlan ?? null,
+    deals: args.deals ?? null,
   });
   const now = args.now ?? new Date(`${args.today}T12:00:00.000Z`);
   const open = (args.credits ?? []).filter((credit) => creditUsable(credit, now));

@@ -448,11 +448,13 @@ async function ledgerOwedDollars(rentalId: string): Promise<number | null> {
       loadDailyRentPlans(supabaseAdmin),
     ]);
     if (!lr) return null;
+    const { rentalDeals } = await import('@/lib/deal-records.server');
     const ledger = rentalLedger({
       today: ledgerToday(),
       rental: ledgerRentalFromRow(lr),
       payments: ((lp ?? []) as any[]).map(ledgerPaymentFromRow),
       dailyPlan: plans.get(rentalId) ?? null,
+      deals: await rentalDeals(supabaseAdmin, [rentalId]),
     });
     return ledger.owedNow;
   } catch {
@@ -476,7 +478,8 @@ async function ledgerStanding(rentalId: string): Promise<{ owedNow: number; past
     const today = ledgerToday();
     const payments = withoutSupersededCharges(((lp ?? []) as any[]).map(ledgerPaymentFromRow));
     const plan = plans.get(rentalId) ?? null;
-    const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(lr), payments, dailyPlan: plan });
+    const { rentalDeals } = await import('@/lib/deal-records.server');
+    const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(lr), payments, dailyPlan: plan, deals: await rentalDeals(supabaseAdmin, [rentalId]) });
     const plansMap = new Map(plan ? [[rentalId, plan]] : []);
     const rows = overdueRows(payments, coveredRentIds(payments, plansMap), today);
     return { owedNow: ledger.owedNow, pastDue: ledger.overdueNow > 0.004 || rows.length > 0 };
