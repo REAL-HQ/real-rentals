@@ -625,6 +625,8 @@ export function buildRangeCalendar(input: {
   rentals: readonly LedgerRental[];
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  /** Deals on record (deal-schedule.ts): each rental's active deals reshape its dated items. None = as before. */
+  deals?: readonly DealRecord[] | null;
 }): WeekCalendar {
   const { today, from, through } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
@@ -640,7 +642,7 @@ export function buildRangeCalendar(input: {
   for (const r of active) {
     const rows = byRental.get(r.id) ?? [];
     const plan = plans.get(r.id) ?? null;
-    scheduled.push(...scheduledItemsForRental({ today, from, through, rental: r, payments: rows, dailyPlan: plan, rowsById, covered }).items);
+    scheduled.push(...scheduledItemsForRental({ today, from, through, rental: r, payments: rows, dailyPlan: plan, rowsById, covered, deals: input.deals ?? null }).items);
   }
   const applied = appliedPayments(scheduled, payments);
   for (const item of scheduled) item.applied = applied.get(item.key) ?? [];
@@ -701,9 +703,10 @@ export function buildWeekCalendar(input: {
   rentals: readonly LedgerRental[];
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  deals?: readonly DealRecord[] | null;
 }): WeekCalendar {
   const { from, through } = revenueRange("week", input.day);
-  return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans });
+  return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans, deals: input.deals });
 }
 
 /** "Tue" for a calendar date. */

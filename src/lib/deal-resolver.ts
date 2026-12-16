@@ -4,7 +4,7 @@
 //   rentalLedger({ deals }) the ledger alone (rental-ledger.ts), same rules
 //   scheduledItemsForRental the dated items alone (week-calendar.ts), same rules
 // Pure: no database, no Stripe.
-import { rentalLedger, type LedgerPayment, type LedgerRental, type RentalLedger } from "@/lib/rental-ledger";
+import { CHARGE_KINDS, buildLedgerSnapshot, rentalLedger, type ChargeKind, type ExpectedSummary, type LedgerPayment, type LedgerRental, type LedgerSnapshot, type RentalLedger } from "@/lib/rental-ledger";
 import { scheduledItemsForRental, type WeekScheduledItem } from "@/lib/week-calendar";
 import { activeDeals, type DealItem, type DealRecord, type DealWarning } from "@/lib/deal-schedule";
 import type { DailyRentPlan } from "@/lib/rent-standing";
@@ -56,4 +56,32 @@ export function resolveRentalSchedule(input: {
 /** Money still open on the schedule's items (Due plus Overdue), dollars. */
 export function openOnItems(items: readonly WeekScheduledItem[]): number {
   return Math.round(items.filter((i) => i.status !== "paid").reduce((t, i) => t + i.amount, 0) * 100) / 100;
+}
+
+/**
+ * The fleet ledger snapshot (Payments and Overview cards) with deals applied: each rental's ledger reads
+ * its active deals, and This Week Expected for a rental with a deal is the calendar's dated items for the
+ * week, so the Payments cards, Bookings and the calendar agree. With no active deal this is
+ * buildLedgerSnapshot unchanged.
+ */
+export function snapshotWithDeals(input: Parameters<typeof buildLedgerSnapshot>[0]): LedgerSnapshot {
+  const deals = input.deals ?? null;
+  if (!activeDeals(deals).length) return buildLedgerSnapshot({ ...input, deals: deals ? [] : undefined });
+  return buildLedgerSnapshot({
+    ...input,
+    deals,
+    expectedFor: ({ rental, payments, from, through, dailyPlan }) =>
+      expectedFromItems(scheduledItemsForRental({ today: input.today, from, through, rental, payments, dailyPlan, deals }).items),
+  });
+}
+
+/** Expected by kind from dated calendar items (paid or not), dollars. */
+export function expectedFromItems(items: readonly WeekScheduledItem[]): ExpectedSummary {
+  const byKind = Object.fromEntries(CHARGE_KINDS.map((k) => [k, 0])) as Record<ChargeKind, number>;
+  const cents = (v: number) => Math.round(v * 100) / 100;
+  for (const i of items) {
+    const kind = (CHARGE_KINDS as readonly string[]).includes(i.kind) ? (i.kind as ChargeKind) : "other";
+    byKind[kind] = cents(byKind[kind] + i.amount);
+  }
+  return { total: cents(CHARGE_KINDS.reduce((t, k) => t + byKind[k], 0)), rent: byKind.rent, byKind };
 }

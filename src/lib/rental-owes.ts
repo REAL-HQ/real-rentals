@@ -1,3 +1,4 @@
+import type { DealRecord } from "@/lib/deal-schedule";
 // The money figure the FLEET status API reports, read from the shared ledger
 // (rental-ledger.ts) that Bookings, Payments and Overview read: rent from
 // rentStanding, plus late fees, one-off charges and a return balance, so a toll
@@ -65,6 +66,8 @@ export function reportedOwes(args: {
   payments: readonly StandingPayment[];
   rental: { id?: string | null; status?: string | null; weekly_rate?: unknown; next_payment_due?: string | null; balance_due_cents?: unknown; autopay_active?: unknown; stripe_subscription_id?: unknown; start_date?: string | null; end_date?: string | null } | null;
   dailyPlan?: DailyRentPlan | null;
+  /** Active deals on record (deal-schedule.ts); none = the schedule as before. */
+  deals?: readonly DealRecord[] | null;
 }): ReportedOwes {
   const rentalId = String(args.rental?.id ?? "rental");
   const ledger = rentalLedger({
@@ -82,6 +85,7 @@ export function reportedOwes(args: {
     },
     payments: args.payments.map((p) => ledgerFromStanding(p)),
     dailyPlan: args.dailyPlan ?? null,
+    deals: args.deals ?? null,
   });
   const lateFees = money(ledger.charges.filter((c) => c.label === "Late Fee").reduce((s, c) => s + c.amount, 0));
   const returnBalance = money(ledger.charges.filter((c) => c.label === "Final Balance").reduce((s, c) => s + c.amount, 0));

@@ -34,7 +34,10 @@ export const getPricingSuggestions = createServerFn({ method: "POST" })
     const activeRental = new Map(((rentals.data ?? []) as any[]).filter((r) => r.status === "active").map((r) => [String(r.vehicle_id ?? ""), String(r.id)]));
     const planList = [...plans.entries()].map(([rentalId, p]) => ({ dailyRate: Number(p.dailyRate), weeklyRate: weekly.get(rentalVehicle.get(rentalId) ?? "") ?? null }));
     const premium = dailyPremium(planList);
-    const perf = buildFleetPerformance({ today, period: "last_90", vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans: plans });
+    const { loadPaymentCovers } = await import("@/lib/deal-records.server");
+    const { coverDueByPayment } = await import("@/lib/deal-schedule");
+    const weekCovers = coverDueByPayment(await loadPaymentCovers(supabaseAdmin));
+    const perf = buildFleetPerformance({ today, period: "last_90", vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans: plans, weekCovers });
     const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
     const out = buildPricingSuggestions({
       vehicles: ids.map((id) => {

@@ -461,7 +461,7 @@ export function PaymentsPanel({
   // The Eastern day is a dependency, so the week and month cards move at midnight ET on an open page.
   const etDayNow = useEasternDay();
   const summary = useMemo(
-    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans, now: new Date() }),
+    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans, deals: ledgerSnapshot.data?.deals ?? null, now: new Date() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [livePayments, coveredIds, rentals, collectionItems, dailyPlans, etDayNow],
   );
