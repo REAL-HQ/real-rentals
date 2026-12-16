@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildEarningsOutlook } from "../src/lib/earnings-outlook";
 import { ledgerPaymentFromRow } from "../src/lib/rental-ledger";
-import { feePortionCents, splitPassThrough, tollExpenseMonth } from "../src/lib/pass-through";
+import { agencyFeeNamed, feePortionCents, splitPassThrough, tollExpenseMonth, tollFeeLabel } from "../src/lib/pass-through";
 import { earningsMetrics, metricsScope, scopedOutlook, ZERO_PARTS } from "../src/lib/earnings-metrics";
 import { scheduledChargeFromRow } from "../src/lib/earnings-expected";
 import type { RentPause } from "../src/lib/rent-pause";
@@ -31,15 +31,38 @@ const schrita = () => ({
   rental: rental("s", { next_payment_due: "2026-12-09", autopay_active: false, autopay_next_charge_on: null }),
   deal: pay("s-deal", "s", { status: "overdue", amount: 350, balance_due: 500, late_fees: 150, net_collected: 0, due_date: "2026-12-09", paid_date: null,
     notes: "[payment-deal due=2026-12-16 rent=700.00 fees=150.00 total=850.00] Dec 9 rent + late fees moved to Dec 16." }),
-  toll: pay("s-toll", "s", { type: "toll", reason: "Toll: FDOT notice", notes: "FDOT notice (plate X): $30.12 tolls + $2.50 FDOT fee = $32.62", status: "unpaid", amount: 32.62, balance_due: 32.62, net_collected: 0, due_date: "2026-12-16", paid_date: null }),
+  toll: pay("s-toll", "s", { type: "toll", reason: "Toll: FDOT notice", notes: "Toll notice (plate X): $30.12 tolls + $2.50 processing fee = $32.62", status: "unpaid", amount: 32.62, balance_due: 32.62, net_collected: 0, due_date: "2026-12-16", paid_date: null }),
   tollCharge: { id: "t1", paymentId: "s-toll", vehicleId: "car-s", chargeType: "toll", amount: "32.62", adminFee: "0", notes: "FDOT tolls Nov 2-15: $32.62.", status: "unpaid", agencyDueDate: "2026-12-16", createdOn: "2026-12-15" },
   paused: new Map<string, RentPause>([["s", { through: null, behavior: "void" }]]),
 });
 
 describe("pass-through split", () => {
-  test("toll with the fee written inside the amount", () => {
-    expect(splitPassThrough({ chargeType: "toll", amount: "32.62", adminFee: "0", notes: null }, "Toll: $30.12 tolls + $2.50 FDOT fee = $32.62")).toEqual({ billedCents: 3262, feeCents: 250, expenseCents: 3262 });
-    expect(splitPassThrough({ chargeType: "toll", amount: "3.36", adminFee: "0", notes: "FDOT toll Oct 28: $0.86 toll + $2.50 FDOT fee = $3.36." })).toEqual({ billedCents: 336, feeCents: 250, expenseCents: 336 });
+  test("toll with our fee written inside the amount", () => {
+    expect(splitPassThrough({ chargeType: "toll", amount: "32.62", adminFee: "0", notes: null }, "Toll: $30.12 tolls + $2.50 processing fee = $32.62")).toEqual({ billedCents: 3262, feeCents: 250, expenseCents: 3262 });
+    expect(splitPassThrough({ chargeType: "toll", amount: "3.36", adminFee: "0", notes: "Toll Oct 28: $0.86 toll + $2.50 fee = $3.36." })).toEqual({ billedCents: 336, feeCents: 250, expenseCents: 336 });
+  });
+  test("the agency's own fee is billed to the renter but never ours", () => {
+    // Regina SIVZ88 Dec 3: toll $0.86 + FDOT $2.50, admin_fee 2.50 on the row.
+    expect(splitPassThrough({ chargeType: "toll", amount: "0.86", adminFee: "2.50", notes: "FDOT toll Oct 28 (SIVZ88): $0.86 toll + $2.50 FDOT fee = $3.36." })).toEqual({ billedCents: 336, feeCents: 0, expenseCents: 86 });
+    // Schrita EC78YX: the row notes say nothing, the payment's notes name the FDOT fee and "no added fee".
+    expect(splitPassThrough({ chargeType: "toll", amount: "30.12", adminFee: "2.50", notes: "FDOT tolls Nov 2-15" }, "$30.12 tolls + $2.50 FDOT fee = $32.62, no added fee")).toEqual({ billedCents: 3262, feeCents: 0, expenseCents: 3012 });
+    // Embedded in the amount, agency wording: still not ours.
+    expect(splitPassThrough({ chargeType: "toll", amount: "32.62", adminFee: "0", notes: null }, "Toll: $30.12 tolls + $2.50 FDOT fee = $32.62")).toEqual({ billedCents: 3262, feeCents: 0, expenseCents: 3262 });
+    // The flag marks one by hand.
+    expect(splitPassThrough({ chargeType: "toll", amount: "10", adminFee: "2.50", notes: "[agency-fee] toll" }).feeCents).toBe(0);
+  });
+  test("our fee and tickets keep counting: processing fee, no agency wording, ticket admin fee", () => {
+    expect(splitPassThrough({ chargeType: "toll", amount: "30.12", adminFee: "2.50", notes: "FDOT tolls Nov 2-15: $30.12 + $2.50 processing fee" }).feeCents).toBe(250);
+    expect(splitPassThrough({ chargeType: "toll", amount: "10", adminFee: "2.50", notes: null }).feeCents).toBe(250);
+    expect(splitPassThrough({ chargeType: "toll", amount: "110.23", adminFee: "25", notes: "FDOT tolls Oct 17-27: $110.23 + $25 processing fee" }).feeCents).toBe(2500);
+    expect(splitPassThrough({ chargeType: "citation", amount: "100", adminFee: "25", notes: "$100 ticket + $25 admin fee = $125" }).feeCents).toBe(2500);
+  });
+  test("labels: the agency's fee reads incl. $2.50 FDOT fee, ours reads + $2.50 fee", () => {
+    expect(tollFeeLabel(2.5, "$30.12 tolls + $2.50 FDOT fee = $32.62, no added fee")).toBe("incl. $2.50 FDOT fee");
+    expect(tollFeeLabel(2.5, "FDOT $2.50 admin charge")).toBe("incl. $2.50 FDOT fee");
+    expect(tollFeeLabel(2.5, "[agency-fee]")).toBe("incl. $2.50 agency fee");
+    expect(tollFeeLabel(2.5, "$10 toll + $2.50 processing fee")).toBe("+ $2.50 fee");
+    expect(agencyFeeNamed("no fee here", null)).toBeNull();
   });
   test("ticket: the $100 ticket is not revenue, the $25 fee is", () => {
     expect(splitPassThrough({ chargeType: "citation", amount: "100", adminFee: "25", notes: "$100 ticket + $25 admin fee = $125" })).toEqual({ billedCents: 12500, feeCents: 2500, expenseCents: 10000 });
@@ -70,6 +93,17 @@ describe("Schrita: deal, toll and open-ended pause", () => {
     expect(upcoming(o, "car-s")).toBe(50000 + 35000 + 35000 + 35000 + 250);
     expect(overdue(o, "car-s")).toBe(0);
     expect(o.pausedCents).toBe(0);
+  });
+
+  test("Schrita's real toll: FDOT's $2.50 is the agency's, so Projected Net gains nothing from it", () => {
+    // Live shape: toll row amount 30.12 + admin_fee 2.50 (FDOT), the payment's notes name the FDOT fee.
+    const tollCharge = { ...s.tollCharge, amount: "30.12", adminFee: "2.50", notes: "FDOT tolls Nov 2-15 (plate X)" };
+    const payments = [base.payments[0]!, s.deal, { ...s.toll, notes: "Toll notice: $30.12 tolls + $2.50 FDOT fee = $32.62, no added fee" }];
+    const withFee = buildEarningsOutlook({ ...base, tollCharges: [tollCharge], payments });
+    expect(upcoming(withFee, "car-s")).toBe(50000 + 35000 + 35000 + 35000);
+    // Same bill when the $2.50 is ours: +$2.50.
+    const ours = buildEarningsOutlook({ ...base, tollCharges: [tollCharge] });
+    expect(upcoming(ours, "car-s")).toBe(50000 + 35000 + 35000 + 35000 + 250);
   });
 
   test("the toll principal is not revenue: without a fee on the bill it adds $0", () => {
