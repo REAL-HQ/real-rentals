@@ -34,8 +34,8 @@ describe("historyByRentalRows", () => {
 });
 
 describe("wiring", () => {
-  test("the tab reads History and keeps the revenue id", () => {
-    expect(ACCOUNTING_VIEWS.find((v) => v.id === "revenue")?.label).toBe("History");
+  test("the tab reads Revenue and keeps the revenue id", () => {
+    expect(ACCOUNTING_VIEWS.find((v) => v.id === "revenue")?.label).toBe("Revenue");
   });
   test("the menu offers Export By Date and By Rental on History", () => {
     const bar = readFileSync(new URL("../src/components/admin/accounting/AccountingToolbar.tsx", import.meta.url), "utf8");

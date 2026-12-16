@@ -8,6 +8,7 @@ import { PRICING_SIGNAL_LABEL, type PricingSignal } from "@/lib/pricing-suggesti
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
 import { useTableSort } from "@/lib/use-table-sort";
 import { SortableColumnHeader } from "../SortableColumnHeader";
+import { KPI_BAR_HOST_CLASS, KpiTopBar } from "./KpiTopBar";
 import { VehicleCell } from "../VehicleCell";
 
 const money = (v: number | null) => (v == null ? "None" : formatEarnings(Math.round(v * 100), v % 1 !== 0));
@@ -60,12 +61,13 @@ export function PricingPanel({ refreshKey = 0 }: { refreshKey?: number }) {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="pricing-cards">
             {[
-              { label: "Raise", value: String(count("raise")) },
-              { label: "Lower", value: String(count("lower")) },
-              { label: "Hold", value: String(count("hold")) },
-              { label: "Median Weekly", value: money(d.fleetMedianWeekly) },
+              { label: "Raise", value: String(count("raise")), bar: "green" as const },
+              { label: "Lower", value: String(count("lower")), bar: "red" as const },
+              { label: "Hold", value: String(count("hold")), bar: "neutral" as const },
+              { label: "Median Weekly", value: money(d.fleetMedianWeekly), bar: "green" as const },
             ].map((c) => (
-              <div key={c.label} className="rounded-xl border border-border bg-white px-4 py-3">
+              <div key={c.label} className={`${KPI_BAR_HOST_CLASS} rounded-xl border border-border bg-white px-4 py-3`}>
+                <KpiTopBar tone={c.bar} />
                 <div className="text-[12px] text-muted-foreground">{c.label}</div>
                 <div className="mt-1 text-[22px] font-semibold tabular-nums">{c.value}</div>
               </div>
