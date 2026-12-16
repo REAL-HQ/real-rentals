@@ -479,9 +479,13 @@ async function ledgerStanding(rentalId: string): Promise<{ owedNow: number; past
     const payments = withoutSupersededCharges(((lp ?? []) as any[]).map(ledgerPaymentFromRow));
     const plan = plans.get(rentalId) ?? null;
     const { rentalDeals } = await import('@/lib/deal-records.server');
-    const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(lr), payments, dailyPlan: plan, deals: await rentalDeals(supabaseAdmin, [rentalId]) });
+    const { withDealDueDates } = await import('@/lib/deal-schedule');
+    const deals = await rentalDeals(supabaseAdmin, [rentalId]);
+    const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(lr), payments, dailyPlan: plan, deals });
     const plansMap = new Map(plan ? [[rentalId, plan]] : []);
-    const rows = overdueRows(payments, coveredRentIds(payments, plansMap), today);
+    // A row an active deal moved is past due only after the deal's date (the same rule as Overdue Now).
+    const dealt = withDealDueDates(payments, deals);
+    const rows = overdueRows(dealt, coveredRentIds(dealt, plansMap), today);
     return { owedNow: ledger.owedNow, pastDue: ledger.overdueNow > 0.004 || rows.length > 0 };
   } catch {
     return null;

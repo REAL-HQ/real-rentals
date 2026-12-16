@@ -45,8 +45,9 @@ import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
 import { NetGoalButton } from "./ByVehicleControls";
 import { EarningsScopeFilters } from "./EarningsScopeFilters";
-import { BREAKDOWN_GRAINS, breakdownGrain, breakdownGrainLabel, breakdownGrainSearch, earningsLeaveSearch, earningsPagePeriod, earningsPageScope, earningsPageSearch, earningsPageWindow, withPageBar, withPageMonth, withPageYear, type BreakdownGrain, type EarningsPageScope } from "@/lib/earnings-page-scope";
+import { BREAKDOWN_GRAINS, breakdownGrain, breakdownGrainLabel, breakdownGrainSearch, earningsLeaveSearch, earningsPagePeriod, earningsPageScope, earningsPageSearch, earningsPageWindow, withPageBar, withPageMode, withPageMonth, withPageWeek, withPageYear, type BreakdownGrain, type EarningsPageScope } from "@/lib/earnings-page-scope";
 import { breakdownNoun, breakdownRows } from "@/lib/earnings-breakdown";
+import { earningsWeekOptions } from "@/lib/earnings-week";
 import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR } from "@/lib/fixed-costs";
@@ -78,7 +79,7 @@ import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
-  period?: string; span?: string; em?: string; ey?: string; grain?: string; vmonth?: string; vyear?: string; vcar?: string; vview?: string; vdate?: string; vday?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
+  period?: string; span?: string; em?: string; ey?: string; ew?: string; grain?: string; vmonth?: string; vyear?: string; vcar?: string; vview?: string; vdate?: string; vday?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
 };
 
@@ -137,8 +138,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // from the URL. It is the period and the vehicle for the headline, the chart, the cards and every
   // report below, so nothing on the page can be on a different period. Old links map to a month or a year.
   const pageScope = useMemo<EarningsPageScope>(
-    () => earningsPageScope({ em: search.em, ey: search.ey, car: search.car, period: search.period, from: search.from, through: search.through, vmonth: search.vmonth, vyear: search.vyear, vview: search.vview, vdate: search.vdate, vday: search.vday, vcar: search.vcar }, day),
-    [search.em, search.ey, search.car, search.period, search.from, search.through, search.vmonth, search.vyear, search.vview, search.vdate, search.vday, search.vcar, day],
+    () => earningsPageScope({ em: search.em, ey: search.ey, ew: search.ew, car: search.car, period: search.period, from: search.from, through: search.through, vmonth: search.vmonth, vyear: search.vyear, vview: search.vview, vdate: search.vdate, vday: search.vday, vcar: search.vcar }, day),
+    [search.em, search.ey, search.ew, search.car, search.period, search.from, search.through, search.vmonth, search.vyear, search.vview, search.vdate, search.vday, search.vcar, day],
   );
   const pageWindow = useMemo(() => earningsPageWindow(pageScope, day), [pageScope, day]);
   // A month that has not started: nothing to read yet.
@@ -373,7 +374,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
   // overlay, By Vehicle and every other pill.
   const earningsScope = useMemo(() => metricsScope({
-    year: pageScope.year, month: pageScope.month, today: day, vehicleId: pageScope.vehicleId,
+    year: pageScope.year, month: pageScope.month, week: pageScope.week ?? null, today: day, vehicleId: pageScope.vehicleId,
     driverId: kpiOn("renter") ? filters.renterId : "", source: kpiOn("source") ? filters.source : "", category: kpiOn("category") ? filters.category : "",
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [pageScope, day, filters.renterId, filters.source, filters.category, kpiKeys.join(",")]);
@@ -537,7 +538,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             by_month: {
               label: breakdownGrainLabel(grain),
               value: grain,
-              items: BREAKDOWN_GRAINS.map((item) => ({ id: item.id, label: item.label, disabled: pageScope.month === null && item.id !== "month" })),
+              items: BREAKDOWN_GRAINS.map((item) => ({ id: item.id, label: item.label, disabled: pageScope.week ? item.id !== "day" : pageScope.month === null && item.id !== "month" })),
               onSelect: (id) => go({ report: "by_month", grain: breakdownGrainSearch(id as BreakdownGrain, pageScope) }, true),
             },
           }}
@@ -546,6 +547,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.view === "revenue"
         ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
         : null;
+  // The Week dropdown (Week mode): this week and every earlier week, back to the first year with anything recorded.
+  const firstActiveYear = owner.view?.activityYears?.length ? Math.min(...owner.view.activityYears) : null;
+  const weekChoices = useMemo(() => earningsWeekOptions(day, firstActiveYear), [day, firstActiveYear]);
   // Overview search narrows its tables (By Vehicle, By Category, renters, manager vehicles); Summary has no list.
   const showSearch = !(state.view === "overview" && source === "owner_pnl" && (state.report === "summary" || state.report === "by_month"));
 
@@ -563,6 +567,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             month={pageScope.month}
             year={pageScope.year}
             years={earningsYearChoices(owner.view?.activityYears, pageScope.year, day)}
+            week={pageScope.week ?? null}
+            weeks={weekChoices}
+            onMode={(mode) => setPageScope(withPageMode(pageScope, mode, day))}
+            onWeek={(week) => setPageScope(withPageWeek(pageScope, week, day))}
             onVehicle={(vehicleId) => setPageScope({ ...pageScope, vehicleId })}
             onMonth={(month) => setPageScope(withPageMonth(pageScope, month, day))}
             onYear={(year) => setPageScope(withPageYear(pageScope, year))}
@@ -595,14 +603,17 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           kpisLoading={!ownerFuture && owner.loading && !owner.view}
           year={pageScope.year}
           month={pageScope.month}
+          week={pageScope.week ?? null}
           vehicleId={pageScope.vehicleId}
           driverId={kpiOn("renter") ? filters.renterId : ""}
           source={kpiOn("source") ? filters.source : ""}
           category={kpiOn("category") ? filters.category : ""}
-          onBar={(monthKey) => setPageScope(withPageBar(pageScope, monthKey))}
+          onBar={(monthKey) => setPageScope(withPageBar(pageScope, monthKey, day))}
           onHistory={() => go({
             ...earningsHistorySearch(pageScope.year ?? Number(day.slice(0, 4)), day, pageScope.vehicleId),
             ...(pageScope.year === null ? { period: "all_time", from: undefined, through: undefined } : {}),
+            // A week opens Revenue on the same seven days (through today for the week now running).
+            ...(pageScope.week && pageWindow?.preset === "custom" ? { period: "custom", from: pageWindow.from, through: pageWindow.through, ew: pageScope.week } : { ew: undefined }),
             em: undefined, ey: undefined, grain: undefined,
           })}
           onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "payments", filter } } as never)}

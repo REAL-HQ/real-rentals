@@ -83,7 +83,7 @@ describe("one pinned filter bar drives the whole page", () => {
     expect(earningsPageDates({ year: 2026, month: 3 }, "2026-02-10")).toBe("Mar 1 to Mar 31, 2026");
     expect(earningsPageLabel(BASE)).toBe("Dec 2026");
     expect(earningsPageLabel({ year: null, month: null })).toBe("All Years");
-    expect(hub).toContain("const periodText = earningsPageDates({ year, month }, day);");
+    expect(hub).toContain("const periodText = earningsPageDates({ year, month, week }, day);");
   });
 
   test("the chart, the cards and the table all read the one scope: no second period anywhere", () => {
@@ -202,7 +202,7 @@ describe("the dropdowns and a chart bar", () => {
     expect(withPageBar({ year: 2026, month: 11, vehicleId: "" }, "2026-12")).toEqual({ year: 2026, month: 12, vehicleId: "" });
     expect(withPageBar(scope, "nope")).toEqual(scope);
     expect(withPageBar(scope, "2026-13")).toEqual(scope);
-    expect(panel).toContain("onBar={(monthKey) => setPageScope(withPageBar(pageScope, monthKey))}");
+    expect(panel).toContain("onBar={(monthKey) => setPageScope(withPageBar(pageScope, monthKey, day))}");
     const chart = read("src/components/admin/accounting/EarningsChart.tsx");
     expect(chart).toContain("onClick={() => { if (valid) onSelect(key); }}");
   });

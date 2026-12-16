@@ -7,11 +7,16 @@
  *
  * URL: `em` (1 through 12, or "all") and `ey` (a year, or "all"), plus the page's `car`. The
  * default (current month, current year, All Vehicles) writes nothing.
+ *
+ * Week mode (Dolmar, Dec 16 2026): `ew` is a week's Sunday (YYYY-MM-DD, Sunday through Saturday ET, the
+ * Revenue tab's week). With `ew` the Month and Year keys are not written. The scope still carries a
+ * year and a month (the month the week's days are mostly read in) so switching back to Month lands on it.
  */
 import { periodDays } from "@/lib/accounting-filters";
 import { vehicleTablePeriod, vehicleTableScope, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { MONTH_LABELS, earningsAccountingWindow, earningsPeriodWindow, earningsSelectionFromRange, earningsYearOptions, formatEarningsDate, formatEarningsSpan } from "@/lib/earnings-hub";
 import { PNL_PRESETS, type PnlPreset } from "@/lib/owner-pnl-range";
+import { clampWeek, earningsWeekDates, earningsWeekLabel, earningsWeekWindow, isDay, weekStartOf } from "@/lib/earnings-week";
 
 export type EarningsPageScope = {
   /** A calendar year, or null for All Years. */
@@ -20,11 +25,13 @@ export type EarningsPageScope = {
   month: number | null;
   /** "" for All Vehicles. */
   vehicleId: string;
+  /** Week mode: the week's Sunday (YYYY-MM-DD). Null in Month mode. */
+  week?: string | null;
 };
 
 /** Every search key that has ever named this page's period or vehicle. */
 export type EarningsPageSearchInput = {
-  em?: unknown; ey?: unknown; car?: unknown;
+  em?: unknown; ey?: unknown; ew?: unknown; car?: unknown;
   period?: unknown; from?: unknown; through?: unknown;
   vmonth?: unknown; vyear?: unknown; vview?: unknown; vdate?: unknown; vday?: unknown; vcar?: unknown;
 };
@@ -37,6 +44,36 @@ const present = (value: unknown) => value !== undefined && value !== null && val
 /** The current month, the current year, All Vehicles. */
 export function defaultEarningsPageScope(today: string): EarningsPageScope {
   return { year: Number(today.slice(0, 4)) || 0, month: Number(today.slice(5, 7)) || 1, vehicleId: "" };
+}
+
+/** Month and year of a week: the month of its last day through today, so the week now running is this month. */
+function weekMonthYear(week: string, today: string): { year: number; month: number } {
+  const window = earningsWeekWindow(week, today);
+  const day = window ? window.through : week;
+  return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
+}
+
+/** A scope for one week, by its Sunday (any day in the week, or a later week than this one, is brought to a valid one). */
+export function withPageWeek(scope: EarningsPageScope, day: string, today: string): EarningsPageScope {
+  const week = clampWeek(isDay(day) ? day : today, today);
+  return { ...scope, ...weekMonthYear(week, today), week };
+}
+
+/** Month mode or Week mode. Week opens this week; Month opens the month the week was in. */
+export function withPageMode(scope: EarningsPageScope, mode: "month" | "week", today: string): EarningsPageScope {
+  if (mode === "week") return scope.week ? scope : withPageWeek(scope, today, today);
+  return scope.week ? noWeek(scope) : scope;
+}
+
+/** The scope without a week: Month mode (the key is left off, so Month scopes keep their original shape). */
+function noWeek(scope: EarningsPageScope): EarningsPageScope {
+  const { week: _week, ...rest } = scope;
+  return rest;
+}
+
+/** True in Week mode. */
+export function isWeekScope(scope: Pick<EarningsPageScope, "week">): scope is { week: string } {
+  return !!scope.week;
 }
 
 /**
@@ -74,6 +111,17 @@ export function earningsPageScope(search: EarningsPageSearchInput, today: string
     return { year, month: year === null ? null : pick.month, vehicleId };
   };
 
+  // Week mode. `ew` stands only while the period keys beside it still name the same days (the other tabs
+  // carry them): a different period typed or picked there wins, so the bar never shows one week over another period.
+  if (isDay(search.ew)) {
+    const week = clampWeek(search.ew, today);
+    const window = earningsWeekWindow(week, today);
+    const sameDays = !present(search.from) && !present(search.through) && !present(search.period)
+      ? true
+      : search.period === "custom" && search.from === window?.from && search.through === window?.through;
+    if (window && sameDays) return { vehicleId, ...weekMonthYear(week, today), week };
+  }
+
   if (present(search.em) || present(search.ey)) {
     if (search.ey === "all") return done({ year: null, month: null });
     const yearRaw = Number(search.ey);
@@ -107,7 +155,7 @@ export function earningsPageScope(search: EarningsPageSearchInput, today: string
 }
 
 export type EarningsPageSearch = {
-  em: string | undefined; ey: string | undefined; car: string | undefined;
+  em: string | undefined; ey: string | undefined; ew: string | undefined; car: string | undefined;
   period: undefined; from: undefined; through: undefined;
   vmonth: undefined; vyear: undefined; vview: undefined; vdate: undefined; vday: undefined; vcar: undefined;
 };
@@ -115,8 +163,16 @@ export type EarningsPageSearch = {
 /** URL search for a scope. The default stays out of the address, and every retired key is cleared. */
 export function earningsPageSearch(scope: EarningsPageScope, today: string): EarningsPageSearch {
   const base = defaultEarningsPageScope(today);
+  if (scope.week) {
+    return {
+      em: undefined, ey: undefined, ew: scope.week, car: scope.vehicleId || undefined,
+      period: undefined, from: undefined, through: undefined,
+      vmonth: undefined, vyear: undefined, vview: undefined, vdate: undefined, vday: undefined, vcar: undefined,
+    };
+  }
   const isDefault = scope.year === base.year && scope.month === base.month;
   return {
+    ew: undefined,
     em: isDefault || scope.year === null ? undefined : scope.month === null ? "all" : String(scope.month),
     ey: isDefault ? undefined : scope.year === null ? "all" : String(scope.year),
     car: scope.vehicleId || undefined,
@@ -128,15 +184,20 @@ export function earningsPageSearch(scope: EarningsPageScope, today: string): Ear
 export type EarningsPageWindow = { preset: "custom"; from: string; through: string } | { preset: "all_time" };
 
 /** What the page reads: the month or year through today (never past it), or All Time. Null when the period has not started. */
-export function earningsPageWindow(scope: Pick<EarningsPageScope, "year" | "month">, today: string): EarningsPageWindow | null {
+export function earningsPageWindow(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): EarningsPageWindow | null {
+  if (scope.week) {
+    const week = earningsWeekWindow(scope.week, today);
+    return week ? { preset: "custom", from: week.from, through: week.through } : null;
+  }
   if (scope.year === null) return { preset: "all_time" };
   const window = earningsAccountingWindow(earningsPeriodWindow(scope.year, scope.month, today), today);
   return window ? { preset: "custom", from: window.from, through: window.through } : null;
 }
 
 /** The same period for the By Vehicle table: its label, whether it is still running ("so far") and what Projected Net is scaled to. */
-export function earningsPagePeriod(scope: Pick<EarningsPageScope, "year" | "month">, today: string): VehicleTablePeriod {
+export function earningsPagePeriod(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): VehicleTablePeriod {
   const base = defaultEarningsPageScope(today);
+  if (scope.week) return vehicleTablePeriod({ view: "week", allTime: false, year: base.year ?? 0, month: base.month ?? 1, date: scope.week }, today);
   return vehicleTablePeriod({
     view: scope.month === null ? "year" : "month",
     allTime: scope.year === null,
@@ -147,7 +208,8 @@ export function earningsPagePeriod(scope: Pick<EarningsPageScope, "year" | "mont
 }
 
 /** The date line under the cards: "Dec 1 to Dec 8, 2026", the whole month for one that has not started, "All Years Through Dec 8, 2026". */
-export function earningsPageDates(scope: Pick<EarningsPageScope, "year" | "month">, today: string): string {
+export function earningsPageDates(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): string {
+  if (scope.week) return earningsWeekDates(scope.week);
   if (scope.year === null) return `All Years Through ${formatEarningsDate(today)}`;
   const window = earningsPageWindow(scope, today);
   if (window && window.preset === "custom") return formatEarningsSpan(window.from, window.through);
@@ -156,40 +218,48 @@ export function earningsPageDates(scope: Pick<EarningsPageScope, "year" | "month
 }
 
 /** "Dec 2026", "2026", "All Years". */
-export function earningsPageLabel(scope: Pick<EarningsPageScope, "year" | "month">): string {
+export function earningsPageLabel(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }): string {
+  if (scope.week) return earningsWeekLabel(scope.week);
   if (scope.year === null) return "All Years";
   return scope.month === null ? String(scope.year) : `${MONTH_LABELS[scope.month - 1] ?? ""} ${scope.year}`;
 }
 
 /** The Month dropdown. Picking a month under All Years opens that month of the current year. */
 export function withPageMonth(scope: EarningsPageScope, month: number | null, today: string): EarningsPageScope {
-  if (month === null) return { ...scope, month: null };
-  return { ...scope, year: scope.year ?? defaultEarningsPageScope(today).year, month };
+  if (month === null) return { ...noWeek(scope), month: null };
+  return { ...noWeek(scope), year: scope.year ?? defaultEarningsPageScope(today).year, month };
 }
 
 /** The Year dropdown. All Years has no month. */
 export function withPageYear(scope: EarningsPageScope, year: number | null): EarningsPageScope {
-  return year === null ? { ...scope, year: null, month: null } : { ...scope, year };
+  return year === null ? { ...noWeek(scope), year: null, month: null } : { ...noWeek(scope), year };
 }
 
 /** A chart bar ("YYYY-MM"): sets the Month and the Year. Clicking the month already selected goes back to All Months of that year. */
-export function withPageBar(scope: EarningsPageScope, monthKey: string): EarningsPageScope {
+export function withPageBar(scope: EarningsPageScope, monthKey: string, today: string = new Date().toISOString().slice(0, 10)): EarningsPageScope {
+  // A week bar ("YYYY-MM-DD", its Sunday) picks that week.
+  if (isDay(monthKey)) return withPageWeek(scope, monthKey, today);
   const m = /^(\d{4})-(\d{2})$/.exec(monthKey);
   if (!m) return scope;
   const year = Number(m[1]);
   const month = Number(m[2]);
   if (month < 1 || month > 12) return scope;
-  if (scope.year === year && scope.month === month) return { ...scope, month: null };
-  return { ...scope, year, month };
+  if (scope.year === year && scope.month === month && !scope.week) return { ...scope, month: null };
+  return { ...noWeek(scope), year, month };
 }
 
 /**
  * The period keys another Earnings tab (History, Expenses) understands, for the same days, so
  * leaving Overview keeps the period and coming back maps it to the same month or year.
  */
-export function earningsLeaveSearch(scope: Pick<EarningsPageScope, "year" | "month">, today: string): { em: undefined; ey: undefined; period: string | undefined; from: string | undefined; through: string | undefined } {
+export function earningsLeaveSearch(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): { em: undefined; ey: undefined; ew: string | undefined; period: string | undefined; from: string | undefined; through: string | undefined } {
   const base = defaultEarningsPageScope(today);
-  const none = { em: undefined, ey: undefined, period: undefined, from: undefined, through: undefined };
+  const none = { em: undefined, ey: undefined, ew: undefined, period: undefined, from: undefined, through: undefined };
+  // A week keeps its Sunday (`ew`) and the same days as a custom period, so the other tabs read the week and coming back reopens it.
+  if (scope.week) {
+    const week = earningsWeekWindow(scope.week, today);
+    return week ? { ...none, ew: week.from, period: "custom", from: week.from, through: week.through } : none;
+  }
   if (scope.year === null) return { ...none, period: "all_time" };
   if (scope.year === base.year && scope.month === base.month) return none;
   if (scope.year === base.year && scope.month === null) return { ...none, period: "ytd" };
@@ -208,13 +278,16 @@ export type BreakdownGrain = (typeof BREAKDOWN_GRAINS)[number]["id"];
  * The "By Month" pill's grouping. One month breaks down by day (the default) or by week; a year
  * or All Years is by month, whatever the URL says, because days and weeks are only read for one month.
  */
-export function breakdownGrain(raw: unknown, scope: Pick<EarningsPageScope, "month">): BreakdownGrain {
+export function breakdownGrain(raw: unknown, scope: Pick<EarningsPageScope, "month"> & { week?: string | null }): BreakdownGrain {
+  // A week is seven days: only By Day reads.
+  if (scope.week) return "day";
   if (scope.month === null) return "month";
   return raw === "week" || raw === "month" || raw === "day" ? raw : "day";
 }
 
 /** URL value for a grouping: the default for the period stays out of the address. */
-export function breakdownGrainSearch(grain: BreakdownGrain, scope: Pick<EarningsPageScope, "month">): string | undefined {
+export function breakdownGrainSearch(grain: BreakdownGrain, scope: Pick<EarningsPageScope, "month"> & { week?: string | null }): string | undefined {
+  if (scope.week) return undefined;
   return grain === (scope.month === null ? "month" : "day") ? undefined : grain;
 }
 
@@ -234,3 +307,4 @@ export function earningsYearChoices(activityYears: readonly number[] | null | un
   if (selectedYear !== null && Number.isInteger(selectedYear)) years.add(selectedYear);
   return [...years].filter((year) => Number.isInteger(current) ? year <= current : true).sort((a, b) => b - a);
 }
+
