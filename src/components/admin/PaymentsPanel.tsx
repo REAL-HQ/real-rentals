@@ -42,7 +42,7 @@ import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
-import { rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
+import { dealDueKeys, isDealScheduledRow, rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
 import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
@@ -462,6 +462,9 @@ export function PaymentsPanel({
   // The rows listed for it: the tabs that list open rent (All, Due, Overdue). The Paid tab only totals it.
   // An invoice-less week reads the same method label as that renter's other rent rows (Schrita's two Dec 16 weeks: Card on both).
   const methodByRental = useMemo(() => rentalMethodLabels(ledgerPayments as any), [ledgerPayments]);
+  // A week an active deal collects on its Move Due date is billed through the deal, so it drops the "No Invoice" note and
+  // reads like the deal's moved row (Schrita's Dec 16 weeks: Due Today, Card on both).
+  const dealDue = useMemo(() => dealDueKeys(ledgerSnapshot.data?.deals ?? null), [ledgerSnapshot.data]);
   const unbilledShown = statusFilter === "paid" ? [] : unbilledList;
   const outstandingTotal = Math.round((totalDue + unbilledInView) * 100) / 100;
   // The Eastern day is a dependency, so the week and month cards move at midnight ET on an open page.
@@ -688,7 +691,9 @@ export function PaymentsPanel({
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap">—</td>
                   <td className="px-3">
                     <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
-                    <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
+                    {isDealScheduledRow(u, dealDue) ? null : (
+                      <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
+                    )}
                   </td>
                   <td className="px-3 text-[13px]">{methodByRental.get(u.rentalId) ?? "—"}</td>
                   <td className="px-3 text-right tabular-nums text-[13px] text-[#9A9AA3]">$0</td>

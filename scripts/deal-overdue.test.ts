@@ -9,7 +9,7 @@ import { dealsFromRows, movedDueByPayment } from "@/lib/deal-schedule";
 import { isOverdueRow, isRecentFailure } from "@/lib/payments-summary";
 import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { readDailyPlans } from "@/lib/rent-standing";
-import { rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
+import { dealDueKeys, isDealScheduledRow, rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 
 const C: any = cap;
@@ -119,5 +119,28 @@ describe("Payments method label", () => {
     const m = rentalMethodLabels(C.payments);
     expect(m.get(SCHRITA)).toBe("Card");
     expect(rentalMethodLabels([{ rental_id: "x", type: "toll", payment_method: "card" }]).has("x")).toBe(false);
+  });
+});
+
+describe("Schrita's two Dec 16 rows read alike on Payments (live row shape, Dec 16 2026)", () => {
+  test("the deal's invoice-less Dec 16 week reads Card with no No Invoice note, like the moved Dec 9 row", () => {
+    const r: any = replay(C, "2026-12-16");
+    const rows = unbilledRows(r.snap.rentals, new Map()).filter((u) => u.rentalId === SCHRITA && u.kind === "rent");
+    // The live list: one invoice-less $350 week due Dec 16 next to the moved row 814f5d5e (Card, $150 fees, $500).
+    expect(rows.map((u) => [u.dueDate, u.amount])).toEqual([["2026-12-16", 350]]);
+    const movedRow = (C.payments as any[]).find((p) => p.id === MOVED_ROW);
+    expect(moved.get(MOVED_ROW)).toBe("2026-12-16");
+    expect(String(movedRow.payment_method)).toBe("card");
+    const keys = dealDueKeys(deals);
+    expect(isDealScheduledRow(rows[0], keys)).toBe(true);
+    expect(rentalMethodLabels(C.payments).get(SCHRITA)).toBe("Card");
+  });
+
+  test("an invoice-less week no deal collects keeps its No Invoice note", () => {
+    const keys = dealDueKeys(deals);
+    expect(isDealScheduledRow({ rentalId: SCHRITA, kind: "rent", dueDate: "2026-12-23" }, keys)).toBe(false);
+    expect(isDealScheduledRow({ rentalId: DAMON, kind: "rent", dueDate: "2026-12-16" }, keys)).toBe(false);
+    expect(isDealScheduledRow({ rentalId: SCHRITA, kind: "fee", dueDate: "2026-12-16" }, keys)).toBe(false);
+    expect(dealDueKeys(null).size).toBe(0);
   });
 });
