@@ -376,7 +376,7 @@ export function buildEarningsOutlook(input: {
     for (const x of items) {
       if (x.status === "paid" || x.status === "overdue" || !(x.amount > 0.004)) continue;
       const row = x.paymentId ? rowById.get(x.paymentId) : undefined;
-      add(x.date.slice(0, 7), vehicleId, "upcomingCents", row ? revenueCents(row, cents(x.amount), driverId, "upcoming") : cents(x.amount), driverId);
+      add(x.date, vehicleId, "upcomingCents", row ? revenueCents(row, cents(x.amount), driverId, "upcoming") : cents(x.amount), driverId);
     }
   }
 
