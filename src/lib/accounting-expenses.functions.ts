@@ -13,7 +13,7 @@ import {
   vehicleSearchOr,
   vehicleWordsMatch,
 } from "@/lib/accounting-expense-query";
-import { shiftFinanceDate } from "@/lib/owner-pnl";
+import { etYmd, shiftFinanceDate } from "@/lib/owner-pnl";
 import type { OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import {
   assembleLedger,
@@ -46,6 +46,8 @@ export type ExpensePageRow = Expense & {
   status_note: string | null;
   /** Toll or ticket expense the renter paid back, cents. The amount is the whole bill; totals leave this out. */
   repaid_cents?: number;
+  /** Dated after today (ET): tagged Upcoming, left out of totalAmount. */
+  upcoming?: boolean;
 };
 export type ExpensePage = {
   rows: ExpensePageRow[];
@@ -53,8 +55,10 @@ export type ExpensePage = {
   page: number;
   pageSize: number;
   pages: number;
-  /** Sum of every filtered row, not just this page. Null when a scan or the fee read is incomplete. */
+  /** Sum of every filtered row dated through today (ET), not just this page. Null when a scan or the fee read is incomplete. */
   totalAmount: number | null;
+  /** Filtered rows dated after today (ET), dollars. Listed and tagged Upcoming, not in totalAmount. */
+  upcomingAmount?: number | null;
   /** Toll and ticket rows included above, cents. Null when that scan was cut off. */
   tollsCents: number | null;
   /** The same toll and ticket rows by month (YYYY-MM), cents. Null when tollsCents is null. */
@@ -233,6 +237,7 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
     expensesCapped: expenses.capped,
     tollsCapped: tolls.capped || dedupe.capped,
     reimbursementsCapped: paidBack.capped,
+    today: etYmd(deps.now ?? new Date()),
     filters: {
       from: data.from,
       through: data.through,
@@ -280,6 +285,7 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
     pageSize: bounds.pageSize,
     pages: single ? total : bounds.pages,
     totalAmount: assembled.totalCents === null ? null : assembled.totalCents / 100,
+    upcomingAmount: assembled.upcomingCents === null ? null : assembled.upcomingCents / 100,
     tollsCents: assembled.tollsCents,
     tollsByMonth: assembled.tollsByMonth,
     tollsByDay: assembled.tollsByDay ?? null,
@@ -337,6 +343,7 @@ async function hydrate(db: Db, rows: LedgerDraft[]): Promise<ExpensePageRow[]> {
       stripe_id: r.stripeId,
       status_note: r.statusNote,
       repaid_cents: r.repaidCents ?? 0,
+      ...(r.upcoming ? { upcoming: true } : {}),
     });
   }
   return out;

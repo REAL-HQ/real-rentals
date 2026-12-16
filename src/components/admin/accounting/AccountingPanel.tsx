@@ -26,14 +26,14 @@ import {
   kpiFilterKeys,
   listOnlyScope,
   periodDays,
-  periodWithBasis,
+  periodLabel,
   compactRange,
   readAccountingFilters,
   recordCount,
   resetFilters,
   type AccountingFilters,
 } from "@/lib/accounting-filters";
-import { managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
+import { cardTotalsThrough, periodRangeLine, managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
 import { LEDGER_EXTRA_CATEGORIES, LEDGER_SOURCE_OPTIONS } from "@/lib/accounting-expense-ledger";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT, notifyExpensesChanged } from "@/lib/expenses-changed-event";
@@ -188,10 +188,13 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // Revenue, Expenses and Actual Net (this read) and Upcoming and Overdue (the outlook) refresh on one tick
   // and show together, so the cards never mix an old half with a new one (money-refresh.ts, t1113u).
   const moneyTick = useMoneyRefreshTick();
+  // Off Overview, an open period (This Month, This Week, ...) reads through today only, like Overview:
+  // an expense dated after today never reaches Revenue, Expenses or Profit early (t1160u).
+  const ownerCap = !ownerOverview && days?.from && days.through && days.through > day && days.from <= day ? { from: days.from, through: day } : null;
   const ownerRead = useOwnerPnlView({
-    preset: filters.period,
-    from: filters.from,
-    through: filters.through,
+    preset: ownerCap ? "custom" : filters.period,
+    from: ownerCap ? ownerCap.from : filters.from,
+    through: ownerCap ? ownerCap.through : filters.through,
     vehicleId: kpiOn("vehicle") ? filters.vehicleId : "",
     driverId: kpiOn("renter") ? filters.renterId : "",
     source: kpiOn("source") ? filters.source : "",
@@ -353,7 +356,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // car, renter, source or category filter is on (earnings-metrics scopeTollCents), and always through
   // today. All Years used to read with no end date, so a bill dated after today was in its card only.
   const tollVehicle = ownerOverview ? "" : filters.vehicleId || "";
-  const tollThrough = days?.through ?? (ownerOverview ? day : null);
+  // Every tab reads through today at the latest (cardTotalsThrough): the Expenses tab used to read This Month
+  // through the 31st, so a toll dated tomorrow was in its cards but not in Overview (t1160u).
+  const tollThrough = cardTotalsThrough(days?.through, day);
   const tollScope = JSON.stringify({ from: days?.from ?? null, through: tollThrough, vehicle: tollVehicle });
   const [tollRead, setTollRead] = useState<{ key: string; cents: number | null; byDay: Record<string, number> | null; byMonth: Record<string, number> | null } | null>(null);
   useEffect(() => {
@@ -443,14 +448,17 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
-  // One compact muted line under the cards (Dolmar t918u): the cards already say "This Month · Actuals Through ...",
-  // so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
+  // One compact muted line under the cards (Dolmar t918u): the cards show only label and amount (t1160u) and the
+  // toolbar holds the period, so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
   const rangeLine = state.view === "overview" && source === "owner_pnl" && owner.view
     ? compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)
     : "";
   const filtersLine = filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels);
   // By Vehicle shows no range line and no count (Dolmar, Dec 8 2026): its Vehicle, Month and Year are in the toolbar.
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : carPeriodOn ? filterSummary(filters, keys.filter((key) => key !== "period" && key !== "vehicle"), summaryLabels) : [rangeLine, filtersLine].filter(Boolean).join(" · ");
+  // The cards no longer carry a period line (t1160u), so the line under the toolbar names it off Overview:
+  // "This Month · Dec 1 – Dec 15, 2026", the days the cards count.
+  const periodLine = state.view !== "overview" && !fixedView && days ? periodRangeLine(filters.period === "custom" ? "" : periodLabel(filters), days, day) : "";
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : carPeriodOn ? filterSummary(filters, keys.filter((key) => key !== "period" && key !== "vehicle"), summaryLabels) : [periodLine, rangeLine, filtersLine].filter(Boolean).join(" · ");
   // Print has no cards, so it keeps the period too.
   const printSummary = fixedView ? FIXED_COSTS_COPY.projectedBasis : [filterSummary(filters, keys, summaryLabels, dayNow), rangeLine].filter(Boolean).join(" · ");
   const count = state.view === "revenue"
@@ -475,6 +483,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const listTotals: ListTotals | null = listSection === "revenue"
     ? pickListTotals("revenue", revenueTotal && { key: revenueTotal.key, totals: revenueTotal.count != null ? { kind: "revenue", cents: revenueTotal.cents, count: revenueTotal.count } : null }, revenueKey)
     : listSection === "expenses"
+      // The ledger total already stops at today (rows dated later are tagged Upcoming), so the card matches Overview.
       ? pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey)
       : listSection === "reimbursements"
         ? pickListTotals("reimbursements", reimbursementTotal && { key: reimbursementTotal.key, totals: reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null }, reimbursementKey)
@@ -633,7 +642,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
       {/* Fixed is projected monthly costs only, not actuals (Dolmar t910u, Dec 1 2026): no Revenue, Expenses, Profit cards there. */}
       {/* Owner Overview keeps one KPI row in the hub. The three cards stay on the other views. */}
-      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters, dayNow)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
+      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
       </>)}
 

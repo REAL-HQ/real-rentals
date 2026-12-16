@@ -14,8 +14,9 @@ export const ACCOUNTING_SUBTITLE = "Manage Revenue, Expenses And Profitability";
 
 export const ACCOUNTING_VIEWS = [
   { id: "overview", label: "Overview" },
-  // Plan step 3 (Dolmar t985u, Dec 4 2026): Revenue is now Transaction History. The id stays "revenue" so old links work.
-  { id: "revenue", label: "History" },
+  // Plan step 3 (Dolmar t985u, Dec 4 2026): Revenue became Transaction History. Dolmar t1159u (Dec 15 2026): the tab reads "Revenue" again.
+  // The id stays "revenue" so old links work.
+  { id: "revenue", label: "Revenue" },
   { id: "expenses", label: "Expenses" },
   // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
   { id: "performance", label: "Performance" },

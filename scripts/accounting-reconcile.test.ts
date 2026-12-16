@@ -42,6 +42,22 @@ function expenseReader(calls: number[] = [], source = EXPENSES) {
 }
 const LEDGER: LedgerParams = { from: null, through: null, vehicleId: "", category: "", vendorId: "", status: "", source: "", q: "", sort: "date", dir: "desc", page: 1 };
 
+describe("expense export: Upcoming rows (t1160u)", () => {
+  test("rows tagged upcoming are listed with (Upcoming), left out of Total, and add up on an Upcoming line", async () => {
+    const read = async () => ({
+      rows: [
+        { id: "a", incurred_on: "2026-12-05", amount: 40, description: "Fuel", category: "fuel", payment_method: null, reference: null, receipt_path: null, vehicle_label: "Car", vehicle_plate: "PLT", vehicle_vin: "VIN", vendor_name: null },
+        { id: "b", incurred_on: "2026-12-16", amount: 30.12, description: "Toll", category: "toll", payment_method: null, reference: null, receipt_path: null, vehicle_label: "Car", vehicle_plate: "PLT", vehicle_vin: "VIN", vendor_name: null, upcoming: true },
+      ] as any,
+      total: 2, page: 1, pageSize: 100, pages: 1, totalAmount: 40, upcomingAmount: 30.12, vendors: [],
+    }) as any;
+    const rows = await ledgerRows(read, LEDGER);
+    expect(rows.find((r) => r[0] === "Total")?.[10]).toBe("40.00");
+    expect(rows.find((r) => r[0] === "Upcoming")?.[10]).toBe("30.12");
+    expect(rows.some((r) => r[7] === "Toll (Upcoming)")).toBe(true);
+  });
+});
+
 describe("expense export and print", () => {
   test("every filtered row across server pages, Total equals the on-screen Total", async () => {
     for (const params of [LEDGER, { ...LEDGER, from: "2026-11-01", through: "2026-11-30" }, { ...LEDGER, status: "missing" }, { ...LEDGER, q: "tire" }]) {

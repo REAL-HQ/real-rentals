@@ -7,7 +7,6 @@ import { etYmd } from "../src/lib/owner-pnl";
 import { ownerKpis, managerKpis, kpisReconcile, type AccountingKpis } from "../src/lib/accounting-kpis";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "../src/lib/accounting-kpi-scope";
 import { EMPTY_FILTERS, filtersFor, kpiFilterKeys, listOnlyScope } from "../src/lib/accounting-filters";
-import { kpiDetails } from "../src/components/admin/accounting/KpiCards";
 import { CHARGES, FEES, NOW, directory, fixedBasis } from "./fixtures/accounting-synthetic";
 
 function ownerBase(): AccountingKpis {
@@ -50,14 +49,9 @@ describe("default cards are unchanged", () => {
     expect(scopedKpis(SCREENSHOT, { kind: "expenses", cents: null, count: 900 }, true)!.listScope).toBeNull();
     expect(scopedKpis(null, null, true)).toBeNull();
   });
-  test("screenshot totals: $6,660.23 / $3,627.41 / $3,032.82 and the full Expenses breakdown", () => {
+  test("screenshot totals: $6,660.23 / $3,627.41 / $3,032.82", () => {
     const out = scopedKpis(SCREENSHOT, null, false)!;
     expect([out.revenueCents, out.expensesCents, out.profitCents]).toEqual([666023, 332741, 333282]);
-    const d = kpiDetails(out, "This Month · Actuals Through Nov 30, 2026");
-    expect(d.expenses).toEqual(["Operating $1,583.94", "Fixed $1,522.29", "Fees $221.18"]);
-    expect(d.profit).toEqual(["This Month · Actuals Through Nov 30, 2026", "Reserve Set-Aside $300.00", "Net After Reserve $3,032.82"]);
-    expect(d.revenue).toEqual(["This Month · Actuals Through Nov 30, 2026"]);
-    for (const lines of Object.values(d)) for (const line of lines) expect(line).not.toContain("—");
   });
 });
 
@@ -72,7 +66,6 @@ describe("filtered totals follow the list", () => {
     expect(out.revenueCents).toBe(666023);
     expect(out.profitCents).toBe(666023 - 41250);
     expect(kpisReconcile(out)).toBe(true);
-    expect(kpiDetails(out, "This Month")).toEqual({ revenue: ["This Month"], expenses: ["Filtered Expenses", "2 Expenses"], profit: ["Filtered Profit"] });
   });
   test("Revenue search or status: Revenue is the counted total of the filtered lines; refunds left out", () => {
     const base = { ...SCREENSHOT, refundsCents: 5000, profitCents: 666023 - 5000 - 332741 };
@@ -82,7 +75,6 @@ describe("filtered totals follow the list", () => {
     expect(out.expensesCents).toBe(332741);
     expect(out.profitCents).toBe(75000 - 332741);
     expect(kpisReconcile(out)).toBe(true);
-    expect(kpiDetails(out, "This Month").revenue).toEqual(["Filtered Revenue", "3 Payments"]);
   });
   test("Revenue Review status with nothing counted: $0 revenue, not the period total", () => {
     expect(scopedKpis(SCREENSHOT, { kind: "revenue", cents: 0, count: 4 }, true)!.revenueCents).toBe(0);
@@ -90,7 +82,6 @@ describe("filtered totals follow the list", () => {
   test("Reimbursements method or search: Expenses is the reimbursement total", () => {
     const out = scopedKpis(SCREENSHOT, { kind: "reimbursements", cents: 9900, count: 1 }, true)!;
     expect(out.expensesCents).toBe(9900);
-    expect(kpiDetails(out, "This Month").expenses).toEqual(["Reimbursements", "1 Reimbursement"]);
   });
   test("Manager basis (vehicle P&L) narrows the same way", () => {
     const base = managerKpis({ revenue: 1000, expenses: 200, maintenance: 50, net: 750 });
@@ -129,13 +120,14 @@ describe("layout and header guards", () => {
     expect(body).toContain("cardKpis");
     expect(body).toContain("status={cardStatus}");
   });
-  test("cards have lucide icons in the Dashboard bubble style and no truncated subtext", () => {
+  test("cards have lucide icons in the Dashboard bubble style and only icon, label and amount (t1160u)", () => {
     for (const icon of ["TrendingUp", "Receipt", "PiggyBank"]) expect(cards).toContain(icon);
     expect(cards).toContain("h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F4F4F6] text-[#55555E]");
     expect(cards).toContain('strokeWidth={1.75}');
-    const detail = cards.slice(cards.indexOf("accounting-kpi-detail-"));
-    expect(detail.slice(0, 400)).not.toContain("truncate");
     expect(cards).toContain("items-stretch");
+    expect(cards).not.toContain("accounting-kpi-detail-");
+    for (const line of ["Reserve Set-Aside", "Net After Reserve", "Operating ", "Filtered Profit", "Actuals Through"]) expect(cards).not.toContain(line);
+    expect(cards).toContain("EXPENSES_HELP");
   });
   test("no sticky-header table sits inside an overflow hidden or auto card", () => {
     expect(readFileSync("src/components/admin/accounting/TableBits.tsx", "utf8")).toMatch(/TableCard[\s\S]*overflow-clip rounded-xl/);
@@ -277,5 +269,18 @@ describe("pickers open above the popover they sit in (t901u)", () => {
       for (const m of src.matchAll(/<(VehicleCombobox|SearchableSelect|ApprovedDriverCombobox)\b[^>]*>/g)) if (/\bz-\[?\d/.test(m[0])) bad.push(`${file}: ${m[1]}`);
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe("thin top bar on every Earnings tab (t1164u)", () => {
+  const src = (f: string) => readFileSync(f, "utf8");
+  test("one shared KpiTopBar: Overview, Revenue and Expenses cards, Fixed, Performance and Pricing", () => {
+    expect(src("src/components/admin/accounting/EarningsHubHeader.tsx")).toContain("<KpiTopBar tone={tone} />");
+    for (const f of ["accounting/KpiCards.tsx", "accounting/FleetPerformancePanel.tsx", "accounting/PricingPanel.tsx", "FixedCostsPanel.tsx"]) {
+      const s = src("src/components/admin/" + f);
+      expect(s).toContain("<KpiTopBar tone=");
+      expect(s).toContain("KPI_BAR_HOST_CLASS");
+    }
+    expect(src("src/components/admin/accounting/KpiCards.tsx")).toContain('card.tone === "bad" ? "red" : card.tone === "good" ? "green" : "neutral"');
   });
 });
