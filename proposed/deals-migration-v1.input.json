@@ -1,0 +1,317 @@
+{
+  "readAt": "2026-12-15T23:50:00-05:00",
+  "source": "Lovable query_database, read only",
+  "labels": {
+    "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72": "Adam (CZO7DA)",
+    "49f6008f-bc8f-44f7-bd9a-82ded5e7d8af": "Schrita (EC78YX)",
+    "83668a8d-1868-45c5-bb20-38f54491ab6c": "Damon (CZO6DA)"
+  },
+  "payments": [
+    {
+      "amount": "350.00",
+      "due_date": "2026-12-09",
+      "id": "814f5d5e-15e7-4a6d-b3a2-367434189b3c",
+      "notes": "[late-fee-deal total=500.00 fees=150.00 date=2026-12-13] Deal approved by Dolmar Dec 11: $850 due Dec 16 (this week + next week + $150 late fees). Added $50 to late fees Dec 13 (approved pt1069u).\n[payment-deal due=2026-12-16 rent=700.00 fees=150.00 total=850.00] Dec 9 rent $350 + late fees $150 ($500) moved to due Wed Dec 16, 2026 under Dolmar's $850 deal (approved Dec 15 2026 6:08 PM ET). Original due date Dec 9 kept on the row.",
+      "paid_date": null,
+      "payment_method": "card",
+      "rental_id": "49f6008f-bc8f-44f7-bd9a-82ded5e7d8af",
+      "status": "overdue",
+      "type": "rent"
+    },
+    {
+      "amount": "350.00",
+      "due_date": "2026-12-14",
+      "id": "47b0fbef-dccb-4865-8216-c0988ff804e2",
+      "notes": null,
+      "paid_date": "2026-12-14",
+      "payment_method": "card",
+      "rental_id": "83668a8d-1868-45c5-bb20-38f54491ab6c",
+      "status": "paid",
+      "type": "rent"
+    },
+    {
+      "amount": "100.00",
+      "due_date": "2026-12-16",
+      "id": "4096ec4c-9e3c-4661-b3ff-e376c9398925",
+      "notes": "[skip-week 2026-12-14] Prorated rent Dec 16-20 (5 days x $50 = $250), due Wed Dec 16 2026. Less $100 credit (ant issue, refund applied as credit; payments row credit_ant) and $50 car wash credit (receipt, rounded up; payments row credit_carwash) = $100 to collect Dec 16 10:30 AM ET by FLEET PaymentIntent. Recorded by FLEET Dec 15 2026 per Dolmar (pt1343u: update on site also). | Dec 15, 2026 by FLEET per Dolmar (pt1354u): the $100 ant credit and $50 car wash credit rows were voided (they showed as $150 Collected). This open row now carries the net $100 due Dec 16 (= $250 prorated less $150 credits), matching scheduled charge c25ca4a0 ($100).",
+      "paid_date": null,
+      "payment_method": null,
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "status": "unpaid",
+      "type": "rent"
+    },
+    {
+      "amount": "200.00",
+      "due_date": "2026-12-19",
+      "id": "9c66b2bf-e874-44a7-9c15-b1ef3116c5fd",
+      "notes": "Late fees for the Dec 10, 2026 rent week (4 days, Dec 11-14). Rent $350 paid Dec 14, 2026 on row 47b0fbef; late fees still owed, not waived (Dolmar Dec 14, 2026: keep $200 late fees owed, due Sat Dec 19, 2026). Restored Dec 14 2026. Billed via Stripe Payment Link plink_1UmiEIGsNNO50lXboKYnlpOF ($200 one-time, created Dec 14, 2026). When paid, the recorder settles this row on the same Payment Link.",
+      "paid_date": null,
+      "payment_method": null,
+      "rental_id": "83668a8d-1868-45c5-bb20-38f54491ab6c",
+      "status": "pending",
+      "type": "late_fee"
+    }
+  ],
+  "scheduled": [
+    {
+      "amount": "100.00",
+      "charge_on": "2026-12-16",
+      "for_date": "2026-12-16",
+      "id": "c25ca4a0-ae13-4d16-b5bd-3be676dcff7e",
+      "notes": "FLEET charges $250 Dec 16 2026 10:30 AM ET as a PaymentIntent (Dolmar t1110u). | Dec 15 2026: amount changed $250 -> $100 per Dolmar (pt1343u): $250 prorated Dec 16-20 less $100 ant credit and $50 car wash credit. FLEET charges $100 Dec 16 10:30 AM ET as a PaymentIntent.",
+      "payment_id": null,
+      "reason": "rent",
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "status": "scheduled"
+    },
+    {
+      "amount": "200.00",
+      "charge_on": "2026-12-19",
+      "for_date": "2026-12-10",
+      "id": "55b42865-2e35-40b0-9d25-3dfc3ec1d90c",
+      "notes": "Damon Dec 10 week late fees $200 due Sat Dec 19, 2026 (Dolmar Dec 14: keep owed). Expected in Earnings Upcoming; owed on payments row 9c66b2bf. Mark done when paid.",
+      "payment_id": null,
+      "reason": "late_fee",
+      "rental_id": "83668a8d-1868-45c5-bb20-38f54491ab6c",
+      "status": "scheduled"
+    }
+  ],
+  "waivers": [
+    {
+      "amount_waived": null,
+      "due_date": "2026-11-05",
+      "id": "b8acdd9f-23be-4f5e-a4dc-23cadeb858ef",
+      "reason": "Waived per Dolmar 11/9/2026 (approved t212s1108).",
+      "rental_id": "83668a8d-1868-45c5-bb20-38f54491ab6c",
+      "waived_through": null
+    },
+    {
+      "amount_waived": null,
+      "due_date": "2026-11-09",
+      "id": "c71d7e00-762f-44d7-93b6-61c29f3ae30f",
+      "reason": "Waived per Dolmar 11/9/2026.",
+      "rental_id": "d8fbb519-db84-4b33-8669-7c62474d6bfd",
+      "waived_through": null
+    },
+    {
+      "amount_waived": "150.00",
+      "due_date": "2026-11-12",
+      "id": "ce0adecb-33c9-4fa7-8778-2e0f7f06929d",
+      "reason": "Waived by Dolmar Nov 22 2026",
+      "rental_id": "83668a8d-1868-45c5-bb20-38f54491ab6c",
+      "waived_through": null
+    },
+    {
+      "amount_waived": null,
+      "due_date": "2026-11-16",
+      "id": "93f0e71e-9fd8-41f1-af6e-5105ea83db56",
+      "reason": "Waived per Dolmar 11/17/2026 (approved t389s2153). Nov 16 $350 rent moved to Wed Nov 18 with no late fee.",
+      "rental_id": "49f6008f-bc8f-44f7-bd9a-82ded5e7d8af",
+      "waived_through": "2026-11-18"
+    },
+    {
+      "amount_waived": null,
+      "due_date": "2026-11-26",
+      "id": "7cb047a2-29d7-4244-96a2-3725ada04417",
+      "reason": "Waived per Dolmar 11/25/2026: returning car (Hertz), Nov 26 charge canceled. FLEET card answered Yes, waive it.",
+      "rental_id": "9108ea8c-528f-4a81-9237-af505a1b208a",
+      "waived_through": null
+    },
+    {
+      "amount_waived": "50.00",
+      "due_date": "2026-11-26",
+      "id": "2b0409c2-c99b-44ff-815d-187e018afdf6",
+      "reason": "Nov 26 week settled at $100 late fees (2 days) with rent in one $450 payment Nov 29 2026, per Dolmar. One day waived so the week shows $100.",
+      "rental_id": "83668a8d-1868-45c5-bb20-38f54491ab6c",
+      "waived_through": "2026-11-27"
+    },
+    {
+      "amount_waived": "50.00",
+      "due_date": "2026-12-11",
+      "id": "a9730819-a6d6-4657-a9eb-ee0ee3ece850",
+      "reason": "Late fee waived Dec 12 2026 per Dolmar (first late)",
+      "rental_id": "c1a5a06e-6f81-4455-8fa3-0c4c03dde679",
+      "waived_through": null
+    }
+  ],
+  "caps": [],
+  "pauses": [
+    {
+      "cancelled_at": null,
+      "id": "6677e615-bbee-4090-a735-24bca4404fcd",
+      "pause_until": "2026-12-17 04:59:59+00",
+      "reason": "Deal approved by Dolmar Dec 11 2:36 PM ET: $850 due Wed Dec 16 (rent overdue + next week + $150 late fees). Staff sends the payment link Dec 16 morning.",
+      "rental_id": "49f6008f-bc8f-44f7-bd9a-82ded5e7d8af",
+      "starts_at": "2026-12-11 19:38:26.21+00"
+    },
+    {
+      "cancelled_at": null,
+      "id": "3f19bbb9-89c9-4a24-a4ad-3a1bce9b5ead",
+      "pause_until": "2026-12-22 04:59:59+00",
+      "reason": "Dolmar paused Dec 14 autopay (ant infestation in CZ07DA); prorated week pending treatment. No auto payment notices.",
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "starts_at": "2026-12-13 21:24:37.939+00"
+    },
+    {
+      "cancelled_at": null,
+      "id": "54fe2f29-de37-4714-a03e-e5cce1b79637",
+      "pause_until": "2027-01-01 04:59:59+00",
+      "reason": "Car returned Nov 25; all charges stopped per Dolmar",
+      "rental_id": "9108ea8c-528f-4a81-9237-af505a1b208a",
+      "starts_at": "2026-11-25 20:02:36.643502+00"
+    },
+    {
+      "cancelled_at": null,
+      "id": "820645ae-3ac7-49dc-8c95-2e7101bce92c",
+      "pause_until": "2027-01-03 17:35:24.778063+00",
+      "reason": "Rental closed: vehicle repossessed by owner Nov 19 2026. Pause all automated rent/past-due/late-fee texts per Dolmar (via FLEET). Extended to max allowed window",
+      "rental_id": "36973513-480e-4423-8129-2e37324ac455",
+      "starts_at": "2026-11-19 17:35:24.778063+00"
+    }
+  ],
+  "creditLike": [
+    {
+      "amount": "50.00",
+      "due_date": "2026-12-09",
+      "hit": "7-4622-a745-5a6d6110a65f credited_week1:cfbfc3c8-d195-4d",
+      "id": "9c7cc819-4302-403f-8c39-eeb7d3cff19a",
+      "paid_date": "2026-12-09",
+      "payment_method": "link",
+      "rental_id": "cfbfc3c8-d195-4d2d-81a8-b41e768242c7",
+      "status": "paid",
+      "type": "reservation"
+    },
+    {
+      "amount": "300.00",
+      "due_date": "2026-12-07",
+      "hit": "vation Fee row f1b8f83a (credited_week1). Subscription s",
+      "id": "d5e6e703-7c2b-49ca-845e-bf1150dbc44f",
+      "paid_date": "2026-12-07",
+      "payment_method": "link",
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "status": "paid",
+      "type": "rent"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-12-06",
+      "hit": "7-4fe0-8ee8-9fc90c6fe2b3 credited_week1:adbf1eed-e57b-4e",
+      "id": "f1b8f83a-3029-4821-aae6-af32e892a5a1",
+      "paid_date": "2026-12-06",
+      "payment_method": "link",
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "status": "paid",
+      "type": "reservation"
+    },
+    {
+      "amount": "300.00",
+      "due_date": "2026-11-30",
+      "hit": "vation Fee row 036f49ac (credited_week1).",
+      "id": "beb24c99-4524-44a8-9fd2-97ac3b4ebdae",
+      "paid_date": "2026-11-30",
+      "payment_method": "link",
+      "rental_id": "d90c371e-c255-4bad-bfb1-6360645ccc14",
+      "status": "paid",
+      "type": "rent"
+    },
+    {
+      "amount": "300.00",
+      "due_date": "2026-11-27",
+      "hit": "vation Fee row 5400d3da (credited_week1). Approved by Do",
+      "id": "60085a30-7e3f-487c-a1d6-7cec9cfe963f",
+      "paid_date": "2026-11-27",
+      "payment_method": "card",
+      "rental_id": "c1a5a06e-6f81-4455-8fa3-0c4c03dde679",
+      "status": "paid",
+      "type": "rent"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-11-27",
+      "hit": "a-49cf-b546-6a96c1f3d815 credited_week1:d90c371e-c255-4b",
+      "id": "036f49ac-aae3-405e-9293-4d012f8ba9c7",
+      "paid_date": "2026-11-27",
+      "payment_method": "link",
+      "rental_id": "d90c371e-c255-4bad-bfb1-6360645ccc14",
+      "status": "paid",
+      "type": "reservation"
+    },
+    {
+      "amount": "300.00",
+      "due_date": "2026-11-27",
+      "hit": "vation Fee row 68f63e8b (credited_week1). Approved by Do",
+      "id": "aa0851f4-c85b-4757-9103-e598ae164d6c",
+      "paid_date": "2026-11-27",
+      "payment_method": "card",
+      "rental_id": "e4eeb7ca-14ac-48cc-b7cd-f8531144165a",
+      "status": "paid",
+      "type": "rent"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-11-26",
+      "hit": "8-4d27-946c-bc045aad2998 credited_week1:e4eeb7ca-14ac-48",
+      "id": "68f63e8b-26ce-4b1f-8ed5-e8fd23437814",
+      "paid_date": "2026-11-26",
+      "payment_method": "link",
+      "rental_id": "e4eeb7ca-14ac-48cc-b7cd-f8531144165a",
+      "status": "paid",
+      "type": "reservation"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-11-25",
+      "hit": "0-4b9f-9ab4-7acaa78e5aae credited_week1:c1a5a06e-6f81-44",
+      "id": "5400d3da-4854-435b-a561-04cf83e46ffa",
+      "paid_date": "2026-11-25",
+      "payment_method": null,
+      "rental_id": "c1a5a06e-6f81-4455-8fa3-0c4c03dde679",
+      "status": "paid",
+      "type": "reservation"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-11-23",
+      "hit": "c-4d83-9e9f-d00aadec1998 credit:next_rental:057edf3f-1f9",
+      "id": "1d8b86ca-b618-4a83-9e4c-2925e35dc426",
+      "paid_date": "2026-11-23",
+      "payment_method": null,
+      "rental_id": "057edf3f-1f90-460c-9428-2a314c1bbf6e",
+      "status": "paid",
+      "type": "reservation"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-11-18",
+      "hit": "2-4d58-9a2b-454610d103ff credit:next_rental:303a7ae5-fc0",
+      "id": "03733dbe-a9c1-4eaf-9f42-2c04e386945a",
+      "paid_date": "2026-11-18",
+      "payment_method": null,
+      "rental_id": null,
+      "status": "paid",
+      "type": "reservation"
+    }
+  ],
+  "creditRows": [
+    {
+      "amount": "100.00",
+      "due_date": "2026-12-16",
+      "id": "1a69510f-5f6d-4bcb-b778-c95194eb26be",
+      "paid_date": "2026-12-15",
+      "payment_method": "credit",
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "status": "void",
+      "type": "rent"
+    },
+    {
+      "amount": "50.00",
+      "due_date": "2026-12-16",
+      "id": "5cb6fdc9-2a82-46d3-bef6-08041b6bfd69",
+      "paid_date": "2026-12-15",
+      "payment_method": "credit",
+      "rental_id": "adbf1eed-e57b-4ec1-adbd-ecc6ff5cfb72",
+      "status": "void",
+      "type": "rent"
+    }
+  ]
+}
