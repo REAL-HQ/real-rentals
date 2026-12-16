@@ -263,7 +263,7 @@ describe("header source", () => {
     expect(src).toContain("earnings-hub-period");
     expect(src).not.toContain("earnings-hub-earned-note");
   });
-  test("the period label and the View Payments link share one row under the cards (Dec 8 2026)", () => {
+  test("the period label and the View Revenue link share one row under the cards (Dec 8 2026)", () => {
     const row = src.match(/<div className="([^"]*)" data-testid="earnings-hub-footer">([\s\S]*?)\n      <\/div>/);
     expect(row).not.toBeNull();
     const cls = row![1].split(" ");
@@ -277,7 +277,7 @@ describe("header source", () => {
     // With no period text the link is the only child and still sits on the right.
     expect(body).toMatch(/className="ml-auto inline-flex items-center/);
     expect(body).toContain("onClick={() => onHistory()}");
-    expect(body).toMatch(/View Payments <ArrowRight/);
+    expect(body).toMatch(/View Revenue <ArrowRight/);
     expect(src).not.toContain("Transaction History <ArrowRight");
   });
   test("the Expenses card is white with the chart's own red as its top bar and number (Dec 8 2026: one palette for cards and bars)", () => {
