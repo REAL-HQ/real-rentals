@@ -13,10 +13,12 @@ import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
+import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-through";
 import {
   OWNER_INCOME_SOURCES,
   buildOwnerPnlMonth,
   categoryLabel,
+  chargeRevenueCents,
   currentEtMonth,
   decideCharge,
   etYmd,
@@ -1032,6 +1034,8 @@ function renterRevenue(
   if (!built || built.revenueCents === null) return [];
   const totals = new Map<string, number>();
   const allow = sources ? new Set(sources) : null;
+  // Toll and ticket money counts only our fee, the same rule the Revenue total uses.
+  const passIndex = passThroughByPayment(directory.tollLinks, directory.payments);
   const add = (driverId: string | null, cents: number) => {
     const key = driverId || "none";
     const next = (totals.get(key) ?? 0) + cents;
@@ -1042,7 +1046,7 @@ function renterRevenue(
     if (allow && !allow.has("stripe")) continue;
     const decision = decideCharge(charge, directory.payments, directory.rentals, directory.swaps ?? []);
     if (decision.kind !== "vehicle") continue;
-    add(driverOfCharge(charge, directory), charge.amountCents);
+    add(driverOfCharge(charge, directory), chargeRevenueCents(charge, directory.payments, passIndex));
   }
   for (const payment of directory.payments) {
     const status = (payment.status ?? "").trim().toLowerCase();
@@ -1062,7 +1066,7 @@ function renterRevenue(
     if (matched) continue;
     const cents = decimalSourceCents(payment.amount ?? null);
     if (cents === null) continue;
-    add(driverOf(payment, directory), cents);
+    add(driverOf(payment, directory), revenueCentsOfCollected(payment, cents, cents, passIndex));
   }
   return [...totals.entries()].map(([id, revenueCents]) => ({
     id,

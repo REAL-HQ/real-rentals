@@ -240,7 +240,7 @@ export async function ledgerRows(read: (args: { data: ReturnType<typeof ledgerRe
   for (let page = 1; page <= 400; page++) {
     const res = await read({ data: ledgerRequest(params, { page, pageSize: 100 }) });
     for (const r of res.rows) {
-      total += Math.round(r.amount * 100);
+      total += Math.round(r.amount * 100) - (r.repaid_cents ?? 0);
       rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", r.category_label || expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
     }
     if (page >= res.pages) break;

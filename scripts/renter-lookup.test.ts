@@ -36,6 +36,8 @@ function directory(): OwnerPnlDirectory {
       { id: "pay-zelle-b", vehicleId: CAR_B, rentalId: null, driverId: null, type: "rent", status: "paid", paymentMethod: "zelle", amount: "100.00", paidDate: "2026-11-21", dueDate: "2026-11-21", paymentIntentId: null, invoiceId: null, subscriptionId: null },
     ],
     expenses: [], maintenance: [], refunds: [],
+    // The $135.23 toll payment is a $110.23 toll plus our $25 fee: Revenue counts only the $25 (Dolmar t1155u, Dec 15 2026).
+    tollLinks: [{ id: "toll-a", paymentId: "pay-toll", vehicleId: CAR_A, chargeType: "toll", amount: "110.23", adminFee: "25", status: "paid" }],
     vehicles: [
       { id: CAR_A, year: 2014, make: "Ford", model: "Fusion", licensePlate: "TEST01" },
       { id: CAR_B, year: 2013, make: "Ford", model: "Fusion", licensePlate: "TEST02" },
@@ -126,11 +128,11 @@ describe("Accounting views use the lookup", () => {
   test("Revenue rows name the renter for Stripe payment-link rows", () => {
     const rows = view().revenueLines!;
     const by = (amount: number) => rows.filter((r) => r.amountCents === amount);
-    expect(by(13523).map((r) => r.renterName)).toEqual(["Renter Alpha"]);
+    expect(by(2500).map((r) => r.renterName)).toEqual(["Renter Alpha"]);
     expect(by(45000).map((r) => r.renterName)).toEqual(["Renter Alpha"]);
     expect(by(10000).map((r) => r.renterName).sort()).toEqual(["Renter Bravo", "Renter Bravo", "Renter Bravo"]);
     expect(rows.every((r) => r.renterName)).toBe(true);
-    for (const r of by(13523)) expect(r.driverId).toBe(USER_A);
+    for (const r of by(2500)) expect(r.driverId).toBe(USER_A);
   });
   test("renter totals have no No Renter line and add up to revenue", () => {
     const v = view();
@@ -139,15 +141,15 @@ describe("Accounting views use the lookup", () => {
   });
   test("the Renter filter keeps that renter's payments (cards, by-car and list)", () => {
     const a = view(USER_A);
-    expect(a.current.revenueCents).toBe(13523 + 45000);
+    expect(a.current.revenueCents).toBe(2500 + 45000);
     expect(a.revenueLines!.every((r) => r.driverId === USER_A)).toBe(true);
     const b = view(USER_B);
     expect(b.current.revenueCents).toBe(30000);
     expect(b.cars.find((c) => c.id === CAR_B)?.revenueCents).toBe(30000);
-    expect(a.cars.find((c) => c.id === CAR_A)?.revenueCents).toBe(13523 + 45000);
+    expect(a.cars.find((c) => c.id === CAR_A)?.revenueCents).toBe(2500 + 45000);
   });
   test("unfiltered totals do not change", () => {
-    expect(view().current.revenueCents).toBe(13523 + 45000 + 10000 + 10000 + 10000);
+    expect(view().current.revenueCents).toBe(2500 + 45000 + 10000 + 10000 + 10000);
   });
   test("the Renter filter list includes the renters the rows now name", () => {
     const ids = view().options.renters.map((r) => r.id);

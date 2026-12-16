@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "@/lib/pass-through";
 import { buildVehicleCardStats, type VehicleCardStat } from "@/lib/vehicle-card-stats";
 
 // Vehicle card stats (plan step 6). Staff may read utilization and next
@@ -22,11 +23,15 @@ export const getVehicleCardStats = createServerFn({ method: "POST" })
     if (rentals.error) throw new Error(rentals.error.message);
     const rentalIds = (rentals.data ?? []).map((r: { id: string }) => r.id);
     const payments = showMoney
-      ? await supabaseAdmin.from("payments").select("vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
+      ? await supabaseAdmin.from("payments").select("id,type,notes,vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
         .in("status", ["paid", "refunded"]).gte("paid_date", `${today.slice(0, 4)}-01-01`).limit(5000)
       : { data: [], error: null };
     if (payments.error) throw new Error(payments.error.message);
+    // Toll and ticket money counts only our fee (lib/pass-through.ts). A failed read fails the card rather than overstating it.
+    const tolls = showMoney ? await supabaseAdmin.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(10000) : { data: [], error: null };
+    if (tolls.error) throw new Error(tolls.error.message);
+    const passThrough = passThroughByPayment((tolls.data ?? []).map((row: Record<string, unknown>) => tollLinkFromRow(row)), (payments.data ?? []) as { id?: string | null; notes?: string | null }[]);
     const wanted = new Set(ids);
     const mine = (payments.data ?? []).filter((p: { vehicle_id?: string | null; rental_id?: string | null }) => (p.vehicle_id && wanted.has(p.vehicle_id)) || (p.rental_id && rentalIds.includes(p.rental_id)));
-    return { today, stats: buildVehicleCardStats({ today, vehicleIds: ids, payments: mine, rentals: rentals.data ?? [], showMoney }) };
+    return { today, stats: buildVehicleCardStats({ today, vehicleIds: ids, payments: mine, rentals: rentals.data ?? [], showMoney, passThrough }) };
   });

@@ -12,9 +12,11 @@
  */
 import { collectedOn } from "@/lib/money-rules";
 import { paymentCategory } from "@/lib/payment-category";
+import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 import { EARNINGS_BUCKETS, earningsBucket, isOneDayRentFee, type EarningsBucketCents } from "@/lib/earnings-hub";
 
 export type RangeRow = {
+  id?: unknown;
   status?: unknown; type?: unknown; reason?: unknown; notes?: unknown;
   paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown;
   stripe_payment_intent_id?: unknown; stripe_invoice_id?: unknown;
@@ -23,28 +25,38 @@ export type RangeRow = {
 export type RangeEarnings = {
   totalCents: number;
   buckets: EarningsBucketCents;
-  /** The part of the total recorded against a Stripe charge or invoice. */
+  /**
+   * The part of the money collected recorded against a Stripe charge or invoice, as Stripe collected it
+   * (toll and ticket bills included), so it can be checked against Stripe. It is not part of totalCents.
+   */
   stripeLinkedCents: number;
+  /** Toll and ticket money collected that is not revenue (only our fee on it is). Left out of totalCents. */
+  passThroughCents: number;
   count: number;
 };
 
-export function earningsInRange(rows: readonly RangeRow[], from: string, through: string): RangeEarnings {
+export function earningsInRange(rows: readonly RangeRow[], from: string, through: string, passThrough?: PassThroughIndex | null): RangeEarnings {
   const buckets: EarningsBucketCents = { rent: 0, reservation: 0, reimbursements: 0, other: 0 };
   let totalCents = 0;
   let stripeLinkedCents = 0;
+  let passThroughCents = 0;
   let count = 0;
   for (const row of rows) {
     const got = collectedOn(row);
     if (!got || got.day < from || got.day > through) continue;
     const category = isOneDayRentFee(row) ? "rent" : paymentCategory(row);
     if (category === "deposit") continue;
-    const cents = Math.round(got.net * 100);
+    const collected = Math.round(got.net * 100);
+    // Toll and ticket money counts only our fee (lib/pass-through.ts).
+    const amount = Math.round(Number(row.amount ?? 0) * 100);
+    const cents = revenueCentsOfCollected({ id: row.id == null ? null : String(row.id), type: row.type == null ? null : String(row.type), notes: row.notes == null ? null : String(row.notes) }, Number.isFinite(amount) ? amount : collected, collected, passThrough);
+    passThroughCents += collected - cents;
     buckets[earningsBucket(category)] += cents;
     totalCents += cents;
-    if (row.stripe_payment_intent_id || row.stripe_invoice_id) stripeLinkedCents += cents;
+    if (row.stripe_payment_intent_id || row.stripe_invoice_id) stripeLinkedCents += collected;
     count += 1;
   }
-  return { totalCents, buckets, stripeLinkedCents, count };
+  return { totalCents, buckets, stripeLinkedCents, passThroughCents, count };
 }
 
 /** "Rent $6,225 · Reservations $300 · Incidentals $135": non-zero buckets in hub order and labels. */

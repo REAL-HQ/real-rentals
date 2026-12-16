@@ -83,6 +83,7 @@ import type { ProjectedRevenueSummary } from "@/lib/projected-revenue";
 import { centsToDollars } from "@/lib/projected-revenue";
 import { readWithRetry, recordedRevenueTotal, revenueCardDisplay, revenueCarCount } from "@/lib/revenue-card";
 import { CarCountPill } from "./CarCountPill";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "@/lib/pass-through";
 import { earningsInRange, rangeBucketLine, stripeCheck, STRIPE_CHECK_BADGE, type RangeEarnings } from "@/lib/earnings-range";
 import { formatEarnings } from "@/lib/earnings-hub";
 import { useNavigate } from "@tanstack/react-router";
@@ -429,7 +430,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       const q = (r: DayRange) =>
         supabase
           .from("payments")
-          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date, vehicle_id", { count: "exact" })
+          .select("id, net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date, vehicle_id", { count: "exact" })
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", r.from)
@@ -437,15 +438,25 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       // A transient read failure retries before the card gives up; the
       // recorded total is the card's floor, so it must not blank on one blip.
       const read = (r: DayRange) => readWithRetry(() => q(r), (res) => !!res.error || !Array.isArray(res.data), { alive: () => live });
-      const [cur, prev] = await Promise.all([read(range), read(compare)]);
+      // Toll and ticket bills: Revenue counts only our fee on them (lib/pass-through.ts), the same rule Earnings uses.
+      const tollRead = readWithRetry(
+        () => supabase.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(5000),
+        (res) => !!res.error || !Array.isArray(res.data),
+        { alive: () => live },
+      );
+      const [cur, prev, tolls] = await Promise.all([read(range), read(compare), tollRead]);
       if (!live) return;
+      // A failed toll read must not count the bills as revenue: the card says it could not load.
+      if (tolls.error || !Array.isArray(tolls.data)) throw new Error("toll read failed");
+      const tollLinks = (tolls.data as Record<string, unknown>[]).map(tollLinkFromRow);
+      const passThrough = passThroughByPayment(tollLinks, (cur.data ?? []) as { id?: string | null; notes?: string | null }[]);
       // Display floor: tolerant sum of recorded payments ($0 when none).
       // Consolidation inputs stay strict (paymentRevenue fails closed) so a
       // doubtful read can never be presented as Stripe-verified.
       const strict = paymentRevenue(cur);
       // One Number (plan step 4): the Earnings hub's range math (earnings-range.ts), the same
       // collectedOn rule as Payments > Collected and the hub. recordedRevenueTotal only flags a failed read.
-      const split = recordedRevenueTotal(cur) === null ? null : earningsInRange((cur.data ?? []) as never, range.from, range.to);
+      const split = recordedRevenueTotal(cur) === null ? null : earningsInRange((cur.data ?? []) as never, range.from, range.to, passThrough);
       const shownTotal = split ? split.totalCents / 100 : null;
       setRevenue(shownTotal);
       setRevenueSplit(split);
@@ -453,7 +464,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       setRevenueFailed(shownTotal === null);
       setInternalNonStripe(strict?.nonStripe ?? null);
       setOverlapOwed(paymentOverlap(cur));
-      setPriorRevenue(recordedRevenueTotal(prev) === null ? null : earningsInRange((prev.data ?? []) as never, compare.from, compare.to).totalCents / 100);
+      setPriorRevenue(recordedRevenueTotal(prev) === null ? null : earningsInRange((prev.data ?? []) as never, compare.from, compare.to, passThroughByPayment(tollLinks, (prev.data ?? []) as { id?: string | null; notes?: string | null }[])).totalCents / 100);
       setRevenueLoading(false);
     })().catch(()=>{
       if(!live)return;

@@ -8,6 +8,7 @@
 import { collectedOn } from "@/lib/money-rules";
 import { addDaysISO } from "@/lib/rent-standing";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
+import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 
 export type VehicleCardStat = {
   vehicleId: string;
@@ -18,12 +19,12 @@ export type VehicleCardStat = {
   next: { kind: "on_rent"; nextPaymentDue: string | null } | { kind: "available" };
 };
 
-type Pay = { vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
+type Pay = { id?: unknown; type?: unknown; notes?: unknown; vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
 type Rent = { id?: unknown; vehicle_id?: unknown; status?: unknown; start_date?: unknown; end_date?: unknown; next_payment_due?: unknown };
 
 const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
-export function buildVehicleCardStats(input: { today: string; vehicleIds: readonly string[]; payments: readonly Pay[]; rentals: readonly Rent[]; showMoney: boolean }): VehicleCardStat[] {
+export function buildVehicleCardStats(input: { today: string; vehicleIds: readonly string[]; payments: readonly Pay[]; rentals: readonly Rent[]; showMoney: boolean; passThrough?: PassThroughIndex | null }): VehicleCardStat[] {
   const { today } = input;
   const year = today.slice(0, 4);
   const windowFrom = addDaysISO(today, -29);
@@ -34,7 +35,11 @@ export function buildVehicleCardStats(input: { today: string; vehicleIds: readon
     if (!got || !got.day.startsWith(`${year}-`)) continue;
     const vid = p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null;
     if (!vid) continue;
-    earned.set(vid, (earned.get(vid) ?? 0) + Math.round(got.net * 100));
+    // Toll and ticket money counts only our fee (lib/pass-through.ts).
+    const collected = Math.round(got.net * 100);
+    const amount = Math.round(Number(p.amount ?? 0) * 100);
+    const cents = revenueCentsOfCollected({ id: p.id == null ? null : String(p.id), type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes) }, Number.isFinite(amount) && amount > 0 ? amount : collected, collected, input.passThrough);
+    earned.set(vid, (earned.get(vid) ?? 0) + cents);
   }
   return input.vehicleIds.map((vehicleId) => {
     const mine = input.rentals.filter((r) => String(r.vehicle_id ?? "") === vehicleId && String(r.status ?? "") !== "cancelled");

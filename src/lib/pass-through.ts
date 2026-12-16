@@ -12,7 +12,6 @@
  *   - admin_fee > 0: amount is the bill itself and admin_fee is the fee on top (billed = amount + admin_fee).
  *   - admin_fee = 0 with the fee inside amount, written in the notes as "+ $2.50" (billed = amount).
  */
-import type { LedgerPayment } from "@/lib/rental-ledger";
 
 /** The toll_charges columns this file reads. */
 export type TollChargeLink = {
@@ -76,8 +75,8 @@ const VOID = new Set(["void", "voided", "waived", "cancelled", "canceled", "refu
  * The toll and ticket bills by the payments row they are billed on. A bill that is void or has no
  * payments row is left out: there is nothing a renter pays us for it.
  */
-export function passThroughByPayment(links: readonly TollChargeLink[] | null | undefined, payments: readonly LedgerPayment[]): Map<string, { link: TollChargeLink; split: PassThroughSplit }> {
-  const notesOf = new Map<string, string | null>(payments.filter((p) => p.id).map((p) => [String(p.id), (p.notes as string | null | undefined) ?? null]));
+export function passThroughByPayment(links: readonly TollChargeLink[] | null | undefined, payments: readonly { id?: string | null; notes?: unknown }[]): Map<string, { link: TollChargeLink; split: PassThroughSplit }> {
+  const notesOf = new Map<string, string | null>(payments.filter((p) => p.id).map((p) => [String(p.id), typeof p.notes === "string" ? p.notes : null]));
   const out = new Map<string, { link: TollChargeLink; split: PassThroughSplit }>();
   for (const link of links ?? []) {
     if (!link.paymentId || VOID.has(String(link.status ?? "").trim().toLowerCase())) continue;
@@ -107,4 +106,100 @@ export function tollExpenseDate(link: Pick<TollChargeLink, "agencyDueDate" | "cr
 /** The ledger month (YYYY-MM) of that day. */
 export function tollExpenseMonth(link: Pick<TollChargeLink, "agencyDueDate" | "createdOn">): string | null {
   return tollExpenseDate(link)?.slice(0, 7) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Revenue and Actual Net (Dolmar t1155u, Dec 15 2026): the toll or ticket a renter pays us is a
+// pass-through. Revenue counts only OUR fee. The toll or ticket expense we pay the agency is not
+// a cost once the renter has paid it back, so net moves by the fee alone.
+
+/** The index passThroughByPayment returns: toll and ticket bills by the payments row they are billed on. */
+export type PassThroughIndex = ReadonlyMap<string, { link: TollChargeLink; split: PassThroughSplit }>;
+
+/** payments.type values that are toll or ticket money even when no toll_charges row points at them. */
+const PASS_THROUGH_PAYMENT_TYPES = new Set(["toll", "tolls", "ticket", "tickets", "citation", "citations"]);
+
+export type PassThroughPayment = { id?: string | null; type?: string | null; notes?: string | null };
+
+/** Where a toll or ticket payment's money goes: our fee (revenue) and the rest, which is the bill we pay. Whole cents of the payment's FULL amount. */
+export type PaymentPassThrough = { feeCents: number; principalCents: number };
+
+/**
+ * Null when the payment is not toll or ticket money. A payment is toll or ticket money when a
+ * toll_charges row is billed on it, or its type says toll or ticket. With no toll_charges row, the
+ * fee is read from the payment's own note ("+ $2.50 ... fee"); with none there, the fee is $0.
+ */
+export function paymentPassThrough(payment: PassThroughPayment, amountCents: number, index: PassThroughIndex | null | undefined): PaymentPassThrough | null {
+  const amount = Math.max(0, Math.round(amountCents));
+  const linked = payment.id ? index?.get(String(payment.id)) : undefined;
+  let fee: number;
+  if (linked) fee = linked.split.feeCents;
+  else if (PASS_THROUGH_PAYMENT_TYPES.has(String(payment.type ?? "").trim().toLowerCase())) fee = embeddedFeeCents(payment.notes);
+  else return null;
+  const feeCents = Math.min(amount, Math.max(0, fee));
+  return { feeCents, principalCents: amount - feeCents };
+}
+
+/** The revenue part of what was collected on a toll or ticket payment: the whole fee once paid in full, its share on a part payment. */
+export function passThroughRevenueCents(pass: PaymentPassThrough, amountCents: number, collectedCents: number): number {
+  const amount = Math.max(0, Math.round(amountCents));
+  const got = Math.max(0, Math.round(collectedCents));
+  if (got <= 0 || amount <= 0 || pass.feeCents <= 0) return 0;
+  if (got >= amount) return pass.feeCents;
+  return Math.round((pass.feeCents * got) / amount);
+}
+
+/**
+ * What counts as Revenue for money collected on a payment: all of it, unless it is toll or ticket
+ * money, then only our fee. The one rule every Revenue figure calls.
+ */
+export function revenueCentsOfCollected(payment: PassThroughPayment, amountCents: number, collectedCents: number, index: PassThroughIndex | null | undefined): number {
+  const pass = paymentPassThrough(payment, amountCents, index);
+  return pass ? passThroughRevenueCents(pass, amountCents, collectedCents) : collectedCents;
+}
+
+/**
+ * How much of a toll or ticket expense the renter has paid back: all of it once the bill is paid in
+ * full, its share on a part payment. That part is not a cost, so net moves by the fee alone.
+ */
+export function reimbursedExpenseCents(split: PassThroughSplit, collectedCents: number): number {
+  const got = Math.max(0, Math.round(collectedCents));
+  if (got <= 0 || split.billedCents <= 0 || split.expenseCents <= 0) return 0;
+  if (got >= split.billedCents) return split.expenseCents;
+  return Math.round((split.expenseCents * got) / split.billedCents);
+}
+
+/**
+ * A refund of money collected on toll or ticket payments only gives back revenue for the fee part:
+ * the bill itself was never revenue. Returns the revenue part of `refundCents`.
+ */
+export function refundRevenueCents(refundCents: number, payments: readonly { payment: PassThroughPayment; amountCents: number }[], index: PassThroughIndex | null | undefined): number {
+  let amount = 0;
+  let principal = 0;
+  for (const row of payments) {
+    amount += Math.max(0, Math.round(row.amountCents));
+    principal += paymentPassThrough(row.payment, row.amountCents, index)?.principalCents ?? 0;
+  }
+  if (amount <= 0 || principal <= 0) return refundCents;
+  return refundCents - Math.min(refundCents, Math.round((refundCents * principal) / amount));
+}
+
+/** The toll_charges columns passThroughByPayment reads, for a select(). */
+export const TOLL_LINK_COLUMNS = "id,payment_id,vehicle_id,charge_type,amount,admin_fee,notes,status,agency_due_date,created_at";
+
+/** A toll_charges row (snake_case, as the database returns it) as a TollChargeLink. */
+export function tollLinkFromRow(row: Record<string, unknown>): TollChargeLink {
+  const text = (v: unknown) => (v == null ? null : String(v));
+  return {
+    id: text(row.id),
+    paymentId: text(row.payment_id),
+    vehicleId: text(row.vehicle_id),
+    chargeType: text(row.charge_type),
+    amount: row.amount as number | string | null,
+    adminFee: row.admin_fee as number | string | null,
+    notes: text(row.notes),
+    status: text(row.status),
+    agencyDueDate: text(row.agency_due_date),
+    createdOn: row.created_at ? String(row.created_at).slice(0, 10) : null,
+  };
 }
