@@ -43,7 +43,7 @@ const present = (value: unknown) => value !== undefined && value !== null && val
 
 /** The current month, the current year, All Vehicles. */
 export function defaultEarningsPageScope(today: string): EarningsPageScope {
-  return { year: Number(today.slice(0, 4)) || 0, month: Number(today.slice(5, 7)) || 1, vehicleId: "", week: null };
+  return { year: Number(today.slice(0, 4)) || 0, month: Number(today.slice(5, 7)) || 1, vehicleId: "" };
 }
 
 /** Month and year of a week: the month of its last day through today, so the week now running is this month. */
@@ -62,7 +62,13 @@ export function withPageWeek(scope: EarningsPageScope, day: string, today: strin
 /** Month mode or Week mode. Week opens this week; Month opens the month the week was in. */
 export function withPageMode(scope: EarningsPageScope, mode: "month" | "week", today: string): EarningsPageScope {
   if (mode === "week") return scope.week ? scope : withPageWeek(scope, today, today);
-  return scope.week ? { ...scope, week: null } : scope;
+  return scope.week ? noWeek(scope) : scope;
+}
+
+/** The scope without a week: Month mode (the key is left off, so Month scopes keep their original shape). */
+function noWeek(scope: EarningsPageScope): EarningsPageScope {
+  const { week: _week, ...rest } = scope;
+  return rest;
 }
 
 /** True in Week mode. */
@@ -102,7 +108,7 @@ export function earningsPageScope(search: EarningsPageSearchInput, today: string
   const knownYear = (year: number | null) => (year === null ? null : years.includes(year) ? year : base.year);
   const done = (pick: Pick<EarningsPageScope, "year" | "month">): EarningsPageScope => {
     const year = knownYear(pick.year);
-    return { year, month: year === null ? null : pick.month, vehicleId, week: null };
+    return { year, month: year === null ? null : pick.month, vehicleId };
   };
 
   // Week mode. `ew` stands only while the period keys beside it still name the same days (the other tabs
@@ -220,13 +226,13 @@ export function earningsPageLabel(scope: Pick<EarningsPageScope, "year" | "month
 
 /** The Month dropdown. Picking a month under All Years opens that month of the current year. */
 export function withPageMonth(scope: EarningsPageScope, month: number | null, today: string): EarningsPageScope {
-  if (month === null) return { ...scope, month: null, week: null };
-  return { ...scope, year: scope.year ?? defaultEarningsPageScope(today).year, month, week: null };
+  if (month === null) return { ...noWeek(scope), month: null };
+  return { ...noWeek(scope), year: scope.year ?? defaultEarningsPageScope(today).year, month };
 }
 
 /** The Year dropdown. All Years has no month. */
 export function withPageYear(scope: EarningsPageScope, year: number | null): EarningsPageScope {
-  return year === null ? { ...scope, year: null, month: null, week: null } : { ...scope, year, week: null };
+  return year === null ? { ...noWeek(scope), year: null, month: null } : { ...noWeek(scope), year };
 }
 
 /** A chart bar ("YYYY-MM"): sets the Month and the Year. Clicking the month already selected goes back to All Months of that year. */
@@ -239,7 +245,7 @@ export function withPageBar(scope: EarningsPageScope, monthKey: string, today: s
   const month = Number(m[2]);
   if (month < 1 || month > 12) return scope;
   if (scope.year === year && scope.month === month && !scope.week) return { ...scope, month: null };
-  return { ...scope, year, month, week: null };
+  return { ...noWeek(scope), year, month };
 }
 
 /**

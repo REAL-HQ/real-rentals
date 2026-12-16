@@ -107,11 +107,11 @@ describe("page scope in the URL", () => {
     expect(earningsPageSearch(scope, TODAY)).toMatchObject({ ew: WEEK, em: undefined, ey: undefined });
     expect(earningsPageSearch(earningsPageScope({}, TODAY), TODAY).ew).toBeUndefined();
     expect(earningsPageScope({ ew: "2026-12-27" }, TODAY).week).toBe(WEEK);
-    expect(earningsPageScope({ ew: "garbage" }, TODAY).week).toBeNull();
+    expect(earningsPageScope({ ew: "garbage" }, TODAY).week).toBeUndefined();
   });
 
   test("the default scope stays Month mode", () => {
-    expect(earningsPageScope({}, TODAY)).toMatchObject({ year: 2026, month: 12, week: null });
+    expect(earningsPageScope({}, TODAY)).toEqual({ year: 2026, month: 12, vehicleId: "" });
   });
 
   test("the window is the week through today", () => {
@@ -129,7 +129,7 @@ describe("page scope in the URL", () => {
 
   test("a different period picked on another tab wins over a stale ew", () => {
     const back = earningsPageScope({ ew: WEEK, period: "custom", from: "2026-11-01", through: "2026-11-30" }, TODAY);
-    expect(back.week).toBeNull();
+    expect(back.week).toBeUndefined();
     expect(back).toMatchObject({ year: 2026, month: 11 });
   });
 
@@ -137,11 +137,11 @@ describe("page scope in the URL", () => {
     const month = earningsPageScope({}, TODAY);
     const week = withPageMode(month, "week", TODAY);
     expect(week.week).toBe(WEEK);
-    expect(withPageMode(week, "month", TODAY).week).toBeNull();
-    expect(withPageMonth(week, 11, TODAY)).toMatchObject({ week: null, month: 11 });
+    expect(withPageMode(week, "month", TODAY).week).toBeUndefined();
+    expect(withPageMonth(week, 11, TODAY)).toEqual({ year: 2026, month: 11, vehicleId: "" });
     expect(withPageBar(week, "2026-12-06", TODAY).week).toBe("2026-12-06");
     expect(withPageBar(week, "2026-12-13", TODAY).week).toBe(WEEK);
-    expect(withPageBar(week, "2026-11", TODAY)).toMatchObject({ week: null, month: 11 });
+    expect(withPageBar(week, "2026-11", TODAY)).toEqual({ year: 2026, month: 11, vehicleId: "" });
     expect(withPageWeek(month, "2026-12-30", TODAY).week).toBe(WEEK);
   });
 

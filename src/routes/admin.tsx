@@ -321,7 +321,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 const NAV_PARAMS = ["expiry", "manual", "stype", "doc", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "ew", "grain", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir", "ew"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
