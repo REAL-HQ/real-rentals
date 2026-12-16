@@ -89,6 +89,7 @@ import { formatEarnings } from "@/lib/earnings-hub";
 import { usdCents } from "@/lib/usd-cents";
 import { useNavigate } from "@tanstack/react-router";
 import { DocumentsExpiringChip } from "./DocumentsExpiring";
+import { DealMismatchBanner } from "./DealMismatchBanner";
 import { stripeCollectionsQuery } from "@/lib/stripe-collections-query";
 import { COLLECTIONS_WATCH_STATUSES } from "@/lib/collections-watch";
 import { Button } from "@/components/ui/button";
@@ -679,7 +680,12 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       <BookingFollowupSlot />
       <BookingConversion canView={canSeeCollections} />
 
-      {canSeeCollections ? <DocumentsExpiringChip /> : null}
+      {canSeeCollections ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <DocumentsExpiringChip />
+          <DealMismatchBanner />
+        </div>
+      ) : null}
 
       {/* Fleet snapshot + Applications queue */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
