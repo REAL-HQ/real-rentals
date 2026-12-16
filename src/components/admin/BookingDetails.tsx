@@ -23,7 +23,10 @@ import {
   AlertTriangle,
   Wrench,
   Lock,
+  Handshake,
 } from "lucide-react";
+import { DealBadge, DealsTab } from "@/components/admin/DealsTab";
+import { getRentalDeals } from "@/lib/deals.functions";
 import { getBooking, type BookingDetail } from "@/lib/bookings.functions";
 import { unpaidLateFeeOnPayment } from "@/lib/rental-owes";
 import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
@@ -69,7 +72,7 @@ import { CardPendingBadge, ReservedStageBadge } from "@/components/admin/Insuran
 // names applicants and amounts.
 
 type TabDef = {
-  key: "overview" | "inspections" | "agreements" | "money" | "activity";
+  key: "overview" | "inspections" | "agreements" | "money" | "deals" | "activity";
   label: string;
   icon: typeof CalendarCheck;
   money?: boolean;
@@ -80,6 +83,7 @@ const TABS: readonly TabDef[] = [
   { key: "inspections", label: "Inspections", icon: ClipboardCheck },
   { key: "agreements", label: "Agreements", icon: FileText },
   { key: "money", label: "Payments", icon: CreditCard, money: true },
+  { key: "deals", label: "Deals", icon: Handshake, money: true },
   { key: "activity", label: "Activity", icon: History, money: true },
 ];
 type Tab = TabDef["key"];
@@ -160,6 +164,16 @@ export function BookingDetails({
   const b = d?.booking;
   const money = !!d?.canSeeMoney;
   const tabs = TABS.filter((t) => !t.money || money);
+  // The Deal badge: an active deal on record, with its next payment in one sentence on hover.
+  const loadDeals = useServerFn(getRentalDeals);
+  const [deal, setDeal] = useState<{ active: boolean; next: { date: string; amount: number } | null }>({ active: false, next: null });
+  const onHasDeal = useCallback((next: { date: string; amount: number } | null, active: boolean) => setDeal({ active, next }), []);
+  useEffect(() => {
+    if (!money) return;
+    let live = true;
+    void loadDeals({ data: { rentalId } }).then((r) => { if (live) setDeal({ active: r.deals.some((x) => x.status === "active"), next: r.nextDue }); }).catch(() => {});
+    return () => { live = false; };
+  }, [loadDeals, rentalId, money]);
 
   return (
     <div
@@ -190,6 +204,10 @@ export function BookingDetails({
                   </StatusPill>
                 )}
                 {/* Booking # is assigned by the database; until one exists, show no chip instead of an empty one. */}
+                {deal.active ? <DealBadge nextDue={deal.next} /> : null}
+                {b && money ? (
+                  <button type="button" className="rounded-full border border-border bg-white px-2 py-0.5 text-[12px] font-medium text-[#111114]" onClick={() => setTab("deals")} data-testid="deal-button">Deal</button>
+                ) : null}
                 {b && showBookingNumberTag(persistedNumber(b, "bookingNumber")) ? <RecordNumber label="Booking" value={persistedNumber(b, "bookingNumber")} /> : null}
                 {b && b.phase === "reserved" ? (
                   <ReservedStageBadge applicationId={d?.driver?.applicationId} status={b.status} />
@@ -269,6 +287,7 @@ export function BookingDetails({
               {tab === "inspections" && <Inspections d={d} />}
               {tab === "agreements" && <Agreements d={d} />}
               {tab === "money" && money && <Money d={d} />}
+              {tab === "deals" && money && <DealsTab rentalId={rentalId} onHasDeal={onHasDeal} />}
               {tab === "activity" && money && <Activity rentalId={rentalId} />}
             </>
           )}
