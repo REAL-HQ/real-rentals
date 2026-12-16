@@ -1,29 +1,50 @@
 # Deals go-live: what has to be true before `proposed/deals-activate-v1.sql` runs
 
-Status: the 10 migrated deals are drafts on the live database (applied Dec 16, 2026). Drafts are read by nothing.
-Activating them (draft to active) makes every money view read them. The old hand-kept notes are still in the data,
-so some figures would count the same money twice or move. Do not run the activation SQL until every item below is done.
+Status (Dec 16, 2026): the 10 migrated deals are drafts on the live database. Drafts are read by nothing. This branch
+(PR 798, a draft) makes every money view read the deals once they are active, and proves the figures stay put.
+Nothing here has been merged, deployed or activated.
 
-## What matches today (proved by scripts/deal-golive.test.ts)
-With the deals active and the old tags neutralized, every rental's ledger (Owes, Next Due, overdue, Bookings balance)
-equals today's, for all rentals, with one status chip difference (Damon, below).
+## How an active deal reads
+- **The deal record alone moves a dealt rental's money.** The legacy tags (`[payment-deal]`, `[late-fee-deal]`,
+  `[skip-week]`) stay on the rows as history but stop moving dates or skipping weeks while the rental has an active
+  deal (`rowsUnderDeals` in `deal-schedule.ts`). Rentals without a deal read the tags exactly as before.
+- **Dates:** every row reader takes the deal's Move Due date first (`movedDueByPayment`), then the tag, then the row's own
+  date: Overdue Now (Payments card, snapshot, Earnings), the Payments list status and Due column, the Bookings money
+  table, the driver Payment cell, Fleet Performance On Time and Pricing Suggestions. FLEET status adds `deal_due_on` to an
+  open row a deal moved.
+- **An open row a deal charge carries** (Adam's `4096ec4c`, due Dec 16 for $100) is that charge, not a second one. It is
+  matched on rental, type, open status, nothing collected, and its due date inside the deal's window or on the charge's date
+  (Damon's $200 late fee row on the calendar, by the fee line's date and amount). It stays open and is never voided; its link
+  stays on the charge.
+- **A PAID row that is the money for a deal charge stays matched** (`dealsWithMatchedPayments`): same rental, due on the
+  charge's date, paid exactly the charge's amount after the deal's credits. The deal then shows that charge paid and the row
+  is not counted again. No data is written for this. A recorded allocation always wins.
+- **Chips:** Damon's status chip stays Upcoming while his $200 late fee (Dec 19) shows on the Dec 19 calendar day. A rental on
+  autopay with a charge due today stays Upcoming. Due today is never overdue or Due until the ET day ends.
+- **The Deal chip** ("Deal $850") reads the active deal's Move Due date and the rent and fees due on it; the tag is the fallback.
+- **Schrita's pre-deal $850 link** still settles through `payment-deal-settle.server.ts` (it reads the tag). Keep that
+  writer until her row is paid.
 
-## What blocks activation
-1. **Tags still move money.** Schrita's payment deal and late fee deal tags, and Adam's skip week tag, are read by
-   paymentDealDue, skippedRentWeeks and parsePaymentDeal at about 12 places (rental-ledger, week-calendar,
-   earnings-outlook, payments-summary, fleet-performance, driver-payment-status, PaymentsPanel, BookingDetails,
-   late-fee-deals). With the deal also active, Schrita's balance doubles ($882.62 becomes $1,415.24). Each place has to
-   read the deal's move_due and skip lines instead (a helper `movedDueByPayment(deals)`), or the tags must be neutralized.
-2. **Payments Overdue card.** payments-summary decides overdue from the tag date. With the tag ignored, Schrita's
-   moved $500 row reads overdue ($600 becomes $1,100, 2 renters).
-3. **This Week Expected and the week calendar** are only deal aware after PR 796. Re-take the golden on that tip.
-4. **Damon.** His chip changes from Upcoming to Due, and his $200 late fee appears on the Dec 19 calendar day.
-   Confirm that is wanted.
-5. **Adam's open $100 row** (4096ec4c). Tested both ways with the deals active and the tags neutralized: if the row stays open, his Next Due reads $128.55 instead of $100 (the row is not matched to the deal charge); if the row is voided, every figure matches. But FLEET status reads that row for his balance. Either teach the resolver to match the row to the deal charge, or teach FLEET status the deals, before activation. Do not void it silently.
-6. **Schrita's $850 link** was made before deals existed (no dealLineId in its metadata). Her payment settles through
-   payment-deal-settle.server.ts (it reads the tag). Keep that writer until her row is paid.
-7. Scheduled charges: the activation SQL cancels the ones the deals replace (Adam c25ca4a0, Damon 55b42865).
+## What the tests prove (`scripts/deal-golive.test.ts`)
+On two captures of the live data (Dec 15 before the deals, Dec 16 after PR 796 was deployed), with the deals active and the
+rows exactly as stored: every rental's Owes, Next Due, overdue, charges, chip and Bookings balance, the Overview and Payments
+cards, FLEET status, the Earnings outlook (leaving out the 2 scheduled charges activation cancels) and every calendar day
+equal that day's figures with no deals, except Adam's calendar (below). Also tested: Adam's row open and paid, Schrita's moved
+row on the Overdue card, the Deal chip, and the activation SQL.
+
+## Owner decision: Adam's calendar (Dec 16, 2026)
+Under his deal the Dec 14 week is waived and $100 is due Dec 16. Bookings and FLEET already say that, so the old calendar
+line (the waived week as $350 Paid, nothing on Dec 16) was the inconsistency. On the Dec 15 snapshot the deal values are
+asserted: This Week Expected $3,632.62 (was $3,882.62), week projected $3,632.62, remaining $2,482.62, month projected
+$12,310.98, remaining $7,282.62. On the Dec 16 capture the old and deal figures are identical.
+
+## Still open before the activation SQL runs
+1. **Damon's late fee line.** The migrated draft has his $200 late fee due Dec 19, matching his row today. If his rows are
+   moved to Dec 10 (data work in progress), the draft's date and the row must move together, or the calendar shows the fee
+   twice. Re-take the capture and re-run this test after that data change.
+2. **Re-take the capture the day of activation** (Adam may have paid; his paid case is tested, not yet live).
+3. Scheduled charges: the activation SQL cancels the ones the deals replace (Adam c25ca4a0, Damon 55b42865).
 
 ## Order when ready
-Merge the release code, apply the activation SQL, then re-read Adam, Schrita and Damon, Overview, Payments and the calendar.
-deal_stripe_apply stays off.
+Merge the release code and deploy it, apply the activation SQL, then re-read Adam, Schrita and Damon, Overview, Payments, the
+calendar and Earnings. `deal_stripe_apply` stays off.
