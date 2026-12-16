@@ -33,7 +33,7 @@ import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart 
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
-import { paymentDealDue, withPaymentDealDates } from "@/lib/payment-deal";
+import { paymentDealDue, skippedRentWeeks, withPaymentDealDates } from "@/lib/payment-deal";
 import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 
 // ---------------------------------------------------------------------------
@@ -492,6 +492,23 @@ export function rentalLedger(args: {
     if (amount > 0) upcoming = { date: nextRentDue, amount };
   }
 
+  // An open rent row dated after today but before the next rent date is the next payment (Adam Waez,
+  // Dec 15 2026: weekly rent skipped, $100 prorated rent due Wed Dec 16, then $350 from Dec 21).
+  // It is not a late charge yet, so it is upcoming on its own date until that day ends.
+  if (rentalIsOnSchedule(rental) && !activePlan && standing.cadence !== "daily") {
+    const aheadRows = rows
+      .map((p, i) => ({ p, s: standingRows[i]! }))
+      .filter(({ p, s }) => {
+        if (chargeKindOf(p) !== "rent" || !isOpenRent(s) || superseded.has(s) || covered.has(s)) return false;
+        if (p.id && dealByRow.has(p.id)) return false;
+        const due = ymd(p.dueDate);
+        return !!due && due > today && (!upcoming || due < upcoming.date) && openRowOwed(p) > 0.004;
+      })
+      .sort((a, b) => String(ymd(a.p.dueDate)).localeCompare(String(ymd(b.p.dueDate))));
+    const next = aheadRows[0];
+    if (next) upcoming = { date: ymd(next.p.dueDate)!, amount: money(openRowOwed(next.p)) };
+  }
+
   // A deal week still ahead: show it as the upcoming rent on its own date when nothing else is.
   if (!upcoming && pendingDealWeeks.length) {
     const pw = pendingDealWeeks.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -691,7 +708,7 @@ export function paymentNet(p: LedgerPayment): number {
  * Nothing before start_date or after end_date. Days a daily plan covers are
  * charged by the day instead.
  */
-export function scheduledRent(rental: LedgerRental, from: string, through: string, plan?: DailyRentPlan | null): { amount: number; dates: string[]; dailyDays: number } {
+export function scheduledRent(rental: LedgerRental, from: string, through: string, plan?: DailyRentPlan | null, skipWeeks?: readonly string[] | null): { amount: number; dates: string[]; dailyDays: number } {
   if (String(rental.status ?? "active").trim().toLowerCase() !== "active") return { amount: 0, dates: [], dailyDays: 0 };
   const weekly = n(rental.weeklyRate);
   const due = ymd(rental.nextPaymentDue);
@@ -706,7 +723,7 @@ export function scheduledRent(rental: LedgerRental, from: string, through: strin
     let cursor = delta <= 0 ? addDaysISO(due, -Math.floor(-delta / 7) * 7) : addDaysISO(due, Math.ceil(delta / 7) * 7);
     for (let i = 0; i < 60 && cursor <= through; i++) {
       if (end && cursor > end) break;
-      if (cursor >= from && (!start || cursor >= start) && !inPlan(cursor)) dates.push(cursor);
+      if (cursor >= from && (!start || cursor >= start) && !inPlan(cursor) && !skipWeeks?.includes(cursor)) dates.push(cursor);
       cursor = addDaysISO(cursor, 7);
     }
   }
@@ -736,7 +753,7 @@ export function expectedInRange(args: {
 }): ExpectedSummary {
   const byKind = zero();
   const payments = withoutSupersededCharges(args.payments);
-  const sched = scheduledRent(args.rental, args.from, args.through, args.dailyPlan);
+  const sched = scheduledRent(args.rental, args.from, args.through, args.dailyPlan, skippedRentWeeks(args.payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id)));
   byKind.rent = sched.amount;
   // A rent row billed in the window on a week the schedule does not know about (no start
   // date, or a moved billing day) is still expected: count it once per week.

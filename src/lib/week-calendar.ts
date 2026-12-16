@@ -33,7 +33,7 @@ import {
 import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
-import { paymentDealDue } from "@/lib/payment-deal";
+import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -176,9 +176,10 @@ export function expectedItemsInRange(args: {
   const payments = withoutSupersededCharges(args.payments);
   const plan = args.dailyPlan ?? null;
   const out: ScheduledDraft[] = [];
-  const sched = scheduledRent(rental, from, through, plan);
-  const weekly = n(rental.weeklyRate);
   const mine = payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
+  // A week a payment deal skipped (payment-deal.ts [skip-week]) is not on the weekly schedule.
+  const sched = scheduledRent(rental, from, through, plan, skippedRentWeeks(mine));
+  const weekly = n(rental.weeklyRate);
   const rentRows = mine.filter((p) => chargeKindOf(p) === "rent" && !NOT_EXPECTED.has(statusOf(p)) && statusOf(p) !== "refunded" && n(p.amount) > 0.004);
   for (const d of sched.dates) {
     // The rent row billed for this date, when there is one (shown as its status).
@@ -377,6 +378,13 @@ function statusFor(
   if (row) {
     // Rent settles by week (below), never by one row's status: a small daily-plan row is not the week.
     if (item.kind === "rent" && ctx.covered.has(item.paymentId!)) return "paid";
+    // A row that carries a skipped-week deal is its own charge: the rent the schedule expects
+    // before the next rent date was voided or replaced, so it is not "paid" by that date moving on.
+    if (item.kind === "rent" && parseSkippedWeeks(row.notes).length > 0) {
+      const bal = row.balanceDue == null || row.balanceDue === "" ? null : n(row.balanceDue);
+      if (PAID.has(statusOf(row)) || (bal != null && bal <= 0.004 && n(row.amount) > 0)) return "paid";
+      return item.date < ctx.today ? "overdue" : "due";
+    }
     if (item.kind !== "rent") {
       if (PAID.has(statusOf(row))) return "paid";
       const bal = row.balanceDue == null || row.balanceDue === "" ? null : n(row.balanceDue);
