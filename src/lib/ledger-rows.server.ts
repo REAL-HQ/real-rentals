@@ -13,26 +13,30 @@ import {
   type LedgerPayment,
 } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
+import type { DealRecord } from "@/lib/deal-schedule";
 
 const PAGE = 5000;
 
-export type LedgerRows = { rentalRows: Record<string, unknown>[]; payments: LedgerPayment[]; plans: Map<string, DailyRentPlan> };
+/** deals: active deals on the active rentals (deal-records.server.ts; empty until migration 0033 is applied). */
+export type LedgerRows = { rentalRows: Record<string, unknown>[]; payments: LedgerPayment[]; plans: Map<string, DailyRentPlan>; deals: DealRecord[] };
 
 export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: string; paidThrough: string }): Promise<LedgerRows> {
   const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+  const { loadActiveDeals } = await import("@/lib/deal-records.server");
   const { data: rentals, error } = await supabaseAdmin.from("rentals").select(LEDGER_RENTAL_COLUMNS).eq("status", "active").limit(PAGE);
   if (error) throw new Error(error.message);
   if ((rentals ?? []).length >= PAGE) throw new Error("Too many rental rows to total.");
   const rentalRows = (rentals ?? []) as unknown as Record<string, unknown>[];
   const rentalIds = rentalRows.map((r) => String(r.id));
 
-  const [onActive, overdueOpen, paidInRange, plans] = await Promise.all([
+  const [onActive, overdueOpen, paidInRange, plans, deals] = await Promise.all([
     rentalIds.length
       ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", rentalIds).limit(PAGE)
       : Promise.resolve({ data: [], error: null }),
     supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", [...OVERDUE_ROW_STATUSES]).limit(PAGE),
     supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", ["paid", "refunded"]).gte("paid_date", range.paidFrom).lte("paid_date", range.paidThrough).limit(PAGE),
     loadDailyRentPlans(supabaseAdmin),
+    rentalIds.length ? loadActiveDeals(supabaseAdmin, { rentalIds }) : Promise.resolve([] as DealRecord[]),
   ]);
   for (const res of [onActive, overdueOpen, paidInRange]) {
     if (res.error) throw new Error(res.error.message);
@@ -61,5 +65,5 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
       if (p.id) byId.set(p.id, p);
     }
   }
-  return { rentalRows, payments: [...byId.values()], plans };
+  return { rentalRows, payments: [...byId.values()], plans, deals };
 }

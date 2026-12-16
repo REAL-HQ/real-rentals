@@ -1,3 +1,5 @@
+import { snapshotWithDeals } from "@/lib/deal-resolver";
+import type { DealRecord } from "@/lib/deal-schedule";
 import { paymentDealDue } from "@/lib/payment-deal";
 // The summary cards at the top of Payments (Overdue Now, Due This Week, Collected This Week,
 // In Collections, Failed Payments). Pure: PaymentsPanel passes the same rows, covered-row set
@@ -185,6 +187,8 @@ export function buildPaymentsSummary(input: {
   now?: Date;
   /** Daily rent plans by rental id (from the ledger snapshot), so daily days are scheduled by the day. */
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  /** Active deals (sent with the ledger snapshot), so the cards match Bookings and the calendar. */
+  deals?: readonly DealRecord[] | null;
 }): PaymentsSummary {
   const now = input.now ?? new Date();
   const today = easternToday(now);
@@ -194,8 +198,9 @@ export function buildPaymentsSummary(input: {
 
   // 2 and 3. Due This Week and Collected vs Expected: the shared ledger, the same
   // numbers Overview and the FLEET status read (rental-ledger.ts).
-  const snapshot = buildLedgerSnapshot({
+  const snapshot = snapshotWithDeals({
     today,
+    deals: input.deals ?? null,
     rentals: (input.rentals ?? []).map((r) => ledgerRentalFromRow(r as Record<string, unknown>)),
     payments: payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)),
     dailyPlans: input.dailyPlans ?? null,

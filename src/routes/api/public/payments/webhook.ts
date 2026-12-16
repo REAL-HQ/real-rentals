@@ -469,6 +469,19 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
       changed = ins.data?.length ?? 0; // 0 when a duplicate event lost the insert race
     }
   }
+  // A payment on a deal line's link (metadata.dealLineId): applied to that line on the deal record
+  // (deal-settle.server.ts). Every paid event, replays included; unique keys keep it to one allocation.
+  if (status === 'paid' && pi?.metadata?.dealLineId) {
+    try {
+      const row = ids.length === 1
+        ? { id: ids[0] }
+        : (await admin.from('payments').select('id').eq('stripe_payment_intent_id', pi.id).maybeSingle()).data;
+      const { settleDealLinePayment } = await import('@/lib/deal-settle.server');
+      await settleDealLinePayment(admin, { metadata: pi.metadata, amountCents: Number(pi.amount_received ?? pi.amount ?? 0), paymentId: row?.id ?? null, rentalId: rentalId ?? null });
+    } catch (e) {
+      console.error('deal line settle failed', pi.id, e instanceof Error ? e.message : e);
+    }
+  }
 
   // Driver notice, exactly once per outcome. Our own collection flow usually
   // settles the row before this event arrives (so `changed` is 0), yet the

@@ -155,6 +155,12 @@ export function buildFleetPerformance(input: {
   listedWeeklyRates?: Readonly<Record<string, unknown>>;
   /** Daily rent plans by rental id (app_settings.daily_rent_plans), so a daily-plan day is covered only by money applied to it, as in Bookings. Omit for none. */
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  /**
+   * Recorded week covers (rental_payment_covers): payment id to the due date of the rent week it pays.
+   * A covering payment is judged against that week's due date, so a week paid after it was due counts as
+   * late even when the payment row carries a later date. Omit for none.
+   */
+  weekCovers?: ReadonlyMap<string, string> | null;
 }): FleetPerformance {
   const { today } = input;
   const win = performanceWindow(today, input.period);
@@ -206,7 +212,8 @@ export function buildFleetPerformance(input: {
     if (got && got.day >= win.from && got.day <= win.through) collected.set(vid, (collected.get(vid) ?? 0) + got.net);
     // On time pay rate: rent that came due in the period and is either paid or overdue.
     // The due date Bookings uses: a payment deal moves an open row to the agreed day (payment-deal.ts).
-    const dueDay = dueDayOf(p);
+    const coverDue = p.id != null ? input.weekCovers?.get(String(p.id)) ?? null : null;
+    const dueDay = coverDue ?? dueDayOf(p);
     if (!dueDay || dueDay < win.from || dueDay > win.through || isNotBilledStatus(p.status)) return;
     // A $0 row (a zero-dollar record of a week settled elsewhere) is not a payment that came due.
     if (!(Number(p.amount) > 0.004)) return;
@@ -215,6 +222,14 @@ export function buildFleetPerformance(input: {
     const dealDue = parsePaymentDeal(p.notes)?.due ?? null;
     const slot = due.get(vid) ?? { due: 0, onTime: 0 };
     const credit = creditedOn(p);
+    // A recorded cover: one due, the week it pays, on time only when paid by that week's due date (or a later deal date).
+    if (coverDue && credit) {
+      const limit = dealDue && dealDue > coverDue ? dealDue : coverDue;
+      slot.due += 1;
+      if (credit.paidDay <= limit) slot.onTime += 1;
+      due.set(vid, slot);
+      return;
+    }
     if (!credit && coverDay.has(i)) {
       const cover = coverDay.get(i) ?? null;
       const limit = dealDue && dealDue > dueDay ? dealDue : dueDay;

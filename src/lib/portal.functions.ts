@@ -339,7 +339,9 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
           const rentalRow = ledgerRentalFromRow(lr);
           const payments = ((lp ?? []) as any[]).map(ledgerPaymentFromRow);
           const dailyPlan = plans.get(rental.id) ?? null;
-          const ledger = rentalLedger({ today, rental: rentalRow, payments, dailyPlan });
+          const { rentalDeals } = await import("@/lib/deal-records.server");
+          const deals = await rentalDeals(supabaseAdmin, [rental.id]);
+          const ledger = rentalLedger({ today, rental: rentalRow, payments, dailyPlan, deals });
           ledgerDue = { next_due: ledger.nextDue, owed_now: ledger.owedNow };
           const { driverBalanceSummary, mergeBalanceCredits } = await import("@/lib/driver-balance");
           const stored = await readStoredCredits(supabaseAdmin, appIds);
@@ -348,6 +350,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
             rental: rentalRow,
             payments,
             dailyPlan,
+            deals,
             credits: mergeBalanceCredits(stored, payments),
           });
         }

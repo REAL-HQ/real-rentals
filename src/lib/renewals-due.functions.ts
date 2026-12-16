@@ -214,9 +214,11 @@ export const getRenewalsDue = createServerFn({ method: "POST" })
     const ledgerNextDue = new Map<string, string | null>();
     if (!ledgerPayQ.truncated) {
       const ledgerPayments = (ledgerPayQ.rows as unknown as Record<string, unknown>[]).map(ledgerPaymentFromRow);
+      const { rentalDeals } = await import("@/lib/deal-records.server");
+      const deals = await rentalDeals(supabaseAdmin, rentalIds);
       for (const row of ledgerRentalQ.rows as unknown as Record<string, unknown>[]) {
         const rental = ledgerRentalFromRow(row);
-        const ledger = rentalLedger({ today, rental, payments: ledgerPayments.filter((p) => p.rentalId === rental.id), dailyPlan: plans.get(rental.id) ?? null });
+        const ledger = rentalLedger({ today, rental, payments: ledgerPayments.filter((p) => p.rentalId === rental.id), dailyPlan: plans.get(rental.id) ?? null, deals });
         ledgerNextDue.set(rental.id, ledger.nextRentDue);
       }
     }

@@ -195,6 +195,8 @@ export type OwnerPnlDirectory = {
   reimbursements?: ReimbursementMoneyRow[];
   /** Daily rent plans by rental id, for the shared covered-rent rule. Empty means weekly cadence. */
   dailyPlans?: ReadonlyMap<string, import("@/lib/rent-standing").DailyRentPlan>;
+  /** Active deals on record (deal-schedule.ts), so receivables match Payments. */
+  deals?: readonly import("@/lib/deal-schedule").DealRecord[];
   /**
    * toll_charges rows billed on a payments row (payment_id set). Toll and ticket money is pass-through:
    * Revenue counts only our fee on it (lib/pass-through.ts). Absent means no payment is known to be a bill.

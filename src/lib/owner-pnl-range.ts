@@ -1,6 +1,7 @@
 import { isReservationRow, paymentCategory, paymentCategoryLabel } from "@/lib/payment-category";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
-import { buildLedgerSnapshot, coveredRentIds, type LedgerPayment, type LedgerRental } from "@/lib/rental-ledger";
+import { snapshotWithDeals } from "@/lib/deal-resolver";
+import { coveredRentIds, type LedgerPayment, type LedgerRental } from "@/lib/rental-ledger";
 import { countsAsOwed, feesOnlyLeft, isOverdueRow, type SummaryPayment } from "@/lib/payments-summary";
 import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
@@ -1153,11 +1154,12 @@ export function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFil
     return (payment.type ?? "").trim().toLowerCase() !== "deposit";
   });
   const scoped = live.filter(paymentMatches);
-  const snapshot = buildLedgerSnapshot({
+  const snapshot = snapshotWithDeals({
     today,
     rentals: directory.rentals.filter(rentalMatches).map(ownerLedgerRental),
     payments: scoped.map(ownerLedgerPayment),
     dailyPlans: plans,
+    deals: directory.deals ?? null,
   });
   const overdueCents = Math.round(snapshot.overdue.total * 100);
   const overdueCount = overdueCents > 0 ? snapshot.overdue.rows : 0;

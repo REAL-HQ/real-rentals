@@ -90,6 +90,20 @@ export async function loadLateFeeContext(admin: Admin, rentalIds: string[]): Pro
   }
   for (const [id, list] of deals as Map<string, LedgerDeal[]>) ctx.dealsBy.set(id, list);
   for (const [id, list] of caps as Map<string, LedgerCap[]>) ctx.capsBy.set(id, list);
+  // Deals on record (deal-late-fees.ts): waived and moved days accrue no fee, caps and forgiveness hold.
+  // Empty until migration 0033 is applied.
+  try {
+    const { loadActiveDeals } = await import("@/lib/deal-records.server");
+    const { lateFeeRulesFromDeals, mergeLateFeeRules } = await import("@/lib/deal-late-fees");
+    const rules = lateFeeRulesFromDeals(await loadActiveDeals(admin, { rentalIds }));
+    for (const [id, extra] of rules) {
+      const merged = mergeLateFeeRules(ctx.dealsBy.get(id), ctx.capsBy.get(id), extra);
+      ctx.dealsBy.set(id, merged.windows);
+      ctx.capsBy.set(id, merged.caps);
+    }
+  } catch {
+    // No deal record readable: the rules above stand.
+  }
   return ctx;
 }
 

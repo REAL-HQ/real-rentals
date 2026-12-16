@@ -28,6 +28,9 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
       loadDailyRentPlans(supabaseAdmin),
     ]);
     for (const r of [veh, rentals, payments]) if (r.error) throw new Error(r.error.message);
+    const { loadPaymentCovers } = await import("@/lib/deal-records.server");
+    const { coverDueByPayment } = await import("@/lib/deal-schedule");
+    const weekCovers = coverDueByPayment(await loadPaymentCovers(supabaseAdmin));
     const rows = ((veh.data ?? []) as any[]).filter(isPerformanceVehicle);
     const ids = rows.map((v) => String(v.id));
     const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
@@ -35,5 +38,5 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
       id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null,
       plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: thumbs.get(String(v.id)) ?? null,
     }));
-    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, weekCovers, listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
   });

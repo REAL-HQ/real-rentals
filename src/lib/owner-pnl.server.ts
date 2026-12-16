@@ -175,8 +175,11 @@ export async function loadOwnerPnlDirectory(
     ? []
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
   const people = peopleFrom(applications, rentals);
+  // Deals on record (empty until migration 0033 is applied), so receivables match Payments.
+  const deals = await import("@/lib/deal-records.server").then(({ loadActiveDeals }) => loadActiveDeals(supabase)).catch(() => []);
   return {
     dailyPlans,
+    deals,
     tollLinks: tollRows.map((row) => tollLinkFromRow(row)),
     expenses: expenses.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, category: row.category, amount: row.amount,

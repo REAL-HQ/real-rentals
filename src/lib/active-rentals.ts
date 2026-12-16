@@ -1,3 +1,4 @@
+import type { DealRecord } from "@/lib/deal-schedule";
 // Read-only rules for the Active Rentals board. No database access.
 //
 // Money, incidents, and driver issues are manager data. A failed read stays
@@ -278,6 +279,8 @@ export function buildActiveRentalRows(args: {
   documentDates: ReadResult<{ rentalId: string; dates: Array<string | null | undefined> }>;
   /** Daily rent plans by rental id (app_settings.daily_rent_plans). */
   dailyPlans?: Map<string, DailyRentPlan>;
+  /** Active deals on record (deal-schedule.ts); each rental's deals shape its Due, Overdue and Owes. */
+  deals?: readonly DealRecord[] | null;
 }): ActiveRentalRow[] {
   const documentByRental = new Map<string, Array<string | null | undefined>>();
   if (args.documentDates.ok) {
@@ -306,6 +309,7 @@ export function buildActiveRentalRows(args: {
             },
             payments: args.payments.rows.filter((p) => p.rentalId === rental.id).map(toLedger),
             dailyPlan: plan,
+            deals: args.deals ?? null,
           })
         : null;
       return {

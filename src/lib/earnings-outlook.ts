@@ -43,7 +43,8 @@ import { addDaysISO, type DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
 import { paymentDealDue, skippedRentWeeks } from "@/lib/payment-deal";
-import { expectedItemsInRange } from "@/lib/week-calendar";
+import { expectedItemsInRange, scheduledItemsForRental } from "@/lib/week-calendar";
+import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
 import { feePortionCents, passThroughByPayment, type TollChargeLink } from "@/lib/pass-through";
 import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
 
@@ -95,6 +96,8 @@ export type EarningsOutlook = {
   scheduledCents: number;
   /** Reservations left out of Upcoming, and why (no pickup date, pickup date passed, no rate). */
   reservedSkipped: ReservedSkip[];
+  /** Active rentals paused in Stripe with no deal on record: the pause alone is a warning, never a rent holiday once deals are recorded. */
+  pausedNoDeal?: string[];
   /** Scheduled charges left out of Upcoming, and why. */
   scheduledSkipped: ScheduledSkip[];
 };
@@ -118,6 +121,11 @@ export function buildEarningsOutlook(input: {
   scheduledCharges?: readonly ScheduledCharge[];
   /** toll_charges rows billed to renters (pass-through.ts): only our fee on them is expected revenue. */
   tollCharges?: readonly TollChargeLink[];
+  /**
+   * Deals on record (deal-schedule.ts). A rental with an active deal is projected from the shared resolver
+   * (its dated items, the deal decides and a Stripe pause does not); every other rental as before.
+   */
+  deals?: readonly DealRecord[] | null;
 }): EarningsOutlook {
   const { today } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
@@ -154,6 +162,7 @@ export function buildEarningsOutlook(input: {
   };
 
   const active = input.rentalRows.filter((r) => String(r.status ?? "active").trim().toLowerCase() === "active");
+  const dealt = new Set(activeDeals(input.deals).map((d) => d.rentalId));
   const vehicleOf = new Map<string, string | null>(input.rentalRows.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
   // Payment's own vehicle, then the rental's vehicle (closed rentals included
   // once their row is loaded). A missing both stays unassigned.
@@ -183,6 +192,7 @@ export function buildEarningsOutlook(input: {
   if (tomorrow <= upcomingThrough) {
     for (const row of active) {
       const rental = ledgerRentalFromRow(row);
+      if (dealt.has(rental.id)) continue;
       const plan = plans.get(rental.id) ?? null;
       const vehicleId = vehicleOf.get(rental.id) ?? null;
       const driverId = driverOfRental.get(rental.id) ?? null;
@@ -207,7 +217,7 @@ export function buildEarningsOutlook(input: {
   // Overdue: the fleetOverdue rule, split by the month each amount was due.
   const ledgers = active.map((row) => {
     const rental = ledgerRentalFromRow(row);
-    return rentalLedger({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null });
+    return rentalLedger({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null, deals: input.deals ?? null });
   });
   const covered = coveredRentIds(payments, plans);
   const activeIds = new Set(ledgers.map((l) => l.rentalId));
@@ -226,7 +236,8 @@ export function buildEarningsOutlook(input: {
     const rowsCents = mine.reduce((s, p) => s + cents(rowBalance(p)), 0);
     const ledgerCents = cents(l.overdueNow);
     if (Math.max(rowsCents, ledgerCents) <= 0) continue;
-    if (rowsCents >= ledgerCents) {
+    // A rental with a deal: the deal's ledger decides what is past due.
+    if (rowsCents >= ledgerCents && !dealt.has(l.rentalId)) {
       for (const p of mine) if (p.id) countedInOverdue.add(p.id);
       for (const p of mine) add(dayOf(p.dueDate, today), vehicleFor(p) ?? vehicleId, "overdueCents", revenueCents(p, cents(rowBalance(p)), driverId, "overdue"), driverId);
       continue;
@@ -257,6 +268,7 @@ export function buildEarningsOutlook(input: {
     for (const l of ledgers) {
       const vehicleId = vehicleOf.get(l.rentalId) ?? null;
       const driverId = driverOfRental.get(l.rentalId) ?? null;
+      if (dealt.has(l.rentalId)) continue;
       const paused = isRentPaused(pauses, l.rentalId, today, today);
       let todayRent = 0;
       let hadCharge = false;
@@ -304,7 +316,7 @@ export function buildEarningsOutlook(input: {
   for (const row of active) {
     const rental = ledgerRentalFromRow(row);
     const mine = byRental.get(rental.id) ?? [];
-    if (!mine.some((p) => paymentDealDue(p))) continue;
+    if (dealt.has(rental.id) || !mine.some((p) => paymentDealDue(p))) continue;
     const vehicleId = vehicleOf.get(rental.id) ?? null;
     const driverId = driverOfRental.get(rental.id) ?? null;
     const dealDates = new Set(mine.map((p) => paymentDealDue(p)).filter(Boolean) as string[]);
@@ -334,6 +346,7 @@ export function buildEarningsOutlook(input: {
     const mine = byRental.get(rental.id) ?? [];
     const vehicleId = vehicleOf.get(rental.id) ?? null;
     const driverId = driverOfRental.get(rental.id) ?? null;
+    if (dealt.has(rental.id)) continue;
     for (const p of mine) {
       if (p.id && scheduledLinked.has(p.id)) continue;
       // A scheduled charge for the same rental, amount and day already counts it (Damon's $200 late fees, Dec 19).
@@ -347,6 +360,23 @@ export function buildEarningsOutlook(input: {
       const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
       if (!(bal > 0.004)) continue;
       add(d, vehicleId, "upcomingCents", revenueCents(p, cents(bal), driverId, "upcoming"), driverId);
+    }
+  }
+
+  // Rentals with a deal: every dated item still open from today on (rent, deal charges, tolls at our fee),
+  // from the same resolver Bookings, Payments and the calendar read. Past due items are in Overdue above.
+  for (const row of active) {
+    const rental = ledgerRentalFromRow(row);
+    if (!dealt.has(rental.id) || today > upcomingThrough) continue;
+    const mine = byRental.get(rental.id) ?? [];
+    const rowById = new Map(mine.filter((p) => p.id).map((p) => [String(p.id), p]));
+    const vehicleId = vehicleOf.get(rental.id) ?? null;
+    const driverId = driverOfRental.get(rental.id) ?? null;
+    const { items } = scheduledItemsForRental({ today, from: today, through: upcomingThrough, rental, payments: mine, dailyPlan: plans.get(rental.id) ?? null, deals: input.deals ?? null });
+    for (const x of items) {
+      if (x.status === "paid" || x.status === "overdue" || !(x.amount > 0.004)) continue;
+      const row = x.paymentId ? rowById.get(x.paymentId) : undefined;
+      add(x.date.slice(0, 7), vehicleId, "upcomingCents", row ? revenueCents(row, cents(x.amount), driverId, "upcoming") : cents(x.amount), driverId);
     }
   }
 
@@ -378,7 +408,8 @@ export function buildEarningsOutlook(input: {
     overdueCents = target;
   }
   const closedOverdueCents = entries.filter((e) => e.closed).reduce((s, e) => s + e.overdueCents, 0);
-  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents, pausedCents, reservedCents, scheduledCents, reservedSkipped, scheduledSkipped: scheduled.skipped };
+  const pausedNoDeal = input.deals && input.rentPauses ? [...input.rentPauses.keys()].filter((id) => activeIds.has(id) && !dealt.has(id)).sort() : undefined;
+  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents, pausedCents, reservedCents, scheduledCents, reservedSkipped, scheduledSkipped: scheduled.skipped, ...(pausedNoDeal ? { pausedNoDeal } : {}) };
 }
 
 /** Upcoming and Overdue for one year's months (and one vehicle, when set), in cents. */
