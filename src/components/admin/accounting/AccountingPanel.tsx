@@ -26,14 +26,13 @@ import {
   kpiFilterKeys,
   listOnlyScope,
   periodDays,
-  periodWithBasis,
   compactRange,
   readAccountingFilters,
   recordCount,
   resetFilters,
   type AccountingFilters,
 } from "@/lib/accounting-filters";
-import { managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
+import { cardTotalsThrough, managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
 import { LEDGER_EXTRA_CATEGORIES, LEDGER_SOURCE_OPTIONS } from "@/lib/accounting-expense-ledger";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT, notifyExpensesChanged } from "@/lib/expenses-changed-event";
@@ -237,6 +236,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const [ledgerTotal, setLedgerTotal] = useState<{ key: string; page: ExpensePage | null } | null>(null);
   const [reimbursementTotal, setReimbursementTotal] = useState<{ key: string; rows: RenterReimbursement[] | null } | null>(null);
   const listKeys = useRef({ revenue: "", ledger: "", reimbursements: "" });
+  const [ledgerCardTotal, setLedgerCardTotal] = useState<{ key: string; page: ExpensePage | null } | null>(null);
   const [reimbursements, setReimbursements] = useState<RenterReimbursement[] | null>(null);
 
   // ---- modals
@@ -301,6 +301,11 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // Totals do not depend on sort or page, so those stay out of the keys.
   const revenueKey = JSON.stringify({ ...revenueParams, sort: null, dir: null, page: null, day });
   const ledgerKey = JSON.stringify({ ...ledgerParams, sort: null, dir: null, page: null, day });
+  // A filtered Ledger card uses the list total, but only rows dated through today (cardTotalsThrough).
+  // The table still lists later rows; a second read (one row, totals only) leaves them off the card.
+  const ledgerCardThrough = cardTotalsThrough(ledgerParams.through, day);
+  const ledgerCardCapped = ledgerParams.through !== ledgerCardThrough;
+  const ledgerCardKey = JSON.stringify({ ...ledgerParams, through: ledgerCardThrough, sort: null, dir: null, page: null, day });
   const reimbursementKey = JSON.stringify({ from: days?.from ?? null, to: days?.through ?? null, v: filters.vehicleId, r: filters.renterId, m: filters.source, q, day });
   listKeys.current = { revenue: revenueKey, ledger: ledgerKey, reimbursements: reimbursementKey };
 
@@ -353,7 +358,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // car, renter, source or category filter is on (earnings-metrics scopeTollCents), and always through
   // today. All Years used to read with no end date, so a bill dated after today was in its card only.
   const tollVehicle = ownerOverview ? "" : filters.vehicleId || "";
-  const tollThrough = days?.through ?? (ownerOverview ? day : null);
+  // Every tab reads through today at the latest (cardTotalsThrough): the Expenses tab used to read This Month
+  // through the 31st, so a toll dated tomorrow was in its cards but not in Overview (t1160u).
+  const tollThrough = cardTotalsThrough(days?.through, day);
   const tollScope = JSON.stringify({ from: days?.from ?? null, through: tollThrough, vehicle: tollVehicle });
   const [tollRead, setTollRead] = useState<{ key: string; cents: number | null; byDay: Record<string, number> | null; byMonth: Record<string, number> | null } | null>(null);
   useEffect(() => {
@@ -365,6 +372,17 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     return () => { cancelled = true; };
   }, [source, tollScope, refreshKey, readLedger, moneyTick]);
   const tollsNow = tollRead && tollRead.key === tollScope ? tollRead : null;
+  const ledgerCardRead = source === "owner_pnl" && state.view === "expenses" && (state.sub ?? "ledger") === "ledger" && ledgerCardCapped;
+  useEffect(() => {
+    if (!ledgerCardRead) return;
+    let cancelled = false;
+    const key = ledgerCardKey;
+    readLedger({ data: { ...ledgerParams, through: ledgerCardThrough, page: 1, pageSize: 1 } })
+      .then((p) => { if (!cancelled) setLedgerCardTotal({ key, page: p ?? null }); })
+      .catch(() => { if (!cancelled) setLedgerCardTotal({ key, page: null }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ledgerCardRead, ledgerCardKey, refreshKey, readLedger, moneyTick]);
   // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
   // overlay, By Vehicle and every other pill.
   const earningsScope = useMemo(() => metricsScope({
@@ -443,8 +461,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
-  // One compact muted line under the cards (Dolmar t918u): the cards already say "This Month · Actuals Through ...",
-  // so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
+  // One compact muted line under the cards (Dolmar t918u): the cards show only label and amount (t1160u) and the
+  // toolbar holds the period, so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
   const rangeLine = state.view === "overview" && source === "owner_pnl" && owner.view
     ? compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)
     : "";
@@ -475,7 +493,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const listTotals: ListTotals | null = listSection === "revenue"
     ? pickListTotals("revenue", revenueTotal && { key: revenueTotal.key, totals: revenueTotal.count != null ? { kind: "revenue", cents: revenueTotal.cents, count: revenueTotal.count } : null }, revenueKey)
     : listSection === "expenses"
-      ? pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey)
+      ? (ledgerCardCapped
+        ? pickListTotals("expenses", ledgerCardTotal && { key: ledgerCardTotal.key, totals: ledgerCardTotal.page ? { kind: "expenses", cents: ledgerCardTotal.page.totalAmount == null ? null : Math.round(ledgerCardTotal.page.totalAmount * 100), count: ledgerCardTotal.page.total } : null }, ledgerCardKey)
+        : pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey))
       : listSection === "reimbursements"
         ? pickListTotals("reimbursements", reimbursementTotal && { key: reimbursementTotal.key, totals: reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null }, reimbursementKey)
         : null;
@@ -633,7 +653,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
       {/* Fixed is projected monthly costs only, not actuals (Dolmar t910u, Dec 1 2026): no Revenue, Expenses, Profit cards there. */}
       {/* Owner Overview keeps one KPI row in the hub. The three cards stay on the other views. */}
-      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} period={periodWithBasis(filters, dayNow)} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
+      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
       </>)}
 

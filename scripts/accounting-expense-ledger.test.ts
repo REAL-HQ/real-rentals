@@ -4,9 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { spanWindow } from "../src/lib/owner-pnl";
 import { stripeFeeCostCents, type OwnerFeeTxn } from "../src/lib/owner-pnl-fees";
-import { ledgerCardMatchesList, ownerKpis, withLedgerTolls, type AccountingKpis } from "../src/lib/accounting-kpis";
+import { cardTotalsThrough, ledgerCardMatchesList, ownerKpis, withLedgerTolls, type AccountingKpis } from "../src/lib/accounting-kpis";
 import { scopedKpis } from "../src/lib/accounting-kpi-scope";
-import { kpiDetails } from "../src/components/admin/accounting/KpiCards";
 import { readExpensePage } from "../src/lib/accounting-expenses.functions";
 import {
   AGENCY_PAYMENT_NOTE,
@@ -327,13 +326,6 @@ describe("totals and the expenses card", () => {
     expect(ledgerCardMatchesList(card, { totalCents: list.totalCents!, feesCents: list.feesCents!, tollsCents: list.tollsCents! })).toBe(true);
     const doubled = { ...card, feesCents: card.feesCents! + list.feesCents!, expensesCents: card.expensesCents! + list.feesCents! };
     expect(ledgerCardMatchesList(doubled, { totalCents: list.totalCents!, feesCents: list.feesCents!, tollsCents: list.tollsCents! })).toBe(false);
-    const lines = kpiDetails({ ...card, listScope: null, listCount: null }, "December");
-    expect(lines.expenses).toEqual([
-      "Operating $40.00",
-      "Tolls & Tickets $6.50",
-      "Fixed $5.00",
-      "Fees $3.20",
-    ]);
   });
 
   test("a filtered list already contains fees and tolls, so the card does not add them again", () => {
@@ -512,3 +504,29 @@ function fakeDb(tables: Record<string, any[]>, calls: string[]) {
     storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: "https://example.test/receipt" } }) }) },
   };
 }
+
+describe("cards stop at today (t1160u)", () => {
+  test("cardTotalsThrough caps an open period at today and keeps a closed one", () => {
+    expect(cardTotalsThrough("2026-12-31", "2026-12-15")).toBe("2026-12-15");
+    expect(cardTotalsThrough("2026-11-30", "2026-12-15")).toBe("2026-11-30");
+    expect(cardTotalsThrough("2026-12-15", "2026-12-15")).toBe("2026-12-15");
+    expect(cardTotalsThrough(null, "2026-12-15")).toBe("2026-12-15");
+    expect(cardTotalsThrough(undefined, "2026-12-15")).toBe("2026-12-15");
+  });
+  test("a toll dated tomorrow stays off the card: Expenses $2,389.39, Profit $2,238.11 (Dec 15, 2026)", () => {
+    // Dec 15 live figures: Overview read (no tolls through today) plus Schrita's $30.12 toll dated Dec 16.
+    const base = { ...ownerKpis({ current: { revenueCents: 462750, refundsCents: 0, expenseCents: 66743, feesCents: 16817 }, fixed: null } as never) };
+    const withoutFuture = withLedgerTolls({ ...base, expensesCents: 238939, profitCents: 462750 - 238939 }, 0);
+    expect(withoutFuture.expensesCents).toBe(238939);
+    expect(withoutFuture.profitCents).toBe(223811);
+    const old = withLedgerTolls({ ...base, expensesCents: 238939, profitCents: 462750 - 238939 }, 3012);
+    expect(old.expensesCents).toBe(241951);
+    expect(old.profitCents).toBe(220799);
+  });
+  test("the panel reads tolls and the filtered card total through cardTotalsThrough", () => {
+    const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
+    expect(panel).toContain("const tollThrough = cardTotalsThrough(days?.through, day);");
+    expect(panel).toContain("cardTotalsThrough(ledgerParams.through, day)");
+    expect(panel).toContain("ledgerCardCapped");
+  });
+});

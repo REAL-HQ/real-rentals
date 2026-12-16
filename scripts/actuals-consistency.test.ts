@@ -156,7 +156,8 @@ describe("Pages never keep last month's numbers on an open page", () => {
     const src = read("src/components/admin/accounting/AccountingPanel.tsx");
     expect(src).toContain("useEasternDay()");
     expect(src).toMatch(/!fixedView && !\(state\.view === "overview" && source === "owner_pnl"\) && <KpiCards/);
-    expect(src).toContain("periodWithBasis(filters, dayNow)");
+    // The cards are icon, label and amount only (t1160u): no period line, so no period prop.
+    expect(src).not.toContain("period={periodWithBasis(filters, dayNow)}");
     const hook = read("src/components/admin/OwnerPnlPanel.tsx");
     expect(hook).toContain("readFor(stored, key)");
     expect(hook).toMatch(/const key = readKey\(\{ preset,[^)]*day \}\)/);

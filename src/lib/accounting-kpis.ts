@@ -69,6 +69,16 @@ export function withLedgerTolls<T extends AccountingKpis>(kpis: T, tollsCents: n
 }
 
 /**
+ * Last day the cards count, YYYY-MM-DD: the period's end, but never after today (ET). A row dated
+ * after today (an unpaid toll due tomorrow) still lists in the table, yet stays off Expenses and
+ * Profit until its day comes, the same as Earnings > Overview (Dolmar t1160u, Dec 15 2026).
+ * An open-ended period (All Time) also stops at today.
+ */
+export function cardTotalsThrough(through: string | null | undefined, today: string): string {
+  return through && through < today ? through : today;
+}
+
+/**
  * The Expenses list is manual rows plus tolls, tickets and Stripe fees.
  * The card is that list plus Fixed, which stays on the Fixed sub-tab.
  * Fees on the card and fees on the list are the same cents, counted once.
