@@ -1,3 +1,5 @@
+import { rentalDeals } from "@/lib/deal-records.server";
+import type { DealRecord } from "@/lib/deal-schedule";
 /**
  * FLEET status reads: one place for FLEET to ask "where is everybody?"
  *
@@ -89,13 +91,15 @@ export function owed(p: Record<string, any>): number {
  * fees, non-rent charges and any return balance). A daily plan with no open
  * row still owes the unpaid days.
  */
-function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments: readonly Record<string, any>[], rental: Record<string, any> | null, now: Date, plan: DailyRentPlan | null) {
+function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments: readonly Record<string, any>[], rental: Record<string, any> | null, now: Date, plan: DailyRentPlan | null, deals: readonly DealRecord[] = []) {
   const today = easternDate(now);
+  // Deals on record (deal-schedule.ts) so FLEET quotes the amount Bookings shows.
   const reported = reportedOwes({
     today,
     payments: payments.map(standingFromPaymentRow),
     rental,
     dailyPlan: plan,
+    deals,
   });
   // Unpaid Reservation Fees are holds on the shared ledger: never owed or overdue here.
   return {
@@ -340,7 +344,7 @@ export async function leadStatus(admin: Admin, leadId: string, now: Date) {
     rental: j.rental
       ? { rental_id: j.rental.id, status: j.rental.status, vehicle_id: j.rental.vehicle_id ?? null, start_date: j.rental.start_date ?? null, end_date: j.rental.end_date ?? null, weekly_rate: j.rental.weekly_rate ?? null, autopay: j.rental.autopay_active === true, payment_status: j.rental.payment_status ?? null, next_payment_due: j.rental.next_payment_due ?? null }
       : null,
-    balance: j.rental || rentalPayments.length ? withReportedOwes(summarizeBalance(rentalPayments, j.rental, now), rentalPayments, j.rental, now, await planFor(admin, j.rental?.id, now)) : null,
+    balance: j.rental || rentalPayments.length ? withReportedOwes(summarizeBalance(rentalPayments, j.rental, now), rentalPayments, j.rental, now, await planFor(admin, j.rental?.id, now), j.rental?.id ? await rentalDeals(admin, [String(j.rental.id)]) : []) : null,
     last_inbound: lastIn ? { type: lastIn.event_type, at: lastIn.occurred_at ?? null, body: lastIn.body ? cleanText(lastIn.body, 300) : null } : null,
     last_outbound: lastOut ? { channel: lastOut.channel, kind: lastOut.kind ?? null, status: lastOut.status, at: lastOut.sent_at ?? lastOut.created_at ?? null } : null,
     admin_url: adminUrl(app.id),
@@ -375,7 +379,7 @@ export async function rentalBalance(admin: Admin, by: { rental_id?: unknown; lea
       card_last4: rental.card_last4 ?? null,
       payment_status: rental.payment_status ?? null,
       next_payment_due: rental.next_payment_due ?? null,
-      ...withReportedOwes(summarizeBalance(arr(p), rental, now), arr(p), rental, now, await planFor(admin, rental.id, now)),
+      ...withReportedOwes(summarizeBalance(arr(p), rental, now), arr(p), rental, now, await planFor(admin, rental.id, now), await rentalDeals(admin, [String(rental.id)])),
       note: "Read-only. Charging, waiving and payment deals stay with staff; a deal pause is /api/public/fleet/payment-text-pause.",
     },
   } as const;
@@ -443,8 +447,9 @@ export async function fleetDigest(admin: Admin, now: Date) {
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     dailyPlans = await loadDailyRentPlans(admin);
   } catch { /* a missing setting reads as weekly */ }
+  const digestDeals = await rentalDeals(admin, active.map((r) => String(r.id)));
   const pastDue = active
-    .map((r) => ({ r, b: withReportedOwes(summarizeBalance(payByRental.get(r.id) ?? [], r, now), payByRental.get(r.id) ?? [], r, now, dailyPlans.get(r.id) ?? null) }))
+    .map((r) => ({ r, b: withReportedOwes(summarizeBalance(payByRental.get(r.id) ?? [], r, now), payByRental.get(r.id) ?? [], r, now, dailyPlans.get(r.id) ?? null, digestDeals) }))
     // Decided by the shared ledger's overdue_owed (overdue only once the due date has passed in ET).
     // rentals.payment_status turns past_due on any failed charge, including one due today, so it no
     // longer puts a rental on this list by itself (Dolmar, Dec 15 2026).
