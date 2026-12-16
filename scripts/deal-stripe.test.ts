@@ -89,13 +89,14 @@ describe("apply after the owner approves", () => {
   test("every call carries its idempotency key; the old link is turned off before the new one", async () => {
     const { admin, log } = fakeAdmin();
     const { stripe, calls } = fakeStripe();
-    const r = await applyStripePlan({ admin, stripe, dealId: "D1", rentalId: ADAM, subscriptionId: "sub_test", plan: plan("sub_test"), actor: "owner", actorUser: null });
+    const r = await applyStripePlan({ admin, stripe, dealId: "D1", rentalId: ADAM, subscriptionId: "sub_test", plan: plan("sub_test"), actor: "owner", actorUser: null, chargeMeta: async (reason: string, forDate: string | null) => ({ rental_id: ADAM, rentalId: ADAM, lead_id: "L0", reason, for_date: forDate ?? "2026-12-16", renter: "Test Renter", plate: "TEST01" }) });
     expect(r).toEqual({ ok: true, done: 3 });
     const names = calls.map((c) => c[0]);
     expect(names).toEqual(["subscriptions.update", "paymentLinks.update", "prices.create", "paymentLinks.create", "subscriptions.retrieve", "subscriptions.update"]);
     expect(calls[0][3]).toEqual({ idempotencyKey: "deal:D1:pause_collection:L1" });
     expect(calls[1]).toEqual(["paymentLinks.update", "plink_old", { active: false }]);
-    expect(calls[3][1].metadata).toMatchObject({ rentalId: ADAM, dealId: "D1", dealLineId: "L2", forDate: "2026-12-16" });
+    expect(calls[3][1].metadata).toMatchObject({ rentalId: ADAM, dealId: "D1", dealLineId: "L2", forDate: "2026-12-16", rental_id: ADAM, lead_id: "L0", reason: "deal", plate: "TEST01" });
+    expect(calls[3][1].payment_intent_data.metadata).toMatchObject({ dealLineId: "L2", rental_id: ADAM, for_date: "2026-12-16" });
     expect(calls[5][2]).toMatchObject({ proration_behavior: "none" });
     expect(log.filter((l) => l[0] === "rental_deals").map((l) => l[2].stripe_sync)).toEqual(["approved", "applied"]);
     expect(log.some((l) => l[0] === "rental_payment_links" && l[1] === "insert" && l[2].stripe_id === "plink_new")).toBe(true);
@@ -103,7 +104,7 @@ describe("apply after the owner approves", () => {
   test("a failure stops and marks the deal Failed with the error", async () => {
     const { admin, log } = fakeAdmin([]);
     const { stripe } = fakeStripe("paymentLinks.create");
-    const r = await applyStripePlan({ admin, stripe, dealId: "D1", rentalId: ADAM, subscriptionId: "sub_test", plan: plan("sub_test"), actor: "owner", actorUser: null });
+    const r = await applyStripePlan({ admin, stripe, dealId: "D1", rentalId: ADAM, subscriptionId: "sub_test", plan: plan("sub_test"), actor: "owner", actorUser: null, chargeMeta: async (reason: string, forDate: string | null) => ({ rental_id: ADAM, rentalId: ADAM, lead_id: "L0", reason, for_date: forDate ?? "2026-12-16", renter: "Test Renter", plate: "TEST01" }) });
     expect(r.ok).toBe(false);
     expect(r.done).toBe(1);
     expect(log.filter((l) => l[0] === "rental_deals").map((l) => l[2].stripe_sync)).toEqual(["approved", "failed"]);
