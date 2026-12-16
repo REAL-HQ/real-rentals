@@ -17,6 +17,7 @@ export type PayRental = {
   deposit_refund_amount: number | string | null;
 };
 export type PayRow = {
+  id?: string | null;
   rental_id: string | null;
   type: string | null;
   amount: number | string | null;
@@ -61,6 +62,8 @@ export function derivePaymentStatus(
   today = new Date(),
   /** Daily rent plans by rental id (app_settings.daily_rent_plans). A daily-plan day is covered only by money applied to that day, the same rule Bookings uses. */
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null,
+  /** Payment id to its active deal's Move Due date (deal-schedule.ts movedDueByPayment). */
+  moved?: ReadonlyMap<string, string> | null,
 ): PaymentStatus {
   // The America/New_York calendar day, the same "today" the shared ledger uses
   // (rental-ledger.ts), so a row due today is not Overdue after 7 PM ET.
@@ -82,7 +85,8 @@ export function derivePaymentStatus(
   const open = rows.filter((p) => !resolved(p));
   // The due date every view uses: a payment deal (payment-deal.ts) moves an open row to the agreed day,
   // so a Dec 9 row moved to Dec 16 is not overdue on Dec 15, exactly as Bookings reads it.
-  const dueOf = (p: PayRow) => paymentDealDue({ notes: p.notes, due_date: p.due_date, status: p.status }) ?? p.due_date;
+  // An active deal's Move Due line comes first; the legacy tag covers rows from before deals.
+  const dueOf = (p: PayRow) => (p.id ? moved?.get(String(p.id)) : undefined) ?? paymentDealDue({ notes: p.notes, due_date: p.due_date, status: p.status }) ?? p.due_date;
   // Due today is not late until the ET day ends (due-today.ts, Dolmar Dec 15 2026).
   const pastDue = (p: PayRow) => isPastDueDay(dueOf(p), day);
   // A row due after today has not come due yet, whatever its status says: it is open, not failed.
@@ -130,6 +134,7 @@ export function computePayCells(
   payments: (PayRow & { driver_id: string | null })[],
   today = new Date(),
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null,
+  moved?: ReadonlyMap<string, string> | null,
 ): Record<string, PayCells> {
   const idx: Record<string, { rentals: PayRental[]; payments: PayRow[] }> = {};
   const slot = (k: string) => (idx[k] ??= { rentals: [], payments: [] });
@@ -137,7 +142,7 @@ export function computePayCells(
   for (const p of payments) if (p.driver_id) slot(p.driver_id).payments.push(p);
   const out: Record<string, PayCells> = {};
   for (const [k, v] of Object.entries(idx))
-    out[k] = { pay: PAYMENT_STATUS_LABEL[derivePaymentStatus(v.rentals, v.payments, today, dailyPlans)], dep: deriveDepositDisplay(v.rentals, v.payments) };
+    out[k] = { pay: PAYMENT_STATUS_LABEL[derivePaymentStatus(v.rentals, v.payments, today, dailyPlans, moved)], dep: deriveDepositDisplay(v.rentals, v.payments) };
   return out;
 }
 export const NO_PAY_CELLS: PayCells = { pay: "—", dep: { text: "—", detail: null } };

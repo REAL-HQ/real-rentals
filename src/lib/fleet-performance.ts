@@ -161,6 +161,8 @@ export function buildFleetPerformance(input: {
    * late even when the payment row carries a later date. Omit for none.
    */
   weekCovers?: ReadonlyMap<string, string> | null;
+  /** Payment id to its active deal's Move Due date (deal-schedule.ts movedDueByPayment). */
+  movedDue?: ReadonlyMap<string, string> | null;
 }): FleetPerformance {
   const { today } = input;
   const win = performanceWindow(today, input.period);
@@ -219,7 +221,8 @@ export function buildFleetPerformance(input: {
     if (!(Number(p.amount) > 0.004)) return;
     // Already counted as the stale week it settled.
     if (absorbed.has(i)) return;
-    const dealDue = parsePaymentDeal(p.notes)?.due ?? null;
+    // The agreed date: an active deal's Move Due line, else a legacy payment deal tag (rows before deals).
+    const dealDue = (p.id != null ? input.movedDue?.get(String(p.id)) : undefined) ?? parsePaymentDeal(p.notes)?.due ?? null;
     const slot = due.get(vid) ?? { due: 0, onTime: 0 };
     const credit = creditedOn(p);
     // A recorded cover: one due, the week it pays, on time only when paid by that week's due date (or a later deal date).

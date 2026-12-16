@@ -1,5 +1,6 @@
 import { dailyRateLabel } from "@/lib/rent-standing";
 import { paymentDealDue } from "@/lib/payment-deal";
+import { movedDueByPayment } from "@/lib/deal-schedule";
 import { etToday } from "@/lib/money-rules";
 import { agencyFeeLabel } from "@/lib/pass-through";
 import { tollChargePill } from "@/lib/toll-charge-deadlines";
@@ -166,12 +167,12 @@ export function BookingDetails({
   const tabs = TABS.filter((t) => !t.money || money);
   // The Deal badge: an active deal on record, with its next payment in one sentence on hover.
   const loadDeals = useServerFn(getRentalDeals);
-  const [deal, setDeal] = useState<{ active: boolean; next: { date: string; amount: number } | null }>({ active: false, next: null });
-  const onHasDeal = useCallback((next: { date: string; amount: number } | null, active: boolean) => setDeal({ active, next }), []);
+  const [deal, setDeal] = useState<{ active: boolean; next: { date: string; amount: number } | null; moved?: ReadonlyMap<string, string> }>({ active: false, next: null });
+  const onHasDeal = useCallback((next: { date: string; amount: number } | null, active: boolean) => setDeal((s) => ({ ...s, active, next })), []);
   useEffect(() => {
     if (!money) return;
     let live = true;
-    void loadDeals({ data: { rentalId } }).then((r) => { if (live) setDeal({ active: r.deals.some((x) => x.status === "active"), next: r.nextDue }); }).catch(() => {});
+    void loadDeals({ data: { rentalId } }).then((r) => { if (live) setDeal({ active: r.deals.some((x) => x.status === "active"), next: r.nextDue, moved: movedDueByPayment(r.deals as any) }); }).catch(() => {});
     return () => { live = false; };
   }, [loadDeals, rentalId, money]);
 
@@ -286,7 +287,7 @@ export function BookingDetails({
               )}
               {tab === "inspections" && <Inspections d={d} />}
               {tab === "agreements" && <Agreements d={d} />}
-              {tab === "money" && money && <Money d={d} />}
+              {tab === "money" && money && <Money d={d} moved={deal.moved} />}
               {tab === "deals" && money && <DealsTab rentalId={rentalId} onHasDeal={onHasDeal} />}
               {tab === "activity" && money && <Activity rentalId={rentalId} />}
             </>
@@ -800,11 +801,12 @@ const DEAL_OPEN = new Set(["upcoming", "current", "overdue", "past_due", "late",
  * date, and each rent week from the rental's next payment due up to the deal date that has no
  * row yet is listed on the deal date too, so the table adds up to the deal.
  */
-function withDealRows(d: BookingDetail): NonNullable<BookingDetail["money"]>["payments"] {
+function withDealRows(d: BookingDetail, moved?: ReadonlyMap<string, string>): NonNullable<BookingDetail["money"]>["payments"] {
   const rows = d.money?.payments ?? [];
   const deals = rows
     .filter((p) => String(p.type ?? "rent") === "rent" && DEAL_OPEN.has(String(p.status ?? "").toLowerCase()))
-    .map((p) => ({ p, deal: paymentDealDue(p as any) }))
+    // An active deal's Move Due line first, else a legacy payment deal tag (rows before deals).
+    .map((p) => ({ p, deal: (p.id ? moved?.get(String(p.id)) : undefined) ?? paymentDealDue(p as any) }))
     .filter((x): x is { p: (typeof rows)[number]; deal: string } => !!x.deal);
   if (!deals.length) return rows;
   const today = etToday();
@@ -841,8 +843,8 @@ function dueTodayOpen(p: { status?: string | null; dueDate?: string | null; type
   return !!p.dueDate && String(p.dueDate).slice(0, 10) === etToday();
 }
 
-function Money({ d }: { d: BookingDetail }) {
-  const payments = withDealRows(d);
+function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, string> }) {
+  const payments = withDealRows(d, moved);
   const peers = payments.map((row) => standingFromPayment(row));
   const sortedPayments = useTableSort(payments, {
     type: { kind: "status", get: (p) => p.type },

@@ -389,7 +389,7 @@ export function buildEarningsOutlook(input: {
   // line at all is marked Unassigned, and it stays on the current month
   // instead of being silently parked on a blank vehicle.
   // Payments > Overdue Now holds the whole toll bill; the projection holds only our fee on it.
-  const target = cents(fleetOverdue(ledgers, input.payments, covered, today).total) - passThroughOverdueCents;
+  const target = cents(fleetOverdue(ledgers, input.payments, covered, today, input.deals ?? null).total) - passThroughOverdueCents;
   if (target !== overdueCents) {
     const gap = target - overdueCents;
     // Prefer an active rental's line, so a rounding cent never moves into or out of the projections unseen.

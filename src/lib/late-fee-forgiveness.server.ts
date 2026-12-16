@@ -486,6 +486,26 @@ export async function loadDealChips(admin: Admin, today: string): Promise<{ rent
     admin.from("payments").select("rental_id,due_date,notes,late_fees").in("rental_id", ids).eq("type", "rent").in("status", ADJUSTABLE_STATUSES).lt("due_date", today),
     loadDailyRentPlans(admin).catch(() => new Map()),
   ]);
+  // An active deal states the agreed payment itself (the legacy tag is the fallback): the rent and fees the ledger has due on its date.
+  const dealPay = new Map<string, { total: number; fees: number; due: string }>();
+  try {
+    const { rentalDeals } = await import("@/lib/deal-records.server");
+    const { dealPaymentSummary } = await import("@/lib/deal-schedule");
+    const { ledgerPaymentFromRow, ledgerRentalFromRow, rentalLedger } = await import("@/lib/rental-ledger");
+    const deals = await rentalDeals(admin, ids);
+    const dealt = [...new Set(deals.filter((d) => d.status === "active").map((d) => d.rentalId))];
+    if (dealt.length) {
+      const [rr, pp] = await Promise.all([admin.from("rentals").select("*").in("id", dealt), admin.from("payments").select("*").in("rental_id", dealt)]);
+      for (const r of (rr?.error ? [] : rr?.data ?? []) as any[]) {
+        const rows = ((pp?.error ? [] : pp?.data ?? []) as any[]).filter((p) => p.rental_id === r.id).map((p) => ledgerPaymentFromRow(p));
+        const ledger = rentalLedger({ today, rental: ledgerRentalFromRow(r), payments: rows, dailyPlan: (plans as Map<string, any>).get(r.id) ?? null, deals });
+        const s = dealPaymentSummary(deals, r.id, ledger.charges);
+        if (s) dealPay.set(r.id, s);
+      }
+    }
+  } catch {
+    // No deal record readable: the legacy tag chip as before.
+  }
   const weeksBy = new Map<string, string[]>();
   const rowsBy = new Map<string, { notes: unknown; lateFees: unknown }[]>();
   for (const p of (pay?.error ? [] : pay?.data ?? []) as any[]) {
@@ -499,6 +519,7 @@ export async function loadDealChips(admin: Admin, today: string): Promise<{ rent
       today, dueDates: openWeeks, policy: ctx.policy,
       waivers: ctx.waiversBy.get(id) ?? [], deals: ctx.dealsBy.get(id) ?? [], caps: ctx.capsBy.get(id) ?? [],
       dealRows: rowsBy.get(id) ?? [],
+      dealPayment: dealPay.get(id) ?? null,
     });
     return { rentalId: id, openWeeks, deals };
   });
