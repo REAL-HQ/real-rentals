@@ -3,6 +3,7 @@
 // (unbilledOwed in rental-ledger.ts). These are the same ledger charges as list rows, so the rows
 // on Payments add up to the cards (Dolmar t1050u, Dec 10 2026). Read-only: nothing is written.
 import type { ChargeKind, LedgerRentalSummary } from "@/lib/rental-ledger";
+import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 
 export type UnbilledRentalInfo = { driverId: string | null; vehicleId: string | null };
@@ -61,4 +62,24 @@ export function rentalMethodLabels(rows: readonly { rental_id?: string | null; p
     .sort((a, b) => String(a.due_date ?? "").localeCompare(String(b.due_date ?? "")));
   for (const p of rent) m.set(String(p.rental_id), paymentMethodLabel(p.payment_method ?? null, p as any));
   return m;
+}
+
+/**
+ * Keys (rentalId:YYYY-MM-DD) of the dates an active deal's Move Due line collects rent on. An invoice-less rent week due
+ * on one of these is part of that deal (Schrita: the Dec 16 week rides her $850 deal with the moved Dec 9 row), so its
+ * row reads like the deal's other row (method Card, no "No Invoice" note) instead of a missing invoice (Dec 16, 2026).
+ */
+export function dealDueKeys(deals: readonly DealRecord[] | null | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const d of activeDeals(deals)) {
+    for (const l of d.lines) {
+      if (l.kind === "move_due" && l.dueOn) out.add(d.rentalId + ":" + String(l.dueOn).slice(0, 10));
+    }
+  }
+  return out;
+}
+
+/** True when an invoice-less row is rent an active deal collects on its Move Due date (see dealDueKeys). */
+export function isDealScheduledRow(row: Pick<UnbilledRow, "rentalId" | "kind" | "dueDate">, keys: ReadonlySet<string>): boolean {
+  return row.kind === "rent" && !!row.dueDate && keys.has(row.rentalId + ":" + String(row.dueDate).slice(0, 10));
 }
