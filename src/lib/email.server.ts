@@ -1025,32 +1025,33 @@ type FailedArgs = {
    * second subscription). See failed-payment-link.ts.
    */
   payInvoiceUrl?: string | null;
+  /** The date the payment is due (YYYY-MM-DD). Shown as "Dec 24, 2026" when given. */
+  dueDate?: string | null;
 };
 
 export async function sendPaymentFailedEmail(args: FailedArgs): Promise<SendResult> {
   const { isHostedInvoiceUrl } = await import("@/lib/failed-payment-link");
   if (isHostedInvoiceUrl(args.payInvoiceUrl)) return sendInvoicePaymentFailedEmail({ ...args, payInvoiceUrl: args.payInvoiceUrl });
   const name = (args.firstName || "").trim().split(" ")[0] || "there";
-  const method = args.last4 ? `${args.brand ?? "Card"} ····${args.last4}` : "card on file";
   const label = args.reason.replace(/_/g, " ");
+  const due = args.dueDate ? fmtDate(args.dueDate) : "";
   const html = shell(`
-      <h1 style="margin:12px 0 8px;font-size:22px;color:#D03020;line-height:1.3">Payment Failed</h1>
-      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, we tried to charge your ${escapeHtml(method)} <strong>${money(args.amount)}</strong> for ${escapeHtml(label)} and it was declined. Please update your card to avoid interruption.</p>
-      <a href="${args.updateCardUrl || "https://drivereal.com/portal"}" style="display:inline-block;background:#D03020;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Update Card</a>
-      <p style="color:#444;font-size:14px;margin:16px 0 0;line-height:1.5">Already updated it? <a href="${PORTAL_PAY_URL}" style="color:#D03020;font-weight:600">Pay Now</a> from your driver portal.</p>`);
-  return sendEmail({ to: args.to, subject: `Your REAL RENTALS Payment Of ${money(args.amount)} Could Not Be Processed`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "payment_failed" } });
+      <h1 style="margin:12px 0 8px;font-size:22px;color:#111;line-height:1.3">Payment Due</h1>
+      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, your payment of <strong>${money(args.amount)}</strong> for ${escapeHtml(label)}${due ? ` due ${escapeHtml(due)}` : ""} is ready. Pay here:</p>
+      <a href="${PORTAL_PAY_URL}" style="display:inline-block;background:#D03020;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Pay Now</a>`);
+  return sendEmail({ to: args.to, subject: `Your REAL RENTALS Payment Of ${money(args.amount)} Is Ready`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "payment_failed" } });
 }
 
 async function sendInvoicePaymentFailedEmail(args: FailedArgs & { payInvoiceUrl: string }): Promise<SendResult> {
   const name = (args.firstName || "").trim().split(" ")[0] || "there";
-  const method = args.last4 ? `${args.brand ?? "Card"} ····${args.last4}` : "card on file";
   const label = args.reason.replace(/_/g, " ");
+  const due = args.dueDate ? fmtDate(args.dueDate) : "";
   const html = shell(`
-      <h1 style="margin:12px 0 8px;font-size:22px;color:#D03020;line-height:1.3">Payment Failed</h1>
-      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, we tried to charge your ${escapeHtml(method)} <strong>${money(args.amount)}</strong> for ${escapeHtml(label)} and it was declined. Please pay this week's invoice below. You can use a different card on that page.</p>
-      <a href="${escapeHtml(args.payInvoiceUrl)}" style="display:inline-block;background:#D03020;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Pay This Week's Invoice</a>
-      <p style="color:#444;font-size:14px;margin:16px 0 0;line-height:1.5">Please use only this button, not an older payment link, so you are not charged twice. To change the card for future weeks, <a href="${args.updateCardUrl || "https://drivereal.com/portal"}" style="color:#D03020;font-weight:600">Update Card</a>.</p>`);
-  return sendEmail({ to: args.to, subject: `Your REAL RENTALS Payment Of ${money(args.amount)} Could Not Be Processed`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "payment_failed" } });
+      <h1 style="margin:12px 0 8px;font-size:22px;color:#111;line-height:1.3">Payment Due</h1>
+      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, your payment of <strong>${money(args.amount)}</strong> for ${escapeHtml(label)}${due ? ` due ${escapeHtml(due)}` : ""} is ready. Pay here:</p>
+      <a href="${escapeHtml(args.payInvoiceUrl)}" style="display:inline-block;background:#D03020;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Pay Now</a>
+      <p style="color:#444;font-size:14px;margin:16px 0 0;line-height:1.5">Please use this link, not an older one.</p>`);
+  return sendEmail({ to: args.to, subject: `Your REAL RENTALS Payment Of ${money(args.amount)} Is Ready`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "payment_failed" } });
 }
 
 /**
