@@ -7,6 +7,8 @@
 import { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS, ledgerPaymentFromRow, type LedgerPayment } from "@/lib/rental-ledger";
 import { scheduledChargeFromRow, type ScheduledCharge } from "@/lib/earnings-expected";
 import { RESERVATION_STATUS } from "@/lib/reservations";
+import { easternCalendarDate } from "@/lib/accounting-expense-ledger";
+import type { TollChargeLink } from "@/lib/pass-through";
 
 const PAGE = 1000;
 const RESERVED_COLUMNS = `${LEDGER_RENTAL_COLUMNS},reservation_deposit_amount,reservation_deposit_status,reservation_deposit_payment_id`;
@@ -15,6 +17,8 @@ export type ExpectedRows = {
   reservedRows: Record<string, unknown>[];
   reservedPayments: LedgerPayment[];
   scheduledCharges: ScheduledCharge[];
+  /** Toll and ticket bills billed to a renter's payments row and not paid yet (pass-through.ts). Empty when the read fails. */
+  tollCharges: TollChargeLink[];
 };
 
 export async function loadExpectedRows(supabaseAdmin: any): Promise<ExpectedRows> {
@@ -45,5 +49,27 @@ export async function loadExpectedRows(supabaseAdmin: any): Promise<ExpectedRows
   } else {
     scheduledCharges = ((scheduled.data ?? []) as Record<string, unknown>[]).map(scheduledChargeFromRow);
   }
-  return { reservedRows, reservedPayments: [...byId.values()], scheduledCharges };
+  // Open toll and ticket bills a renter pays us: only our fee on them is revenue (pass-through.ts). A failed read
+  // leaves them counted in full, as before, rather than failing the whole outlook.
+  let tollCharges: TollChargeLink[] = [];
+  try {
+    const tolls = await supabaseAdmin.from("toll_charges").select("id,payment_id,vehicle_id,charge_type,amount,admin_fee,notes,status,agency_due_date,created_at").not("payment_id", "is", null).limit(PAGE);
+    if (!tolls.error) {
+      tollCharges = ((tolls.data ?? []) as Record<string, unknown>[]).map((r) => ({
+        id: r.id == null ? null : String(r.id),
+        paymentId: r.payment_id == null ? null : String(r.payment_id),
+        vehicleId: r.vehicle_id == null ? null : String(r.vehicle_id),
+        chargeType: r.charge_type == null ? null : String(r.charge_type),
+        amount: r.amount as number | string | null,
+        adminFee: r.admin_fee as number | string | null,
+        notes: r.notes == null ? null : String(r.notes),
+        status: r.status == null ? null : String(r.status),
+        agencyDueDate: r.agency_due_date == null ? null : String(r.agency_due_date),
+        createdOn: easternCalendarDate(r.created_at == null ? null : String(r.created_at)),
+      }));
+    }
+  } catch {
+    tollCharges = [];
+  }
+  return { reservedRows, reservedPayments: [...byId.values()], scheduledCharges, tollCharges };
 }

@@ -21,6 +21,6 @@ export const getEarningsOutlook = createServerFn({ method: "POST" })
     const rentPauses = await loadRentPauses(rentalRows, today);
     // Reserved rentals and scheduled one-off charges: expected, not on an active schedule yet.
     const { loadExpectedRows } = await import("@/lib/expected-charges.server");
-    const { reservedRows, reservedPayments, scheduledCharges } = await loadExpectedRows(supabaseAdmin);
-    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges });
+    const { reservedRows, reservedPayments, scheduledCharges, tollCharges } = await loadExpectedRows(supabaseAdmin);
+    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges, tollCharges });
   });
