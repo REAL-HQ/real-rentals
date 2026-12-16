@@ -11,7 +11,7 @@ import type {
 } from "@/lib/overview-today";
 
 const RENTAL_SELECT = "id,status,start_date,end_date,application_id,vehicle_id";
-const PAYMENT_SELECT = "id,status,type,amount,balance_due,due_date,driver_id";
+const PAYMENT_SELECT = "id,status,type,amount,balance_due,due_date,driver_id,rental_id,notes";
 const LEAD_SELECT = "id,full_name,phone,status,created_at,contact_status,contact_follow_up_on";
 const NAME_SELECT = "id,full_name";
 const VEHICLE_SELECT = "id,year,make,model,unit_number";
@@ -94,6 +94,8 @@ export async function loadOverviewToday(
         balance_due: recordedAmount(row.balance_due),
         due_date: text(row, "due_date"),
         application_id: text(row, "driver_id"),
+        rental_id: text(row, "rental_id"),
+        notes: text(row, "notes"),
       }),
     ),
     loadNewLeads(admin, today, LEAD_SELECT, OVERVIEW_TODAY_LIMIT),
@@ -129,7 +131,26 @@ export async function loadOverviewToday(
     unit_number: text(record, "unit_number"),
   }));
 
-  return assembleOverviewToday({ today, pickups, returns, overduePayments, newLeads, names, vehicles });
+  return assembleOverviewToday({ today, pickups, returns, overduePayments: await dealAwareOverdue(admin, overduePayments, today), newLeads, names, vehicles });
+}
+
+/**
+ * Overdue rows read their due date from an active deal's Move Due line (deal-due-rows.ts), so a row a deal moved to today or later
+ * is not listed or counted before that day ends, the same as Payments > Overdue Now. The total drops by the rows it removes.
+ */
+async function dealAwareOverdue(admin: { from: (table: string) => any }, section: Counted<TodayPayment>, today: string): Promise<Counted<TodayPayment>> {
+  const rentalIds = [...new Set(section.rows.map((row) => row.rental_id).filter((id): id is string => !!id))];
+  if (!rentalIds.length) return section;
+  try {
+    const { rentalDeals } = await import("@/lib/deal-records.server");
+    const { rowsWithDealDue } = await import("@/lib/deal-due-rows");
+    const { isPastDueDay } = await import("@/lib/due-today");
+    const kept = rowsWithDealDue(section.rows as unknown as Record<string, unknown>[], await rentalDeals(admin, rentalIds)) as unknown as TodayPayment[];
+    const rows = kept.filter((row) => isPastDueDay(row.due_date, today));
+    return { rows, total: Math.max(rows.length, section.total - (section.rows.length - rows.length)) };
+  } catch {
+    return section;
+  }
 }
 
 function leadRow(row: Record<string, unknown>): TodayLead {

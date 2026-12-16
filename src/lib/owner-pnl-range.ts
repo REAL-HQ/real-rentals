@@ -3,6 +3,7 @@ import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { snapshotWithDeals } from "@/lib/deal-resolver";
 import { coveredRentIds, type LedgerPayment, type LedgerRental } from "@/lib/rental-ledger";
 import { countsAsOwed, feesOnlyLeft, isOverdueRow, type SummaryPayment } from "@/lib/payments-summary";
+import { movedDueByPayment } from "@/lib/deal-schedule";
 import { isOneDayRentFee } from "@/lib/earnings-hub";
 import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
@@ -1166,9 +1167,11 @@ export function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFil
   const covered = coveredRentIds(live.map(ownerLedgerPayment), plans);
   let openCents = 0;
   let openCount = 0;
+  // A row an active deal moved is due on the deal's date (Overdue Now's rule), so it is Open until that day ends, not skipped.
+  const movedDue = movedDueByPayment(directory.deals ?? null);
   for (const payment of scoped) {
     const row = ownerSummaryPayment(payment);
-    if (isOverdueRow(row, covered, today) || !countsAsOwed(row, covered)) continue;
+    if (isOverdueRow(row, covered, today, movedDue) || !countsAsOwed(row, covered)) continue;
     const onlyFees = covered.has(payment.id) && feesOnlyLeft(row);
     const cents = onlyFees ? decimalSourceCents(payment.lateFees ?? null) : owedCents(payment);
     if (cents === null || cents <= 0) continue;

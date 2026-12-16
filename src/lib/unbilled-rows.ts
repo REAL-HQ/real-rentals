@@ -3,6 +3,7 @@
 // (unbilledOwed in rental-ledger.ts). These are the same ledger charges as list rows, so the rows
 // on Payments add up to the cards (Dolmar t1050u, Dec 10 2026). Read-only: nothing is written.
 import type { ChargeKind, LedgerRentalSummary } from "@/lib/rental-ledger";
+import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 
 export type UnbilledRentalInfo = { driverId: string | null; vehicleId: string | null };
 
@@ -47,4 +48,17 @@ export function unbilledRows(
     });
   }
   return out.sort((a, b) => String(b.dueDate ?? "").localeCompare(String(a.dueDate ?? "")));
+}
+
+/**
+ * The method label an invoice-less row shows: the label of that rental's latest rent row that has a method, so a
+ * renter's rows read alike (Schrita's two Dec 16 weeks both read Card). A rental with none reads "—".
+ */
+export function rentalMethodLabels(rows: readonly { rental_id?: string | null; payment_method?: string | null; type?: string | null; due_date?: string | null }[]): Map<string, string> {
+  const m = new Map<string, string>();
+  const rent = rows
+    .filter((p) => p.rental_id && p.payment_method && String(p.type ?? "rent").toLowerCase() === "rent")
+    .sort((a, b) => String(a.due_date ?? "").localeCompare(String(b.due_date ?? "")));
+  for (const p of rent) m.set(String(p.rental_id), paymentMethodLabel(p.payment_method ?? null, p as any));
+  return m;
 }

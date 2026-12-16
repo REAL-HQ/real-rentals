@@ -1,7 +1,7 @@
 import { snapshotWithDeals } from "@/lib/deal-resolver";
 import type { DealRecord } from "@/lib/deal-schedule";
 import { paymentDealDue } from "@/lib/payment-deal";
-import { dealRowDue } from "@/lib/deal-schedule";
+import { dealRowDue, movedDueByPayment } from "@/lib/deal-schedule";
 // The summary cards at the top of Payments (Overdue Now, Due This Week, Collected This Week,
 // In Collections, Failed Payments). Pure: PaymentsPanel passes the same rows, covered-row set
 // and owed rule it uses for the table and the Outstanding total, so the cards and the rows
@@ -158,8 +158,11 @@ export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>
 }
 
 /** A charge that failed or a card declined in the last FAILED_RECENT_DAYS days and is still unpaid. An unpaid Reservation Fee is not on the Payments list, so it is not a Failed Payment either. A covered row, or one that owes $0, is not still unpaid. */
-export function isRecentFailure(p: SummaryPayment, now: Date = new Date(), coveredIds?: ReadonlySet<string>): boolean {
+export function isRecentFailure(p: SummaryPayment, now: Date = new Date(), coveredIds?: ReadonlySet<string>, moved?: ReadonlyMap<string, string>): boolean {
   if (!rowStillOpen(p, coveredIds)) return false;
+  // A row an active deal moved to today or later is rescheduled, not a failed payment, until the deal date ends.
+  const dealDue = moved && p.id ? moved.get(p.id) : undefined;
+  if (dealDue && dealDue >= etToday(now)) return false;
   const s = String(p.status ?? "");
   if (s !== "failed" && !(s === "unpaid" && p.failure_reason)) return false;
   const at = Date.parse(String(p.last_attempt_at ?? p.updated_at ?? ""));
@@ -230,7 +233,8 @@ export function buildPaymentsSummary(input: {
 
   // 5. Failed Payments (last 3 days) that are still owed. A covered failure
   // leaves the banner; the total is the balance still owed, not a settled row.
-  const failed = payments.filter((p) => isRecentFailure(p, now, input.coveredIds));
+  const moved = movedDueByPayment(input.deals ?? null);
+  const failed = payments.filter((p) => isRecentFailure(p, now, input.coveredIds, moved));
   const failedRecent = { count: failed.length, total: r2(failed.reduce((s, p) => s + rowOwed(p), 0)) };
 
   return { overdue, dueThisWeek, collectedThisWeek, inCollections, failedRecent };

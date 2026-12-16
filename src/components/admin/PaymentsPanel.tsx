@@ -42,7 +42,7 @@ import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
-import { unbilledRows } from "@/lib/unbilled-rows";
+import { rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
 import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
@@ -367,7 +367,7 @@ export function PaymentsPanel({
       case "amount":
         return Number(p.amount);
       case "due":
-        return p.due_date || "";
+        return dealRowDue(p as any, movedDue) || "";
       case "paid_on":
         return paidOnDate(p as any) ? paidOnSortValue(p as any) : "";
       case "status":
@@ -407,9 +407,9 @@ export function PaymentsPanel({
       : statusFilter === DUE_TAB_FILTER
         ? ledgerPayments.filter((p) => isDueTabRow(p, coveredIds))
       : statusFilter === "overdue"
-        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds, etToday()))
+        ? ledgerPayments.filter((p) => isOverdueRow(p, coveredIds, etToday(), movedDue))
         : statusFilter === FAILED_RECENT_FILTER
-          ? ledgerPayments.filter((p) => isRecentFailure(p as any, new Date(), coveredIds))
+          ? ledgerPayments.filter((p) => isRecentFailure(p as any, new Date(), coveredIds, movedDue))
         : statusFilter === "paid"
           ? ledgerPayments.filter((p) => isPaidTabRow(p, coveredIds))
           : ledgerPayments.filter((p) => p.status === statusFilter)
@@ -460,6 +460,8 @@ export function PaymentsPanel({
     return unbilledOwed(ledgerSnapshot.data.rentals, { overdueOnly: statusFilter === "overdue", kinds: typeFilter === "rent" ? ["rent"] : undefined }).total;
   }, [ledgerSnapshot.data, typeFilter, statusFilter]);
   // The rows listed for it: the tabs that list open rent (All, Due, Overdue). The Paid tab only totals it.
+  // An invoice-less week reads the same method label as that renter's other rent rows (Schrita's two Dec 16 weeks: Card on both).
+  const methodByRental = useMemo(() => rentalMethodLabels(ledgerPayments as any), [ledgerPayments]);
   const unbilledShown = statusFilter === "paid" ? [] : unbilledList;
   const outstandingTotal = Math.round((totalDue + unbilledInView) * 100) / 100;
   // The Eastern day is a dependency, so the week and month cards move at midnight ET on an open page.
@@ -478,8 +480,8 @@ export function PaymentsPanel({
   const statusCount = (status: string) => {
     if (status === "all") return ledgerPayments.filter((payment) => !isHiddenFromAll(payment)).length + unbilledCount(false);
     if (status === DUE_TAB_FILTER) return ledgerPayments.filter((payment) => isDueTabRow(payment, coveredIds)).length + unbilledCount(false);
-    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds, etToday())).length + unbilledCount(true);
-    if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any, new Date(), coveredIds)).length;
+    if (status === "overdue") return ledgerPayments.filter((payment) => isOverdueRow(payment, coveredIds, etToday(), movedDue)).length + unbilledCount(true);
+    if (status === FAILED_RECENT_FILTER) return ledgerPayments.filter((payment) => isRecentFailure(payment as any, new Date(), coveredIds, movedDue)).length;
     if (status === "paid") return ledgerPayments.filter((payment) => isPaidTabRow(payment, coveredIds)).length;
     return ledgerPayments.filter((payment) => payment.status === status).length;
   };
@@ -688,7 +690,7 @@ export function PaymentsPanel({
                     <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
                     <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
                   </td>
-                  <td className="px-3 text-[13px]">—</td>
+                  <td className="px-3 text-[13px]">{methodByRental.get(u.rentalId) ?? "—"}</td>
                   <td className="px-3 text-right tabular-nums text-[13px] text-[#9A9AA3]">$0</td>
                   <td className="px-3 text-right tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
                   <td className="px-3"></td>
