@@ -157,7 +157,8 @@ describe("go-live: Adam's calendar under his deal (owner decision, Dec 16 2026)"
     const d = CAPTURES[1]!;
     const f = clone(goldenFigures(d.today, dealsFor(d.today), d.S));
     expect(totals(f)).toEqual(totals(d.G));
-    expect(f.snapshot.thisWeek.expected.total).toBe(3632.62);
+    // $3,282.62 since Damon's paid Dec 14 row was re-dated to the Dec 10 week it pays (8:45 AM ET Dec 16), as the live site shows.
+    expect(f.snapshot.thisWeek.expected.total).toBe(3282.62);
   });
 });
 
