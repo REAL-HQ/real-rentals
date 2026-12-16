@@ -109,6 +109,86 @@ async function preview(admin: any, form: DealForm) {
   return { m, deal, preview: dealPreview(before, after, deal) };
 }
 
+async function stripePlanFor(admin: any, m: Awaited<ReturnType<typeof rentalMoney>>, deal: DealRecord) {
+  const { scheduledItemsForRental } = await import("@/lib/week-calendar");
+  const { planStripeActions } = await import("@/lib/deal-stripe-plan");
+  const dates = deal.lines.flatMap((l) => [l.appliesFrom, l.appliesThrough, l.dueOn, l.targetDueDate]).filter(Boolean) as string[];
+  const from = [addDays(m.today, -14), ...dates].sort()[0]!;
+  const through = [addDays(m.today, 35), ...dates.map((d) => addDays(d, 7))].sort().at(-1)!;
+  const others = m.deals.filter((d) => d.id !== deal.id);
+  const { overlay } = scheduledItemsForRental({ today: m.today, from, through, rental: m.rental, payments: m.payments, dailyPlan: m.plan, deals: [...others, { ...deal, status: "active" }] });
+  const targets = deal.lines.map((l) => l.targetPaymentId).filter(Boolean) as string[];
+  const inv = targets.length ? await admin.from("payments").select("id,stripe_invoice_id,status").in("id", targets) : { data: [] };
+  const invoiceByPayment = new Map<string, string>(((inv.data ?? []) as any[]).filter((r) => r.stripe_invoice_id && !["paid", "void", "refunded"].includes(String(r.status))).map((r) => [String(r.id), String(r.stripe_invoice_id)]));
+  return planStripeActions({
+    deal,
+    items: (overlay?.items ?? []).filter((i) => i.date >= m.today),
+    removed: overlay?.removed ?? [],
+    subscriptionId: m.rental.stripeSubscriptionId ?? null,
+    invoiceByPayment,
+  });
+}
+
+export type DealStripeView = { dealId: string; sync: string; plan: import("@/lib/deal-stripe-plan").StripePlan | null; canApprove: boolean; switchOn: boolean };
+
+/** The Stripe Changes list for a deal, and whether this user may approve it (owner, switch on). */
+export const getDealStripe = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { dealId: string }) => ({ dealId: String(d?.dealId ?? "") }))
+  .handler(async ({ data, context }): Promise<DealStripeView> => {
+    const { requireManager } = await import("@/lib/roles.server");
+    const actor = await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { dealStripeEnabled } = await import("@/lib/deal-stripe.server");
+    const r = await admin.from("rental_deals").select("id,stripe_sync,stripe_plan").eq("id", data.dealId).maybeSingle();
+    if (r.error) throw new Error(r.error.message);
+    const switchOn = await dealStripeEnabled(admin);
+    return { dealId: data.dealId, sync: String(r.data?.stripe_sync ?? "not_needed"), plan: r.data?.stripe_plan ?? null, canApprove: actor.tier === "owner" && switchOn && r.data?.stripe_sync === "pending_approval", switchOn };
+  });
+
+/** The owner's Approve: runs the stored Stripe plan (deal-stripe.server.ts). The click is the approval. */
+export const approveDealStripe = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { dealId: string }) => ({ dealId: String(d?.dealId ?? "") }))
+  .handler(async ({ data, context }): Promise<{ ok: boolean; done: number; error?: string }> => {
+    const { requireOwner } = await import("@/lib/roles.server");
+    const actor = await requireOwner(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { applyStripePlan, dealStripeEnabled } = await import("@/lib/deal-stripe.server");
+    if (!(await dealStripeEnabled(admin))) throw new Error("Stripe changes for deals are turned off.");
+    const r = await admin.from("rental_deals").select("id,rental_id,status,stripe_sync,stripe_plan").eq("id", data.dealId).maybeSingle();
+    if (r.error) throw new Error(r.error.message);
+    if (!r.data || r.data.status !== "active") throw new Error("This deal is not active.");
+    if (r.data.stripe_sync !== "pending_approval" && r.data.stripe_sync !== "failed") throw new Error("Nothing is waiting for approval.");
+    const rental = await admin.from("rentals").select("stripe_subscription_id").eq("id", r.data.rental_id).maybeSingle();
+    const { createStripeClient } = await import("@/lib/stripe.server");
+    return applyStripePlan({
+      admin,
+      stripe: createStripeClient("live") as any,
+      dealId: data.dealId,
+      rentalId: String(r.data.rental_id),
+      subscriptionId: rental.data?.stripe_subscription_id ? String(rental.data.stripe_subscription_id) : null,
+      plan: r.data.stripe_plan ?? { actions: [], warnings: [] },
+      actor: actor.email ?? "owner",
+      actorUser: actor.userId,
+    });
+  });
+
+/** Read only: live Stripe links naming a rental that are not in the registry. */
+export const getStrayPaymentLinks = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(() => ({}))
+  .handler(async ({ context }) => {
+    const { requireManager } = await import("@/lib/roles.server");
+    await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { listStrayLinks } = await import("@/lib/deal-stripe.server");
+    const { createStripeClient } = await import("@/lib/stripe.server");
+    return listStrayLinks(supabaseAdmin as any, createStripeClient("live") as any);
+  });
+
 export const previewDeal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { form: DealForm }) => d)
@@ -154,6 +234,12 @@ export const saveDeal = createServerFn({ method: "POST" })
       throw new Error(li.error.message);
     }
     await admin.from("rental_deal_events").insert({ deal_id: dealId, action: "created", actor_user: actor.userId, actor_label: actor.email ?? "staff", after: { deal: rows.deal, lines: rows.lines } });
+    // The Stripe plan (deal-stripe-plan.ts): listed now, run only after the owner approves.
+    const plan = await stripePlanFor(admin, p.m, deal);
+    if (plan.actions.length || plan.warnings.length) {
+      await admin.from("rental_deals").update({ stripe_plan: plan, stripe_sync: plan.actions.length ? "pending_approval" : "not_needed" }).eq("id", dealId);
+      if (plan.actions.length) await admin.from("rental_deal_events").insert({ deal_id: dealId, action: "stripe_planned", actor_user: actor.userId, actor_label: actor.email ?? "staff", after: plan });
+    }
     if (data.supersedesDealId) {
       // Editing makes a new version: the old one is superseded.
       await admin.from("rental_deals").update({ status: "superseded" }).eq("id", data.supersedesDealId).eq("rental_id", data.form.rentalId).eq("status", "active");

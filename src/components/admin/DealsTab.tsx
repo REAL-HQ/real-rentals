@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Handshake } from "lucide-react";
 import { SectionCard, EmptyState, StatusPill } from "./ui";
 import { DealDialog } from "./DealDialog";
+import { DealStripeChanges } from "./DealStripeChanges";
 import { HelpTip } from "./accounting/HelpTip";
 import { useInvalidateLedger } from "@/lib/ledger-refresh";
 import { DEAL_LINE_LABEL, dealBadgeHelp, type DealLine } from "@/lib/deal-schedule";
@@ -100,6 +101,7 @@ export function DealsTab({ rentalId, onHasDeal }: { rentalId: string; onHasDeal?
                 {deal.status === "active" ? <button type="button" className="ml-auto text-[13px] text-[#D03020]" onClick={() => void cancel(deal.id)}>Cancel</button> : null}
               </div>
               <ul className="mt-2 list-disc pl-5 text-[13px]">{deal.lines.map((l) => <li key={l.id}>{dealLineSummary(l)}</li>)}</ul>
+              {deal.status === "active" && deal.stripeSync !== "not_needed" ? <DealStripeChanges dealId={deal.id} onDone={() => void refresh()} /> : null}
               {deal.renterNote ? <p className="mt-1 text-[12px] text-[#55555E]">Renter Note: {deal.renterNote}</p> : null}
               {deal.cancelReason ? <p className="mt-1 text-[12px] text-[#55555E]">Cancelled: {deal.cancelReason}</p> : null}
               <div className="mt-2 flex flex-wrap gap-x-3 text-[12px] text-[#55555E]">
