@@ -292,7 +292,9 @@ describe("One compact range line under the cards (t918u)", () => {
   test("the old two lines are gone: no period on the summary line, no long range in the report", () => {
     const panel = readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8");
     expect(panel).toContain('filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels)');
-    expect(panel).toContain("[rangeLine, filtersLine].filter(Boolean)");
+    // Off Overview the cards lost their period line (t1160u), so the summary line leads with "This Month · Dec 1 – Dec 15, 2026".
+    expect(panel).toContain("[periodLine, rangeLine, filtersLine].filter(Boolean)");
+    expect(panel).toContain('state.view !== "overview" && !fixedView && days ? periodRangeLine(');
     expect(panel).not.toContain("filterSummary(filters, keys, summaryLabels, dayNow);");
     const report = readFileSync("src/components/admin/OwnerPnlPanel.tsx", "utf8");
     expect(report).not.toContain("Compared With");

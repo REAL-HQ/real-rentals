@@ -78,6 +78,24 @@ export function cardTotalsThrough(through: string | null | undefined, today: str
   return through && through < today ? through : today;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const shortDay = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1] + " " + Number(d.slice(8, 10));
+
+/**
+ * The period line under the Earnings toolbar (t1160u): the period name and the days the cards count,
+ * "This Month · Dec 1 – Dec 15, 2026". An open period stops at today; All Time reads "Through Dec 15, 2026".
+ */
+export function periodRangeLine(label: string, days: { from: string | null; through: string | null }, today: string): string {
+  const through = cardTotalsThrough(days.through, today);
+  const year = (d: string) => Number(d.slice(0, 4));
+  let span: string;
+  if (!days.from) span = "Through " + shortDay(through) + ", " + year(through);
+  else if (days.from === through) span = shortDay(through) + ", " + year(through);
+  else if (year(days.from) === year(through)) span = shortDay(days.from) + " – " + shortDay(through) + ", " + year(through);
+  else span = shortDay(days.from) + ", " + year(days.from) + " – " + shortDay(through) + ", " + year(through);
+  return label ? label + " · " + span : span;
+}
+
 /**
  * The Expenses list is manual rows plus tolls, tickets and Stripe fees.
  * The card is that list plus Fixed, which stays on the Fixed sub-tab.

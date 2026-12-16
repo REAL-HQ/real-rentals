@@ -26,13 +26,14 @@ import {
   kpiFilterKeys,
   listOnlyScope,
   periodDays,
+  periodLabel,
   compactRange,
   readAccountingFilters,
   recordCount,
   resetFilters,
   type AccountingFilters,
 } from "@/lib/accounting-filters";
-import { cardTotalsThrough, managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
+import { cardTotalsThrough, periodRangeLine, managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
 import { LEDGER_EXTRA_CATEGORIES, LEDGER_SOURCE_OPTIONS } from "@/lib/accounting-expense-ledger";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT, notifyExpensesChanged } from "@/lib/expenses-changed-event";
@@ -187,10 +188,13 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // Revenue, Expenses and Actual Net (this read) and Upcoming and Overdue (the outlook) refresh on one tick
   // and show together, so the cards never mix an old half with a new one (money-refresh.ts, t1113u).
   const moneyTick = useMoneyRefreshTick();
+  // Off Overview, an open period (This Month, This Week, ...) reads through today only, like Overview:
+  // an expense dated after today never reaches Revenue, Expenses or Profit early (t1160u).
+  const ownerCap = !ownerOverview && days?.from && days.through && days.through > day && days.from <= day ? { from: days.from, through: day } : null;
   const ownerRead = useOwnerPnlView({
-    preset: filters.period,
-    from: filters.from,
-    through: filters.through,
+    preset: ownerCap ? "custom" : filters.period,
+    from: ownerCap ? ownerCap.from : filters.from,
+    through: ownerCap ? ownerCap.through : filters.through,
     vehicleId: kpiOn("vehicle") ? filters.vehicleId : "",
     driverId: kpiOn("renter") ? filters.renterId : "",
     source: kpiOn("source") ? filters.source : "",
@@ -236,7 +240,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const [ledgerTotal, setLedgerTotal] = useState<{ key: string; page: ExpensePage | null } | null>(null);
   const [reimbursementTotal, setReimbursementTotal] = useState<{ key: string; rows: RenterReimbursement[] | null } | null>(null);
   const listKeys = useRef({ revenue: "", ledger: "", reimbursements: "" });
-  const [ledgerCardTotal, setLedgerCardTotal] = useState<{ key: string; page: ExpensePage | null } | null>(null);
   const [reimbursements, setReimbursements] = useState<RenterReimbursement[] | null>(null);
 
   // ---- modals
@@ -301,11 +304,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // Totals do not depend on sort or page, so those stay out of the keys.
   const revenueKey = JSON.stringify({ ...revenueParams, sort: null, dir: null, page: null, day });
   const ledgerKey = JSON.stringify({ ...ledgerParams, sort: null, dir: null, page: null, day });
-  // A filtered Ledger card uses the list total, but only rows dated through today (cardTotalsThrough).
-  // The table still lists later rows; a second read (one row, totals only) leaves them off the card.
-  const ledgerCardThrough = cardTotalsThrough(ledgerParams.through, day);
-  const ledgerCardCapped = ledgerParams.through !== ledgerCardThrough;
-  const ledgerCardKey = JSON.stringify({ ...ledgerParams, through: ledgerCardThrough, sort: null, dir: null, page: null, day });
   const reimbursementKey = JSON.stringify({ from: days?.from ?? null, to: days?.through ?? null, v: filters.vehicleId, r: filters.renterId, m: filters.source, q, day });
   listKeys.current = { revenue: revenueKey, ledger: ledgerKey, reimbursements: reimbursementKey };
 
@@ -372,17 +370,6 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     return () => { cancelled = true; };
   }, [source, tollScope, refreshKey, readLedger, moneyTick]);
   const tollsNow = tollRead && tollRead.key === tollScope ? tollRead : null;
-  const ledgerCardRead = source === "owner_pnl" && state.view === "expenses" && (state.sub ?? "ledger") === "ledger" && ledgerCardCapped;
-  useEffect(() => {
-    if (!ledgerCardRead) return;
-    let cancelled = false;
-    const key = ledgerCardKey;
-    readLedger({ data: { ...ledgerParams, through: ledgerCardThrough, page: 1, pageSize: 1 } })
-      .then((p) => { if (!cancelled) setLedgerCardTotal({ key, page: p ?? null }); })
-      .catch(() => { if (!cancelled) setLedgerCardTotal({ key, page: null }); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ledgerCardRead, ledgerCardKey, refreshKey, readLedger, moneyTick]);
   // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
   // overlay, By Vehicle and every other pill.
   const earningsScope = useMemo(() => metricsScope({
@@ -468,7 +455,10 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     : "";
   const filtersLine = filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels);
   // By Vehicle shows no range line and no count (Dolmar, Dec 8 2026): its Vehicle, Month and Year are in the toolbar.
-  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : carPeriodOn ? filterSummary(filters, keys.filter((key) => key !== "period" && key !== "vehicle"), summaryLabels) : [rangeLine, filtersLine].filter(Boolean).join(" · ");
+  // The cards no longer carry a period line (t1160u), so the line under the toolbar names it off Overview:
+  // "This Month · Dec 1 – Dec 15, 2026", the days the cards count.
+  const periodLine = state.view !== "overview" && !fixedView && days ? periodRangeLine(filters.period === "custom" ? "" : periodLabel(filters), days, day) : "";
+  const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : carPeriodOn ? filterSummary(filters, keys.filter((key) => key !== "period" && key !== "vehicle"), summaryLabels) : [periodLine, rangeLine, filtersLine].filter(Boolean).join(" · ");
   // Print has no cards, so it keeps the period too.
   const printSummary = fixedView ? FIXED_COSTS_COPY.projectedBasis : [filterSummary(filters, keys, summaryLabels, dayNow), rangeLine].filter(Boolean).join(" · ");
   const count = state.view === "revenue"
@@ -493,9 +483,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const listTotals: ListTotals | null = listSection === "revenue"
     ? pickListTotals("revenue", revenueTotal && { key: revenueTotal.key, totals: revenueTotal.count != null ? { kind: "revenue", cents: revenueTotal.cents, count: revenueTotal.count } : null }, revenueKey)
     : listSection === "expenses"
-      ? (ledgerCardCapped
-        ? pickListTotals("expenses", ledgerCardTotal && { key: ledgerCardTotal.key, totals: ledgerCardTotal.page ? { kind: "expenses", cents: ledgerCardTotal.page.totalAmount == null ? null : Math.round(ledgerCardTotal.page.totalAmount * 100), count: ledgerCardTotal.page.total } : null }, ledgerCardKey)
-        : pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey))
+      // The ledger total already stops at today (rows dated later are tagged Upcoming), so the card matches Overview.
+      ? pickListTotals("expenses", ledgerTotal && { key: ledgerTotal.key, totals: ledgerTotal.page ? { kind: "expenses", cents: ledgerTotal.page.totalAmount == null ? null : Math.round(ledgerTotal.page.totalAmount * 100), count: ledgerTotal.page.total } : null }, ledgerKey)
       : listSection === "reimbursements"
         ? pickListTotals("reimbursements", reimbursementTotal && { key: reimbursementTotal.key, totals: reimbursementTotal.rows ? { kind: "reimbursements", cents: reimbursementTotal.rows.reduce((s, r) => s + Math.round(r.amount * 100), 0), count: reimbursementTotal.rows.length } : null }, reimbursementKey)
         : null;
