@@ -150,7 +150,7 @@ describe("Performance table", () => {
   });
   test("cards: Weeks Rented and Days Idle join the row", () => {
     expect(panel).toContain('{ label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented) }');
-    expect(panel).toContain('{ label: "Days Idle", value: String(d.fleet.daysIdle) }');
+    expect(panel).toContain('{ label: "Days Idle", value: String(d.fleet.daysIdle), bar: "neutral" }');
     expect(panel).toContain("grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6");
   });
 });
