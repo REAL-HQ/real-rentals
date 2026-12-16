@@ -6,7 +6,9 @@
  * every cash total, so these figures agree with Earnings and Payments.
  */
 import { addDays, collectedOn, creditedOn, etDay, isNotBilledStatus, statusOf } from "@/lib/money-rules";
-import { chargeKindOf, OVERDUE_ROW_STATUSES } from "@/lib/rental-ledger";
+import { chargeKindOf, coveredRentIds, ledgerPaymentFromRow, OVERDUE_ROW_STATUSES, standingOf } from "@/lib/rental-ledger";
+import { effectiveDueDate, parsePaymentDeal } from "@/lib/payment-deal";
+import { COVER_EARLY_DAYS, COVER_LATE_DAYS, coveringPaymentDate, day, daysBetween, isDailyPlanRentRow, isPaidRent, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 
 export const PERFORMANCE_PERIODS = [
   { id: "last_30", label: "Last 30 Days" },
@@ -37,6 +39,7 @@ export function performanceWindow(today: string, period: PerformancePeriod): { f
 
 type Rent = { id?: unknown; vehicle_id?: unknown; status?: unknown; start_date?: unknown; end_date?: unknown; weekly_rate?: unknown };
 type Pay = {
+  id?: unknown; balance_due?: unknown; late_fees?: unknown;
   vehicle_id?: unknown; rental_id?: unknown; status?: unknown; type?: unknown; reason?: unknown; notes?: unknown;
   due_date?: unknown; paid_date?: unknown; stripe_paid_at?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown;
 };
@@ -67,6 +70,12 @@ export type PerformanceRow = {
   weeklyRateCount: number;
 };
 export type FleetPerformance = { from: string; through: string; days: number; rows: PerformanceRow[]; fleet: Omit<PerformanceRow, "vehicleId"> };
+
+/** A rent row whose notes say its Stripe invoice was voided and has no collected money: nothing came due on it. */
+const VOIDED_INVOICE = /\binvoice\b[^.\n]{0,60}\bvoid(?:ed)?\b|\bvoid(?:ed)?\b[^.\n]{0,30}\binvoice\b/i;
+function invoiceVoided(notes: unknown): boolean {
+  return VOIDED_INVOICE.test(String(notes ?? ""));
+}
 
 const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -144,6 +153,8 @@ export function buildFleetPerformance(input: {
   today: string; period: PerformancePeriod; vehicleIds: readonly string[]; rentals: readonly Rent[]; payments: readonly Pay[];
   /** vehicles.weekly_rate by vehicle id, for cars with no rented day in the period. Omit to leave Weekly Rate blank for them. */
   listedWeeklyRates?: Readonly<Record<string, unknown>>;
+  /** Daily rent plans by rental id (app_settings.daily_rent_plans), so a daily-plan day is covered only by money applied to it, as in Bookings. Omit for none. */
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
 }): FleetPerformance {
   const { today } = input;
   const win = performanceWindow(today, input.period);
@@ -152,26 +163,77 @@ export function buildFleetPerformance(input: {
 
   const { days, rates } = rentedDaysAndRates(input.rentals, win, today);
 
+  // Open rent rows the rent ledger already treats as paid by another payment (a stale failed or overdue
+  // row a later payment settled). One rent week is one due: the stale row counts once, on time only when
+  // the covering payment came by its due date (or its deal date), late otherwise. A weekly paid row that
+  // only settled that stale week is the same due, so it is not counted again.
+  const plans = input.dailyPlans ?? null;
+  const ledgerRows = input.payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>));
+  const standings: StandingPayment[] = ledgerRows.map(standingOf);
+  const covered = coveredRentIds(ledgerRows, plans);
+  const byRental = new Map<string, StandingPayment[]>();
+  ledgerRows.forEach((lp, i) => { if (lp.rentalId) (byRental.get(lp.rentalId) ?? byRental.set(lp.rentalId, []).get(lp.rentalId)!).push(standings[i]!); });
+  const dueDayOf = (p: Pay) => etDay(effectiveDueDate({ notes: p.notes, due_date: p.due_date == null ? null : String(p.due_date), status: p.status }) ?? null);
+  const coverDay = new Map<number, string | null>();
+  const absorbed = new Set<number>();
+  input.payments.forEach((p, i) => {
+    const lp = ledgerRows[i]!;
+    if (!lp.id || !covered.has(lp.id) || creditedOn(p)) return;
+    const plan = lp.rentalId ? plans?.get(lp.rentalId) ?? null : null;
+    const peers = lp.rentalId ? byRental.get(lp.rentalId) ?? [] : [];
+    coverDay.set(i, coveringPaymentDate(standings[i]!, peers, { dailyPlan: plan }));
+    // A daily-plan day: the paying row is its own day's due, so nothing is folded in.
+    if (plan && isDailyPlanRentRow(standings[i]!, plan)) return;
+    const own = day(lp.dueDate);
+    const eff = dueDayOf(p);
+    if (!own || !eff || eff < win.from || eff > win.through) return;
+    ledgerRows.forEach((q, j) => {
+      if (j === i || q.rentalId !== lp.rentalId || !isPaidRent(standings[j]!) || !(Number(q.amount) > 0.004)) return;
+      const qd = day(q.dueDate) ?? day(q.paidDate);
+      if (!qd) return;
+      const off = daysBetween(own, qd);
+      if (off >= -COVER_EARLY_DAYS && off <= COVER_LATE_DAYS) absorbed.add(j);
+    });
+  });
+
   const collected = new Map<string, number>();
   const due = new Map<string, { due: number; onTime: number }>();
-  for (const p of input.payments) {
-    if (chargeKindOf(p) !== "rent") continue;
+  input.payments.forEach((p, i) => {
+    if (chargeKindOf(p) !== "rent") return;
     const vid = vehicleOf(p);
-    if (!vid) continue;
+    if (!vid) return;
     const got = collectedOn(p);
     if (got && got.day >= win.from && got.day <= win.through) collected.set(vid, (collected.get(vid) ?? 0) + got.net);
     // On time pay rate: rent that came due in the period and is either paid or overdue.
-    const dueDay = etDay(String(p.due_date ?? "") || null);
-    if (!dueDay || dueDay < win.from || dueDay > win.through || isNotBilledStatus(p.status)) continue;
+    // The due date Bookings uses: a payment deal moves an open row to the agreed day (payment-deal.ts).
+    const dueDay = dueDayOf(p);
+    if (!dueDay || dueDay < win.from || dueDay > win.through || isNotBilledStatus(p.status)) return;
+    // A $0 row (a zero-dollar record of a week settled elsewhere) is not a payment that came due.
+    if (!(Number(p.amount) > 0.004)) return;
+    // Already counted as the stale week it settled.
+    if (absorbed.has(i)) return;
+    const dealDue = parsePaymentDeal(p.notes)?.due ?? null;
+    const slot = due.get(vid) ?? { due: 0, onTime: 0 };
     const credit = creditedOn(p);
+    if (!credit && coverDay.has(i)) {
+      const cover = coverDay.get(i) ?? null;
+      const limit = dealDue && dealDue > dueDay ? dealDue : dueDay;
+      slot.due += 1;
+      if (cover && cover <= limit) slot.onTime += 1;
+      due.set(vid, slot);
+      return;
+    }
+    // Its Stripe invoice was voided: nothing came due on this row.
+    if (!credit && invoiceVoided(p.notes)) return;
     // Due today is not late yet, even after a failed attempt (due-today.ts, Dolmar Dec 15 2026).
     const overdue = dueDay < today && (OVERDUE_ROW_STATUSES.has(statusOf(p)) || !credit);
-    if (!credit && !overdue) continue;
-    const slot = due.get(vid) ?? { due: 0, onTime: 0 };
+    if (!credit && !overdue) return;
     slot.due += 1;
-    if (credit && (credit.daysFromDue ?? 0) <= 0) slot.onTime += 1;
+    // A paid row is on time when paid by its own due date, or by the date a payment deal moved it to.
+    const late = credit != null && (credit.daysFromDue ?? 0) > 0 && !(dealDue && credit.paidDay <= dealDue);
+    if (credit && !late) slot.onTime += 1;
     due.set(vid, slot);
-  }
+  });
 
   const rows: PerformanceRow[] = input.vehicleIds.map((vehicleId) => {
     const rented = days.get(vehicleId)?.size ?? 0;

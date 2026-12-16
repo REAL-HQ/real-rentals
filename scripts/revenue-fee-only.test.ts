@@ -16,7 +16,10 @@ import { passThroughByPayment, refundRevenueCents, reimbursedExpenseCents, reven
 
 const links: TollChargeLink[] = [
   { id: "t-ticket", paymentId: "p-ticket", vehicleId: "v1", chargeType: "citation", amount: "100", adminFee: "25", notes: "$100 ticket + $25 admin fee = $125", status: "paid" },
+  // Schrita EC78YX: FDOT's $2.50 admin charge. The row says nothing; the payment's notes name the FDOT fee (below).
   { id: "t-sch", paymentId: "p-sch", vehicleId: "v2", chargeType: "toll", amount: "30.12", adminFee: "2.50", notes: "FDOT tolls", status: "paid" },
+  // Our own $2.50 toll processing fee on top of a toll.
+  { id: "t-own", paymentId: "p-own", vehicleId: "v3", chargeType: "toll", amount: "10.00", adminFee: "2.50", notes: "$10 toll + $2.50 processing fee", status: "paid" },
   { id: "t-reg", paymentId: "p-reg", vehicleId: "v3", chargeType: "toll", amount: "3.36", adminFee: "0", notes: "FDOT toll: $0.86 toll + $2.50 FDOT fee = $3.36", status: "paid" },
   { id: "t-open", paymentId: "p-open", vehicleId: "v2", chargeType: "toll", amount: "30.12", adminFee: "2.50", notes: null, status: "unpaid" },
 ];
@@ -27,7 +30,8 @@ const pay = (id: string, vehicleId: string, type: string, amount: number, day: s
 const payments = [
   pay("p-rent1", "v1", "rent", 350, "2026-12-03"),
   pay("p-ticket", "v1", "fee", 125, "2026-12-08"),
-  pay("p-sch", "v2", "toll", 32.62, "2026-12-10"),
+  pay("p-sch", "v2", "toll", 32.62, "2026-12-10", { notes: "$30.12 tolls + $2.50 FDOT fee = $32.62, no added fee" }),
+  pay("p-own", "v3", "toll", 12.5, "2026-12-06"),
   pay("p-reg", "v3", "toll", 3.36, "2026-12-03"),
   pay("p-adam", "v4", "toll", 40.87, "2026-12-03"), // CZO7DA: no toll record, no fee note
   pay("p-key", "v1", "fee", 150, "2026-12-05"), // a replacement key fee: a real fee, not pass-through
@@ -44,14 +48,17 @@ const pnl = (dir: OwnerPnlDirectory, charges: OwnerCharge[] = []) => buildOwnerP
 
 describe("the fee-only rule", () => {
   const index = passThroughByPayment(links, payments as never);
-  test("a $125 ticket payment counts $25, a $32.62 toll counts $2.50, no fee counts $0", () => {
+  test("a $125 ticket payment counts $25, our $2.50 toll fee counts $2.50, FDOT's $2.50 and no fee count $0", () => {
     expect(revenueCentsOfCollected({ id: "p-ticket", type: "fee" }, 12500, 12500, index)).toBe(2500);
-    expect(revenueCentsOfCollected({ id: "p-sch", type: "toll" }, 3262, 3262, index)).toBe(250);
-    expect(revenueCentsOfCollected({ id: "p-reg", type: "toll" }, 336, 336, index)).toBe(250);
+    expect(revenueCentsOfCollected({ id: "p-own", type: "toll" }, 1250, 1250, index)).toBe(250);
+    expect(revenueCentsOfCollected({ id: "p-sch", type: "toll" }, 3262, 3262, index)).toBe(0);
+    expect(revenueCentsOfCollected({ id: "p-reg", type: "toll" }, 336, 336, index)).toBe(0);
     expect(revenueCentsOfCollected({ id: "p-adam", type: "toll" }, 4087, 4087, index)).toBe(0);
   });
   test("a fee on a payment with no toll record is read from its own note", () => {
-    expect(revenueCentsOfCollected({ id: "x", type: "toll", notes: "$30.12 tolls + $2.50 FDOT fee = $32.62" }, 3262, 3262, index)).toBe(250);
+    expect(revenueCentsOfCollected({ id: "x", type: "toll", notes: "$30.12 tolls + $2.50 processing fee = $32.62" }, 3262, 3262, index)).toBe(250);
+    // FDOT's own $2.50 admin charge is the agency's, not ours.
+    expect(revenueCentsOfCollected({ id: "x", type: "toll", notes: "$30.12 tolls + $2.50 FDOT fee = $32.62" }, 3262, 3262, index)).toBe(0);
   });
   test("other fees and rent are untouched", () => {
     expect(revenueCentsOfCollected({ id: "p-key", type: "fee" }, 15000, 15000, index)).toBe(15000);
@@ -75,16 +82,16 @@ describe("the fee-only rule", () => {
 
 describe("Revenue, By Vehicle and By Renter", () => {
   const m = pnl(directory());
-  test("Dec revenue counts rent, the key fee and only our fee on the three toll and ticket payments", () => {
-    // 350 rent + 150 key + 25 ticket fee + 2.50 + 2.50 + 0
-    expect(m.revenueCents).toBe(35000 + 15000 + 2500 + 250 + 250);
+  test("Dec revenue counts rent, the key fee and only our fee on the toll and ticket payments", () => {
+    // 350 rent + 150 key + 25 ticket fee + 2.50 (our toll fee) + 0 (FDOT's $2.50 on Schrita) + 0 (FDOT's $2.50 on Regina) + 0
+    expect(m.revenueCents).toBe(35000 + 15000 + 2500 + 250);
   });
   test("By Vehicle adds up to the Revenue total", () => {
     expect(m.vehicles.reduce((s, v) => s + v.incomeCents, 0)).toBe(m.revenueCents!);
     expect(m.vehicles.find((v) => v.id === "v4")?.incomeCents ?? 0).toBe(0);
   });
   test("a note says toll and ticket money is not revenue", () => {
-    expect(m.notes.join(" ")).toContain("$171.85 of toll and ticket money is not revenue");
+    expect(m.notes.join(" ")).toContain("$186.85 of toll and ticket money is not revenue");
   });
   test("without the toll records, toll payments with no fee note count $0 and the ticket (type fee) counts in full", () => {
     expect(pnl(directory(false)).revenueCents).toBe(35000 + 15000 + 12500);
@@ -97,7 +104,7 @@ describe("Revenue, By Vehicle and By Renter", () => {
   });
   test("a Stripe charge that paid a toll counts only the fee", () => {
     const stripePay = pay("p-st", "v2", "toll", 32.62, "2026-12-10", { paymentMethod: "link", paymentIntentId: "pi_st" });
-    const dir = { ...directory(), payments: [stripePay as never], tollLinks: [{ ...links[1]!, paymentId: "p-st" }] };
+    const dir = { ...directory(), payments: [stripePay as never], tollLinks: [{ ...links[1]!, notes: "$30.12 tolls + $2.50 processing fee", paymentId: "p-st" }] };
     const charge: OwnerCharge = { id: "ch_st", customerId: null, paymentIntentId: "pi_st", invoiceId: null, subscriptionId: null, amountCents: 3262, currency: "usd", succeeded: true, created: Date.UTC(2026, 11, 10, 17) / 1000, paymentIds: ["p-st"] };
     expect(pnl(dir, [charge]).revenueCents).toBe(250);
   });
@@ -108,7 +115,7 @@ describe("Overview card and Earnings show the same Revenue", () => {
     const rows = payments.map((p) => ({ id: p.id, status: p.status, type: p.type, notes: p.notes, paid_date: p.paidDate, net_collected: p.netCollected, amount: p.amount, refunded_amount: "0" }));
     const card = earningsInRange(rows as never, "2026-12-01", "2026-12-31", passThroughByPayment(links, payments as never));
     expect(card.totalCents).toBe(pnl(directory()).revenueCents!);
-    expect(card.passThroughCents).toBe(17185);
+    expect(card.passThroughCents).toBe(18685);
   });
   test("vehicle profile and vehicle card agree too", () => {
     const index = passThroughByPayment(links, payments as never);
@@ -142,11 +149,16 @@ describe("Actual Net: the repaid toll expense is not a cost", () => {
     expect(ledger.tollsByMonth).toEqual({ "2026-12": 3012 });
     expect(ledger.repaidTollsCents).toBe(3012 + 10000);
   });
-  test("net impact of a paid toll is exactly our fee", () => {
-    const revenue = revenueCentsOfCollected({ id: "p-sch", type: "toll" }, 3262, 3262, passThroughByPayment(links, payments as never));
+  test("net impact of a paid toll is exactly our fee: $0 when the $2.50 is FDOT's, $2.50 when it is ours", () => {
+    const index = passThroughByPayment(links, payments as never);
+    const revenue = revenueCentsOfCollected({ id: "p-sch", type: "toll" }, 3262, 3262, index);
     const expense = ledger.rows.find((r) => r.id === "t-sch")!;
     const counted = Math.round(expense.amount * 100) - (expense.repaidCents ?? 0);
-    expect(revenue - counted).toBe(250);
+    expect(revenue - counted).toBe(0);
+    const own = { id: "t-own", vehicle_id: "v3", charge_type: "toll", amount: "10.00", admin_fee: "2.50", payment_id: "p-own", agency: "FDOT", agency_due_date: "2026-12-05", created_at: "2026-12-01T12:00:00Z", status: "paid", reference_number: "r4", notes: "$10 toll + $2.50 processing fee" };
+    const ownLedger = assembleLedger({ expenses: [], tolls: [own], tollPayments, feeTxns: [], feeWindow: null, filters: { from: "2026-12-01", through: "2026-12-31" } });
+    const ownRow = ownLedger.rows.find((r) => r.id === "t-own")!;
+    expect(revenueCentsOfCollected({ id: "p-own", type: "toll" }, 1250, 1250, index) - (Math.round(ownRow.amount * 100) - (ownRow.repaidCents ?? 0))).toBe(250);
   });
   test("a part payment keeps the unpaid share as a cost", () => {
     const part = assembleLedger({ expenses: [], tolls: [tolls[0]!], tollPayments: [{ ...tollPayments.find((p) => p.id === "p-sch")!, net_collected: "16.31", status: "paid" }], feeTxns: [], feeWindow: null });

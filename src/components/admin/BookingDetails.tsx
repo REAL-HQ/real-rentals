@@ -1,6 +1,7 @@
 import { dailyRateLabel } from "@/lib/rent-standing";
 import { paymentDealDue } from "@/lib/payment-deal";
 import { etToday } from "@/lib/money-rules";
+import { agencyFeeLabel } from "@/lib/pass-through";
 import { tollChargePill } from "@/lib/toll-charge-deadlines";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminSearchState } from "@/lib/use-admin-search-state";
@@ -975,9 +976,10 @@ function Money({ d }: { d: BookingDetail }) {
                 </span>
                 <span className="text-[#55555E]">{c.agency ?? "—"}</span>
                 <span className="text-[#55555E]">{c.occurredAt ? fmtDate(c.occurredAt) : "—"}</span>
-                <span className="tabular-nums">{usd(c.amount)}</span>
+                {/* The agency's own fee is in the total the renter pays; ours is added on top (pass-through.ts). */}
+                <span className="tabular-nums">{usd(c.adminFee && c.agencyFee ? c.amount + c.adminFee : c.amount)}</span>
                 {c.adminFee ? (
-                  <span className="text-[#9A9AA3]">+ {usd(c.adminFee)} fee</span>
+                  <span className="text-[#9A9AA3]">{c.agencyFee ? agencyFeeLabel(c.adminFee, c.agencyFee) : `+ ${usd(c.adminFee)} fee`}</span>
                 ) : null}
 {(() => {
                   const pill = tollChargePill(c, etToday());

@@ -36,6 +36,7 @@ import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
 import { invalidateLedger } from "@/lib/ledger-refresh";
 import { MAX_TOLLS_PER_ENTRY, TOLL_PROCESSING_FEE_CENTS } from "@/lib/toll-processing-fee";
+import { agencyFeeLabel } from "@/lib/pass-through";
 
 /** Plain-words line under the Toll Processing Fee checkbox. */
 function tollFeeHint(p: TollFeePreview | null): string {
@@ -354,7 +355,7 @@ export function ChargesPanel() {
                     <div className="text-sm font-semibold tabular-nums">{money(total)}</div>
                     {r.admin_fee > 0 ? (
                       <div className="text-[11px] text-[#9A9AA3]">
-                        incl. {money(r.admin_fee)} fee
+                        {r.agency_fee ? agencyFeeLabel(r.admin_fee, r.agency_fee) : `incl. ${money(r.admin_fee)} fee`}
                       </div>
                     ) : null}
                   </div>
