@@ -205,6 +205,7 @@ export function EarningsHubHeader({
       tollsCents: tolls?.[key] ?? 0,
       upcomingCents: outlook?.upcomingByMonth[index] ?? 0,
       overdueCents: outlook?.overdueByMonth[index] ?? 0,
+      reimbursableCents: outlook?.reimbursableByMonth[index] ?? 0,
       aheadCents: aheadForMonth(monthly, key, day),
       scope: chartScope,
     }));

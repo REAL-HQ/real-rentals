@@ -735,7 +735,7 @@ export function ArchivedLabel({ row }: { row: ArchivedMetricsRow }) {
 /** How a Projected Net adds up, for a tooltip. */
 export function projectedNetBreakdown(metrics: EarningsMetrics, aheadLabel = "fixed costs of months not started yet"): string {
   const revenue = `Projected Revenue ${money(metrics.projectedRevenueCents)} (Revenue ${money(metrics.revenueCents)} + Upcoming ${money(metrics.upcomingCents)} + Overdue ${money(metrics.overdueCents)})`;
-  const expenses = `Projected Expenses ${money(metrics.projectedExpensesCents)} (so far ${money(metrics.expensesCents)} + ${aheadLabel} ${money(metrics.remainingFixedCents)})`;
+  const expenses = `Projected Expenses ${money(metrics.projectedExpensesCents)} (so far ${money(metrics.expensesCents)} + ${aheadLabel} ${money(metrics.remainingFixedCents)}${metrics.reimbursableCents ? ` - bills renters repay ${money(metrics.reimbursableCents)}` : ""})`;
   return `${revenue} minus ${expenses}.`;
 }
 

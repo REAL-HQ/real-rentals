@@ -10,6 +10,7 @@
  *   Actual Net            Revenue - Expenses
  *   Projected Revenue     Revenue + Upcoming + Overdue
  *   Projected Expenses    Expenses + the fixed costs of months that have not started yet
+ *                         - toll and ticket bills a renter still owes us (pass-through, below)
  *
  * Fixed costs (GPS, insurance, Spare Trackers) are flat monthly fees: each counts IN FULL from the
  * 1st of its month, never by the day (Dolmar, Dec 8 2026). So the month now running already holds
@@ -47,9 +48,15 @@ export type MetricParts = {
   overdueCents: number;
   /** Fixed costs of the period's months that have not started yet. $0 for the month now running. */
   remainingFixedCents: number;
+  /**
+   * Pass-through: toll and ticket bills billed to a renter who has not paid yet. The bill is already
+   * in Company Costs (Tolls And Tickets) but the renter pays it back, so it is not a cost of the
+   * projected month. Upcoming and Overdue hold only our fee on those bills (lib/pass-through.ts).
+   */
+  reimbursableCents: number;
 };
 
-export const ZERO_PARTS: MetricParts = { collectedCents: 0, refundsCents: 0, vehicleExpenseCents: 0, fixedCents: 0, companyCents: 0, upcomingCents: 0, overdueCents: 0, remainingFixedCents: 0 };
+export const ZERO_PARTS: MetricParts = { collectedCents: 0, refundsCents: 0, vehicleExpenseCents: 0, fixedCents: 0, companyCents: 0, upcomingCents: 0, overdueCents: 0, remainingFixedCents: 0, reimbursableCents: 0 };
 
 export function addParts(a: MetricParts, b: MetricParts): MetricParts {
   return {
@@ -61,6 +68,7 @@ export function addParts(a: MetricParts, b: MetricParts): MetricParts {
     upcomingCents: a.upcomingCents + b.upcomingCents,
     overdueCents: a.overdueCents + b.overdueCents,
     remainingFixedCents: a.remainingFixedCents + b.remainingFixedCents,
+    reimbursableCents: a.reimbursableCents + b.reimbursableCents,
   };
 }
 
@@ -76,6 +84,8 @@ export type EarningsMetrics = {
   overdueCents: number;
   projectedRevenueCents: number;
   remainingFixedCents: number;
+  /** Toll and ticket bills renters still owe us, taken off Projected Expenses. */
+  reimbursableCents: number;
   projectedExpensesCents: number;
   projectedNetCents: number;
 };
@@ -85,7 +95,7 @@ export function earningsMetrics(parts: MetricParts): EarningsMetrics {
   const revenueCents = parts.collectedCents - parts.refundsCents;
   const expensesCents = parts.vehicleExpenseCents + parts.fixedCents + parts.companyCents;
   const projectedRevenueCents = revenueCents + parts.upcomingCents + parts.overdueCents;
-  const projectedExpensesCents = expensesCents + parts.remainingFixedCents;
+  const projectedExpensesCents = expensesCents + parts.remainingFixedCents - parts.reimbursableCents;
   return {
     revenueCents,
     vehicleExpenseCents: parts.vehicleExpenseCents,
@@ -97,6 +107,7 @@ export function earningsMetrics(parts: MetricParts): EarningsMetrics {
     overdueCents: parts.overdueCents,
     projectedRevenueCents,
     remainingFixedCents: parts.remainingFixedCents,
+    reimbursableCents: parts.reimbursableCents,
     projectedExpensesCents,
     projectedNetCents: projectedRevenueCents - projectedExpensesCents,
   };
@@ -180,6 +191,10 @@ export function carMonthlyFixedCents(car: Pick<PnlCarRow, "fixedMonthly" | "inFl
 export type ScopedOutlook = {
   upcomingCents: number;
   overdueCents: number;
+  /** Toll and ticket bills renters still owe us, by the month their expense sits in. Company costs only (companyCostsOn). */
+  reimbursableCents: number;
+  /** By the month the bill's expense counts in, YYYY-MM. */
+  reimbursableByMonth: Map<string, number>;
   /** By vehicle id; "" holds amounts tied to no car. */
   byCar: Map<string, { upcomingCents: number; overdueCents: number }>;
   /** By the month each amount counts in, YYYY-MM. */
@@ -205,7 +220,7 @@ export function overdueMonth(dueMonth: string, today: string): string {
  */
 export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null | undefined, scope: MetricsScope): ScopedOutlook | null {
   if (!outlook) return null;
-  const out: ScopedOutlook = { upcomingCents: 0, overdueCents: 0, byCar: new Map(), byMonth: new Map() };
+  const out: ScopedOutlook = { upcomingCents: 0, overdueCents: 0, reimbursableCents: 0, reimbursableByMonth: new Map(), byCar: new Map(), byMonth: new Map() };
   if (!receivablesOn(scope)) return out;
   const inScope = (month: string) => month <= scope.endMonth && !(scope.fromMonth && month < scope.fromMonth);
   const add = (month: string, carKey: string, upcomingCents: number, overdueCents: number) => {
@@ -221,6 +236,11 @@ export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null |
     if (scope.vehicleId && entry.vehicleId !== scope.vehicleId) continue;
     if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
     const carKey = entry.vehicleId ?? "";
+    // The toll and ticket expense is a company cost, so its reimbursable part counts only when company costs do.
+    if (entry.reimbursableCents && !entry.closed && companyCostsOn(scope) && inScope(entry.month)) {
+      out.reimbursableCents += entry.reimbursableCents;
+      out.reimbursableByMonth.set(entry.month, (out.reimbursableByMonth.get(entry.month) ?? 0) + entry.reimbursableCents);
+    }
     add(entry.month, carKey, entry.upcomingCents, 0);
     // Only the car's current (active) rentals count toward Overdue in the projections. A closed
     // rental's unpaid balance is an earlier renter's debt: it stays in Collections and Payments >
@@ -252,11 +272,16 @@ export function scopedClosedOverdueCents(outlook: Pick<EarningsOutlook, "entries
 }
 
 /** Upcoming and Overdue per chart month (YYYY-MM keys, in chart order). Anything overdue from before the first month sits on the first one. */
-export function outlookByChartMonth(scoped: ScopedOutlook | null, months: readonly string[]): { upcomingByMonth: number[]; overdueByMonth: number[]; upcomingCents: number; overdueCents: number } | null {
+export function outlookByChartMonth(scoped: ScopedOutlook | null, months: readonly string[]): { upcomingByMonth: number[]; overdueByMonth: number[]; reimbursableByMonth: number[]; upcomingCents: number; overdueCents: number } | null {
   if (!scoped) return null;
   const upcomingByMonth = months.map(() => 0);
   const overdueByMonth = months.map(() => 0);
+  const reimbursableByMonth = months.map(() => 0);
   const first = months[0];
+  for (const [month, cents] of scoped.reimbursableByMonth) {
+    const at = months.indexOf(month);
+    if (at >= 0) reimbursableByMonth[at] = (reimbursableByMonth[at] ?? 0) + cents;
+  }
   for (const [month, amounts] of scoped.byMonth) {
     const at = months.indexOf(month);
     const index = at >= 0 ? at : first !== undefined && month < first ? 0 : -1;
@@ -264,7 +289,7 @@ export function outlookByChartMonth(scoped: ScopedOutlook | null, months: readon
     upcomingByMonth[index] = (upcomingByMonth[index] ?? 0) + amounts.upcomingCents;
     overdueByMonth[index] = (overdueByMonth[index] ?? 0) + amounts.overdueCents;
   }
-  return { upcomingByMonth, overdueByMonth, upcomingCents: scoped.upcomingCents, overdueCents: scoped.overdueCents };
+  return { upcomingByMonth, overdueByMonth, reimbursableByMonth, upcomingCents: scoped.upcomingCents, overdueCents: scoped.overdueCents };
 }
 
 type StatementView = Pick<OwnerPnlView, "current" | "fixed" | "cars" | "reserveBalance">;
@@ -316,6 +341,7 @@ export function periodParts(view: StatementView, tollsCents: number | null | und
     upcomingCents: scoped?.upcomingCents ?? 0,
     overdueCents: scoped?.overdueCents ?? 0,
     remainingFixedCents: carsAhead + remainingFixedCents(spareMonthlyCents, scope),
+    reimbursableCents: scoped?.reimbursableCents ?? 0,
   };
 }
 
@@ -373,6 +399,7 @@ function carParts(car: PnlCarRow, scoped: ScopedOutlook | null, scope: MetricsSc
     upcomingCents: owed?.upcomingCents ?? 0,
     overdueCents: owed?.overdueCents ?? 0,
     remainingFixedCents: fixedOn ? remainingFixedCents(carMonthlyFixedCents(car), scope) : 0,
+    reimbursableCents: 0,
   };
 }
 
@@ -411,6 +438,7 @@ export function buildEarningsStatement(input: { view: StatementView; tollsCents:
     upcomingCents: loose?.upcomingCents ?? 0,
     overdueCents: loose?.overdueCents ?? 0,
     remainingFixedCents: aheadCents,
+    reimbursableCents: scoped?.reimbursableCents ?? 0,
   };
   const company: CompanyMetricsRow | null = hasActivity(companyParts) ? { kind: "company", lines, aheadCents, parts: companyParts, metrics: earningsMetrics(companyParts) } : null;
 
@@ -438,12 +466,14 @@ export function monthMetrics(input: {
   upcomingCents: number;
   overdueCents: number;
   aheadCents: number;
+  /** Toll and ticket bills renters still owe us, for this month (pass-through). */
+  reimbursableCents?: number;
   scope: Pick<MetricsScope, "vehicleId" | "driverId" | "source" | "category">;
 }): EarningsMetrics | null {
   const row = input.row;
   if (!row) {
     // A month with nothing read (later than today): only what is owed and the fixed costs ahead.
-    return earningsMetrics({ ...ZERO_PARTS, upcomingCents: input.upcomingCents, overdueCents: input.overdueCents, remainingFixedCents: input.aheadCents });
+    return earningsMetrics({ ...ZERO_PARTS, upcomingCents: input.upcomingCents, overdueCents: input.overdueCents, remainingFixedCents: input.aheadCents, reimbursableCents: input.reimbursableCents ?? 0 });
   }
   if (row.revenueCents == null || row.refundsCents == null || row.operatingCents === null || row.feesCents === null) return null;
   return earningsMetrics({
@@ -455,6 +485,7 @@ export function monthMetrics(input: {
     upcomingCents: input.upcomingCents,
     overdueCents: input.overdueCents,
     remainingFixedCents: input.aheadCents,
+    reimbursableCents: input.reimbursableCents ?? 0,
   });
 }
 

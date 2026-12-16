@@ -44,6 +44,7 @@ import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
 import { paymentDealDue } from "@/lib/payment-deal";
 import { expectedItemsInRange } from "@/lib/week-calendar";
+import { feePortionCents, passThroughByPayment, tollExpenseDate, type TollChargeLink } from "@/lib/pass-through";
 import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
 
 export type OutlookEntry = {
@@ -54,6 +55,12 @@ export type OutlookEntry = {
   driverId?: string | null;
   upcomingCents: number;
   overdueCents: number;
+  /**
+   * Toll and ticket bills billed to a renter and not paid yet, in the month their Tolls And Tickets
+   * expense sits in. Pass-through: the renter pays us back, so this part of the expense is not a cost
+   * of the projected month. Upcoming and Overdue hold only our fee on those bills (pass-through.ts).
+   */
+  reimbursableCents?: number;
   /** Set only when a remainder could not be attached to a real rental or vehicle. */
   unassigned?: boolean;
   /**
@@ -103,21 +110,46 @@ export function buildEarningsOutlook(input: {
   reservedPayments?: readonly LedgerPayment[];
   /** scheduled_charges rows with status scheduled (earnings-expected.ts). */
   scheduledCharges?: readonly ScheduledCharge[];
+  /** toll_charges rows billed to renters (pass-through.ts): only our fee on them is expected revenue. */
+  tollCharges?: readonly TollChargeLink[];
 }): EarningsOutlook {
   const { today } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
   const thisMonth = today.slice(0, 7);
   const upcomingFrom = today;
   const tomorrow = addDaysISO(today, 1);
-  const pauses = input.rentPauses ?? null;
+  // A pause with a resume date is a rent holiday: those weeks are not owed. A pause with no end date is
+  // only autopay stopped (a payment deal, a card problem): the weeks are still owed and still expected
+  // (Dolmar, Dec 15 2026: Schrita's weeks through Dec 31).
+  const pauses: RentPauses | null = input.rentPauses ? new Map([...input.rentPauses].filter(([, pause]) => !!pause.through)) : null;
   let pausedCents = 0;
   const upcomingThrough = `${today.slice(0, 4)}-12-31`;
   const map = new Map<string, OutlookEntry>();
-  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents", amount: number, driverId: string | null = null, closed = false) => {
+  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents" | "reimbursableCents", amount: number, driverId: string | null = null, closed = false) => {
     if (!amount) return;
     const key = `${month}|${vehicleId ?? ""}|${driverId ?? ""}|${closed ? "closed" : ""}`;
     const e = map.get(key) ?? map.set(key, { month, vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0, ...(closed ? { closed: true } : {}) }).get(key)!;
-    e[field] += amount;
+    e[field] = (e[field] ?? 0) + amount;
+  };
+  // Toll and ticket bills (pass-through.ts): the renter pays the bill, only our fee is revenue. The part we
+  // pay the agency is not a cost of the month once the renter pays it back, so it is carried as reimbursable.
+  const passThrough = passThroughByPayment(input.tollCharges, input.payments);
+  let passThroughOverdueCents = 0;
+  const reimbursed = new Set<string>();
+  /** Cents of this open row that count as revenue: the whole row, or only our fee when it is a toll or ticket bill. */
+  const revenueCents = (p: LedgerPayment, owedCents: number, driverId: string | null, series: "upcoming" | "overdue"): number => {
+    const hit = p.id ? passThrough.get(String(p.id)) : undefined;
+    if (!hit) return owedCents;
+    const fee = feePortionCents(hit.split, owedCents);
+    if (series === "overdue") passThroughOverdueCents += owedCents - fee;
+    // Earnings reads the toll ledger only through today, so a bill dated after today is not an expense yet
+    // and has nothing to take back. From its date on, the bill is in Company Costs until the renter pays it.
+    const billedOn = tollExpenseDate(hit.link);
+    if (billedOn && billedOn <= today && hit.link.vehicleId && !reimbursed.has(String(p.id))) {
+      reimbursed.add(String(p.id));
+      add(billedOn.slice(0, 7), hit.link.vehicleId, "reimbursableCents", hit.split.expenseCents, driverId);
+    }
+    return fee;
   };
 
   const active = input.rentalRows.filter((r) => String(r.status ?? "active").trim().toLowerCase() === "active");
@@ -195,7 +227,7 @@ export function buildEarningsOutlook(input: {
     if (Math.max(rowsCents, ledgerCents) <= 0) continue;
     if (rowsCents >= ledgerCents) {
       for (const p of mine) if (p.id) countedInOverdue.add(p.id);
-      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", cents(rowBalance(p)), driverId);
+      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", revenueCents(p, cents(rowBalance(p)), driverId, "overdue"), driverId);
       continue;
     }
     // The ledger knows more (rent past due before a row was written): its overdue charges, by due month.
@@ -313,7 +345,7 @@ export function buildEarningsOutlook(input: {
       if (!d || d < today || d > upcomingThrough) continue;
       const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
       if (!(bal > 0.004)) continue;
-      add(d.slice(0, 7), vehicleId, "upcomingCents", cents(bal), driverId);
+      add(d.slice(0, 7), vehicleId, "upcomingCents", revenueCents(p, cents(bal), driverId, "upcoming"), driverId);
     }
   }
 
@@ -330,7 +362,8 @@ export function buildEarningsOutlook(input: {
   // overdue line (its rental, vehicle and due month). Only a gap with no
   // line at all is marked Unassigned, and it stays on the current month
   // instead of being silently parked on a blank vehicle.
-  const target = cents(fleetOverdue(ledgers, input.payments, covered, today).total);
+  // Payments > Overdue Now holds the whole toll bill; the projection holds only our fee on it.
+  const target = cents(fleetOverdue(ledgers, input.payments, covered, today).total) - passThroughOverdueCents;
   if (target !== overdueCents) {
     const gap = target - overdueCents;
     // Prefer an active rental's line, so a rounding cent never moves into or out of the projections unseen.
