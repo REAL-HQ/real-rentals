@@ -256,6 +256,9 @@ export function buildEarningsOutlook(input: {
   // means today's week is open. That week counts at the weekly rate.
   if (today <= upcomingThrough) {
     const rentalById = new Map(active.map((row) => [String(row.id), row]));
+    // A row moved by a payment deal is counted on its deal date by the deal section below
+    // (Schrita, Dec 16 2026: the moved Dec 9 week was counted here and again as the deal).
+    const dealRowIds = new Set(payments.filter((p) => p.id && paymentDealDue(p)).map((p) => p.id!));
     for (const l of ledgers) {
       const vehicleId = vehicleOf.get(l.rentalId) ?? null;
       const driverId = driverOfRental.get(l.rentalId) ?? null;
@@ -267,6 +270,7 @@ export function buildEarningsOutlook(input: {
         if (c.kind !== "rent" || c.overdue || c.dueDate !== today) continue;
         hadCharge = true;
         if (c.paymentId && countedInOverdue.has(c.paymentId)) continue;
+        if (c.paymentId && dealRowIds.has(c.paymentId)) continue;
         todayRent += cents(c.amount);
       }
       if (!hadCharge && l.cadence === "weekly" && l.nextRentDue && l.nextRentDue < today) {
