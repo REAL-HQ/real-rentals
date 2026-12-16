@@ -29,13 +29,13 @@ import {
   type RentStanding,
   type StandingPayment,
 } from "@/lib/rent-standing";
-import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
+import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
 import { paymentDealDue, skippedRentWeeks, withPaymentDealDates } from "@/lib/payment-deal";
 import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
-import { activeDeals, allocatedPaymentIds, applyDeals, type DealItem, type DealRecord } from "@/lib/deal-schedule";
+import { activeDeals, allocatedPaymentIds, applyDeals, type DealItem, type DealRecord, rowsUnderDeals, withDealDueDates, dealsWithMatchedPayments, dealCarriedRowIds } from "@/lib/deal-schedule";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -340,10 +340,30 @@ export function rentalLedger(args: {
   const live = activeDeals(args.deals, args.rental.id);
   if (!live.length) return rentalLedgerBase(args);
   // A payment a deal line claims is applied to that line, not to the weekly schedule.
-  const claimed = allocatedPaymentIds(live);
-  const payments = claimed.size ? args.payments.filter((p) => !p.id || !claimed.has(p.id)) : args.payments;
+  // The deal record is the only thing that moves this rental's money (legacy tags stop, an open row a
+  // deal charge carries is not a second charge): rowsUnderDeals in deal-schedule.ts.
+  const viewed = rowsUnderDeals(args.payments, live, args.rental.id);
+  // A paid row that is the money for a deal charge stays matched to it (dealsWithMatchedPayments).
+  const matched = dealsWithMatchedPayments(live, viewed, args.rental.id, args.today);
+  const carried = dealCarriedRowIds(args.payments, live, args.rental.id);
+  const claimed = allocatedPaymentIds(matched);
+  const payments = claimed.size ? viewed.filter((p) => !p.id || !claimed.has(p.id)) : viewed;
   const base = rentalLedgerBase({ ...args, payments });
-  return applyDealsToLedger(base, live, { today: args.today, rental: args.rental, payments: args.payments });
+  const out = applyDealsToLedger(base, matched, { today: args.today, rental: args.rental, payments: viewed });
+  if (!carried.size) return out;
+  // An open row a deal charge carries keeps its link on that charge (Adam's $100 row, Dec 16).
+  const rows = args.payments.filter((p) => p.id && carried.has(p.id));
+  const used = new Set<string>();
+  return {
+    ...out,
+    charges: out.charges.map((c) => {
+      if (c.paymentId || c.kind !== "rent") return c;
+      const row = rows.find((p) => !used.has(p.id!) && ymd(p.dueDate) === c.dueDate && Math.round(n(p.balanceDue ?? p.amount) * 100) === Math.round(c.amount * 100));
+      if (!row) return c;
+      used.add(row.id!);
+      return { ...c, paymentId: row.id! };
+    }),
+  };
 }
 
 /**
@@ -394,7 +414,11 @@ export function applyDealsToLedger(base: RentalLedger, deals: readonly DealRecor
     // Rent is owed (so the ledger shows no next rent): the weeks after today still come, and a deal may move
     // the owed week next to one of them (Schrita: Dec 9 moved to Dec 16, with the Dec 16 week).
     let date = base.nextRentDue;
-    for (let guard = 0; date <= today && guard < 60; guard++) date = addDaysISO(date, 7);
+    // A week due today that the ledger has no charge for yet is still to come (Schrita on Dec 16: the Dec 9 row is owed, the Dec 16 week is not billed).
+    for (let guard = 0; date <= today && guard < 60; guard++) {
+      if (date === today && !base.charges.some((c) => c.kind === "rent" && c.dueDate === today)) break;
+      date = addDaysISO(date, 7);
+    }
     for (let w = 0; w < 8; w++) {
       const d = addDaysISO(date, 7 * w);
       items.push({ key: "future:" + w, date: d, kind: "rent", label: "Rent", amount: money(weekly), paid: 0, revenue: money(weekly), credit: 0, paymentId: null, status: "due", dealIds: [], lineIds: [], spanDays: 7 });
@@ -432,15 +456,21 @@ export function applyDealsToLedger(base: RentalLedger, deals: readonly DealRecor
   }
   // Under a deal that moved owed money to a date, the next payment is everything due that day (the
   // legacy payment deal rule): the Next Payment line reads the deal total, not just the week's rent.
-  const movedDates = open.filter((i) => isCharge(i) && i.date > today && i.lineIds.length).map((i) => i.date).sort();
+  const movedDates = open.filter((i) => isCharge(i) && (i.date > today || (i.date === today && i.paymentId)) && i.lineIds.length).map((i) => i.date).sort();
   if (nextDue && movedDates[0] === nextDue.date) upcoming = { date: nextDue.date, amount: nextDue.amount };
-  const oldestOverdue = charges.filter((c) => c.overdue && c.dueDate).map((c) => c.dueDate as string).sort()[0] ?? null;
+  // Days overdue count the rent (a toll or fee alone keeps the ledger's own count).
+  const oldestOverdue = charges.filter((c) => c.overdue && c.dueDate && c.kind === "rent").map((c) => c.dueDate as string).sort()[0] ?? null;
   let rentStatus: RentDueStatus = base.rentStatus;
+  // A rental on autopay with its charge due today stays Upcoming until the day ends (the base ledger's chip).
+  const autopayHolds = !!base.autopay && ["upcoming", "billed"].includes(base.rentStatus);
   if (charges.some((c) => c.overdue && c.kind === "rent")) rentStatus = "overdue";
+  else if (autopayHolds) rentStatus = base.rentStatus;
   else if (charges.some((c) => (c.dueDate ?? today) === today)) rentStatus = "due_today";
-  else if (owedNow > 0.004) rentStatus = "due";
+  // The chip is about rent: a fee owed on a later day (Damon's Dec 19 late fee) keeps Upcoming.
+  else if (charges.some((c) => c.kind === "rent" && c.amount > 0.004)) rentStatus = "due";
   else if (["overdue", "failed", "due", "due_today"].includes(base.rentStatus)) rentStatus = upcoming ? "upcoming" : "paid";
-  const nextRent = future.find((i) => i.kind === "rent") ?? null;
+  // A rent charge due today (not overdue) is the next rent due, as the base ledger reads it.
+  const nextRent = charges.find((c) => c.kind === "rent" && !c.overdue && c.dueDate === today) ? { date: today } : future.find((i) => i.kind === "rent") ?? null;
   return {
     ...base,
     charges,
@@ -642,6 +672,10 @@ function rentalLedgerBase(args: {
     }
   }
 
+  // An open rent row due today is the next payment until the day ends (Adam Waez, Dec 16 2026: the
+  // $100 row is due today, so the Due column reads Dec 16, not the Dec 21 week).
+  const todayRentDue = rentalIsOnSchedule(rental) && !activePlan && standing.cadence !== "daily" && charges.some((c) => c.kind === "rent" && !c.overdue && c.dueDate === today && !!c.paymentId && !dealByRow.has(c.paymentId)) ? today : null;
+
   // A deal week still ahead: show it as the upcoming rent on its own date when nothing else is.
   if (!upcoming && pendingDealWeeks.length) {
     const pw = pendingDealWeeks.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -709,7 +743,7 @@ function rentalLedgerBase(args: {
     overdueByKind,
     overdueDays: dealByRow.size ? (overdueNow > 0.004 ? Math.max(1, daysBetween([...dealByRow.values()].map((d) => d.deal).sort()[0]!, today)) : 0) : standing.overdueDays,
     // The Due column shows the next payment: a deal date, or an open rent row dated before the schedule's next week (Adam, Dec 16 before Dec 21).
-    nextRentDue: dealNext && nextDue ? nextDue.date : aheadRentDue && (!nextRentDue || aheadRentDue < nextRentDue) ? aheadRentDue : nextRentDue,
+    nextRentDue: dealNext && nextDue ? nextDue.date : [aheadRentDue, todayRentDue, nextRentDue].filter((d): d is string => !!d).sort()[0] ?? null,
     upcoming,
     nextDue,
     rentStatus,
@@ -779,11 +813,17 @@ export function dueInWindow(ledger: RentalLedger, from: string, through: string)
       day = addDaysISO(day, 1);
     }
   } else if (ledger.upcoming && ledger.upcoming.date >= from && ledger.upcoming.date <= through) {
-    out.push({
+    // Under a payment deal the upcoming line is the deal total, which already holds the charges
+    // listed above (Schrita, Dec 16 2026: $882.62 was counted twice). Add only what is not a charge.
+    const up = ledger.upcoming;
+    const isDealTotal = !!ledger.nextDue && ledger.nextDue.date === up.date && Math.abs(ledger.nextDue.amount - up.amount) < 0.005;
+    const inCharges = isDealTotal ? ledger.charges.filter((c) => (c.dueDate ?? ledger.today) <= up.date).reduce((s, c) => s + c.amount, 0) : 0;
+    const rest = money(up.amount - inCharges);
+    if (rest > 0.004) out.push({
       rentalId: ledger.rentalId,
       kind: "rent",
       label: ledger.cadence === "daily" ? "Daily Rent" : "Rent",
-      amount: ledger.upcoming.amount,
+      amount: rest,
       dueDate: ledger.upcoming.date,
       autopay: ledger.autopay && ledger.cadence === "weekly",
       upcoming: true,
@@ -893,6 +933,7 @@ export function expectedInRange(args: {
   // date, or a moved billing day) is still expected: count it once per week.
   const plan = args.dailyPlan ?? null;
   const weeks = [...sched.dates];
+  const weekAmounts: { date: string; amount: number; id: string | null }[] = sched.dates.map((d) => ({ date: d, amount: n(args.rental.weeklyRate), id: null }));
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
@@ -901,7 +942,30 @@ export function expectedInRange(args: {
     if (plan && d >= plan.startsOn && (!plan.endsOn || d <= plan.endsOn)) continue;
     if (weeks.some((w) => Math.abs(daysBetween(w, d)) <= 2)) continue;
     weeks.push(d);
+    weekAmounts.push({ date: d, amount: n(p.amount), id: p.id ?? null });
     byKind.rent = money(byKind.rent + n(p.amount));
+  }
+  // Payment deals: an open rent balance moved to an agreed date counts on that date, as rent and
+  // late fees, not on its own week (the same rule as the week calendar's expectedItemsInRange).
+  for (const p of payments) {
+    if (p.rentalId && p.rentalId !== args.rental.id) continue;
+    if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || COLLECTED_STATUSES.has(statusOf(p)) || statusOf(p) === "refunded") continue;
+    const deal = paymentDealDue(p);
+    if (!deal) continue;
+    const bal = p.balanceDue == null || p.balanceDue === "" ? n(p.amount) + n(p.lateFees) : n(p.balanceDue);
+    if (bal <= 0.004) continue;
+    const fees = money(Math.min(Math.max(0, n(p.lateFees)), bal));
+    const rent = money(Math.max(0, bal - fees));
+    const own = ymd(p.dueDate);
+    if (own) {
+      for (let i = weekAmounts.length - 1; i >= 0; i--) {
+        const w = weekAmounts[i]!;
+        if (w.id === p.id || Math.abs(daysBetween(w.date, own)) <= 2) { byKind.rent = money(byKind.rent - w.amount); weekAmounts.splice(i, 1); }
+      }
+    }
+    if (deal < args.from || deal > args.through) continue;
+    byKind.rent = money(byKind.rent + rent);
+    byKind.fee = money(byKind.fee + fees);
   }
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
@@ -1026,9 +1090,11 @@ export function fleetOverdue(
   payments: readonly LedgerPayment[],
   covered: ReadonlySet<string>,
   today: string,
+  /** Active deals: a deal-moved row is overdue only after its deal date (withDealDueDates). */
+  deals?: readonly DealRecord[] | null,
 ): OverdueSummary {
   const activeIds = new Set(ledgers.map((l) => l.rentalId));
-  const rows = overdueRows(withoutSupersededCharges(payments), covered, today);
+  const rows = overdueRows(withDealDueDates(withoutSupersededCharges(payments), deals), covered, today);
   const rowsByRental = new Map<string, LedgerPayment[]>();
   const other: LedgerPayment[] = [];
   for (const p of rows) {
@@ -1147,7 +1213,7 @@ export function buildLedgerSnapshot(input: {
     owedNow: money(ledgers.reduce((s, l) => s + l.owedNow, 0)),
     dueThisWeek: { ...due, from: dueFrom, through: dueThrough },
     thisWeek: { from: weekFrom, through: weekThrough, collected, comparable: comparableCollected(collected), expected },
-    overdue: fleetOverdue(ledgers, input.payments, covered, today),
+    overdue: fleetOverdue(ledgers, input.payments, covered, today, input.deals ?? null),
     dailyPlans: Object.fromEntries(plans),
     // Sent with the snapshot so a client-side rebuild (Payments cards) applies the same deals.
     ...(input.deals ? { deals: activeDeals(input.deals) } : {}),

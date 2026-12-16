@@ -168,7 +168,7 @@ describe("covered payment label", () => {
       }
     }
     const panel = readFileSync("src/components/admin/PaymentsPanel.tsx", "utf8");
-    expect(panel).toContain("cover.statusLabel ?? paymentStatusLabel(p)");
+    expect(panel).toContain("cover.statusLabel ?? paymentStatusLabel(p, movedDue)");
     expect(panel).toContain("displayRowBalance(p as any, coveredIds)");
   });
 

@@ -34,7 +34,7 @@ import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, credited
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
-import { activeDeals, allocatedPaymentIds, applyDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
+import { activeDeals, allocatedPaymentIds, applyDeals, dealsWithMatchedPayments, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -468,14 +468,18 @@ export function scheduledItemsForRental(input: {
 }): { items: WeekScheduledItem[]; overlay: DealOverlay | null } {
   const { today, rental } = input;
   const plan = input.dailyPlan ?? null;
-  const live = activeDeals(input.deals, rental.id);
-  const claimed = allocatedPaymentIds(live);
   const mine = input.payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
+  // A paid row that is the money for a deal charge stays matched to it (dealsWithMatchedPayments).
+  const live = dealsWithMatchedPayments(activeDeals(input.deals, rental.id), mine, rental.id, today);
+  const claimed = allocatedPaymentIds(live);
   // buildRangeCalendar passes rows it already filtered (rowsById); a standalone call filters here.
-  const all = input.rowsById ? mine : withoutSupersededCharges(mine);
+  const filtered = input.rowsById ? mine : withoutSupersededCharges(mine);
+  // With an active deal the deal record alone moves money (rowsUnderDeals, deal-schedule.ts).
+  const all = live.length ? rowsUnderDeals(filtered, live, rental.id, { feeRows: true }) : filtered;
   const rows = claimed.size ? all.filter((p) => !p.id || !claimed.has(p.id)) : all;
-  const rowsById = input.rowsById && !claimed.size ? input.rowsById : new Map(rows.filter((p) => p.id).map((p) => [p.id!, p]));
-  const covered = input.covered && !claimed.size ? input.covered : coveredRentIds(rows, plan ? new Map([[rental.id, plan]]) : null);
+  const shared = !claimed.size && !live.length;
+  const rowsById = input.rowsById && shared ? input.rowsById : new Map(rows.filter((p) => p.id).map((p) => [p.id!, p]));
+  const covered = input.covered && shared ? input.covered : coveredRentIds(rows, plan ? new Map([[rental.id, plan]]) : null);
   const from = live.length ? addDays(input.from, -DEAL_WINDOW_DAYS) : input.from;
   const through = live.length ? addDays(input.through, DEAL_WINDOW_DAYS) : input.through;
   const ledger = rentalLedger({ today, rental, payments: rows, dailyPlan: plan });
@@ -647,7 +651,14 @@ export function buildRangeCalendar(input: {
   const applied = appliedPayments(scheduled, payments);
   for (const item of scheduled) item.applied = applied.get(item.key) ?? [];
   // Due-day credits cover the whole range, including a due paid early (its day is still ahead) or late.
-  const received = creditedItemsInRange(payments, from, through);
+  // A Reservation Fee credited to week 1 counts on week 1's day (the rental's start date), so the
+  // week reads Collected plus Remaining equals Week Total (Kameron, Dec 15 2026: $50 paid Dec 9).
+  const startOf = new Map(input.rentals.map((r) => [r.id, ymd(r.startDate ?? null)]));
+  const received = creditedItemsInRange(payments.map((p) => {
+    if (chargeKindOf(p) !== "reservation" || !p.rentalId || !/credited_week1:/.test(String(p.notes ?? ""))) return p;
+    const start = startOf.get(p.rentalId);
+    return start ? { ...p, dueDate: start } : p;
+  }), from, through);
   // Cash is the paid date, through today, the same window as Collected This Week.
   const cashThrough = through < today ? through : today;
   const cash = collectedItemsInRange(payments, from, cashThrough);

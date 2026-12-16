@@ -1,5 +1,5 @@
 import { rentalDeals } from "@/lib/deal-records.server";
-import type { DealRecord } from "@/lib/deal-schedule";
+import { movedDueByPayment, type DealRecord } from "@/lib/deal-schedule";
 /**
  * FLEET status reads: one place for FLEET to ask "where is everybody?"
  *
@@ -101,9 +101,15 @@ function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments
     dailyPlan: plan,
     deals,
   });
+  // A row an active deal moved (Move Due line) says the agreed date; the row's own due_date is kept as stored.
+  const moved = movedDueByPayment(deals);
+  const openRows = moved.size && Array.isArray((summary as any).open_rows)
+    ? (summary as any).open_rows.map((r: any) => (moved.has(String(r.payment_id)) ? { ...r, deal_due_on: moved.get(String(r.payment_id)) } : r))
+    : (summary as any).open_rows;
   // Unpaid Reservation Fees are holds on the shared ledger: never owed or overdue here.
   return {
     ...summary,
+    ...(openRows !== undefined ? { open_rows: openRows } : {}),
     total_owed: reported.total_owed,
     overdue_owed: reported.overdue_owed,
     late_fees_owed: reported.late_fees_owed,

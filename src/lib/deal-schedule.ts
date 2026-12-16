@@ -15,6 +15,7 @@
 // Pure and client-safe: no database, no Stripe. Deal amounts are whole cents; items are dollars,
 // like the ledger.
 import type { ChargeKind } from "@/lib/rental-ledger";
+import { paymentDealDue } from "@/lib/payment-deal";
 
 export const DEAL_LINE_KINDS = [
   "waive_days",
@@ -520,4 +521,181 @@ export function coverDueByPayment(covers: readonly PaymentCover[] | null | undef
 export function judgedDueDate(payment: { id?: string | null; dueDate?: string | null }, covers: ReadonlyMap<string, string> | null | undefined): string | null {
   const c = payment.id ? covers?.get(payment.id) : undefined;
   return c ?? day(payment.dueDate);
+}
+
+
+// ---------------------------------------------------------------------------
+// Payment rows under the deal record (go-live). Once a rental has an active deal, the deal's lines are
+// the only thing that moves its money: the legacy note tags ([payment-deal], [late-fee-deal],
+// [skip-week]) stay on the rows as history but stop moving dates or skipping weeks, so nothing counts twice.
+
+const LEGACY_DEAL_TAGS = /\[(?:payment-deal|late-fee-deal|skip-week)\b[^\]]*\]/gi;
+const HAS_LEGACY_DEAL_TAG = /\[(?:payment-deal|late-fee-deal|skip-week)\b/i;
+const OPEN_ROW_STATUSES = new Set(["unpaid", "pending", "failed", "scheduled", "processing", "overdue", "due"]);
+
+/** Notes with the legacy deal tags removed (the rest of the note is kept). */
+export function withoutLegacyDealTags(notes: unknown): string | null {
+  if (notes == null) return null;
+  return String(notes).replace(LEGACY_DEAL_TAGS, "").replace(/\s{2,}/g, " ").trim();
+}
+
+/** Payment id to the date an active deal's Move Due line set for it. */
+export function movedDueByPayment(deals: readonly DealRecord[] | null | undefined, rentalId?: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const d of activeDeals(deals, rentalId)) {
+    for (const l of d.lines) {
+      if (l.kind === "move_due" && l.targetPaymentId && l.dueOn) out.set(l.targetPaymentId, l.dueOn);
+    }
+  }
+  return out;
+}
+
+type DealRowLike = {
+  id?: string | null;
+  rentalId?: string | null;
+  notes?: unknown;
+  status?: unknown;
+  type?: unknown;
+  dueDate?: string | null;
+  amount?: unknown;
+  netCollected?: unknown;
+  paidDate?: unknown;
+};
+
+const day10 = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+
+/**
+ * An open rent row that an active deal's charge replaces: due inside a Waive Days or Prorate window, or on
+ * the day a Prorate, Custom Charge or Installment line is due, with nothing collected and no line naming it.
+ * With feeRows (the calendar), an open late fee row due on the day and for the amount of a late fee line
+ * that names no row is that line's fee too (Damon's $200 on Dec 19 shows once). The ledger already reads it once.
+ * The deal's charge carries it (Adam, Dec 16 2026: the open $100 row is the prorated week, not a second charge).
+ */
+export function dealCarriedRowIds<T extends DealRowLike>(rows: readonly T[], deals: readonly DealRecord[] | null | undefined, rentalId: string, opts: { feeRows?: boolean } = {}): Set<string> {
+  const out = new Set<string>();
+  const live = activeDeals(deals, rentalId);
+  if (!live.length) return out;
+  const targeted = new Set<string>();
+  const claimed = allocatedPaymentIds(live);
+  const windows: [string, string][] = [];
+  const chargeDays = new Set<string>();
+  // A late fee line due on a day with no row named: the open late fee row of that day and amount is that fee.
+  const feeDays = new Map<string, number[]>();
+  for (const d of live) {
+    for (const l of d.lines) {
+      if (l.targetPaymentId) targeted.add(l.targetPaymentId);
+      if ((l.kind === "late_fee_set" || l.kind === "late_fee_add") && !l.targetPaymentId && l.dueOn && l.amountCents != null) {
+        feeDays.set(l.dueOn, [...(feeDays.get(l.dueOn) ?? []), l.amountCents]);
+      }
+      if ((l.kind === "waive_days" || l.kind === "prorate") && l.appliesFrom && l.appliesThrough) windows.push([l.appliesFrom, l.appliesThrough]);
+      if ((l.kind === "prorate" || l.kind === "custom_charge" || l.kind === "installment") && l.dueOn) chargeDays.add(l.dueOn);
+    }
+  }
+  for (const p of rows) {
+    if (!p.id || targeted.has(p.id) || claimed.has(p.id)) continue;
+    if (p.rentalId && p.rentalId !== rentalId) continue;
+    const type = String(p.type ?? "").trim().toLowerCase();
+    if (type !== "rent" && !(type === "late_fee" && opts.feeRows)) continue;
+    if (!OPEN_ROW_STATUSES.has(String(p.status ?? "").trim().toLowerCase())) continue;
+    if (Number(p.netCollected ?? 0) > 0.004 || p.paidDate) continue;
+    const due = day10(p.dueDate);
+    if (!due) continue;
+    if (type === "late_fee") {
+      const cents = Math.round(Number(p.amount ?? 0) * 100);
+      if ((feeDays.get(due) ?? []).includes(cents)) out.add(p.id);
+      continue;
+    }
+    if (chargeDays.has(due) || windows.some(([a, b]) => due >= a && due <= b)) out.add(p.id);
+  }
+  return out;
+}
+
+/**
+ * This rental's rows as its active deals read them: legacy tags stripped, and open rows a deal charge
+ * carries left out (dealCarriedRowIds). With no active deal the rows come back unchanged.
+ */
+export function rowsUnderDeals<T extends DealRowLike>(rows: readonly T[], deals: readonly DealRecord[] | null | undefined, rentalId: string, opts: { feeRows?: boolean } = {}): T[] {
+  if (!activeDeals(deals, rentalId).length) return rows as T[];
+  const carried = dealCarriedRowIds(rows, deals, rentalId, opts);
+  return rows
+    .filter((p) => !p.id || !carried.has(p.id))
+    .map((p) => (p.notes != null && HAS_LEGACY_DEAL_TAG.test(String(p.notes)) ? { ...p, notes: withoutLegacyDealTags(p.notes) } : p));
+}
+
+/**
+ * Rows with each deal-moved row due on its deal date and the legacy tags stripped on rentals with an
+ * active deal, for row-level checks that read a due date (Overdue Now). Other rows come back unchanged.
+ */
+export function withDealDueDates<T extends DealRowLike>(rows: readonly T[], deals: readonly DealRecord[] | null | undefined): T[] {
+  const live = activeDeals(deals);
+  if (!live.length) return rows as T[];
+  const dealt = new Set(live.map((d) => d.rentalId));
+  const moved = movedDueByPayment(live);
+  const carried = new Set<string>();
+  for (const id of dealt) for (const x of dealCarriedRowIds(rows.filter((p) => p.rentalId === id), live, id)) carried.add(x);
+  return rows
+    .filter((p) => !p.id || !carried.has(p.id))
+    .map((p) => {
+      if (!p.rentalId || !dealt.has(p.rentalId)) return p;
+      const due = p.id ? moved.get(p.id) : undefined;
+      return { ...p, notes: withoutLegacyDealTags(p.notes), ...(due ? { dueDate: due } : {}) };
+    });
+}
+
+/** The date a row is due on: its active deal's Move Due date, else a legacy tag date (rows before deals), else its own. */
+export function dealRowDue(row: { id?: string | null; notes?: unknown; status?: unknown; dueDate?: string | null; due_date?: string | null }, moved: ReadonlyMap<string, string>): string | null {
+  const viaDeal = row.id ? moved.get(row.id) : undefined;
+  if (viaDeal) return viaDeal;
+  return paymentDealDue(row) ?? day10(row.dueDate ?? row.due_date);
+}
+
+/**
+ * A PAID rent row that is the money for a deal's charge stays matched to it: same rental, due on the charge's
+ * date, and paid exactly the charge's amount (after the deal's credits). The deal then shows that charge paid
+ * (a virtual allocation), and the row is not counted a second time. No data is written for this; a recorded
+ * allocation, when there is one, always wins (Adam, Dec 16 2026: his $100 row, once paid, is the Dec 16 charge).
+ */
+export function dealsWithMatchedPayments<T extends DealRowLike>(deals: readonly DealRecord[], rows: readonly T[], rentalId: string, today: string): DealRecord[] {
+  const live = activeDeals(deals, rentalId);
+  if (!live.length) return live;
+  const claimed = allocatedPaymentIds(live);
+  const targeted = new Set(live.flatMap((d) => d.lines.map((l) => l.targetPaymentId).filter(Boolean) as string[]));
+  const candidates = rows.filter((p) => p.id && !claimed.has(p.id) && !targeted.has(p.id) && (!p.rentalId || p.rentalId === rentalId)
+    && String(p.type ?? "").trim().toLowerCase() === "rent" && String(p.status ?? "").trim().toLowerCase() === "paid" && day10(p.dueDate));
+  if (!candidates.length) return live;
+  const lineDeal = new Map<string, string>();
+  for (const d of live) for (const l of d.lines) lineDeal.set(l.id, d.id);
+  const charges = applyDeals([], live, { today, weeklyRate: 0 }).items.filter((i) => i.key.startsWith("deal:") && i.kind === "rent" && i.lineIds.length && i.amount > 0.004);
+  const extra = new Map<string, DealAllocation[]>();
+  const used = new Set<string>();
+  for (const c of charges) {
+    const lineId = c.lineIds[0]!;
+    const hit = candidates.find((p) => !used.has(p.id!) && day10(p.dueDate) === c.date && Math.round(Number(p.netCollected ?? p.amount ?? 0) * 100) === Math.round(c.amount * 100));
+    if (!hit) continue;
+    used.add(hit.id!);
+    const dealId = lineDeal.get(lineId)!;
+    extra.set(dealId, [...(extra.get(dealId) ?? []), { lineId, paymentId: hit.id!, amountCents: Math.round(c.amount * 100) }]);
+  }
+  if (!extra.size) return live;
+  return live.map((d) => (extra.has(d.id) ? { ...d, allocations: [...d.allocations, ...extra.get(d.id)!] } : d));
+}
+
+/**
+ * The agreed payment an active deal states, for the Status column chip ("Deal $850"): the date its Move Due
+ * line sets and the rent and late fees the ledger has due that day (a toll due the same day is not part of the
+ * agreement). Null when no active deal moves a date, or nothing is left due that day.
+ */
+export function dealPaymentSummary(
+  deals: readonly DealRecord[] | null | undefined,
+  rentalId: string,
+  charges: readonly { kind: string; amount: number; dueDate: string | null }[],
+): { total: number; fees: number; due: string } | null {
+  const dates = activeDeals(deals, rentalId).flatMap((d) => d.lines.filter((l) => l.kind === "move_due" && l.dueOn).map((l) => l.dueOn as string)).sort();
+  if (!dates.length) return null;
+  const due = dates[0]!;
+  const on = charges.filter((c) => c.dueDate === due && (c.kind === "rent" || c.kind === "fee"));
+  const total = Math.round(on.reduce((t, c) => t + c.amount, 0) * 100) / 100;
+  if (total <= 0.004) return null;
+  const fees = Math.round(on.filter((c) => c.kind === "fee").reduce((t, c) => t + c.amount, 0) * 100) / 100;
+  return { total, fees, due };
 }

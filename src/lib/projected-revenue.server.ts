@@ -11,6 +11,7 @@ import {
 } from "./projected-revenue";
 import { tierAllows, type StaffTier } from "./roles";
 import type { DailyRentPlan } from "./rent-standing";
+import type { LedgerPayment } from "./rental-ledger";
 
 export type ProjectedRevenueResponse =
   | { status: "forbidden"; summary: null }
@@ -32,14 +33,15 @@ export type ProjectedRevenueClient = {
 };
 
 const RENTAL_COLUMNS = "id,vehicle_id,status,weekly_rate,next_payment_due,end_date,start_date";
-const PAYMENT_COLUMNS = "id,type,status,net_collected,paid_date";
+const PAYMENT_COLUMNS = "id,type,status,net_collected,paid_date,amount,refunded_amount";
+const LEDGER_COLUMNS = "id,rental_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at";
 
 export async function runProjectedRevenueSummary(input: {
   userId: string | null;
   tier: StaffTier | null;
   today?: string;
   load: () => Promise<
-    | { ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans?: Map<string, DailyRentPlan> }
+    | { ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans?: Map<string, DailyRentPlan>; rentRows?: LedgerPayment[] | null }
     | { ok: false; reason: string }
   >;
 }): Promise<ProjectedRevenueResponse> {
@@ -53,6 +55,7 @@ export async function runProjectedRevenueSummary(input: {
     rentals: loaded.rentals,
     collected: loaded.collected,
     plans: loaded.plans ?? null,
+    rentRows: loaded.rentRows ?? null,
   });
   if (!summary) return { status: "unavailable", reason: "Could not build the week or month window", summary: null };
   return { status: "ready", summary };
@@ -61,7 +64,7 @@ export async function runProjectedRevenueSummary(input: {
 export async function loadProjectedRevenue(
   supabase: ProjectedRevenueClient,
   today: string,
-): Promise<{ ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans: Map<string, DailyRentPlan> } | { ok: false; reason: string }> {
+): Promise<{ ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans: Map<string, DailyRentPlan>; rentRows: LedgerPayment[] | null } | { ok: false; reason: string }> {
   const { weekRange, monthRange } = await import("./projected-revenue");
   const week = weekRange(today);
   const month = monthRange(today);
@@ -117,7 +120,15 @@ export async function loadProjectedRevenue(
   }
   const { loadDailyRentPlans } = await import("./daily-rent-plans.server");
   const plans = await loadDailyRentPlans(supabase);
-  return { ok: true, rentals, collected, plans };
+  // The active rentals' payments rows, so Projected follows the ledger (deals, skipped weeks).
+  // A failed read falls back to the plain weekly schedule rather than hiding the card.
+  let rentRows: LedgerPayment[] | null = null;
+  if (rentals.length) {
+    const { ledgerPaymentFromRow } = await import("./rental-ledger");
+    const res = await supabase.from("payments").select(LEDGER_COLUMNS).in("rental_id", rentals.map((r) => r.id)).limit(5000);
+    if (!res.error && res.data && res.data.length < 5000) rentRows = res.data.map((row) => ledgerPaymentFromRow(row));
+  }
+  return { ok: true, rentals, collected, plans, rentRows };
 }
 
 function mapRental(row: Record<string, unknown>): PeriodRental | null {
