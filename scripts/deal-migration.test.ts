@@ -78,6 +78,7 @@ describe("guard: the legacy readers stay until deals go live", () => {
   });
   test("nothing in src writes migrated deals as active, and the activation SQL says when to run it", () => {
     expect(activationSql()).toContain("Do NOT run this until the legacy readers");
+    expect(activationSql()).not.toMatch(/UPDATE public\.payments|DELETE|DROP/i);
     expect(activationSql()).not.toMatch(/INSERT INTO public\.rental_deals\b/);
     expect(existsSync("drizzle/migrations/0033_rental_deals.sql")).toBe(true);
   });
