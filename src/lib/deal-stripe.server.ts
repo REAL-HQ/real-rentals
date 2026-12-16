@@ -7,6 +7,10 @@
 // step (Payment Links active false, Checkout Sessions expired, hosted invoices voided), so only the link the
 // renter was sent works. listStrayLinks is the read-only check for Stripe links that are live but unregistered.
 import type { StripeAction, StripePlan } from "@/lib/deal-stripe-plan";
+import { withCheckoutChargeMetadata } from "@/lib/stripe-charge-metadata";
+
+/** The required charge metadata (rental_id, lead_id, reason, for_date, renter, plate) for a deal link. */
+export type DealChargeMeta = (reason: string, forDate: string | null) => Promise<Record<string, string>>;
 
 /** The Stripe calls this file makes, so tests can pass a fake. */
 export type DealStripe = {
@@ -36,7 +40,7 @@ export async function dealStripeEnabled(admin: any): Promise<boolean> {
   return v === true || v === "true" || (typeof v === "object" && v !== null && (v as { enabled?: unknown }).enabled === true);
 }
 
-type Ctx = { admin: any; stripe: DealStripe; dealId: string; rentalId: string; subscriptionId: string | null; actor: string; actorUser: string | null };
+type Ctx = { admin: any; stripe: DealStripe; dealId: string; rentalId: string; subscriptionId: string | null; actor: string; actorUser: string | null; chargeMeta: DealChargeMeta };
 
 const unix = (ymd: string) => Math.floor(Date.parse(ymd + "T05:00:00Z") / 1000); // midnight ET (EST)
 
@@ -90,7 +94,10 @@ async function runAction(ctx: Ctx, a: StripeAction): Promise<Record<string, unkn
       await deactivateOlderLinks(ctx, purpose, a.lineId, "Replaced by a new deal link");
       const price = await ctx.stripe.prices.create({ currency: "usd", unit_amount: a.amountCents, product_data: { name: "Real Rentals " + (purpose === "rent" ? "Rent" : purpose === "toll" ? "Toll" : "Payment") } }, { idempotencyKey: a.idempotencyKey + ":price" });
       const metadata = { rentalId: ctx.rentalId, dealId: ctx.dealId, dealLineId: a.lineId, ...(a.date ? { forDate: a.date } : {}), reason: purpose === "rent" ? "rent" : "deal" };
-      const link = await ctx.stripe.paymentLinks.create({ line_items: [{ price: price.id, quantity: 1 }], metadata, payment_intent_data: { metadata } }, opts);
+      // Every Stripe charge carries the shared charge metadata (stripe-charge-metadata.ts) plus the deal line ids the webhook settles by.
+      const charge = await ctx.chargeMeta(purpose === "rent" ? "rent" : "deal", a.date ?? null);
+      const params = withCheckoutChargeMetadata({ line_items: [{ price: price.id, quantity: 1 }], metadata, payment_intent_data: { metadata } }, charge, { kind: "rental" });
+      const link = await ctx.stripe.paymentLinks.create(params, opts);
       const ins = await ctx.admin.from("rental_payment_links").insert({ rental_id: ctx.rentalId, deal_id: ctx.dealId, deal_line_id: a.lineId, provider_kind: "payment_link", stripe_id: link.id, url: link.url, amount_cents: a.amountCents, purpose, state: "active" });
       if (ins.error) throw new Error(ins.error.message);
       await event(ctx, "link_created", { stripe_id: link.id, amount_cents: a.amountCents, for_date: a.date ?? null });
@@ -100,8 +107,9 @@ async function runAction(ctx: Ctx, a: StripeAction): Promise<Record<string, unkn
 }
 
 /** Runs every action in order. Stops at the first failure and records it on the deal. */
-export async function applyStripePlan(input: { admin: any; stripe: DealStripe; dealId: string; rentalId: string; subscriptionId: string | null; plan: StripePlan; actor: string; actorUser: string | null }): Promise<{ ok: boolean; done: number; error?: string }> {
-  const ctx: Ctx = { admin: input.admin, stripe: input.stripe, dealId: input.dealId, rentalId: input.rentalId, subscriptionId: input.subscriptionId, actor: input.actor, actorUser: input.actorUser };
+export async function applyStripePlan(input: { admin: any; stripe: DealStripe; dealId: string; rentalId: string; subscriptionId: string | null; plan: StripePlan; actor: string; actorUser: string | null; chargeMeta?: DealChargeMeta }): Promise<{ ok: boolean; done: number; error?: string }> {
+  const ctx: Ctx = { admin: input.admin, stripe: input.stripe, dealId: input.dealId, rentalId: input.rentalId, subscriptionId: input.subscriptionId, actor: input.actor, actorUser: input.actorUser,
+    chargeMeta: input.chargeMeta ?? (async (reason, forDate) => (await import("@/lib/stripe-operations.server")).chargeMetadataForRental(input.admin, input.rentalId, reason, forDate)) };
   await input.admin.from("rental_deals").update({ stripe_sync: "approved" }).eq("id", input.dealId);
   await event(ctx, "stripe_approved", { actions: input.plan.actions.length });
   let done = 0;
