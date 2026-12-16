@@ -111,30 +111,30 @@ describe("Schrita: deal, toll and open-ended pause", () => {
     expect(upcoming(o, "car-s")).toBe(50000 + 35000 + 35000 + 35000);
   });
 
-  test("a toll dated after today is not an expense yet, so there is nothing to take back until its date", () => {
+  test("a toll billed to a renter leaves nothing to take back: it is never an expense, dated before or after today", () => {
     const o = buildEarningsOutlook({ ...base, tollCharges: [s.tollCharge] });
     expect(o.entries.reduce((sum, e) => sum + (e.reimbursableCents ?? 0), 0)).toBe(0);
     const dec16 = buildEarningsOutlook({ ...base, today: "2026-12-16", tollCharges: [s.tollCharge] });
-    expect(dec16.entries.reduce((sum, e) => sum + (e.reimbursableCents ?? 0), 0)).toBe(3262);
+    expect(dec16.entries.reduce((sum, e) => sum + (e.reimbursableCents ?? 0), 0)).toBe(0);
   });
 
-  test("the toll expense is reimbursable, so Projected Net holds only the fee", () => {
+  test("a billed toll is not an expense and not revenue, so Projected Net holds only the fee", () => {
     const o = buildEarningsOutlook({ ...base, tollCharges: [{ ...s.tollCharge, agencyDueDate: "2026-12-14" }] });
-    expect(o.entries.reduce((sum, e) => sum + (e.reimbursableCents ?? 0), 0)).toBe(3262);
+    expect(o.entries.reduce((sum, e) => sum + (e.reimbursableCents ?? 0), 0)).toBe(0);
     const scope = metricsScope({ year: 2026, month: 12, today: TODAY });
     const scoped = scopedOutlook(o, scope)!;
-    expect(scoped.reimbursableCents).toBe(3262);
-    // Expenses so far hold the whole $32.62 toll bill (Tolls And Tickets). Revenue so far is $0.
-    const m = earningsMetrics({ ...ZERO_PARTS, companyCents: 3262, upcomingCents: 250, reimbursableCents: scoped.reimbursableCents });
+    expect(scoped.reimbursableCents).toBe(0);
+    // The ledger leaves the billed toll out of Expenses (accounting-expense-ledger.ts), so company costs are $0.
+    const m = earningsMetrics({ ...ZERO_PARTS, companyCents: 0, upcomingCents: 250, reimbursableCents: scoped.reimbursableCents });
     expect(m.projectedNetCents).toBe(250); // +$2.50 fee, nothing else
-    expect(m.actualNetCents).toBe(-3262);
+    expect(m.actualNetCents).toBe(0);
   });
 
-  test("a car or renter filter leaves company costs, and their reimbursable part, out", () => {
+  test("no scope carries a reimbursable part any more", () => {
     const o = buildEarningsOutlook({ ...base, tollCharges: [{ ...s.tollCharge, agencyDueDate: "2026-12-14" }] });
     expect(scopedOutlook(o, metricsScope({ year: 2026, month: 12, today: TODAY, vehicleId: "car-s" }))!.reimbursableCents).toBe(0);
     expect(scopedOutlook(o, metricsScope({ year: 2026, month: 11, today: TODAY }))!.reimbursableCents).toBe(0);
-    expect(scopedOutlook(o, metricsScope({ year: 2026, month: null, today: TODAY }))!.reimbursableCents).toBe(3262);
+    expect(scopedOutlook(o, metricsScope({ year: 2026, month: null, today: TODAY }))!.reimbursableCents).toBe(0);
   });
 
   test("a pause with a resume date is still a rent holiday; only an open-ended pause keeps the weeks", () => {
@@ -180,7 +180,7 @@ describe("the cards, the By Vehicle table and Upcoming use one set of numbers", 
     const carSum = [...scoped.byCar.values()].reduce((sum, v) => sum + v.upcomingCents, 0);
     expect(carSum).toBe(scoped.upcomingCents);
     expect(scoped.upcomingCents).toBe(o.upcomingCents);
-    const m = earningsMetrics({ ...ZERO_PARTS, collectedCents: 100000, vehicleExpenseCents: 20000, companyCents: 3262, upcomingCents: scoped.upcomingCents, overdueCents: scoped.overdueCents, reimbursableCents: scoped.reimbursableCents });
+    const m = earningsMetrics({ ...ZERO_PARTS, collectedCents: 100000, vehicleExpenseCents: 20000, companyCents: 0, upcomingCents: scoped.upcomingCents, overdueCents: scoped.overdueCents, reimbursableCents: scoped.reimbursableCents });
     expect(m.projectedNetCents).toBe(m.actualNetCents + scoped.upcomingCents + scoped.overdueCents + scoped.reimbursableCents);
   });
 });

@@ -624,6 +624,7 @@ function rentalLedgerBase(args: {
   // An open rent row dated after today but before the next rent date is the next payment (Adam Waez,
   // Dec 15 2026: weekly rent skipped, $100 prorated rent due Wed Dec 16, then $350 from Dec 21).
   // It is not a late charge yet, so it is upcoming on its own date until that day ends.
+  let aheadRentDue: string | null = null;
   if (rentalIsOnSchedule(rental) && !activePlan && standing.cadence !== "daily") {
     const aheadRows = rows
       .map((p, i) => ({ p, s: standingRows[i]! }))
@@ -635,7 +636,10 @@ function rentalLedgerBase(args: {
       })
       .sort((a, b) => String(ymd(a.p.dueDate)).localeCompare(String(ymd(b.p.dueDate))));
     const next = aheadRows[0];
-    if (next) upcoming = { date: ymd(next.p.dueDate)!, amount: money(openRowOwed(next.p)) };
+    if (next) {
+      upcoming = { date: ymd(next.p.dueDate)!, amount: money(openRowOwed(next.p)) };
+      aheadRentDue = upcoming.date;
+    }
   }
 
   // A deal week still ahead: show it as the upcoming rent on its own date when nothing else is.
@@ -704,7 +708,8 @@ function rentalLedgerBase(args: {
     owedByKind,
     overdueByKind,
     overdueDays: dealByRow.size ? (overdueNow > 0.004 ? Math.max(1, daysBetween([...dealByRow.values()].map((d) => d.deal).sort()[0]!, today)) : 0) : standing.overdueDays,
-    nextRentDue: dealNext && nextDue ? nextDue.date : nextRentDue,
+    // The Due column shows the next payment: a deal date, or an open rent row dated before the schedule's next week (Adam, Dec 16 before Dec 21).
+    nextRentDue: dealNext && nextDue ? nextDue.date : aheadRentDue && (!nextRentDue || aheadRentDue < nextRentDue) ? aheadRentDue : nextRentDue,
     upcoming,
     nextDue,
     rentStatus,

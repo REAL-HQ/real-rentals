@@ -442,6 +442,18 @@ export function dueBadge(days: number | null, due: string | null | undefined, to
 }
 
 /** Words the Active Rentals Status column sorts by. Same labels as the pill. */
+/**
+ * The total due on the next due date when it is more than Owes today: under a payment deal the Dec 16 rent, fees and toll
+ * all come due together (Schrita: Owes $532.62 now, $882.62 due Dec 16). Null when Owes already says it, or when
+ * nothing is owed yet.
+ */
+export function dueTotalLine(row: Pick<ActiveRentalRow, "owedNow" | "rentOwed" | "nextDue">, today: string): { date: string; amount: number } | null {
+  const owed = row.owedNow ?? row.rentOwed ?? 0;
+  const next = row.nextDue;
+  if (!next || owed <= 0.004 || next.date < today) return null;
+  return next.amount > owed + 0.004 ? { date: next.date, amount: next.amount } : null;
+}
+
 export function rentalStatusText(row: Pick<ActiveRentalRow, "overdueDays" | "nextPaymentDue">, today: string): string {
   const state = dueBadge(row.overdueDays, row.nextPaymentDue, today);
   if (state === "overdue" || state === "none") return overdueLabel(row.overdueDays);
