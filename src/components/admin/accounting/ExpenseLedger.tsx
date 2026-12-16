@@ -181,7 +181,10 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     )}
                     {show("description") && (
                       <td className={`${TD} max-w-[16rem]`} title={r.status_note ? `${r.description}. ${r.status_note}` : r.description}>
-                        <div className="truncate">{r.description}</div>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate">{r.description}</span>
+                          {r.upcoming ? <span className="shrink-0 rounded-full bg-[#FFF6D6] px-1.5 py-px text-[11px] font-medium text-[#946800]" data-testid="expense-upcoming-tag">Upcoming</span> : null}
+                        </div>
                         {r.status_note ? <div className="truncate text-[12px] text-[#8A8A93]">{r.status_note}</div> : null}
                       </td>
                     )}
@@ -222,6 +225,13 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     {show("amount") && <td className={`${TD} text-right font-semibold tabular-nums`} data-testid="ledger-total">{money(res.totalAmount)}</td>}
                     <td className={TD} colSpan={Math.max(1, cols.length - cols.findIndex((c) => c.id === "amount") - 1)} />
                   </tr>
+                  {res.upcomingAmount ? (
+                    <tr className="bg-[#FAFAFB] text-[13px] text-[#55555E]" data-testid="ledger-upcoming-row">
+                      <td className={TD} colSpan={Math.max(1, cols.findIndex((c) => c.id === "amount"))}>Upcoming</td>
+                      {show("amount") && <td className={TD + " text-right tabular-nums"} data-testid="ledger-upcoming">{money(res.upcomingAmount)}</td>}
+                      <td className={TD} colSpan={Math.max(1, cols.length - cols.findIndex((c) => c.id === "amount") - 1)} />
+                    </tr>
+                  ) : null}
                 </tfoot>
               )}
             </table>
@@ -233,19 +243,27 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   );
 }
 
-/** Every filtered row (100 per server page) plus a Total row: what Export CSV and Print use. */
+/**
+ * Every filtered row (100 per server page) plus a Total row: what Export CSV and Print use. Total is
+ * the same through-today figure as the table and the cards; rows dated after today say "(Upcoming)"
+ * and add up on their own Upcoming line (t1160u).
+ */
 export async function ledgerRows(read: (args: { data: ReturnType<typeof ledgerRequest> }) => Promise<ExpensePage>, params: LedgerParams): Promise<(string | number | null)[][]> {
   const rows: (string | number | null)[][] = [["Date", "Vehicle", "Plate", "VIN", "Category", "Source", "Vendor", "Description", "Method", "Reference", "Amount", "Receipt"]];
   let total = 0;
+  let upcoming = 0;
   for (let page = 1; page <= 400; page++) {
     const res = await read({ data: ledgerRequest(params, { page, pageSize: 100 }) });
     for (const r of res.rows) {
-      total += Math.round(r.amount * 100) - (r.repaid_cents ?? 0);
-      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", r.category_label || expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
+      const cents = Math.round(r.amount * 100) - (r.repaid_cents ?? 0);
+      if (r.upcoming) upcoming += cents;
+      else total += cents;
+      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", r.category_label || expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.upcoming ? r.description + " (Upcoming)" : r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
     }
     if (page >= res.pages) break;
   }
   rows.push(["Total", "", "", "", "", "", "", "", "", "", (total / 100).toFixed(2), ""]);
+  if (upcoming) rows.push(["Upcoming", "", "", "", "", "", "", "", "", "", (upcoming / 100).toFixed(2), ""]);
   return rows;
 }
 
