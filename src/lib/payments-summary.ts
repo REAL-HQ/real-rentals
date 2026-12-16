@@ -1,6 +1,7 @@
 import { snapshotWithDeals } from "@/lib/deal-resolver";
 import type { DealRecord } from "@/lib/deal-schedule";
 import { paymentDealDue } from "@/lib/payment-deal";
+import { dealRowDue } from "@/lib/deal-schedule";
 // The summary cards at the top of Payments (Overdue Now, Due This Week, Collected This Week,
 // In Collections, Failed Payments). Pure: PaymentsPanel passes the same rows, covered-row set
 // and owed rule it uses for the table and the Outstanding total, so the cards and the rows
@@ -148,11 +149,11 @@ export function feesOnlyLeft(p: SummaryPayment): boolean {
   return onlyLateFeesLeft({ type: p.type, status: p.status, amount: p.amount, dueDate: p.due_date, balanceDue: p.balance_due, lateFees: p.late_fees } as StandingPayment);
 }
 
-export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>, today: string = etToday()): boolean {
+export function isOverdueRow(p: SummaryPayment, coveredIds?: ReadonlySet<string>, today: string = etToday(), moved?: ReadonlyMap<string, string>): boolean {
   if (!OVERDUE_STATUSES.has(String(p.status ?? ""))) return false;
   // Due today is not overdue until the ET day ends, even after a failed attempt (due-today.ts).
-  // A payment deal moves the due date to the agreed day (payment-deal.ts).
-  if (!isPastDueDay(paymentDealDue(p as any) ?? p.due_date, today)) return false;
+  // An active deal's Move Due line (else a legacy payment-deal tag) moves the due date to the agreed day.
+  if (!isPastDueDay(moved ? dealRowDue(p as any, moved) : (paymentDealDue(p as any) ?? p.due_date), today)) return false;
   return rowStillOpen(p, coveredIds);
 }
 
@@ -208,7 +209,7 @@ export function buildPaymentsSummary(input: {
   // 1. Overdue Now: one rule with Overview's Collections card and Bookings (rental-ledger.ts
   // fleetOverdue): an active rental's ledger overdue, or its overdue rows when they say more;
   // other rentals' overdue rows that still owe (same owed rule as Outstanding).
-  const overdue = fleetOverdue(snapshot.rentals, payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)), input.coveredIds, today);
+  const overdue = fleetOverdue(snapshot.rentals, payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)), input.coveredIds, today, input.deals ?? null);
 
   const { from: _f, through: _t, renters: _r, ...due } = snapshot.dueThisWeek;
   const dueThisWeek = due;

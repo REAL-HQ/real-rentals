@@ -1,4 +1,5 @@
 import { paymentDealDue } from "@/lib/payment-deal";
+import { dealRowDue, movedDueByPayment } from "@/lib/deal-schedule";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
@@ -136,9 +137,10 @@ function fmtDate(iso?: string | null) {
 function isReservationFeePayment(p: { reason?: string | null; notes?: string | null }) {
   return p.reason === RESERVATION_FEE_REASON || /reservation_fee:/.test(String(p.notes ?? ""));
 }
-function paymentStatusLabel(p: { status?: string | null; type?: string | null; reason?: string | null; notes?: string | null; due_date?: string | null }) {
-  // Under an open payment deal the row is Due on the deal date, not Overdue, until that day ends.
-  const dealDue = paymentDealDue(p as any);
+function paymentStatusLabel(p: { id?: string | null; status?: string | null; type?: string | null; reason?: string | null; notes?: string | null; due_date?: string | null }, moved?: ReadonlyMap<string, string>) {
+  // Under an active deal's Move Due line (else a legacy payment deal tag) the row is Due on the deal date,
+  // not Overdue, until that day ends.
+  const dealDue = (p.id ? moved?.get(String(p.id)) : undefined) ?? paymentDealDue(p as any);
   if (dealDue && dealDue >= etToday() && ["overdue", "past_due", "late", "failed"].includes(String(p.status ?? "").toLowerCase())) return dealDue === etToday() ? "Due Today" : "Due";
   if (String(p.notes ?? "").includes("reservation_fee_no_hold") && String(p.status ?? "") === "paid") return "Paid · No Car Held";
   if (String(p.status ?? "").toLowerCase() === "expired") return "Expired";
@@ -148,7 +150,7 @@ function paymentStatusLabel(p: { status?: string | null; type?: string | null; r
   }
   // An open charge due today (a toll, ticket or fee) is Due Today until the ET day ends.
   const st = String(p.status ?? "").toLowerCase();
-  const due = String(paymentDealDue(p as any) ?? p.due_date ?? "").slice(0, 10);
+  const due = String(dealDue ?? p.due_date ?? "").slice(0, 10);
   if (["unpaid", "pending", "current", "upcoming"].includes(st) && due && due === etToday() && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit") return "Due Today";
   return STATUS_LABEL[String(p.status ?? "")] ?? enumDisplayLabel(String(p.status ?? ""));
 }
@@ -223,6 +225,8 @@ export function PaymentsPanel({
     () => (preview ? previewPlanMap : new Map(Object.entries(ledgerSnapshot.data?.dailyPlans ?? {}))),
     [preview, previewPlanMap, ledgerSnapshot.data],
   );
+  // Rows an active deal moved (Move Due lines): the date and status every row reads.
+  const movedDue = useMemo(() => movedDueByPayment(ledgerSnapshot.data?.deals ?? null), [ledgerSnapshot.data]);
   // null = not loaded or not readable (Collections lines are Managers/Owners only).
   const [collectionItems, setCollectionItems] = useState<{ amount: number; amount_paid: number; status: string; application_id: string }[] | null>(null);
   const [collectionsNonce, setCollectionsNonce] = useState(0);
@@ -719,14 +723,14 @@ export function PaymentsPanel({
                     ${Number(p.amount).toLocaleString()}
                   </td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums">
-                    {fmtDate(paymentDealDue(p as any) ?? p.due_date)}
+                    {fmtDate(dealRowDue(p as any, movedDue))}
                   </td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
                     {fmtDate(paidOnDate(p as any))}
                   </td>
                   <td className="px-3">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p)}</StatusPill>
+                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -735,7 +739,7 @@ export function PaymentsPanel({
                       <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
                         <span className="inline-flex items-center gap-1">
                           <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
-                            {cover.statusLabel ?? paymentStatusLabel(p)}
+                            {cover.statusLabel ?? paymentStatusLabel(p, movedDue)}
                           </StatusPill>
                           <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />
                         </span>
@@ -819,7 +823,7 @@ export function PaymentsPanel({
                           </DropdownMenuItem>
                         )}
                         {isReservationFeePayment(p) && p.status === "refunded" && (
-                          <DropdownMenuItem disabled>{paymentStatusLabel(p)}</DropdownMenuItem>
+                          <DropdownMenuItem disabled>{paymentStatusLabel(p, movedDue)}</DropdownMenuItem>
                         )}
                         {!isReservationFeePayment(p) && (p.status === "paid" || p.status === "refunded") && (
                           <DropdownMenuItem disabled>Refunds Happen In The Stripe Dashboard</DropdownMenuItem>

@@ -16,7 +16,7 @@ export const getDriverPayStatuses = createServerFn({ method: "POST" })
     await requireTier(context.userId, "coordinator");
     const sb = context.supabase as any;
     let rq = sb.from("rentals").select("id,application_id,status,deposit_amount,deposit_held,deposit_status,deposit_refund_amount");
-    let pq = sb.from("payments").select("driver_id,rental_id,type,reason,notes,amount,balance_due,net_collected,refunded_amount,status,due_date,paid_date");
+    let pq = sb.from("payments").select("id,driver_id,rental_id,type,reason,notes,amount,balance_due,net_collected,refunded_amount,status,due_date,paid_date");
     if (data.driverIds) { rq = rq.in("application_id", data.driverIds); pq = pq.in("driver_id", data.driverIds); }
     const [r, p] = await Promise.all([rq, pq]);
     if (r.error || p.error) throw new Error("Could not load payment records.");
@@ -29,5 +29,16 @@ export const getDriverPayStatuses = createServerFn({ method: "POST" })
     } catch {
       dailyPlans = null;
     }
-    return computePayCells(r.data ?? [], p.data ?? [], new Date(), dailyPlans);
+    // Active deals move a row's due date (Move Due lines); none readable = the rows as stored.
+    let moved: Map<string, string> | null = null;
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { rentalDeals } = await import("@/lib/deal-records.server");
+      const { movedDueByPayment } = await import("@/lib/deal-schedule");
+      const ids = [...new Set(((r.data ?? []) as { id: string }[]).map((x) => String(x.id)))];
+      moved = ids.length ? movedDueByPayment(await rentalDeals(supabaseAdmin, ids)) : null;
+    } catch {
+      moved = null;
+    }
+    return computePayCells(r.data ?? [], p.data ?? [], new Date(), dailyPlans, moved);
   });
