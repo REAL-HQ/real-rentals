@@ -15,12 +15,12 @@ export const getEarningsOutlook = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();
-    const { rentalRows, payments, plans } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
+    const { rentalRows, payments, plans, deals } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
     // Paused weekly subscriptions (Stripe pause_collection), so a paused week is not projected.
     const { loadRentPauses } = await import("@/lib/rent-pause.server");
     const rentPauses = await loadRentPauses(rentalRows, today);
     // Reserved rentals and scheduled one-off charges: expected, not on an active schedule yet.
     const { loadExpectedRows } = await import("@/lib/expected-charges.server");
     const { reservedRows, reservedPayments, scheduledCharges, tollCharges } = await loadExpectedRows(supabaseAdmin);
-    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges, tollCharges });
+    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges, tollCharges, deals });
   });

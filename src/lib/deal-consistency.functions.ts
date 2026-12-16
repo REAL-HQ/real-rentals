@@ -35,7 +35,10 @@ export const getDealConsistency = createServerFn({ method: "POST" })
       ...legacyDealsFromPayments((raw.data ?? []) as Record<string, unknown>[]),
       ...legacyDealsFromScheduled(((scheduled.error ? [] : scheduled.data) ?? []) as Record<string, unknown>[]),
     ];
-    const result = checkDealConsistency({ today, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans, deals, legacy });
+    // Stripe pauses are read only (rent-pause.server.ts); a failed read lists none.
+    const { loadRentPauses } = await import("@/lib/rent-pause.server");
+    const pausedRentalIds = await loadRentPauses(rentalRows, today).then((m) => [...m.keys()]).catch(() => [] as string[]);
+    const result = checkDealConsistency({ today, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans, deals, legacy, pausedRentalIds });
     // First name and plate for the list (no contact details).
     const appIds = [...new Set(rentalRows.filter((r) => activeIds.includes(String(r.id))).map((r) => String(r.application_id ?? "")).filter(Boolean))];
     const carIds = [...new Set(rentalRows.filter((r) => activeIds.includes(String(r.id))).map((r) => String(r.vehicle_id ?? "")).filter(Boolean))];
