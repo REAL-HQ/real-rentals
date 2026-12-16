@@ -58,6 +58,8 @@ export function checkDealConsistency(input: {
   /** The deals the views read. Defaults to the deals above (the views read the record since phase 3); tests pass [] to see a view that does not. */
   viewDeals?: readonly DealRecord[] | null;
   legacy?: readonly LegacyDeal[];
+  /** Active rentals whose Stripe subscription is paused (rent-pause.server.ts). A pause with no deal is flagged. */
+  pausedRentalIds?: readonly string[];
 }): DealConsistency {
   const { today } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
@@ -117,6 +119,11 @@ export function checkDealConsistency(input: {
   for (const r of active) {
     const schedule = resolveRentalSchedule({ today, rental: r, payments: input.payments.filter((p) => p.rentalId === r.id), dailyPlan: plans.get(r.id) ?? null, deals: input.deals, from: today, through: addDays(today, LOOK_AHEAD_DAYS) });
     for (const w of schedule.warnings) notes.push({ rentalId: r.id, label: "Deal Warning", detail: w.message });
+  }
+  // A Stripe pause alone never removes rent: with no deal on record, rent still counts and the pause is flagged.
+  const withDeal = new Set(activeDeals(input.deals).map((d) => d.rentalId));
+  for (const id of input.pausedRentalIds ?? []) {
+    if (activeIds.has(id) && !withDeal.has(id)) notes.push({ rentalId: id, label: "Stripe Pause", detail: "Paused in Stripe with no deal on record, so rent still counts." });
   }
   return { today, checked: active.length, mismatches, notes };
 }
