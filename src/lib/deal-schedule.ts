@@ -648,3 +648,54 @@ export function dealRowDue(row: { id?: string | null; notes?: unknown; status?: 
   if (viaDeal) return viaDeal;
   return paymentDealDue(row) ?? day10(row.dueDate ?? row.due_date);
 }
+
+/**
+ * A PAID rent row that is the money for a deal's charge stays matched to it: same rental, due on the charge's
+ * date, and paid exactly the charge's amount (after the deal's credits). The deal then shows that charge paid
+ * (a virtual allocation), and the row is not counted a second time. No data is written for this; a recorded
+ * allocation, when there is one, always wins (Adam, Dec 16 2026: his $100 row, once paid, is the Dec 16 charge).
+ */
+export function dealsWithMatchedPayments<T extends DealRowLike>(deals: readonly DealRecord[], rows: readonly T[], rentalId: string, today: string): DealRecord[] {
+  const live = activeDeals(deals, rentalId);
+  if (!live.length) return live;
+  const claimed = allocatedPaymentIds(live);
+  const targeted = new Set(live.flatMap((d) => d.lines.map((l) => l.targetPaymentId).filter(Boolean) as string[]));
+  const candidates = rows.filter((p) => p.id && !claimed.has(p.id) && !targeted.has(p.id) && (!p.rentalId || p.rentalId === rentalId)
+    && String(p.type ?? "").trim().toLowerCase() === "rent" && String(p.status ?? "").trim().toLowerCase() === "paid" && day10(p.dueDate));
+  if (!candidates.length) return live;
+  const lineDeal = new Map<string, string>();
+  for (const d of live) for (const l of d.lines) lineDeal.set(l.id, d.id);
+  const charges = applyDeals([], live, { today, weeklyRate: 0 }).items.filter((i) => i.key.startsWith("deal:") && i.kind === "rent" && i.lineIds.length && i.amount > 0.004);
+  const extra = new Map<string, DealAllocation[]>();
+  const used = new Set<string>();
+  for (const c of charges) {
+    const lineId = c.lineIds[0]!;
+    const hit = candidates.find((p) => !used.has(p.id!) && day10(p.dueDate) === c.date && Math.round(Number(p.netCollected ?? p.amount ?? 0) * 100) === Math.round(c.amount * 100));
+    if (!hit) continue;
+    used.add(hit.id!);
+    const dealId = lineDeal.get(lineId)!;
+    extra.set(dealId, [...(extra.get(dealId) ?? []), { lineId, paymentId: hit.id!, amountCents: Math.round(c.amount * 100) }]);
+  }
+  if (!extra.size) return live;
+  return live.map((d) => (extra.has(d.id) ? { ...d, allocations: [...d.allocations, ...extra.get(d.id)!] } : d));
+}
+
+/**
+ * The agreed payment an active deal states, for the Status column chip ("Deal $850"): the date its Move Due
+ * line sets and the rent and late fees the ledger has due that day (a toll due the same day is not part of the
+ * agreement). Null when no active deal moves a date, or nothing is left due that day.
+ */
+export function dealPaymentSummary(
+  deals: readonly DealRecord[] | null | undefined,
+  rentalId: string,
+  charges: readonly { kind: string; amount: number; dueDate: string | null }[],
+): { total: number; fees: number; due: string } | null {
+  const dates = activeDeals(deals, rentalId).flatMap((d) => d.lines.filter((l) => l.kind === "move_due" && l.dueOn).map((l) => l.dueOn as string)).sort();
+  if (!dates.length) return null;
+  const due = dates[0]!;
+  const on = charges.filter((c) => c.dueDate === due && (c.kind === "rent" || c.kind === "fee"));
+  const total = Math.round(on.reduce((t, c) => t + c.amount, 0) * 100) / 100;
+  if (total <= 0.004) return null;
+  const fees = Math.round(on.filter((c) => c.kind === "fee").reduce((t, c) => t + c.amount, 0) * 100) / 100;
+  return { total, fees, due };
+}

@@ -7,8 +7,9 @@ import { readDailyPlans } from "@/lib/rent-standing";
 import { snapshotWithDeals } from "@/lib/deal-resolver";
 import type { DealRecord } from "@/lib/deal-schedule";
 
-export function goldenFigures(today = "2026-12-15", deals?: readonly DealRecord[]) {
-  const S: any = snap;
+/** source: a snapshot file shaped like scripts/fixtures/deal-live-snapshot-*.json (default: the Dec 15 one). */
+export function goldenFigures(today = "2026-12-15", deals?: readonly DealRecord[], source?: unknown) {
+  const S: any = source ?? snap;
   const plans = readDailyPlans(S.plans);
   const rentals = (S.rentals as any[]).map(ledgerRentalFromRow);
   const payments = (S.payments as any[]).map(ledgerPaymentFromRow);
@@ -33,4 +34,8 @@ export function goldenFigures(today = "2026-12-15", deals?: readonly DealRecord[
   return { per, snapshot: JSON.parse(JSON.stringify(snapTotals)), week: cal("2026-12-13", "2026-12-19"), nextWeek: cal("2026-12-20", "2026-12-26"), month: cal("2026-12-01", "2026-12-31") };
 }
 
-if (import.meta.main) console.log(JSON.stringify(goldenFigures(process.env.TODAY || "2026-12-15")));
+if (import.meta.main) {
+  // SNAPSHOT=<path to a snapshot json> picks another capture (scripts/fixtures/deal-live-snapshot-2026-12-16.json).
+  const src = process.env.SNAPSHOT ? (await import(process.env.SNAPSHOT, { with: { type: "json" } })).default : undefined;
+  console.log(JSON.stringify(goldenFigures(process.env.TODAY || "2026-12-15", undefined, src)));
+}

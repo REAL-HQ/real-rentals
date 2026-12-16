@@ -38,6 +38,8 @@ export function lateFeeDealChips(args: {
   caps: LedgerCap[];
   /** Open rent rows (notes and recorded late fees) of the weeks still owed, for a deal amount staff agreed. */
   dealRows?: { notes?: unknown; lateFees?: unknown }[];
+  /** The agreed payment an active deal record states (deal-schedule.ts dealPaymentSummary). It wins over the legacy tag; the tag is the fallback. */
+  dealPayment?: { total: number; fees: number; due: string } | null;
 }): LateFeeDealChip[] {
   const dues = [...new Set(args.dueDates.map((d) => String(d).slice(0, 10)).filter(Boolean))].sort();
   if (!dues.length) return [];
@@ -75,7 +77,8 @@ export function lateFeeDealChips(args: {
   const deals = (args.dealRows ?? []).map((r) => activeDeal(r.notes, r.lateFees)).filter((d): d is NonNullable<typeof d> => !!d);
   // A payment deal (payment-deal.ts) states the whole agreed amount, next week's rent included: that figure is the
   // deal, so the chip, the calendar and Owes tell one story (Schrita, $850, not the $500 on her Dec 9 row).
-  const payment = (args.dealRows ?? []).map((r) => parsePaymentDeal(r.notes)).find((p) => p && p.total != null && p.total > 0) ?? null;
+  const tagged = (args.dealRows ?? []).map((r) => parsePaymentDeal(r.notes)).find((p) => p && p.total != null && p.total > 0) ?? null;
+  const payment = args.dealPayment && args.dealPayment.total > 0 ? { total: args.dealPayment.total, fees: args.dealPayment.fees, due: args.dealPayment.due } : tagged;
   if (payment) {
     chips.push({ kind: "deal", label: dealChipLabel({ total: payment.total!, fees: payment.fees ?? 0, date: payment.due }), title: "Staff agreed this amount." });
   } else if (deals.length) {

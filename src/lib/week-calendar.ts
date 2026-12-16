@@ -34,7 +34,7 @@ import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, credited
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
-import { activeDeals, allocatedPaymentIds, applyDeals, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
+import { activeDeals, allocatedPaymentIds, applyDeals, dealsWithMatchedPayments, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -468,9 +468,10 @@ export function scheduledItemsForRental(input: {
 }): { items: WeekScheduledItem[]; overlay: DealOverlay | null } {
   const { today, rental } = input;
   const plan = input.dailyPlan ?? null;
-  const live = activeDeals(input.deals, rental.id);
-  const claimed = allocatedPaymentIds(live);
   const mine = input.payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
+  // A paid row that is the money for a deal charge stays matched to it (dealsWithMatchedPayments).
+  const live = dealsWithMatchedPayments(activeDeals(input.deals, rental.id), mine, rental.id, today);
+  const claimed = allocatedPaymentIds(live);
   // buildRangeCalendar passes rows it already filtered (rowsById); a standalone call filters here.
   const filtered = input.rowsById ? mine : withoutSupersededCharges(mine);
   // With an active deal the deal record alone moves money (rowsUnderDeals, deal-schedule.ts).
