@@ -4,9 +4,9 @@
 // (notes tags, scheduled charges, credit rows) are listed as notes so they get moved onto it.
 //
 // Pure: no database, no Stripe. Amounts are dollars.
-import { bookingBalance, buildLedgerSnapshot, type LedgerPayment, type LedgerRental } from "@/lib/rental-ledger";
+import { bookingBalance, type LedgerPayment, type LedgerRental } from "@/lib/rental-ledger";
 import { buildRangeCalendar } from "@/lib/week-calendar";
-import { resolveRentalSchedule } from "@/lib/deal-resolver";
+import { resolveRentalSchedule, snapshotWithDeals } from "@/lib/deal-resolver";
 import { addDays } from "@/lib/money-rules";
 import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
 import type { LegacyDeal } from "@/lib/deal-legacy";
@@ -55,17 +55,20 @@ export function checkDealConsistency(input: {
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   deals?: readonly DealRecord[] | null;
+  /** The deals the views read. Defaults to the deals above (the views read the record since phase 3); tests pass [] to see a view that does not. */
+  viewDeals?: readonly DealRecord[] | null;
   legacy?: readonly LegacyDeal[];
 }): DealConsistency {
   const { today } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
   const active = input.rentals.filter((r) => String(r.status ?? "").trim().toLowerCase() === "active");
   const mismatches: DealMismatch[] = [];
-  // The views as they read today (no deals passed: phase 3 switches them to the record).
-  const snapshot = buildLedgerSnapshot({ today, rentals: input.rentals, payments: input.payments, dailyPlans: plans });
+  // The views as they read: Payments (snapshotWithDeals), Bookings (bookingBalance) and the calendar, each with the deals.
+  const viewDeals = input.viewDeals === undefined ? input.deals ?? null : input.viewDeals;
+  const snapshot = snapshotWithDeals({ today, rentals: input.rentals, payments: input.payments, dailyPlans: plans, deals: viewDeals });
   const from = addDays(today, -LOOK_BACK_DAYS);
   const through = addDays(today, LOOK_AHEAD_DAYS);
-  const calendar = buildRangeCalendar({ today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: plans });
+  const calendar = buildRangeCalendar({ today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: plans, deals: viewDeals });
   const calItems = calendar.days.flatMap((d) => d.scheduled);
 
   for (const rental of active) {
@@ -76,7 +79,7 @@ export function checkDealConsistency(input: {
     const add = (view: MismatchView, field: DealMismatch["field"], expected: string, shown: string, fix: string) =>
       mismatches.push({ rentalId: rental.id, view, field, expected, shown, fix });
 
-    const booking = bookingBalance({ today, rental, payments: rows, dailyPlan: plan });
+    const booking = bookingBalance({ today, rental, payments: rows, dailyPlan: plan, deals: viewDeals });
     if (!close(booking, L.owedNow)) add("Bookings", "Owes", usd(L.owedNow), usd(booking), "Bookings is not reading the deal record for this rental.");
     const pay = snapshot.rentals.find((r) => r.rentalId === rental.id);
     if (pay && !close(pay.owedNow, L.owedNow)) add("Payments", "Owes", usd(L.owedNow), usd(pay.owedNow), "Payments is not reading the deal record for this rental.");

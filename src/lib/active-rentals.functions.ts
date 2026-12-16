@@ -79,6 +79,8 @@ export const listActiveRentals = createServerFn({ method: "POST" })
 
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     const dailyPlans = await loadDailyRentPlans(supabaseAdmin);
+    const { loadActiveDeals } = await import("@/lib/deal-records.server");
+    const deals = await loadActiveDeals(supabaseAdmin, { rentalIds: list.map((r) => String(r.id)) }).catch(() => []);
     const [payments, issues, incidentsByVehicle, incidentsByRental, applications, vehicles, media, thumbnailSettings] = await Promise.all([
       readRows<PaymentFact>(
         supabaseAdmin
@@ -233,6 +235,7 @@ export const listActiveRentals = createServerFn({ method: "POST" })
       }),
       payments: paymentsRead,
       dailyPlans,
+      deals,
       issues: issuesRead,
       incidents,
       documentDates: documentsLoaded

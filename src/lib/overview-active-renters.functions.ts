@@ -121,7 +121,7 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
           }))
       : null;
 
-    const [names, vehicles, swaps, payments, dailyPlans] = await Promise.all([
+    const [names, vehicles, swaps, payments, dailyPlans, deals] = await Promise.all([
       readRows<{ id: string; full_name: string | null }>(namesQuery),
       readRows<{ id: string; license_plate: string | null; vin: string | null }>(vehiclesQuery),
       readRows<{ rental_id: string | null }>(swapsQuery),
@@ -129,6 +129,9 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
       money
         ? import("@/lib/daily-rent-plans.server").then((mod) => mod.loadDailyRentPlans(supabaseAdmin))
         : Promise.resolve(null),
+      money
+        ? import("@/lib/deal-records.server").then((mod) => mod.loadActiveDeals(supabaseAdmin, { rentalIds: list.map((r) => String(r.id)) })).catch(() => [])
+        : Promise.resolve([]),
     ]);
 
     const paymentsLoaded = money && payments != null && payments.ok && payments.rows.length < PAYMENT_LIMIT;
@@ -152,6 +155,7 @@ export const getOverviewActiveRenters = createServerFn({ method: "POST" })
         })),
         payments,
         dailyPlans: dailyPlans ?? new Map(),
+        deals,
         issues: { ok: true, rows: [] },
         incidents: { ok: true, rows: [] },
         documentDates: { ok: true, rows: [] },

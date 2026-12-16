@@ -239,5 +239,8 @@ export const getMyPartnerPerformance = createServerFn({ method: "POST" })
     if (payments.error) throw new Error(payments.error.message);
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     const dailyPlans = await loadDailyRentPlans(admin);
-    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans }) };
+    const { loadPaymentCovers } = await import("@/lib/deal-records.server");
+    const { coverDueByPayment } = await import("@/lib/deal-schedule");
+    const weekCovers = coverDueByPayment(await loadPaymentCovers(admin, { rentalIds }));
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, weekCovers }) };
   });

@@ -1080,6 +1080,8 @@ export type LedgerSnapshot = {
   overdue: OverdueSummary;
   /** Daily plans by rental id, so a page computing covered rows uses the same plans. */
   dailyPlans: Record<string, DailyRentPlan>;
+  /** Active deals the snapshot applied (deal-schedule.ts), when it was built with them. */
+  deals?: DealRecord[];
 };
 
 export function summarizeLedger(l: RentalLedger): LedgerRentalSummary {
@@ -1099,6 +1101,13 @@ export function buildLedgerSnapshot(input: {
   rentals: readonly LedgerRental[];
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  /** Deals on record (deal-schedule.ts); each rental's active deals shape its ledger. None = as before. */
+  deals?: readonly DealRecord[] | null;
+  /**
+   * Expected in a range for a rental with an active deal (deal-resolver.ts snapshotWithDeals passes the
+   * calendar's dated items, so This Week Expected matches the calendar). Not called for rentals with none.
+   */
+  expectedFor?: (args: { rental: LedgerRental; payments: readonly LedgerPayment[]; from: string; through: string; dailyPlan: DailyRentPlan | null }) => ExpectedSummary;
 }): LedgerSnapshot {
   const { today } = input;
   // Every card reads the rows with superseded due rows removed (superseded-charges.ts).
@@ -1107,7 +1116,7 @@ export function buildLedgerSnapshot(input: {
   const active = input.rentals.filter((r) => String(r.status ?? "active").trim().toLowerCase() === "active");
   const byRental = new Map<string, LedgerPayment[]>();
   for (const p of input.payments) if (p.rentalId) (byRental.get(p.rentalId) ?? byRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
-  const ledgers = active.map((r) => rentalLedger({ today, rental: r, payments: byRental.get(r.id) ?? [], dailyPlan: plans.get(r.id) ?? null }));
+  const ledgers = active.map((r) => rentalLedger({ today, rental: r, payments: byRental.get(r.id) ?? [], dailyPlan: plans.get(r.id) ?? null, deals: input.deals ?? null }));
 
   const dueFrom = today;
   const dueThrough = addDaysISO(today, 6);
@@ -1118,7 +1127,10 @@ export function buildLedgerSnapshot(input: {
   const collected = collectedInRange(input.payments, weekFrom, today);
   const expectedByKind = zero();
   for (const r of active) {
-    const e = expectedInRange({ rental: r, payments: byRental.get(r.id) ?? [], from: weekFrom, through: weekThrough, dailyPlan: plans.get(r.id) ?? null });
+    const withDeal = input.expectedFor && activeDeals(input.deals, r.id).length > 0;
+    const e = withDeal
+      ? input.expectedFor!({ rental: r, payments: byRental.get(r.id) ?? [], from: weekFrom, through: weekThrough, dailyPlan: plans.get(r.id) ?? null })
+      : expectedInRange({ rental: r, payments: byRental.get(r.id) ?? [], from: weekFrom, through: weekThrough, dailyPlan: plans.get(r.id) ?? null });
     for (const k of CHARGE_KINDS) expectedByKind[k] = money(expectedByKind[k] + e.byKind[k]);
   }
   const expected: ExpectedSummary = { total: money(CHARGE_KINDS.reduce((s, k) => s + expectedByKind[k], 0)), rent: expectedByKind.rent, byKind: expectedByKind };
@@ -1132,6 +1144,8 @@ export function buildLedgerSnapshot(input: {
     thisWeek: { from: weekFrom, through: weekThrough, collected, comparable: comparableCollected(collected), expected },
     overdue: fleetOverdue(ledgers, input.payments, covered, today),
     dailyPlans: Object.fromEntries(plans),
+    // Sent with the snapshot so a client-side rebuild (Payments cards) applies the same deals.
+    ...(input.deals ? { deals: activeDeals(input.deals) } : {}),
   };
 }
 
@@ -1167,10 +1181,10 @@ export function rowsOwedTotal(payments: readonly LedgerPayment[], opts?: { balan
 }
 
 /** The balance a Bookings row and the driver profile show: the full ledger while active, rows alone after. */
-export function bookingBalance(args: { today: string; rental: LedgerRental; payments: readonly LedgerPayment[]; dailyPlan?: DailyRentPlan | null }): number {
+export function bookingBalance(args: { today: string; rental: LedgerRental; payments: readonly LedgerPayment[]; dailyPlan?: DailyRentPlan | null; deals?: readonly DealRecord[] | null }): number {
   const rows = args.payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id);
   if (String(args.rental.status ?? "").trim().toLowerCase() === "active") {
-    return rentalLedger({ today: args.today, rental: args.rental, payments: rows, dailyPlan: args.dailyPlan ?? null }).owedNow;
+    return rentalLedger({ today: args.today, rental: args.rental, payments: rows, dailyPlan: args.dailyPlan ?? null, deals: args.deals ?? null }).owedNow;
   }
   return rowsOwedTotal(rows, { balanceDueCents: args.rental.balanceDueCents, dailyPlan: args.dailyPlan ?? null, rentalId: args.rental.id });
 }

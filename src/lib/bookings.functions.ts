@@ -159,6 +159,14 @@ async function unpaidBalances(sb: UnpaidQuery, ids: string[]): Promise<Map<strin
     }
   }
   let plans = new Map<string, import("@/lib/rent-standing").DailyRentPlan>();
+  let deals: import("@/lib/deal-schedule").DealRecord[] = [];
+  try {
+    const { loadActiveDeals } = await import("@/lib/deal-records.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    deals = await loadActiveDeals(supabaseAdmin, { rentalIds: ids });
+  } catch {
+    // No deal record readable: the schedule as before.
+  }
   try {
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -169,7 +177,7 @@ async function unpaidBalances(sb: UnpaidQuery, ids: string[]): Promise<Map<strin
   const balance = new Map<string, number>();
   for (const r of rentals) {
     const rental = ledgerRentalFromRow(r);
-    balance.set(rental.id, bookingBalance({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null }));
+    balance.set(rental.id, bookingBalance({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null, deals }));
   }
   return balance;
 }
