@@ -2436,7 +2436,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
           </div>
           {(billing.pastDue ?? billing.paymentStatus === "past_due") && (
             <div className="mt-4 rounded-lg bg-[rgba(255,59,48,0.10)] border border-[rgba(255,59,48,0.30)] text-[#D70015] text-sm p-3">
-              Your rent payment is past due. Update your card or pay the balance below.
+              Your rent payment is past due. Pay the balance below.
             </div>
           )}
           {billing.pastDue === false && billing.paymentStatus === "past_due" && billing.outstandingCents > 0 && (

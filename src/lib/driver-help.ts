@@ -48,9 +48,9 @@ export const DRIVER_HELP_TOPICS: HelpTopic[] = [
   {
     title: "If A Payment Fails",
     stated: [
-      "If a charge is declined, you authorize us to run it again, and you remain responsible for the balance.",
-      "Please update your card to avoid interruption.",
-      "Your rent payment is past due. Update your card or pay the balance below.",
+      "If a payment is not made by its due date, you remain responsible for the balance.",
+      "When a payment is ready, Payments shows the amount, the due date and Pay Now.",
+      "Your rent payment is past due. Pay the balance below.",
       "Late payments may incur late fees and may result in suspension of the rental.",
     ],
     todo: "The late-fee amount. The agreement fee schedule still has open items, so no amount is shown here.",

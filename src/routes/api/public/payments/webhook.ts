@@ -557,6 +557,7 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
       const failedNotice = await sendPaymentFailedEmail({
         to: driver.email, firstName: driver.name, amount, reason,
         brand: driver.brand, last4: driver.last4,
+        dueDate: isRentLinkReason(reason) ? rentPeriodOf(pi) : null,
       });
       await holdIfHeld(admin, failedNotice, notice('payment_failed'));
       }
@@ -1125,6 +1126,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
               to: driver.email, firstName: driver.name, amount, reason: rentReason,
               brand: driver.brand, last4: driver.last4,
               payInvoiceUrl: link,
+              dueDate: invoiceDueDay(invoice),
             });
         await holdIfHeld(admin, failed, invNotice('payment_failed'));
       }

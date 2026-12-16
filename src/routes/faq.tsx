@@ -17,7 +17,7 @@ const faqs = [
   { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at cost plus a small processing fee per toll. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
   { q: "What happens if my vehicle needs repairs?", a: "Contact support, schedule a swap or service appointment, and we'll get you back on the road quickly. Most routine work is covered." },
   { q: "How do fleet owners earn money?", a: "Vehicle owners place vehicles into the Real Rentals fleet and earn passive monthly income. After expenses, rent collected is split 50/50, and our half is our management fee. We handle driver acquisition, screening, collections, GPS tracking, and maintenance." },
-  { q: "How do I pay weekly rent?", a: "Debit, credit, or Cash App. Rent is paid in advance every week via auto-pay." },
+  { q: "How do I pay weekly rent?", a: "Rent is due weekly. You can pay through your payment link or your renter portal." },
   { q: "Can I take the car out of state?", a: "Limited out-of-state driving is allowed with prior approval. Unauthorized travel triggers a fee." },
 ];
 
