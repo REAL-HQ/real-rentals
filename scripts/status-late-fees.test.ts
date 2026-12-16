@@ -296,9 +296,10 @@ describe("wiring and the proposed update", () => {
     expect(sql).toMatch(/DROP TRIGGER IF EXISTS/);
     expect(sql).not.toMatch(/\b(UPDATE|DELETE FROM|INSERT INTO)\s+public\.(payments|rentals|rent_late_fee_waivers)/i);
     const journal = JSON.parse(read("drizzle/migrations/meta/_journal.json"));
-    const last = journal.entries.at(-1);
+    // 0032 stays journaled after later migrations (0033 deal tables) are added.
+    const last = journal.entries.find((e: any) => e.idx === 32);
     expect(last).toMatchObject({ idx: 32, tag: "0032_late_fee_caps", breakpoints: true });
-    expect(last.when).toBeGreaterThan(journal.entries.at(-2).when);
+    expect(last.when).toBeGreaterThan(journal.entries.find((e: any) => e.idx === 31).when);
     expect(existsSync("drizzle/migrations/meta/0032_snapshot.json")).toBe(true);
     for (const f of readdirSync("supabase/migrations")) expect(read(`supabase/migrations/${f}`)).not.toContain("rent_late_fee_caps");
     expect(existsSync("proposed/late-fee-caps-v1.sql")).toBe(false);

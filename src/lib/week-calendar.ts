@@ -34,6 +34,7 @@ import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, credited
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
+import { activeDeals, allocatedPaymentIds, applyDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -71,6 +72,8 @@ export type WeekScheduledItem = {
   paymentId: string | null;
   /** Payments applied to this due, including when they were actually paid. */
   applied: WeekAppliedPayment[];
+  /** Deals that changed or created this item (deal-schedule.ts). */
+  dealIds?: string[];
 };
 
 /** One collected payment applied to a scheduled due. */
@@ -372,7 +375,7 @@ function unpaidPortion(item: WeekScheduledItem): number {
 /** Paid, Due or Overdue for a scheduled item, read from its row, the rent paid toward its week, and the ledger. */
 function statusFor(
   item: ScheduledDraft,
-  ctx: { today: string; rows: Map<string, LedgerPayment>; covered: ReadonlySet<string>; paidRent: readonly LedgerPayment[]; nextRentDue: string | null; plan: DailyRentPlan | null },
+  ctx: { today: string; rows: ReadonlyMap<string, LedgerPayment>; covered: ReadonlySet<string>; paidRent: readonly LedgerPayment[]; nextRentDue: string | null; plan: DailyRentPlan | null },
 ): WeekItemStatus {
   const row = item.paymentId ? ctx.rows.get(item.paymentId) ?? null : null;
   if (row) {
@@ -404,6 +407,100 @@ function statusFor(
     if (ctx.nextRentDue && item.date < ctx.nextRentDue) return "paid";
   }
   return item.date < ctx.today ? "overdue" : "due";
+}
+
+/** A calendar item in the deal rules' shape (deal-schedule.ts). */
+export function calendarItemToDeal(item: WeekScheduledItem): DealItem {
+  return {
+    key: item.key,
+    date: item.date,
+    kind: item.kind,
+    label: item.label,
+    amount: item.amount,
+    paid: item.status === "paid" ? item.amount : 0,
+    revenue: item.amount,
+    credit: 0,
+    paymentId: item.paymentId,
+    status: item.status,
+    dealIds: item.dealIds ?? [],
+    lineIds: [],
+    spanDays: item.label === "Daily Rent" ? 1 : 7,
+  };
+}
+
+/** Back from the deal rules to a calendar item. */
+export function dealItemToCalendar(item: DealItem, rentalId: string, autopay: boolean): WeekScheduledItem {
+  return {
+    key: item.key,
+    rentalId,
+    date: item.date,
+    kind: item.kind,
+    label: item.label,
+    amount: item.amount,
+    status: item.status,
+    autopay: item.kind === "rent" && autopay && !item.lineIds.length,
+    paymentId: item.paymentId,
+    applied: [],
+    ...(item.dealIds.length ? { dealIds: item.dealIds } : {}),
+  };
+}
+
+/** How far outside the range deals may move a charge from or to. */
+const DEAL_WINDOW_DAYS = 42;
+
+/**
+ * One rental's scheduled items in [from, through] with their status: the schedule (expectedItemsInRange,
+ * statusFor), then its active deals (deal-schedule.ts applyDeals). With no active deal the result is the
+ * schedule exactly as before. With deals, the schedule is read over a wider window first, so a charge a deal
+ * moves into or out of the range lands on the right day.
+ */
+export function scheduledItemsForRental(input: {
+  today: string;
+  from: string;
+  through: string;
+  rental: LedgerRental;
+  payments: readonly LedgerPayment[];
+  dailyPlan?: DailyRentPlan | null;
+  deals?: readonly DealRecord[] | null;
+  /** Shared across rentals by buildRangeCalendar; built here when absent. */
+  rowsById?: ReadonlyMap<string, LedgerPayment>;
+  covered?: ReadonlySet<string>;
+}): { items: WeekScheduledItem[]; overlay: DealOverlay | null } {
+  const { today, rental } = input;
+  const plan = input.dailyPlan ?? null;
+  const live = activeDeals(input.deals, rental.id);
+  const claimed = allocatedPaymentIds(live);
+  const mine = input.payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
+  // buildRangeCalendar passes rows it already filtered (rowsById); a standalone call filters here.
+  const all = input.rowsById ? mine : withoutSupersededCharges(mine);
+  const rows = claimed.size ? all.filter((p) => !p.id || !claimed.has(p.id)) : all;
+  const rowsById = input.rowsById && !claimed.size ? input.rowsById : new Map(rows.filter((p) => p.id).map((p) => [p.id!, p]));
+  const covered = input.covered && !claimed.size ? input.covered : coveredRentIds(rows, plan ? new Map([[rental.id, plan]]) : null);
+  const from = live.length ? addDays(input.from, -DEAL_WINDOW_DAYS) : input.from;
+  const through = live.length ? addDays(input.through, DEAL_WINDOW_DAYS) : input.through;
+  const ledger = rentalLedger({ today, rental, payments: rows, dailyPlan: plan });
+  const paidRent = rows.filter((p) => chargeKindOf(p) === "rent" && statusOf(p) === "paid" && n(p.amount) > 0.004);
+  const items: WeekScheduledItem[] = [];
+  for (const item of expectedItemsInRange({ rental, payments: rows, from, through, dailyPlan: plan })) {
+    const status = statusFor(item, { today, rows: rowsById, covered, paidRent, nextRentDue: ledger.nextRentDue, plan });
+    items.push({ ...item, status, autopay: item.kind === "rent" && ledger.autopay, applied: [] });
+  }
+  if (!live.length) return { items, overlay: null };
+  const lateFeesByPayment = new Map<string, number>();
+  const dueDateByPayment = new Map<string, string>();
+  const paidByPayment = new Map<string, number>();
+  for (const p of all) {
+    if (!p.id) continue;
+    lateFeesByPayment.set(p.id, Math.max(0, n(p.lateFees)));
+    const d = ymd(p.dueDate);
+    if (d) dueDateByPayment.set(p.id, d);
+    if (statusOf(p) === "paid") paidByPayment.set(p.id, paymentNet(p));
+  }
+  const overlay = applyDeals(items.map(calendarItemToDeal), live, { today, weeklyRate: n(rental.weeklyRate), lateFeesByPayment, dueDateByPayment, paidByPayment });
+  const out = overlay.items
+    .filter((i) => i.date >= input.from && i.date <= input.through && i.amount > 0.004)
+    .map((i) => dealItemToCalendar(i, rental.id, ledger.autopay));
+  return { items: out, overlay };
 }
 
 /** Month, week, or day. Week is the default and is left out of the URL. */
@@ -543,12 +640,7 @@ export function buildRangeCalendar(input: {
   for (const r of active) {
     const rows = byRental.get(r.id) ?? [];
     const plan = plans.get(r.id) ?? null;
-    const ledger = rentalLedger({ today, rental: r, payments: rows, dailyPlan: plan });
-    const paidRent = rows.filter((p) => chargeKindOf(p) === "rent" && statusOf(p) === "paid" && n(p.amount) > 0.004);
-    for (const item of expectedItemsInRange({ rental: r, payments: rows, from, through, dailyPlan: plan })) {
-      const status = statusFor(item, { today, rows: rowsById, covered, paidRent, nextRentDue: ledger.nextRentDue, plan });
-      scheduled.push({ ...item, status, autopay: item.kind === "rent" && ledger.autopay, applied: [] });
-    }
+    scheduled.push(...scheduledItemsForRental({ today, from, through, rental: r, payments: rows, dailyPlan: plan, rowsById, covered }).items);
   }
   const applied = appliedPayments(scheduled, payments);
   for (const item of scheduled) item.applied = applied.get(item.key) ?? [];
