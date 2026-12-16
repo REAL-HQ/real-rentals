@@ -111,7 +111,7 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
                         className={input}
                         type={f === "from" || f === "through" || f === "due" ? "date" : "text"}
                         inputMode={f === "reason" || f === "label" ? undefined : "decimal"}
-                        value={(l as Record<string, string | undefined>)[f] ?? ""}
+                        value={(l as unknown as Record<string, string | undefined>)[f] ?? ""}
                         onChange={(e) => setLine(i, { [f]: e.target.value } as Partial<DealFormLine>)}
                         aria-label={DEAL_FIELD_LABEL[f]}
                       />
