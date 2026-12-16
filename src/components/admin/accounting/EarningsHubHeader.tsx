@@ -28,6 +28,8 @@ import { formatDateUs } from "@/lib/fixed-costs";
 import { reserveCardDetail, reserveFor, reserveHelp, type ReserveCarBalance } from "@/lib/reserve-balance";
 import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, monthMetrics, outlookByChartMonth, scopedOutlook, type CarCounts, type EarningsMetrics } from "@/lib/earnings-metrics";
 import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
+import { buildWeeklyHub, chartWeekSpan, chartWeekStarts, earningsWeekTitle, weekStartOf } from "@/lib/earnings-week";
+import { weekChartFigures } from "@/lib/earnings-week-chart";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 import { EarningsChart, seriesSwatchStyle } from "./EarningsChart";
@@ -88,6 +90,7 @@ export function EarningsHubHeader({
   kpisLoading,
   year,
   month,
+  week = null,
   vehicleId,
   driverId = "",
   source = "",
@@ -100,6 +103,8 @@ export function EarningsHubHeader({
   onPayments,
   collectionsCents = 0,
 }: {
+  /** Week mode: the week's Sunday (YYYY-MM-DD). The chart then draws weeks and the headline names the week. */
+  week?: string | null;
   /** Past-due balances on closed or repo rentals in the period, shown beside Overdue as "Repo Balance". */
   collectionsCents?: number;
   /** The Goal button (Owner), shown top right on the headline's row. */
@@ -131,7 +136,10 @@ export function EarningsHubHeader({
   const thisYear = Number(day.slice(0, 4));
   // All Years reads from the first year with anything recorded through today, so every month has its expenses.
   const firstListedYear = Math.min(thisYear, ...(activityYears?.length ? activityYears : [thisYear]));
-  const span = year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day);
+  const weekMode = !!week;
+  // Week mode: the chart's twelve weeks (ending this week, or reaching back to an older selected week).
+  const weekStarts = useMemo(() => (weekMode ? chartWeekStarts(week, day) : []), [weekMode, week, day]);
+  const span = weekMode ? chartWeekSpan(weekStarts, day) : year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day);
   // The chart's Revenue and Expenses and its Upcoming and Overdue refresh on one tick and show together (money-refresh.ts).
   const moneyTick = useMoneyRefreshTick();
   const pnlRead = useOwnerPnlView({
@@ -159,6 +167,7 @@ export function EarningsHubHeader({
   }, [year, read.view, day, thisYear]);
   const hub = useMemo<EarningsHub | null>(() => {
     if (!read.view) return null;
+    if (weekMode) return buildWeeklyHub({ starts: weekStarts, lines: read.view.revenueLines ?? [], refundsCents: read.view.current.refundsCents, vehicleId: vehicleId || null, today: day });
     return buildEarningsHub({
       year: year ?? thisYear,
       years: chartYears,
@@ -166,12 +175,12 @@ export function EarningsHubHeader({
       refundsCents: read.view.current.refundsCents,
       vehicleId: vehicleId || null,
     });
-  }, [read.view, year, thisYear, chartYears, vehicleId]);
+  }, [read.view, year, thisYear, chartYears, vehicleId, weekMode, weekStarts, day]);
   // Plan step 2: Upcoming and Overdue from the shared rental ledger (same rule as Payments).
   // The chart's own scope: the whole year (or every year), with the page's filters. The same shared rules as the cards.
   const chartScope = useMemo(() => metricsScope({ year, month: null, today: day, vehicleId, driverId, source, category }), [year, day, vehicleId, driverId, source, category]);
   const chartMonths = useMemo(() => earningsChartMonths(chartYears), [chartYears]);
-  const outlook = useMemo<Outlook | null>(
+  const outlookMonths = useMemo<Outlook | null>(
     () => outlookByChartMonth(scopedOutlook(outlookRead.data, chartScope), chartMonths),
     [outlookRead.data, chartScope, chartMonths],
   );
@@ -180,23 +189,30 @@ export function EarningsHubHeader({
   // A company cost: read for the whole fleet and counted only when no filter narrows the page (companyCostsOn).
   const tollsOn = companyCostsOn(chartScope);
   const tollScope = JSON.stringify({ from: span?.from ?? null, through: span?.through ?? null, on: tollsOn });
-  const [tollRead, setTollRead] = useState<{ key: string; byMonth: Record<string, number> | null } | null>(null);
+  const [tollRead, setTollRead] = useState<{ key: string; byMonth: Record<string, number> | null; byDay?: Record<string, number> | null } | null>(null);
   useEffect(() => {
     if (!span) return;
-    if (!tollsOn) { setTollRead({ key: tollScope, byMonth: null }); return; }
+    if (!tollsOn) { setTollRead({ key: tollScope, byMonth: null, byDay: null }); return; }
     let cancelled = false;
     readLedger({ data: { from: span.from, through: span.through, vehicleId: null, page: 1, pageSize: 1 } })
-      .then((page) => { if (!cancelled) setTollRead({ key: tollScope, byMonth: page?.tollsByMonth ?? null }); })
-      .catch(() => { if (!cancelled) setTollRead({ key: tollScope, byMonth: null }); });
+      .then((page) => { if (!cancelled) setTollRead({ key: tollScope, byMonth: page?.tollsByMonth ?? null, byDay: page?.tollsByDay ?? null }); })
+      .catch(() => { if (!cancelled) setTollRead({ key: tollScope, byMonth: null, byDay: null }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tollScope, readLedger, moneyTick]);
+  // Week mode: each week's figures through the same formulas as the cards (earnings-week-chart.ts).
+  const weekFigures = useMemo(
+    () => (weekMode ? weekChartFigures({ starts: weekStarts, today: day, view: read.view, tollsByDay: tollRead?.key === tollScope ? tollRead.byDay : null, outlook: outlookRead.data, filters: { vehicleId, driverId, source, category } }) : null),
+    [weekMode, weekStarts, day, read.view, tollRead, tollScope, outlookRead.data, vehicleId, driverId, source, category],
+  );
+  const outlook = weekMode ? weekFigures?.outlook ?? null : outlookMonths;
   const expensesByMonth = useMemo(
-    () => (read.view ? monthlyExpenseCents({ year: year ?? thisYear, years: chartYears, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
-    [read.view, year, thisYear, chartYears, tollRead, tollScope],
+    () => (weekMode ? weekFigures?.expensesByWeek ?? null : read.view ? monthlyExpenseCents({ year: year ?? thisYear, years: chartYears, expenseMonths: read.view.expenseMonths, tollsByMonth: tollRead?.key === tollScope ? tollRead.byMonth : null }) : null),
+    [weekMode, weekFigures, read.view, year, thisYear, chartYears, tollRead, tollScope],
   );
   // Every chart month through the shared formulas: what the hover overlay prints.
   const metricsByMonth = useMemo<(EarningsMetrics | null)[] | null>(() => {
+    if (weekMode) return weekFigures?.metricsByWeek ?? null;
     if (!read.view) return null;
     const rows = new Map((read.view.expenseMonths ?? []).map((row) => [row.month, row]));
     const tolls = tollRead?.key === tollScope ? tollRead.byMonth : null;
@@ -210,7 +226,7 @@ export function EarningsHubHeader({
       aheadCents: aheadForMonth(monthly, key, day),
       scope: chartScope,
     }));
-  }, [read.view, chartMonths, tollRead, tollScope, outlook, chartScope, day]);
+  }, [weekMode, weekFigures, read.view, chartMonths, tollRead, tollScope, outlook, chartScope, day]);
   // All-time Reserve balance: company wide on the read, narrowed to one car when the vehicle filter is on.
   const reserve = read.view?.reserveBalance
     ? { since: read.view.reserveBalance.since, row: reserveFor(read.view.reserveBalance, vehicleId || null) }
@@ -228,6 +244,7 @@ export function EarningsHubHeader({
       incomplete={incomplete}
       year={year}
       month={month}
+      week={week}
       day={day}
       onBar={onBar}
       outlook={outlook}
@@ -254,6 +271,7 @@ export function EarningsHubView({
   incomplete,
   year,
   month,
+  week = null,
   day,
   onBar,
   outlook,
@@ -292,7 +310,9 @@ export function EarningsHubView({
   month: number | null;
   /** Eastern Time today, YYYY-MM-DD. The period line is measured from this day. */
   day: string;
-  /** A chart bar or month label was clicked: "YYYY-MM". */
+  /** Week mode: the week's Sunday. The headline names the week and the chart's bars are weeks. */
+  week?: string | null;
+  /** A chart bar or month label was clicked: "YYYY-MM" (a week's Sunday, "YYYY-MM-DD", in Week mode). */
   onBar: (monthKey: string) => void;
   outlook: Outlook | null;
   outlookFailed: boolean;
@@ -309,17 +329,20 @@ export function EarningsHubView({
       incomplete ? "Some Records Incomplete" : null,
     ].filter(Boolean).join(" · ");
   const monthLabel = month != null ? MONTH_LABELS[month - 1] : null;
-  const earnedTitle = year === null ? "Earned In All Years" : monthLabel ? `Earned In ${monthLabel} ${year}` : `Earned In ${year}`;
+  const weekMode = !!week;
+  // Week mode: "Earned This Week", or "Earned Dec 13 \u2013 Dec 19" for another week.
+  const earnedTitle = weekMode ? `Earned ${earningsWeekTitle(week, day)}`
+    : year === null ? "Earned In All Years" : monthLabel ? `Earned In ${monthLabel} ${year}` : `Earned In ${year}`;
   // A month that has not started yet has nothing to read: its tiles are $0.
-  const futureMonth = year !== null && earningsPageWindow({ year, month }, day) === null;
+  const futureMonth = !weekMode && year !== null && earningsPageWindow({ year, month }, day) === null;
   // The date line under the cards always names the period the bar selects.
-  const periodText = earningsPageDates({ year, month }, day);
-  const selectedKey = year !== null && month != null ? `${year}-${String(month).padStart(2, "0")}` : null;
+  const periodText = earningsPageDates({ year, month, week }, day);
+  const selectedKey = weekMode ? week : year !== null && month != null ? `${year}-${String(month).padStart(2, "0")}` : null;
   const periodKpis = futureMonth ? { revenueCents: 0, expensesCents: 0, profitCents: 0, refundsCents: 0 } : kpis;
   // The headline is the period's Revenue: the same figure as the Revenue card and the By Vehicle total.
   const periodEarned = !futureMonth && periodKpis && periodKpis.revenueCents != null ? periodKpis.revenueCents : futureMonth ? 0 : null;
   // Until the period read arrives: the year read's own total (a year) or that month's collected (a month).
-  const earnedCents = periodEarned ?? (month != null ? hub?.months[month - 1]?.totalCents ?? 0 : hub?.earnedCents ?? 0);
+  const earnedCents = periodEarned ?? (weekMode ? hub?.months.find((m) => m.month === week)?.totalCents ?? 0 : month != null ? hub?.months[month - 1]?.totalCents ?? 0 : hub?.earnedCents ?? 0);
   const showEarned = hub != null || periodEarned != null || futureMonth;
 
   return (
@@ -347,7 +370,7 @@ export function EarningsHubView({
           expensesByMonth={expensesByMonth ?? null}
           metricsByMonth={metricsByMonth}
           selectedMonth={selectedKey}
-          currentMonth={day.slice(0, 7)}
+          currentMonth={weekMode ? weekStartOf(day) : day.slice(0, 7)}
           onSelectMonth={onBar}
         />
       </div>
@@ -371,7 +394,7 @@ export function EarningsHubView({
         ) : null}
       </div>
 
-      <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={month} outlook={outlook} outlookFailed={outlookFailed} onPayments={onPayments} collectionsCents={collectionsCents} />
+      <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={weekMode ? null : month} outlook={weekMode ? null : outlook} outlookFailed={outlookFailed} onPayments={onPayments} collectionsCents={collectionsCents} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1" data-testid="earnings-hub-footer">
         {periodText ? <p className="text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
         <button

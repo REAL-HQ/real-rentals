@@ -50,6 +50,11 @@ import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type 
 export type OutlookEntry = {
   /** YYYY-MM */
   month: string;
+  /**
+   * YYYY-MM-DD: the day the amount is due (Upcoming) or fell due (Overdue), so a week can pick its own.
+   * Missing on an entry read from before this field existed: the week view then treats it as the 1st of its month.
+   */
+  day?: string;
   vehicleId: string | null;
   /** The renter the amount is owed by (rentals.driver_id). Null when the rental names none. Lets the Renter filter narrow both series. */
   driverId?: string | null;
@@ -95,7 +100,8 @@ export type EarningsOutlook = {
 };
 
 const cents = (dollars: number) => Math.round(dollars * 100);
-const monthOf = (ymd: string | null | undefined, fallback: string) => (ymd && /^\d{4}-\d{2}/.test(ymd) ? ymd.slice(0, 7) : fallback);
+/** The due day (YYYY-MM-DD) when the date has one, else the fallback. */
+const dayOf = (ymd: string | null | undefined, fallback: string) => (ymd && /^\d{4}-\d{2}-\d{2}/.test(ymd) ? ymd.slice(0, 10) : fallback);
 
 export function buildEarningsOutlook(input: {
   today: string;
@@ -125,10 +131,13 @@ export function buildEarningsOutlook(input: {
   let pausedCents = 0;
   const upcomingThrough = `${today.slice(0, 4)}-12-31`;
   const map = new Map<string, OutlookEntry>();
-  const add = (month: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents" | "reimbursableCents", amount: number, driverId: string | null = null, closed = false) => {
+  // `when` is the due day (YYYY-MM-DD) or, when only the month is known, YYYY-MM. Entries are kept per day so a week can read its own.
+  const add = (when: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents" | "reimbursableCents", amount: number, driverId: string | null = null, closed = false) => {
     if (!amount) return;
-    const key = `${month}|${vehicleId ?? ""}|${driverId ?? ""}|${closed ? "closed" : ""}`;
-    const e = map.get(key) ?? map.set(key, { month, vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0, ...(closed ? { closed: true } : {}) }).get(key)!;
+    const month = when.slice(0, 7);
+    const day = when.length >= 10 ? when.slice(0, 10) : undefined;
+    const key = `${day ?? month}|${vehicleId ?? ""}|${driverId ?? ""}|${closed ? "closed" : ""}`;
+    const e = map.get(key) ?? map.set(key, { month, ...(day ? { day } : {}), vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0, ...(closed ? { closed: true } : {}) }).get(key)!;
     e[field] = (e[field] ?? 0) + amount;
   };
   // Toll and ticket bills (pass-through.ts): the renter pays the bill, only our fee is revenue. A bill the renter
@@ -181,7 +190,7 @@ export function buildEarningsOutlook(input: {
       const weekly = Number(rental.weeklyRate ?? 0) || 0;
       for (const d of sched.dates) {
         if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(weekly); continue; }
-        add(d.slice(0, 7), vehicleId, "upcomingCents", cents(weekly), driverId);
+        add(d, vehicleId, "upcomingCents", cents(weekly), driverId);
       }
       if (plan && sched.dailyDays > 0) {
         // Daily plan days, one month at a time.
@@ -189,7 +198,7 @@ export function buildEarningsOutlook(input: {
         const last = [upcomingThrough, plan.endsOn ?? upcomingThrough, rental.endDate ?? upcomingThrough].sort()[0]!;
         for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) {
           if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(plan.dailyRate ?? 0); continue; }
-          add(d.slice(0, 7), vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0), driverId);
+          add(d, vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0), driverId);
         }
       }
     }
@@ -206,7 +215,7 @@ export function buildEarningsOutlook(input: {
   for (const p of rows) {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
     // Not on an active rental: an earlier renter's balance (Collections), marked closed.
-    add(monthOf(p.dueDate, thisMonth), vehicleFor(p), "overdueCents", cents(rowBalance(p)), driverFor(p), true);
+    add(dayOf(p.dueDate, today), vehicleFor(p), "overdueCents", cents(rowBalance(p)), driverFor(p), true);
   }
   // Rows this section counts as Overdue, so today's Upcoming never repeats one.
   const countedInOverdue = new Set<string>();
@@ -219,7 +228,7 @@ export function buildEarningsOutlook(input: {
     if (Math.max(rowsCents, ledgerCents) <= 0) continue;
     if (rowsCents >= ledgerCents) {
       for (const p of mine) if (p.id) countedInOverdue.add(p.id);
-      for (const p of mine) add(monthOf(p.dueDate, thisMonth), vehicleFor(p) ?? vehicleId, "overdueCents", revenueCents(p, cents(rowBalance(p)), driverId, "overdue"), driverId);
+      for (const p of mine) add(dayOf(p.dueDate, today), vehicleFor(p) ?? vehicleId, "overdueCents", revenueCents(p, cents(rowBalance(p)), driverId, "overdue"), driverId);
       continue;
     }
     // The ledger knows more (rent past due before a row was written): its overdue charges, by due month.
@@ -227,12 +236,12 @@ export function buildEarningsOutlook(input: {
     for (const c of l.charges.filter((x) => x.overdue)) {
       const amt = Math.min(left, cents(c.amount));
       if (amt <= 0) continue;
-      add(monthOf(c.dueDate, thisMonth), vehicleId, "overdueCents", amt, driverId);
+      add(dayOf(c.dueDate, today), vehicleId, "overdueCents", amt, driverId);
       left -= amt;
     }
     if (left > 0) {
       const oldest = l.overdueDays && l.overdueDays > 0 ? addDaysISO(today, -l.overdueDays) : today;
-      add(oldest.slice(0, 7), vehicleId, "overdueCents", left, driverId);
+      add(oldest, vehicleId, "overdueCents", left, driverId);
     }
   }
 
@@ -264,7 +273,7 @@ export function buildEarningsOutlook(input: {
       }
       if (todayRent <= 0) continue;
       if (paused) { pausedCents += todayRent; continue; }
-      add(thisMonth, vehicleId, "upcomingCents", todayRent, driverId);
+      add(today, vehicleId, "upcomingCents", todayRent, driverId);
     }
   }
 
@@ -284,7 +293,7 @@ export function buildEarningsOutlook(input: {
     const { dates, skip } = reservedExpectedRent(row, reservedPayments, today, upcomingThrough);
     if (skip) reservedSkipped.push(skip);
     for (const d of dates) {
-      add(d.date.slice(0, 7), vehicleId, "upcomingCents", d.cents, driverId);
+      add(d.date, vehicleId, "upcomingCents", d.cents, driverId);
       reservedCents += d.cents;
     }
   }
@@ -305,16 +314,16 @@ export function buildEarningsOutlook(input: {
       // only for rent that is not paused. Add what that section left out on the deal date.
       if (x.date === today) {
         if (x.key.includes(":deal-") || (x.kind === "rent" && isRentPaused(pauses, rental.id, x.date, today))) {
-          add(x.date.slice(0, 7), vehicleId, "upcomingCents", cents(x.amount), driverId);
+          add(x.date, vehicleId, "upcomingCents", cents(x.amount), driverId);
           if (x.kind === "rent" && isRentPaused(pauses, rental.id, x.date, today)) pausedCents -= cents(x.amount);
         }
         continue;
       }
       if (x.key.includes(":deal-")) {
-        add(x.date.slice(0, 7), vehicleId, "upcomingCents", cents(x.amount), driverId);
+        add(x.date, vehicleId, "upcomingCents", cents(x.amount), driverId);
       } else if (x.kind === "rent" && dealDates.has(x.date) && isRentPaused(pauses, rental.id, x.date, today)) {
         // The renewal is paused so it does not charge on top of the deal, but the deal week is still owed.
-        add(x.date.slice(0, 7), vehicleId, "upcomingCents", cents(x.amount), driverId);
+        add(x.date, vehicleId, "upcomingCents", cents(x.amount), driverId);
         pausedCents -= cents(x.amount);
       }
     }
@@ -337,13 +346,13 @@ export function buildEarningsOutlook(input: {
       if (!d || d < today || d > upcomingThrough) continue;
       const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
       if (!(bal > 0.004)) continue;
-      add(d.slice(0, 7), vehicleId, "upcomingCents", revenueCents(p, cents(bal), driverId, "upcoming"), driverId);
+      add(d, vehicleId, "upcomingCents", revenueCents(p, cents(bal), driverId, "upcoming"), driverId);
     }
   }
 
   const scheduled = pendingScheduledCharges(input.scheduledCharges ?? [], [...input.payments, ...reservedPayments], today, upcomingThrough, knownRentals);
   for (const c of scheduled.due) {
-    add(c.chargeOn.slice(0, 7), vehicleOf.get(c.rentalId) ?? null, "upcomingCents", c.amountCents, driverOfRental.get(c.rentalId) ?? null);
+    add(c.chargeOn, vehicleOf.get(c.rentalId) ?? null, "upcomingCents", c.amountCents, driverOfRental.get(c.rentalId) ?? null);
     scheduledCents += c.amountCents;
   }
 
@@ -431,3 +440,4 @@ export function outlookForYears(outlook: EarningsOutlook | null | undefined, yea
   const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
   return { upcomingByMonth, overdueByMonth, upcomingCents: sum(upcomingByMonth), overdueCents: sum(overdueByMonth) };
 }
+

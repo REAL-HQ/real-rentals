@@ -24,6 +24,18 @@
  * month's Overdue includes earlier months still unpaid, and the year and All Years still hold
  * every dollar owed once.
  *
+ * A WEEK (Dolmar, Dec 16 2026) is one more scope (MetricsScope.week), Sunday through Saturday ET, the
+ * Revenue tab's week. The same formulas apply to the week's days:
+ *   - Revenue, Expenses, Actual Net: what the P&L read for the week's days through today holds.
+ *   - Fixed costs: booked in full on the 1st (the rule above), so the week that holds the 1st carries the
+ *     month's fixed costs and the other weeks carry none (the P&L's own range rule, owner-pnl-fixed.ts).
+ *     A 1st that is still ahead of today (the week now running ends in the next month) is the week's
+ *     remaining fixed cost, so Projected Net counts it.
+ *   - Upcoming: rent, deals, late fees and scheduled charges due on the week's days from today on.
+ *   - Overdue: owed now, so it counts in the week now running (earlier weeks' overdue carried in, like a
+ *     month); a finished week keeps none of its own.
+ * A week that is over has nothing upcoming, overdue or ahead, so its Projected figures ARE its Actual figures.
+ *
  * Company costs are not split by car. They count only when no Vehicle, Renter, Source or Category
  * filter is on (companyCostsOn); with a car picked, the cards, the overlay and the table all leave
  * them out, so the three still agree.
@@ -32,6 +44,7 @@ import type { EarningsOutlook } from "./earnings-outlook";
 import { ledgerTollCents, reserveSetAside } from "./owner-pnl-fixed";
 import type { OwnerPnlView, PnlCarRow, PnlExpenseMonth } from "./owner-pnl-range";
 import { reserveFor } from "./reserve-balance";
+import { weekEndOf } from "./earnings-week";
 
 /** The raw amounts every figure is made of. One set per car row, per month, or per period. */
 export type MetricParts = {
@@ -125,13 +138,20 @@ export type MetricsScope = {
   driverId: string;
   source: string;
   category: string;
+  /** Week mode: the week's Sunday and Saturday. Month fields then hold the months those two days are in. */
+  week?: { from: string; end: string } | null;
 };
 
 /** The scope for the page's filter bar: a month, a year (month null) or All Years (year null). */
-export function metricsScope(input: { year: number | null; month: number | null; today: string; vehicleId?: string | null; driverId?: string | null; source?: string | null; category?: string | null }): MetricsScope {
+export function metricsScope(input: { year: number | null; month: number | null; today: string; vehicleId?: string | null; driverId?: string | null; source?: string | null; category?: string | null; /** The week's Sunday: Week mode. */ week?: string | null }): MetricsScope {
   const pad = (n: number) => String(n).padStart(2, "0");
   const thisYear = Number(input.today.slice(0, 4));
   const base = { today: input.today, vehicleId: input.vehicleId || "", driverId: input.driverId || "", source: input.source || "", category: input.category || "" };
+  if (input.week) {
+    const from = input.week;
+    const end = weekEndOf(from);
+    return { ...base, fromMonth: from.slice(0, 7), endMonth: end.slice(0, 7), week: { from, end } };
+  }
   if (input.year === null) return { ...base, fromMonth: null, endMonth: `${thisYear}-12` };
   if (input.month === null) return { ...base, fromMonth: `${input.year}-01`, endMonth: `${input.year}-12` };
   return { ...base, fromMonth: `${input.year}-${pad(input.month)}`, endMonth: `${input.year}-${pad(input.month)}` };
@@ -173,8 +193,13 @@ export function remainingFixedForMonth(monthlyCents: number, month: string, toda
 }
 
 /** A monthly fixed cost for every day of the scope still ahead of today: each month rounded on its own, so the months add up to the period. */
-export function remainingFixedCents(monthlyCents: number, scope: Pick<MetricsScope, "fromMonth" | "endMonth" | "today">): number {
+export function remainingFixedCents(monthlyCents: number, scope: Pick<MetricsScope, "fromMonth" | "endMonth" | "today"> & { week?: MetricsScope["week"] }): number {
   if (!monthlyCents) return 0;
+  // A week: the monthly cost is booked on the 1st, so it is ahead only when a 1st falls after today inside the week.
+  if (scope.week) {
+    const first = scope.week.end.slice(0, 8) + "01";
+    return first > scope.today && first >= scope.week.from && first <= scope.week.end ? monthlyCents : 0;
+  }
   const current = scope.today.slice(0, 7);
   let month = scope.fromMonth && scope.fromMonth > current ? scope.fromMonth : current;
   let total = 0;
@@ -222,7 +247,11 @@ export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null |
   if (!outlook) return null;
   const out: ScopedOutlook = { upcomingCents: 0, overdueCents: 0, reimbursableCents: 0, reimbursableByMonth: new Map(), byCar: new Map(), byMonth: new Map() };
   if (!receivablesOn(scope)) return out;
+  const week = scope.week ?? null;
   const inScope = (month: string) => month <= scope.endMonth && !(scope.fromMonth && month < scope.fromMonth);
+  // A week reads by the day: an amount counts when its day is in the week; overdue (owed now) counts in the week now running.
+  const inWeek = (day: string | undefined, month: string) => { const d = day ?? `${month}-01`; return !!week && d >= week.from && d <= week.end; };
+  const currentWeek = !!week && scope.today >= week.from && scope.today <= week.end;
   const add = (month: string, carKey: string, upcomingCents: number, overdueCents: number) => {
     if ((!upcomingCents && !overdueCents) || !inScope(month)) return;
     out.upcomingCents += upcomingCents;
@@ -237,9 +266,15 @@ export function scopedOutlook(outlook: Pick<EarningsOutlook, "entries"> | null |
     if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
     const carKey = entry.vehicleId ?? "";
     // The toll and ticket expense is a company cost, so its reimbursable part counts only when company costs do.
-    if (entry.reimbursableCents && !entry.closed && companyCostsOn(scope) && inScope(entry.month)) {
+    if (entry.reimbursableCents && !entry.closed && companyCostsOn(scope) && (week ? inWeek(entry.day, entry.month) : inScope(entry.month))) {
       out.reimbursableCents += entry.reimbursableCents;
       out.reimbursableByMonth.set(entry.month, (out.reimbursableByMonth.get(entry.month) ?? 0) + entry.reimbursableCents);
+    }
+    if (week) {
+      // Upcoming by its due day; Overdue only in the week now running.
+      if (entry.upcomingCents && inWeek(entry.day, entry.month)) add(entry.month, carKey, entry.upcomingCents, 0);
+      if (!entry.closed && entry.overdueCents && currentWeek) add(entry.month, carKey, 0, entry.overdueCents);
+      continue;
     }
     add(entry.month, carKey, entry.upcomingCents, 0);
     // Only the car's current (active) rentals count toward Overdue in the projections. A closed
@@ -265,6 +300,12 @@ export function scopedClosedOverdueCents(outlook: Pick<EarningsOutlook, "entries
     if (!entry.closed || !entry.overdueCents) continue;
     if (scope.vehicleId && entry.vehicleId !== scope.vehicleId) continue;
     if (scope.driverId && (entry.driverId ?? null) !== scope.driverId) continue;
+    if (scope.week) {
+      // Owed now: it belongs to the week now running only.
+      if (!(scope.today >= scope.week.from && scope.today <= scope.week.end)) continue;
+      cents += entry.overdueCents;
+      continue;
+    }
     if (!inScope(overdueMonth(entry.month, scope.today))) continue;
     cents += entry.overdueCents;
   }
@@ -547,3 +588,4 @@ export function scopeFromView(view: Pick<OwnerPnlView, "preset" | "from" | "thro
   if (view.preset === "all_time") return { ...base, fromMonth: null, endMonth: `${today.slice(0, 4)}-12` };
   return { ...base, fromMonth: view.from.slice(0, 7), endMonth: (input.end || view.through).slice(0, 7) };
 }
+

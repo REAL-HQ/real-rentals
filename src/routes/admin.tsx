@@ -193,6 +193,8 @@ type AdminSearch = {
   /** Earnings > Overview filter bar: Month (1 through 12, or "all") and Year (a year, or "all"). The current month and year are omitted. */
   em?: string;
   ey?: string;
+  /** Earnings > Overview Week mode: the week's Sunday (YYYY-MM-DD). Month and Year are then omitted. */
+  ew?: string;
   /** The "By Month" pill's grouping: day, week or month. The default for the period is omitted. */
   grain?: string;
   /** A retired By Vehicle day link. Read once so it opens that day's month. */
@@ -301,6 +303,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   vdate: ["accounting"],
   em: ["accounting"],
   ey: ["accounting"],
+  ew: ["accounting"],
   grain: ["accounting"],
   vday: ["accounting"],
   from: ["accounting"],
@@ -318,7 +321,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
 const NAV_PARAMS = ["expiry", "manual", "stype", "doc", "open", "subs", "istatus", "rem", "dfilter", "cfilter", "sel", "claims"] as const;
 
 /** Search keys only Accounting reads. */
-const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
+const ACCOUNTING_PARAMS = ["sub", "report", "period", "span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "ew", "grain", "vday", "from", "through", "car", "renter", "source", "cat", "vendor", "status", "dir"] as const;
 
 /** The search for a tab's ROOT view: the tab, and nothing that belongs to a child. */
 export function rootSearch(tab: string): AdminSearch {
@@ -389,6 +392,7 @@ export const Route = createFileRoute("/admin")({
     if (typeof raw.ey === "number") out.ey = String(raw.ey);
     if (out.em !== undefined && out.em !== "all" && !/^([1-9]|1[0-2])$/.test(out.em)) delete out.em;
     if (out.ey !== undefined && out.ey !== "all" && !/^\d{4}$/.test(out.ey)) delete out.ey;
+    if (out.ew !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.ew)) delete out.ew;
     if (out.grain !== "day" && out.grain !== "week" && out.grain !== "month") delete out.grain;
     if (out.vday !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(out.vday)) delete out.vday;
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
