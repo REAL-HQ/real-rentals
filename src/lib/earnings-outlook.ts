@@ -42,7 +42,7 @@ import {
 import { addDaysISO, type DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
-import { paymentDealDue } from "@/lib/payment-deal";
+import { paymentDealDue, skippedRentWeeks } from "@/lib/payment-deal";
 import { expectedItemsInRange } from "@/lib/week-calendar";
 import { feePortionCents, passThroughByPayment, tollExpenseDate, type TollChargeLink } from "@/lib/pass-through";
 import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
@@ -185,7 +185,7 @@ export function buildEarningsOutlook(input: {
       const plan = plans.get(rental.id) ?? null;
       const vehicleId = vehicleOf.get(rental.id) ?? null;
       const driverId = driverOfRental.get(rental.id) ?? null;
-      const sched = scheduledRent(rental, tomorrow, upcomingThrough, plan);
+      const sched = scheduledRent(rental, tomorrow, upcomingThrough, plan, skippedRentWeeks(byRental.get(rental.id) ?? []));
       const weekly = Number(rental.weeklyRate ?? 0) || 0;
       for (const d of sched.dates) {
         if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(weekly); continue; }

@@ -32,6 +32,32 @@ export function parsePaymentDeal(notes: unknown): PaymentDeal | null {
   return last;
 }
 
+// A skipped rent week: the week's rent was voided or replaced by an agreed deal, so the weekly
+// schedule must not project it again. One tag in the notes of the row that replaces it
+// (Adam Waez, Dec 15 2026: no payment Mon Dec 14 or Tue Dec 15, then $100 on Wed Dec 16):
+//
+//   [skip-week 2026-12-14] free text
+//
+// The tag stays while its row is paid, so the skipped week never comes back as a phantom
+// "paid" week. It is ignored once its row is void, cancelled or expired.
+const SKIP_RE = /\[skip-week (\d{4}-\d{2}-\d{2})\]/g;
+const SKIP_CLOSED = new Set(["void", "voided", "cancelled", "canceled", "expired"]);
+
+/** Every skipped week date tagged in a row's notes. */
+export function parseSkippedWeeks(notes: unknown): string[] {
+  return [...String(notes ?? "").matchAll(SKIP_RE)].map((m) => m[1]!);
+}
+
+/** Skipped week dates from rows that are still in force. */
+export function skippedRentWeeks(rows: readonly { notes?: unknown; status?: unknown }[]): string[] {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (r.status != null && SKIP_CLOSED.has(String(r.status).trim().toLowerCase())) continue;
+    for (const d of parseSkippedWeeks(r.notes)) out.add(d);
+  }
+  return [...out];
+}
+
 type RowLike = { notes?: unknown; dueDate?: string | null; due_date?: string | null; status?: unknown };
 
 /** A deal only applies while its row is still open. Once the row is paid, void or waived the tag is history. */

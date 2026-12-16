@@ -136,6 +136,9 @@ export function pendingScheduledCharges(
       if ((c.paymentId && p.id === c.paymentId) || (c.stripePaymentIntentId && p.stripePaymentIntentId === c.stripePaymentIntentId)) return true;
       if (cents(p.amount) !== c.amountCents) return false;
       const seen = [p.paidDate, p.createdAt].map((v) => (v ? String(v).slice(0, 10) : "")).filter(Boolean);
+      // A row already due on the charge day counts through the ledger from that day on (Adam Waez, Dec 16
+      // 2026: the $100 row was made the day before the $100 charge), so the charge is not held twice.
+      if (c.chargeOn <= today && String(p.dueDate ?? "").slice(0, 10) === c.chargeOn) return true;
       return seen.some((day) => day >= c.chargeOn);
     });
     if (hit?.id) { used.add(hit.id); skip("already_recorded"); continue; }
