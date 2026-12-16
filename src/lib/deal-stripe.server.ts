@@ -109,7 +109,7 @@ async function runAction(ctx: Ctx, a: StripeAction): Promise<Record<string, unkn
 /** Runs every action in order. Stops at the first failure and records it on the deal. */
 export async function applyStripePlan(input: { admin: any; stripe: DealStripe; dealId: string; rentalId: string; subscriptionId: string | null; plan: StripePlan; actor: string; actorUser: string | null; chargeMeta?: DealChargeMeta }): Promise<{ ok: boolean; done: number; error?: string }> {
   const ctx: Ctx = { admin: input.admin, stripe: input.stripe, dealId: input.dealId, rentalId: input.rentalId, subscriptionId: input.subscriptionId, actor: input.actor, actorUser: input.actorUser,
-    chargeMeta: input.chargeMeta ?? (async (reason, forDate) => (await import("@/lib/stripe-operations.server")).chargeMetadataForRental(input.admin, input.rentalId, reason, forDate)) };
+    chargeMeta: input.chargeMeta ?? (async (reason, forDate) => (await import("@/lib/stripe-charge-metadata.server")).chargeMetadataForRental(input.admin, input.rentalId, reason, forDate)) };
   await input.admin.from("rental_deals").update({ stripe_sync: "approved" }).eq("id", input.dealId);
   await event(ctx, "stripe_approved", { actions: input.plan.actions.length });
   let done = 0;
