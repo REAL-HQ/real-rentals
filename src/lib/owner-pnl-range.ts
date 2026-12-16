@@ -696,9 +696,9 @@ export function buildOwnerPnlView(input: {
   const periodFrom = input.range.current.from;
   const periodThrough = input.range.current.through;
   let breakdown: OwnerPnlView["breakdown"] = null;
-  const spanDays = Math.round((Date.parse(`${periodThrough}T00:00:00Z`) - Date.parse(`${periodFrom}T00:00:00Z`)) / 86400000) + 1;
+  const weekSpanDays = Math.round((Date.parse(`${periodThrough}T00:00:00Z`) - Date.parse(`${periodFrom}T00:00:00Z`)) / 86400000) + 1;
   // A period inside one month, or one business week that crosses two months (Earnings > Overview, Week mode).
-  if (input.range.preset !== "all_time" && (periodFrom.slice(0, 7) === periodThrough.slice(0, 7) || spanDays <= 7)) {
+  if (input.range.preset !== "all_time" && (periodFrom.slice(0, 7) === periodThrough.slice(0, 7) || weekSpanDays <= 7)) {
     const days: PnlBreakdownPoint[] = [];
     const weeks: PnlBreakdownPoint[] = [];
     let weekFrom = periodFrom;
@@ -716,7 +716,7 @@ export function buildOwnerPnlView(input: {
   }
   // The weekly chart: whole business weeks from a Sunday, up to 92 days.
   let chartWeeks: PnlBreakdownPoint[] | null = null;
-  if (input.range.preset !== "all_time" && spanDays > 7 && spanDays <= 92 && weekday(periodFrom) === 0) {
+  if (input.range.preset !== "all_time" && weekSpanDays > 7 && weekSpanDays <= 92 && weekday(periodFrom) === 0) {
     chartWeeks = [];
     for (let weekFrom: string | null = periodFrom, guard = 0; weekFrom && weekFrom <= periodThrough && guard < 14; weekFrom = shiftFinanceDate(weekFrom, 7), guard++) {
       const saturday: string = shiftFinanceDate(weekFrom, 6) ?? weekFrom;
