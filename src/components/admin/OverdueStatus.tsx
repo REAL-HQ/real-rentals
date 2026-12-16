@@ -39,7 +39,7 @@ export function OverdueStatus({
         className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
         style={{ backgroundColor: STATUS_TINT.yellow, color: STATUS_TEXT.yellow }}
       >
-        Due
+        Due Today
       </span>
     );
   }

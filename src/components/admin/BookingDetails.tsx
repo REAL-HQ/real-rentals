@@ -1,4 +1,7 @@
 import { dailyRateLabel } from "@/lib/rent-standing";
+import { paymentDealDue } from "@/lib/payment-deal";
+import { etToday } from "@/lib/money-rules";
+import { tollChargePill } from "@/lib/toll-charge-deadlines";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminSearchState } from "@/lib/use-admin-search-state";
 import { LateFeesCard } from "./LateFeesCard";
@@ -770,8 +773,56 @@ export function Agreements({ d }: { d: BookingDetail }) {
   );
 }
 
+const DEAL_OPEN = new Set(["upcoming", "current", "overdue", "past_due", "late", "failed", "unpaid", "pending"]);
+
+/**
+ * Payment deals (payment-deal.ts): an open balance moved to an agreed date is listed on that
+ * date, and each rent week from the rental's next payment due up to the deal date that has no
+ * row yet is listed on the deal date too, so the table adds up to the deal.
+ */
+function withDealRows(d: BookingDetail): NonNullable<BookingDetail["money"]>["payments"] {
+  const rows = d.money?.payments ?? [];
+  const deals = rows
+    .filter((p) => String(p.type ?? "rent") === "rent" && DEAL_OPEN.has(String(p.status ?? "").toLowerCase()))
+    .map((p) => ({ p, deal: paymentDealDue(p as any) }))
+    .filter((x): x is { p: (typeof rows)[number]; deal: string } => !!x.deal);
+  if (!deals.length) return rows;
+  const today = etToday();
+  const out = rows.map((p) => {
+    const hit = deals.find((x) => x.p.id === p.id);
+    return hit ? { ...p, dueDate: hit.deal, status: hit.deal >= today ? (hit.deal === today ? "due_today" : "due") : p.status } : p;
+  });
+  const weekly = Number(d.booking.weeklyRate ?? 0);
+  const nd = d.booking.nextPaymentDue ? String(d.booking.nextPaymentDue).slice(0, 10) : null;
+  for (const { p, deal } of deals) {
+    const own = p.dueDate ? String(p.dueDate).slice(0, 10) : null;
+    if (!nd || !own || weekly <= 0) continue;
+    for (let w = nd, i = 0; i < 60 && w <= deal; w = addDaysIso(w, 7), i++) {
+      if (w <= own) continue;
+      const hasRow = rows.some((r) => String(r.type ?? "rent") === "rent" && String(r.dueDate ?? "").slice(0, 10) === w && !['void', 'waived', 'expired'].includes(String(r.status ?? "")));
+      if (hasRow || out.some((r) => r.id === `deal-week-${w}`)) continue;
+      out.push({ id: `deal-week-${w}`, type: "rent", status: deal >= today ? (deal === today ? "due_today" : "due") : "overdue", amount: weekly, lateFees: 0, balanceDue: weekly, dueDate: deal, paidDate: null, netCollected: null, notes: null });
+    }
+  }
+  return out;
+}
+
+function addDaysIso(d: string, n: number): string {
+  const x = new Date(d + "T12:00:00Z");
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+}
+
+/** An open charge due today (a toll, ticket or fee) is Due Today until the ET day ends. */
+function dueTodayOpen(p: { status?: string | null; dueDate?: string | null; type?: string | null }): boolean {
+  const st = String(p.status ?? "").toLowerCase();
+  if (!["unpaid", "pending", "current", "upcoming", "overdue", "past_due", "late"].includes(st)) return false;
+  if (["deposit", "reservation"].includes(String(p.type ?? ""))) return false;
+  return !!p.dueDate && String(p.dueDate).slice(0, 10) === etToday();
+}
+
 function Money({ d }: { d: BookingDetail }) {
-  const payments = d.money?.payments ?? [];
+  const payments = withDealRows(d);
   const peers = payments.map((row) => standingFromPayment(row));
   const sortedPayments = useTableSort(payments, {
     type: { kind: "status", get: (p) => p.type },
@@ -887,9 +938,13 @@ function Money({ d }: { d: BookingDetail }) {
                     {p.status === "paid" || (cover.statusLabel === "Paid" && !cover.feesOnly) ? "—" : usd(outstanding)}
                   </td>
                   <td className="py-1.5 pl-3">
-                    <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
-                      {statusLabel}
-                    </StatusPill>
+                    {dueTodayOpen(p) ? (
+                      <StatusPill status="due_today" tone={paymentStatusTone("due_today")}>Due Today</StatusPill>
+                    ) : (
+                      <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
+                        {p.status === "due_today" ? "Due Today" : p.status === "due" ? "Due" : statusLabel}
+                      </StatusPill>
+                    )}
                     {cover.note ? (
                       <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
                     ) : null}
@@ -924,7 +979,10 @@ function Money({ d }: { d: BookingDetail }) {
                 {c.adminFee ? (
                   <span className="text-[#9A9AA3]">+ {usd(c.adminFee)} fee</span>
                 ) : null}
-                <StatusPill status={c.status ?? undefined}>{titleCase(c.status) ?? "—"}</StatusPill>
+{(() => {
+                  const pill = tollChargePill(c, etToday());
+                  return pill ? <StatusPill status={pill.status} tone={paymentStatusTone(pill.status)}>{pill.label}</StatusPill> : <StatusPill status={c.status ?? undefined}>{titleCase(c.status) ?? "—"}</StatusPill>;
+                })()}
               </div>
             ))}
           </div>

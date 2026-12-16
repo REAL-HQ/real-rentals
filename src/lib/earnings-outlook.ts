@@ -42,6 +42,8 @@ import {
 import { addDaysISO, type DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
+import { paymentDealDue } from "@/lib/payment-deal";
+import { expectedItemsInRange } from "@/lib/week-calendar";
 import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
 
 export type OutlookEntry = {
@@ -263,6 +265,58 @@ export function buildEarningsOutlook(input: {
     }
   }
   const knownRentals = new Set([...active.map((r) => String(r.id)), ...reservedRows.map((r) => String(r.id))]);
+  // Payment deals (payment-deal.ts): balances moved to an agreed date, and open tolls, tickets
+  // and fees, are Upcoming on the day they are due, the same items the Earnings History strip
+  // lists (expectedItemsInRange). Scheduled rent is already counted above.
+  for (const row of active) {
+    const rental = ledgerRentalFromRow(row);
+    const mine = byRental.get(rental.id) ?? [];
+    if (!mine.some((p) => paymentDealDue(p))) continue;
+    const vehicleId = vehicleOf.get(rental.id) ?? null;
+    const driverId = driverOfRental.get(rental.id) ?? null;
+    const dealDates = new Set(mine.map((p) => paymentDealDue(p)).filter(Boolean) as string[]);
+    const items = expectedItemsInRange({ rental, payments: mine, from: today, through: upcomingThrough, dailyPlan: plans.get(rental.id) ?? null });
+    for (const x of items) {
+      // Due today is not projected from tomorrow on, and is counted by the ledger section above
+      // only for rent that is not paused. Add what that section left out on the deal date.
+      if (x.date === today) {
+        if (x.key.includes(":deal-") || (x.kind === "rent" && isRentPaused(pauses, rental.id, x.date, today))) {
+          add(x.date.slice(0, 7), vehicleId, "upcomingCents", cents(x.amount), driverId);
+          if (x.kind === "rent" && isRentPaused(pauses, rental.id, x.date, today)) pausedCents -= cents(x.amount);
+        }
+        continue;
+      }
+      if (x.key.includes(":deal-")) {
+        add(x.date.slice(0, 7), vehicleId, "upcomingCents", cents(x.amount), driverId);
+      } else if (x.kind === "rent" && dealDates.has(x.date) && isRentPaused(pauses, rental.id, x.date, today)) {
+        // The renewal is paused so it does not charge on top of the deal, but the deal week is still owed.
+        add(x.date.slice(0, 7), vehicleId, "upcomingCents", cents(x.amount), driverId);
+        pausedCents -= cents(x.amount);
+      }
+    }
+  }
+  const scheduledLinked = new Set((input.scheduledCharges ?? []).map((c) => c.paymentId).filter(Boolean) as string[]);
+  for (const row of active) {
+    const rental = ledgerRentalFromRow(row);
+    const mine = byRental.get(rental.id) ?? [];
+    const vehicleId = vehicleOf.get(rental.id) ?? null;
+    const driverId = driverOfRental.get(rental.id) ?? null;
+    for (const p of mine) {
+      if (p.id && scheduledLinked.has(p.id)) continue;
+      // A scheduled charge for the same rental, amount and day already counts it (Damon's $200 late fees, Dec 19).
+      if ((input.scheduledCharges ?? []).some((c) => c.status === "scheduled" && c.rentalId === rental.id && c.chargeOn === String(p.dueDate ?? "").slice(0, 10) && c.amountCents === cents(p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue)))) continue;
+      const k = String(p.type ?? "rent").toLowerCase();
+      if (k === "rent" || k === "reservation" || k === "deposit") continue;
+      const st = String(p.status ?? "").toLowerCase();
+      if (["paid", "void", "voided", "waived", "refunded", "collections", "cancelled", "canceled"].includes(st)) continue;
+      const d = String(p.dueDate ?? "").slice(0, 10);
+      if (!d || d < today || d > upcomingThrough) continue;
+      const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
+      if (!(bal > 0.004)) continue;
+      add(d.slice(0, 7), vehicleId, "upcomingCents", cents(bal), driverId);
+    }
+  }
+
   const scheduled = pendingScheduledCharges(input.scheduledCharges ?? [], [...input.payments, ...reservedPayments], today, upcomingThrough, knownRentals);
   for (const c of scheduled.due) {
     add(c.chargeOn.slice(0, 7), vehicleOf.get(c.rentalId) ?? null, "upcomingCents", c.amountCents, driverOfRental.get(c.rentalId) ?? null);

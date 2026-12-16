@@ -1,3 +1,4 @@
+import { paymentDealDue } from "@/lib/payment-deal";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
@@ -135,13 +136,20 @@ function fmtDate(iso?: string | null) {
 function isReservationFeePayment(p: { reason?: string | null; notes?: string | null }) {
   return p.reason === RESERVATION_FEE_REASON || /reservation_fee:/.test(String(p.notes ?? ""));
 }
-function paymentStatusLabel(p: { status?: string | null; type?: string | null; reason?: string | null; notes?: string | null }) {
+function paymentStatusLabel(p: { status?: string | null; type?: string | null; reason?: string | null; notes?: string | null; due_date?: string | null }) {
+  // Under an open payment deal the row is Due on the deal date, not Overdue, until that day ends.
+  const dealDue = paymentDealDue(p as any);
+  if (dealDue && dealDue >= etToday() && ["overdue", "past_due", "late", "failed"].includes(String(p.status ?? "").toLowerCase())) return dealDue === etToday() ? "Due Today" : "Due";
   if (String(p.notes ?? "").includes("reservation_fee_no_hold") && String(p.status ?? "") === "paid") return "Paid · No Car Held";
   if (String(p.status ?? "").toLowerCase() === "expired") return "Expired";
   if (isUnpaidReservationFee(p)) return "Awaiting Reservation Fee";
   if (isReservationFeePayment(p) && (p.status === "refunded" || refundReasonFromNotes(p.notes))) {
     return reservationFeeRefundedDetail(refundReasonFromNotes(p.notes));
   }
+  // An open charge due today (a toll, ticket or fee) is Due Today until the ET day ends.
+  const st = String(p.status ?? "").toLowerCase();
+  const due = String(paymentDealDue(p as any) ?? p.due_date ?? "").slice(0, 10);
+  if (["unpaid", "pending", "current", "upcoming"].includes(st) && due && due === etToday() && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit") return "Due Today";
   return STATUS_LABEL[String(p.status ?? "")] ?? enumDisplayLabel(String(p.status ?? ""));
 }
 
@@ -653,7 +661,7 @@ export function PaymentsPanel({
             {unbilledShown.map((u) => {
               const d = u.driverId ? driverMap[u.driverId] : null;
               const v = u.vehicleId ? vehicleMap[u.vehicleId] : null;
-              const statusText = u.overdue ? "Overdue" : "Due";
+              const statusText = u.overdue ? "Overdue" : u.dueDate && String(u.dueDate).slice(0, 10) === etToday() ? "Due Today" : "Due";
               return (
                 <tr
                   key={u.key}
@@ -711,7 +719,7 @@ export function PaymentsPanel({
                     ${Number(p.amount).toLocaleString()}
                   </td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums">
-                    {fmtDate(p.due_date)}
+                    {fmtDate(paymentDealDue(p as any) ?? p.due_date)}
                   </td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
                     {fmtDate(paidOnDate(p as any))}

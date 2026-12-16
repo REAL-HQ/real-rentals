@@ -445,7 +445,7 @@ export function dueBadge(days: number | null, due: string | null | undefined, to
 export function rentalStatusText(row: Pick<ActiveRentalRow, "overdueDays" | "nextPaymentDue">, today: string): string {
   const state = dueBadge(row.overdueDays, row.nextPaymentDue, today);
   if (state === "overdue" || state === "none") return overdueLabel(row.overdueDays);
-  if (state === "due") return "Due";
+  if (state === "due") return "Due Today";
   return "Current";
 }
 

@@ -31,7 +31,9 @@ import {
 } from "@/lib/rent-standing";
 import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
+import { paymentDealDue, withPaymentDealDates } from "@/lib/payment-deal";
 import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 
 // ---------------------------------------------------------------------------
@@ -335,6 +337,7 @@ export function rentalLedger(args: {
   const { today, rental } = args;
   // A due row a separate paid row already settled is not a charge (superseded-charges.ts).
   const rows = withoutSupersededCharges(args.payments.filter((p) => !p.rentalId || p.rentalId === rental.id));
+  const pendingDealWeeks: { date: string; amount: number; deal: string }[] = [];
   const standingRows = rows.map(standingOf);
   const weekly = n(rental.weeklyRate);
   const plan = args.dailyPlan ?? null;
@@ -423,6 +426,43 @@ export function rentalLedger(args: {
   const returnBalance = money(Math.max(0, n(rental.balanceDueCents) / 100));
   if (returnBalance > 0) charges.push({ kind: "other", label: "Final Balance", amount: returnBalance, dueDate: null, overdue: false, paymentId: null });
 
+  // Payment deals (payment-deal.ts): an open balance moved to an agreed date is due on that
+  // date, not overdue, until that day ends. The rent weeks from the row's own due date up to
+  // the deal date that have no row yet are owed on the deal date too (they are part of the deal).
+  const dealByRow = new Map<string, { deal: string; own: string | null }>();
+  for (const p of rows) {
+    const d = paymentDealDue(p);
+    if (d && p.id) dealByRow.set(p.id, { deal: d, own: ymd(p.dueDate) });
+  }
+  if (dealByRow.size) {
+    for (const c of charges) {
+      const d = c.paymentId ? dealByRow.get(c.paymentId) : undefined;
+      if (!d) continue;
+      c.dueDate = d.deal;
+      c.overdue = d.deal < today;
+    }
+    if (standing.cadence !== "daily" && weekly > 0 && rentalIsOnSchedule(rental)) {
+      for (const { deal, own } of dealByRow.values()) {
+        const nd = ymd(rental.nextPaymentDue);
+        if (!nd || !own) continue;
+        for (let w = nd, i = 0; i < 60 && w <= deal; w = addDaysISO(w, 7), i++) {
+          if (w <= own) continue;
+          const hasRow = rows.some((p) => chargeKindOf(p) === "rent" && ymd(p.dueDate) === w && !NOT_BILLED_FOR_DEAL.has(statusOf(p)));
+          if (hasRow) continue;
+          if (charges.some((c) => c.kind === "rent" && c.dueDate === w && !(c.paymentId && dealByRow.has(c.paymentId)))) continue;
+          const owed = money(Math.max(0, weekly - paidTowardWeek(w, rentRows, cover)));
+          if (owed <= 0.004) continue;
+          if (w > today) {
+            pendingDealWeeks.push({ date: w, amount: owed, deal });
+          } else {
+            charges.push({ kind: "rent", label: "Rent", amount: owed, dueDate: deal, overdue: deal < today, paymentId: null });
+            rentFromRows += owed;
+          }
+        }
+      }
+    }
+  }
+
   charges.sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || CHARGE_KINDS.indexOf(a.kind) - CHARGE_KINDS.indexOf(b.kind));
 
   const owedByKind = zero();
@@ -452,6 +492,12 @@ export function rentalLedger(args: {
     if (amount > 0) upcoming = { date: nextRentDue, amount };
   }
 
+  // A deal week still ahead: show it as the upcoming rent on its own date when nothing else is.
+  if (!upcoming && pendingDealWeeks.length) {
+    const pw = pendingDealWeeks.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (pw) upcoming = { date: pw.date, amount: pw.amount };
+  }
+
   // Earliest date anything is due, and the total due by that date.
   const dated = charges.map((c) => c.dueDate ?? today);
   if (upcoming) dated.push(upcoming.date);
@@ -463,6 +509,13 @@ export function rentalLedger(args: {
     const fromUpcoming = upcoming && upcoming.date <= date ? upcoming.amount : 0;
     nextDue = { date, amount: money(fromCharges + fromUpcoming) };
   }
+
+  // Under an open payment deal, the next payment is everything due on the deal date (the moved
+  // balance, its late fees, the deal week and any toll or fee due that day), so the Next Payment
+  // line reads the deal total, not just the deal week's rent.
+  const dealDatesOpen = [...dealByRow.values()].map((d) => d.deal).filter((d) => d >= today).sort();
+  const dealNext = dealDatesOpen.length > 0 && !!nextDue && nextDue.date === dealDatesOpen[0];
+  if (dealNext && nextDue) upcoming = { date: nextDue.date, amount: nextDue.amount };
 
   const autopay = isAutopayOn(rental);
 
@@ -487,6 +540,13 @@ export function rentalLedger(args: {
     rentStatus = "overdue";
   }
 
+  // Under an open payment deal nothing is overdue until the deal date ends.
+  if (dealByRow.size && rentStatus === "overdue" && !charges.some((c) => c.overdue)) {
+    const dealDates = [...dealByRow.values()].map((d) => d.deal).sort();
+    rentStatus = dealDates[0] === today ? "due_today" : "due";
+  }
+
+
   return {
     rentalId: rental.id,
     today,
@@ -497,8 +557,8 @@ export function rentalLedger(args: {
     overdueLateFees,
     owedByKind,
     overdueByKind,
-    overdueDays: standing.overdueDays,
-    nextRentDue,
+    overdueDays: dealByRow.size ? (overdueNow > 0.004 ? Math.max(1, daysBetween([...dealByRow.values()].map((d) => d.deal).sort()[0]!, today)) : 0) : standing.overdueDays,
+    nextRentDue: dealNext && nextDue ? nextDue.date : nextRentDue,
     upcoming,
     nextDue,
     rentStatus,
@@ -769,10 +829,11 @@ export function lateFeesInsideBalance(p: LedgerPayment): number {
 
 /** Overdue rows that still owe (covered rent rows only when late fees are left). Reservation holds are never overdue. */
 export function overdueRows<T extends LedgerPayment>(payments: readonly T[], covered: ReadonlySet<string>, today: string): T[] {
-  return payments.filter((p) => {
+  return withPaymentDealDates(payments).filter((p) => {
     if (isReservationHold(p)) return false;
     if (!OVERDUE_ROW_STATUSES.has(statusOf(p))) return false;
     // Due today is not overdue until the ET day ends, even after a failed attempt (due-today.ts).
+    // A payment deal moves the due date to the agreed day (payment-deal.ts).
     if (!isPastDueDay(p.dueDate, today)) return false;
     if (p.id && covered.has(p.id) && !onlyLateFeesLeft(standingOf(p))) return false;
     return rowBalance(p) > 0;
