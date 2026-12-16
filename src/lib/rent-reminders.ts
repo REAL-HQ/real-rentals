@@ -317,14 +317,14 @@ export const DEFAULT_TEMPLATES: RentReminderTemplates = {
       email: "Hi {{first_name}}, a friendly heads up: your weekly rental payment of {{amount}} is due tomorrow, {{due_date}}. Keep up the great work!",
     },
     due_today: {
-      sms: "Hi {{first_name}}, this is REAL RENTALS. Your weekly payment of {{amount}} did not go through. Pay this week's invoice here: {{link}}" + STOP,
+      sms: "Hi {{first_name}}, this is REAL RENTALS. Your payment of {{amount}} due {{due_date}} is ready. Pay here: {{link}}" + STOP,
       subject: "Your Weekly Rental Payment Is Due Today",
-      email: "Hi {{first_name}}, your weekly payment of {{amount}} did not go through. Please pay this week's invoice using the button below. You can use a different card on that page.",
+      email: "Hi {{first_name}}, your payment of {{amount}} due {{due_date}} is ready. Pay here using the button below.",
     },
     overdue: {
-      sms: "Hi {{first_name}}, REAL RENTALS here. Uh oh, your weekly payment of {{amount}} due {{due_date}} didn't go through. No stress, you can pay this week's invoice here: {{link}}{{other_invoices_line}}{{late_fee_line}} Please use only this link so you're not charged twice." + STOP,
+      sms: "Hi {{first_name}}, REAL RENTALS here. Your payment of {{amount}} due {{due_date}} is past due. Pay here: {{link}}{{other_invoices_line}}{{late_fee_line}} Please use only this link, not an older one." + STOP,
       subject: "Your Weekly Payment Is Past Due",
-      email: "Hi {{first_name}}, your weekly payment of {{amount}} due {{due_date}} did not go through. Please pay this week's invoice using the button below (you can use a different card on that page).{{other_invoices_line}}{{late_fee_line}} Please use only this button so you are not charged twice.",
+      email: "Hi {{first_name}}, your payment of {{amount}} due {{due_date}} is past due. Pay here using the button below.{{other_invoices_line}}{{late_fee_line}} Please use only this button, not an older link.",
     },
     daily: {
       sms: "Hi {{first_name}}, REAL RENTALS here, just checking in! Your weekly payment of {{amount}} is {{days_late}} day(s) late. Let's get you caught up. Pay this week's {{amount}} invoice here: {{link}}{{other_invoices_line}}{{late_fee_line}}" + STOP,

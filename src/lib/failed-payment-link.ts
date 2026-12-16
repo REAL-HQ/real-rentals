@@ -11,6 +11,7 @@
 // that week on the SAME subscription, and the page lets them use a new card.
 // A generic payment link is never sent. No valid invoice link = no text.
 // Client-safe and pure; nothing here sends.
+import { fmtDate } from "@/lib/date-format";
 
 const HOSTED_INVOICE = /^https:\/\/invoice\.stripe\.com\/i\/[A-Za-z0-9_]+\/[A-Za-z0-9_\-]+(\?[A-Za-z0-9_=&\-]*)?$/;
 const GENERIC_LINK = /^https?:\/\/(buy\.stripe\.com|checkout\.stripe\.com|donate\.stripe\.com)\//i;
@@ -37,13 +38,14 @@ function money(n: number): string {
 }
 
 /** The renter text. Plain, short, one link, and says not to use older links. */
-export function failedPaymentSmsBody(args: { firstName?: string | null; amount: number; invoiceUrl: string }): string {
+export function failedPaymentSmsBody(args: { firstName?: string | null; amount: number; invoiceUrl: string; dueDate?: string | null }): string {
   const first = (args.firstName ?? "").trim().split(/\s+/)[0];
   const hi = first ? `Hi ${first}, ` : "Hi, ";
+  const due = args.dueDate ? fmtDate(args.dueDate) : "";
   return (
-    `${hi}REAL RENTALS here. Uh oh, your weekly rental payment of ${money(args.amount)} didn't go through. No worries, it happens! ` +
-    `Pay this week's invoice here (you can use a different card): ${args.invoiceUrl} ` +
-    `Please use only this link, not any older payment link, so you're not charged twice. Reply STOP to opt out.`
+    `${hi}REAL RENTALS here. Your payment of ${money(args.amount)}${due ? ` due ${due}` : ""} is ready. ` +
+    `Pay here: ${args.invoiceUrl} ` +
+    `Please use only this link, not an older one. Reply STOP to opt out.`
   );
 }
 

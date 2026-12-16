@@ -52,7 +52,8 @@ describe("driver help copy", () => {
     const stated = DRIVER_HELP_TOPICS.flatMap((topic) => topic.stated).join("\n");
     assert.match(stated, /Debit, credit, or Cash App/);
     assert.match(stated, /in advance every week/);
-    assert.match(stated, /update your card to avoid interruption/i);
+    assert.match(stated, /Payments shows the amount, the due date and Pay Now/);
+    assert.doesNotMatch(stated, /declined|didn.t go through|auto-?pay|card on file|update your card|run it again|automatically/i);
     assert.match(stated, /Uploading a new file replaces the old one/);
     assert.match(stated, /Schedule pickup at our lot/);
     assert.match(stated, /Return the vehicle in the same condition/);
