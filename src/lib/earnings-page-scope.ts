@@ -102,7 +102,7 @@ export function earningsPageScope(search: EarningsPageSearchInput, today: string
   const knownYear = (year: number | null) => (year === null ? null : years.includes(year) ? year : base.year);
   const done = (pick: Pick<EarningsPageScope, "year" | "month">): EarningsPageScope => {
     const year = knownYear(pick.year);
-    return { year, month: year === null ? null : pick.month, vehicleId };
+    return { year, month: year === null ? null : pick.month, vehicleId, week: null };
   };
 
   // Week mode. `ew` stands only while the period keys beside it still name the same days (the other tabs

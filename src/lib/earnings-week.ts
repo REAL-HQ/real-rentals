@@ -69,7 +69,7 @@ export function earningsWeekTitle(start: string, today: string): string {
   const window = earningsWeekWindow(start, today);
   if (window?.current) return "This Week";
   const year = weekEndOf(start).slice(0, 4);
-  return year === today.slice(0, 4) ? earningsWeekLabel(start) : `${earningsWeekLabel(start)}, ${year}`;
+  return year === today.slice(0, 4) && start.slice(0, 4) === year ? earningsWeekLabel(start) : `${earningsWeekLabel(start)}, ${year}`;
 }
 
 /** The date line under the cards: "Dec 13 – Dec 19, 2026". */
