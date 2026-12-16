@@ -390,7 +390,7 @@ export function buildEarningsOutlook(input: {
     scheduledCents += c.amountCents;
   }
 
-  const entries = [...map.values()].sort((a, b) => a.month.localeCompare(b.month) || String(a.vehicleId ?? "").localeCompare(String(b.vehicleId ?? "")));
+  const entries = [...map.values()].sort((a, b) => a.month.localeCompare(b.month) || String(a.vehicleId ?? "").localeCompare(String(b.vehicleId ?? "")) || String(a.day ?? "").localeCompare(String(b.day ?? "")) || String(a.driverId ?? "").localeCompare(String(b.driverId ?? "")) || Number(!!a.closed) - Number(!!b.closed));
   const upcomingCents = entries.reduce((s, e) => s + e.upcomingCents, 0);
   let overdueCents = entries.reduce((s, e) => s + e.overdueCents, 0);
   // One number with Payments. A rounding cent stays on the largest real
