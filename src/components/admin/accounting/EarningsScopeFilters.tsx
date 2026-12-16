@@ -2,13 +2,22 @@ import type { ReactNode } from "react";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { AppSelect } from "@/components/ui/app-select";
 import { MONTH_LABELS } from "@/lib/earnings-hub";
+import { earningsWeekLabel } from "@/lib/earnings-week";
 import { SearchableSelect } from "./SearchableSelect";
+import { SegmentPills } from "./AccountingToolbar";
+
+/** Month mode or Week mode (Dolmar, Dec 16 2026). */
+export type EarningsPeriodMode = "month" | "week";
+const MODE_ITEMS: readonly { id: EarningsPeriodMode; label: string }[] = [{ id: "month", label: "Month" }, { id: "week", label: "Week" }];
 
 /**
  * The ONE filter bar for Earnings > Overview (Dolmar, Dec 8 2026): All Vehicles, Month ("All
  * Months" plus each month) and Year ("All Years" plus each year), then whatever the page adds
  * (the Filters button). It drives the headline, the chart, the cards and every report below; the
  * By Vehicle table has no period controls of its own.
+ *
+ * Month | Week switch (Dec 16 2026): Month mode shows the Month and Year dropdowns; Week mode shows one Week
+ * dropdown ("Dec 13 – Dec 19", this week first, every earlier week after it) in their place.
  */
 export function EarningsScopeFilters({
   vehicles,
@@ -19,6 +28,10 @@ export function EarningsScopeFilters({
   onVehicle,
   onMonth,
   onYear,
+  week = null,
+  weeks = [],
+  onMode,
+  onWeek,
   testId,
   vehicleLabel,
   vehicleWidth = "sm:w-[22rem]",
@@ -35,6 +48,13 @@ export function EarningsScopeFilters({
   onVehicle: (id: string) => void;
   onMonth: (month: number | null) => void;
   onYear: (year: number | null) => void;
+  /** Week mode: the chosen week's Sunday, or null in Month mode. */
+  week?: string | null;
+  /** The Week dropdown's choices, newest first. */
+  weeks?: readonly { value: string; label: string }[];
+  /** Without it the Month | Week switch is not drawn. */
+  onMode?: (mode: EarningsPeriodMode) => void;
+  onWeek?: (week: string) => void;
   /** Prefix for the test ids: `<testId>-filters`, `<testId>-month`, `<testId>-year`. */
   testId: string;
   vehicleLabel: string;
@@ -57,6 +77,24 @@ export function EarningsScopeFilters({
           triggerClassName="rounded-lg border-[#D6D6DB] bg-white text-[#111114] hover:bg-white"
         />
       </div>
+      {onMode ? (
+        <SegmentPills items={MODE_ITEMS} value={week ? "week" : "month"} onChange={onMode} label="Period" testId={`${testId}-mode`} nowrap />
+      ) : null}
+      {week && onWeek ? (
+        <div className="w-[10.5rem] max-sm:min-w-0 max-sm:flex-1">
+          <AppSelect
+            aria-label="Week"
+            data-testid={`${testId}-week`}
+            value={week}
+            onChange={(event) => onWeek(event.target.value)}
+            className="h-9 w-full rounded-lg border-[#EDEDF0] px-3 text-sm shadow-none"
+          >
+            {weeks.some((option) => option.value === week) ? null : <option value={week}>{earningsWeekLabel(week)}</option>}
+            {weeks.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </AppSelect>
+        </div>
+      ) : null}
+      {!week ? (<>
       <div className="w-[9.5rem] max-sm:min-w-0 max-sm:flex-1">
         <AppSelect
           aria-label="Month"
@@ -83,6 +121,7 @@ export function EarningsScopeFilters({
           onChange={(v) => onYear(v === "" ? null : Number(v) || null)}
         />
       </div>
+      </>) : null}
       {children}
     </div>
   );

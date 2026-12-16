@@ -4,6 +4,7 @@ import { CHART_HOVER_BAND, EARNINGS_MONTH_SERIES, HoverBand, payloadMonthHasData
 import { barTooltipAnchor, type BarTipAnchor } from "@/lib/chart-tooltip-anchor";
 import { STATUS_COLORS } from "@/lib/status-colors";
 import { ZERO_PARTS, earningsMetrics, type EarningsMetrics } from "@/lib/earnings-metrics";
+import { earningsWeekLabel, isDay } from "@/lib/earnings-week";
 import {
   ACTUAL_NET_LABEL,
   CHART_BAR_OPACITY,
@@ -58,6 +59,10 @@ type ChartHover = { isTooltipActive?: boolean; activeTooltipIndex?: number; acti
  * month draws no tooltip and no hover band. Clicking the bar or the label selects that month.
  * The tooltip appears at once beside the hovered bar (right, or left when there is no room),
  * never under the cursor, and jumps from month to month with no animation or transition.
+ *
+ * Week mode (Dec 16 2026): the same chart with a week for each bar. The rows are keyed by the week's Sunday
+ * ("YYYY-MM-DD", label "Dec 13"), the tooltip names the seven days ("Dec 13 – Dec 19"), and `currentMonth`
+ * is the Sunday of the week now running.
  */
 export function EarningsChart({
   hub,
@@ -77,9 +82,9 @@ export function EarningsChart({
   metricsByMonth?: readonly (EarningsMetrics | null)[] | null;
   hub: EarningsHub | null;
   outlook: EarningsChartOutlook;
-  /** "YYYY-MM", or null for All Months. */
+  /** "YYYY-MM" (or a week's Sunday, "YYYY-MM-DD"), or null for All Months. */
   selectedMonth?: string | null;
-  /** "YYYY-MM" of the month still running. Its Actual Net is tagged "so far". */
+  /** "YYYY-MM" of the month still running (a week's Sunday in Week mode). Its Actual Net is tagged "so far". */
   currentMonth?: string | null;
   onSelectMonth?: (month: string) => void;
 }) {
@@ -90,7 +95,7 @@ export function EarningsChart({
   const [anchor, setAnchor] = useState<(BarTipAnchor & { index: number }) | null>(null);
   if (!hub) return <div className="h-[260px] rounded-lg bg-[#F7F7F8] sm:h-[300px]" aria-busy="true" />;
   const pick = (month: string) => onSelectMonth?.(month);
-  const manyYears = data.length > 12;
+  const manyYears = data.length > 12 && !data.some((row) => isDay(row.key));
   // Anchor the tooltip to the hovered bar. It only changes when the pointer enters another month.
   const onHover = (state: ChartHover) => {
     const index = state?.activeTooltipIndex;
@@ -173,7 +178,7 @@ type BarClick = { payload?: { month?: string } };
 
 function selectBar(bar: BarClick, onSelect: (month: string) => void) {
   const month = String(bar?.payload?.month ?? "");
-  if (/^\d{4}-\d{2}$/.test(month)) onSelect(month);
+  if (/^\d{4}-\d{2}$/.test(month) || isDay(month)) onSelect(month);
 }
 
 type MonthTickProps = { x?: number; y?: number; payload?: { value?: string } };
@@ -182,9 +187,11 @@ type MonthTickProps = { x?: number; y?: number; payload?: { value?: string } };
 
 function MonthTick({ x = 0, y = 0, payload, selectedMonth, showYear, onSelect }: MonthTickProps & { selectedMonth: string | null; showYear: boolean; onSelect: (month: string) => void }) {
   const key = String(payload?.value ?? "");
-  const valid = /^\d{4}-\d{2}$/.test(key);
+  const week = isDay(key);
+  const valid = week || /^\d{4}-\d{2}$/.test(key);
   const monthIndex = Number(key.slice(5, 7)) - 1;
-  const label = MONTH_LABELS[monthIndex] ?? key;
+  // A week bar is labeled by its Sunday: "Dec 13".
+  const label = week ? `${MONTH_LABELS[monthIndex] ?? ""} ${Number(key.slice(8, 10))}` : MONTH_LABELS[monthIndex] ?? key;
   const selected = valid && key === selectedMonth;
   return (
     <g transform={`translate(${x},${y})`}>
@@ -192,7 +199,7 @@ function MonthTick({ x = 0, y = 0, payload, selectedMonth, showYear, onSelect }:
         dy={showYear ? 11 : 14}
         textAnchor="middle"
         fill={selected ? "#111114" : "#55555E"}
-        fontSize={showYear ? 10 : 11}
+        fontSize={showYear || week ? 10 : 11}
         fontWeight={selected ? 700 : 400}
         style={{ cursor: "pointer" }}
         onClick={() => { if (valid) onSelect(key); }}
@@ -226,7 +233,8 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
   if (!active || !payloadMonthHasData(payload, EARNINGS_MONTH_SERIES)) return null;
   const row = payload![0]!.payload;
   const rows = EARNINGS_BUCKETS.filter((b) => b.id !== "other" || Number(row.other) !== 0);
-  const month = /^\d{4}-\d{2}$/.test(String(row.month ?? "")) ? String(row.month) : null;
+  const weekKey = isDay(row.month) ? String(row.month) : null;
+  const month = weekKey ?? (/^\d{4}-\d{2}$/.test(String(row.month ?? "")) ? String(row.month) : null);
   const shownYear = month ? month.slice(0, 4) : year ?? "";
   // Every figure below is the month's earnings-metrics result, carried on the chart row. A row
   // without them (an older caller) is run through the same formulas here.
@@ -241,7 +249,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
   const loss = STATUS_COLORS.red;
   return (
     <div ref={innerRef} className="w-max min-w-[210px] rounded-xl bg-[#111114] px-3.5 py-3 text-[12.5px] leading-[18px] text-white shadow-lg" style={side === "left" ? { transform: "translateX(-100%)" } : undefined} data-testid="earnings-hub-tip" data-side={side}>
-      <div className="text-[11px] tracking-[0.08em] text-white/60">{String(row.label).toUpperCase()} {shownYear}</div>
+      <div className="text-[11px] tracking-[0.08em] text-white/60">{(weekKey ? earningsWeekLabel(weekKey) : String(row.label)).toUpperCase()} {shownYear}</div>
       <div className="mt-1 flex items-baseline justify-between gap-4" data-testid="earnings-hub-tip-collected">
         <span className="text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</span>
         <b className="text-[15px] tabular-nums">{formatEarnings(collected)}</b>

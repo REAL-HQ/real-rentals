@@ -101,7 +101,7 @@ describe("By Vehicle filters: Vehicle, Month, Year", () => {
     expect(admin).toContain('"span", "vmonth", "vyear", "vcar", "vview", "vdate", "em", "ey", "grain", "vday", "from"');
     const accounting = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
     // One read of every period key, old and new, and one writer that clears the old ones.
-    expect(accounting).toContain("earningsPageScope({ em: search.em, ey: search.ey, car: search.car, period: search.period, from: search.from, through: search.through, vmonth: search.vmonth, vyear: search.vyear, vview: search.vview, vdate: search.vdate, vday: search.vday, vcar: search.vcar }, day)");
+    expect(accounting).toContain("earningsPageScope({ em: search.em, ey: search.ey, ew: search.ew, car: search.car, period: search.period, from: search.from, through: search.through, vmonth: search.vmonth, vyear: search.vyear, vview: search.vview, vdate: search.vdate, vday: search.vday, vcar: search.vcar }, day)");
     expect(accounting).toContain("go({ ...earningsPageSearch(next, day), page: undefined }, true)");
     expect(accounting).not.toContain("vehicleTableSearch");
   });
