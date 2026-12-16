@@ -9,6 +9,7 @@
 //   Capped N Days            fees stop after N days (rent_late_fee_caps, proposed).
 
 import { activeDeal, dealChipLabel } from "@/lib/late-fee-deal-amount";
+import { parsePaymentDeal } from "@/lib/payment-deal";
 import { buildLedgerWeek, r2, type LedgerCap, type LedgerDeal, type LedgerPolicy, type LedgerWaiver } from "@/lib/late-fee-ledger";
 
 export type LateFeeDealChip = { kind: "paused" | "waived" | "capped" | "deal"; label: string; title: string };
@@ -72,7 +73,12 @@ export function lateFeeDealChips(args: {
   }
   // Deal amount: staff agreed a figure for the week (Manage Late Fees > Deal). Shown only while the row still holds it.
   const deals = (args.dealRows ?? []).map((r) => activeDeal(r.notes, r.lateFees)).filter((d): d is NonNullable<typeof d> => !!d);
-  if (deals.length) {
+  // A payment deal (payment-deal.ts) states the whole agreed amount, next week's rent included: that figure is the
+  // deal, so the chip, the calendar and Owes tell one story (Schrita, $850, not the $500 on her Dec 9 row).
+  const payment = (args.dealRows ?? []).map((r) => parsePaymentDeal(r.notes)).find((p) => p && p.total != null && p.total > 0) ?? null;
+  if (payment) {
+    chips.push({ kind: "deal", label: dealChipLabel({ total: payment.total!, fees: payment.fees ?? 0, date: payment.due }), title: "Staff agreed this amount." });
+  } else if (deals.length) {
     const total = Math.round(deals.reduce((t, d) => t + d.total, 0) * 100) / 100;
     chips.push({ kind: "deal", label: dealChipLabel({ ...deals[0]!, total }), title: "Staff agreed this amount for the week." });
   }
