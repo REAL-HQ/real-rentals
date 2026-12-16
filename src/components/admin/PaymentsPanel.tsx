@@ -726,7 +726,7 @@ export function PaymentsPanel({
                   </td>
                   <td className="px-3">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? (paymentStatusLabel(p) === "Due Today" ? "due_today" : p.status))}>{cover.statusLabel ?? paymentStatusLabel(p)}</StatusPill>
+                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -734,7 +734,7 @@ export function PaymentsPanel({
                     >
                       <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
                         <span className="inline-flex items-center gap-1">
-                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? (paymentStatusLabel(p) === "Due Today" ? "due_today" : p.status))}>
+                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
                             {cover.statusLabel ?? paymentStatusLabel(p)}
                           </StatusPill>
                           <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />

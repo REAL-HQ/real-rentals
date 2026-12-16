@@ -938,9 +938,13 @@ function Money({ d }: { d: BookingDetail }) {
                     {p.status === "paid" || (cover.statusLabel === "Paid" && !cover.feesOnly) ? "—" : usd(outstanding)}
                   </td>
                   <td className="py-1.5 pl-3">
-                    <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(dueTodayOpen(p) ? "due_today" : cover.statusLabel ?? p.status)}>
-                      {p.status === "due_today" ? "Due Today" : p.status === "due" ? "Due" : dueTodayOpen(p) ? "Due Today" : statusLabel}
-                    </StatusPill>
+                    {dueTodayOpen(p) ? (
+                      <StatusPill status="due_today" tone={paymentStatusTone("due_today")}>Due Today</StatusPill>
+                    ) : (
+                      <StatusPill status={cover.statusLabel ?? p.status ?? undefined} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
+                        {p.status === "due_today" ? "Due Today" : p.status === "due" ? "Due" : statusLabel}
+                      </StatusPill>
+                    )}
                     {cover.note ? (
                       <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
                     ) : null}
