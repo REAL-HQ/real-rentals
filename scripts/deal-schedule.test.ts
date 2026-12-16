@@ -41,7 +41,7 @@ const view = (s: ReturnType<typeof resolve>) => ({
 
 describe("live numbers do not move", () => {
   test("every rental's ledger, Bookings balance, Payments snapshot and calendar match the base commit", () => {
-    // golden = scripts/deal-golden.ts run on 32fcecf81 (before this change) over the same snapshot.
+    // golden = scripts/deal-golden.ts run on the integration base (re-taken on 45f998cd1 after PR 795 changed base figures) over the same snapshot.
     expect(JSON.parse(JSON.stringify(goldenFigures(TODAY)))).toEqual(golden as any);
   });
   test("the snapshot reproduces the live week total ($3,882.62 on Dec 15, 2026 before the Adam fix)", () => {
