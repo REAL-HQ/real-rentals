@@ -20,6 +20,11 @@ import { SortableColumnHeader } from "./SortableColumnHeader";
 import { ROW_OPEN_CLASS, rowOpenProps } from "@/lib/row-click";
 import { SentStatusBadge } from "./SentDocumentViewer";
 import { useTableSort } from "@/lib/use-table-sort";
+import { AppSelect } from "@/components/ui/app-select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { SigningPanel, MarkView } from "@/components/esign/SigningPanel";
+import type { SigningAdoption } from "@/lib/signature-adoption";
+import { OWNER_ONLY_HELP, OWNER_ONLY_LABEL, isCompanyField, type CompanySignerChoice } from "@/lib/owner-only-docs";
 import {
   searchDocumentRecords,
   listSentDocuments,
@@ -160,9 +165,36 @@ export function LinkedTemplateComposer({ template, onSent, onClose }: { template
 }
 
 const TOOLS: StandaloneFieldType[] = ["signature", "date", "name"];
+const COMPANY_TOOLS: StandaloneFieldType[] = ["company_signature", "company_date", "company_name"];
+const TOOL_LABEL: Record<StandaloneFieldType, string> = {
+  signature: "Place Signature",
+  date: "Place Date",
+  name: "Place Printed Name",
+  company_signature: "Company Signature",
+  company_date: "Company Date",
+  company_name: "Company Name",
+};
+
+/** Small "Owner Only" tag shown to the Owner on Owner Only documents. */
+export function OwnerOnlyTag() {
+  return <span className="ml-1.5 inline-flex items-center rounded-full border border-[rgba(94,53,177,0.35)] bg-[rgba(94,53,177,0.10)] px-2 py-0.5 text-[10.5px] font-semibold text-[#5E35B1]" data-testid="owner-only-tag">{OWNER_ONLY_LABEL}</span>;
+}
+
+function OwnerOnlyHelp() {
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label="Owner Only Help" className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-[#C9C9D1] text-[10px] font-semibold text-[#55555E]">?</button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-[240px] text-[12px]">{OWNER_ONLY_HELP}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 /** Uploaded PDF to anyone: recipient, PDF with boxes, who gets the signed copy, review, Send. */
-export function PdfDocumentComposer({ template, onSent, onClose }: { template: DocumentTemplate; onSent: () => void; onClose: () => void }) {
+export function PdfDocumentComposer({ template, onSent, onClose, isOwner = false }: { template: DocumentTemplate; onSent: () => void; onClose: () => void; isOwner?: boolean }) {
   const send = useServerFn(sendDocumentToRecipient);
   const { confirmContact } = useDnc();
   const [kind, setKind] = useState<LinkKind>("none");
@@ -181,6 +213,22 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sentUrl, setSentUrl] = useState<string | null>(null);
+  // Owner Only (Owner tier only): hidden from staff, signed copy to you and the signer, optional company signature.
+  const [ownerOnly, setOwnerOnly] = useState(false);
+  const [companySigner, setCompanySigner] = useState<CompanySignerChoice>("default");
+  const [companyTitle, setCompanyTitle] = useState("Owner");
+  const [companySig, setCompanySig] = useState<{ signerName: string; adoption: SigningAdoption } | null>(null);
+  const signsAsCompany = ownerOnly && companySigner === "owner";
+  useEffect(() => {
+    if (!ownerOnly) { setCompanySigner("default"); setCompanySig(null); }
+    if (ownerOnly) { setKind("none"); setPicked(null); }
+  }, [ownerOnly]);
+  useEffect(() => {
+    if (!signsAsCompany) {
+      setFields((fs) => fs.filter((f) => !isCompanyField(f)));
+      setTool((t) => (isCompanyField({ type: t }) ? "signature" : t));
+    }
+  }, [signsAsCompany]);
 
   useEffect(() => {
     if (!picked) return;
@@ -195,8 +243,10 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
     ...(!bytes ? ["Upload the PDF"] : []),
     ...(!title.trim() ? ["Enter the document title"] : []),
     ...(bytes && !encrypted && !fields.some((f) => f.type === "signature") ? ["Place a Signature box on the document"] : []),
+    ...(signsAsCompany && !companySig ? ["Sign as the company"] : []),
+    ...(signsAsCompany && bytes && !encrypted && !fields.some((f) => f.type === "company_signature") ? ["Place a Company Signature box on the document"] : []),
   ];
-  useEffect(() => setReviewed(false), [recipient, bytes, title, fields, copyTo, emailNow]);
+  useEffect(() => setReviewed(false), [recipient, bytes, title, fields, copyTo, emailNow, ownerOnly, companySigner, companySig]);
 
   async function choose(next: File | null) {
     setFile(next);
@@ -217,7 +267,11 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
     try {
       let bin = "";
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      const r = await send({ data: { title: title.trim(), pdfBase64: btoa(bin), fields: encrypted ? [] : fields, recipient, signedCopyTo: copyTo.trim() || undefined, emailNow } });
+      const r = await send({ data: {
+        title: title.trim(), pdfBase64: btoa(bin), fields: encrypted ? [] : fields, recipient,
+        signedCopyTo: ownerOnly ? undefined : copyTo.trim() || undefined, emailNow,
+        ...(ownerOnly ? { ownerOnly: true, companySigner, ...(signsAsCompany && companySig ? { companySignature: { signerName: companySig.signerName, title: companyTitle.trim() || "Owner", adoption: companySig.adoption } } : {}) } : {}),
+      } });
       setSentUrl(r.url);
       toast.success(emailNow ? (r.delivery.email === "sent" ? "Sent. The link was emailed." : "Created, but the email did not send. Copy the link.") : "Created. Copy the link or use Email Link.");
       onSent();
@@ -235,8 +289,17 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
         <button type="button" onClick={onClose} className={btn}>Close</button>
       </div>
 
+      {isOwner && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-white p-3" data-testid="documents-owner-only">
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={ownerOnly} onChange={(e) => setOwnerOnly(e.target.checked)} data-testid="documents-owner-only-toggle" /> {OWNER_ONLY_LABEL}</label>
+          <OwnerOnlyHelp />
+        </div>
+      )}
+
       <h3 className="mt-4 text-sm font-semibold">1. Recipient</h3>
-      <div className="mt-2"><RecordPicker kinds={template.links} kind={kind} onKind={setKind} picked={picked} onPick={setPicked} /></div>
+      <div className="mt-2">{ownerOnly
+        ? <p className="text-xs text-muted-foreground">Owner Only documents are not linked to a record.</p>
+        : <RecordPicker kinds={template.links} kind={kind} onKind={setKind} picked={picked} onPick={setPicked} />}</div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <label className="block"><span className={label}>Name</span><input className={`mt-1 ${input}`} value={name} onChange={(e) => setName(e.target.value)} data-testid="documents-recipient-name" /></label>
         <label className="block"><span className={label}>Email</span><input className={`mt-1 ${input}`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="documents-recipient-email" /></label>
@@ -251,9 +314,9 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
         {bytes && !encrypted && (
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
-              {TOOLS.map((t) => (
-                <button key={t} type="button" onClick={() => setTool(t)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${tool === t ? "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D03020]" : "border-[#E6E6EA] bg-white text-[#28282E]"}`}>
-                  {t === "signature" ? "Place Signature" : t === "date" ? "Place Date" : "Place Printed Name"}
+              {(signsAsCompany ? [...TOOLS, ...COMPANY_TOOLS] : TOOLS).map((t) => (
+                <button key={t} type="button" onClick={() => setTool(t)} data-testid={`documents-tool-${t}`} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${tool === t ? "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D03020]" : "border-[#E6E6EA] bg-white text-[#28282E]"}`}>
+                  {TOOL_LABEL[t]}
                 </button>
               ))}
             </div>
@@ -265,10 +328,38 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
         )}
       </div>
 
+      {ownerOnly && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold">Company Signer</h3>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className={label}>Company Signer</span>
+              <AppSelect aria-label="Company Signer" value={companySigner} onChange={(e) => { setCompanySigner(e.target.value === "owner" ? "owner" : "default"); setCompanySig(null); }} className={`mt-1 ${input}`} data-testid="documents-company-signer">
+                <option value="default">Default</option>
+                <option value="owner">Owner</option>
+              </AppSelect>
+              <span className="mt-1 block text-[11px] text-muted-foreground">{signsAsCompany ? "You sign for Real Rentals LLC before sending." : "Only the recipient signs."}</span>
+            </label>
+            {signsAsCompany && <label className="block"><span className={label}>Your Title</span><input className={`mt-1 ${input}`} value={companyTitle} onChange={(e) => setCompanyTitle(e.target.value)} data-testid="documents-company-title" /></label>}
+          </div>
+          {signsAsCompany && (companySig ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[rgba(76,217,100,0.30)] bg-[#F4FBF5] px-4 py-3" data-testid="documents-company-signed">
+              <div className="text-sm"><MarkView mark={companySig.adoption.signature} height={40} /><div className="text-[12px] text-[#55555E]">{companySig.signerName}, {companyTitle.trim() || "Owner"}, Real Rentals LLC</div></div>
+              <button type="button" className={btn} onClick={() => setCompanySig(null)}>Change</button>
+            </div>
+          ) : (
+            <div className="mt-3" data-testid="documents-company-sign">
+              <SigningPanel document body="" defaultName="" busy={false} onSubmit={(v) => setCompanySig({ signerName: v.signerName, adoption: v.adoption })} />
+            </div>
+          ))}
+        </>
+      )}
+
       <h3 className="mt-5 text-sm font-semibold">3. Delivery</h3>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <label className="block"><span className={label}>Signed Copy To</span><input className={`mt-1 ${input}`} type="email" value={copyTo} onChange={(e) => setCopyTo(e.target.value)} />
-          <span className="mt-1 block text-[11px] text-muted-foreground">The signer also gets a copy.</span></label>
+        {ownerOnly
+          ? <div className="block text-sm"><span className={label}>Signed Copy To</span><div className="mt-1">You and the signer</div><span className="mt-1 block text-[11px] text-muted-foreground">No team copy.</span></div>
+          : <label className="block"><span className={label}>Signed Copy To</span><input className={`mt-1 ${input}`} type="email" value={copyTo} onChange={(e) => setCopyTo(e.target.value)} />
+          <span className="mt-1 block text-[11px] text-muted-foreground">The signer also gets a copy.</span></label>}
         <label className="flex items-center gap-2 self-center text-sm"><input type="checkbox" checked={emailNow} onChange={(e) => setEmailNow(e.target.checked)} data-testid="documents-email-now" /> Email The Link To The Recipient</label>
       </div>
 
@@ -278,7 +369,8 @@ export function PdfDocumentComposer({ template, onSent, onClose }: { template: D
         <div className="mt-2 rounded-lg border border-border bg-white p-3 text-sm" data-testid="documents-review">
           <div><span className={label}>Document</span> {title.trim()} ({encrypted ? "signature page added" : `${fields.length} box${fields.length === 1 ? "" : "es"}`})</div>
           <div><span className={label}>Signer</span> {name.trim()} &lt;{email.trim().toLowerCase()}&gt;{kind !== "none" && picked ? `, linked to ${LINK_LABEL[kind]} ${picked.label}` : ""}</div>
-          <div><span className={label}>Signed Copy</span> {copyTo.trim() || TEAM_CC} and the signer</div>
+          <div><span className={label}>Signed Copy</span> {ownerOnly ? "You and the signer" : `${copyTo.trim() || TEAM_CC} and the signer`}</div>
+          {ownerOnly && <div><span className={label}>Access</span> {OWNER_ONLY_LABEL}{signsAsCompany ? ", signed by you for Real Rentals LLC" : ""}</div>}
           <div><span className={label}>On Send</span> {emailNow ? "The link is emailed to the signer. No text is sent." : "The link is created only. Nothing is emailed."}</div>
           <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} data-testid="documents-reviewed" /> I Reviewed The Document And Recipient</label>
         </div>
@@ -369,7 +461,7 @@ export function SentDocuments({ reloadKey, type = "all", previewRows, onView }: 
                 const off = busy === r.id;
                 return (
                   <tr key={r.id} data-testid={`documents-sent-row-${r.id}`} aria-label={`View ${r.type}`} {...(onView ? rowOpenProps(() => onView(r)) : {})} className={`border-t border-border align-top ${onView ? ROW_OPEN_CLASS : ""}`}>
-                    <td className="p-3"><div className="font-medium">{r.type}</div><div className="text-[11px] text-muted-foreground">{r.number ?? r.title}{r.feePct !== null ? ` · Fee ${r.feePct}%` : ""}</div></td>
+                    <td className="p-3"><div className="font-medium">{r.type}{r.ownerOnly ? <OwnerOnlyTag /> : null}</div><div className="text-[11px] text-muted-foreground">{r.number ?? r.title}{r.feePct !== null ? ` · Fee ${r.feePct}%` : ""}</div></td>
                     <td className="p-3">{r.recipientName ?? "-"}<div className="text-[11px] text-muted-foreground">{r.recipientEmail ?? ""}</div></td>
                     <td className="p-3"><div className="whitespace-nowrap">{fmtDay(r.sentAt)}</div>{r.sentAt && fmtTimeEt(r.sentAt) ? <div className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtTimeEt(r.sentAt)}</div> : null}</td>
                     <td className="p-3">{fmtDay(r.signedAt)}</td>

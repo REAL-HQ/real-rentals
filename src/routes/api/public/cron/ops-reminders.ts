@@ -390,7 +390,7 @@ async function handle(request: Request): Promise<Response> {
   const threeDaysAgo = new Date(today.getTime() - 3 * 86400000).toISOString();
   const { data: openAgreements } = await supabaseAdmin
     .from("agreements")
-    .select("id,title,application_id,signer_email,sent_at,status")
+    .select("id,title,application_id,signer_email,sent_at,status,owner_only_flag:metadata->>owner_only")
     .in("status", ["sent", "viewed"])
     .lt("sent_at", threeDaysAgo)
     .gt("token_expires_at", today.toISOString())
@@ -398,6 +398,8 @@ async function handle(request: Request): Promise<Response> {
 
   for (const a of openAgreements ?? []) {
     if (!on("agreement_reminder")) break;
+    // Owner Only documents get no automatic reminder (Owner handles them directly).
+    if ((a as { owner_only_flag?: string | null }).owner_only_flag === "true") continue;
     try {
       const { data: app } = await supabaseAdmin
         .from("applications")

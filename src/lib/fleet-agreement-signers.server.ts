@@ -14,6 +14,7 @@
  */
 import { fleetAdmin, fleetJson, fleetRequestBody, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { maskEmail } from "@/lib/agreement-resend.server";
+import { isOwnerOnly } from "@/lib/owner-only-docs";
 
 type Admin = any;
 
@@ -47,10 +48,11 @@ async function loadAgreement(admin: Admin, body: Record<string, any>): Promise<a
   if (body.agreement_id != null) {
     if (!UUID_RE.test(String(body.agreement_id))) return fleetJson(400, { ok: false, error: "agreement_id must be a UUID." });
     const r = await admin.from("agreements")
-      .select("id,application_id,status,signer_email,signer_name,signed_at,sent_at,viewed_at,email_status,sms_status,merge_data")
+      .select("id,application_id,status,signer_email,signer_name,signed_at,sent_at,viewed_at,email_status,sms_status,merge_data,owner_only_flag:metadata->>owner_only")
       .eq("id", String(body.agreement_id)).maybeSingle();
     if (r.error) return fleetJson(503, { ok: false, error: "Could not read agreements." });
-    if (!r.data) return fleetJson(404, { ok: false, error: "Agreement not found." });
+    // Owner Only documents are invisible to FLEET: same answer as a missing one.
+    if (!r.data || isOwnerOnly(r.data)) return fleetJson(404, { ok: false, error: "Agreement not found." });
     return r.data;
   }
   if (body.lead_id != null) {

@@ -1521,6 +1521,8 @@ export async function sendSignedDocumentEmail(args: {
   signerName: string;
   copyFor: "insurer" | "renter";
   attachment?: EmailAttachment | null;
+  /** Owner Only documents pass a subject without the title (the tracking row stores the subject). */
+  subject?: string;
 }): Promise<SendResult> {
   const { signedDocumentSubject, signedDocumentMessage } = await import("@/lib/standalone-doc");
   const message = signedDocumentMessage({ title: args.title, signerName: args.signerName, copyFor: args.copyFor });
@@ -1530,7 +1532,7 @@ export async function sendSignedDocumentEmail(args: {
   return sendEmail({
     to: args.to,
     cc: args.cc,
-    subject: signedDocumentSubject(args.title),
+    subject: args.subject ?? signedDocumentSubject(args.title),
     html,
     replyTo: EMAIL_REPLY_TO,
     track: { workflow: "esign_standalone_delivered", meta: { copy: args.copyFor } },

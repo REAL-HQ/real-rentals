@@ -11,6 +11,9 @@ const TONE: Record<StandaloneFieldType, string> = {
   signature: "border-[#D03020] bg-[rgba(255,59,48,0.10)] text-[#D70015]",
   date: "border-[#0062CC] bg-[rgba(0,122,255,0.12)] text-[#0062CC]",
   name: "border-[#1F7F36] bg-[rgba(76,217,100,0.14)] text-[#1F7F36]",
+  company_signature: "border-[#5E35B1] bg-[rgba(94,53,177,0.10)] text-[#5E35B1]",
+  company_date: "border-[#5E35B1] bg-[rgba(94,53,177,0.10)] text-[#5E35B1]",
+  company_name: "border-[#5E35B1] bg-[rgba(94,53,177,0.10)] text-[#5E35B1]",
 };
 
 /**

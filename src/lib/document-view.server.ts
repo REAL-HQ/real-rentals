@@ -32,7 +32,7 @@ async function download(admin: any, bucket: string, path: string, missing: strin
 }
 
 /** The document as it was sent (or signed). Any agreement row, any status. */
-export async function sentDocumentView(admin: any, id: string): Promise<DocumentView> {
+export async function sentDocumentView(admin: any, id: string, tier: import("@/lib/roles").StaffTier = "manager"): Promise<DocumentView> {
   const { data: ag, error } = await admin
     .from("agreements")
     .select(`${SENT_COLS},body,company_signer_name,company_signer_title,metadata`)
@@ -41,6 +41,7 @@ export async function sentDocumentView(admin: any, id: string): Promise<Document
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!ag) throw new Error("Document not found");
+  (await import("@/lib/owner-only-docs")).assertCanOpen(ag, tier);
   const { data: recs } = await admin.from("esign_recipients").select("name,email").eq("document_id", id).eq("role", "signer").order("signing_order", { ascending: true }).limit(1);
   const row = toSentRow(ag, (recs ?? [])[0]);
   const sourcePath = (ag.metadata as any)?.source_pdf?.path as string | undefined;

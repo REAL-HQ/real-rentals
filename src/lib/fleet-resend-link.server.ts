@@ -28,6 +28,7 @@
  * Every resend is audited ("FLEET (automated)"). See docs/fleet-resend-link.md.
  */
 import { isContactClosed } from "@/lib/contact-closed";
+import { isOwnerOnly } from "@/lib/owner-only-docs";
 import { fleetAdmin, fleetAudit, fleetJson, fleetRequestBody, idempotencyKey, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { parseResendChannels, resendAgreementSigners, SignerResendError, maskEmail } from "@/lib/agreement-resend.server";
 import { withinTextingHours } from "@/lib/failed-payment-link";
@@ -105,7 +106,8 @@ async function resendSigning(admin: Admin, body: Record<string, any>, deps: Rese
     if (r.error) return fleetJson(503, { ok: false, error: "Could not read agreements." });
     ag = (r.data ?? [])[0] ?? null;
   } else return fleetJson(400, { ok: false, error: "Give agreement_id or lead_id." });
-  if (!ag) return fleetJson(404, { ok: false, error: "No unsigned agreement out for this person." });
+  // Owner Only documents are invisible to FLEET: same answer as a missing one.
+  if (!ag || isOwnerOnly(ag)) return fleetJson(404, { ok: false, error: "No unsigned agreement out for this person." });
   if (ag.voided_at || !["sent", "viewed"].includes(String(ag.status))) {
     return fleetJson(409, { ok: false, error: `The agreement is ${ag.status}; only a sent or viewed agreement can be resent.`, status: ag.status });
   }

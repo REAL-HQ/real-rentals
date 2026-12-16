@@ -24,6 +24,19 @@ import {
   type SourcePdfClient,
   type StandaloneField,
 } from "@/lib/standalone-doc";
+import {
+  OWNER_ONLY_SIGNED_SUBJECT,
+  companySignerTitle,
+  isCompanyField,
+  isOwnerOnly,
+  ownerOnlyAuditSummary,
+  ownerOnlyDeliveryTargets,
+  ownerOnlyProblems,
+  ownerOnlySignedCopyPlan,
+  signerFields,
+  type CompanySignerChoice,
+} from "@/lib/owner-only-docs";
+import type { SigningAdoption } from "@/lib/signature-adoption";
 
 export { resendSkipsRentalMerge };
 
@@ -117,6 +130,7 @@ export async function createStandaloneDocument(admin: any, args: CreateStandalon
   const bytes = decodePdfBase64(args.pdfBase64);
   const inspected = await inspectStandalonePdf(bytes);
   if (!inspected.ok) throw new Error(inspected.reason);
+  if (args.fields.some((f) => isCompanyField(f))) throw new Error("Company boxes are only for Owner Only documents signed by the Owner.");
   const fieldError = validateFields(args.fields, inspected.sizes, inspected.fallback);
   if (fieldError) throw new Error(fieldError);
   const plan = deliverTo({ insurerEmail: args.insurerEmail, cc: args.cc, copyRenter: args.copyRenter });
@@ -220,6 +234,20 @@ type Meta = {
   deliver_to?: DeliverTo;
   signature_page_fallback?: boolean;
   signature?: { adoption?: Adoption; sha256?: string };
+  owner_only?: boolean;
+  company_signature?: CompanySignature;
+};
+
+/** The Owner's company signature on an Owner Only document, captured in admin at send time. */
+export type CompanySignature = {
+  adoption: SigningAdoption;
+  sha256: string;
+  name: string;
+  title: string;
+  signed_at: string;
+  ip: string | null;
+  user_agent: string | null;
+  user_id: string;
 };
 
 function metaOf(ag: any): Meta {
@@ -241,6 +269,13 @@ async function drawSignaturePage(pdf: PDFDocument, ag: any, adoption: Adoption, 
   page.drawText(pdfSafeText(`Date: ${signedDateLabel(ag.signed_at)}`), { x: 60, y: 578, size: 12, font, color: ink });
   page.drawText("The original PDF is attached unchanged because it could not be stamped in place.", { x: 60, y: 540, size: 10, font, color: muted });
   page.drawText(pdfSafeText(`Original PDF SHA-256: ${originalSha}`), { x: 60, y: 522, size: 8, font, color: muted });
+  const company = metaOf(ag).company_signature;
+  if (company?.adoption?.signature) {
+    page.drawText("Company Signature", { x: 60, y: 480, size: 11, font: bold, color: ink });
+    await draw(page, company.adoption.signature as Adoption["signature"], 60, 420, 280, 48);
+    page.drawText(pdfSafeText(`Printed name: ${company.name}, ${company.title}`), { x: 60, y: 392, size: 12, font, color: ink });
+    page.drawText(pdfSafeText(`Date: ${signedDateLabel(company.signed_at)}`), { x: 60, y: 370, size: 12, font, color: ink });
+  }
 }
 
 async function stampFields(pdf: PDFDocument, ag: any, fields: StandaloneField[], adoption: Adoption): Promise<void> {
@@ -249,15 +284,21 @@ async function stampFields(pdf: PDFDocument, ag: any, fields: StandaloneField[],
   const pages = pdf.getPages();
   const date = signedDateLabel(ag.signed_at);
   const name = String(ag.signer_name || "");
+  const company = metaOf(ag).company_signature;
   for (const f of fields) {
     const page = pages[f.page - 1];
     if (!page) throw new Error("A signature box is on a page that does not exist");
-    if (f.type === "signature") {
+    if (isCompanyField(f) && !company?.adoption?.signature) throw new Error("Company signature evidence is missing");
+    if (f.type === "signature" || f.type === "company_signature") {
       draw ??= await createMarkDrawer(pdf);
-      await draw(page, adoption.signature, f.x, f.y, f.w, f.h);
+      const mark = f.type === "signature" ? adoption.signature : (company!.adoption.signature as Adoption["signature"]);
+      await draw(page, mark, f.x, f.y, f.w, f.h);
       continue;
     }
-    const text = f.type === "date" ? date : name;
+    const text = f.type === "date" ? date
+      : f.type === "name" ? name
+      : f.type === "company_date" ? signedDateLabel(company!.signed_at)
+      : company!.name;
     const safe = pdfSafeText(text);
     let size = Math.min(f.h * 0.72, 14);
     while (size > 6 && font.widthOfTextAtSize(safe, size) > f.w - 2) size -= 0.5;
@@ -369,6 +410,8 @@ export async function stampStandalonePdf(admin: any, ag: any): Promise<{ fileSha
       mime_type: "application/pdf",
       uploaded_by_role: "system",
       ...standaloneOwnerFields(ag),
+      // Owner Only: staff-invisible (documents.owner_only RLS) and never on a profile.
+      ...(isOwnerOnly(ag) ? { owner_only: true, visibility: ["admin"], driver_id: null } : {}),
     }).select("id").single();
     if (docErr || !doc) throw new Error(`documents: ${docErr?.message ?? "no row"}`);
     documentId = doc.id as string;
@@ -434,7 +477,7 @@ export async function sourcePdfForClient(admin: any, ag: any): Promise<SourcePdf
   return {
     url,
     pages: Number(meta.source_pdf?.pages) || 0,
-    fields: Array.isArray(meta.fields) ? meta.fields : [],
+    fields: Array.isArray(meta.fields) ? signerFields(meta.fields) : [],
     fallback: meta.signature_page_fallback === true,
     page_sizes: Array.isArray(meta.page_sizes) ? meta.page_sizes : [],
   };
@@ -464,6 +507,7 @@ export async function deliverSignedStandalone(
     signerName: string;
     copyFor: "insurer" | "renter";
     attachment?: { filename: string; content: string; contentType?: string } | null;
+    subject?: string;
   }) => Promise<{ ok: boolean }>,
 ): Promise<{ insurer: string; renter: string }> {
   const outcome = { insurer: "skipped", renter: "skipped" };
@@ -478,6 +522,30 @@ export async function deliverSignedStandalone(
       ? { ...loaded, filename: `REAL-RENTALS-Signed-Document-${String(agreementId).slice(0, 8)}.pdf` }
       : null;
     const sendMail = send ?? (await import("@/lib/email.server")).sendSignedDocumentEmail;
+    if (isOwnerOnly(ag)) {
+      // Owner Only: the Owner and the signer only. No Cc, no team inbox, and a subject without the title.
+      const t = ownerOnlyDeliveryTargets(plan, ag.signer_email as string | null);
+      if (t.owner) {
+        const sent = await sendMail({ to: t.owner, cc: [], title: ag.title as string, signerName: (ag.signer_name as string | null) ?? "The signer", copyFor: "insurer", attachment, subject: OWNER_ONLY_SIGNED_SUBJECT });
+        outcome.insurer = sent.ok ? "sent" : "failed";
+      }
+      if (t.signer) {
+        const signerBlock = await blocked(admin, t.signer, null);
+        if (signerBlock) outcome.renter = "blocked";
+        else {
+          const sent = await sendMail({ to: t.signer, cc: [], title: ag.title as string, signerName: (ag.signer_name as string | null) ?? "The signer", copyFor: "renter", attachment, subject: OWNER_ONLY_SIGNED_SUBJECT });
+          outcome.renter = sent.ok ? "sent" : "failed";
+        }
+      }
+      await logAudit(null, {
+        action: outcome.insurer === "sent" ? "document.standalone_delivered" : "document.delivery_failed",
+        summary: ownerOnlyAuditSummary("delivered"),
+        entityType: "esign_document",
+        entityId: agreementId,
+        metadata: { owner: outcome.insurer, signer: outcome.renter },
+      });
+      return outcome;
+    }
     const insurerBlock = await blocked(admin, plan.insurer_email, null);
     if (insurerBlock) outcome.insurer = "blocked";
     else {
@@ -539,6 +607,13 @@ export type CreateForRecipientArgs = {
   body?: string;
   /** Documents template facts kept on the row (id, version, preview fingerprint, filled values). */
   template?: { id: string; version: string; fingerprint: string; values: Record<string, string> };
+  /** Owner Only (owner-only-docs.ts): only the Owner sees it; signed copy to the Owner and the signer. */
+  ownerOnly?: boolean;
+  /** Owner Only: "owner" means the Owner signs as the company signer for Real Rentals LLC. */
+  companySigner?: CompanySignerChoice;
+  companySignature?: { signerName: string; title?: string | null; adoption: SigningAdoption } | null;
+  /** IP and browser of the send request, recorded with the company signature. */
+  request?: { ip: string | null; userAgent: string | null };
 };
 
 /**
@@ -561,7 +636,46 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
   if (!inspected.ok) throw new Error(inspected.reason);
   const fieldError = validateFields(args.fields, inspected.sizes, inspected.fallback);
   if (fieldError) throw new Error(fieldError);
-  const plan = deliverTo({ insurerEmail: (args.signedCopyTo ?? "").trim() || "team@drivereal.com", cc: args.cc, copyRenter: true });
+  const ownerOnly = args.ownerOnly === true;
+  const companySigner: CompanySignerChoice = ownerOnly && args.companySigner === "owner" ? "owner" : "default";
+  const ownerProblems = ownerOnlyProblems({
+    ownerOnly,
+    companySigner: args.companySigner === "owner" ? "owner" : "default",
+    tier: args.actor.tier,
+    linkKind: args.link.kind,
+    fields: inspected.fallback ? [] : args.fields,
+    fallback: inspected.fallback,
+    hasCompanySignature: !!args.companySignature?.adoption?.signature,
+  });
+  if (ownerProblems.length) throw new Error(ownerProblems[0]);
+  if (ownerOnly) {
+    // RLS and storage protection come from migration 20261216120000. Refuse until it is applied.
+    const probe = await admin.from("agreements").select("owner_only").limit(1);
+    if (probe?.error) throw new Error("Owner Only needs the database update first.");
+  }
+  let companySignature: CompanySignature | null = null;
+  if (companySigner === "owner") {
+    const cs = args.companySignature!;
+    const csName = cs.signerName.trim();
+    const { standaloneSignatureProblems } = await import("@/lib/standalone-doc");
+    const sigProblems = standaloneSignatureProblems(cs.adoption as Adoption, csName);
+    if (!csName || csName.split(/\s+/).length < 2) throw new Error("Enter your full legal name to sign as the company.");
+    if (sigProblems.length) throw new Error(sigProblems[0]);
+    const signedAt = new Date().toISOString();
+    companySignature = {
+      adoption: cs.adoption,
+      sha256: await sha256Hex(JSON.stringify(cs.adoption)),
+      name: csName,
+      title: companySignerTitle(cs.title),
+      signed_at: signedAt,
+      ip: args.request?.ip ?? null,
+      user_agent: args.request?.userAgent ?? null,
+      user_id: args.actor.userId,
+    };
+  }
+  const plan = ownerOnly
+    ? ownerOnlySignedCopyPlan(args.actor.email)
+    : deliverTo({ insurerEmail: (args.signedCopyTo ?? "").trim() || "team@drivereal.com", cc: args.cc, copyRenter: true });
   const block = await blocked(admin, email, args.applicationId);
   if (block) throw new Error(block);
 
@@ -573,7 +687,9 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
   const token = randomToken();
   const tokenHash = await hashToken(token);
   const expires = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
-  const company = await getCompanySigner(admin);
+  const company = companySignature
+    ? { name: companySignature.name, title: companySignature.title }
+    : await getCompanySigner(admin);
   const now = new Date().toISOString();
   const { error: insErr } = await admin.from("agreements").insert({
     id: agreementId,
@@ -591,6 +707,8 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
       documents: args.template
         ? { template: args.template.id, version: args.template.version, fingerprint: args.template.fingerprint, values: args.template.values, recipient: { name, email, phone }, link: args.link }
         : { template: "uploaded_pdf", recipient: { name, email, phone }, link: args.link },
+      ...(ownerOnly ? { owner_only: true } : {}),
+      ...(companySignature ? { company_signature: companySignature } : {}),
     },
     status: "sent",
     token_hash: tokenHash,
@@ -622,10 +740,13 @@ export async function createStandaloneForRecipient(admin: any, args: CreateForRe
   await rememberSigningToken(admin, recipient.id as string, token);
   await logAudit(args.actor, {
     action: "document.created",
-    summary: `Document "${title}" created for ${name} from Documents`,
+    // Owner Only: staff read the audit log, so no title, signer or address.
+    summary: ownerOnly ? ownerOnlyAuditSummary("created") : `Document "${title}" created for ${name} from Documents`,
     entityType: "esign_document",
     entityId: agreementId,
-    metadata: { sha256: inspected.sha256, fallback: inspected.fallback, link: args.link, signed_copy_to: plan.insurer_email, ...(args.template ? { template: args.template.id, version: args.template.version } : {}) },
+    metadata: ownerOnly
+      ? { owner_only: true, company_signer: companySigner, fallback: inspected.fallback }
+      : { sha256: inspected.sha256, fallback: inspected.fallback, link: args.link, signed_copy_to: plan.insurer_email, ...(args.template ? { template: args.template.id, version: args.template.version } : {}) },
   });
   const { publicAppOrigin } = await import("@/lib/public-app-url");
   const url = `${publicAppOrigin()}/sign/${token}`;
