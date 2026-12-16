@@ -118,7 +118,9 @@ export function splitPassThrough(row: Pick<TollChargeLink, "chargeType" | "amoun
   return { billedCents: amountCents, feeCents: embedded, expenseCents: amountCents };
 }
 
-const VOID = new Set(["void", "voided", "waived", "cancelled", "canceled", "refunded", "dismissed"]);
+/** Statuses of a payments row that mean the renter owes nothing on it. */
+export const PASS_THROUGH_VOID = new Set(["void", "voided", "waived", "cancelled", "canceled", "refunded", "dismissed"]);
+const VOID = PASS_THROUGH_VOID;
 
 /**
  * The toll and ticket bills by the payments row they are billed on. A bill that is void or has no
