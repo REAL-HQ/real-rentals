@@ -380,8 +380,8 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   // On Overview the figure is already scoped: $0 with a filter on. Elsewhere it is the ledger's own total, as before.
   const sharedTolls = !tollsNow ? undefined : ownerOverview ? scopeTollCents(earningsScope, tollsNow.cents) : tollsNow.cents;
   const statement = useMemo(
-    () => (ownerOverview && !ownerFuture && owner.view ? buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
-    [ownerOverview, ownerFuture, owner.view, sharedTolls, outlookRead.data, earningsScope],
+    () => (ownerOverview && !ownerFuture && owner.view && tollsNow ? buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
+    [ownerOverview, ownerFuture, owner.view, tollsNow, sharedTolls, outlookRead.data, earningsScope],
   );
   const breakdownTolls = useMemo(
     () => (tollsNow && scopeTollCents(earningsScope, tollsNow.cents) !== 0 ? { byDay: tollsNow.byDay, byMonth: tollsNow.byMonth } : null),
@@ -496,9 +496,11 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const cardKpis = scoped && scoped.basis === "owner_pnl" && !scoped.listScope
     ? withLedgerTolls(scoped, sharedTolls)
     : scoped;
+  const tollsPending = source === "owner_pnl" && !ownerFuture && !listOnly && !tollsNow;
   const cardStatus = kpiCardStatus({
-    base: kpis,
-    baseLoading: kpiLoading,
+    // The cards wait for the toll and ticket read too, so they never show the P&L without it and then jump (Dec 15 2026).
+    base: tollsPending ? null : kpis,
+    baseLoading: kpiLoading || tollsPending,
     baseProblem: source === "owner_pnl" ? owner.problem ?? (owner.response && owner.response.status !== "ready" ? (owner.response as { reason?: string }).reason ?? "Totals Are Unavailable" : null) : vpl.problem ?? null,
     listOnly,
     listSection: !!listSection,

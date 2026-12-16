@@ -45,7 +45,7 @@ import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
 import { paymentDealDue, skippedRentWeeks } from "@/lib/payment-deal";
 import { expectedItemsInRange, scheduledItemsForRental } from "@/lib/week-calendar";
 import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
-import { feePortionCents, passThroughByPayment, tollExpenseDate, type TollChargeLink } from "@/lib/pass-through";
+import { feePortionCents, passThroughByPayment, type TollChargeLink } from "@/lib/pass-through";
 import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
 
 export type OutlookEntry = {
@@ -139,24 +139,16 @@ export function buildEarningsOutlook(input: {
     const e = map.get(key) ?? map.set(key, { month, vehicleId, ...(driverId ? { driverId } : {}), upcomingCents: 0, overdueCents: 0, ...(closed ? { closed: true } : {}) }).get(key)!;
     e[field] = (e[field] ?? 0) + amount;
   };
-  // Toll and ticket bills (pass-through.ts): the renter pays the bill, only our fee is revenue. The part we
-  // pay the agency is not a cost of the month once the renter pays it back, so it is carried as reimbursable.
+  // Toll and ticket bills (pass-through.ts): the renter pays the bill, only our fee is revenue. A bill the renter
+  // owes back is not our cost either (accounting-expense-ledger.ts), so there is nothing to carry as reimbursable.
   const passThrough = passThroughByPayment(input.tollCharges, input.payments);
   let passThroughOverdueCents = 0;
-  const reimbursed = new Set<string>();
   /** Cents of this open row that count as revenue: the whole row, or only our fee when it is a toll or ticket bill. */
   const revenueCents = (p: LedgerPayment, owedCents: number, driverId: string | null, series: "upcoming" | "overdue"): number => {
     const hit = p.id ? passThrough.get(String(p.id)) : undefined;
     if (!hit) return owedCents;
     const fee = feePortionCents(hit.split, owedCents);
     if (series === "overdue") passThroughOverdueCents += owedCents - fee;
-    // Earnings reads the toll ledger only through today, so a bill dated after today is not an expense yet
-    // and has nothing to take back. From its date on, the bill is in Company Costs until the renter pays it.
-    const billedOn = tollExpenseDate(hit.link);
-    if (billedOn && billedOn <= today && hit.link.vehicleId && !reimbursed.has(String(p.id))) {
-      reimbursed.add(String(p.id));
-      add(billedOn.slice(0, 7), hit.link.vehicleId, "reimbursableCents", hit.split.expenseCents, driverId);
-    }
     return fee;
   };
 

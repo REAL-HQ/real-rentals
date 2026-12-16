@@ -554,6 +554,19 @@ export function revenueNavLabels(span: RevenueSpan): { prev: string; current: st
 }
 
 /** Secondary cash line. Week keeps its original words. Month and day say This Period. */
+/**
+ * Why Cash Received differs from Collected. Collected credits a payment to the day it was due; cash counts the day it
+ * arrived. Money paid this week for an earlier due date is in cash only, and the other way round.
+ * Null when they agree.
+ */
+export function cashGapNote(span: RevenueSpan, cashReceived: number, collected: number): string | null {
+  const gap = Math.round(cashReceived * 100) - Math.round(collected * 100);
+  if (gap === 0) return null;
+  const dollars = Math.abs(gap) / 100;
+  const amount = "$" + dollars.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2, maximumFractionDigits: 2 });
+  return gap > 0 ? `${amount} For Earlier Dates` : `${amount} Paid Earlier`;
+}
+
 export function cashReceivedLabel(span: RevenueSpan): string {
   return span === "week" ? "Cash Received This Week" : "Cash Received This Period";
 }

@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  dueTotalLine,
   rentalStatusText,
   etDateISO,
   formatBoardDate,
@@ -317,6 +318,11 @@ export function ActiveRentalsPanel({
                       {owedOf(row) > 0 && row.owedBreakdown && row.owedByKind && row.owedByKind.fee + row.owedByKind.toll + row.owedByKind.other > 0 ? (
                         <span className="block truncate text-[11px] text-muted-foreground" data-testid="owed-breakdown">
                           {row.owedBreakdown}
+                        </span>
+                      ) : null}
+                      {dueTotalLine(row, today) ? (
+                        <span className="block whitespace-nowrap text-[11px] text-muted-foreground" data-testid="due-total-line">
+                          Due {formatBoardDate(dueTotalLine(row, today)!.date)} · {formatWeeklyRate(dueTotalLine(row, today)!.amount)}
                         </span>
                       ) : null}
                       {row.autopay ? (
