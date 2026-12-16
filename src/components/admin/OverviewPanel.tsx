@@ -86,6 +86,7 @@ import { CarCountPill } from "./CarCountPill";
 import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "@/lib/pass-through";
 import { earningsInRange, rangeBucketLine, stripeCheck, STRIPE_CHECK_BADGE, type RangeEarnings } from "@/lib/earnings-range";
 import { formatEarnings } from "@/lib/earnings-hub";
+import { usdCents } from "@/lib/usd-cents";
 import { useNavigate } from "@tanstack/react-router";
 import { DocumentsExpiringChip } from "./DocumentsExpiring";
 import { DealMismatchBanner } from "./DealMismatchBanner";
@@ -120,12 +121,7 @@ const REVENUE_TYPES = OVERVIEW_REVENUE_TYPES;
  * invoices that are simply not due yet and showed them as outstanding debt.
  */
 function usd(n: number | undefined | null) {
-  if (n == null) return "—";
-  return n.toLocaleString(undefined, {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  });
+  return usdCents(n);
 }
 function timeAgo(iso?: string | null) {
   if (!iso) return "—";

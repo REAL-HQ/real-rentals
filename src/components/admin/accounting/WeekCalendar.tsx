@@ -9,6 +9,7 @@ import { useEasternDay } from "@/hooks/use-eastern-day";
 import { getWeekCalendar, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
 import {
   WEEK_ITEM_STATUS_LABEL,
+  cashGapNote,
   cashReceivedLabel,
   monthDay,
   revenueNavLabels,
@@ -286,7 +287,7 @@ export function WeekCalendarView({
                 )}
                 {cal && hint ? <div className="hidden text-[11px] text-[#8A8A93] sm:block">{hint}</div> : null}
                 {label === "Collected" && cal && Math.round(cal.totals.cashReceived * 100) !== Math.round((value ?? 0) * 100) ? (
-                  <div className="w-full text-[11px] leading-snug text-[#8A8A93]" data-testid="week-cash-received">{cashReceivedLabel(span)} {usd(cal.totals.cashReceived)}</div>
+                  <div className="w-full text-[11px] leading-snug text-[#8A8A93]" data-testid="week-cash-received">{cashReceivedLabel(span)} {usd(cal.totals.cashReceived)}{(() => { const note = cashGapNote(span, cal.totals.cashReceived, value ?? 0); return note ? <span data-testid="week-cash-gap"> · {note}</span> : null; })()}</div>
                 ) : null}
               </div>
             ))}

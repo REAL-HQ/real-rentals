@@ -96,3 +96,14 @@ describe("Adam's deal in the ledger and Overview", () => {
     expect(cal.totals.remaining).toBe(0);
   });
 });
+
+describe("Adam on Bookings (live Dec 15: Due column read Dec 21 $350)", () => {
+  test("the Due column date is the $100 row on Dec 16, then Dec 21 once it is paid", () => {
+    const open = rentalLedger({ today: "2026-12-15", rental, payments: pays(true) });
+    expect(open.nextRentDue).toBe("2026-12-16");
+    expect(open.upcoming).toEqual({ date: "2026-12-16", amount: 100 });
+    expect(open.owedNow).toBe(0);
+    const paid = pays(true).map((p) => (p.id === "wed" ? { ...p, status: "paid", paidDate: "2026-12-16", netCollected: 100, balanceDue: 0 } : p));
+    expect(rentalLedger({ today: "2026-12-17", rental, payments: paid as any }).nextRentDue).toBe("2026-12-21");
+  });
+});
