@@ -29,7 +29,7 @@ import {
   type RentStanding,
   type StandingPayment,
 } from "@/lib/rent-standing";
-import { NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
+import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
@@ -642,6 +642,10 @@ function rentalLedgerBase(args: {
     }
   }
 
+  // An open rent row due today is the next payment until the day ends (Adam Waez, Dec 16 2026: the
+  // $100 row is due today, so the Due column reads Dec 16, not the Dec 21 week).
+  const todayRentDue = rentalIsOnSchedule(rental) && !activePlan && standing.cadence !== "daily" && charges.some((c) => c.kind === "rent" && !c.overdue && c.dueDate === today && !!c.paymentId && !dealByRow.has(c.paymentId)) ? today : null;
+
   // A deal week still ahead: show it as the upcoming rent on its own date when nothing else is.
   if (!upcoming && pendingDealWeeks.length) {
     const pw = pendingDealWeeks.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -709,7 +713,7 @@ function rentalLedgerBase(args: {
     overdueByKind,
     overdueDays: dealByRow.size ? (overdueNow > 0.004 ? Math.max(1, daysBetween([...dealByRow.values()].map((d) => d.deal).sort()[0]!, today)) : 0) : standing.overdueDays,
     // The Due column shows the next payment: a deal date, or an open rent row dated before the schedule's next week (Adam, Dec 16 before Dec 21).
-    nextRentDue: dealNext && nextDue ? nextDue.date : aheadRentDue && (!nextRentDue || aheadRentDue < nextRentDue) ? aheadRentDue : nextRentDue,
+    nextRentDue: dealNext && nextDue ? nextDue.date : [aheadRentDue, todayRentDue, nextRentDue].filter((d): d is string => !!d).sort()[0] ?? null,
     upcoming,
     nextDue,
     rentStatus,
@@ -779,11 +783,17 @@ export function dueInWindow(ledger: RentalLedger, from: string, through: string)
       day = addDaysISO(day, 1);
     }
   } else if (ledger.upcoming && ledger.upcoming.date >= from && ledger.upcoming.date <= through) {
-    out.push({
+    // Under a payment deal the upcoming line is the deal total, which already holds the charges
+    // listed above (Schrita, Dec 16 2026: $882.62 was counted twice). Add only what is not a charge.
+    const up = ledger.upcoming;
+    const isDealTotal = !!ledger.nextDue && ledger.nextDue.date === up.date && Math.abs(ledger.nextDue.amount - up.amount) < 0.005;
+    const inCharges = isDealTotal ? ledger.charges.filter((c) => (c.dueDate ?? ledger.today) <= up.date).reduce((s, c) => s + c.amount, 0) : 0;
+    const rest = money(up.amount - inCharges);
+    if (rest > 0.004) out.push({
       rentalId: ledger.rentalId,
       kind: "rent",
       label: ledger.cadence === "daily" ? "Daily Rent" : "Rent",
-      amount: ledger.upcoming.amount,
+      amount: rest,
       dueDate: ledger.upcoming.date,
       autopay: ledger.autopay && ledger.cadence === "weekly",
       upcoming: true,
@@ -893,6 +903,7 @@ export function expectedInRange(args: {
   // date, or a moved billing day) is still expected: count it once per week.
   const plan = args.dailyPlan ?? null;
   const weeks = [...sched.dates];
+  const weekAmounts: { date: string; amount: number; id: string | null }[] = sched.dates.map((d) => ({ date: d, amount: n(args.rental.weeklyRate), id: null }));
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
@@ -901,7 +912,30 @@ export function expectedInRange(args: {
     if (plan && d >= plan.startsOn && (!plan.endsOn || d <= plan.endsOn)) continue;
     if (weeks.some((w) => Math.abs(daysBetween(w, d)) <= 2)) continue;
     weeks.push(d);
+    weekAmounts.push({ date: d, amount: n(p.amount), id: p.id ?? null });
     byKind.rent = money(byKind.rent + n(p.amount));
+  }
+  // Payment deals: an open rent balance moved to an agreed date counts on that date, as rent and
+  // late fees, not on its own week (the same rule as the week calendar's expectedItemsInRange).
+  for (const p of payments) {
+    if (p.rentalId && p.rentalId !== args.rental.id) continue;
+    if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || COLLECTED_STATUSES.has(statusOf(p)) || statusOf(p) === "refunded") continue;
+    const deal = paymentDealDue(p);
+    if (!deal) continue;
+    const bal = p.balanceDue == null || p.balanceDue === "" ? n(p.amount) + n(p.lateFees) : n(p.balanceDue);
+    if (bal <= 0.004) continue;
+    const fees = money(Math.min(Math.max(0, n(p.lateFees)), bal));
+    const rent = money(Math.max(0, bal - fees));
+    const own = ymd(p.dueDate);
+    if (own) {
+      for (let i = weekAmounts.length - 1; i >= 0; i--) {
+        const w = weekAmounts[i]!;
+        if (w.id === p.id || Math.abs(daysBetween(w.date, own)) <= 2) { byKind.rent = money(byKind.rent - w.amount); weekAmounts.splice(i, 1); }
+      }
+    }
+    if (deal < args.from || deal > args.through) continue;
+    byKind.rent = money(byKind.rent + rent);
+    byKind.fee = money(byKind.fee + fees);
   }
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;

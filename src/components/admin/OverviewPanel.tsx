@@ -1262,17 +1262,17 @@ export function RevenueCard({
       <SummaryDetails expanded={expanded} label="Revenue Details">
           <div
             className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-baseline gap-x-1 gap-y-1"
-            aria-label="Revenue, Projected then Collected"
+            aria-label="Rent, Projected then Collected"
           >
             <div
               className="text-[10px] font-semibold text-muted-foreground"
-              title="Rent for the calendar week and month. Separate from the range total above."
+              title="Rent for the calendar week and month, apart from the total above."
             >
-              Revenue
+              Rent
             </div>
             <div
               className="text-right text-[10px] font-semibold text-muted-foreground"
-              title="Rent expected for the whole period, including weeks already due. Daily plan days count by the day."
+              title="Rent expected for the whole period, including deals and weeks already due."
             >
               Projected
             </div>
