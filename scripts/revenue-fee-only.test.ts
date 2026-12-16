@@ -140,14 +140,22 @@ describe("Actual Net: the repaid toll expense is not a cost", () => {
   ];
   const tollPayments = payments.map((p) => ({ id: p.id, status: p.status, amount: p.amount, net_collected: p.netCollected, refunded_amount: "0", notes: p.notes }));
   const ledger = assembleLedger({ expenses: [], tolls, tollPayments, feeTxns: [], feeWindow: null, filters: { from: "2026-12-01", through: "2026-12-31" } });
-  test("repaid bills stay on the list tagged Repaid and do not count; the open bill counts in full", () => {
+  test("repaid bills and bills the renter still owes stay on the list and do not count", () => {
     expect(ledger.rows.map((r) => r.id).sort()).toEqual(["t-open", "t-sch", "t-ticket"]);
     expect(ledger.rows.find((r) => r.id === "t-sch")?.statusNote).toBe("Repaid");
     expect(ledger.rows.find((r) => r.id === "t-ticket")?.statusNote).toBe("Repaid");
-    expect(ledger.repaidTollIds.sort()).toEqual(["t-sch", "t-ticket"]);
-    expect(ledger.tollsCents).toBe(3012);
-    expect(ledger.tollsByMonth).toEqual({ "2026-12": 3012 });
-    expect(ledger.repaidTollsCents).toBe(3012 + 10000);
+    expect(ledger.rows.find((r) => r.id === "t-open")?.statusNote).toBe("Renter Owes");
+    expect(ledger.repaidTollIds.sort()).toEqual(["t-open", "t-sch", "t-ticket"]);
+    expect(ledger.tollsCents).toBe(0);
+    expect(ledger.tollsByMonth).toEqual({ "2026-12": 0 });
+    expect(ledger.repaidTollsCents).toBe(3012 + 3012 + 10000);
+  });
+  test("a bill voided, waived or with no payments row is still our cost", () => {
+    const open = tolls[1]!;
+    const voided = assembleLedger({ expenses: [], tolls: [open], tollPayments: [{ ...tollPayments.find((p) => p.id === "p-open")!, status: "void" }], feeTxns: [], feeWindow: null });
+    expect(voided.tollsCents).toBe(3012);
+    const noRow = assembleLedger({ expenses: [], tolls: [{ ...open, payment_id: null }], tollPayments, feeTxns: [], feeWindow: null });
+    expect(noRow.tollsCents).toBe(3012);
   });
   test("net impact of a paid toll is exactly our fee: $0 when the $2.50 is FDOT's, $2.50 when it is ours", () => {
     const index = passThroughByPayment(links, payments as never);
