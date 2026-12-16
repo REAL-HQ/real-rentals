@@ -1,3 +1,4 @@
+import { TOLL_LINK_COLUMNS, tollLinkFromRow } from "@/lib/pass-through";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { tierAllows, type StaffTier } from "./roles";
@@ -87,7 +88,7 @@ export async function loadOwnerPnlDirectory(
   // walks can already tear, and a mismatch only fails the whole P&L for a
   // write that a refresh reads again. The single walk still rejects a short
   // page, a page over the cap, and an id that is missing or out of order.
-  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance, swaps, reimbursementRows, dailyPlans] = await Promise.all([
+  const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance, swaps, reimbursementRows, dailyPlans, tollRows] = await Promise.all([
     readPages(async (cursor) => {
       let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
@@ -160,14 +161,23 @@ export async function loadOwnerPnlDirectory(
     // Daily rent plans, for the shared covered-rent rule. A read failure leaves this
     // empty, so rent standing falls back to weekly (unchanged fallback).
     import("@/lib/daily-rent-plans.server").then(({ loadDailyRentPlans }) => loadDailyRentPlans(supabase)),
+    // Toll and ticket bills billed on a payments row. Revenue counts only our fee on them (lib/pass-through.ts),
+    // so a failed read leaves the whole P&L unavailable rather than counting the bills as revenue.
+    readPages(async (cursor) => {
+      let query = supabase.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      if (signal) query = query.abortSignal(signal);
+      return query;
+    }, signal),
   ]);
-  if (!expenses || !maintenance || !rentals || !payments || !refunds || !vehicles || !applications || !reimbursementRows) return null;
+  if (!expenses || !maintenance || !rentals || !payments || !refunds || !vehicles || !applications || !reimbursementRows || !tollRows) return null;
   const purchases = finance.error || !finance.data
     ? []
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
   const people = peopleFrom(applications, rentals);
   return {
     dailyPlans,
+    tollLinks: tollRows.map((row) => tollLinkFromRow(row)),
     expenses: expenses.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, category: row.category, amount: row.amount,
       incurredOn: row.incurred_on, maintenanceRecordId: row.maintenance_record_id,

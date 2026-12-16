@@ -44,6 +44,8 @@ export type ExpensePageRow = Expense & {
   href: string | null;
   stripe_id: string | null;
   status_note: string | null;
+  /** Toll or ticket expense the renter paid back, cents. The amount is the whole bill; totals leave this out. */
+  repaid_cents?: number;
 };
 export type ExpensePage = {
   rows: ExpensePageRow[];
@@ -109,8 +111,8 @@ type Db = {
 };
 
 const EXPENSE_COLUMNS = "id,vehicle_id,vendor_id,rental_id,category,description,amount,incurred_on,payment_method,reference,receipt_path,receipt_name,receipt_mime,is_recurring,notes,created_at";
-/** amount only. admin_fee is renter revenue and is not selected. */
-const TOLL_COLUMNS = "id,vehicle_id,charge_type,amount,agency,agency_due_date,created_at,status,reference_number,notes";
+/** amount is the expense. admin_fee (renter revenue) and payment_id are read only to find how much of the bill the renter has paid back. */
+const TOLL_COLUMNS = "id,vehicle_id,charge_type,amount,admin_fee,payment_id,agency,agency_due_date,created_at,status,reference_number,notes";
 const TOLL_TYPES = ["toll", "ticket", "tickets", "citation", "citations", "red_light", "speeding", "parking", "impound"];
 
 async function scan(
@@ -193,6 +195,15 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
     linked.push(...((found ?? []) as any[]));
   }
 
+  // The payments rows the bills are billed on: what the renter has paid back is not a cost (accounting-expense-ledger.ts).
+  const paymentIds = [...new Set(tolls.rows.map((row) => row.payment_id).filter((value) => typeof value === "string" && value.trim()))] as string[];
+  const tollPayments: any[] = [];
+  for (let i = 0; i < paymentIds.length; i += 100) {
+    const { data: found, error } = await db.from("payments").select("id,status,amount,net_collected,refunded_amount,notes").in("id", paymentIds.slice(i, i + 100)).limit(1000);
+    if (error) throw new Error("Could not load expenses.");
+    tollPayments.push(...((found ?? []) as any[]));
+  }
+
   let feeTxns: OwnerFeeTxn[] | null = null;
   const feeWindow = ledgerFeeWindow(data.from ?? null, data.through ?? null, deps.now ?? new Date());
   if (deps.readFeeLines && feeWindow) {
@@ -214,6 +225,7 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
   const assembled = assembleLedger({
     expenses: expenses.rows,
     tolls: tolls.rows,
+    tollPayments,
     reimbursements: paidBack.rows,
     dedupeExpenses: [...dedupe.rows, ...linked],
     feeTxns,
@@ -324,6 +336,7 @@ async function hydrate(db: Db, rows: LedgerDraft[]): Promise<ExpensePageRow[]> {
       href: r.href,
       stripe_id: r.stripeId,
       status_note: r.statusNote,
+      repaid_cents: r.repaidCents ?? 0,
     });
   }
   return out;

@@ -426,7 +426,8 @@ describe("readExpensePage", () => {
     expect(page.feesCents).toBe(320);
     expect(page.manualCents).toBe(4_000);
     expect(calls.join("\n")).not.toMatch(/insert|update|delete|upsert/);
-    expect(calls.some((call) => call.includes("admin_fee"))).toBe(false);
+    // admin_fee is read only to size how much of a bill the renter repaid (pass-through.ts); it is never an expense amount.
+    expect(calls.some((call) => call.startsWith("select(toll_charges:") && call.includes("admin_fee") && call.includes("payment_id"))).toBe(true);
     expect(calls.some((call) => call.startsWith("select(toll_charges:") && call.includes("amount") && call.includes("agency_due_date"))).toBe(true);
 
     const failed = await readExpensePage(fakeDb(tables, []), {
@@ -458,7 +459,10 @@ describe("screen wiring", () => {
     expect(panel).toContain("!scoped.listScope");
     expect(panel).toContain("LEDGER_SOURCE_OPTIONS");
     expect(readFileSync(new URL("../src/lib/accounting-expense-ledger.ts", import.meta.url), "utf8")).not.toContain("owner-pnl.server");
-    expect(readFileSync(new URL("../src/lib/owner-pnl.server.ts", import.meta.url), "utf8")).not.toContain("toll_charges");
+    // The P&L reads toll_charges only for the payment links that size Revenue's fee-only rule, never for expenses.
+    const pnlServer = readFileSync(new URL("../src/lib/owner-pnl.server.ts", import.meta.url), "utf8");
+    expect(pnlServer).toContain("TOLL_LINK_COLUMNS");
+    expect(pnlServer).not.toContain("assembleLedger");
   });
 });
 

@@ -2,6 +2,7 @@ import { collectedNet, etDay, etYmdOf } from "@/lib/money-rules";
 import { reimbursementExpenses, type ReimbursementMoneyRow } from "@/lib/renter-reimbursements";
 import type { OwnerFeeRead } from "./owner-pnl-fees";
 import { decimalSourceCents } from "./unified-finance-live-mapping";
+import { passThroughByPayment, paymentPassThrough, refundRevenueCents, revenueCentsOfCollected, type PassThroughIndex, type TollChargeLink } from "./pass-through";
 import { validFinanceDate } from "./unified-finance";
 
 /**
@@ -194,6 +195,11 @@ export type OwnerPnlDirectory = {
   reimbursements?: ReimbursementMoneyRow[];
   /** Daily rent plans by rental id, for the shared covered-rent rule. Empty means weekly cadence. */
   dailyPlans?: ReadonlyMap<string, import("@/lib/rent-standing").DailyRentPlan>;
+  /**
+   * toll_charges rows billed on a payments row (payment_id set). Toll and ticket money is pass-through:
+   * Revenue counts only our fee on it (lib/pass-through.ts). Absent means no payment is known to be a bill.
+   */
+  tollLinks?: TollChargeLink[];
 };
 
 export type OwnerExpenseGroup = { category: string; label: string; cents: number };
@@ -541,6 +547,25 @@ export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], 
   return { kind: "unattributed", conflict: false };
 }
 
+/**
+ * What a Stripe charge adds to Revenue. A charge that paid toll or ticket payments counts only our fee
+ * on them: the bill itself is passed through to the agency, never revenue (Dolmar t1155u). Payments are
+ * matched the way decideCharge matches them: named ids first, else the PaymentIntent or invoice.
+ */
+export function chargeRevenueCents(charge: OwnerCharge, payments: readonly OwnerPaymentLink[], index: PassThroughIndex | null | undefined): number {
+  const named = (charge.paymentIds ?? []).filter(Boolean);
+  const matched = named.length
+    ? payments.filter((payment) => named.includes(payment.id))
+    : payments.filter((payment) => (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId) || (charge.invoiceId && payment.invoiceId === charge.invoiceId));
+  let principal = 0;
+  for (const payment of matched) {
+    const amount = readCents(payment.amount).cents;
+    if (amount === null) continue;
+    principal += paymentPassThrough(payment, amount, index)?.principalCents ?? 0;
+  }
+  return Math.max(0, charge.amountCents - principal);
+}
+
 function sum(values: number[]): number | null {
   const total = values.reduce((acc, value) => acc + value, 0);
   return Number.isSafeInteger(total) ? total : null;
@@ -577,6 +602,9 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     ? new Set(input.categories.map((category) => category.trim().toLowerCase() || "other"))
     : null;
   const inWindow = (date: string) => date >= window.from && date < window.to;
+  // Toll and ticket money is pass-through: Revenue counts only our fee on it (lib/pass-through.ts).
+  const passIndex = passThroughByPayment(input.tollLinks, input.payments);
+  let passThroughCents = 0;
   const categories = new Map<string, number>();
   const expenseByVehicle = new Map<string, number>();
   const vehicleDirectory = new Map((input.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
@@ -686,9 +714,11 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (charge.created < window.gte || charge.created >= window.lt) continue;
     const decision = decideCharge(charge, input.payments, input.rentals, swaps);
     if (sourceAllow && !sourceAllow.has("stripe")) continue;
-    if (input.onLine) {
+    const counted = decision.kind === "deposit" ? charge.amountCents : chargeRevenueCents(charge, input.payments, passIndex);
+    passThroughCents += charge.amountCents - counted;
+    if (input.onLine && !(counted === 0 && charge.amountCents > 0)) {
       const day = etYmd(new Date(charge.created * 1000));
-      if (day) input.onLine({ kind: "charge", id: charge.id, date: day, amountCents: charge.amountCents, source: "stripe", vehicleId: decision.kind === "vehicle" ? decision.vehicleId : null, status: decision.kind === "vehicle" ? "counted" : decision.kind });
+      if (day) input.onLine({ kind: "charge", id: charge.id, date: day, amountCents: counted, source: "stripe", vehicleId: decision.kind === "vehicle" ? decision.vehicleId : null, status: decision.kind === "vehicle" ? "counted" : decision.kind });
     }
     if (decision.kind === "deposit") {
       const next = deposits + charge.amountCents;
@@ -698,12 +728,12 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     }
     if (decision.kind === "unattributed") {
       if (decision.conflict) conflicting += 1;
-      const next = unattributed + charge.amountCents;
+      const next = unattributed + counted;
       if (!Number.isSafeInteger(next)) revenueComplete = false;
       else unattributed = next;
       continue;
     }
-    addIncome(charge.amountCents, "stripe", decision.vehicleId);
+    addIncome(counted, "stripe", decision.vehicleId);
   }
 
   const unmatched: OwnerUnmatched[] = [];
@@ -759,14 +789,20 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
       amount: payment.amount,
       refunded_amount: payment.refundedAmount,
     });
-    const netCents = Math.round(net * 100);
-    if (!Number.isSafeInteger(netCents) || netCents < 0) { revenueComplete = false; continue; }
+    const collectedCents = Math.round(net * 100);
+    if (!Number.isSafeInteger(collectedCents) || collectedCents < 0) { revenueComplete = false; continue; }
+    // Toll and ticket money counts only our fee.
+    const paymentCents = readCents(payment.amount).cents ?? collectedCents;
+    const netCents = revenueCentsOfCollected(payment, paymentCents, collectedCents, passIndex);
+    passThroughCents += collectedCents - netCents;
     const vehicleId = vehicleOf(payment) ?? "";
-    input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: netCents, source, vehicleId: vehicleId || null, status: "counted" });
+    if (!(netCents === 0 && collectedCents > 0)) input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: netCents, source, vehicleId: vehicleId || null, status: "counted" });
     addIncome(netCents, source, vehicleId);
     recordedIncome.push({ id: payment.id, vehicleId });
   }
   if (undatedPayments) notes.push(`${undatedPayments} paid ${undatedPayments === 1 ? "payment has" : "payments have"} no paid date, so ${undatedPayments === 1 ? "it is" : "they are"} not in this month.`);
+
+  if (passThroughCents > 0) notes.push(`$${centsText(passThroughCents)} of toll and ticket money is not revenue. Only our fee on it counts.`);
 
   const paymentsById = new Map(input.payments.map((payment) => [payment.id, payment]));
   const refundsByVehicle = new Map<string, number>();
@@ -805,7 +841,9 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (sourceAllow && linkedPayments.some((payment) => payment && !sourceAllow.has(paymentSource(payment)))) continue;
     if (refund.paymentIds.every((id) => recordedIncome.some((row) => row.id === id))) continue;
     const vehicles = new Set(linkedPayments.map((payment) => payment ? vehicleOf(payment) ?? "" : ""));
-    addRefund(cents, vehicles.size === 1 ? [...vehicles][0]! : "");
+    // Giving back toll or ticket money only gives back the fee part: the bill itself was never revenue.
+    const refundRevenue = refundRevenueCents(cents, linkedPayments.map((payment) => ({ payment: payment!, amountCents: readCents(payment!.amount).cents ?? 0 })), passIndex);
+    addRefund(refundRevenue, vehicles.size === 1 ? [...vehicles][0]! : "");
   }
   // Recorded non-Stripe income is already net (collectedNet). A refunded_amount
   // on those rows is not subtracted again. Stripe refunds stay on payment_refunds.

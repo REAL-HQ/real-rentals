@@ -1,3 +1,4 @@
+import { TOLL_LINK_COLUMNS } from "@/lib/pass-through";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
@@ -780,11 +781,14 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
       const payFilter = rentalIds.length ? `vehicle_id.eq.${data.id},rental_id.in.(${rentalIds.join(",")})` : `vehicle_id.eq.${data.id}`;
       const { data: carPayments, error: payError } = await supabaseAdmin
         .from("payments")
-        .select("vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
+        .select("id,type,notes,vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
         .in("status", ["paid", "refunded"])
         .or(payFilter)
         .limit(10000);
       if (payError) console.error("[vehicle-profile] lifetime payments read failed", payError.message);
+      // Toll and ticket money counts only our fee (lib/pass-through.ts). A failed read is treated like a failed payments read.
+      const { data: tollRows, error: tollError } = await supabaseAdmin.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(10000);
+      if (tollError) console.error("[vehicle-profile] lifetime toll links read failed", tollError.message);
       let linked: import("@/lib/accounting-overview").LinkedMaintenance[] | null = null;
       const { data: linkRows, error: linkError } = await supabaseAdmin
         .from("vehicle_expenses")
@@ -803,9 +807,11 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
           if (!recError) linked = (recs ?? []) as import("@/lib/accounting-overview").LinkedMaintenance[];
         }
       }
-      if (!payError) {
+      if (!payError && !tollError) {
         const { buildVehicleLifetimePl } = await import("@/lib/vehicle-lifetime-pl");
-        financials = buildVehicleLifetimePl({ vehicleId: data.id, rentalIds, payments: carPayments ?? [], plRow, linked });
+        const { passThroughByPayment, tollLinkFromRow } = await import("@/lib/pass-through");
+        const passThrough = passThroughByPayment(((tollRows ?? []) as Record<string, unknown>[]).map(tollLinkFromRow), (carPayments ?? []) as { id?: string | null; notes?: string | null }[]);
+        financials = buildVehicleLifetimePl({ vehicleId: data.id, rentalIds, payments: carPayments ?? [], plRow, linked, passThrough });
       } else if (plRow) {
         financials = {
           revenue: Number(plRow.revenue ?? 0),

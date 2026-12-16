@@ -10,10 +10,11 @@
  */
 import { collectedOn } from "@/lib/money-rules";
 import { dedupeLinkedMaintenance, type LinkedMaintenance } from "@/lib/accounting-overview";
+import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 
 export type VehicleLifetimePl = { revenue: number; expenses: number; maintenance: number; net: number; days_on_rent: number };
 
-type Pay = { vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
+type Pay = { id?: unknown; type?: unknown; notes?: unknown; vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
 type PlRow = { vehicle_id?: unknown; revenue?: unknown; expenses?: unknown; maintenance?: unknown; net?: unknown; days_on_rent?: unknown };
 
 const num = (v: unknown) => {
@@ -22,14 +23,18 @@ const num = (v: unknown) => {
 };
 
 /** Lifetime revenue for one vehicle in dollars, rounded to cents. */
-export function vehicleLifetimeRevenue(vehicleId: string, rentalIds: readonly string[], payments: readonly Pay[]): number {
+export function vehicleLifetimeRevenue(vehicleId: string, rentalIds: readonly string[], payments: readonly Pay[], passThrough?: PassThroughIndex | null): number {
   const rentals = new Set(rentalIds);
   let cents = 0;
   for (const p of payments) {
     const mine = (p.vehicle_id != null && String(p.vehicle_id) === vehicleId) || (p.vehicle_id == null && p.rental_id != null && rentals.has(String(p.rental_id)));
     if (!mine) continue;
     const got = collectedOn(p as never);
-    if (got) cents += Math.round(got.net * 100);
+    if (!got) continue;
+    // Toll and ticket money counts only our fee (lib/pass-through.ts).
+    const collected = Math.round(got.net * 100);
+    const amount = Math.round(num(p.amount) * 100);
+    cents += revenueCentsOfCollected({ id: p.id == null ? null : String(p.id), type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes) }, amount || collected, collected, passThrough);
   }
   return cents / 100;
 }
@@ -41,8 +46,10 @@ export function buildVehicleLifetimePl(input: {
   payments: readonly Pay[];
   plRow: PlRow | null | undefined;
   linked: readonly LinkedMaintenance[] | null;
+  /** Toll and ticket bills by payment row. Omitted: every payment counts in full. */
+  passThrough?: PassThroughIndex | null;
 }): VehicleLifetimePl | null {
-  const revenue = vehicleLifetimeRevenue(input.vehicleId, input.rentalIds, input.payments);
+  const revenue = vehicleLifetimeRevenue(input.vehicleId, input.rentalIds, input.payments, input.passThrough);
   if (!input.plRow && revenue === 0) return null;
   const base = {
     vehicle_id: input.vehicleId,

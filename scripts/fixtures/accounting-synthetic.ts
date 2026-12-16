@@ -57,7 +57,8 @@ for (const month of ["2026-09", "2026-10", "2026-11"]) {
   recorded(5, `${month}-19`, 620, "wire");
 }
 recorded(3, "2026-11-12", 45, "cash", "late_fee");
-recorded(4, "2026-11-14", 18.5, "other", "toll");
+// A damage charge, not a toll: toll and ticket money counts only our fee (lib/pass-through.ts), so a toll here would add $0.
+recorded(4, "2026-11-14", 18.5, "other", "damage");
 recorded(null, "2026-11-20", 60, "zelle");
 recorded(1, "2026-11-02", 250, "cash", "deposit");
 // An unmatched Stripe-method payment (no reference) and a Stripe charge naming no car.

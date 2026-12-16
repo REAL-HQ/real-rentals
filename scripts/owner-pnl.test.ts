@@ -351,6 +351,7 @@ describe("owner directory reads", () => {
         limit: () => builder,
         gt: () => builder,
         eq: () => builder,
+        not: () => builder,
         abortSignal: () => builder,
         then: (resolve: (value: { data: []; error: null }) => void, reject?: (error: unknown) => void) => gate.then(() => resolve({ data: [], error: null }), reject),
       };
@@ -364,7 +365,7 @@ describe("owner directory reads", () => {
     expect(directory).not.toBeNull();
     expect(calls.slice().sort()).toEqual([
       "app_settings",
-      "applications", "maintenance_records", "payment_refunds", "payments", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "vehicle_expenses", "vehicle_finance", "vehicles",
+      "applications", "maintenance_records", "payment_refunds", "payments", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "toll_charges", "vehicle_expenses", "vehicle_finance", "vehicles",
     ]);
     expect(calls.filter((table) => table === "payments")).toEqual(["payments"]);
   });

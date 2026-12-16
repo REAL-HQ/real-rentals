@@ -16,6 +16,10 @@
 // on top and is revenue, never an expense. The toll_processing_fee charge type
 // is that same renter fee as its own row and is left out.
 //
+// Pass-through (Dolmar t1155u, Dec 15 2026): the part of a bill the renter has paid back is not
+// a cost. Net moves by our fee alone, so a repaid bill stays on the list tagged
+// "Repaid" but does not count toward any expense total, and a part-paid bill counts only what is still unpaid (reimbursedExpenseCents in pass-through.ts).
+//
 // Stripe fees are one row per balance transaction that changes the fee cost
 // (a payout and a zero fee are skipped). Grouping by day would hide the Stripe
 // id the row shows. The cents use the same rule as stripeFeeCostCents, and the
@@ -27,6 +31,8 @@ import { resolvePnlRange } from "./owner-pnl-range";
 import { stripeFeeCostCents, type OwnerFeeTxn } from "./owner-pnl-fees";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "./tolls-tickets-flag";
 import type { ExpenseSort } from "./accounting-expense-query";
+import { collectedNet } from "./money-rules";
+import { reimbursedExpenseCents, splitPassThrough } from "./pass-through";
 
 export const TOLL_DEDUPE_DAYS = 14;
 /** Shown on every toll and ticket row. The ledger does not record paying the agency. */
@@ -87,13 +93,25 @@ export type TollChargeInput = {
   vehicle_id: string;
   charge_type: string;
   amount: unknown;
-  /** Present only so a caller can prove it is never added. The ledger does not read it. */
+  /** What the renter is charged on top. Never added to an expense: it only sizes how much of the bill is repaid. */
   admin_fee?: unknown;
+  /** The payments row the renter pays this bill on. Null when none: nothing is repaid. */
+  payment_id?: string | null;
   agency?: string | null;
   agency_due_date?: string | null;
   created_at?: string | null;
   status?: string | null;
   reference_number?: string | null;
+  notes?: string | null;
+};
+
+/** The payments row a toll or ticket bill is billed on. */
+export type TollPaymentInput = {
+  id: string;
+  status?: string | null;
+  amount?: unknown;
+  net_collected?: unknown;
+  refunded_amount?: unknown;
   notes?: string | null;
 };
 
@@ -131,6 +149,8 @@ export type LedgerDraft = {
   stripeId: string | null;
   statusNote: string | null;
   agency: string | null;
+  /** Toll or ticket expense the renter paid back, cents. The row shows the whole bill; totals count only the rest. */
+  repaidCents?: number;
 };
 
 export type LedgerFilters = {
@@ -162,6 +182,10 @@ export type AssembledLedger = {
   manualCents: number | null;
   feesKnown: boolean;
   skippedTollIds: string[];
+  /** Toll and ticket bills the renter has paid back in full. They stay in `rows` tagged Repaid and are left out of every total. */
+  repaidTollIds: string[];
+  /** Toll and ticket expense the renters paid back, cents. Left out of the totals above (rows keep the full bill). */
+  repaidTollsCents: number;
 };
 
 /** Eastern calendar date of an instant. Null when the value is not a time. */
@@ -439,7 +463,7 @@ function sumCents(rows: readonly LedgerDraft[], source?: LedgerSource | "tolls")
   return rows.reduce((sum, row) => {
     if (source === "tolls" && row.source !== "toll" && row.source !== "ticket") return sum;
     if (source && source !== "tolls" && row.source !== source) return sum;
-    return sum + Math.round(row.amount * 100);
+    return sum + Math.round(row.amount * 100) - (row.repaidCents ?? 0);
   }, 0);
 }
 
@@ -453,7 +477,7 @@ function tollsBy(rows: readonly LedgerDraft[], length: 7 | 10): Record<string, n
   for (const row of rows) {
     if (row.source !== "toll" && row.source !== "ticket") continue;
     const key = String(row.incurred_on ?? "").slice(0, length);
-    out[key] = (out[key] ?? 0) + Math.round(row.amount * 100);
+    out[key] = (out[key] ?? 0) + Math.round(row.amount * 100) - (row.repaidCents ?? 0);
   }
   return out;
 }
@@ -474,6 +498,8 @@ export function assembleLedger(input: {
   expensesCapped?: boolean;
   tollsCapped?: boolean;
   reimbursementsCapped?: boolean;
+  /** The payments rows the toll and ticket bills are billed on. A bill with no row here is not repaid. */
+  tollPayments?: readonly TollPaymentInput[];
 }): AssembledLedger {
   const filters = input.filters ?? {};
   const pool: DedupeExpense[] = [
@@ -488,6 +514,9 @@ export function assembleLedger(input: {
     })),
   ];
   const skippedTollIds: string[] = [];
+  const repaidTollIds: string[] = [];
+  let repaidTollsCents = 0;
+  const paymentById = new Map((input.tollPayments ?? []).map((payment) => [payment.id, payment]));
   const tolls: LedgerDraft[] = [];
   for (const row of input.tolls) {
     const draft = tollDraft(row);
@@ -496,6 +525,21 @@ export function assembleLedger(input: {
     if (pool.some((expense) => tollMatchesExpense(row, expense, date))) {
       skippedTollIds.push(row.id);
       continue;
+    }
+    // What the renter has paid back is not a cost: only the unpaid part of the bill stays an expense.
+    const paid = row.payment_id ? paymentById.get(row.payment_id) : undefined;
+    if (paid) {
+      const split = splitPassThrough({ chargeType: row.charge_type, amount: row.amount as string | number | null, adminFee: row.admin_fee as string | number | null | undefined, notes: row.notes }, paid.notes);
+      const collectedCents = Math.round(collectedNet({ status: paid.status, net_collected: paid.net_collected, amount: paid.amount, refunded_amount: paid.refunded_amount }) * 100);
+      const repaid = Math.min(Math.round(draft.amount * 100), reimbursedExpenseCents(split, collectedCents));
+      if (repaid > 0) {
+        repaidTollsCents += repaid;
+        draft.repaidCents = repaid;
+        if (repaid >= Math.round(draft.amount * 100)) {
+          repaidTollIds.push(row.id);
+          draft.statusNote = "Repaid";
+        } else draft.statusNote = "Part Repaid";
+      }
     }
     tolls.push(draft);
   }
@@ -525,6 +569,8 @@ export function assembleLedger(input: {
     manualCents: input.expensesCapped ? null : sumCents(rows, "manual"),
     feesKnown,
     skippedTollIds,
+    repaidTollIds,
+    repaidTollsCents,
   };
 }
 
