@@ -4,6 +4,8 @@
 // resendAgreementSigners, owner-agreement.server.ts); nothing here signs.
 import type { Actor } from "@/lib/roles.server";
 import { documentStatusLabel, documentTypeLabel, sentActions, type LinkKind, type SentActions } from "@/lib/document-templates";
+import { assertCanOpen, isOwnerOnly, visibleDocuments } from "@/lib/owner-only-docs";
+import type { StaffTier } from "@/lib/roles";
 
 export type RecordOption = { id: string; label: string; sub: string; name: string; email: string | null; phone: string | null; applicationId: string | null };
 
@@ -90,6 +92,8 @@ export type SentDocumentRow = {
   feePct: number | null;
   applicationId: string | null;
   actions: SentActions;
+  /** Owner Only: listed for the Owner tier only (owner-only-docs.ts). */
+  ownerOnly: boolean;
 };
 
 export const SENT_COLS = [
@@ -103,6 +107,7 @@ export const SENT_COLS = [
   "owner_fee:metadata->owner_agreement->terms->>feePct",
   "doc_recipient_name:metadata->documents->recipient->>name",
   "doc_template:metadata->documents->>template",
+  "owner_only_flag:metadata->>owner_only",
 ].join(",");
 
 export function toSentRow(r: any, signer: { name?: string | null; email?: string | null } | undefined, now = Date.now()): SentDocumentRow {
@@ -126,14 +131,25 @@ export function toSentRow(r: any, signer: { name?: string | null; email?: string
     feePct: r.source === "owner" && Number.isFinite(fee) ? fee : null,
     applicationId: r.application_id ?? null,
     actions: sentActions(facts, now),
+    ownerOnly: isOwnerOnly(r),
   };
 }
 
-/** The one Sent list: every agreement and document, newest first. */
-export async function listSent(admin: any, limit = 200): Promise<SentDocumentRow[]> {
+/**
+ * Opening or acting on one document from Documents. Owner Only documents are
+ * refused for every tier but the Owner with the same error as a missing one.
+ */
+export async function assertDocumentAccess(admin: any, id: string, tier: StaffTier): Promise<void> {
+  const { data } = await admin.from("agreements").select("id,metadata").eq("id", id).maybeSingle();
+  if (!data) throw new Error("Document not found");
+  assertCanOpen(data, tier);
+}
+
+/** The one Sent list: every agreement and document, newest first. Owner Only rows only for the Owner. */
+export async function listSent(admin: any, limit = 200, tier: StaffTier = "manager"): Promise<SentDocumentRow[]> {
   const { data, error } = await admin.from("agreements").select(SENT_COLS).neq("status", "draft").order("created_at", { ascending: false }).limit(limit);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as any[];
+  const rows = visibleDocuments((data ?? []) as any[], tier);
   const ids = rows.map((r) => r.id);
   const signers = new Map<string, { name: string | null; email: string | null }>();
   if (ids.length) {

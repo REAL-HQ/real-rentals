@@ -105,7 +105,7 @@ function DocumentsHeader({ view, type, onType }: { view: DocumentsView; type: st
  * renter's profile and the rental, so those flows are unchanged.
  * The open tab is ?view=sent (default) or ?view=templates.
  */
-export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; rows?: SentDocumentRow[] } } = {}) {
+export function DocumentsPanel({ preview, isOwner = false }: { preview?: { view: DocumentsView; rows?: SentDocumentRow[] }; isOwner?: boolean } = {}) {
   const search = useRouterSearch({ strict: false }) as { view?: string; partner?: string; doc?: string };
   const navigate = useNavigate();
   const presetPartner = search?.partner || null;
@@ -204,7 +204,7 @@ export function DocumentsPanel({ preview }: { preview?: { view: DocumentsView; r
         {chosen && templateDoc(chosen.id) && (
           <TemplateDocComposer key={chosen.id} template={templateDoc(chosen.id)!} onSent={reload} onClose={() => setTemplate(null)} />
         )}
-        {chosen?.id === "uploaded_pdf" && <PdfDocumentComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />}
+        {chosen?.id === "uploaded_pdf" && <PdfDocumentComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} isOwner={isOwner} />}
         {chosen && (chosen.id === "rental_agreement" || chosen.id === "swap_addendum" || chosen.id === "florida_addendum") && (
           <LinkedTemplateComposer key={chosen.id} template={chosen} onSent={reload} onClose={() => setTemplate(null)} />
         )}

@@ -9,7 +9,8 @@ export const TEAM_CC = "team@drivereal.com";
 export const SOURCE_URL_TTL_SECONDS = 300;
 export const STANDALONE_BUCKET = "rental-agreements";
 
-export const STANDALONE_FIELD_TYPES = ["signature", "date", "name"] as const;
+// company_* boxes are filled by the Owner signing as the company on an Owner Only document (owner-only-docs.ts).
+export const STANDALONE_FIELD_TYPES = ["signature", "date", "name", "company_signature", "company_date", "company_name"] as const;
 export type StandaloneFieldType = (typeof STANDALONE_FIELD_TYPES)[number];
 
 export const StandaloneFieldSchema = z.object({
@@ -85,6 +86,9 @@ const BOX: Record<StandaloneFieldType, { w: number; h: number }> = {
   signature: { w: 180, h: 36 },
   date: { w: 120, h: 18 },
   name: { w: 180, h: 18 },
+  company_signature: { w: 180, h: 36 },
+  company_date: { w: 120, h: 18 },
+  company_name: { w: 180, h: 18 },
 };
 
 function clamp(n: number, min: number, max: number): number {
@@ -129,6 +133,9 @@ export const FIELD_LABEL: Record<StandaloneFieldType, string> = {
   signature: "Signature",
   date: "Date",
   name: "Printed Name",
+  company_signature: "Company Signature",
+  company_date: "Company Date",
+  company_name: "Company Name",
 };
 
 export function validateFields(fields: StandaloneField[], sizes: PageSize[], fallback: boolean): string | null {
