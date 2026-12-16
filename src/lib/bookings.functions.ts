@@ -654,6 +654,8 @@ export type BookingDetail = {
       agency: string | null;
       amount: number;
       adminFee: number | null;
+      /** "FDOT" (or "agency") when adminFee is the toll agency's own fee, not ours; null when it is ours (pass-through.ts agencyFeeNamed). */
+      agencyFee?: string | null;
       status: string | null;
       occurredAt: string | null;
       /** The renter's Pay By date, when the deadlines migration is applied. */
@@ -898,7 +900,7 @@ export const getBooking = createServerFn({ method: "POST" })
           .order("due_date", { ascending: false, nullsFirst: false }),
         (async () => {
           // renter_pay_by comes from 20261126200000_toll_charge_deadlines.sql; read without it where that column is absent.
-          const cols = "id,charge_type,agency,amount,admin_fee,status,occurred_at";
+          const cols = "id,charge_type,agency,amount,admin_fee,notes,payment_id,status,occurred_at";
           const withPayBy = await sb.from("toll_charges").select(cols + ",renter_pay_by").eq("rental_id", data.rentalId).order("occurred_at", { ascending: false, nullsFirst: false });
           if (!withPayBy.error) return withPayBy;
           return await sb.from("toll_charges").select(cols).eq("rental_id", data.rentalId).order("occurred_at", { ascending: false, nullsFirst: false });
@@ -927,12 +929,16 @@ export const getBooking = createServerFn({ method: "POST" })
         // Payment deal tags (payment-deal.ts) move the due date shown on the booking.
         notes: (p.notes as string | null) ?? null,
       }));
+      const payNotes = new Map(((pay.data ?? []) as Array<Record<string, unknown>>).map((p) => [String(p.id), (p.notes as string | null) ?? null]));
+      const { agencyFeeNamed } = await import("@/lib/pass-through");
       const chargeRows = ((charges.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
         id: String(c.id),
         chargeType: (c.charge_type as string | null) ?? null,
         agency: (c.agency as string | null) ?? null,
         amount: Number(c.amount ?? 0),
         adminFee: c.admin_fee == null ? null : Number(c.admin_fee),
+        // The agency's fee is named in the toll row's notes or in its payment's notes.
+        agencyFee: agencyFeeNamed(c.notes as string | null, c.payment_id ? payNotes.get(String(c.payment_id)) ?? null : null),
         status: (c.status as string | null) ?? null,
         occurredAt: (c.occurred_at as string | null) ?? null,
         renterPayBy: (c.renter_pay_by as string | null | undefined) ?? null,

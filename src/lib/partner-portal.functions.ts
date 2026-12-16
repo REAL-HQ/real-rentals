@@ -234,8 +234,10 @@ export const getMyPartnerPerformance = createServerFn({ method: "POST" })
     if (rentals.error) throw new Error(rentals.error.message);
     const rentalIds = ((rentals.data ?? []) as { id: string }[]).map((r) => r.id);
     const scope = rentalIds.length ? `vehicle_id.in.(${ids.join(",")}),rental_id.in.(${rentalIds.join(",")})` : `vehicle_id.in.(${ids.join(",")})`;
-    const payments = await admin.from("payments").select("vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,refunded_amount")
+    const payments = await admin.from("payments").select("id,vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,balance_due,late_fees,refunded_amount")
       .or(scope).or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000);
     if (payments.error) throw new Error(payments.error.message);
-    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [] }) };
+    const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+    const dailyPlans = await loadDailyRentPlans(admin);
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans }) };
   });

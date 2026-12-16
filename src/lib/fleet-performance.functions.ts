@@ -19,11 +19,13 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
     const { etToday } = await import("@/lib/money-rules");
     const today = etToday();
     const win = performanceWindow(today, data.period);
-    const [veh, rentals, payments] = await Promise.all([
+    const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+    const [veh, rentals, payments, dailyPlans] = await Promise.all([
       supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),
       supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date,weekly_rate").neq("status", "cancelled").limit(5000),
-      supabaseAdmin.from("payments").select("vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,refunded_amount")
+      supabaseAdmin.from("payments").select("id,vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,balance_due,late_fees,refunded_amount")
         .or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000),
+      loadDailyRentPlans(supabaseAdmin),
     ]);
     for (const r of [veh, rentals, payments]) if (r.error) throw new Error(r.error.message);
     const rows = ((veh.data ?? []) as any[]).filter(isPerformanceVehicle);
@@ -33,5 +35,5 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
       id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null,
       plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: thumbs.get(String(v.id)) ?? null,
     }));
-    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
   });

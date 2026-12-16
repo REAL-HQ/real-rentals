@@ -1,6 +1,7 @@
 import { isRentRowCovered, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { ledgerToday } from "@/lib/rental-ledger";
-import { isDueToday, isPastDueDay } from "@/lib/due-today";
+import { dueDayEt, isDueToday, isPastDueDay } from "@/lib/due-today";
+import { paymentDealDue } from "@/lib/payment-deal";
 
 /**
  * The single driver Payment / Deposit status calculation. Derived only from
@@ -79,15 +80,20 @@ export function derivePaymentStatus(
       { dailyPlan: p.rental_id ? dailyPlans?.get(p.rental_id) ?? null : null },
     );
   const open = rows.filter((p) => !resolved(p));
+  // The due date every view uses: a payment deal (payment-deal.ts) moves an open row to the agreed day,
+  // so a Dec 9 row moved to Dec 16 is not overdue on Dec 15, exactly as Bookings reads it.
+  const dueOf = (p: PayRow) => paymentDealDue({ notes: p.notes, due_date: p.due_date, status: p.status }) ?? p.due_date;
   // Due today is not late until the ET day ends (due-today.ts, Dolmar Dec 15 2026).
-  const pastDue = (p: PayRow) => isPastDueDay(p.due_date, day);
-  const failed = open.filter((p) => FAILED.has(p.status ?? ""));
+  const pastDue = (p: PayRow) => isPastDueDay(dueOf(p), day);
+  // A row due after today has not come due yet, whatever its status says: it is open, not failed.
+  const notDueYet = (p: PayRow) => { const d = dueDayEt(dueOf(p)); return d != null && d > day; };
+  const failed = open.filter((p) => FAILED.has(p.status ?? "") && !notDueYet(p));
   if (failed.some(pastDue)) return "failed";
   if (open.some((p) => (LATE.has(p.status ?? "") && (p.due_date == null || pastDue(p))) || pastDue(p))) return "overdue";
   // A failed attempt whose due date is today, with nothing older owed: Due Today.
-  if (failed.length && failed.every((p) => isDueToday(p.due_date, day))) return "due_today";
+  if (failed.length && failed.every((p) => isDueToday(dueOf(p), day))) return "due_today";
   if (failed.length) return "failed";
-  const dueNow = open.filter((p) => p.due_date == null || p.due_date <= day);
+  const dueNow = open.filter((p) => p.due_date == null || !notDueYet(p));
   if (dueNow.some((p) => n(p.balance_due) > 0 && n(p.balance_due) < n(p.amount))) return "partial";
   if (dueNow.length) return "due";
   const hasActiveRental = rentals.some((r) => ACTIVE_RENTAL.has(r.status ?? ""));
