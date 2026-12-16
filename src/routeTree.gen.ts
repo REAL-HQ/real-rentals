@@ -73,6 +73,7 @@ import { Route as ApiPublicFleetMileageReadingRouteImport } from './routes/api/p
 import { Route as ApiPublicFleetMissingItemsRouteImport } from './routes/api/public/fleet/missing-items'
 import { Route as ApiPublicFleetMonthlyInspectionRouteImport } from './routes/api/public/fleet/monthly-inspection'
 import { Route as ApiPublicFleetPaymentTextPauseRouteImport } from './routes/api/public/fleet/payment-text-pause'
+import { Route as ApiPublicFleetDealsRouteImport } from './routes/api/public/fleet/deals'
 import { Route as ApiPublicFleetPickupSlotsRouteImport } from './routes/api/public/fleet/pickup-slots'
 import { Route as ApiPublicFleetProfileNoteRouteImport } from './routes/api/public/fleet/profile-note'
 import { Route as ApiPublicFleetRefundReservationRouteImport } from './routes/api/public/fleet/refund-reservation'
@@ -442,6 +443,12 @@ const ApiPublicFleetPaymentTextPauseRoute =
     path: '/api/public/fleet/payment-text-pause',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetDealsRoute =
+  ApiPublicFleetDealsRouteImport.update({
+    id: '/api/public/fleet/deals',
+    path: '/api/public/fleet/deals',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetPickupSlotsRoute =
   ApiPublicFleetPickupSlotsRouteImport.update({
     id: '/api/public/fleet/pickup-slots',
@@ -640,6 +647,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
   '/api/public/fleet/payment-text-pause': typeof ApiPublicFleetPaymentTextPauseRoute
+  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/pickup-slots': typeof ApiPublicFleetPickupSlotsRoute
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
@@ -729,6 +737,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
   '/api/public/fleet/payment-text-pause': typeof ApiPublicFleetPaymentTextPauseRoute
+  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/pickup-slots': typeof ApiPublicFleetPickupSlotsRoute
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
@@ -819,6 +828,7 @@ export interface FileRoutesById {
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
   '/api/public/fleet/payment-text-pause': typeof ApiPublicFleetPaymentTextPauseRoute
+  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/pickup-slots': typeof ApiPublicFleetPickupSlotsRoute
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
@@ -910,6 +920,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
     | '/api/public/fleet/payment-text-pause'
+    | '/api/public/fleet/deals'
     | '/api/public/fleet/pickup-slots'
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
@@ -999,6 +1010,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
     | '/api/public/fleet/payment-text-pause'
+    | '/api/public/fleet/deals'
     | '/api/public/fleet/pickup-slots'
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
@@ -1088,6 +1100,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
     | '/api/public/fleet/payment-text-pause'
+    | '/api/public/fleet/deals'
     | '/api/public/fleet/pickup-slots'
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
@@ -1178,6 +1191,7 @@ export interface RootRouteChildren {
   ApiPublicFleetMissingItemsRoute: typeof ApiPublicFleetMissingItemsRoute
   ApiPublicFleetMonthlyInspectionRoute: typeof ApiPublicFleetMonthlyInspectionRoute
   ApiPublicFleetPaymentTextPauseRoute: typeof ApiPublicFleetPaymentTextPauseRoute
+  ApiPublicFleetDealsRoute: typeof ApiPublicFleetDealsRoute
   ApiPublicFleetPickupSlotsRoute: typeof ApiPublicFleetPickupSlotsRoute
   ApiPublicFleetProfileNoteRoute: typeof ApiPublicFleetProfileNoteRoute
   ApiPublicFleetRefundReservationRoute: typeof ApiPublicFleetRefundReservationRoute
@@ -1653,6 +1667,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetPaymentTextPauseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/deals': {
+      id: '/api/public/fleet/deals'
+      path: '/api/public/fleet/deals'
+      fullPath: '/api/public/fleet/deals'
+      preLoaderRoute: typeof ApiPublicFleetDealsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/pickup-slots': {
       id: '/api/public/fleet/pickup-slots'
       path: '/api/public/fleet/pickup-slots'
@@ -1882,6 +1903,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetMissingItemsRoute: ApiPublicFleetMissingItemsRoute,
   ApiPublicFleetMonthlyInspectionRoute: ApiPublicFleetMonthlyInspectionRoute,
   ApiPublicFleetPaymentTextPauseRoute: ApiPublicFleetPaymentTextPauseRoute,
+  ApiPublicFleetDealsRoute: ApiPublicFleetDealsRoute,
   ApiPublicFleetPickupSlotsRoute: ApiPublicFleetPickupSlotsRoute,
   ApiPublicFleetProfileNoteRoute: ApiPublicFleetProfileNoteRoute,
   ApiPublicFleetRefundReservationRoute: ApiPublicFleetRefundReservationRoute,
