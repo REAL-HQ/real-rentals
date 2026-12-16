@@ -151,6 +151,8 @@ export type LedgerDraft = {
   agency: string | null;
   /** Toll or ticket expense the renter paid back, cents. The row shows the whole bill; totals count only the rest. */
   repaidCents?: number;
+  /** Dated after today (ET): listed with an Upcoming tag, left out of every total until its day (t1160u). */
+  upcoming?: boolean;
 };
 
 export type LedgerFilters = {
@@ -186,6 +188,8 @@ export type AssembledLedger = {
   repaidTollIds: string[];
   /** Toll and ticket expense the renters paid back, cents. Left out of the totals above (rows keep the full bill). */
   repaidTollsCents: number;
+  /** Rows dated after today (ET), cents. Listed and tagged Upcoming, left out of every total above. Null when totalCents is null. */
+  upcomingCents: number | null;
 };
 
 /** Eastern calendar date of an instant. Null when the value is not a time. */
@@ -463,6 +467,7 @@ function sumCents(rows: readonly LedgerDraft[], source?: LedgerSource | "tolls")
   return rows.reduce((sum, row) => {
     if (source === "tolls" && row.source !== "toll" && row.source !== "ticket") return sum;
     if (source && source !== "tolls" && row.source !== source) return sum;
+    if (row.upcoming) return sum;
     return sum + Math.round(row.amount * 100) - (row.repaidCents ?? 0);
   }, 0);
 }
@@ -500,6 +505,8 @@ export function assembleLedger(input: {
   reimbursementsCapped?: boolean;
   /** The payments rows the toll and ticket bills are billed on. A bill with no row here is not repaid. */
   tollPayments?: readonly TollPaymentInput[];
+  /** Today, ET (YYYY-MM-DD). Rows dated after it are tagged upcoming and left out of the totals. */
+  today?: string | null;
 }): AssembledLedger {
   const filters = input.filters ?? {};
   const pool: DedupeExpense[] = [
@@ -557,7 +564,10 @@ export function assembleLedger(input: {
   const paidBack = reimbursementExpenses(input.reimbursements ?? []);
   const paidRows = paidBack.parts.map(reimbursementDraft);
   const manuals = input.expenses.map(manualDraft).filter((row): row is LedgerDraft => row !== null);
-  const rows = [...manuals, ...tolls, ...feeRows, ...paidRows].filter((row) => matchesFilters(row, filters));
+  const today = input.today ?? null;
+  const rows = [...manuals, ...tolls, ...feeRows, ...paidRows]
+    .filter((row) => matchesFilters(row, filters))
+    .map((row) => (today && row.incurred_on > today ? { ...row, upcoming: true } : row));
   const complete = feesKnown && !input.expensesCapped && !input.tollsCapped && !input.reimbursementsCapped && paidBack.complete;
   return {
     rows,
@@ -571,6 +581,7 @@ export function assembleLedger(input: {
     skippedTollIds,
     repaidTollIds,
     repaidTollsCents,
+    upcomingCents: complete ? rows.reduce((sum, row) => (row.upcoming ? sum + Math.round(row.amount * 100) - (row.repaidCents ?? 0) : sum), 0) : null,
   };
 }
 

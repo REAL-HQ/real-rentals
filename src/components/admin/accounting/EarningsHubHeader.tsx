@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "@/lib/status-colors";
+import { KpiTopBar } from "./KpiTopBar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
@@ -379,7 +380,7 @@ export function EarningsHubView({
           className="ml-auto inline-flex items-center gap-1 text-[13px] font-semibold text-[#D03020] hover:underline"
           data-testid="earnings-hub-history"
         >
-          View Payments <ArrowRight className="h-3.5 w-3.5" />
+          View Revenue <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </section>
@@ -637,7 +638,7 @@ function KpiCard({
       data-tone={tone}
       data-testid={testId ?? `earnings-kpi-${id}`}
     >
-      {fill ? null : <span aria-hidden="true" data-kpi-bar="true" className="absolute inset-x-0 top-0 h-1" style={{ background: STATUS_COLORS[tone] }} />}
+      {fill ? null : <KpiTopBar tone={tone} />}
       {/* The label may take two lines in a narrow card; the numbers stay level along the bottom. */}
       <div className={`flex items-start gap-1 @[1120px]:gap-1.5 text-[12px] font-medium leading-4 ${fill ? "" : "text-[#55555E]"}`}>
         <span className="min-w-0">{label}</span>
