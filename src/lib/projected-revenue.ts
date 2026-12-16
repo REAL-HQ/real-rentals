@@ -16,7 +16,7 @@
  * like for like with Payments: a Reservation Fee counts as rent, because it is
  * credited to the first week. Deposits and late fees are not included. No database access.
  */
-import { scheduledRent } from "./rental-ledger";
+import { expectedInRange, scheduledRent, type LedgerPayment } from "./rental-ledger";
 import { businessWeek, collectedOn, monthRange as sharedMonthRange } from "./money-rules";
 import type { DailyRentPlan } from "./rent-standing";
 import {
@@ -77,6 +77,7 @@ export function projectedRentCents(
   from: string,
   through: string,
   plans?: ReadonlyMap<string, DailyRentPlan> | null,
+  rows?: readonly LedgerPayment[] | null,
 ): { cents: number; excludedMissingDue: number } {
   let cents = 0;
   let excludedMissingDue = 0;
@@ -92,12 +93,15 @@ export function projectedRentCents(
     const end = dateOnly(rental.endDate);
     if (rental.endDate && !end) continue;
     const plan = plans?.get(rental.id) ?? null;
-    const scheduled = scheduledRent(
-      { id: rental.id, status: rental.status, weeklyRate: rental.weeklyRate, nextPaymentDue: due, startDate: rental.startDate ?? null, endDate: end },
-      from,
-      through,
-      plan,
-    );
+    const ledgerRental = { id: rental.id, status: rental.status, weeklyRate: rental.weeklyRate, nextPaymentDue: due, startDate: rental.startDate ?? null, endDate: end };
+    if (rows) {
+      // With the rental's payments rows: the same expected rent as Payments and the week calendar
+      // (skipped weeks, moved deal balances, prorated rows).
+      const mine = rows.filter((p) => p.rentalId === rental.id);
+      cents += dollarsToCents(expectedInRange({ rental: ledgerRental, payments: mine, from, through, dailyPlan: plan }).rent) ?? 0;
+      continue;
+    }
+    const scheduled = scheduledRent(ledgerRental, from, through, plan);
     cents += dollarsToCents(scheduled.amount) ?? 0;
   }
   return { cents, excludedMissingDue };
@@ -125,13 +129,15 @@ export function buildProjectedRevenueSummary(input: {
   rentals: PeriodRental[];
   collected: CollectedRentRow[];
   plans?: ReadonlyMap<string, DailyRentPlan> | null;
+  /** Payments rows for the active rentals; when given, Projected follows the ledger. */
+  rentRows?: readonly LedgerPayment[] | null;
 }): ProjectedRevenueSummary | null {
   const today = input.today ?? etToday();
   const week = weekRange(today);
   const month = monthRange(today);
   if (!week || !month) return null;
-  const weekProj = projectedRentCents(input.rentals, week.from, week.through, input.plans);
-  const monthProj = projectedRentCents(input.rentals, month.from, month.through, input.plans);
+  const weekProj = projectedRentCents(input.rentals, week.from, week.through, input.plans, input.rentRows);
+  const monthProj = projectedRentCents(input.rentals, month.from, month.through, input.plans, input.rentRows);
   return {
     today,
     week: {
