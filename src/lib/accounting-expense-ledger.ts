@@ -32,7 +32,7 @@ import { stripeFeeCostCents, type OwnerFeeTxn } from "./owner-pnl-fees";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "./tolls-tickets-flag";
 import type { ExpenseSort } from "./accounting-expense-query";
 import { collectedNet } from "./money-rules";
-import { reimbursedExpenseCents, splitPassThrough } from "./pass-through";
+import { PASS_THROUGH_VOID, reimbursedExpenseCents, splitPassThrough } from "./pass-through";
 
 export const TOLL_DEDUPE_DAYS = 14;
 /** Shown on every toll and ticket row. The ledger does not record paying the agency. */
@@ -533,18 +533,24 @@ export function assembleLedger(input: {
       skippedTollIds.push(row.id);
       continue;
     }
-    // What the renter has paid back is not a cost: only the unpaid part of the bill stays an expense.
+    // A bill the renter pays us back is never our cost (Dolmar, Dec 15 2026): once paid, and while it is still
+    // open on a live payments row. Only a bill with no payments row, or one that was voided, waived or refunded,
+    // stays an expense. Earnings Overview, Revenue and Expenses all read this one figure, so no card can differ.
     const paid = row.payment_id ? paymentById.get(row.payment_id) : undefined;
     if (paid) {
+      const billCents = Math.round(draft.amount * 100);
+      const status = String(paid.status ?? "").trim().toLowerCase();
       const split = splitPassThrough({ chargeType: row.charge_type, amount: row.amount as string | number | null, adminFee: row.admin_fee as string | number | null | undefined, notes: row.notes }, paid.notes);
       const collectedCents = Math.round(collectedNet({ status: paid.status, net_collected: paid.net_collected, amount: paid.amount, refunded_amount: paid.refunded_amount }) * 100);
-      const repaid = Math.min(Math.round(draft.amount * 100), reimbursedExpenseCents(split, collectedCents));
+      const collected = Math.min(billCents, reimbursedExpenseCents(split, collectedCents));
+      const owedBack = status !== "paid" && !PASS_THROUGH_VOID.has(status);
+      const repaid = owedBack ? billCents : collected;
       if (repaid > 0) {
         repaidTollsCents += repaid;
         draft.repaidCents = repaid;
-        if (repaid >= Math.round(draft.amount * 100)) {
+        if (repaid >= billCents) {
           repaidTollIds.push(row.id);
-          draft.statusNote = "Repaid";
+          draft.statusNote = owedBack ? "Renter Owes" : "Repaid";
         } else draft.statusNote = "Part Repaid";
       }
     }
