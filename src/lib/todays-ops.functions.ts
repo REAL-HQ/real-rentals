@@ -76,7 +76,7 @@ export const getTodaysOps = createServerFn({ method: "POST" })
         .limit(OPS_ROW_LIMIT),
       supabaseAdmin
         .from("payments")
-        .select("id,status,amount,driver_id,type,reason,notes,due_date", { count: "exact" })
+        .select("id,status,amount,driver_id,rental_id,type,reason,notes,due_date", { count: "exact" })
         .in("status", [...COLLECTIONS_WATCH_STATUSES])
         .order("due_date", { ascending: true })
         .limit(OPS_ROW_LIMIT),
@@ -109,7 +109,13 @@ export const getTodaysOps = createServerFn({ method: "POST" })
 
     const rentalRows = [...(returnsQ.data ?? []), ...(dueQ.data ?? [])];
     // Unpaid Reservation Fees are a pending hold. They are not Overdue Payments.
-    const overdueRows = (overdueQ.data ?? []).filter((row) => !isUnpaidReservationFee(row));
+    // A row an active deal moved is due on the deal's date, and Due Today is not overdue until the ET day ends (deal-due-rows.ts).
+    const { rentalDeals } = await import("@/lib/deal-records.server");
+    const { rowsWithDealDue } = await import("@/lib/deal-due-rows");
+    const { isPastDueDay } = await import("@/lib/due-today");
+    const openRows = (overdueQ.data ?? []).filter((row) => !isUnpaidReservationFee(row));
+    const dealRentalIds = [...new Set(openRows.map((row) => (row as { rental_id?: string | null }).rental_id).filter((id): id is string => Boolean(id)))];
+    const overdueRows = rowsWithDealDue(openRows, dealRentalIds.length ? await rentalDeals(supabaseAdmin, dealRentalIds) : []).filter((row) => isPastDueDay((row as { due_date?: string | null }).due_date ?? null, today));
     const driverIds = [
       ...new Set(
         [...rentalRows.map((row) => row.driver_id), ...overdueRows.map((row) => row.driver_id)].filter(

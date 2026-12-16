@@ -34,6 +34,9 @@ export type TodayPayment = {
   balance_due: number | null;
   due_date: string | null;
   application_id: string | null;
+  /** Read so an active deal's Move Due date can replace due_date (deal-due-rows.ts). */
+  rental_id?: string | null;
+  notes?: string | null;
 };
 
 export type TodayLead = {

@@ -400,6 +400,26 @@ export function applyDealsToLedger(base: RentalLedger, deals: readonly DealRecor
       }
     }
   }
+  // A deal that moves an owed week to a Move Due date also moves the rent weeks after it, up to that date, that have no
+  // row yet (Schrita: the Dec 9 row and the unbilled Dec 16 week are both due Dec 16, $850 with the $150 fees). Once
+  // those weeks are behind today the schedule below no longer lists them, so they stay owed on the deal date here:
+  // overdue only after that day ends, never dropped (Dec 16, 2026).
+  if (base.cadence === "weekly" && weekly > 0 && String(ctx.rental.status ?? "active").trim().toLowerCase() === "active") {
+    const rentRows = ctx.payments.filter((p) => chargeKindOf(p) === "rent");
+    for (const d of deals) {
+      for (const l of d.lines) {
+        if (l.kind !== "move_due" || !l.dueOn) continue;
+        const own = l.targetDueDate ?? (l.targetPaymentId ? ymd(ctx.payments.find((p) => p.id === l.targetPaymentId)?.dueDate) : null);
+        if (!own) continue;
+        for (let w = addDaysISO(own, 7), guard = 0; w <= l.dueOn && guard < 60; w = addDaysISO(w, 7), guard++) {
+          if (w >= today) continue;
+          if (rentRows.some((p) => ymd(p.dueDate) === w && !NOT_BILLED_FOR_DEAL.has(statusOf(p)))) continue;
+          if (items.some((i) => i.kind === "rent" && !i.paymentId && i.date === l.dueOn)) continue;
+          items.push({ key: "dealweek:" + l.id + ":" + w, date: l.dueOn, kind: "rent", label: "Rent", amount: money(weekly), paid: 0, revenue: money(weekly), credit: 0, paymentId: null, status: l.dueOn < today ? "overdue" : "due", dealIds: [], lineIds: [], spanDays: 7 });
+        }
+      }
+    }
+  }
   const lateFeesByPayment = new Map<string, number>();
   const dueDateByPayment = new Map<string, string>();
   const paidByPayment = new Map<string, number>();

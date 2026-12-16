@@ -247,7 +247,11 @@ export function buildEarningsOutlook(input: {
     for (const c of l.charges.filter((x) => x.overdue)) {
       const amt = Math.min(left, cents(c.amount));
       if (amt <= 0) continue;
-      add(dayOf(c.dueDate, today), vehicleId, "overdueCents", amt, driverId);
+      // A toll or ticket bill is pass-through: only our fee on it is revenue (Dolmar, Dec 15 2026), the same as on a rental without a deal.
+      const hit = c.paymentId ? passThrough.get(c.paymentId) : undefined;
+      const fee = hit ? feePortionCents(hit.split, amt) : amt;
+      if (hit) passThroughOverdueCents += amt - fee;
+      add(dayOf(c.dueDate, today), vehicleId, "overdueCents", fee, driverId);
       left -= amt;
     }
     if (left > 0) {
