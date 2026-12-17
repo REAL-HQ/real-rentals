@@ -519,7 +519,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                   </div>
                   {renderVehicle(r.vehicleId)}
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#55555E]">
-                    <span>{s.label}</span>
+                    <span>{s.label}{s.note ? <span className="text-[#8A8A93]"> · {s.note}</span> : null}</span>
                     <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]}>{itemStatusLabel(day, s.status)}</span>
                     <span>{s.autopay ? "Autopay" : "Manual"}</span>
                   </div>
@@ -550,7 +550,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                     <tr key={s.key} className="border-t border-[#EDEDF0]" data-testid="week-day-row">
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
-                      <td className={td}>{s.label}</td>
+                      <td className={td}>{s.label}{s.note ? <span className="block max-w-[200px] truncate text-[11px] text-[#55555E]" title={s.note}>{s.note}</span> : null}</td>
                       <td className={`${tdAmount} font-medium`}>{usd(s.amount)}</td>
                       <td className={tdStatus}><span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]} data-testid="week-day-status">{itemStatusLabel(day, s.status)}</span></td>
                       <td className={`${td} whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
@@ -586,7 +586,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                     <span className="font-semibold tabular-nums" style={{ color: STATUS_TEXT.green }}>{usd(c.amount)}</span>
                   </div>
                   {renderVehicle(r.vehicleId)}
-                  <div className="text-[12px] text-[#55555E]">{c.label}</div>
+                  <div className="text-[12px] text-[#55555E]">{c.label}{c.note ? <span className="text-[#8A8A93]"> · {c.note}</span> : null}</div>
                   <ReceivedTiming item={c} />
                 </li>
               );
@@ -612,7 +612,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                     <tr key={c.key} className="border-t border-[#EDEDF0]">
                       <td className={td}><span className="inline-flex min-w-0 items-center gap-2"><RenterAvatar name={r.name} />{renderRenter(r)}</span></td>
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
-                      <td className={td}>{c.label}</td>
+                      <td className={td}>{c.label}{c.note ? <span className="block max-w-[200px] truncate text-[11px] text-[#55555E]" title={c.note}>{c.note}</span> : null}</td>
                       <td className={`${td} whitespace-nowrap`}><ReceivedTiming item={c} /></td>
                       <td className={`${tdAmount} font-medium`} style={{ color: STATUS_TEXT.green }}>{usd(c.amount)}</td>
                     </tr>

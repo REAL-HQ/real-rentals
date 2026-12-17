@@ -12,7 +12,7 @@
 // one rent rule: payments applied to their weeks, daily plans honored); this
 // module adds the one-off charges, the not-yet-charged week, and the money in
 // and expected for a date range, all on the Eastern calendar.
-import { paymentCategory, type CategorizableRow } from "@/lib/payment-category";
+import { paymentCategory, paymentReasonNote, type CategorizableRow } from "@/lib/payment-category";
 import {
   activeDailyPlan,
   addDaysISO,
@@ -197,6 +197,8 @@ export type LedgerCharge = {
   dueDate: string | null;
   overdue: boolean;
   paymentId: string | null;
+  /** What staff typed for a fee, damage or other charge (payments.reason), when there is one. */
+  note?: string;
 };
 
 /** Status of the rent period shown in a Due column. */
@@ -599,11 +601,19 @@ function rentalLedgerBase(args: {
     const owed = money(openRowOwed(p));
     if (owed <= 0) continue;
     const due = ymd(p.dueDate);
-    charges.push({ kind, label: chargeLabel(p), amount: owed, dueDate: due, overdue: !!due && due < today, paymentId: p.id ?? null });
+    const note = paymentReasonNote(p);
+    charges.push({ kind, label: chargeLabel(p), amount: owed, dueDate: due, overdue: !!due && due < today, paymentId: p.id ?? null, ...(note ? { note } : {}) });
   }
 
   const returnBalance = money(Math.max(0, n(rental.balanceDueCents) / 100));
-  if (returnBalance > 0) charges.push({ kind: "other", label: "Final Balance", amount: returnBalance, dueDate: null, overdue: false, paymentId: null });
+  if (returnBalance > 0) {
+    // After a return the balance is the closeout total and already includes the rows that were open
+    // at return, so the rows above are part of it, never added on top (Heather, $600 read as $1,200).
+    // Only what the rows do not cover is the Final Balance; a row posted after the return still adds.
+    const rowsTotal = !rentalIsOnSchedule(rental) ? money(charges.reduce((sum, c) => sum + c.amount, 0)) : 0;
+    const leftover = money(returnBalance - rowsTotal);
+    if (leftover > 0.004) charges.push({ kind: "other", label: "Final Balance", amount: leftover, dueDate: null, overdue: false, paymentId: null });
+  }
 
   // Payment deals (payment-deal.ts): an open balance moved to an agreed date is due on that
   // date, not overdue, until that day ends. The rent weeks from the row's own due date up to

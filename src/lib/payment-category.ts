@@ -58,3 +58,18 @@ export function paymentCategoryLabel(row: CategorizableRow): string {
 export function isRentRow(row: CategorizableRow): boolean {
   return paymentCategory(row) === "rent";
 }
+
+// A fee, damage or other charge staff typed a reason for (payments.reason). System
+// reasons (rent, late_fee, reservation_fee, Stripe payment, "Rent for ...") are not notes.
+const NOT_A_NOTE = new Set(["rent", "late_fee", "late fee", "reservation_fee", "fee", "toll", "damage", "other", "deposit", "stripe payment", "weekly rent charge failed"]);
+
+/** The short reason staff gave a fee, damage or other charge, or null. Shown next to its Type so a Fee reads why. */
+export function paymentReasonNote(row: CategorizableRow): string | null {
+  const cat = paymentCategory(row);
+  if (cat !== "fee" && cat !== "damage" && cat !== "other") return null;
+  const reason = typeof row.reason === "string" ? row.reason.trim() : "";
+  if (!reason) return null;
+  const key = reason.toLowerCase();
+  if (NOT_A_NOTE.has(key) || key.startsWith("rent for ") || key.startsWith("stripe ")) return null;
+  return reason.length > 60 ? reason.slice(0, 57).trimEnd() + "..." : reason;
+}
