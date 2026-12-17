@@ -24,6 +24,7 @@ import { resolveStripePaymentMatch } from '@/lib/renter-payments-match.server';
 import { safeReceiptUrl } from '@/lib/payment-received';
 import { failedInvoiceWeekCovered, linkOrFlagSubscription, renderWebhookReminder, sendFailedPaymentText, webhookReminderSlot, type SmsSender } from '@/lib/failed-payment-notice.server';
 import { COVERED_CHARGE_BELL_TITLE } from '@/lib/rent-period-covered';
+import { invoiceText, isTollInvoice } from '@/lib/toll-invoice';
 
 /**
  * Test seams; the route never sets any of them, so production always uses the
@@ -874,7 +875,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // First invoice of a pickup subscription paid while the rental is still reserved: the
   // Week 1 pickup balance. Stored paid with no renter notices; activation stays manual.
   const pickup = status === 'paid' && pickupBalanceInvoice(invoice, match);
-  const notify = !pickup && shouldNotifyRenter(match);
+  // A toll invoice is the toll's money: recorded without the weekly rent receipt, reminders or failure notices.
+  const tollInvoice = status === 'paid' && !!match.rentalId && isTollInvoice(invoice);
+  const notify = !pickup && !tollInvoice && shouldNotifyRenter(match);
   const rental = match.rentalId
     ? { id: match.rentalId, application_id: match.driverId, vehicle_id: match.vehicleId }
     : null;
@@ -905,6 +908,22 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     }
   }
 
+  // A one-off invoice for a toll (not a subscription week) pays the toll, never rent: it settles the open toll
+  // row of the same amount and marks that toll charge paid. With no single open row to settle, the money is
+  // still recorded as a Toll row below, not as Rent (Schrita's $32.62 toll, Dec 16 2026).
+  if (tollInvoice && rental) {
+    const { settleTollInvoice } = await import('@/lib/toll-invoice.server');
+    const settled = await settleTollInvoice(admin, rental.id, {
+      invoiceId: String(invoice.id),
+      amountCents: Math.round(amount * 100),
+      text: invoiceText(invoice),
+      paidDate: paidDateOf(invoice, receipts) ?? today(),
+      paymentMethod: invoicePaymentMethod(invoice),
+      stripeFields: receiptValues(invoice, receipts, subscriptionId),
+    });
+    if (settled) return;
+  }
+
   // One row per invoice (unique index). A duplicate insert is ignored.
   // Matched rentals stay on the existing pending → paid/failed notice path.
   // Application-only, unmatched, or ambiguous rows are stored as a terminal
@@ -916,8 +935,8 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     vehicle_id: match.vehicleId,
     amount,
     balance_due: status === 'paid' ? 0 : owed,
-    type: 'rent',
-    reason: pickup ? pickupBalanceReason(invoice) : 'rent',
+    type: tollInvoice ? 'toll' : 'rent',
+    reason: tollInvoice ? 'toll' : pickup ? pickupBalanceReason(invoice) : 'rent',
     ...(pickup ? { notes: pickupBalanceNote(invoice, subscriptionId) } : {}),
     status: notify ? 'pending' : (status === 'paid' ? 'paid' : 'failed'),
     notified_status: notify ? null : status,

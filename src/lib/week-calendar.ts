@@ -34,7 +34,7 @@ import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, credited
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
-import { activeDeals, allocatedPaymentIds, applyDeals, dealsWithMatchedPayments, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
+import { activeDeals, allocatedPaymentIds, applyDeals, dealsWithMatchedPayments, movedDueByPayment, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -375,7 +375,7 @@ function unpaidPortion(item: WeekScheduledItem): number {
 /** Paid, Due or Overdue for a scheduled item, read from its row, the rent paid toward its week, and the ledger. */
 function statusFor(
   item: ScheduledDraft,
-  ctx: { today: string; rows: ReadonlyMap<string, LedgerPayment>; covered: ReadonlySet<string>; paidRent: readonly LedgerPayment[]; nextRentDue: string | null; plan: DailyRentPlan | null },
+  ctx: { today: string; rows: ReadonlyMap<string, LedgerPayment>; covered: ReadonlySet<string>; paidRent: readonly LedgerPayment[]; nextRentDue: string | null; plan: DailyRentPlan | null; dealMovedOpen?: ReadonlySet<string> },
 ): WeekItemStatus {
   const row = item.paymentId ? ctx.rows.get(item.paymentId) ?? null : null;
   if (row) {
@@ -404,9 +404,29 @@ function statusFor(
       // Rent paid toward this week: the rent-standing rule (2 days early, 6 late; daily plan payments stay on their days).
       return "paid";
     }
-    if (ctx.nextRentDue && item.date < ctx.nextRentDue) return "paid";
+    // The schedule has moved on past this week, so an old week reads Paid. A row an active deal moved
+    // (Move Due) and that is still open is the exception: its money is still owed on the new date
+    // (Schrita's Dec 9 row moved to Dec 16 read Paid while she owed $850, Dec 16 2026).
+    // The same goes for a row whose own charge failed and that still owes: a failed charge is owed, not paid
+    // (Schrita's declined Dec 16 week would have read Paid from Dec 17).
+    const dealMoved = !!item.paymentId && !!ctx.dealMovedOpen?.has(item.paymentId);
+    const failedOpen = !!row && statusOf(row) === "failed" && n(row.balanceDue ?? row.amount) > 0.004;
+    if (ctx.nextRentDue && item.date < ctx.nextRentDue && !dealMoved && !failedOpen) return "paid";
   }
   return item.date < ctx.today ? "overdue" : "due";
+}
+
+/** Ids of the rows an active deal's Move Due line targets that still owe money (not paid, refunded or at a $0 balance). */
+export function openDealMovedRows(deals: readonly DealRecord[], rentalId: string, rows: ReadonlyMap<string, LedgerPayment>): Set<string> {
+  const out = new Set<string>();
+  for (const id of movedDueByPayment(deals, rentalId).keys()) {
+    const row = rows.get(id);
+    if (!row || PAID.has(statusOf(row))) continue;
+    const bal = row.balanceDue == null || row.balanceDue === "" ? null : n(row.balanceDue);
+    if (bal != null && bal <= 0.004 && n(row.amount) > 0) continue;
+    out.add(id);
+  }
+  return out;
 }
 
 /** A calendar item in the deal rules' shape (deal-schedule.ts). */
@@ -484,9 +504,10 @@ export function scheduledItemsForRental(input: {
   const through = live.length ? addDays(input.through, DEAL_WINDOW_DAYS) : input.through;
   const ledger = rentalLedger({ today, rental, payments: rows, dailyPlan: plan });
   const paidRent = rows.filter((p) => chargeKindOf(p) === "rent" && statusOf(p) === "paid" && n(p.amount) > 0.004);
+  const dealMovedOpen = openDealMovedRows(live, rental.id, rowsById);
   const items: WeekScheduledItem[] = [];
   for (const item of expectedItemsInRange({ rental, payments: rows, from, through, dailyPlan: plan })) {
-    const status = statusFor(item, { today, rows: rowsById, covered, paidRent, nextRentDue: ledger.nextRentDue, plan });
+    const status = statusFor(item, { today, rows: rowsById, covered, paidRent, nextRentDue: ledger.nextRentDue, plan, dealMovedOpen });
     items.push({ ...item, status, autopay: item.kind === "rent" && ledger.autopay, applied: [] });
   }
   if (!live.length) return { items, overlay: null };
