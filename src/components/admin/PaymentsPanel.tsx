@@ -58,7 +58,8 @@ import { BILLING_DAY_CHANGE_ENABLED, BILLING_ONE_TIME_EXTENSION_ENABLED, BILLING
 import { BillingControls } from "./BillingControls";
 import type { StaffTier } from "@/lib/roles";
 import { tierAllows } from "@/lib/roles";
-import { PAYMENT_CATEGORIES, PAYMENT_CATEGORY_LABEL, paymentCategory, paymentCategoryLabel, type PaymentCategory } from "@/lib/payment-category";
+import { PAYMENT_CATEGORIES, PAYMENT_CATEGORY_LABEL, paymentCategory, paymentCategoryLabel, paymentReasonNote, type PaymentCategory } from "@/lib/payment-category";
+import { manualPaymentRow } from "@/lib/manual-payment";
 import { OPEN_STATUSES, STATUS_MENU_OPTIONS, canTake, type PaymentStatusAction } from "@/lib/payment-status-rules";
 import { changePaymentStatus } from "@/lib/payment-status.functions";
 import { releaseUnconfirmedPayment } from "@/lib/payment-unconfirmed.functions";
@@ -341,9 +342,13 @@ export function PaymentsPanel({
     invalidate();
   }
   async function add(p: Partial<Payment>) {
+    if (!(Number(p.amount) > 0)) return toast.error("Enter an amount above $0.");
+    // The new row owes its full amount (balance_due) and sits on the renter's rental, so it counts on
+    // Bookings, Payments Outstanding and the balance the moment it is saved.
+    const row = manualPaymentRow(p, rentals);
     const { data, error } = await supabase
       .from("payments")
-      .insert(p as any)
+      .insert(row as any)
       .select()
       .single();
     if (error) return toast.error(error.message);
@@ -725,7 +730,10 @@ export function PaymentsPanel({
                       "—"
                     )}
                   </td>
-                  <td className="px-3 text-[13px]" data-testid="payment-type-cell">{paymentCategoryLabel(p)}</td>
+                  <td className="px-3 text-[13px]" data-testid="payment-type-cell">
+                    {paymentCategoryLabel(p)}
+                    {paymentReasonNote(p) ? <span className="block max-w-[180px] truncate text-[11px] text-muted-foreground" data-testid="payment-reason-note" title={paymentReasonNote(p) ?? undefined}>{paymentReasonNote(p)}</span> : null}
+                  </td>
                   <td className="px-3 text-right tabular-nums text-[13px]">
                     ${Number(p.amount).toLocaleString()}
                   </td>
@@ -1027,6 +1035,17 @@ function AddPayment({
               />
             </label>
           </div>
+          <label className="block text-xs">
+            Reason
+            <input
+              placeholder="Excessive cleaning"
+              maxLength={200}
+              value={form.reason || ""}
+              onChange={(e) => setForm({ ...form, reason: e.target.value })}
+              className={`${inputCls} mt-1.5`}
+              data-testid="add-payment-reason"
+            />
+          </label>
           <input
             placeholder="Payment method (e.g. Card, ACH)"
             value={form.payment_method || ""}

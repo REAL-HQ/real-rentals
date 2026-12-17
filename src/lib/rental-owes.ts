@@ -41,6 +41,7 @@ export type ReportedOwes = {
   overdue_owed: number;
   rent_owed: number;
   late_fees_owed: number;
+  /** The part of a return balance no open row already shows. Rows open at return are inside it, never added on top. */
   return_balance: number;
   overdue_days: number | null;
   next_due: string | null;
