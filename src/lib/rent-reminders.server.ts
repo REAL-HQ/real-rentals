@@ -63,7 +63,9 @@ export async function livePaidInvoices(customerId: string): Promise<PaidInvoice[
   const env = process.env.RENT_REMINDER_STRIPE_ENV === "sandbox" ? "sandbox" : "live";
   const stripe: any = createStripeClient(env, { timeout: 8000 });
   const { listPaidInvoices } = await import("@/lib/stripe-link.server");
-  return listPaidInvoices(stripe, { customer: customerId, createdGte: Math.floor(Date.now() / 1000) - 60 * 86400, max: 50 });
+  const paid = await listPaidInvoices(stripe, { customer: customerId, createdGte: Math.floor(Date.now() / 1000) - 60 * 86400, max: 50 });
+  // A toll invoice is the toll's money, not rent paid toward a week (toll-invoice.ts).
+  return paid.filter((inv) => !inv.toll);
 }
 
 /**

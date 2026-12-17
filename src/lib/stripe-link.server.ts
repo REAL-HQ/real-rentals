@@ -238,6 +238,20 @@ export async function importPaidInvoices(
       } else skipped++;
       continue;
     }
+    // A toll invoice pays the open toll row of the same amount (and its toll charge), never a new Rent row.
+    if (inv.toll) {
+      const { settleTollInvoice } = await import("@/lib/toll-invoice.server");
+      const row: Record<string, unknown> = paymentRowForPaidInvoice(inv, rental);
+      const settled = await settleTollInvoice(admin, rental.id, {
+        invoiceId: inv.id,
+        amountCents: Math.round(inv.amountPaid * 100),
+        text: inv.toll.text,
+        paidDate: String(row.paid_date),
+        paymentMethod: inv.paymentMethod || "card",
+        stripeFields: row,
+      });
+      if (settled) { attached++; continue; }
+    }
     const res = await admin.from("payments").insert(paymentRowForPaidInvoice(inv, rental));
     if (res.error) {
       if (res.error.code === "23505") { skipped++; continue; }

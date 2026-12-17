@@ -11,6 +11,7 @@
 // Exactly one active rental must match at a step, otherwise that step matches
 // nothing. A rental that already has a different subscription is never
 // overwritten (reported as "duplicate").
+import { invoiceText, isTollInvoice } from "@/lib/toll-invoice";
 import { addDaysIso, dayDiff, easternDateOf } from "@/lib/rent-reminders";
 import { invoicePaymentMethod } from "@/lib/stripe-payment-method";
 
@@ -102,6 +103,8 @@ export type PaidInvoice = {
   paymentMethod: string;
   /** Stripe receipt / invoice links for the payments row (PR 356 columns). */
   receipts?: Record<string, string | null>;
+  /** A one-off invoice for a toll (toll-invoice.ts): its money is the toll's, never rent. */
+  toll?: { text: string };
 };
 
 /** Normalise a Stripe invoice. Null unless it is paid with money actually collected. */
@@ -124,6 +127,7 @@ export function paidInvoiceOf(invoice: any): PaidInvoice | null {
     createdOn: easternDateOf(created),
     paidOn: paidAt ? easternDateOf(paidAt) : null,
     paymentMethod: invoicePaymentMethod(invoice),
+    ...(isTollInvoice(invoice) ? { toll: { text: invoiceText(invoice) } } : {}),
   };
 }
 
@@ -142,8 +146,8 @@ export function paymentRowForPaidInvoice(
     vehicle_id: rental.vehicle_id ?? null,
     amount: inv.amountPaid,
     balance_due: 0,
-    type: "rent",
-    reason: "rent",
+    type: inv.toll ? "toll" : "rent",
+    reason: inv.toll ? "toll" : "rent",
     status: "paid",
     due_date: inv.createdOn,
     paid_date: inv.paidOn ?? inv.createdOn,
