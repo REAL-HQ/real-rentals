@@ -71,7 +71,7 @@ describe("Drivers status filter", () => {
   test("the Waitlist filter is a primary tab and lists applicants whose status is Waitlist", () => {
     expect(panel).toMatch(/waitlist: "Waitlist"/);
     expect(panel).toMatch(/PRIMARY_FILTER_ORDER = \[[^\]]*"waitlist"/);
-    expect(panel).toContain('drivers.filter((a) => held.has(a.id) || a.status === "waitlist")');
+    expect(panel).toContain('drivers.filter((a) => !activeRenters.has(a.id) && (held.has(a.id) || a.status === "waitlist"))');
   });
   test("its count is signups + holds + Waitlist-status applicants, each driver once", () => {
     const drivers = [

@@ -666,15 +666,15 @@ export async function activateRentalCore(
     // Take this applicant off the capacity waitlist. The count is read after
     // the car is rented, so +1 only avoids a false "a car opened" alert.
     // Never blocks activation.
+    // The hold release is awaited inside the request; the rest runs via keepAlive.
     try {
-      const { readFleetCapacity, scheduleCapacitySideEffects } = await import("@/lib/fleet-capacity.server");
-      const after = await readFleetCapacity(supabaseAdmin);
-      const capacityBefore = after == null ? null : after + 1;
-      scheduleCapacitySideEffects(supabaseAdmin, {
+      const { releaseActivatedRenterHold } = await import("@/lib/fleet-capacity.server");
+      const { keepAlive } = await import("@/lib/after-response.server");
+      await releaseActivatedRenterHold(supabaseAdmin, {
+        applicationId: data.applicationId,
         vehicleId: data.vehicleId ?? null,
-        releaseApplicationId: data.applicationId,
         removedBy: actor.userId,
-        capacityBefore,
+        keepAlive: (work) => keepAlive(work, { maxWaitMs: 4000 }),
       });
     } catch (e) {
       console.error("[capacity-waitlist] activate hook failed", (e as Error)?.message ?? e);

@@ -58,6 +58,10 @@ export function ApplicationStatusCell({
             <BlacklistedBadge title={display.title} />
             <ChevronDown className="h-3 w-3 shrink-0" />
           </span>
+        ) : isActiveRenter ? (
+          // Active always wins: a leftover waitlist hold never hides a renter
+          // who has an active rental (Kameron, Dec 17 2026: showed Waitlist #8).
+          <StatusPill status="active" caret />
         ) : held ? (
           <span
             title={`Underlying stage: ${status ?? "—"}${holdPosition ? ` · Waitlist #${holdPosition}` : ""}`}
@@ -67,9 +71,7 @@ export function ApplicationStatusCell({
             <ChevronDown className="h-3 w-3 shrink-0" />
           </span>
         ) : status ? (
-          isActiveRenter ? (
-            <StatusPill status="active" caret />
-          ) : status === "active" && !hasOpenRental ? (
+          status === "active" && !hasOpenRental ? (
             <span
               title="Marked Active, but no active rental exists. Status unchanged pending review."
               className="inline-flex items-center gap-1 rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-[11px] font-medium text-[#946800]"
