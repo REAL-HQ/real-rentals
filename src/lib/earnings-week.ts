@@ -86,6 +86,37 @@ export function earningsWeekOptions(today: string, firstYear?: number | null): {
   return out;
 }
 
+/**
+ * The year a week is filed under (Dolmar, Dec 17 2026: Week view gets the Year dropdown too): the year of its
+ * last day through today, so Saturday for a finished week and today for the week now running (the same day
+ * the page scope takes its month and year from). A week that crosses New Year ("Dec 27 – Jan 2") is filed
+ * under the new year once it has run into it, so every week sits in exactly one year and none is lost.
+ */
+export function earningsWeekYear(start: string, today: string): number {
+  const from = weekStartOf(start);
+  const end = weekEndOf(from);
+  const last = isDay(today) && today >= from && today < end ? today : end;
+  return Number(last.slice(0, 4));
+}
+
+/**
+ * The Week dropdown for one year, newest first: every week filed under that year (earningsWeekYear), never a
+ * week after this one. This year starts at this week; an earlier year starts at its last week. A year that
+ * has not started has none.
+ */
+export function earningsWeekOptionsForYear(year: number, today: string): { value: string; label: string }[] {
+  if (!Number.isInteger(year) || year < 1000 || year > 9999 || !isDay(today)) return [];
+  const out: { value: string; label: string }[] = [];
+  // The newest week that can be filed under the year is the one holding Dec 31: every later week ends in the next year.
+  let start = clampWeek(String(year) + "-12-31", today);
+  for (let guard = 0; guard < 60; start = addDaysISO(start, -7), guard++) {
+    const filed = earningsWeekYear(start, today);
+    if (filed < year) break;
+    if (filed === year) out.push({ value: start, label: earningsWeekLabel(start) });
+  }
+  return out;
+}
+
 /** Any day inside a week, or a week's own Sunday: that week's Sunday, but never a week after today's. */
 export function clampWeek(day: string, today: string): string {
   const start = weekStartOf(day);

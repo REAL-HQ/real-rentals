@@ -45,9 +45,9 @@ import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
 import { NetGoalButton } from "./ByVehicleControls";
 import { EarningsScopeFilters } from "./EarningsScopeFilters";
-import { BREAKDOWN_GRAINS, breakdownGrain, breakdownGrainLabel, breakdownGrainSearch, earningsLeaveSearch, earningsPagePeriod, earningsPageScope, earningsPageSearch, earningsPageWindow, withPageBar, withPageMode, withPageMonth, withPageWeek, withPageYear, type BreakdownGrain, type EarningsPageScope } from "@/lib/earnings-page-scope";
+import { BREAKDOWN_GRAINS, breakdownGrain, breakdownGrainLabel, breakdownGrainSearch, earningsLeaveSearch, earningsPagePeriod, earningsPageScope, earningsPageSearch, earningsPageWindow, withPageBar, withPageMode, withPageMonth, withPageWeek, withPageWeekYear, withPageYear, type BreakdownGrain, type EarningsPageScope } from "@/lib/earnings-page-scope";
 import { breakdownNoun, breakdownRows } from "@/lib/earnings-breakdown";
-import { earningsWeekOptions } from "@/lib/earnings-week";
+import { earningsWeekOptionsForYear } from "@/lib/earnings-week";
 import { ProfitAndLoss, useExpenseVehicles, useVehiclePl } from "../ExpensesPanel";
 import { FixedCostsPanel } from "../FixedCostsPanel";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR } from "@/lib/fixed-costs";
@@ -547,9 +547,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       : state.view === "revenue"
         ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
         : null;
-  // The Week dropdown (Week mode): this week and every earlier week, back to the first year with anything recorded.
-  const firstActiveYear = owner.view?.activityYears?.length ? Math.min(...owner.view.activityYears) : null;
-  const weekChoices = useMemo(() => earningsWeekOptions(day, firstActiveYear), [day, firstActiveYear]);
+  // The Week dropdown (Week mode): the weeks of the year in the Year dropdown beside it, newest first (this week for this year).
+  const weekYear = pageScope.week ? pageScope.year ?? Number(day.slice(0, 4)) : null;
+  const weekChoices = useMemo(() => (weekYear === null ? [] : earningsWeekOptionsForYear(weekYear, day)), [weekYear, day]);
   // Overview search narrows its tables (By Vehicle, By Category, renters, manager vehicles); Summary has no list.
   const showSearch = !(state.view === "overview" && source === "owner_pnl" && (state.report === "summary" || state.report === "by_month"));
 
@@ -573,7 +573,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             onWeek={(week) => setPageScope(withPageWeek(pageScope, week, day))}
             onVehicle={(vehicleId) => setPageScope({ ...pageScope, vehicleId })}
             onMonth={(month) => setPageScope(withPageMonth(pageScope, month, day))}
-            onYear={(year) => setPageScope(withPageYear(pageScope, year))}
+            onYear={(year) => setPageScope(pageScope.week && year !== null ? withPageWeekYear(pageScope, year, day) : withPageYear(pageScope, year))}
           >
             {popoverKeys.length ? (
               <FiltersButton
