@@ -143,8 +143,12 @@ export function summarizeBalance(payments: readonly Record<string, any>[], renta
   const open = payments.filter((p) => owed(p) > 0).sort((a, b) => String(a.due_date ?? "").localeCompare(String(b.due_date ?? "")));
   const overdue = open.filter((p) => p.due_date && String(p.due_date) < today && !isUnpaidReservationFee(p));
   const returnBalance = rental ? Math.max(0, num(rental.balance_due_cents) / 100) : 0;
+  const rowsOwed = open.reduce((s, p) => s + owed(p), 0);
+  // After a return the balance is the closeout total and already includes the rows open at return, so the
+  // larger of the two is owed, not both (Heather: $600 in rows and a $600 return balance read as $1,200).
+  const ended = !!rental && !!String(rental.status ?? "").trim() && String(rental.status).trim().toLowerCase() !== "active";
   return {
-    total_owed: money(open.reduce((s, p) => s + owed(p), 0) + returnBalance),
+    total_owed: money(ended ? Math.max(rowsOwed, returnBalance) : rowsOwed + returnBalance),
     overdue_owed: money(overdue.reduce((s, p) => s + owed(p), 0)),
     late_fees_owed: money(open.reduce((s, p) => s + num(p.late_fees), 0)),
     return_balance: money(returnBalance),

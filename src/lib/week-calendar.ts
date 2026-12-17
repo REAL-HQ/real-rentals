@@ -30,6 +30,7 @@ import {
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
+import { paymentReasonNote } from "@/lib/payment-category";
 import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
@@ -74,6 +75,8 @@ export type WeekScheduledItem = {
   applied: WeekAppliedPayment[];
   /** Deals that changed or created this item (deal-schedule.ts). */
   dealIds?: string[];
+  /** What staff typed for a fee, damage or other charge, when there is one. */
+  note?: string;
 };
 
 /** One collected payment applied to a scheduled due. */
@@ -107,6 +110,8 @@ export type WeekCollectedItem = {
   paidAt: string | null;
   /** Days after the due. Null when this receipt is not tied to a due. */
   daysFromDue: number | null;
+  /** What staff typed for a fee, damage or other charge, when there is one. */
+  note?: string;
 };
 
 export type WeekDay = {
@@ -244,7 +249,8 @@ export function expectedItemsInRange(args: {
     if (NOT_EXPECTED.has(statusOf(p))) continue;
     const d = ymd(p.dueDate);
     if (!d || d < from || d > through) continue;
-    out.push({ key: `${rental.id}:charge:${p.id ?? d}`, rentalId: rental.id, date: d, kind, label: oneOffLabel(p), amount: money(n(p.amount)), paymentId: p.id ?? null });
+    const note = paymentReasonNote(p);
+    out.push({ key: `${rental.id}:charge:${p.id ?? d}`, rentalId: rental.id, date: d, kind, label: oneOffLabel(p), amount: money(n(p.amount)), paymentId: p.id ?? null, ...(note ? { note } : {}) });
   }
   return out;
 }
@@ -266,6 +272,7 @@ function collectedShape(p: LedgerPayment, day: string, amount: number, timing: {
     paidDay: timing.paidDay,
     paidAt: timing.paidAt,
     daysFromDue: timing.daysFromDue,
+    ...(paymentReasonNote(p) ? { note: paymentReasonNote(p)! } : {}),
   };
 }
 
