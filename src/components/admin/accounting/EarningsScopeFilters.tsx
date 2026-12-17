@@ -16,8 +16,9 @@ const MODE_ITEMS: readonly { id: EarningsPeriodMode; label: string }[] = [{ id: 
  * (the Filters button). It drives the headline, the chart, the cards and every report below; the
  * By Vehicle table has no period controls of its own.
  *
- * Month | Week switch (Dec 16 2026): Month mode shows the Month and Year dropdowns; Week mode shows one Week
- * dropdown ("Dec 13 – Dec 19", this week first, every earlier week after it) in their place.
+ * Month | Week switch (Dec 16 2026): Month mode shows the Month and Year dropdowns; Week mode shows the Week
+ * dropdown ("Dec 13 – Dec 19", newest first) in the Month dropdown's place, then the same Year dropdown
+ * (Dec 17 2026), which scopes the weeks to that year. Week mode has no All Years.
  */
 export function EarningsScopeFilters({
   vehicles,
@@ -92,6 +93,20 @@ export function EarningsScopeFilters({
             {weeks.some((option) => option.value === week) ? null : <option value={week}>{earningsWeekLabel(week)}</option>}
             {weeks.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </AppSelect>
+        </div>
+      ) : null}
+      {week && onWeek ? (
+        <div className="w-32 max-sm:min-w-0 max-sm:flex-1">
+          <SearchableSelect
+            label="Year"
+            allLabel="Year"
+            allowAll={false}
+            searchable={false}
+            testId={`${testId}-year`}
+            options={years.map((y) => ({ value: String(y), label: String(y) }))}
+            value={year == null ? "" : String(year)}
+            onChange={(v) => { const next = Number(v); if (Number.isInteger(next) && next > 0) onYear(next); }}
+          />
         </div>
       ) : null}
       {!week ? (<>

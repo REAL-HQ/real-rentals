@@ -16,7 +16,7 @@ import { periodDays } from "@/lib/accounting-filters";
 import { vehicleTablePeriod, vehicleTableScope, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { MONTH_LABELS, earningsAccountingWindow, earningsPeriodWindow, earningsSelectionFromRange, earningsYearOptions, formatEarningsDate, formatEarningsSpan } from "@/lib/earnings-hub";
 import { PNL_PRESETS, type PnlPreset } from "@/lib/owner-pnl-range";
-import { clampWeek, earningsWeekDates, earningsWeekLabel, earningsWeekWindow, isDay, weekStartOf } from "@/lib/earnings-week";
+import { clampWeek, earningsWeekDates, earningsWeekLabel, earningsWeekOptionsForYear, earningsWeekWindow, earningsWeekYear, isDay, weekStartOf } from "@/lib/earnings-week";
 
 export type EarningsPageScope = {
   /** A calendar year, or null for All Years. */
@@ -57,6 +57,16 @@ function weekMonthYear(week: string, today: string): { year: number; month: numb
 export function withPageWeek(scope: EarningsPageScope, day: string, today: string): EarningsPageScope {
   const week = clampWeek(isDay(day) ? day : today, today);
   return { ...scope, ...weekMonthYear(week, today), week };
+}
+
+/**
+ * The Year dropdown in Week mode: the newest week filed under that year (this week for this year, the
+ * year's last week for an earlier one), staying in Week mode. The year already shown keeps its week.
+ */
+export function withPageWeekYear(scope: EarningsPageScope, year: number, today: string): EarningsPageScope {
+  if (scope.week && earningsWeekYear(scope.week, today) === year) return scope;
+  const week = earningsWeekOptionsForYear(year, today)[0]?.value;
+  return week ? withPageWeek(scope, week, today) : scope;
 }
 
 /** Month mode or Week mode. Week opens this week; Month opens the month the week was in. */
