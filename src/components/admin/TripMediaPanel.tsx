@@ -17,6 +17,7 @@ import { deleteConditionMedia } from "@/lib/inspections.functions";
 import { CONDITION_SECTIONS, ROLE_SUBSECTION, groupConditionPhotos } from "@/lib/condition-photos";
 import { TRIP_MEDIA_ACCEPT, TRIP_MEDIA_MAX_BYTES } from "@/lib/trip-media";
 import { MicroLabel } from "./ui";
+import { InternalNoteEditor } from "./InternalNoteEditor";
 
 type Media = Awaited<ReturnType<typeof listTripMedia>>[number];
 
@@ -287,6 +288,7 @@ function Grid({
                 <Trash2 className="w-3 h-3" />
               </button>
             </div>
+            <InternalNoteEditor photoId={m.id} note={m.internal_notes} />
           </figcaption>
         </figure>
       ))}

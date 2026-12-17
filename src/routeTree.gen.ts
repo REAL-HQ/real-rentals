@@ -62,18 +62,19 @@ import { Route as ApiPublicFleetApplicantsRouteImport } from './routes/api/publi
 import { Route as ApiPublicFleetAssignVehicleRouteImport } from './routes/api/public/fleet/assign-vehicle'
 import { Route as ApiPublicFleetBackgroundReportRouteImport } from './routes/api/public/fleet/background-report'
 import { Route as ApiPublicFleetContactStatusRouteImport } from './routes/api/public/fleet/contact-status'
+import { Route as ApiPublicFleetDealsRouteImport } from './routes/api/public/fleet/deals'
 import { Route as ApiPublicFleetDriverDocumentRouteImport } from './routes/api/public/fleet/driver-document'
 import { Route as ApiPublicFleetGpsReadingsRouteImport } from './routes/api/public/fleet/gps-readings'
 import { Route as ApiPublicFleetHandoffRouteImport } from './routes/api/public/fleet/handoff'
 import { Route as ApiPublicFleetInsuranceAppliedRouteImport } from './routes/api/public/fleet/insurance-applied'
 import { Route as ApiPublicFleetInsuranceCardRouteImport } from './routes/api/public/fleet/insurance-card'
+import { Route as ApiPublicFleetInternalNotesRouteImport } from './routes/api/public/fleet/internal-notes'
 import { Route as ApiPublicFleetLatePickupReviewRouteImport } from './routes/api/public/fleet/late-pickup-review'
 import { Route as ApiPublicFleetLicenseFactsRouteImport } from './routes/api/public/fleet/license-facts'
 import { Route as ApiPublicFleetMileageReadingRouteImport } from './routes/api/public/fleet/mileage-reading'
 import { Route as ApiPublicFleetMissingItemsRouteImport } from './routes/api/public/fleet/missing-items'
 import { Route as ApiPublicFleetMonthlyInspectionRouteImport } from './routes/api/public/fleet/monthly-inspection'
 import { Route as ApiPublicFleetPaymentTextPauseRouteImport } from './routes/api/public/fleet/payment-text-pause'
-import { Route as ApiPublicFleetDealsRouteImport } from './routes/api/public/fleet/deals'
 import { Route as ApiPublicFleetPickupSlotsRouteImport } from './routes/api/public/fleet/pickup-slots'
 import { Route as ApiPublicFleetProfileNoteRouteImport } from './routes/api/public/fleet/profile-note'
 import { Route as ApiPublicFleetRefundReservationRouteImport } from './routes/api/public/fleet/refund-reservation'
@@ -378,6 +379,11 @@ const ApiPublicFleetContactStatusRoute =
     path: '/api/public/fleet/contact-status',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetDealsRoute = ApiPublicFleetDealsRouteImport.update({
+  id: '/api/public/fleet/deals',
+  path: '/api/public/fleet/deals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFleetDriverDocumentRoute =
   ApiPublicFleetDriverDocumentRouteImport.update({
     id: '/api/public/fleet/driver-document',
@@ -405,6 +411,12 @@ const ApiPublicFleetInsuranceCardRoute =
   ApiPublicFleetInsuranceCardRouteImport.update({
     id: '/api/public/fleet/insurance-card',
     path: '/api/public/fleet/insurance-card',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicFleetInternalNotesRoute =
+  ApiPublicFleetInternalNotesRouteImport.update({
+    id: '/api/public/fleet/internal-notes',
+    path: '/api/public/fleet/internal-notes',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicFleetLatePickupReviewRoute =
@@ -441,12 +453,6 @@ const ApiPublicFleetPaymentTextPauseRoute =
   ApiPublicFleetPaymentTextPauseRouteImport.update({
     id: '/api/public/fleet/payment-text-pause',
     path: '/api/public/fleet/payment-text-pause',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPublicFleetDealsRoute =
-  ApiPublicFleetDealsRouteImport.update({
-    id: '/api/public/fleet/deals',
-    path: '/api/public/fleet/deals',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicFleetPickupSlotsRoute =
@@ -636,18 +642,19 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
+  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
+  '/api/public/fleet/internal-notes': typeof ApiPublicFleetInternalNotesRoute
   '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
   '/api/public/fleet/payment-text-pause': typeof ApiPublicFleetPaymentTextPauseRoute
-  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/pickup-slots': typeof ApiPublicFleetPickupSlotsRoute
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
@@ -726,18 +733,19 @@ export interface FileRoutesByTo {
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
+  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
+  '/api/public/fleet/internal-notes': typeof ApiPublicFleetInternalNotesRoute
   '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
   '/api/public/fleet/payment-text-pause': typeof ApiPublicFleetPaymentTextPauseRoute
-  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/pickup-slots': typeof ApiPublicFleetPickupSlotsRoute
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
@@ -817,18 +825,19 @@ export interface FileRoutesById {
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
+  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
+  '/api/public/fleet/internal-notes': typeof ApiPublicFleetInternalNotesRoute
   '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
   '/api/public/fleet/payment-text-pause': typeof ApiPublicFleetPaymentTextPauseRoute
-  '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/pickup-slots': typeof ApiPublicFleetPickupSlotsRoute
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
@@ -909,18 +918,19 @@ export interface FileRouteTypes {
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
     | '/api/public/fleet/contact-status'
+    | '/api/public/fleet/deals'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
+    | '/api/public/fleet/internal-notes'
     | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
     | '/api/public/fleet/payment-text-pause'
-    | '/api/public/fleet/deals'
     | '/api/public/fleet/pickup-slots'
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
@@ -999,18 +1009,19 @@ export interface FileRouteTypes {
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
     | '/api/public/fleet/contact-status'
+    | '/api/public/fleet/deals'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
+    | '/api/public/fleet/internal-notes'
     | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
     | '/api/public/fleet/payment-text-pause'
-    | '/api/public/fleet/deals'
     | '/api/public/fleet/pickup-slots'
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
@@ -1089,18 +1100,19 @@ export interface FileRouteTypes {
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
     | '/api/public/fleet/contact-status'
+    | '/api/public/fleet/deals'
     | '/api/public/fleet/driver-document'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
+    | '/api/public/fleet/internal-notes'
     | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
     | '/api/public/fleet/payment-text-pause'
-    | '/api/public/fleet/deals'
     | '/api/public/fleet/pickup-slots'
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
@@ -1180,18 +1192,19 @@ export interface RootRouteChildren {
   ApiPublicFleetAssignVehicleRoute: typeof ApiPublicFleetAssignVehicleRoute
   ApiPublicFleetBackgroundReportRoute: typeof ApiPublicFleetBackgroundReportRoute
   ApiPublicFleetContactStatusRoute: typeof ApiPublicFleetContactStatusRoute
+  ApiPublicFleetDealsRoute: typeof ApiPublicFleetDealsRoute
   ApiPublicFleetDriverDocumentRoute: typeof ApiPublicFleetDriverDocumentRoute
   ApiPublicFleetGpsReadingsRoute: typeof ApiPublicFleetGpsReadingsRoute
   ApiPublicFleetHandoffRoute: typeof ApiPublicFleetHandoffRoute
   ApiPublicFleetInsuranceAppliedRoute: typeof ApiPublicFleetInsuranceAppliedRoute
   ApiPublicFleetInsuranceCardRoute: typeof ApiPublicFleetInsuranceCardRoute
+  ApiPublicFleetInternalNotesRoute: typeof ApiPublicFleetInternalNotesRoute
   ApiPublicFleetLatePickupReviewRoute: typeof ApiPublicFleetLatePickupReviewRoute
   ApiPublicFleetLicenseFactsRoute: typeof ApiPublicFleetLicenseFactsRoute
   ApiPublicFleetMileageReadingRoute: typeof ApiPublicFleetMileageReadingRoute
   ApiPublicFleetMissingItemsRoute: typeof ApiPublicFleetMissingItemsRoute
   ApiPublicFleetMonthlyInspectionRoute: typeof ApiPublicFleetMonthlyInspectionRoute
   ApiPublicFleetPaymentTextPauseRoute: typeof ApiPublicFleetPaymentTextPauseRoute
-  ApiPublicFleetDealsRoute: typeof ApiPublicFleetDealsRoute
   ApiPublicFleetPickupSlotsRoute: typeof ApiPublicFleetPickupSlotsRoute
   ApiPublicFleetProfileNoteRoute: typeof ApiPublicFleetProfileNoteRoute
   ApiPublicFleetRefundReservationRoute: typeof ApiPublicFleetRefundReservationRoute
@@ -1590,6 +1603,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetContactStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/deals': {
+      id: '/api/public/fleet/deals'
+      path: '/api/public/fleet/deals'
+      fullPath: '/api/public/fleet/deals'
+      preLoaderRoute: typeof ApiPublicFleetDealsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/driver-document': {
       id: '/api/public/fleet/driver-document'
       path: '/api/public/fleet/driver-document'
@@ -1623,6 +1643,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/fleet/insurance-card'
       fullPath: '/api/public/fleet/insurance-card'
       preLoaderRoute: typeof ApiPublicFleetInsuranceCardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/fleet/internal-notes': {
+      id: '/api/public/fleet/internal-notes'
+      path: '/api/public/fleet/internal-notes'
+      fullPath: '/api/public/fleet/internal-notes'
+      preLoaderRoute: typeof ApiPublicFleetInternalNotesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/fleet/late-pickup-review': {
@@ -1665,13 +1692,6 @@ declare module '@tanstack/react-router' {
       path: '/api/public/fleet/payment-text-pause'
       fullPath: '/api/public/fleet/payment-text-pause'
       preLoaderRoute: typeof ApiPublicFleetPaymentTextPauseRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/fleet/deals': {
-      id: '/api/public/fleet/deals'
-      path: '/api/public/fleet/deals'
-      fullPath: '/api/public/fleet/deals'
-      preLoaderRoute: typeof ApiPublicFleetDealsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/fleet/pickup-slots': {
@@ -1892,18 +1912,19 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetAssignVehicleRoute: ApiPublicFleetAssignVehicleRoute,
   ApiPublicFleetBackgroundReportRoute: ApiPublicFleetBackgroundReportRoute,
   ApiPublicFleetContactStatusRoute: ApiPublicFleetContactStatusRoute,
+  ApiPublicFleetDealsRoute: ApiPublicFleetDealsRoute,
   ApiPublicFleetDriverDocumentRoute: ApiPublicFleetDriverDocumentRoute,
   ApiPublicFleetGpsReadingsRoute: ApiPublicFleetGpsReadingsRoute,
   ApiPublicFleetHandoffRoute: ApiPublicFleetHandoffRoute,
   ApiPublicFleetInsuranceAppliedRoute: ApiPublicFleetInsuranceAppliedRoute,
   ApiPublicFleetInsuranceCardRoute: ApiPublicFleetInsuranceCardRoute,
+  ApiPublicFleetInternalNotesRoute: ApiPublicFleetInternalNotesRoute,
   ApiPublicFleetLatePickupReviewRoute: ApiPublicFleetLatePickupReviewRoute,
   ApiPublicFleetLicenseFactsRoute: ApiPublicFleetLicenseFactsRoute,
   ApiPublicFleetMileageReadingRoute: ApiPublicFleetMileageReadingRoute,
   ApiPublicFleetMissingItemsRoute: ApiPublicFleetMissingItemsRoute,
   ApiPublicFleetMonthlyInspectionRoute: ApiPublicFleetMonthlyInspectionRoute,
   ApiPublicFleetPaymentTextPauseRoute: ApiPublicFleetPaymentTextPauseRoute,
-  ApiPublicFleetDealsRoute: ApiPublicFleetDealsRoute,
   ApiPublicFleetPickupSlotsRoute: ApiPublicFleetPickupSlotsRoute,
   ApiPublicFleetProfileNoteRoute: ApiPublicFleetProfileNoteRoute,
   ApiPublicFleetRefundReservationRoute: ApiPublicFleetRefundReservationRoute,

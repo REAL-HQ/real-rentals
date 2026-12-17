@@ -1,7 +1,7 @@
 # FLEET API: Every Endpoint
 
-All endpoints: `POST`, JSON body (exceptions: `vehicle-expenses` also answers `GET`, and
-`rental-pickup-odometer` also answers `PATCH`), `Authorization: Bearer <FLEET_API_KEY>`
+All endpoints: `POST`, JSON body (exceptions: `vehicle-expenses` also answers `GET`,
+`rental-pickup-odometer` also answers `PATCH`, and `internal-notes` answers `GET`, `POST` and `PATCH`), `Authorization: Bearer <FLEET_API_KEY>`
 (compared in constant time; under 24 characters means "not configured", `503`),
 `Cache-Control: no-store` JSON replies. Every write is audited as
 "FLEET (automated)". FLEET may decline (`applicant-decision`, reason required;
@@ -44,6 +44,7 @@ Base: `https://drivereal.com/api/public/fleet/`
 | `vehicle-expenses-list` | the same list for callers that can only POST | [below](#vehicle-expenses) |
 | `rental-inspection-photo` | add one Pickup or Return photo to a rental, shown as Ours; renter not notified (switch, Off) | [below](#rental-inspection-photo) |
 | `rental-pickup-odometer` | `PATCH` set a rental's pickup odometer; lowering needs `force` and a note (switch, Off) | [below](#rental-pickup-odometer) |
+| `internal-notes` | `GET` / `POST {action:"list"}` read the team-only Internal Notes on a rental's Pickup / Return photos or a lead's documents; `POST` / `PATCH` add, change or clear one (no switch; never shown to renters) | [below](#internal-notes) |
 
 Events the site sends FLEET (signed webhooks): [fleet-webhooks.md](fleet-webhooks.md).
 
@@ -689,3 +690,63 @@ Reply `200`:
   "status": "valid"
 }
 ```
+
+## internal-notes
+
+`https://drivereal.com/api/public/fleet/internal-notes`. One team-only note on
+a Pickup / Return photo (`condition_media`) or a driver profile document.
+Staff see and edit the same note: **Add Note** on the photo (driver profile →
+Pictures) and on the file (driver profile → Documents). **A note is never
+shown to the renter**: not in the portal, not in the renter's file lists, not
+on a shared copy, whatever `renter_preview` says. It is stored in its own
+table (`internal_notes`) that a renter cannot read, not on the photo or
+document row. No automation switch: a note sends nothing and changes no photo,
+document, rental, payment or driver. Every change is audited as
+`photo.internal_note` / `document.internal_note` ("FLEET (automated)").
+
+**Set** (add, change or clear): `POST` or `PATCH`.
+
+```json
+{ "photo_id": "8f3f3c4a-6cd4-450c-b749-a7be91526260", "note": "Taken late: car was recovered Nov 19." }
+```
+
+```bash
+curl -sS -X PATCH https://drivereal.com/api/public/fleet/internal-notes \
+  -H "Authorization: Bearer <FLEET_API_KEY>" -H "Content-Type: application/json" \
+  -d '{"photo_id":"<photo id>","note":"Taken late: car was recovered Nov 19."}'
+```
+
+- Exactly one of `photo_id` (the `photo_id` from `rental-inspection-photo`, or the
+  id in a list) or `document_id`. Both or neither is `400`.
+- `note` is required: text up to 2000 characters (line breaks kept), or `""`
+  / `null` to clear it. Over 2000, or not text, is `400`.
+- The note is the whole note (replace, not append). Repeating a call is
+  harmless: `changed` is `false` and nothing is audited the second time.
+- `404` photo or document not found; an Owner Only document reads as not found.
+  `403` `restricted_document` for a document only an Owner may open (the
+  verification recording).
+- `503` `notes_not_enabled`: the site's notes table has not been turned on yet.
+  Nothing was saved. (Lists still work and show `internal_notes: null`.)
+
+Reply `200`:
+
+```json
+{ "ok": true, "target": "photo", "id": "8f3f3c4a-6cd4-450c-b749-a7be91526260",
+  "internal_notes": "Taken late: car was recovered Nov 19.", "changed": true, "cleared": false }
+```
+
+**Read**: `GET ?photo_id=` | `?document_id=` | `?rental_id=` | `?lead_id=`
+(exactly one), or `POST {"action":"list", "rental_id": "…"}` for callers that can
+only POST. `rental_id` lists that rental's Pickup / Return / Issues photos;
+`lead_id` lists the lead's photos and documents (Owner Only and Owner-tier
+documents are never listed). Up to 500 each, oldest first. No file paths or links.
+
+```json
+{ "ok": true,
+  "photos": [{ "id": "…", "rental_id": "…", "lead_id": "…", "stage": "return", "caption": "Repo Photo 1 - Floor Mat",
+               "file_name": "…", "media_type": "photo", "added_by": "team", "created_at": "…", "internal_notes": "Taken late: …" }],
+  "documents": [{ "id": "…", "lead_id": "…", "category": "license_front", "label": null, "file_name": "…",
+                  "is_current": true, "created_at": "…", "internal_notes": null }] }
+```
+
+`stage` is `pickup`, `return`, `issue` or `other`; `added_by` is `team` or `renter`.
