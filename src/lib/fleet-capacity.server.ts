@@ -200,7 +200,14 @@ export function scheduleCapacitySideEffects(
   );
 }
 
-/** Eligible: approved, not deleted, no active rental, not already held. */
+/**
+ * Rental statuses that already have a car for the applicant. An applicant with
+ * one of these is never auto-waitlisted (Kameron, Dec 9 2026: his pending
+ * reservation took the last car and he was enrolled anyway).
+ */
+export const NO_WAITLIST_RENTAL_STATUSES = ["active", "pending_reservation", "reserved", "on_hold"] as const;
+
+/** Eligible: approved, not deleted, no active or pending rental, not already held. */
 export async function enrollApprovedApplicants(
   admin: Admin,
   opts: { now?: Date; onlyApplicationId?: string } = {},
@@ -219,7 +226,7 @@ export async function enrollApprovedApplicants(
         admin.from("application_waitlist_holds").select("id,application_id", { count: "exact" }).in("application_id", slice).is("removed_at", null).order("id").range(from, to),
       ),
       readInBatches(ids, (slice, from, to) =>
-        admin.from("rentals").select("id,application_id", { count: "exact" }).in("application_id", slice).eq("status", "active").order("id").range(from, to),
+        admin.from("rentals").select("id,application_id", { count: "exact" }).in("application_id", slice).in("status", [...NO_WAITLIST_RENTAL_STATUSES]).order("id").range(from, to),
       ),
     ]);
   } catch (e) {
@@ -297,6 +304,40 @@ async function insertHold(admin: Admin, applicationId: string, now: Date): Promi
     return false;
   }
   return true;
+}
+
+/**
+ * After Activate Rental: close the renter's hold inside the request (awaited),
+ * then run the rest of the capacity side effects through keepAlive so they are
+ * not cut off when the response is sent. A bare void promise was cut off on
+ * Dec 15 2026 and left Kameron's hold open (Drivers showed Waitlist #8).
+ * Never throws.
+ */
+export async function releaseActivatedRenterHold(
+  admin: Admin,
+  opts: {
+    applicationId: string;
+    vehicleId?: string | null;
+    removedBy: string | null;
+    keepAlive?: (work: Promise<unknown>) => Promise<unknown>;
+  },
+): Promise<number> {
+  let released = 0;
+  try {
+    released = await releaseHold(admin, opts.applicationId, opts.removedBy);
+  } catch (e) {
+    console.error("[capacity-waitlist] activation hold release failed", (e as Error)?.message ?? e);
+  }
+  try {
+    const after = await readFleetCapacity(admin);
+    const capacityBefore = after == null ? null : after + 1;
+    const work = applyCapacitySideEffects(admin, { vehicleId: opts.vehicleId ?? null, capacityBefore });
+    if (opts.keepAlive) await opts.keepAlive(work);
+    else await work;
+  } catch (e) {
+    console.error("[capacity-waitlist] activation side effects failed", (e as Error)?.message ?? e);
+  }
+  return released;
 }
 
 /**

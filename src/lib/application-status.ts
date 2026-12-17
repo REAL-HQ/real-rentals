@@ -376,7 +376,8 @@ export function applicationFilterCount(
 ): number | null {
   if (key === "waitlist") {
     if (waitlistCount == null) return null;
-    return waitlistCount + drivers.filter((driver) => held.has(driver.id) || driver.status === WAITLIST_APPLICATION_STATUS).length;
+    // An active renter is never counted on the waitlist, even with a leftover hold.
+    return waitlistCount + drivers.filter((driver) => !activeIds.has(driver.id) && (held.has(driver.id) || driver.status === WAITLIST_APPLICATION_STATUS)).length;
   }
   if (key === "all") return drivers.length;
   if (key === "active") return drivers.filter((driver) => activeIds.has(driver.id)).length;
