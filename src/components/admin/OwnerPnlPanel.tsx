@@ -24,6 +24,7 @@ import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatementRows, type AttentionItem, type StatementRow } from "@/lib/earnings-overview";
 import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
+import { partialMonthGoalReason } from "@/lib/partial-month-goal";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
 import { breakdownRows, type BreakdownRow } from "@/lib/earnings-breakdown";
@@ -515,7 +516,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} /></td> : null}
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} /></td> : null}
                         {showReserve ? (
                           <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
@@ -861,7 +862,7 @@ export function ActualNetCell({ cents, period }: { cents: number | null; period?
 }
 
 /** Projected Net in dark text (red when it is a loss), with the gap to the car's scaled net goal under it. Centered. */
-export function ProjectedNetCell({ projected, period, fleet = false, metrics }: { /** The statement's figures for the row: the tooltip says how the amount adds up. */ metrics?: EarningsMetrics | undefined; projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
+export function ProjectedNetCell({ projected, period, fleet = false, metrics, firstRentedDay }: { /** The statement's figures for the row: the tooltip says how the amount adds up. */ metrics?: EarningsMetrics | undefined; /** The car's first day out on a rental in the period (PnlCarRow firstRentedDayInRange). Month view: a mid-month start explains a short goal. */ firstRentedDay?: string | null | undefined; projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const gap = goalGap(projected);
   if (fleet) {
@@ -876,11 +877,13 @@ export function ProjectedNetCell({ projected, period, fleet = false, metrics }: 
   const scaled = "factor" in projected ? projected : null;
   const how = scaled && scaled.factor !== 1 ? ` (${money(scaled.monthlyGoalCents)} a month × ${monthsText(scaled.factor)})` : " a month";
   const projectedHow = metrics ? projectedNetBreakdown(metrics) : scaled && scaled.factor !== 1 ? `Projected: ${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}.` : "Projected: monthly rent minus fixed monthly costs.";
-  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""} ${projectedHow}`;
+  const partial = partialMonthGoalReason({ period, firstRentedDay, netCents: projected.netCents, goalCents: projected.goalCents });
+  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""}${partial ? ` ${partial.tip}` : ""} ${projectedHow}`;
   return (
     <span className="inline-flex flex-col items-center leading-tight" title={goalTip}>
       <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
       {gap ? <span className="text-[11px] font-medium" style={{ color: gap.met ? STATUS_TEXT.green : STATUS_TEXT.red }} data-testid="pnl-car-goal" data-goal={gap.met ? "met" : "below"}>{gap.text}</span> : null}
+      {partial ? <span className="whitespace-nowrap text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }} data-testid="pnl-car-goal-reason">{partial.cellText}</span> : null}
     </span>
   );
 }

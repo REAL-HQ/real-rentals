@@ -15,6 +15,7 @@ import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
+import { NOT_RENTED_STATUSES, RENTED_STATUSES, firstRentedDayInRange } from "@/lib/partial-month-goal";
 import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-through";
 import {
   OWNER_INCOME_SOURCES,
@@ -126,6 +127,12 @@ export type PnlCarRow = {
   projected?: ProjectedCarNet;
   /** The first day this car was ever out on a rental (started, not just reserved). Null when it never was. Scales Projected Net for a year or All Time. */
   firstRentalDate?: string | null;
+  /**
+   * The first day of the range this car was out on a rental, clamped to the range start, across
+   * every rental of the car (partial-month-goal firstRentedDayInRange). Null when it never was.
+   * Month view: a day after the 1st means the rental started mid-month.
+   */
+  firstRentedDayInRange?: string | null;
   /**
    * Who has the car today: the driver of its active rental, else of the rental holding it
    * (reserved, pending reservation, on hold). Null when nobody has it. Ignores the period and
@@ -299,8 +306,8 @@ export const REVENUE_STATUS_LABEL: Record<OwnerRevenueLine["status"], string> = 
 
 const ALL_TIME_FROM = "2019-01-01";
 const TREND_CAP = 36;
-const RENTED = new Set(["active", "rented", "ended", "completed", "closed", "returned", "finished"]);
-const NOT_RENTED = new Set(["cancelled", "canceled", "void", "pending", "reserved", "pending_reservation", "draft"]);
+const RENTED = RENTED_STATUSES;
+const NOT_RENTED = NOT_RENTED_STATUSES;
 const DEPOSIT_RELEASED = new Set(["refunded", "returned", "released", "forfeited"]);
 
 /**
@@ -593,6 +600,7 @@ export function buildOwnerPnlView(input: {
       vehicleStatus: vehicle?.status ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
       firstRentalDate: firstRentals.get(id) ?? null,
+      firstRentedDayInRange: firstRentedDayInRange(directory.rentals, id, input.range.current.from, input.range.current.through),
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
