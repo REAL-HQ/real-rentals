@@ -201,6 +201,13 @@ export async function withUrls(admin: any, rows: any[], includeUrls = true): Pro
   );
 }
 
+/**
+ * What the admin vault list returns: a VaultDocument plus the team-only
+ * Internal Notes. Only adminListDriverDocuments builds this; a driver's own
+ * vault is a plain VaultDocument and never carries a note.
+ */
+export type AdminVaultDocument = VaultDocument & { internal_notes: string | null };
+
 const SELECT =
   "id,kind,category,label,notes,file_name,mime_type,size_bytes,expires_at,is_current,visibility,uploaded_by_role,created_at,storage_bucket,storage_path,review_status,review_note,reviewed_at";
 
@@ -579,7 +586,7 @@ export async function syncApplicationUploads(
 export const adminListDriverDocuments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ applicationId: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }): Promise<VaultDocument[]> => {
+  .handler(async ({ data, context }): Promise<AdminVaultDocument[]> => {
     // Manager and above. A driver's vault holds their licence, their
     // insurance and their identity documents, and the list carries the
     // storage paths that reach the files themselves — so this is not
@@ -611,7 +618,12 @@ export const adminListDriverDocuments = createServerFn({ method: "POST" })
     let q = supabaseAdmin.from("documents").select(SELECT).eq("driver_id", data.applicationId);
     if (!owner) q = q.not("category", "in", `(${RESTRICTED_CATEGORIES.join(",")})`);
     const { data: rows } = await q.order("created_at", { ascending: false });
-    return withUrls(supabaseAdmin, rows ?? []);
+    const docs = await withUrls(supabaseAdmin, rows ?? []);
+    // Team-only Internal Notes, on this admin list only. Never added to a
+    // driver payload (getMyVault, listStoredDriverDocuments).
+    const { loadInternalNotes } = await import("@/lib/internal-notes.server");
+    const notes = await loadInternalNotes(supabaseAdmin, "document", docs.map((d) => d.id));
+    return docs.map((d): AdminVaultDocument => ({ ...d, internal_notes: notes.get(d.id) ?? null }));
   });
 
 /**

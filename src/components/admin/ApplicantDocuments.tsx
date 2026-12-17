@@ -19,6 +19,7 @@ import {
   DOC_CATEGORIES,
   adminListDriverDocuments,
   updateDocumentMeta,
+  type AdminVaultDocument,
   deleteDocument,
   archiveDocument,
   restoreDocument,
@@ -43,6 +44,7 @@ import { IDENTITY_VERIFICATION_ENABLED } from "@/lib/identity-verification";
 import { verifyApprovalIdentity } from "@/lib/identity-verification.functions";
 import { signedAgreementLocked } from "@/lib/signed-agreement-evidence";
 import { useDriverDocumentUpload } from "./use-driver-document-upload";
+import { InternalNoteEditor } from "./InternalNoteEditor";
 import { displayTitleCase } from "@/lib/display-normalize";
 import { REQUIRED_VAULT_CATEGORIES } from "@/lib/required-docs";
 import { DANGER_BADGE_BORDERED } from "@/lib/badge-tone";
@@ -199,7 +201,7 @@ export function ApplicantDocuments({
    * computed with no documents and reported the applicant's uploaded licence
    * as still needed. The drawer loads once and both surfaces read it.
    */
-  docs: VaultDocument[];
+  docs: AdminVaultDocument[];
   loading: boolean;
   /** Re-read the vault after this component changes it. */
   onRefresh: () => Promise<void> | void;
@@ -211,6 +213,8 @@ export function ApplicantDocuments({
   const relocate = useServerFn(moveDocument);
   const review = useServerFn(setDocumentReview);
   const [replacing, setReplacing] = useState<VaultDocument | null>(null);
+  // Team-only Internal Notes, by document id (the admin list is the only source).
+  const notesById = useMemo(() => new Map(docs.map((d) => [d.id, d.internal_notes] as const)), [docs]);
 
   const [busy, setBusy] = useState<string | null>(null);
   const [loose, setLoose] = useState<ViewerDoc | null>(null);
@@ -413,7 +417,7 @@ export function ApplicantDocuments({
   }
 
   const paged = page
-    ? page.ids.map((id) => docs.find((file) => file.id === id)).filter((file): file is VaultDocument => !!file)
+    ? page.ids.map((id) => docs.find((file) => file.id === id)).filter((file): file is AdminVaultDocument => !!file)
     : [];
   const pagedIndex = page ? Math.min(page.index, Math.max(paged.length - 1, 0)) : 0;
   const shown = paged[pagedIndex] ? viewerFor(paged[pagedIndex], page!.title) : loose;
@@ -589,6 +593,7 @@ export function ApplicantDocuments({
                               {!d.url ? <span className="mt-1 block rounded bg-[#FF3B30] px-1.5 py-0.5 text-[10px] text-white">File Missing From Storage</span> : null}
                             </span>
                           </button>
+                          <InternalNoteEditor documentId={d.id} note={notesById.get(d.id) ?? null} tone="tint" />
                           {meta.expiring && (
                             <label className="mt-2 flex items-center gap-1.5 text-[10px] text-[#9A9AA3]">
                               <Clock className="w-3 h-3 shrink-0" />

@@ -236,12 +236,17 @@ export const listTripMedia = createServerFn({ method: "POST" })
     const list = [...rows.values()].sort((a, b) =>
       String(b.created_at).localeCompare(String(a.created_at)),
     );
+    // Team-only Internal Notes (src/lib/internal-notes.ts). This list is staff
+    // only; the renter's photo lists never read the notes table.
+    const { loadInternalNotes } = await import("@/lib/internal-notes.server");
+    const notes = await loadInternalNotes(supabaseAdmin, "photo", list.map((m) => m.id as string));
     return Promise.all(
       list.map(async (m) => {
         const { data: s } = await supabaseAdmin.storage
           .from(m.storage_bucket)
           .createSignedUrl(m.storage_path, 60 * 30);
         return {
+          internal_notes: notes.get(m.id as string) ?? (null as string | null),
           id: m.id as string,
           rental_id: (m.rental_id as string | null) ?? null,
           phase: m.phase as string,

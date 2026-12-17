@@ -271,7 +271,7 @@ import { DocumentReviewAging } from "./DocumentReviewAging";
 import { buildReadinessIndex } from "@/lib/readiness-index";
 import { ApplicantDocuments, REQUIRED_VAULT_CATEGORIES } from "./ApplicantDocuments";
 import { TripMediaPanel } from "./TripMediaPanel";
-import { adminListDriverDocuments, type VaultDocument } from "@/lib/documents.functions";
+import { adminListDriverDocuments, type AdminVaultDocument, type VaultDocument } from "@/lib/documents.functions";
 import { InterviewDrawer } from "./InterviewDrawer";
 import { RecordCallDialog } from "./RecordCallDialog";
 import { acknowledgeApplication } from "@/lib/applications.functions";
@@ -2161,7 +2161,7 @@ function DriverDetail({
    * instead of holding its own copy.
    */
   const listVaultDocs = useServerFn(adminListDriverDocuments);
-  const [vaultDocs, setVaultDocs] = useState<VaultDocument[]>([]);
+  const [vaultDocs, setVaultDocs] = useState<AdminVaultDocument[]>([]);
   const [vaultLoading, setVaultLoading] = useState(true);
   const refreshVault = useCallback(async () => {
     try {
