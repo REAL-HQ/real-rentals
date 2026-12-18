@@ -26,6 +26,7 @@ import {
   paymentNet,
   rentalLedger,
   scheduledRent,
+  scheduledWeekRentAmount,
   type ChargeKind,
   type LedgerPayment,
   type LedgerRental,
@@ -170,6 +171,8 @@ function oneOffLabel(p: LedgerPayment): string {
 /**
  * The same items expectedInRange totals for one rental in [from, through], each on
  * its own day. Sum by kind equals expectedInRange(...).byKind (tested).
+ * A scheduled week that already has a reduced rent invoice uses that invoice
+ * (scheduledWeekRentAmount), the same amount expectedInRange uses.
  */
 type ScheduledDraft = Omit<WeekScheduledItem, "status" | "autopay" | "applied">;
 
@@ -187,13 +190,13 @@ export function expectedItemsInRange(args: {
   const mine = payments.filter((p) => !p.rentalId || p.rentalId === rental.id);
   // A week a payment deal skipped (payment-deal.ts [skip-week]) is not on the weekly schedule.
   const sched = scheduledRent(rental, from, through, plan, skippedRentWeeks(mine));
-  const weekly = n(rental.weeklyRate);
   const rentRows = mine.filter((p) => chargeKindOf(p) === "rent" && !NOT_EXPECTED.has(statusOf(p)) && statusOf(p) !== "refunded" && n(p.amount) > 0.004);
   for (const d of sched.dates) {
     // The rent row billed for this date, when there is one (shown as its status).
-    const inPlan = (x: string) => !!plan && x >= plan.startsOn && (!plan.endsOn || x <= plan.endsOn);
-    const row = rentRows.find((p) => { const due = ymd(p.dueDate); return !!due && !inPlan(due) && Math.abs(daysBetween(d, due)) <= 2; }) ?? null;
-    out.push({ key: `${rental.id}:rent:${d}`, rentalId: rental.id, date: d, kind: "rent", label: "Rent", amount: money(weekly), paymentId: row?.id ?? null });
+    // A reduced invoice (credit already billed, deal then settled) is the week's
+    // rent. Otherwise the amount stays the weekly rate.
+    const bill = scheduledWeekRentAmount({ rental, weekDate: d, rentRows, payments: mine, plan });
+    out.push({ key: `${rental.id}:rent:${d}`, rentalId: rental.id, date: d, kind: "rent", label: "Rent", amount: bill.amount, paymentId: bill.paymentId });
   }
   if (plan && sched.dailyDays > 0) {
     const start = ymd(rental.startDate ?? null);
@@ -518,6 +521,19 @@ export function scheduledItemsForRental(input: {
     items.push({ ...item, status, autopay: item.kind === "rent" && ledger.autopay, applied: [] });
   }
   if (!live.length) return { items, overlay: null };
+  // Active deals still start from the weekly rate. A week already invoiced
+  // below that rate is put back only when the deal does not touch it.
+  // Otherwise a still-active credit subtracts twice: the invoice is already
+  // $272.05, then the credit takes another $77.95.
+  const weeklyRent = n(rental.weeklyRate);
+  const billedBelowWeekly = new Map<string, number>();
+  const dealBase = items.map((item) => {
+    if (item.kind === "rent" && item.label === "Rent" && item.key.includes(":rent:") && weeklyRent > item.amount + 0.004) {
+      billedBelowWeekly.set(item.key, item.amount);
+      return { ...item, amount: money(weeklyRent) };
+    }
+    return item;
+  });
   const lateFeesByPayment = new Map<string, number>();
   const dueDateByPayment = new Map<string, string>();
   const paidByPayment = new Map<string, number>();
@@ -528,10 +544,14 @@ export function scheduledItemsForRental(input: {
     if (d) dueDateByPayment.set(p.id, d);
     if (statusOf(p) === "paid") paidByPayment.set(p.id, paymentNet(p));
   }
-  const overlay = applyDeals(items.map(calendarItemToDeal), live, { today, weeklyRate: n(rental.weeklyRate), lateFeesByPayment, dueDateByPayment, paidByPayment });
+  const overlay = applyDeals(dealBase.map(calendarItemToDeal), live, { today, weeklyRate: weeklyRent, lateFeesByPayment, dueDateByPayment, paidByPayment });
   const out = overlay.items
     .filter((i) => i.date >= input.from && i.date <= input.through && i.amount > 0.004)
-    .map((i) => dealItemToCalendar(i, rental.id, ledger.autopay));
+    .map((i) => {
+      const cal = dealItemToCalendar(i, rental.id, ledger.autopay);
+      if (!i.dealIds.length && billedBelowWeekly.has(i.key)) cal.amount = billedBelowWeekly.get(i.key)!;
+      return cal;
+    });
   return { items: out, overlay };
 }
 
