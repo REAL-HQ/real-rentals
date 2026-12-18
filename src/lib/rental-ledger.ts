@@ -561,7 +561,20 @@ function rentalLedgerBase(args: {
   // What rentStanding owes beyond those rows: a reached week with no row (manual payers) or daily-plan days.
   // The daily remainder is dated on the unbilled days themselves. A day that already
   // has a row is not billed again, and today's daily amount is due today, not overdue.
-  const rentGap = money(standing.rentOwed - rentFromRows);
+  // A reached week with no open row still owes the weekly rate, minus what was
+  // paid toward it. A subscription invoice already billed below that rate (the
+  // credit is in the invoice, and the deal may since have settled) is the whole
+  // week: paying it does not leave the difference still owed. Partials have no
+  // such invoice, so their gap stays the weekly rate.
+  let rentGap = money(standing.rentOwed - rentFromRows);
+  if (rentGap > 0.004 && standing.cadence !== "daily" && rentalIsOnSchedule(rental)) {
+    const due = standing.nextDue;
+    const weekly = n(rental.weeklyRate);
+    if (due && due <= today && weekly > 0) {
+      const bill = scheduledWeekRentAmount({ rental, weekDate: due, rentRows: rows, payments: rows, plan });
+      if (bill.amount + 0.004 < weekly) rentGap = money(Math.max(0, bill.amount - paidTowardWeek(due, standingRows, cover)));
+    }
+  }
   // A closed rental must not accrue the next week's rent from a leftover
   // next_payment_due (James Smith Jr, Dec 3 2026: $375 for Nov 26 after a
   // Nov 25 return, while Stripe had nothing open). Bookings already uses
@@ -943,10 +956,86 @@ export function scheduledRent(rental: LedgerRental, from: string, through: strin
 export type ExpectedSummary = { total: number; rent: number; byKind: Record<ChargeKind, number> };
 
 /**
+ * A paid Reservation Fee already applied to week 1 (notes carry credited_week1),
+ * in dollars, when `weekDate` is that first week. Zero on every later week.
+ * The fee is still expected rent: it was taken off the week-1 invoice, and
+ * collected Reservation Fees count toward rent.
+ */
+function creditedWeek1Dollars(rental: LedgerRental, payments: readonly LedgerPayment[], weekDate: string): number {
+  const start = ymd(rental.startDate ?? null);
+  if (!start || Math.abs(daysBetween(weekDate, start)) > 2) return 0;
+  let total = 0;
+  for (const p of payments) {
+    if (p.rentalId && p.rentalId !== rental.id) continue;
+    if (chargeKindOf(p) !== "reservation" || statusOf(p) !== "paid") continue;
+    if (!/credited_week1/.test(String(p.notes ?? ""))) continue;
+    total += Math.max(0, n(p.amount) - n(p.refundedAmount));
+  }
+  return money(total);
+}
+
+/**
+ * Rent expected on one scheduled week.
+ *
+ * The weekly rate, unless this week already has a billed rent charge below
+ * that rate. Lisette (ED40NC), Dec 18 2026: a $50 tow credit and a $27.95 Lyft
+ * credit were billed onto the rent invoice ($272.05), then the deal was marked
+ * settled. Settled deals no longer change money, so the schedule was falling
+ * back to the $350 weekly rate while Bookings still read the invoice.
+ *
+ * A week-1 reservation credit is added back onto that invoice: the $300 balance
+ * plus the $50 fee is still $350 of expected rent. Paid partials (several paid
+ * rows, no open bill) are not the week's charge. A row at or above the weekly
+ * rate (late days or several weeks on one row) keeps the weekly rate. Late fees
+ * stay on their own field and are not added here.
+ */
+export function scheduledWeekRentAmount(args: {
+  rental: LedgerRental;
+  weekDate: string;
+  /** Rent rows for this rental. Void, waived and refunded rows are ignored. */
+  rentRows: readonly LedgerPayment[];
+  /** All of the rental's payments, so a credited week-1 fee can be added back. */
+  payments: readonly LedgerPayment[];
+  plan?: DailyRentPlan | null;
+}): { amount: number; paymentId: string | null } {
+  const weekly = money(n(args.rental.weeklyRate));
+  const plan = args.plan ?? null;
+  const inPlan = (x: string) => !!plan && x >= plan.startsOn && (!plan.endsOn || x <= plan.endsOn);
+  const nearby = args.rentRows.filter((p) => {
+    if (chargeKindOf(p) !== "rent") return false;
+    const due = ymd(p.dueDate);
+    const status = statusOf(p);
+    return !!due && !inPlan(due) && Math.abs(daysBetween(args.weekDate, due)) <= 2 && !NOT_EXPECTED.has(status) && status !== "refunded" && n(p.amount) > 0.004;
+  });
+  // Status still follows a row billed within two days (the old match). The
+  // amount changes only for a row due on the week itself. A prorated charge
+  // two days later is a different bill (Adam, Dec 16 2026: $100 due Dec 16
+  // must not replace the Dec 14 week).
+  const onDate = nearby.filter((p) => ymd(p.dueDate) === args.weekDate);
+  const anchor = nearby[0] ?? null;
+  const keep = { amount: weekly, paymentId: anchor?.id ?? null };
+  if (!(weekly > 0) || !onDate.length) return keep;
+  const credit = creditedWeek1Dollars(args.rental, args.payments, args.weekDate);
+  const paid = onDate.filter((p) => statusOf(p) === "paid");
+  const open = onDate.filter((p) => statusOf(p) !== "paid");
+  // The bill: one open rent charge, or one paid subscription invoice once that
+  // charge has been paid. Partials are paid rows with no invoice of their own.
+  const bill = open.length === 1 ? open[0] : open.length === 0 && paid.length === 1 && paid[0]!.stripeInvoiceId ? paid[0] : null;
+  if (!bill) return keep;
+  const billed = money(n(bill.amount));
+  if (billed + 0.004 >= weekly) return keep;
+  const amount = money(Math.min(weekly, billed + credit));
+  if (amount + 0.004 >= weekly) return keep;
+  return { amount, paymentId: bill.id ?? anchor?.id ?? null };
+}
+
+/**
  * Money expected in [from, through] for one rental: scheduled rent plus one-off
  * charges (fees, tolls, other) due in the window that are not void, waived or
  * in Collections. Reservation Fees are credited to week 1 rent, so they are
  * not expected on top of it; collected Reservation Fees count toward rent.
+ * A scheduled week that already has a reduced rent invoice uses that invoice
+ * (scheduledWeekRentAmount), not the weekly rate.
  */
 export function expectedInRange(args: {
   rental: LedgerRental;
@@ -957,13 +1046,18 @@ export function expectedInRange(args: {
 }): ExpectedSummary {
   const byKind = zero();
   const payments = withoutSupersededCharges(args.payments);
-  const sched = scheduledRent(args.rental, args.from, args.through, args.dailyPlan, skippedRentWeeks(args.payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id)));
-  byKind.rent = sched.amount;
+  const mine = payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id);
+  const sched = scheduledRent(args.rental, args.from, args.through, args.dailyPlan, skippedRentWeeks(mine));
   // A rent row billed in the window on a week the schedule does not know about (no start
   // date, or a moved billing day) is still expected: count it once per week.
   const plan = args.dailyPlan ?? null;
   const weeks = [...sched.dates];
-  const weekAmounts: { date: string; amount: number; id: string | null }[] = sched.dates.map((d) => ({ date: d, amount: n(args.rental.weeklyRate), id: null }));
+  const rentRows = mine.filter((p) => chargeKindOf(p) === "rent");
+  const weekAmounts: { date: string; amount: number; id: string | null }[] = sched.dates.map((d) => {
+    const bill = scheduledWeekRentAmount({ rental: args.rental, weekDate: d, rentRows, payments: mine, plan });
+    return { date: d, amount: bill.amount, id: bill.paymentId };
+  });
+  byKind.rent = money(weekAmounts.reduce((sum, w) => sum + w.amount, 0) + sched.dailyDays * (plan?.dailyRate ?? 0));
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
