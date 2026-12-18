@@ -426,6 +426,8 @@ export function renderReminder(
   now: Date,
 ): RenderedReminder | null {
   const today = easternParts(now).date;
+  const daysFromDue = s.dueDate ? dayDiff(s.dueDate, today) : 1;
+  const isPastDue = daysFromDue > 0;
   const fee = weekLateFee(s, s.dueDate!, today);
   const wholeWeekWaived = (s.waivers ?? []).some((w) => w.dueDate === s.dueDate && w.waivedThrough == null);
   const amount = s.mode === "stripe" && s.rentOwed > 0 ? s.rentOwed : s.weeklyRate;
@@ -439,7 +441,13 @@ export function renderReminder(
   }
   let lateFeeLine = "";
   if (stage === "overdue") {
-    if (!wholeWeekWaived) lateFeeLine = ` Per your rental agreement, a $${LATE_FEE_PER_DAY}/day late fee applies for each day it stays unpaid.`;
+    if (!wholeWeekWaived) {
+      lateFeeLine = isPastDue
+        ? ` Per your rental agreement, a $${LATE_FEE_PER_DAY}/day late fee applies for each day it stays unpaid.`
+        : daysFromDue === 0
+          ? ` Per your rental agreement, a $${LATE_FEE_PER_DAY}/day late fee applies starting tomorrow if unpaid.`
+          : ` Per your rental agreement, a $${LATE_FEE_PER_DAY}/day late fee applies after the due date if unpaid.`;
+    }
   } else if (stage === "daily") {
     // Each unpaid week's own fee, honoring that week's waiver: a waived week adds
     // nothing, a newer unwaived week still counts.
@@ -474,7 +482,35 @@ export function renderReminder(
     other_invoices_line: otherInvoicesLine,
     payment_instructions: s.mode === "manual" ? templates.manualInstructions : "",
   };
-  const t = templates[s.mode][stage];
+  let t: StageTemplate = templates[s.mode][stage];
+  // Before midnight ET on the due date, rent is NOT past due yet. Never call a
+  // same-day (or future-due) payment "past due", even if a custom overdue
+  // template is saved in app_settings.
+  if (stage === "overdue" && !isPastDue) {
+    if (s.mode === "stripe") {
+      t = daysFromDue === 0
+        ? {
+            sms: "Hi {{first_name}}, REAL RENTALS here. Your payment of {{amount}} is due today ({{due_date}}). Pay here: {{link}}{{other_invoices_line}}{{late_fee_line}} Please use only this link, not an older one." + STOP,
+            subject: "Your Weekly Payment Is Due Today",
+            email: "Hi {{first_name}}, your payment of {{amount}} is due today ({{due_date}}). Pay here using the button below.{{other_invoices_line}}{{late_fee_line}} Please use only this button, not an older link.",
+          }
+        : {
+            sms: "Hi {{first_name}}, REAL RENTALS here. Your payment of {{amount}} is due {{due_date}}. Pay here: {{link}}{{other_invoices_line}}{{late_fee_line}} Please use only this link, not an older one." + STOP,
+            subject: "Your Weekly Payment Is Due {{due_date}}",
+            email: "Hi {{first_name}}, your payment of {{amount}} is due {{due_date}}. Pay here using the button below.{{other_invoices_line}}{{late_fee_line}} Please use only this button, not an older link.",
+          };
+    } else {
+      const stripPastDue = (x: string) =>
+        x
+          .replace(/\bis past due\b/gi, daysFromDue === 0 ? "is due today" : "is due {{due_date}}")
+          .replace(/\bpast due\b/gi, daysFromDue === 0 ? "due today" : "due {{due_date}}");
+      t = {
+        sms: stripPastDue(t.sms),
+        subject: daysFromDue === 0 ? "Your Weekly Rent Is Due Today" : "Your Weekly Rent Is Due {{due_date}}",
+        email: stripPastDue(t.email),
+      };
+    }
+  }
   const fill = (x: string) => x.replace(/\{\{([a-z_]+)\}\}/g, (_, k) => vars[k] ?? "").replace(/\s{2,}/g, " ").replace(/\s+([.,])/g, "$1").trim();
   return { sms: fill(t.sms), subject: fill(t.subject), email: fill(t.email), link, linkLabel };
 }
