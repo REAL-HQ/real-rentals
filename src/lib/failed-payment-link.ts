@@ -37,13 +37,41 @@ function money(n: number): string {
   return `$${n.toFixed(2).replace(/\.00$/, "")}`;
 }
 
+function easternDateStr(now: Date): string {
+  const f = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+  });
+  const p = Object.fromEntries(f.formatToParts(now).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+function fmtShortDue(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
 /** The renter text. Plain, short, one link, and says not to use older links. */
-export function failedPaymentSmsBody(args: { firstName?: string | null; amount: number; invoiceUrl: string; dueDate?: string | null }): string {
+export function failedPaymentSmsBody(args: { firstName?: string | null; amount: number; invoiceUrl: string; dueDate?: string | null; now?: Date }): string {
   const first = (args.firstName ?? "").trim().split(/\s+/)[0];
   const hi = first ? `Hi ${first}, ` : "Hi, ";
-  const due = args.dueDate ? fmtDate(args.dueDate) : "";
+  const rawDue = (args.dueDate ?? "").trim();
+  let statusLine: string;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDue)) {
+    const todayET = easternDateStr(args.now ?? new Date());
+    const dueLabel = fmtShortDue(rawDue);
+    if (rawDue < todayET) {
+      statusLine = `Your payment of ${money(args.amount)} due ${dueLabel} is past due.`;
+    } else if (rawDue === todayET) {
+      statusLine = `Your payment of ${money(args.amount)} is due today (${dueLabel}).`;
+    } else {
+      statusLine = `Your payment of ${money(args.amount)} is due ${dueLabel}.`;
+    }
+  } else {
+    const due = rawDue ? fmtDate(rawDue) : "";
+    statusLine = `Your payment of ${money(args.amount)}${due ? ` due ${due}` : ""} is ready.`;
+  }
   return (
-    `${hi}REAL RENTALS here. Your payment of ${money(args.amount)}${due ? ` due ${due}` : ""} is ready. ` +
+    `${hi}REAL RENTALS here. ${statusLine} ` +
     `Pay here: ${args.invoiceUrl} ` +
     `Please use only this link, not an older one. Reply STOP to opt out.`
   );

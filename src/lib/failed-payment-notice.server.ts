@@ -85,7 +85,7 @@ export async function sendFailedPaymentText(
   // it. If the ledger table is not there yet, behave exactly as before.
   const slot = await webhookReminderSlot(admin, input.rentalId, input.invoice, "sms", now, { phone: input.phone });
   if (slot.kind === "taken") return { sent: false, reason: "already_sent" };
-  let body = failedPaymentSmsBody({ firstName: input.firstName, amount: input.amount, invoiceUrl: link, dueDate: input.invoice ? dueDateOf(input.invoice) : null });
+  let body = failedPaymentSmsBody({ firstName: input.firstName, amount: input.amount, invoiceUrl: link, dueDate: input.invoice ? dueDateOf(input.invoice) : null, now });
   if (slot.kind === "claimed" && slot.useReminderTemplate) {
     const rendered = await renderWebhookReminder(admin, slot, input, link, now);
     if (rendered) body = rendered.sms;
