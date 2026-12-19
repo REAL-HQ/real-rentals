@@ -248,15 +248,15 @@ describe("header source", () => {
     expect(chart).toContain("Collected");
     // Dec 9 2026: the overlay ends at Actual Net, with no Not Included heading and no projected figures.
     expect(chart).not.toContain("Not Included");
-    expect(chart).not.toContain("PROJECTED_NET_LABEL");
+    expect(chart).toContain("Projected Net");
     expect(chart).not.toContain("chartBarOpacity");
-    // Collected, Expenses and outlook are separate groups: Expenses never stacks on Collected.
+    // One signed stack: Expenses never inflate the upward revenue height.
     expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(3);
     expect(chart.match(/<Bar /g)!.length).toBe(3);
-    expect(chart).toContain('stackId={COLLECTED_STACK}');
-    expect(chart).toContain('stackId={EXPENSES_STACK}');
+    expect(chart).toContain("stackId={MONTH_STACK}");
+    expect(chart).toContain('stackOffset="sign"');
     expect(chart).not.toContain('stackId="spent"');
-    expect(chart).toContain('data-axis-min="0"');
+    expect(chart).toContain("data-axis-min={scale.minCents}");
     expect(chart).not.toContain("<Cell");
     expect(chart).toContain("<ReferenceArea x1={selected} x2={selected} fill={CHART_HOVER_BAND}");
     expect(chart).toContain("fontWeight={selected ? 700 : 400}");

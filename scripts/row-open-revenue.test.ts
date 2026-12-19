@@ -146,6 +146,8 @@ function fakeDb(tables: Record<string, Record<string, unknown>[]>, opts: { clamp
         select: () => q,
         gt: (c: string, v: number) => ((rows = rows.filter((r) => Number(r[c]) > v)), q),
         in: (c: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[c]))), q),
+        not: (c: string, op: string, v: unknown) => ((rows = rows.filter((r) => (op === "is" && v == null ? r[c] != null : r[c] !== v))), q),
+        limit: (n: number) => ((to = Math.min(to, from + n - 1)), q),
         order: (c: string) => ((rows = rows.sort((a, b) => String(a[c]).localeCompare(String(b[c])))), q),
         range: (f: number, t: number) => ((from = f), (to = t), q),
         then: (resolve: (v: unknown) => void) => {
@@ -167,7 +169,7 @@ describe("loadDriverRevenue", () => {
     { id: "p-orphan", driver_id: null, rental_id: "r1", net_collected: 50 },
     { id: "p-failed", driver_id: "drv-c", rental_id: "r1", net_collected: 0 },
   ];
-  const tables = { payments, rentals: [{ id: "r1", application_id: "drv-c" }] };
+  const tables = { payments, rentals: [{ id: "r1", application_id: "drv-c" }], toll_charges: [] };
 
   it("pages past the 1000 row ceiling and never reads zero rows", async () => {
     const res = await loadDriverRevenue(fakeDb(tables, { clamp: 1000 }) as any);

@@ -379,7 +379,7 @@ export function EarningsHubView({
         {EARNINGS_BUCKETS.filter((b) => b.id !== "other" || (hub?.totals.other ?? 0) !== 0).map((b) => (
           <LegendItem key={b.id} label={b.label} help={b.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />} />
         ))}
-        {/* Same order as the chart groups: Collected, Expenses, Upcoming, Overdue. */}
+        {/* Same order as the single bar: Collected, Expenses, Upcoming, Overdue. */}
         <LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />} />
         {OUTLOOK_SERIES.map((o) => {
           const cents = outlook ? (o.id === "upcoming" ? outlook.upcomingCents : outlook.overdueCents) : null;

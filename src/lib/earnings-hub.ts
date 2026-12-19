@@ -96,8 +96,8 @@ export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color:
 ];
 
 /**
- * Company expenses on the chart: a red bar beside Collected, never stacked on top of revenue.
- * Expenses must not inflate a month's collected height.
+ * Company expenses on the chart: the red segment below $0 on the same single bar.
+ * Expenses never inflate the upward revenue height.
  */
 export const EXPENSES_SERIES = {
   id: "expenses",
@@ -106,15 +106,15 @@ export const EXPENSES_SERIES = {
   help: EXPENSES_HELP,
 } as const;
 
-/** Collected buckets, bottom to top, on the left bar of each month. */
+/** Collected buckets, bottom to top, on the upward half of each month's single bar. */
 export const COLLECTED_BAR_SEGMENTS: readonly { id: EarningsBucket; label: string; color: string }[] = (["rent", "reservation", "reimbursements", "other"] as const).map((id) => {
   const bucket = EARNINGS_BUCKETS.find((b) => b.id === id)!;
   return { id, label: bucket.label, color: bucket.color };
 });
 
 /**
- * Every chart series and its color. The chart draws three groups per month:
- * Collected (stacked), Expenses (its own bar), Upcoming and Overdue (stacked).
+ * Every chart series and its color. One bar per month: Collected, Upcoming and
+ * Overdue stack above $0; Expenses hang below $0 on the same stack.
  */
 export const MONTH_BAR_SEGMENTS: readonly { id: EarningsBucket | "expenses" | OutlookSeries; label: string; color: string }[] = [
   ...COLLECTED_BAR_SEGMENTS,
@@ -127,14 +127,16 @@ export type EarningsChartOutlook = {
   overdueByMonth: readonly number[];
 } | null;
 
-/** One month on the chart: its segments (whole cents, never negative) and the hover overlay's figures. A flat record, as the chart needs. */
+/** One month on the chart: collected and outlook segments are never negative; expensesNeg is Expenses below $0. A flat record, as the chart needs. */
 export type EarningsChartRow = {
   key: string; label: string; month: string;
   /** Collected in the month: the four collected segments added up. */
   total: number;
   rent: number; reservation: number; reimbursements: number; other: number;
-  /** The month's Expenses (the shared metrics' expensesCents): the red segment. */
+  /** The month's Expenses (the shared metrics' expensesCents): positive for the tooltip. */
   expenses: number;
+  /** Same Expenses plotted below $0: -Math.abs(expenses). */
+  expensesNeg: number;
   upcoming: number; overdue: number;
   tipRevenue: number; tipExpenses: number; tipActualNet: number; tipProjectedRevenue: number; tipProjectedExpenses: number; tipProjectedNet: number;
 };
@@ -170,6 +172,7 @@ export function earningsChartRows(input: {
       upcoming,
       overdue,
       expenses: Math.max(0, metrics.expensesCents),
+      expensesNeg: -Math.abs(Math.max(0, metrics.expensesCents)),
     };
   });
 }
@@ -179,18 +182,22 @@ export function chartCollectedCents(row: Pick<EarningsChartRow, EarningsBucket>)
   return COLLECTED_BAR_SEGMENTS.reduce((sum, segment) => sum + Math.max(0, row[segment.id]), 0);
 }
 
-/** Upcoming + Overdue stacked height, drawn beside Collected. */
+/** Upcoming + Overdue stacked height, on top of Collected in the same bar. */
 export function chartOutlookCents(row: Pick<EarningsChartRow, OutlookSeries>): number {
   return OUTLOOK_SERIES.reduce((sum, series) => sum + Math.max(0, row[series.id]), 0);
 }
 
 /**
- * The tallest of a month's three bars: Collected, Expenses, or Upcoming + Overdue.
- * The y-axis is scaled to the tallest of these, so a high-expense month cannot look
- * taller than a higher-collected month just because costs were stacked on revenue.
+ * The top of a month's single bar: Collected + Upcoming + Overdue.
+ * Expenses hang below $0 and never add to this height.
  */
 export function chartBarTopCents(row: Pick<EarningsChartRow, (typeof MONTH_BAR_SEGMENTS)[number]["id"]>): number {
-  return Math.max(chartCollectedCents(row), Math.max(0, row.expenses), chartOutlookCents(row));
+  return chartCollectedCents(row) + chartOutlookCents(row);
+}
+
+/** The bottom of a month's single bar: Expenses as a negative amount. */
+export function chartBarBottomCents(row: Pick<EarningsChartRow, "expenses">): number {
+  return -Math.abs(row.expenses);
 }
 
 /** The month's full expected amount. */
@@ -537,6 +544,18 @@ export function chartScale(maxCents: number): { maxCents: number; ticks: number[
   const step = [1, 2, 2.5, 5, 10].map((n) => n * pow).find((n) => n >= rough) ?? 10 * pow;
   const top = step * 4;
   return { maxCents: Math.round(top * 100), ticks: [0, 1, 2, 3, 4].map((i) => Math.round(step * i * 100)) };
+}
+
+/** Signed axis for the Turo-style bar: revenue above $0, Expenses below. */
+export function chartScaleSigned(minCents: number, maxCents: number): { minCents: number; maxCents: number; ticks: number[] } {
+  const up = chartScale(Math.max(0, maxCents));
+  const downNeed = Math.max(0, -minCents);
+  if (downNeed <= 0) return { minCents: 0, maxCents: up.maxCents, ticks: up.ticks };
+  const step = (up.ticks[1] ?? up.maxCents) - (up.ticks[0] ?? 0) || up.maxCents;
+  const min = -Math.ceil(downNeed / step) * step;
+  const ticks: number[] = [];
+  for (let tick = min; tick <= up.maxCents; tick += step) ticks.push(tick);
+  return { minCents: min, maxCents: up.maxCents, ticks };
 }
 
 /** $9,604 for the headline and legend, $9,604.46 when cents are asked for. */
