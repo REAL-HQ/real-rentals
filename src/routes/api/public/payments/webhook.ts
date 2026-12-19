@@ -160,29 +160,78 @@ function cardFieldsOf(pm: any) {
 }
 
 /**
- * $50 Reservation Fee Checkout (reservation-fee.server.ts, Dolmar t309u): the
- * card is collected after signing and saved on file for the rental balance
- * (setup_future_usage off_session). Save it on the application like a setup
- * session would. The fee row itself is marked paid by payment_intent.succeeded.
+ * One-time Checkout or Payment Link with setup_future_usage off_session: save
+ * the card on the renter so later off-session charges can reuse it. The
+ * Reservation Fee path already did this. Initial payment, Add Driver, and
+ * deal Payment Links now do too. Never fails the event.
+ *
+ * Payment Links cannot attach to an existing Stripe Customer. If Checkout
+ * created a different customer, keep the renter's existing customer and try
+ * to attach the payment method there. If that fails, do not overwrite the
+ * stored payment method with one the existing customer cannot charge.
  */
-async function saveReservationFeeCard(session: any, env: StripeEnv) {
-  const applicationId = session.metadata?.applicationId as string | undefined;
-  const piId = stripeId(session.payment_intent);
-  if (!applicationId || !piId) return;
-  const stripe = createStripeClient(env);
-  const pi: any = await stripe.paymentIntents.retrieve(piId, { expand: ['payment_method'] });
-  const pm: any = pi?.payment_method;
-  if (!pm || typeof pm === 'string') return;
-  const customerId = stripeId(session.customer) ?? stripeId(pi.customer);
-  const admin: any = getSupabase();
-  must(await admin.from('applications').update({ ...(customerId ? { stripe_customer_id: customerId } : {}), ...cardFieldsOf(pm) }).eq('id', applicationId));
-  await admin.from('notifications').insert({
-    driver_id: null,
-    title: 'Card Saved',
-    body: `${pm.card?.brand ?? 'Card'} ····${pm.card?.last4 ?? ''} saved on file (Reservation Fee)`,
-    kind: 'payment',
-    read: false,
-  }).select().maybeSingle().then(() => {}, () => {});
+async function saveCheckoutPaymentCard(session: any, env: StripeEnv) {
+  try {
+    const piId = stripeId(session.payment_intent);
+    if (!piId) return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const pi: any = await stripe.paymentIntents.retrieve(piId, { expand: ['payment_method'] });
+    let pm: any = pi?.payment_method;
+    if (typeof pm === 'string' && stripe.paymentMethods?.retrieve) pm = await stripe.paymentMethods.retrieve(pm);
+    if (!pm || typeof pm !== 'object' || !pm.id) return;
+    const sessionCustomer = stripeId(session.customer) ?? stripeId(pi.customer);
+    const admin: any = getSupabase();
+    const rentalId = (session.metadata?.rental_id ?? session.metadata?.rentalId ?? pi.metadata?.rental_id ?? pi.metadata?.rentalId) as string | undefined;
+    let applicationId = (session.metadata?.applicationId ?? session.metadata?.lead_id ?? pi.metadata?.applicationId ?? pi.metadata?.lead_id) as string | undefined;
+    if (!applicationId && rentalId) {
+      const rental = await admin.from('rentals').select('application_id').eq('id', rentalId).maybeSingle();
+      applicationId = rental?.data?.application_id ?? undefined;
+    }
+    if (!applicationId) return;
+    const app = await admin.from('applications').select('id, stripe_customer_id').eq('id', applicationId).maybeSingle();
+    if (app?.error || !app?.data) return;
+    const existingCustomer = (app.data.stripe_customer_id as string | null) ?? null;
+    let customerId = sessionCustomer;
+    if (existingCustomer && sessionCustomer && existingCustomer !== sessionCustomer) {
+      const attached = await attachPaymentMethodToCustomer(stripe, pm.id, existingCustomer);
+      if (!attached) return;
+      customerId = existingCustomer;
+    } else if (existingCustomer && !sessionCustomer) {
+      const attached = await attachPaymentMethodToCustomer(stripe, pm.id, existingCustomer);
+      if (!attached) return;
+      customerId = existingCustomer;
+    }
+    const fields = { ...(customerId ? { stripe_customer_id: customerId } : {}), ...cardFieldsOf(pm) };
+    must(await admin.from('applications').update(fields).eq('id', applicationId));
+    if (rentalId) await admin.from('rentals').update(fields).eq('id', rentalId);
+    const reason = String(session.metadata?.reason ?? pi.metadata?.reason ?? '');
+    await admin.from('notifications').insert({
+      driver_id: null,
+      title: 'Card Saved',
+      body: `${pm.card?.brand ?? 'Card'} ····${pm.card?.last4 ?? ''} saved on file${reason === 'reservation_fee' ? ' (Reservation Fee)' : ''}`,
+      kind: 'payment',
+      read: false,
+    }).select().maybeSingle().then(() => {}, () => {});
+  } catch (err) {
+    console.error('[webhook] checkout card save failed', err);
+  }
+}
+
+async function attachPaymentMethodToCustomer(stripe: any, paymentMethodId: string, customerId: string): Promise<boolean> {
+  if (!stripe.paymentMethods?.attach) return false;
+  try {
+    await stripe.paymentMethods.attach(paymentMethodId, { customer: customerId });
+    return true;
+  } catch {
+    try {
+      if (stripe.paymentMethods.detach) await stripe.paymentMethods.detach(paymentMethodId);
+      await stripe.paymentMethods.attach(paymentMethodId, { customer: customerId });
+      return true;
+    } catch (err) {
+      console.error('[webhook] could not attach payment method to the renter customer', err);
+      return false;
+    }
+  }
 }
 
 /**
@@ -243,10 +292,8 @@ async function holdReservationAfterFee(pi: any) {
 }
 
 async function handleCheckoutCompleted(session: any, env: StripeEnv) {
-  if (session.mode === 'payment' && session.metadata?.reason === 'reservation_fee') {
-    await saveReservationFeeCard(session, env);
-  }
   if (session.mode === 'payment' && session.payment_status === 'paid') {
+    await saveCheckoutPaymentCard(session, env);
     // A Payment Link or Dashboard Checkout the app did not create carries no
     // paymentIds/rentalId, so the intent path below cannot record it.
     await recordOneOff({ paymentIntentId: stripeId(session.payment_intent), session }, env, { retryOnError: true });

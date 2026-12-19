@@ -209,7 +209,7 @@ export async function createInitialPaymentLink(
         const { ensureApplicationStripeCustomer } = await import("@/lib/stripe-link.server");
         customerId = await ensureApplicationStripeCustomer(admin, stripe, { ...(app as any), id: ag.application_id as string });
       }
-      const { buildChargeMetadata, easternDay, withCheckoutChargeMetadata } = await import("@/lib/stripe-charge-metadata");
+      const { buildChargeMetadata, easternDay, withCheckoutChargeMetadata, withOffSessionCardSave } = await import("@/lib/stripe-charge-metadata");
       const { preRentalChargeContext } = await import("@/lib/stripe-charge-metadata.server");
       const ctx = await preRentalChargeContext(admin, ag.application_id as string, (ag.vehicle_id as string | null) ?? null);
       const allowance = { kind: "pre_rental" as const, allowBlankPlate: !ctx.plate };
@@ -225,7 +225,7 @@ export async function createInitialPaymentLink(
         plate: ctx.plate,
       }, allowance);
       const session = await stripe.checkout.sessions.create(
-        withCheckoutChargeMetadata({
+        withOffSessionCardSave(withCheckoutChargeMetadata({
           mode: "payment",
           customer: customerId ?? undefined,
           customer_email: customerId ? undefined : (ag.signer_email as string),
@@ -244,6 +244,7 @@ export async function createInitialPaymentLink(
           })),
           metadata: { applicationId: ag.application_id as string, agreementId, ...meta },
           payment_intent_data: {
+            setup_future_usage: "off_session",
             metadata: {
               paymentIds: ids.join(","),
               applicationId: ag.application_id as string,
@@ -254,7 +255,7 @@ export async function createInitialPaymentLink(
           success_url: `${SITE()}/login?paid=1`,
           cancel_url: `${SITE()}/login`,
           expires_at: Math.floor(Date.now() / 1000) + 23 * 3600,
-        }, meta, allowance),
+        }, meta, allowance)),
         { idempotencyKey: `initial-checkout:${agreementId}:${ids.join(",")}` },
       );
       if (!session.url) throw new Error("Checkout session has no url");

@@ -9,6 +9,7 @@ import {
   CARD_SETUP_NOT_A_CHARGE,
   StripeMetadataError,
   withCheckoutChargeMetadata,
+  withOffSessionCardSave,
   withPaymentIntentMetadata,
 } from "../src/lib/stripe-charge-metadata";
 
@@ -59,6 +60,32 @@ describe("stripe charge metadata", () => {
 
   test("card setup is marked as not a charge", () => {
     expect(CARD_SETUP_NOT_A_CHARGE).toBe("card_setup");
+  });
+
+  test("one-time Checkout and Payment Links save the card for off-session reuse", () => {
+    const checkout = withOffSessionCardSave({ mode: "payment", customer: "cus_1", payment_intent_data: { metadata: { reason: "rent" } } });
+    expect(checkout.payment_intent_data.setup_future_usage).toBe("off_session");
+    expect(checkout.customer).toBe("cus_1");
+    expect(checkout.customer_creation).toBeUndefined();
+    const link = withOffSessionCardSave({ line_items: [], payment_intent_data: { metadata: { reason: "rent" } } });
+    expect(link.payment_intent_data.setup_future_usage).toBe("off_session");
+    expect(link.customer_creation).toBe("always");
+  });
+
+  test("every payment Checkout and Payment Link create site saves the card off-session", () => {
+    for (const f of [
+      "src/lib/reservation-fee.server.ts",
+      "src/lib/initial-payment.server.ts",
+      "src/lib/add-driver-requests.server.ts",
+      "src/lib/deal-stripe.server.ts",
+    ]) {
+      const src = readFileSync(f, "utf8");
+      expect(src).toContain("withOffSessionCardSave");
+      expect(src).toMatch(/setup_future_usage/);
+    }
+    const webhook = readFileSync("src/routes/api/public/payments/webhook.ts", "utf8");
+    expect(webhook).toContain("saveCheckoutPaymentCard");
+    expect(webhook).toContain("setup_future_usage off_session");
   });
 
   test("every Stripe create site stamps charge metadata or is a card setup", () => {

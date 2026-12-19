@@ -21,7 +21,7 @@ import { LOAN_DEFAULTS, loanProblems, loanSigner, renderLoanBody } from "@/lib/l
 //   Reservation Fee $50   reservation-fee.ts RESERVATION_FEE_DEFAULT_AMOUNT (agreement-prep.ts DEFAULT_RESERVATION_FEE)
 //   Citation Fee $25      rental agreement v1.16 to v1.20 fee_citation_admin (V120_TERM_DEFAULTS)
 //   Additional Driver $100 per week  additional-driver-copy.ts ADDITIONAL_DRIVER_WEEKLY_CENTS (v1.16 to v1.20 fee_additional_driver)
-//   Toll Fee $2.50        rental agreement v1.21 Section 4: tolls at the actual amount owed + processing fee per toll (V121_TERM_DEFAULTS.fee_toll_processing)
+//   Toll Fee $2.50        rental agreement v1.21 and v1.22 Section 4: tolls at the actual amount owed + processing fee per toll (V122_TERM_DEFAULTS.fee_toll_processing)
 //   Security Deposit $0   rental agreement: "There is no security deposit" (deposit_clause)
 //   Minimum Term 90, Notice Days 30  owner-agreement.ts OWNER_TERM_DEFAULTS
 // Amounts with no source (Change Fee, Grace Days, Keys And Fobs) start blank and are required.

@@ -631,7 +631,7 @@ export async function startAddDriverCheckout(
   } catch {
     throw new AddDriverError("We couldn't start the payment. Contact us.", "metadata");
   }
-  const { withCheckoutChargeMetadata } = await import("@/lib/stripe-charge-metadata");
+  const { withCheckoutChargeMetadata, withOffSessionCardSave } = await import("@/lib/stripe-charge-metadata");
   let customer = ctx.app.stripe_customer_id;
   if (!customer) {
     const { ensureApplicationStripeCustomer } = await import("@/lib/stripe-link.server");
@@ -640,7 +640,7 @@ export async function startAddDriverCheckout(
   const { publicAppOrigin } = await import("@/lib/public-app-url");
   const site = publicAppOrigin();
   const session = await stripe.checkout.sessions.create(
-    withCheckoutChargeMetadata(
+    withOffSessionCardSave(withCheckoutChargeMetadata(
       {
         mode: "payment",
         customer,
@@ -657,7 +657,7 @@ export async function startAddDriverCheckout(
             },
           },
         ],
-        payment_intent_data: { description: "Add Driver $100/Week", metadata: meta },
+        payment_intent_data: { setup_future_usage: "off_session", description: "Add Driver $100/Week", metadata: meta },
         metadata: meta,
         success_url: `${site}/portal?add_driver=paid`,
         cancel_url: `${site}/portal?add_driver=canceled`,
@@ -665,7 +665,7 @@ export async function startAddDriverCheckout(
       },
       meta,
       { kind: "rental" },
-    ),
+    )),
     { idempotencyKey: `add-driver-checkout:${row.id}:attempt:${attempt}` },
   );
   if (!session?.url)

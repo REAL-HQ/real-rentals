@@ -5,6 +5,7 @@
 // How old and new agreements are told apart (no new column):
 //   The agreement text is versioned. Rental Agreement v1.21 (agreement-v121.ts)
 //   is the first version that prints the fee (fill-in term fee_toll_processing).
+//   v1.22 (agreement-v122.ts) keeps that fee.
 //   Every signed agreement stores which library family it was written from in
 //   agreements.metadata.template_key, and keeps the exact text it was signed
 //   with in agreements.body. So the terms a renter agreed to are the display

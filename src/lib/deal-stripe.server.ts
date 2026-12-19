@@ -7,7 +7,7 @@
 // step (Payment Links active false, Checkout Sessions expired, hosted invoices voided), so only the link the
 // renter was sent works. listStrayLinks is the read-only check for Stripe links that are live but unregistered.
 import type { StripeAction, StripePlan } from "@/lib/deal-stripe-plan";
-import { withCheckoutChargeMetadata } from "@/lib/stripe-charge-metadata";
+import { withCheckoutChargeMetadata, withOffSessionCardSave } from "@/lib/stripe-charge-metadata";
 
 /** The required charge metadata (rental_id, lead_id, reason, for_date, renter, plate) for a deal link. */
 export type DealChargeMeta = (reason: string, forDate: string | null) => Promise<Record<string, string>>;
@@ -96,7 +96,10 @@ async function runAction(ctx: Ctx, a: StripeAction): Promise<Record<string, unkn
       const metadata = { rentalId: ctx.rentalId, dealId: ctx.dealId, dealLineId: a.lineId, ...(a.date ? { forDate: a.date } : {}), reason: purpose === "rent" ? "rent" : "deal" };
       // Every Stripe charge carries the shared charge metadata (stripe-charge-metadata.ts) plus the deal line ids the webhook settles by.
       const charge = await ctx.chargeMeta(purpose === "rent" ? "rent" : "deal", a.date ?? null);
-      const params = withCheckoutChargeMetadata({ line_items: [{ price: price.id, quantity: 1 }], metadata, payment_intent_data: { metadata } }, charge, { kind: "rental" });
+      // Payment Links cannot take an existing customer id. customer_creation
+      // always plus setup_future_usage saves the card on the Customer Checkout
+      // creates; the webhook then stores it on the renter when it can.
+      const params = withOffSessionCardSave(withCheckoutChargeMetadata({ line_items: [{ price: price.id, quantity: 1 }], metadata, payment_intent_data: { metadata } }, charge, { kind: "rental" }));
       const link = await ctx.stripe.paymentLinks.create(params, opts);
       const ins = await ctx.admin.from("rental_payment_links").insert({ rental_id: ctx.rentalId, deal_id: ctx.dealId, deal_line_id: a.lineId, provider_kind: "payment_link", stripe_id: link.id, url: link.url, amount_cents: a.amountCents, purpose, state: "active" });
       if (ins.error) throw new Error(ins.error.message);

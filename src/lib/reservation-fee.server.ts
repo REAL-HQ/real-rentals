@@ -120,7 +120,8 @@ async function reservationFeeCheckout(
         plate: ctx.plate,
       }, allowance),
     };
-    const session = await stripe.checkout.sessions.create(withCheckoutChargeMetadata({
+    const { withOffSessionCardSave } = await import("@/lib/stripe-charge-metadata");
+    const session = await stripe.checkout.sessions.create(withOffSessionCardSave(withCheckoutChargeMetadata({
       mode: "payment",
       customer,
       line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: Math.round(amount * 100), product_data: { name: "Reservation Fee (applied to your first week)", description: RESERVATION_FEE_CHECKOUT_DESCRIPTION } } }],
@@ -132,7 +133,7 @@ async function reservationFeeCheckout(
       success_url: reservationFeeReturnUrls(site).success,
       cancel_url: reservationFeeReturnUrls(site).cancel,
       expires_at: Math.floor(Date.now() / 1000) + 23 * 3600,
-    }, meta, allowance), { idempotencyKey: `reservation-fee-checkout:${row.id}:attempt:${attempt}` });
+    }, meta, allowance)), { idempotencyKey: `reservation-fee-checkout:${row.id}:attempt:${attempt}` });
     if (!session?.url) throw new Error("Checkout session has no url");
     // The row waits for the renter: still owed, not failed, no blind retry.
     await admin.from("payments").update({ status: "unpaid", attempt_count: attempt, failure_reason: null, balance_due: amount }).eq("id", row.id).in("status", ["current", "failed", "unpaid"]);
