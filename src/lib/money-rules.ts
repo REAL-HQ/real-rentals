@@ -46,8 +46,57 @@ export function isRevenueType(type: unknown): boolean {
   return type != null && (REVENUE_TYPES as readonly string[]).includes(String(type).trim().toLowerCase());
 }
 
+/** Non-cash credits are never collected money (Adam Waez, Dec 15 2026). */
+export function isNonCashCredit(row: { type?: unknown; reason?: unknown }): boolean {
+  const type = String(row.type ?? "").trim().toLowerCase();
+  const reason = String(row.reason ?? "").trim().toLowerCase();
+  return type === "credit" || reason === "credit" || reason === "renter_credit" || reason === "non_cash_credit";
+}
+
+const PI_IN_NOTES = /(?:PaymentIntent|payment_intent)\s+(pi_[A-Za-z0-9]+)/i;
+
+function intentOf(row: { stripe_payment_intent_id?: unknown; stripePaymentIntentId?: unknown; notes?: unknown }): string | null {
+  const direct = String(row.stripe_payment_intent_id ?? row.stripePaymentIntentId ?? "").trim();
+  if (/^pi_[A-Za-z0-9]+$/.test(direct)) return direct;
+  const m = PI_IN_NOTES.exec(String(row.notes ?? ""));
+  return m ? m[1]! : null;
+}
+
+/**
+ * A covering lump (one paid row for the whole Payment Link) plus the rows it
+ * settled would count the same cash twice. Drop the lump when the other paid
+ * rows that name the same intent already add up to it (Damon, Dec 19 2026:
+ * the $650 link row beside the $350 + $100 + $200 paid rows).
+ */
+export function withoutCoveringLumps<T>(rows: readonly T[]): T[] {
+  const paid = rows.filter((r) => isCollectedStatus((r as { status?: unknown }).status));
+  const byIntent = new Map<string, T[]>();
+  for (const r of paid) {
+    const pi = intentOf(r as { stripe_payment_intent_id?: unknown; stripePaymentIntentId?: unknown; notes?: unknown });
+    if (!pi) continue;
+    (byIntent.get(pi) ?? byIntent.set(pi, []).get(pi)!).push(r);
+  }
+  const drop = new Set<T>();
+  const dollars = (r: T) => {
+    const row = r as { net_collected?: unknown; netCollected?: unknown; amount?: unknown };
+    const n = row.net_collected ?? row.netCollected ?? row.amount;
+    const v = Number(n);
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+  };
+  for (const group of byIntent.values()) {
+    if (group.length < 2) continue;
+    for (const lump of group) {
+      const others = group.filter((r) => r !== lump);
+      const sum = Math.round(others.reduce((s, r) => s + dollars(r), 0) * 100) / 100;
+      if (Math.abs(sum - dollars(lump)) <= 0.02 && dollars(lump) > 0.004) drop.add(lump);
+    }
+  }
+  return rows.filter((r) => !drop.has(r) && !isNonCashCredit(r as { type?: unknown; reason?: unknown }));
+}
+
 /** What a collected row brought in: net_collected when present, else amount less refunds. 0 when not collected. */
-export function collectedNet(row: { status?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown }): number {
+export function collectedNet(row: { status?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown; type?: unknown; reason?: unknown }): number {
+  if (isNonCashCredit(row)) return 0;
   if (!isCollectedStatus(row.status)) return 0;
   const n = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
   if (row.net_collected != null && row.net_collected !== "") return Math.max(0, n(row.net_collected));
@@ -139,7 +188,10 @@ export function collectedOn(row: {
   net_collected?: unknown; netCollected?: unknown;
   amount?: unknown;
   refunded_amount?: unknown; refundedAmount?: unknown;
+  type?: unknown;
+  reason?: unknown;
 }): { day: string; net: number } | null {
+  if (isNonCashCredit(row)) return null;
   if (!isCollectedStatus(row.status)) return null;
   const day = etDay(String(row.paid_date ?? row.paidDate ?? "") || null);
   if (!day) return null;

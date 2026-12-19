@@ -660,21 +660,44 @@ export function dealsWithMatchedPayments<T extends DealRowLike>(deals: readonly 
   if (!live.length) return live;
   const claimed = allocatedPaymentIds(live);
   const targeted = new Set(live.flatMap((d) => d.lines.map((l) => l.targetPaymentId).filter(Boolean) as string[]));
-  const candidates = rows.filter((p) => p.id && !claimed.has(p.id) && !targeted.has(p.id) && (!p.rentalId || p.rentalId === rentalId)
-    && String(p.type ?? "").trim().toLowerCase() === "rent" && String(p.status ?? "").trim().toLowerCase() === "paid" && day10(p.dueDate));
-  if (!candidates.length) return live;
+  const paid = (p: T) => p.id && !claimed.has(p.id) && !targeted.has(p.id) && (!p.rentalId || p.rentalId === rentalId)
+    && String(p.status ?? "").trim().toLowerCase() === "paid";
+  const rentCandidates = rows.filter((p) => paid(p) && String(p.type ?? "").trim().toLowerCase() === "rent" && day10(p.dueDate));
+  const feeCandidates = rows.filter((p) => paid(p) && String(p.type ?? "").trim().toLowerCase() === "late_fee");
+  if (!rentCandidates.length && !feeCandidates.length) return live;
   const lineDeal = new Map<string, string>();
   for (const d of live) for (const l of d.lines) lineDeal.set(l.id, d.id);
-  const charges = applyDeals([], live, { today, weeklyRate: 0 }).items.filter((i) => i.key.startsWith("deal:") && i.kind === "rent" && i.lineIds.length && i.amount > 0.004);
+  const overlay = applyDeals([], live, { today, weeklyRate: 0 }).items;
   const extra = new Map<string, DealAllocation[]>();
   const used = new Set<string>();
-  for (const c of charges) {
+  const paidCents = (p: T) => Math.round(Number(p.netCollected ?? p.amount ?? 0) * 100);
+  const push = (lineId: string, paymentId: string, amountCents: number) => {
+    const dealId = lineDeal.get(lineId)!;
+    extra.set(dealId, [...(extra.get(dealId) ?? []), { lineId, paymentId, amountCents }]);
+  };
+  for (const c of overlay.filter((i) => i.key.startsWith("deal:") && i.kind === "rent" && i.lineIds.length && i.amount > 0.004)) {
     const lineId = c.lineIds[0]!;
-    const hit = candidates.find((p) => !used.has(p.id!) && day10(p.dueDate) === c.date && Math.round(Number(p.netCollected ?? p.amount ?? 0) * 100) === Math.round(c.amount * 100));
+    const hit = rentCandidates.find((p) => !used.has(p.id!) && day10(p.dueDate) === c.date && paidCents(p) === Math.round(c.amount * 100));
     if (!hit) continue;
     used.add(hit.id!);
-    const dealId = lineDeal.get(lineId)!;
-    extra.set(dealId, [...(extra.get(dealId) ?? []), { lineId, paymentId: hit.id!, amountCents: Math.round(c.amount * 100) }]);
+    push(lineId, hit.id!, Math.round(c.amount * 100));
+  }
+  // A paid late-fee row is the money for a late_fee_set / late_fee_add line
+  // (Damon, Dec 19 2026: the $200 fee was paid with the $650 link, then the
+  // deal re-added $200 because the line named no row). Nearby due dates match:
+  // the fee row may be dated the day before the deal's due-on date.
+  for (const c of overlay.filter((i) => i.key.startsWith("deal:") && i.kind === "fee" && i.label === "Late Fee" && i.lineIds.length && i.amount > 0.004)) {
+    const lineId = c.lineIds[0]!;
+    const want = Math.round(c.amount * 100);
+    const hit = feeCandidates.find((p) => {
+      if (used.has(p.id!) || paidCents(p) !== want) return false;
+      const due = day10(p.dueDate);
+      if (!due) return true;
+      return Math.abs(between(due, c.date)) <= 2;
+    });
+    if (!hit) continue;
+    used.add(hit.id!);
+    push(lineId, hit.id!, want);
   }
   if (!extra.size) return live;
   return live.map((d) => (extra.has(d.id) ? { ...d, allocations: [...d.allocations, ...extra.get(d.id)!] } : d));

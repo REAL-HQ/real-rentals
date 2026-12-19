@@ -28,14 +28,21 @@
  * driver_id falls back to its rental's application_id. A driver with several
  * submissions (primary_application_id) sums every submission id.
  *
- * Client-safe: no imports.
+ * Client-safe except the shared cash filters (covering lumps, non-cash credits).
  */
+import { isNonCashCredit, withoutCoveringLumps } from "@/lib/money-rules";
 
 export type RevenueRow = {
+  id?: string | null;
   driver_id?: string | null;
   rental_id?: string | null;
   net_collected?: unknown;
   type?: string | null;
+  reason?: string | null;
+  status?: string | null;
+  amount?: unknown;
+  notes?: unknown;
+  stripe_payment_intent_id?: string | null;
 };
 
 function dollars(value: unknown): number {
@@ -52,8 +59,10 @@ export function sumDriverRevenue(
   rentalApp: ReadonlyMap<string, string> = new Map(),
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const row of rows) {
+  const cash = withoutCoveringLumps(rows);
+  for (const row of cash) {
     if (String(row.type ?? "").trim().toLowerCase() === "deposit") continue;
+    if (isNonCashCredit(row)) continue;
     const amount = dollars(row.net_collected);
     if (amount <= 0) continue;
     const id = row.driver_id || (row.rental_id ? rentalApp.get(row.rental_id) : undefined);
@@ -66,8 +75,9 @@ export function sumDriverRevenue(
 /** Sum net_collected per rental id, by the same rule (deposits left out, only money collected). Rows with no rental are skipped. */
 export function sumRentalRevenue(rows: readonly Record<string, unknown>[]): Map<string, number> {
   const out = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of withoutCoveringLumps(rows)) {
     if (String(row["type"] ?? "").trim().toLowerCase() === "deposit") continue;
+    if (isNonCashCredit(row as any)) continue;
     const amount = dollars(row["net_collected"]);
     const id = row["rental_id"] ? String(row["rental_id"]) : "";
     if (amount <= 0 || !id) continue;

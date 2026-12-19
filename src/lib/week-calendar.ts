@@ -32,7 +32,7 @@ import {
   type LedgerRental,
 } from "@/lib/rental-ledger";
 import { paymentReasonNote } from "@/lib/payment-category";
-import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
+import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
@@ -285,7 +285,7 @@ function collectedShape(p: LedgerPayment, day: string, amount: number, timing: {
  */
 export function collectedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
-  for (const p of payments) {
+  for (const p of withoutCoveringLumps(payments)) {
     // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
