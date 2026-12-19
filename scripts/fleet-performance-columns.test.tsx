@@ -132,8 +132,8 @@ describe("Performance table", () => {
     const help = (id: string) => PERFORMANCE_COLS.find((c) => c.id === id)!.help;
     // Dec 9 2026: the Weekly Rate (?) is shared with By Vehicle on Earnings, now one short sentence.
     expect(help("weeklyRate")).toBe("Agreed weekly price for this car.");
-    expect(help("daysIdle")).toContain("Never below zero");
-    expect(help("weeksRented")).toContain("divided by 7");
+    expect(help("daysIdle")).toBe("Days in the period minus days rented.");
+    expect(help("weeksRented")).toBe("Days rented divided by 7.");
   });
   test("Weekly Rate is staff only: the owner portal gets no rates and no column", () => {
     expect(PERFORMANCE_COLS.find((c) => c.id === "weeklyRate")!.staffOnly).toBe(true);

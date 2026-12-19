@@ -1,6 +1,6 @@
 /**
  * Earnings overview layout helpers. Statement lines, top source and renter
- * rows, and Needs Attention. Copy only: Incidentals is the red chart series,
+ * rows, and Needs Attention. Copy only: Incidentals is the blue chart series,
  * Expenses stays company costs.
  */
 import { describe, expect, test } from "bun:test";
@@ -114,7 +114,7 @@ describe("top rows and attention", () => {
 });
 
 describe("Incidentals copy", () => {
-  test("the red series keeps its id and sums toll, damage and fee", () => {
+  test("the blue series keeps its id and sums toll, damage and fee", () => {
     const series = EARNINGS_BUCKETS.find((b) => b.id === "reimbursements");
     expect(series).toMatchObject({ label: "Incidentals", color: "#007AFF", help: INCIDENTALS_HELP });
     expect(INCIDENTALS_HELP).toBe("Tolls, damage and fees billed back to renters.");

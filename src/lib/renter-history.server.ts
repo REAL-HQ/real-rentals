@@ -8,6 +8,7 @@
 import { COUNTED_ID_BATCH, readCounted, readInIdBatches } from "./count-paged-read";
 import { sumRentalRevenue } from "./driver-revenue";
 import { loadDriverRevenue } from "./driver-revenue.server";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "./pass-through";
 import { EMPTY_RENTER_HISTORY, buildRenterHistory, swapCompleted, type HistoryRental, type HistorySwap, type RenterHistory } from "./renter-history";
 
 type Db = { from: (table: string) => any };
@@ -101,7 +102,7 @@ export async function loadRenterHistory(
       const paymentRead = await readInIdBatches(
         [...candidateIds],
         (chunk, from, to) =>
-          db.from("payments").select("id,rental_id,net_collected,type", { count: "exact" }).gt("net_collected", 0).in("rental_id", chunk).order("id", { ascending: true }).range(from, to),
+          db.from("payments").select("id,rental_id,net_collected,type,reason,status,amount,notes,stripe_payment_intent_id", { count: "exact" }).gt("net_collected", 0).in("rental_id", chunk).order("id", { ascending: true }).range(from, to),
         COUNTED_ID_BATCH,
       );
       if (opts.lifetime) lifetime = opts.lifetime;
@@ -110,7 +111,13 @@ export async function loadRenterHistory(
         lifetime = totals.ok ? totals.totals : null;
       }
       // Money that could not be read is left off; the tags still show.
-      if (paymentRead.ok && lifetime) paidByRental = sumRentalRevenue(paymentRead.rows);
+      if (paymentRead.ok && lifetime) {
+        const tolls = await db.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(5000);
+        const passThrough = !tolls.error && Array.isArray(tolls.data)
+          ? passThroughByPayment((tolls.data as Record<string, unknown>[]).map(tollLinkFromRow), paymentRead.rows.map((r) => ({ id: r["id"] == null ? null : String(r["id"]), notes: r["notes"] })))
+          : null;
+        paidByRental = sumRentalRevenue(paymentRead.rows, passThrough);
+      }
       else lifetime = null;
     }
 

@@ -147,7 +147,7 @@ export function resetFilters(): AccountingFilters {
 }
 
 export function periodLabel(f: Pick<AccountingFilters, "period" | "from" | "through">): string {
-  if (f.period === "custom" && f.from && f.through) return `${formatDateUs(f.from)} To ${formatDateUs(f.through)}`;
+  if (f.period === "custom" && f.from && f.through) return `${formatDateUs(f.from)} – ${formatDateUs(f.through)}`;
   return ACCOUNTING_PERIODS.find((p) => p.id === f.period)?.label ?? "This Month";
 }
 
@@ -191,9 +191,9 @@ export function periodWithBasis(f: Pick<AccountingFilters, "period" | "from" | "
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 /**
- * One short range line under the cards (Dolmar t918u, Dec 1 2026): "Dec 1 to Dec 31 vs Nov 1 to Nov 30".
+ * One short range line under the cards (Dolmar t918u, Dec 1 2026): "Dec 1 – Dec 31 vs Nov 1 – Nov 30".
  * Years show only when the dates span more than one year or are not in the current ET year.
- * A one-day range shows one date. No em or en dashes.
+ * A one-day range shows one date.
  */
 export function compactRange(
   from: string | null | undefined,
@@ -212,7 +212,7 @@ export function compactRange(
     const label = `${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
     return withYear ? `${label}, ${d.slice(0, 4)}` : label;
   };
-  const span = (a: string, b: string) => (a === b ? day(a) : `${day(a)} to ${day(b)}`);
+  const span = (a: string, b: string) => (a === b ? day(a) : `${day(a)} – ${day(b)}`);
   return hasCompare ? `${span(from, through)} vs ${span(compareFrom!, compareThrough!)}` : span(from, through);
 }
 

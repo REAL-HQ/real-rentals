@@ -9,7 +9,7 @@ import { resolveRange, priorRange } from "../src/lib/date-range";
 import { resolvePnlRange, trendSpan, TREND_MIN_MONTHS } from "../src/lib/owner-pnl-range";
 import { periodDays, actualsThrough, compactRange } from "../src/lib/accounting-filters";
 import { buildLedgerSnapshot, collectedInRange, ledgerPaymentFromRow, ledgerToday } from "../src/lib/rental-ledger";
-import { collectedItemsInRange } from "../src/lib/week-calendar";
+import { cashItemsInRange, collectedItemsInRange } from "../src/lib/week-calendar";
 import { buildWeeklyBilledCollected } from "../src/lib/overview-weekly-revenue";
 import { collectedRentCents, monthRange as projectedMonthRange, weekRange } from "../src/lib/projected-revenue";
 import { partnerMonths, etYearMonth } from "../src/lib/partner-portal";
@@ -109,6 +109,8 @@ const ROWS: Record<string, unknown>[] = [
 ];
 const LEDGER = ROWS.map(ledgerPaymentFromRow);
 const WEEK = { from: "2026-11-29", through: "2026-12-05" };
+// Cash Nov 29..Dec 5: 350 + 135.23 + 400 + 50 = 935.23 (deposit, pending and void rows never count).
+const WEEK_CASH = 935.23;
 // Collected Nov 29..Dec 5: 350 + 400 + 50 = 800. The $135.23 toll is pass-through
 // with no fee on the row, so it adds $0 revenue (deposit, pending and void never count).
 const WEEK_TOTAL = 800;
@@ -127,11 +129,13 @@ describe("Collected: the same fixture gives the same total on every surface", ()
   });
 
   test("This Week Nov 29 to Dec 5", () => {
+    const overviewCash = cashItemsInRange(LEDGER, WEEK.from, WEEK.through).reduce((s, i) => s + i.amount, 0);
     const overviewCard = collectedInRange(LEDGER, WEEK.from, WEEK.through).total;
     const paymentsCard = buildLedgerSnapshot({ today: "2026-12-01", rentals: [], payments: LEDGER }).thisWeek.collected.total;
     const weekCalendar = sum(collectedItemsInRange(LEDGER, WEEK.from, WEEK.through).map((i) => i.amount));
     const chart = buildWeeklyBilledCollected({ now: DEC1_0456_ET, collected: ROWS.filter((r) => r.type !== "deposit" && ["paid", "refunded"].includes(String(r.status))) as never, billed: [], label: () => "" });
     const chartWeek = chart.find((w) => w.current)!.collected;
+    expect(overviewCash).toBe(WEEK_CASH);
     expect({ overviewCard, paymentsCard, weekCalendar, chartWeek }).toEqual({ overviewCard: WEEK_TOTAL, paymentsCard: WEEK_TOTAL, weekCalendar: WEEK_TOTAL, chartWeek: WEEK_TOTAL });
   });
 
@@ -206,7 +210,7 @@ describe("A period switch never shows the last period's numbers (Last Month afte
   test("every period-filtered read shows only the result read for its exact params", () => {
     const pnl = read("src/components/admin/OwnerPnlPanel.tsx");
     expect(pnl).not.toContain("setResponse(");
-    expect(pnl).toContain("}, [read, enabled, key, expensesTick]);");
+    expect(pnl).toContain("}, [read, enabled, key, expensesTick, refreshTick]);");
     const vpl = read("src/components/admin/ExpensesPanel.tsx");
     expect(vpl).toContain("const key = readKey({ from, to });");
     expect(vpl).toContain("const fresh = readFor(stored, key);");
@@ -274,20 +278,21 @@ describe("Revenue Vs Expenses: the latest month is always the far right bar (t91
 
 describe("One compact range line under the cards (t918u)", () => {
   const DEC1 = new Date("2026-12-01T15:00:00Z");
-  test("This Month vs Last Month in the current year has no year and no dashes", () => {
+  test("This Month vs Last Month in the current year has no year and uses a dash", () => {
     const line = compactRange("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30", DEC1);
-    expect(line).toBe("Dec 1 to Dec 31 vs Nov 1 to Nov 30");
-    expect(line).not.toMatch(/[\u2013\u2014]/);
+    expect(line).toBe("Dec 1 – Dec 31 vs Nov 1 – Nov 30");
+    expect(line).not.toMatch(/\u2014/);
+    expect(line).not.toContain(" to ");
   });
   test("years show when the ranges cross years or are not this year", () => {
-    expect(compactRange("2026-01-01", "2026-01-31", "2025-12-01", "2025-12-31", DEC1)).toBe("Jan 1, 2026 to Jan 31, 2026 vs Dec 1, 2025 to Dec 31, 2025");
-    expect(compactRange("2025-01-01", "2025-12-31", "2024-01-01", "2024-12-31", DEC1)).toBe("Jan 1, 2025 to Dec 31, 2025 vs Jan 1, 2024 to Dec 31, 2024");
+    expect(compactRange("2026-01-01", "2026-01-31", "2025-12-01", "2025-12-31", DEC1)).toBe("Jan 1, 2026 – Jan 31, 2026 vs Dec 1, 2025 – Dec 31, 2025");
+    expect(compactRange("2025-01-01", "2025-12-31", "2024-01-01", "2024-12-31", DEC1)).toBe("Jan 1, 2025 – Dec 31, 2025 vs Jan 1, 2024 – Dec 31, 2024");
     // Late on Dec 31 ET is still that year; Jan 1 UTC must not add years.
-    expect(compactRange("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30", new Date("2027-01-01T03:00:00Z"))).toBe("Dec 1 to Dec 31 vs Nov 1 to Nov 30");
+    expect(compactRange("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30", new Date("2027-01-01T03:00:00Z"))).toBe("Dec 1 – Dec 31 vs Nov 1 – Nov 30");
   });
   test("one day shows one date; no compare shows one range; bad input shows nothing", () => {
     expect(compactRange("2026-12-01", "2026-12-01", "2026-11-30", "2026-11-30", DEC1)).toBe("Dec 1 vs Nov 30");
-    expect(compactRange("2026-11-01", "2026-11-30", null, null, DEC1)).toBe("Nov 1 to Nov 30");
+    expect(compactRange("2026-11-01", "2026-11-30", null, null, DEC1)).toBe("Nov 1 – Nov 30");
     expect(compactRange(null, "2026-11-30", null, null, DEC1)).toBe("");
   });
   test("the old two lines are gone: no period on the summary line, no long range in the report", () => {

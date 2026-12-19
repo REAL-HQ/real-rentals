@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
-import { Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { CHART_HOVER_BAND, EARNINGS_MONTH_SERIES, HoverBand, payloadMonthHasData } from "@/components/chart-hover";
 import { barTooltipAnchor, type BarTipAnchor } from "@/lib/chart-tooltip-anchor";
 import { STATUS_COLORS } from "@/lib/status-colors";
@@ -8,13 +8,14 @@ import { earningsWeekLabel, isDay } from "@/lib/earnings-week";
 import {
   ACTUAL_NET_LABEL,
   CHART_BAR_OPACITY,
+  COLLECTED_BAR_SEGMENTS,
   EARNINGS_BUCKETS,
   EXPENSES_SERIES,
-  MONTH_BAR_SEGMENTS,
   OUTLOOK_SERIES,
   MONTH_LABELS,
+  chartBarBottomCents,
   chartBarTopCents,
-  chartScale,
+  chartScaleSigned,
   earningsChartRows,
   formatAxis,
   formatEarnings,
@@ -26,7 +27,7 @@ import {
 export type { EarningsChartOutlook };
 
 const CHART_MARGIN = { top: 8, right: 4, bottom: 0, left: 0 } as const;
-const Y_AXIS_WIDTH = 44;
+const Y_AXIS_WIDTH = 52;
 /** Recharts' default X axis height. */
 const X_AXIS_HEIGHT = 30;
 /** Share of a month's width left empty on each side of its bar. */
@@ -51,12 +52,12 @@ export function seriesSwatchStyle(_id: string, color: string): CSSProperties {
 type ChartHover = { isTooltipActive?: boolean; activeTooltipIndex?: number; activeCoordinate?: { x?: number } } | null;
 
 /**
- * Monthly bars for the Earnings overview (Dolmar, Dec 8 2026). Each month is ONE bar that starts
- * at $0, stacked bottom to top: what was collected (Rent, Reservations, Incidentals, Other), then
- * Expenses in red, then Upcoming, then Overdue. Expenses is a positive segment: the bar's height is
- * the sum of its segments and the axis is scaled to that, never below $0. Every bar is full color;
- * the selected month is marked only by the gray column behind it and its bold label. An all-zero
- * month draws no tooltip and no hover band. Clicking the bar or the label selects that month.
+ * Monthly bars for the Earnings overview. Each month is ONE bar (Turo-style): Collected
+ * (Rent, Reservations, Incidentals, Other), Upcoming and Overdue stack upward from $0;
+ * Expenses hang downward from $0 in the same bar, so costs never inflate the revenue height.
+ * The axis covers both directions. Every bar is full color; the selected month is marked only
+ * by the gray column behind it and its bold label. An all-zero month draws no tooltip and no hover
+ * band. Clicking the bar or the label selects that month.
  * The tooltip appears at once beside the hovered bar (right, or left when there is no room),
  * never under the cursor, and jumps from month to month with no animation or transition.
  *
@@ -89,7 +90,7 @@ export function EarningsChart({
   onSelectMonth?: (month: string) => void;
 }) {
   const data = useMemo(() => earningsChartRows({ hub, outlook, expensesByMonth, metricsByMonth }), [hub, outlook, expensesByMonth, metricsByMonth]);
-  const scale = chartScale(Math.max(0, ...data.map(chartBarTopCents)));
+  const scale = chartScaleSigned(Math.min(0, ...data.map(chartBarBottomCents)), Math.max(0, ...data.map(chartBarTopCents)));
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<(BarTipAnchor & { index: number }) | null>(null);
@@ -121,7 +122,7 @@ export function EarningsChart({
         categoryGap: BAR_CATEGORY_GAP,
         maxBarSize: MAX_BAR_SIZE,
         topValue: chartBarTopCents(row),
-        axisMin: 0,
+        axisMin: scale.minCents,
         axisMax: scale.maxCents,
         tipWidth: tip.current?.offsetWidth || TIP_SIZE_GUESS.width,
         tipHeight: tip.current?.offsetHeight || TIP_SIZE_GUESS.height,
@@ -131,7 +132,7 @@ export function EarningsChart({
   };
   const selected = selectedMonth && data.some((row) => row.key === selectedMonth) ? selectedMonth : null;
   const chart = (
-    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={`${BAR_CATEGORY_GAP * 100}%`} {...(fixedSize ?? {})} onMouseMove={onHover} onMouseLeave={() => setAnchor(null)}>
+    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={`${BAR_CATEGORY_GAP * 100}%`} stackOffset="sign" {...(fixedSize ?? {})} onMouseMove={onHover} onMouseLeave={() => setAnchor(null)}>
       <CartesianGrid vertical={false} stroke="#EDEDF0" />
       <XAxis
         dataKey="key"
@@ -143,7 +144,7 @@ export function EarningsChart({
       />
       <YAxis
         width={Y_AXIS_WIDTH}
-        domain={[0, scale.maxCents]}
+        domain={[scale.minCents, scale.maxCents]}
         ticks={scale.ticks}
         tickFormatter={formatAxis}
         tickLine={false}
@@ -152,6 +153,7 @@ export function EarningsChart({
       />
       {/* The selected month: the same gray column the hover band uses, behind the bars. */}
       {selected ? <ReferenceArea x1={selected} x2={selected} fill={CHART_HOVER_BAND} fillOpacity={1} stroke="none" ifOverflow="hidden" data-testid="earnings-chart-selected" /> : null}
+      <ReferenceLine y={0} stroke="#C8C8CE" ifOverflow="extendDomain" />
       <ChartTooltip
         cursor={<HoverBand series={EARNINGS_MONTH_SERIES} />}
         content={<MonthTip side={anchor?.side ?? "right"} innerRef={tip} currentMonth={currentMonth} />}
@@ -161,14 +163,18 @@ export function EarningsChart({
         allowEscapeViewBox={{ x: true, y: true }}
         wrapperStyle={{ transition: "none", animation: "none", zIndex: 20, pointerEvents: "none", visibility: anchor ? "visible" : "hidden" }}
       />
-      {/* One stack per month, bottom to top: collected, Expenses, Upcoming, Overdue. The last one drawn has the rounded top. */}
-      {MONTH_BAR_SEGMENTS.map((segment, index) => (
-        <Bar key={segment.id} dataKey={segment.id} stackId={MONTH_STACK} fill={segment.color} fillOpacity={CHART_BAR_OPACITY} name={segment.label} isAnimationActive={false} radius={index === MONTH_BAR_SEGMENTS.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
+      {/* One stack: Collected, Upcoming, Overdue above $0; Expenses below $0. */}
+      {COLLECTED_BAR_SEGMENTS.map((segment) => (
+        <Bar key={segment.id} dataKey={segment.id} stackId={MONTH_STACK} fill={segment.color} fillOpacity={CHART_BAR_OPACITY} name={segment.label} isAnimationActive={false} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
       ))}
+      {OUTLOOK_SERIES.map((series, index) => (
+        <Bar key={series.id} dataKey={series.id} stackId={MONTH_STACK} fill={series.color} fillOpacity={CHART_BAR_OPACITY} name={series.label} isAnimationActive={false} radius={index === OUTLOOK_SERIES.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
+      ))}
+      <Bar dataKey="expensesNeg" stackId={MONTH_STACK} fill={EXPENSES_SERIES.color} fillOpacity={CHART_BAR_OPACITY} name={EXPENSES_SERIES.label} isAnimationActive={false} radius={[0, 0, 3, 3]} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
     </BarChart>
   );
   return (
-    <div ref={box} className="h-[260px] w-full sm:h-[300px]" data-selected-month={selected ?? "all"} data-tip-side={anchor?.side ?? "none"} data-axis-min="0">
+    <div ref={box} className="h-[260px] w-full sm:h-[300px]" data-selected-month={selected ?? "all"} data-tip-side={anchor?.side ?? "none"} data-axis-min={scale.minCents} data-stack="sign">
       {fixedSize ? chart : <ResponsiveContainer width="100%" height="100%">{chart}</ResponsiveContainer>}
     </div>
   );
@@ -238,12 +244,13 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
   const shownYear = month ? month.slice(0, 4) : year ?? "";
   // Every figure below is the month's earnings-metrics result, carried on the chart row. A row
   // without them (an older caller) is run through the same formulas here.
-  const fallback = earningsMetrics({ ...ZERO_PARTS, collectedCents: Number(row.total) || 0, companyCents: Math.abs(Number(row.expenses) || 0), upcomingCents: Number(row.upcoming) || 0, overdueCents: Number(row.overdue) || 0 });
+  const fallback = earningsMetrics({ ...ZERO_PARTS, collectedCents: Number(row.total) || 0, companyCents: Math.abs(Number(row.tipExpenses ?? row.expenses) || 0), upcomingCents: Number(row.upcoming) || 0, overdueCents: Number(row.overdue) || 0 });
   const figure = (key: string, value: number) => (typeof row[key] === "number" ? Number(row[key]) : value);
   const collected = figure("tipRevenue", fallback.revenueCents);
   const expenses = figure("tipExpenses", fallback.expensesCents);
   // earningsMetrics: actualNetCents = revenueCents - expensesCents, so Collected minus Expenses is this figure.
   const actualNet = figure("tipActualNet", fallback.actualNetCents);
+  const projectedNet = figure("tipProjectedNet", fallback.projectedNetCents);
   const outlook = OUTLOOK_SERIES.filter((o) => Number(row[o.id] || 0) !== 0);
   const soFar = !!month && month === currentMonth;
   const loss = STATUS_COLORS.red;
@@ -259,7 +266,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
           <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
         ))}
       </div>
-      {/* Expenses: the red part of the bar, taken off what was collected. */}
+      {/* Expenses: the red segment below $0, taken off what was collected. */}
       <div className="mt-2 flex justify-between gap-4 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
       {/* Actual Net: Collected minus Expenses, the biggest number, at the bottom of the sum. */}
       <div className="mt-2 border-t border-white/25 pt-2" data-testid="earnings-hub-tip-actual-net">
@@ -273,6 +280,10 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
           ))}
         </div>
       ) : null}
+      <div className="mt-2 flex justify-between gap-4 border-t border-white/15 pt-2 text-[12px]" data-testid="earnings-hub-tip-projected-net">
+        <span className="text-white/70">Projected Net</span>
+        <b className="tabular-nums" style={projectedNet < 0 ? { color: loss } : undefined}>{projectedNet < 0 ? formatNegative(projectedNet) : formatEarnings(projectedNet)}</b>
+      </div>
     </div>
   );
 }

@@ -40,7 +40,7 @@ describe("nextPayoutTimeline", () => {
       { status: "pending", net: 924.5, periodStart: "2026-11-01", periodEnd: "2026-11-30" },
     ])!;
     expect(n.amountText).toBe("$924.50");
-    expect(n.periodText).toBe("Nov 1, 2026 to Nov 30, 2026");
+    expect(n.periodText).toBe("Nov 1, 2026 – Nov 30, 2026");
     expect(n.steps.map((s) => [s.label, s.done, s.current])).toEqual([["Pending", false, true], ["Sent", false, false], ["Paid", false, false]]);
   });
   test("a sent transfer is on Sent", () => {

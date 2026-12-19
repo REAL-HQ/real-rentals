@@ -217,7 +217,7 @@ export function earningsPagePeriod(scope: Pick<EarningsPageScope, "year" | "mont
   }, today);
 }
 
-/** The date line under the cards: "Dec 1 to Dec 8, 2026", the whole month for one that has not started, "All Years Through Dec 8, 2026". */
+/** The date line under the cards: "Dec 1 – Dec 8, 2026", the whole month for one that has not started, "All Years Through Dec 8, 2026". */
 export function earningsPageDates(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): string {
   if (scope.week) return earningsWeekDates(scope.week);
   if (scope.year === null) return `All Years Through ${formatEarningsDate(today)}`;

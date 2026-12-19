@@ -193,6 +193,8 @@ export function buildPaymentsSummary(input: {
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   /** Active deals (sent with the ledger snapshot), so the cards match Bookings and the calendar. */
   deals?: readonly DealRecord[] | null;
+  /** Toll and ticket bills, so Collected This Week counts only our fee. */
+  passThrough?: import("@/lib/pass-through").PassThroughIndex | null;
 }): PaymentsSummary {
   const now = input.now ?? new Date();
   const today = easternToday(now);
@@ -208,6 +210,7 @@ export function buildPaymentsSummary(input: {
     rentals: (input.rentals ?? []).map((r) => ledgerRentalFromRow(r as Record<string, unknown>)),
     payments: payments.map((p) => ledgerPaymentFromRow(p as Record<string, unknown>)),
     dailyPlans: input.dailyPlans ?? null,
+    passThrough: input.passThrough ?? null,
   });
   // 1. Overdue Now: one rule with Overview's Collections card and Bookings (rental-ledger.ts
   // fleetOverdue): an active rental's ledger overdue, or its overdue rows when they say more;

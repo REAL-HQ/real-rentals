@@ -95,8 +95,12 @@ export function checkDealConsistency(input: {
       add("Calendar", "Overdue", usd(L.overdueNow), usd(calOverdue), "The calendar and the ledger disagree on what is past due.");
     }
     const ahead = mine.filter((i) => i.status !== "paid" && i.date >= today);
-    const calDate = ahead.map((i) => i.date).sort()[0] ?? null;
-    const calNext = calDate ? { date: calDate, amount: money(ahead.filter((i) => i.date === calDate).reduce((t, i) => t + open(i), 0)) } : null;
+    const futureDate = ahead.map((i) => i.date).sort()[0] ?? null;
+    const overdueOpen = mine.some((i) => i.status === "overdue" && open(i) > 0.004);
+    // Ledger nextDue clamps overdue to today. When the rental is overdue, the calendar's
+    // Next Due for this check is today too, so a later scheduled week is not a false mismatch.
+    const calDate = overdueOpen && (!futureDate || futureDate > today) ? today : futureDate;
+    const calNext = calDate ? { date: calDate, amount: money((calDate === today && overdueOpen ? mine.filter((i) => i.status === "overdue" || i.date === today) : ahead.filter((i) => i.date === calDate)).reduce((t, i) => t + Math.max(0, open(i)), 0)) } : null;
     const recNext = L.nextDue && L.nextDue.date <= through ? L.nextDue : null;
     if ((recNext?.date ?? null) !== (calNext?.date ?? null)) {
       add("Calendar", "Next Due", dueLabel(recNext), dueLabel(calNext), "The calendar shows the next payment on a different day than the ledger.");

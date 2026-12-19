@@ -296,6 +296,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
         nextReturnQ,
         allVehiclesQ,
         activeRentalsQ,
+        toll12wQ,
       ] = await Promise.all([
         // Collections: due and not received. `current` is issued-but-not-yet-due
         // and is deliberately absent.
@@ -305,7 +306,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           .in("status", [...COLLECTIONS_WATCH_STATUSES]),
         supabase
           .from("payments")
-          .select("id, rental_id, driver_id, net_collected, paid_date, due_date, type, status, amount, balance_due, late_fees, refunded_amount, reason, notes")
+          .select("id, rental_id, driver_id, net_collected, paid_date, due_date, type, status, amount, balance_due, late_fees, refunded_amount, reason, notes, stripe_payment_intent_id")
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", d84),
@@ -332,6 +333,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           .from("rentals")
           .select("id, vehicle_id", { count: "exact" })
           .eq("status", "active"),
+        supabase.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(5000),
       ]);
 
       const vehicleRows = (allVehiclesQ.data ?? []) as {
@@ -389,12 +391,15 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       // (multi-method collected; deposits excluded from billed and collected).
       const billedRows = ((billed12wQ.data ?? []) as { due_date: string | null; amount: number | null; type: string | null; status?: string | null; reason?: string | null; notes?: string | null }[])
         .filter((row) => !isUnpaidReservationFee(row));
+      const tollRows = toll12wQ.error || !Array.isArray(toll12wQ.data) ? [] : (toll12wQ.data as Record<string, unknown>[]);
+      const chartPays = (pay12wQ.data ?? []) as { id?: string | null; notes?: string | null; paid_date: string | null; net_collected: number | null; type: string | null; status: string | null; amount: number | null; refunded_amount: number | null }[];
       setWeekly(
         buildWeeklyBilledCollected({
           now,
-          collected: (pay12wQ.data ?? []) as { paid_date: string | null; net_collected: number | null; type: string | null; status: string | null; amount: number | null; refunded_amount: number | null }[],
+          collected: chartPays,
           billed: billedRows,
           label: (d) => fmtDate(d),
+          passThrough: passThroughByPayment(tollRows.map(tollLinkFromRow), chartPays),
         }),
       );
       setNextReturn((nextReturnQ.data?.[0]?.end_date as string | undefined) ?? null);

@@ -18,10 +18,7 @@ export const getLedgerSnapshot = createServerFn({ method: "POST" })
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();
     const { snapshotWithDeals } = await import("@/lib/deal-resolver");
-    const { rentalRows, payments, plans, deals } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
-    const { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } = await import("@/lib/pass-through");
-    const tolls = await supabaseAdmin.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(10000);
-    const passThrough = passThroughByPayment(((tolls.data ?? []) as Record<string, unknown>[]).map(tollLinkFromRow), payments as { id?: string | null; notes?: string | null }[]);
+    const { rentalRows, payments, plans, deals, passThrough } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
     // Deals on record shape each rental's ledger (deal-resolver.ts); none = buildLedgerSnapshot as before.
     return snapshotWithDeals({ today, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans, deals, passThrough });
   });

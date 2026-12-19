@@ -1,7 +1,7 @@
 // Accounting > Revenue > This Week (src/lib/week-calendar.ts).
 // Projected still matches Payments > Collected This Week's Expected.
-// Collected on the strip applies a payment to its due. Cash received, by paid
-// date, stays on totals.cashReceived and still matches Collected This Week.
+// Collected on the strip applies a payment to its due and counts only our fee
+// on a toll or ticket. Cash received, by paid date, stays on totals.cashReceived.
 // Run: bun test scripts/week-calendar.test.ts
 import { describe, expect, test } from "bun:test";
 import { RENTERS, ALL_PAYMENTS, ALL_RENTALS, PLANS } from "./fixtures/rental-ledger-five";
@@ -46,9 +46,9 @@ describe("This Week reconciles with the Payments cards", () => {
       expect(cal.isCurrentWeek).toBe(true);
       expect(cal.from).toBe(summary.collectedThisWeek.weekStart);
       expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
-      expect(cents(cal.totals.cashReceived)).toBe(cents(summary.collectedThisWeek.collected));
+      expect(cents(cal.totals.cashReceived)).toBe(cents(comparableCollected(collectedInRange(ALL_PAYMENTS, cal.from, today)).total));
       expect(cal.totals.projectedByKind).toEqual(summary.collectedThisWeek.expectedByKind);
-      expect(cal.totals.cashByKind).toEqual(summary.collectedThisWeek.collectedByKind);
+      expect(cents(summary.collectedThisWeek.collected)).toBeLessThanOrEqual(cents(cal.totals.cashReceived));
       expect(cents(cal.totals.projected)).toBe(cents(snapshot.thisWeek.expected.total));
       // The tiles add up to the header (no item on two days, none dropped).
       expect(cents(cal.days.reduce((s, d) => s + d.projected, 0))).toBe(cents(cal.totals.projected));
@@ -114,8 +114,9 @@ describe("paid charges, void rows and no double counting", () => {
   test("the paid toll settles its Due row; the void fee is gone; totals still match Payments", () => {
     const { summary, cal } = reconcile("2026-11-30", [rental], payments, plans);
     expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
-    expect(cents(cal.totals.cashReceived)).toBe(cents(summary.collectedThisWeek.collected));
     expect(cents(cal.totals.collected)).toBe(cents(summary.collectedThisWeek.collected));
+    // Cash still includes the pass-through toll; Collected counts only our fee ($0 here).
+    expect(cents(cal.totals.cashReceived)).toBe(cents(cal.totals.collected) + 13523);
     const all = cal.days.flatMap((d) => d.scheduled);
     const tolls = all.filter((x) => x.kind === "toll");
     expect(tolls.length).toBe(1);
@@ -135,6 +136,7 @@ describe("paid charges, void rows and no double counting", () => {
     expect(tue.collected).toBe(0);
     expect(tue.scheduled.find((x) => x.kind === "toll")!.applied[0]!.daysFromDue).toBe(-1);
     expect(cal.totals.collected).toBe(0);
+    expect(cal.totals.cashReceived).toBe(135.23);
     expect(cal.totals.remaining).toBe(450);
   });
 

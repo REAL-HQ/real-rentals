@@ -9,10 +9,10 @@
 // Collected on this strip applies a payment to the due it pays (creditedOn in
 // money-rules.ts). A payments row with a due_date counts on that due's day,
 // whether it was paid early, on time or late. A row with no due_date counts on
-// its paid day. Partials credit net collected. Cash-basis pages (the Revenue
-// card, the ledger, the P&L, owner statements, and Overview Billed vs Collected)
-// keep counting by paid date via collectedOn. totals.cashReceived is that cash
-// figure for the same range, so the tile can still show what was actually received.
+// its paid day. Partials credit net collected. Toll and ticket payments count
+// only our fee (lib/pass-through.ts), the same Revenue rule as Earnings.
+// totals.cashReceived stays the cash figure for the same range, so the tile
+// can still show what was actually received.
 //
 // Superseded due rows are removed first (superseded-charges.ts). Void, waived
 // and Collections rows are never expected. Weeks run Sunday through Saturday.
@@ -281,9 +281,21 @@ function collectedShape(p: LedgerPayment, day: string, amount: number, timing: {
 }
 
 /**
- * Cash received with paid_date on each day of [from, through] (collectedInRange, itemized).
- * This is the cash-basis list. The This Week strip uses creditedItemsInRange.
+ * Cash received with paid_date on each day of [from, through], including toll principal.
+ * Collected revenue on the This Week strip uses creditedItemsInRange and counts only our fee.
  */
+/** Cash received on the paid day: full net_collected, including pass-through toll principal. */
+export function cashItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
+  const out: WeekCollectedItem[] = [];
+  for (const p of withoutCoveringLumps(payments)) {
+    const got = collectedOn(p);
+    if (!got || got.day < from || got.day > through) continue;
+    const item = collectedShape(p, got.day, money(got.net), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
+    if (item) out.push(item);
+  }
+  return out;
+}
+
 function revenueOfCollected(p: LedgerPayment, collected: number, passThrough?: PassThroughIndex | null): number {
   const amountCents = Math.round(Number(p.amount ?? collected) * 100);
   const collectedCents = Math.round(collected * 100);
@@ -301,7 +313,9 @@ export function collectedItemsInRange(payments: readonly LedgerPayment[], from: 
     // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
-    const item = collectedShape(p, got.day, money(revenueOfCollected(p, got.net, passThrough)), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
+    const revenue = revenueOfCollected(p, got.net, passThrough);
+    if (revenue <= 0) continue;
+    const item = collectedShape(p, got.day, money(revenue), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
     if (item) out.push(item);
   }
   return out;
@@ -312,9 +326,9 @@ export function collectedItemsInRange(payments: readonly LedgerPayment[], from: 
  * on that due's day (early, on time or late). A row with no due date counts on
  * its paid day. Partials contribute net collected.
  */
-export function creditedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
+export function creditedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: import("@/lib/pass-through").PassThroughIndex | null): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
-  for (const p of payments) {
+  for (const p of withoutCoveringLumps(payments)) {
     const got = creditedOn({
       status: p.status,
       dueDate: p.dueDate,
@@ -325,7 +339,9 @@ export function creditedItemsInRange(payments: readonly LedgerPayment[], from: s
       refundedAmount: p.refundedAmount,
     });
     if (!got || got.day < from || got.day > through) continue;
-    const item = collectedShape(p, got.day, money(revenueOfCollected(p, got.net)), { dueDate: ymd(p.dueDate), paidDay: got.paidDay, paidAt: got.paidAt, daysFromDue: got.daysFromDue }, out.length);
+    const revenue = revenueOfCollected(p, got.net, passThrough);
+    if (revenue <= 0) continue;
+    const item = collectedShape(p, got.day, money(revenue), { dueDate: ymd(p.dueDate), paidDay: got.paidDay, paidAt: got.paidAt, daysFromDue: got.daysFromDue }, out.length);
     if (item) out.push(item);
   }
   return out;
@@ -691,6 +707,7 @@ export function buildRangeCalendar(input: {
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   /** Deals on record (deal-schedule.ts): each rental's active deals reshape its dated items. None = as before. */
   deals?: readonly DealRecord[] | null;
+  passThrough?: import("@/lib/pass-through").PassThroughIndex | null;
 }): WeekCalendar {
   const { today, from, through } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
@@ -718,10 +735,10 @@ export function buildRangeCalendar(input: {
     if (chargeKindOf(p) !== "reservation" || !p.rentalId || !/credited_week1:/.test(String(p.notes ?? ""))) return p;
     const start = startOf.get(p.rentalId);
     return start ? { ...p, dueDate: start } : p;
-  }), from, through);
+  }), from, through, input.passThrough);
   // Cash is the paid date, through today, the same window as Collected This Week.
   const cashThrough = through < today ? through : today;
-  const cash = collectedItemsInRange(payments, from, cashThrough);
+  const cash = cashItemsInRange(payments, from, cashThrough);
 
   const days: WeekDay[] = [];
   for (let date = from; date <= through; date = addDays(date, 1)) {
@@ -775,9 +792,10 @@ export function buildWeekCalendar(input: {
   payments: readonly LedgerPayment[];
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   deals?: readonly DealRecord[] | null;
+  passThrough?: import("@/lib/pass-through").PassThroughIndex | null;
 }): WeekCalendar {
   const { from, through } = revenueRange("week", input.day);
-  return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans, deals: input.deals });
+  return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans, deals: input.deals, passThrough: input.passThrough });
 }
 
 /** "Tue" for a calendar date. */

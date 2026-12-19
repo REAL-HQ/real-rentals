@@ -1,5 +1,6 @@
 import { COUNTED_ID_BATCH, readCounted, readInIdBatches } from "./count-paged-read";
 import { sumDriverRevenue } from "./driver-revenue";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "./pass-through";
 
 /**
  * Server-side Driver Revenue totals. See driver-revenue.ts for the definition.
@@ -60,5 +61,8 @@ export async function loadDriverRevenue(db: Db, applicationIds?: readonly string
   const orphan = [...new Set(rows.filter((r) => !r.driver_id && r.rental_id).map((r) => String(r.rental_id)))];
   const rentalApp = await rentalApplications(db, orphan);
   if (!rentalApp) return { ok: false };
-  return { ok: true, totals: sumDriverRevenue(rows, rentalApp) };
+  const tolls = await db.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(5000);
+  if (tolls.error || !Array.isArray(tolls.data)) return { ok: false };
+  const passThrough = passThroughByPayment((tolls.data as Record<string, unknown>[]).map(tollLinkFromRow), rows.map((r) => ({ id: r.id == null ? null : String(r.id), notes: r.notes })));
+  return { ok: true, totals: sumDriverRevenue(rows, rentalApp, passThrough) };
 }

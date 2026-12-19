@@ -13,6 +13,7 @@
 // module adds the one-off charges, the not-yet-charged week, and the money in
 // and expected for a date range, all on the Eastern calendar.
 import { paymentCategory, paymentReasonNote, type CategorizableRow } from "@/lib/payment-category";
+import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 import {
   activeDailyPlan,
   addDaysISO,
@@ -30,7 +31,6 @@ import {
   type StandingPayment,
 } from "@/lib/rent-standing";
 import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
-import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
@@ -923,6 +923,32 @@ export function collectedInRange(payments: readonly LedgerPayment[], from: strin
   return { total, byKind };
 }
 
+/**
+ * Collected as Revenue: same rows as collectedInRange, but toll and ticket payments
+ * count only our fee (lib/pass-through.ts). Payments Collected This Week and the
+ * Overview weekly chart use this so a $32.62 pass-through toll is not revenue.
+ */
+export function collectedRevenueInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: PassThroughIndex | null): CollectedSummary {
+  const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
+  for (const p of withoutCoveringLumps(payments)) {
+    const got = collectedOn(p);
+    if (!got || got.day < from || got.day > through) continue;
+    const kind = chargeKindOf(p);
+    if (kind === "deposit") continue;
+    const amountCents = Math.round(Number(p.amount ?? got.net) * 100);
+    const collectedCents = Math.round(got.net * 100);
+    const revenue = revenueCentsOfCollected(
+      { id: p.id ?? null, type: p.type == null ? null : String(p.type), notes: [p.notes, p.reason].map((v) => (v == null ? "" : String(v))).filter(Boolean).join(" ") || null },
+      Number.isFinite(amountCents) ? amountCents : collectedCents,
+      collectedCents,
+      passThrough,
+    ) / 100;
+    byKind[kind] = money(byKind[kind] + revenue);
+  }
+  const total = money(Object.values(byKind).reduce((s, v) => s + v, 0));
+  return { total, byKind };
+}
+
 /** What a paid row brought in: net_collected, or amount less refunds when net_collected is absent. */
 export function paymentNet(p: LedgerPayment): number {
   if (p.netCollected != null && p.netCollected !== "") return Math.max(0, n(p.netCollected));
@@ -1308,13 +1334,13 @@ export function buildLedgerSnapshot(input: {
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   /** Deals on record (deal-schedule.ts); each rental's active deals shape its ledger. None = as before. */
   deals?: readonly DealRecord[] | null;
+  /** Toll and ticket bills, so This Week Collected counts only our fee. */
+  passThrough?: PassThroughIndex | null;
   /**
    * Expected in a range for a rental with an active deal (deal-resolver.ts snapshotWithDeals passes the
    * calendar's dated items, so This Week Expected matches the calendar). Not called for rentals with none.
    */
   expectedFor?: (args: { rental: LedgerRental; payments: readonly LedgerPayment[]; from: string; through: string; dailyPlan: DailyRentPlan | null }) => ExpectedSummary;
-  /** Toll and ticket bills, so Collected This Week counts only our fee. */
-  passThrough?: PassThroughIndex | null;
 }): LedgerSnapshot {
   const { today } = input;
   // Every card reads the rows with superseded due rows removed (superseded-charges.ts).
