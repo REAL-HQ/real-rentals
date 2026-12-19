@@ -36,6 +36,7 @@ Base: `https://drivereal.com/api/public/fleet/`
 | `payment-text-pause` | pause rent texts for an approved payment deal; status; cancel | [fleet-payment-text-pause.md](fleet-payment-text-pause.md) |
 | `refund-reservation` | refund a paid Reservation Fee for one of the six refundable reasons (idempotent; one per fee) | [reservation-fee-refunds.md](reservation-fee-refunds.md) |
 | `reservation-fee-link` | get the $50 Reservation Fee Checkout link for a signed applicant (reuses the open one; sends nothing) | [fleet-reservation-fee-link.md](fleet-reservation-fee-link.md) |
+| `custom-payment-link` | create a Stripe Payment Link for selected open rent / late-fee / fee rows on a rental (negotiated amount allowed; sends nothing) | [fleet-custom-payment-link.md](fleet-custom-payment-link.md) |
 | `vehicle-maintenance` | read: mileage log, oil next service due, monthly inspection and its history | [below](#vehicle-maintenance) |
 | `mileage-reading` | append one mileage log entry, optional photo (switch, Off) | [below](#mileage-reading) |
 | `service-due` | set the next oil service due miles and date (switch, Off) | [below](#service-due) |

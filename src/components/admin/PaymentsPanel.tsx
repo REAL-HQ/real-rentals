@@ -69,6 +69,7 @@ import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { StripeCollections } from "./StripeCollections";
 import { RefundReservationDialog } from "./RefundReservationDialog";
 import { OfferCreditDialog } from "./OfferCreditDialog";
+import { CustomPaymentLinkDialog } from "./CustomPaymentLinkDialog";
 import { offerReservationFeeCreditAction } from "@/lib/rental-hold.functions";
 import { RESERVATION_FEE_REASON } from "@/lib/reservation-fee";
 import { refundReasonFromNotes, reservationFeeRefundedDetail } from "@/lib/reservation-fee-refund";
@@ -194,6 +195,7 @@ export function PaymentsPanel({
   const columnSort = paymentSortFromSearch(sortValue);
   const setColumnSort = (next: ColumnSort<PaymentSortKey>) => setSortValue(paymentSortSearchValue(next));
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
+  const [showPayLink, setShowPayLink] = useState(false);
   // Manual Payments open + its sub-tab live in the URL (open | pending | history); practice data never does.
   const [manualView, setManualView] = useAdminSearchState<"" | "open" | "pending" | "history">("manual", "", ["", "open", "pending", "history"]);
   const showManual = manualView !== "";
@@ -619,6 +621,14 @@ export function PaymentsPanel({
             >
               Manual Payments
             </button>
+            {tierAllows(tier, "manager") ? (
+              <button
+                onClick={() => setShowPayLink(true)}
+                className="rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium max-lg:flex-1"
+              >
+                Payment Link
+              </button>
+            ) : null}
             <button
               onClick={() => setShowAdd(true)}
               className="rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150 max-lg:flex-1"
@@ -879,6 +889,7 @@ export function PaymentsPanel({
           onSave={add}
         />
       )}
+      <CustomPaymentLinkDialog open={showPayLink} onClose={() => setShowPayLink(false)} />
       {lateFeeRow ? (
         <ManageLateFeesDialog
           open

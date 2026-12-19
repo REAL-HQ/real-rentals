@@ -78,6 +78,7 @@ describe("stripe charge metadata", () => {
       "src/lib/initial-payment.server.ts",
       "src/lib/add-driver-requests.server.ts",
       "src/lib/deal-stripe.server.ts",
+      "src/lib/custom-payment-link.server.ts",
     ]) {
       const src = readFileSync(f, "utf8");
       expect(src).toContain("withOffSessionCardSave");
