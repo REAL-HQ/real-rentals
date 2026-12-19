@@ -240,7 +240,7 @@ function PayoutDrawer({
           <h3 className="text-[11px] tracking-wider text-muted-foreground mb-2">Period</h3>
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
             <dt className="text-muted-foreground">Date Range</dt>
-            <dd className="text-right">{payoutDateLabel(payout.periodStart)} to {payoutDateLabel(payout.periodEnd)}</dd>
+            <dd className="text-right">{payoutDateLabel(payout.periodStart)} – {payoutDateLabel(payout.periodEnd)}</dd>
             <dt className="text-muted-foreground">Paid Date</dt>
             <dd className="text-right">{status === "Paid" ? payoutDateLabel(payout.paidAt) : "Not Paid Yet"}</dd>
             {method ? (

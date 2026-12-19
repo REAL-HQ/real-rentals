@@ -210,6 +210,21 @@ export function revenueCentsOfCollected(payment: PassThroughPayment, amountCents
 }
 
 /**
+ * The same rule in dollars, for Collected figures that must agree with Revenue.
+ * A $32.62 FDOT pass-through toll with $0 of our fee contributes $0.
+ */
+export function collectedRevenueDollars(
+  payment: PassThroughPayment & { amount?: number | string | null },
+  collectedDollars: number,
+  index: PassThroughIndex | null | undefined,
+): number {
+  const collectedCents = Math.round(Math.max(0, Number(collectedDollars) || 0) * 100);
+  const amount = Number(payment.amount);
+  const amountCents = Number.isFinite(amount) ? Math.round(Math.max(0, amount) * 100) : collectedCents;
+  return revenueCentsOfCollected(payment, amountCents || collectedCents, collectedCents, index) / 100;
+}
+
+/**
  * How much of a toll or ticket expense the renter has paid back: all of it once the bill is paid in
  * full, its share on a part payment. That part is not a cost, so net moves by the fee alone.
  */

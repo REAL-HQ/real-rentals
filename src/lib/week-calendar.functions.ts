@@ -40,7 +40,7 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
     const { from, through } = revenueRange(span, data.day ?? today);
     // A future range has no money in yet; reading through today keeps the query valid.
     const paidThrough = through < today ? through : today;
-    const { rentalRows, payments, plans, deals } = await loadLedgerRows(supabaseAdmin, { paidFrom: from, paidThrough: paidThrough < from ? from : paidThrough });
+    const { rentalRows, payments, plans, deals, passThrough } = await loadLedgerRows(supabaseAdmin, { paidFrom: from, paidThrough: paidThrough < from ? from : paidThrough });
     // Active rentals already include every payments row. This adds a due in the
     // range that was paid outside it (early or late) on a rental that is not active,
     // so the strip can still apply that payment to its due. Read only.
@@ -61,6 +61,7 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
       payments: [...byId.values(), ...payments.filter((p) => !p.id)],
       dailyPlans: plans,
       deals,
+      passThrough,
     });
 
     // Who: renter name (applications.full_name) and vehicle for each rental on the week.

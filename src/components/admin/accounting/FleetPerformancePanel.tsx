@@ -24,8 +24,8 @@ export const WEEKLY_RATE_HELP = "Agreed weekly price for this car.";
 export const PERFORMANCE_COLS: { id: PerformanceSort; label: string; help: string; staffOnly?: boolean }[] = [
   { id: "utilizationPct", label: "Utilization", help: "Days rented out of the days in the period." },
   { id: "daysRented", label: "Days Rented", help: "Days a rental had this vehicle in the period." },
-  { id: "weeksRented", label: "Weeks Rented", help: "Days Rented divided by 7, to one decimal. 10 days is 1.4 wks. Sorts by the days." },
-  { id: "daysIdle", label: "Days Idle", help: "Days in the period so far minus Days Rented. Never below zero. A period still running counts only the days that have gone by, the same days Utilization uses." },
+  { id: "weeksRented", label: "Weeks Rented", help: "Days rented divided by 7." },
+  { id: "daysIdle", label: "Days Idle", help: "Days in the period minus days rented." },
   { id: "weeklyRate", label: "Weekly Rate", staffOnly: true, help: WEEKLY_RATE_HELP },
   { id: "avgDailyRate", label: "Daily Rate", help: "Rent collected in the period divided by days rented." },
   { id: "onTimePct", label: "On Time", help: "Rent due in the period that was paid by its due date." },

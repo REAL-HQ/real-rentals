@@ -13,6 +13,7 @@
 // module adds the one-off charges, the not-yet-charged week, and the money in
 // and expected for a date range, all on the Eastern calendar.
 import { paymentCategory, paymentReasonNote, type CategorizableRow } from "@/lib/payment-category";
+import { collectedRevenueDollars, type PassThroughIndex } from "@/lib/pass-through";
 import {
   activeDailyPlan,
   addDaysISO,
@@ -913,6 +914,25 @@ export function collectedInRange(payments: readonly LedgerPayment[], from: strin
   return { total, byKind };
 }
 
+/**
+ * Collected as Revenue: same rows as collectedInRange, but toll and ticket payments
+ * count only our fee (lib/pass-through.ts). Payments Collected This Week and the
+ * Overview weekly chart use this so a $32.62 pass-through toll is not revenue.
+ */
+export function collectedRevenueInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: PassThroughIndex | null): CollectedSummary {
+  const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
+  for (const p of payments) {
+    const got = collectedOn(p);
+    if (!got || got.day < from || got.day > through) continue;
+    const kind = chargeKindOf(p);
+    if (kind === "deposit") continue;
+    const revenue = collectedRevenueDollars({ id: p.id, type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes), amount: p.amount }, got.net, passThrough);
+    byKind[kind] = money(byKind[kind] + revenue);
+  }
+  const total = money(Object.values(byKind).reduce((s, v) => s + v, 0));
+  return { total, byKind };
+}
+
 /** What a paid row brought in: net_collected, or amount less refunds when net_collected is absent. */
 export function paymentNet(p: LedgerPayment): number {
   if (p.netCollected != null && p.netCollected !== "") return Math.max(0, n(p.netCollected));
@@ -1298,6 +1318,8 @@ export function buildLedgerSnapshot(input: {
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   /** Deals on record (deal-schedule.ts); each rental's active deals shape its ledger. None = as before. */
   deals?: readonly DealRecord[] | null;
+  /** Toll and ticket bills, so This Week Collected counts only our fee. */
+  passThrough?: PassThroughIndex | null;
   /**
    * Expected in a range for a rental with an active deal (deal-resolver.ts snapshotWithDeals passes the
    * calendar's dated items, so This Week Expected matches the calendar). Not called for rentals with none.
@@ -1319,7 +1341,7 @@ export function buildLedgerSnapshot(input: {
 
   const weekFrom = weekStartOf(today);
   const weekThrough = addDaysISO(weekFrom, 6);
-  const collected = collectedInRange(input.payments, weekFrom, today);
+  const collected = collectedRevenueInRange(input.payments, weekFrom, today, input.passThrough);
   const expectedByKind = zero();
   for (const r of active) {
     const withDeal = input.expectedFor && activeDeals(input.deals, r.id).length > 0;

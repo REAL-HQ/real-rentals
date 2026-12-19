@@ -14,11 +14,12 @@ import {
 } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import type { DealRecord } from "@/lib/deal-schedule";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow, type PassThroughIndex } from "@/lib/pass-through";
 
 const PAGE = 5000;
 
 /** deals: active deals on the active rentals (deal-records.server.ts; empty until migration 0033 is applied). */
-export type LedgerRows = { rentalRows: Record<string, unknown>[]; payments: LedgerPayment[]; plans: Map<string, DailyRentPlan>; deals: DealRecord[] };
+export type LedgerRows = { rentalRows: Record<string, unknown>[]; payments: LedgerPayment[]; plans: Map<string, DailyRentPlan>; deals: DealRecord[]; passThrough: PassThroughIndex };
 
 export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: string; paidThrough: string }): Promise<LedgerRows> {
   const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
@@ -65,5 +66,10 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
       if (p.id) byId.set(p.id, p);
     }
   }
-  return { rentalRows, payments: [...byId.values()], plans, deals };
+  const tolls = await supabaseAdmin.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(PAGE);
+  if (tolls.error) throw new Error(tolls.error.message);
+  if ((tolls.data ?? []).length >= PAGE) throw new Error("Too many toll rows to total.");
+  const payments = [...byId.values()];
+  const passThrough = passThroughByPayment(((tolls.data ?? []) as Record<string, unknown>[]).map(tollLinkFromRow), payments.map((p) => ({ id: p.id, notes: p.notes })));
+  return { rentalRows, payments, plans, deals, passThrough };
 }

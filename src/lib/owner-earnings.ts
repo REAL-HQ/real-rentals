@@ -70,7 +70,7 @@ export function nextPayoutTimeline(payouts: readonly { status: string; net: numb
   const labels = ["Pending", "Sent", "Paid"] as const;
   return {
     amountText: formatEarnings(c(open.net), true),
-    periodText: `${formatEarningsDate(open.periodStart)} to ${formatEarningsDate(open.periodEnd)}`,
+    periodText: `${formatEarningsDate(open.periodStart)} – ${formatEarningsDate(open.periodEnd)}`,
     steps: labels.map((label, i) => ({ label, done: i < stage, current: i === stage })),
   };
 }

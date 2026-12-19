@@ -32,7 +32,7 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
     <section className="mt-3 rounded-xl border border-border bg-white p-4" data-testid="fleet-calendar" aria-label="Fleet Calendar">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="text-[15px] font-semibold">Fleet Calendar</div>
-        <div className="text-[12.5px] text-muted-foreground">{cal ? `${formatEarningsDate(cal.days[0]!)} to ${formatEarningsDate(cal.days[cal.days.length - 1]!)}` : "Loading"}</div>
+        <div className="text-[12.5px] text-muted-foreground">{cal ? `${formatEarningsDate(cal.days[0]!)} – ${formatEarningsDate(cal.days[cal.days.length - 1]!)}` : "Loading"}</div>
         <div className="ml-auto flex items-center gap-3">
           {CALENDAR_KINDS.map((k) => (
             <span key={k.id} className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: k.color }} />{k.label}</span>
@@ -68,7 +68,7 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
                   {(row?.segments ?? []).map((s) => {
                     const k = CALENDAR_KINDS.find((x) => x.id === s.kind)!;
                     return (
-                      <div key={`${s.kind}-${s.start}`} title={`${k.label} ${formatEarningsDate(cal!.days[s.start]!)} to ${formatEarningsDate(cal!.days[s.start + s.span - 1]!)}`}
+                      <div key={`${s.kind}-${s.start}`} title={`${k.label} ${formatEarningsDate(cal!.days[s.start]!)} – ${formatEarningsDate(cal!.days[s.start + s.span - 1]!)}`}
                         className="absolute inset-y-0.5 rounded-md text-[10.5px] font-semibold leading-5" style={{ left: `${(s.start / cols) * 100}%`, width: `${(s.span / cols) * 100}%`, background: k.color, color: k.text ?? "#FFFFFF" }}>
                         <span className="block truncate px-1.5">{s.span >= 3 ? k.label : ""}</span>
                       </div>

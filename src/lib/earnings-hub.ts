@@ -18,7 +18,7 @@ export type EarningsBucket = "rent" | "reservation" | "reimbursements" | "other"
 /** Company costs only: the red chart series. Incidentals (renter payments) is the blue series. */
 export const EXPENSES_HELP = "Costs to run the fleet, like maintenance and repairs.";
 
-/** Toll, damage, and fee payments billed back to renters. The red chart series. */
+/** Toll, damage, and fee payments billed back to renters. The blue chart series. Only our fee on a pass-through toll or ticket counts. */
 export const INCIDENTALS_HELP = "Tolls, damage and fees billed back to renters.";
 
 export const EARNINGS_BUCKETS: readonly { id: EarningsBucket; label: string; color: string; help: string }[] = [
@@ -96,9 +96,8 @@ export const OUTLOOK_SERIES: readonly { id: OutlookSeries; label: string; color:
 ];
 
 /**
- * Company expenses on the chart (Dolmar, Dec 8 2026): a red segment inside each month's single
- * bar, above what was collected and below Upcoming and Overdue. A positive amount like every other
- * segment; the axis never goes below $0.
+ * Company expenses on the chart: a red bar beside Collected, never stacked on top of revenue.
+ * Expenses must not inflate a month's collected height.
  */
 export const EXPENSES_SERIES = {
   id: "expenses",
@@ -107,15 +106,18 @@ export const EXPENSES_SERIES = {
   help: EXPENSES_HELP,
 } as const;
 
+/** Collected buckets, bottom to top, on the left bar of each month. */
+export const COLLECTED_BAR_SEGMENTS: readonly { id: EarningsBucket; label: string; color: string }[] = (["rent", "reservation", "reimbursements", "other"] as const).map((id) => {
+  const bucket = EARNINGS_BUCKETS.find((b) => b.id === id)!;
+  return { id, label: bucket.label, color: bucket.color };
+});
+
 /**
- * A month's ONE bar, bottom to top: the collected buckets, Expenses, then Upcoming and Overdue.
- * Every chart segment comes from this list, so there is never a second bar beside a month.
+ * Every chart series and its color. The chart draws three groups per month:
+ * Collected (stacked), Expenses (its own bar), Upcoming and Overdue (stacked).
  */
 export const MONTH_BAR_SEGMENTS: readonly { id: EarningsBucket | "expenses" | OutlookSeries; label: string; color: string }[] = [
-  ...(["rent", "reservation", "reimbursements", "other"] as const).map((id) => {
-    const bucket = EARNINGS_BUCKETS.find((b) => b.id === id)!;
-    return { id, label: bucket.label, color: bucket.color };
-  }),
+  ...COLLECTED_BAR_SEGMENTS,
   { id: EXPENSES_SERIES.id, label: EXPENSES_SERIES.label, color: EXPENSES_SERIES.color },
   ...OUTLOOK_SERIES.map((o) => ({ id: o.id, label: o.label, color: o.color })),
 ];
@@ -172,9 +174,23 @@ export function earningsChartRows(input: {
   });
 }
 
-/** The top of a month's single bar: every segment added up. The y-axis is scaled to the tallest of these. */
+/** Collected stacked height: Rent + Reservations + Incidentals + Other. Expenses never add to this. */
+export function chartCollectedCents(row: Pick<EarningsChartRow, EarningsBucket>): number {
+  return COLLECTED_BAR_SEGMENTS.reduce((sum, segment) => sum + Math.max(0, row[segment.id]), 0);
+}
+
+/** Upcoming + Overdue stacked height, drawn beside Collected. */
+export function chartOutlookCents(row: Pick<EarningsChartRow, OutlookSeries>): number {
+  return OUTLOOK_SERIES.reduce((sum, series) => sum + Math.max(0, row[series.id]), 0);
+}
+
+/**
+ * The tallest of a month's three bars: Collected, Expenses, or Upcoming + Overdue.
+ * The y-axis is scaled to the tallest of these, so a high-expense month cannot look
+ * taller than a higher-collected month just because costs were stacked on revenue.
+ */
 export function chartBarTopCents(row: Pick<EarningsChartRow, (typeof MONTH_BAR_SEGMENTS)[number]["id"]>): number {
-  return MONTH_BAR_SEGMENTS.reduce((sum, segment) => sum + Math.max(0, row[segment.id]), 0);
+  return Math.max(chartCollectedCents(row), Math.max(0, row.expenses), chartOutlookCents(row));
 }
 
 /** The month's full expected amount. */
@@ -485,16 +501,16 @@ export function adoptEarningsScope(input: {
   return { year: thisYear, month: null, vehicleId };
 }
 
-/** "Jan 1 to Dec 6, 2026". One date when the window is a single day. The year is written once when both days share it. */
+/** "Jan 1 – Dec 6, 2026". One date when the window is a single day. The year is written once when both days share it. */
 export function formatEarningsSpan(from: string, through: string): string {
   if (!YMD.test(from) || !YMD.test(through)) return "";
   const end = formatEarningsDate(through);
   if (from === through) return end;
   if (from.slice(0, 4) === through.slice(0, 4)) {
     const start = formatEarningsDate(from).replace(new RegExp(`, ${from.slice(0, 4)}$`), "");
-    return `${start} to ${end}`;
+    return `${start} – ${end}`;
   }
-  return `${formatEarningsDate(from)} to ${end}`;
+  return `${formatEarningsDate(from)} – ${end}`;
 }
 
 /**

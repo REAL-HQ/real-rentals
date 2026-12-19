@@ -164,9 +164,9 @@ describe("period window", () => {
     expect(adoptEarningsScope({ today, implicitDefault: false, vehicleId: "", from: null, through: null })).toEqual({ year: 2026, month: null, vehicleId: "" });
   });
   test("the period line names the first and last day once", () => {
-    expect(formatEarningsSpan("2026-01-01", "2026-12-06")).toBe("Jan 1 to Dec 6, 2026");
-    expect(formatEarningsSpan("2026-11-01", "2026-11-30")).toBe("Nov 1 to Nov 30, 2026");
-    expect(formatEarningsSpan("2025-01-01", "2026-12-06")).toBe("Jan 1, 2025 to Dec 6, 2026");
+    expect(formatEarningsSpan("2026-01-01", "2026-12-06")).toBe("Jan 1 – Dec 6, 2026");
+    expect(formatEarningsSpan("2026-11-01", "2026-11-30")).toBe("Nov 1 – Nov 30, 2026");
+    expect(formatEarningsSpan("2025-01-01", "2026-12-06")).toBe("Jan 1, 2025 – Dec 6, 2026");
   });
 });
 
@@ -250,9 +250,11 @@ describe("header source", () => {
     expect(chart).not.toContain("Not Included");
     expect(chart).not.toContain("PROJECTED_NET_LABEL");
     expect(chart).not.toContain("chartBarOpacity");
-    // One <Bar> element, mapped over the month's segments: one bar per month, every segment full color.
-    expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(1);
-    expect(chart.match(/<Bar /g)!.length).toBe(1);
+    // Collected, Expenses and outlook are separate groups: Expenses never stacks on Collected.
+    expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(3);
+    expect(chart.match(/<Bar /g)!.length).toBe(3);
+    expect(chart).toContain('stackId={COLLECTED_STACK}');
+    expect(chart).toContain('stackId={EXPENSES_STACK}');
     expect(chart).not.toContain('stackId="spent"');
     expect(chart).toContain('data-axis-min="0"');
     expect(chart).not.toContain("<Cell");

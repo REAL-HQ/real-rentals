@@ -1,6 +1,7 @@
 import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, collectedOn, etToday } from "@/lib/money-rules";
 import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { supersededChargeIds } from "@/lib/superseded-charges";
+import { collectedRevenueDollars, type PassThroughIndex } from "@/lib/pass-through";
 
 /**
  * Overview "Billed vs Collected" series.
@@ -9,9 +10,9 @@ import { supersededChargeIds } from "@/lib/superseded-charges";
  * report (REVENUE_TYPES in money-rules.ts): rent, late_fee, other, toll,
  * damage and fee. Deposits stay out. A fee (a one-day rental paid by Payment
  * Link, a Reservation Fee credited to week 1) is money the renter paid us, so
- * it is revenue; before Nov 17 2026 it was silently dropped here. Collected is multi-method — Stripe, Zelle, Cash
- * App, Venmo, cash, wire — whatever net_collected recorded. Billed is the
- * amount due in the week, same type filter, so the chart cannot disagree with
+ * it is revenue; before Nov 17 2026 it was silently dropped here. Collected is multi-method: Stripe, Zelle, Cash
+ * App, Venmo, cash, wire. Toll and ticket payments count only our fee. Billed is the
+ * amount due in the week, same type filter and the same fee rule, so the chart cannot disagree with
  * the card about what counts as revenue.
  */
 export const OVERVIEW_REVENUE_TYPES = REVENUE_TYPES;
@@ -84,6 +85,12 @@ export function billedDollars(row: BilledRow): number {
   return Math.round((base + extra) * 100) / 100;
 }
 
+/** Billed as Revenue: toll and ticket bills count only our fee. */
+export function billedRevenueDollars(row: BilledRow, passThrough?: PassThroughIndex | null): number {
+  const billed = billedDollars(row);
+  return collectedRevenueDollars({ id: row.id, type: row.type, notes: row.notes, amount: row.amount ?? billed }, billed, passThrough);
+}
+
 /** Open rows a later payment already covered, same coverage the ledger uses. */
 export function coveredBilledIds(rows: readonly (BilledRow | CollectedRow)[]): Set<string> {
   const payments = rows.map((row) => ledgerPaymentFromRow(row as Record<string, unknown>));
@@ -138,6 +145,7 @@ export function buildWeeklyBilledCollected(input: {
   /** Formats a week's Sunday (a local Date at that calendar day) for the axis. */
   label: (d: Date) => string;
   weeks?: number;
+  passThrough?: PassThroughIndex | null;
 }): WeekPoint[] {
   const weeks = input.weeks ?? 12;
   const today = dayNumber(todayInET(input.now))!;
@@ -165,7 +173,8 @@ export function buildWeeklyBilledCollected(input: {
     const day = got ? dayNumber(got.day) : null;
     if (!got || day == null || day > today) continue;
     const idx = Math.floor((sundayOf(day) - start) / 7);
-    if (idx >= 0 && idx < weeks) series[idx].collected += got.net;
+    const revenue = collectedRevenueDollars({ id: p.id, type: p.type, notes: p.notes, amount: p.amount }, got.net, input.passThrough);
+    if (idx >= 0 && idx < weeks) series[idx].collected += revenue;
   }
   const covered = coveredBilledIds([...input.billed, ...input.collected]);
   for (const p of input.billed) {
@@ -176,7 +185,7 @@ export function buildWeeklyBilledCollected(input: {
     const day = toEtDay(p.due_date);
     if (day == null || day > today) continue;
     const idx = Math.floor((sundayOf(day) - start) / 7);
-    if (idx >= 0 && idx < weeks) series[idx].billed += billedDollars(p);
+    if (idx >= 0 && idx < weeks) series[idx].billed += billedRevenueDollars(p, input.passThrough);
   }
   return series;
 }

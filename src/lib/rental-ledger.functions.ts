@@ -18,7 +18,7 @@ export const getLedgerSnapshot = createServerFn({ method: "POST" })
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();
     const { snapshotWithDeals } = await import("@/lib/deal-resolver");
-    const { rentalRows, payments, plans, deals } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
+    const { rentalRows, payments, plans, deals, passThrough } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
     // Deals on record shape each rental's ledger (deal-resolver.ts); none = buildLedgerSnapshot as before.
-    return snapshotWithDeals({ today, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans, deals });
+    return snapshotWithDeals({ today, rentals: rentalRows.map(ledgerRentalFromRow), payments, dailyPlans: plans, deals, passThrough });
   });

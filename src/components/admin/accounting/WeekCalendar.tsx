@@ -243,7 +243,7 @@ export function WeekCalendarView({
           <h3 className="text-[15px] font-semibold text-[#111114]" data-testid="revenue-period-title">{title}</h3>
           {span === "day" ? null : (
             <div className="text-[12px] text-[#55555E]" data-testid="week-calendar-range">
-              {span === "week" && !cal ? "Sunday To Saturday" : from && through ? `${fmtDate(from)} to ${fmtDate(through)}` : ""}
+              {span === "week" && !cal ? "Sunday – Saturday" : from && through ? `${fmtDate(from)} – ${fmtDate(through)}` : ""}
             </div>
           )}
         </div>

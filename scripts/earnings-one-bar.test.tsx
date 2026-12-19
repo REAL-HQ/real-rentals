@@ -75,12 +75,12 @@ describe("one pinned filter bar drives the whole page", () => {
   });
 
   test("the date label under the cards matches the selected period", () => {
-    expect(earningsPageDates(BASE, TODAY)).toBe("Dec 1 to Dec 8, 2026");
-    expect(earningsPageDates({ year: 2026, month: 11 }, TODAY)).toBe("Nov 1 to Nov 30, 2026");
-    expect(earningsPageDates({ year: 2026, month: null }, TODAY)).toBe("Jan 1 to Dec 8, 2026");
-    expect(earningsPageDates({ year: 2025, month: null }, TODAY)).toBe("Jan 1 to Dec 31, 2025");
+    expect(earningsPageDates(BASE, TODAY)).toBe("Dec 1 – Dec 8, 2026");
+    expect(earningsPageDates({ year: 2026, month: 11 }, TODAY)).toBe("Nov 1 – Nov 30, 2026");
+    expect(earningsPageDates({ year: 2026, month: null }, TODAY)).toBe("Jan 1 – Dec 8, 2026");
+    expect(earningsPageDates({ year: 2025, month: null }, TODAY)).toBe("Jan 1 – Dec 31, 2025");
     expect(earningsPageDates({ year: null, month: null }, TODAY)).toBe("All Years Through Dec 8, 2026");
-    expect(earningsPageDates({ year: 2026, month: 3 }, "2026-02-10")).toBe("Mar 1 to Mar 31, 2026");
+    expect(earningsPageDates({ year: 2026, month: 3 }, "2026-02-10")).toBe("Mar 1 – Mar 31, 2026");
     expect(earningsPageLabel(BASE)).toBe("Dec 2026");
     expect(earningsPageLabel({ year: null, month: null })).toBe("All Years");
     expect(hub).toContain("const periodText = earningsPageDates({ year, month, week }, day);");
@@ -262,9 +262,11 @@ describe("All Years", () => {
   test("the axis still starts at $0, and Payback shows only under All Years", () => {
     const chart = read("src/components/admin/accounting/EarningsChart.tsx");
     expect(chart).toContain("domain={[0, scale.maxCents]}");
-    // One bar per month: a single stack holds every segment, Expenses included; no bar beside it.
-    expect(chart.match(/<Bar /g)!.length).toBe(1);
-    expect(chart).toContain("stackId={MONTH_STACK}");
+    // Three grouped bars per month: Collected, Expenses, outlook. Expenses is never stacked on Collected.
+    expect(chart.match(/<Bar /g)!.length).toBe(3);
+    expect(chart).toContain("stackId={COLLECTED_STACK}");
+    expect(chart).toContain("stackId={EXPENSES_STACK}");
+    expect(chart).toContain("stackId={OUTLOOK_STACK}");
     expect(chart).not.toMatch(/stackId="(spent|earned)"/);
     expect(chart).toContain("chartScale(Math.max(0, ...data.map(chartBarTopCents)))");
     // All Years is the all-time read, and the table's Payback column is tied to that read alone.

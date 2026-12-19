@@ -53,6 +53,7 @@ import { PaymentSummaryCards } from "./PaymentSummaryCards";
 import { STRIPE_UNMATCHED_PAYMENTS_ENABLED } from "@/lib/stripe-unmatched-flag";
 import { UnmatchedStripePayments } from "./UnmatchedStripePayments";
 import { UnmatchedPaymentsQueue } from "./UnmatchedPaymentsQueue";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow, type TollChargeLink } from "@/lib/pass-through";
 import { UnmatchedRenterPayments } from "./RenterPayments";
 import { BILLING_DAY_CHANGE_ENABLED, BILLING_ONE_TIME_EXTENSION_ENABLED, BILLING_PM_UPDATE_LINK_ENABLED } from "@/lib/billing-controls-flag";
 import { BillingControls } from "./BillingControls";
@@ -201,6 +202,7 @@ export function PaymentsPanel({
   const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("view", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
   const canSeeCollections = tier === "owner" || tier === "manager";
   const [rentals, setRentals] = useState<{ id: string; application_id?: string | null; vehicle_id?: string | null; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
+  const [tollLinks, setTollLinks] = useState<TollChargeLink[]>([]);
   // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh
   // key so a change here reloads Bookings and Overview too (ledger-refresh.ts).
   const ledgerVersion = useLedgerVersion();
@@ -256,6 +258,15 @@ export function PaymentsPanel({
       .select("id,application_id,vehicle_id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,autopay_next_charge_on,start_date,end_date,balance_due_cents")
       .eq("status", "active")
       .then(({ data }) => setRentals((data as any) || []));
+    supabase
+      .from("toll_charges")
+      .select(TOLL_LINK_COLUMNS)
+      .not("payment_id", "is", null)
+      .limit(5000)
+      .then(({ data, error }) => {
+        if (error || !Array.isArray(data)) { setTollLinks([]); return; }
+        setTollLinks((data as Record<string, unknown>[]).map(tollLinkFromRow));
+      });
   }, [preview, ledgerVersion]);
   useEffect(() => {
     if (preview || !canSeeCollections) return setCollectionItems(null);
@@ -392,6 +403,7 @@ export function PaymentsPanel({
   // A due row a separate paid row already settled is gone everywhere: the list,
   // Outstanding and every card read the same rows (superseded-charges.ts, t893u).
   const livePayments = useMemo(() => withoutSupersededCharges(payments), [payments]);
+  const passThrough = useMemo(() => passThroughByPayment(tollLinks, livePayments.map((p) => ({ id: p.id, notes: (p as { notes?: string | null }).notes }))), [tollLinks, livePayments]);
   const ledgerPayments = useMemo(
     () => livePayments.filter((p) => !isZeroMoneyRow(p) && !isUnpaidReservationFee(p)),
     [livePayments],
@@ -475,9 +487,9 @@ export function PaymentsPanel({
   // The Eastern day is a dependency, so the week and month cards move at midnight ET on an open page.
   const etDayNow = useEasternDay();
   const summary = useMemo(
-    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans, deals: ledgerSnapshot.data?.deals ?? null, now: new Date() }),
+    () => buildPaymentsSummary({ payments: livePayments as any, coveredIds, rentals, collectionItems, dailyPlans, deals: ledgerSnapshot.data?.deals ?? null, passThrough, now: new Date() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [livePayments, coveredIds, rentals, collectionItems, dailyPlans, etDayNow],
+    [livePayments, coveredIds, rentals, collectionItems, dailyPlans, etDayNow, passThrough],
   );
 
   // Rent owed with no row yet, counted with its tab (rows listed with it, unbilled-rows.ts).

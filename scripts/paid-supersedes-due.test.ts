@@ -48,7 +48,7 @@ const paidToll = (over: Record<string, unknown> = {}) => ({
   ...base, id: "paid-toll", type: "toll", status: "paid", amount: "135.23", balance_due: "0.00", net_collected: "135.23",
   due_date: "2026-11-30", paid_date: "2026-11-30", created_at: "2026-11-30T18:17:44Z",
   reason: "REAL RENTALS toll: Damon Sykes, CZ06DA, FDOT inv 1738655670 $110.23 + $25 processing fee",
-  notes: "Recorded from Stripe (payment link plink_NEW, checkout cs_live_x); matched by metadata.",
+  notes: "Recorded from Stripe (payment link plink_NEW, checkout cs_live_x); matched by metadata. $110.23 toll + $25.00 processing fee.",
   stripe_payment_intent_id: "pi_x",
   ...over,
 });
@@ -111,9 +111,9 @@ describe("every Payments card, with and without the stale row", () => {
     // The same as if the stale row had never existed.
     expect(s.dueThisWeek).toEqual(summary([paidToll(), rentPaid]).dueThisWeek);
   });
-  test("Collected This Week: $135.23 collected once and expected once (not $270.46)", () => {
+  test("Collected This Week: the paid toll counts once, and only our fee is Collected", () => {
     const s = summary(rows);
-    expect(s.collectedThisWeek.collectedByKind.toll).toBe(135.23);
+    expect(s.collectedThisWeek.collectedByKind.toll).toBe(25);
     expect(s.collectedThisWeek.expectedByKind.toll).toBe(135.23);
     expect(s.collectedThisWeek).toEqual(summary([paidToll(), rentPaid]).collectedThisWeek);
   });

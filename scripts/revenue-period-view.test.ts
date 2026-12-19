@@ -86,7 +86,7 @@ describe("Month, Week, and Day views", () => {
     expect(html).toContain("This Month");
     expect(html).toContain("Next Month");
     expect(html).toContain('data-span="month"');
-    expect(html).toContain("Dec 1, 2026 to Dec 31, 2026");
+    expect(html).toContain("Dec 1, 2026 – Dec 31, 2026");
     expect(html).toContain('data-testid="revenue-month-grid"');
     // December 1 2026 is a Tuesday, so Sunday and Monday are padding.
     expect(html.match(/data-testid="revenue-month-pad"/g)?.length).toBe(2);
