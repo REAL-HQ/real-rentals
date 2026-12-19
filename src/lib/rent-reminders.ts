@@ -168,6 +168,8 @@ export type RentalBillingState = {
   stripeSubscriptionId?: string | null;
   /** A daily rent plan is in force (app_settings.daily_rent_plans): no late fee, no automatic weekly reminder. */
   dailyPlan?: { rate: number; startsOn: string } | null;
+  /** Net balance due after credits and deals (renter-balance.ts). Reminders quote this, never the raw weekly rate. */
+  netDue?: number | null;
   /**
    * The week starting dueDate is already paid (rent-period-covered.ts): an early or
    * one-time payment, a paid invoice, or (owed notices only) a $0 balance. No stage sends.
@@ -430,7 +432,10 @@ export function renderReminder(
   const isPastDue = daysFromDue > 0;
   const fee = weekLateFee(s, s.dueDate!, today);
   const wholeWeekWaived = (s.waivers ?? []).some((w) => w.dueDate === s.dueDate && w.waivedThrough == null);
-  const amount = s.mode === "stripe" && s.rentOwed > 0 ? s.rentOwed : s.weeklyRate;
+  // Always the net amount after credits and deals. Never the raw weekly rate
+  // when a credited invoice or the shared ledger says otherwise (Lisette, Dec 17 2026: $272.05, not $350).
+  const net = s.netDue != null && Number.isFinite(s.netDue) && s.netDue > 0 ? s.netDue : null;
+  const amount = net ?? (s.rentOwed > 0 ? s.rentOwed : s.weeklyRate);
   let link: string | null = null;
   let linkLabel: string | null = null;
   if (s.mode === "stripe" && stage !== "due_tomorrow") {
@@ -476,7 +481,7 @@ export function renderReminder(
     due_date: fmtDue(s.dueDate!),
     days_late: String(fee.daysLate),
     // A waived week shows rent only.
-    balance: money(round2(s.rentOwed + (wholeWeekWaived ? 0 : fee.fee))),
+    balance: money(round2((s.netDue != null && s.netDue > 0 ? s.netDue : s.rentOwed) + (s.mode === "stripe" ? 0 : (wholeWeekWaived ? 0 : fee.fee)))),
     link: link ?? "",
     late_fee_line: lateFeeLine,
     other_invoices_line: otherInvoicesLine,

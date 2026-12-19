@@ -102,7 +102,7 @@ export async function loadRenterHistory(
       const paymentRead = await readInIdBatches(
         [...candidateIds],
         (chunk, from, to) =>
-          db.from("payments").select("id,rental_id,net_collected,type,amount,notes", { count: "exact" }).gt("net_collected", 0).in("rental_id", chunk).order("id", { ascending: true }).range(from, to),
+          db.from("payments").select("id,rental_id,net_collected,type,reason,status,amount,notes,stripe_payment_intent_id", { count: "exact" }).gt("net_collected", 0).in("rental_id", chunk).order("id", { ascending: true }).range(from, to),
         COUNTED_ID_BATCH,
       );
       if (opts.lifetime) lifetime = opts.lifetime;

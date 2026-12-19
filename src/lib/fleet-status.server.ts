@@ -22,6 +22,8 @@ import { isContactClosed } from "@/lib/contact-closed";
 import { isNoAutomationStatus } from "@/lib/application-status";
 import { cleanText, fleetAdmin, fleetJson, fleetRequestBody, tableMissing, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { paymentOwed, reportedOwes, standingFromPaymentRow } from "@/lib/rental-owes";
+import { renterBalance } from "@/lib/renter-balance";
+import { LEDGER_PAYMENT_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow } from "@/lib/rental-ledger";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
 import { type DailyRentPlan } from "@/lib/rent-standing";
 import { fleetContactsFor, lookupLeadByContact } from "@/lib/driver-contacts.server";
@@ -73,7 +75,7 @@ const AGR_COLS = "id,application_id,rental_id,status,sent_at,viewed_at,signed_at
 const RENTAL_COLS =
   "id,application_id,vehicle_id,status,start_date,end_date,weekly_rate,autopay_active,payment_status,card_last4,card_on_file_at,next_payment_due," +
   "reservation_deposit_required,reservation_deposit_amount,reservation_deposit_status,balance_due_cents,reservation_note,created_at";
-const PAY_COLS = "id,driver_id,rental_id,type,reason,notes,amount,late_fees,balance_due,due_date,paid_date,status,failure_reason,attempt_count,last_attempt_at,stripe_hosted_invoice_url,created_at";
+const PAY_COLS = LEDGER_PAYMENT_COLUMNS + ",failure_reason,attempt_count,last_attempt_at,stripe_hosted_invoice_url";
 
 const easternDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -93,8 +95,18 @@ export function owed(p: Record<string, any>): number {
  */
 function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments: readonly Record<string, any>[], rental: Record<string, any> | null, now: Date, plan: DailyRentPlan | null, deals: readonly DealRecord[] = []) {
   const today = easternDate(now);
-  // Deals on record (deal-schedule.ts) so FLEET quotes the amount Bookings shows.
-  const reported = reportedOwes({
+  // One shared balance (renter-balance.ts): Admin UI and this API cannot disagree
+  // on total_owed, late_fees_owed, upcoming, overdue, open_rows or payment_status.
+  const shared = rental
+    ? renterBalance({
+        today,
+        rental: ledgerRentalFromRow(rental),
+        payments: payments.map((p) => ledgerPaymentFromRow(p)),
+        dailyPlan: plan,
+        deals,
+      })
+    : null;
+  const reported = shared ?? reportedOwes({
     today,
     payments: payments.map(standingFromPaymentRow),
     rental,
@@ -103,9 +115,10 @@ function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments
   });
   // A row an active deal moved (Move Due line) says the agreed date; the row's own due_date is kept as stored.
   const moved = movedDueByPayment(deals);
-  const openRows = moved.size && Array.isArray((summary as any).open_rows)
-    ? (summary as any).open_rows.map((r: any) => (moved.has(String(r.payment_id)) ? { ...r, deal_due_on: moved.get(String(r.payment_id)) } : r))
-    : (summary as any).open_rows;
+  const sourceRows = shared ? shared.open_rows : (summary as any).open_rows;
+  const openRows = moved.size && Array.isArray(sourceRows)
+    ? sourceRows.map((r: any) => (r.payment_id && moved.has(String(r.payment_id)) ? { ...r, deal_due_on: moved.get(String(r.payment_id)) } : r))
+    : sourceRows;
   // Unpaid Reservation Fees are holds on the shared ledger: never owed or overdue here.
   return {
     ...summary,
@@ -121,6 +134,9 @@ function withReportedOwes(summary: ReturnType<typeof summarizeBalance>, payments
     owed_by_kind: reported.owed_by_kind,
     upcoming: reported.upcoming,
     next_due_amount: reported.next_due_amount,
+    oldest_overdue_due_date: shared?.oldest_overdue_due_date ?? summary.oldest_overdue_due_date,
+    failed_attempts: shared?.failed_attempts ?? summary.failed_attempts,
+    payment_status: shared?.payment_status ?? (rental?.payment_status ?? null),
   };
 }
 
@@ -387,7 +403,6 @@ export async function rentalBalance(admin: Admin, by: { rental_id?: unknown; lea
       weekly_rate: rental.weekly_rate ?? null,
       autopay: rental.autopay_active === true,
       card_last4: rental.card_last4 ?? null,
-      payment_status: rental.payment_status ?? null,
       next_payment_due: rental.next_payment_due ?? null,
       ...withReportedOwes(summarizeBalance(arr(p), rental, now), arr(p), rental, now, await planFor(admin, rental.id, now), await rentalDeals(admin, [String(rental.id)])),
       note: "Read-only. Charging, waiving and payment deals stay with staff; a deal pause is /api/public/fleet/payment-text-pause.",

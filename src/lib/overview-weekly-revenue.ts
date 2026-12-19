@@ -1,4 +1,4 @@
-import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, collectedOn, etToday } from "@/lib/money-rules";
+import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, collectedOn, etToday, withoutCoveringLumps } from "@/lib/money-rules";
 import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { supersededChargeIds } from "@/lib/superseded-charges";
 import { collectedRevenueDollars, type PassThroughIndex } from "@/lib/pass-through";
@@ -44,6 +44,7 @@ export type CollectedRow = {
   status?: string | null;
   amount?: number | null;
   refunded_amount?: number | null;
+  stripe_payment_intent_id?: string | null;
 };
 
 export type BilledRow = {
@@ -165,7 +166,7 @@ export function buildWeeklyBilledCollected(input: {
       current,
     });
   }
-  for (const p of input.collected) {
+  for (const p of withoutCoveringLumps(input.collected)) {
     if (!p.paid_date || !isOverviewRevenueType(p.type ?? "rent")) continue;
     // Rows without an explicit type historically counted as rent on this chart.
     // The shared collected rule (money-rules.ts collectedOn), like Payments and the week calendar.

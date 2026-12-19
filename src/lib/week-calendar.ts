@@ -32,7 +32,7 @@ import {
   type LedgerRental,
 } from "@/lib/rental-ledger";
 import { paymentReasonNote } from "@/lib/payment-category";
-import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart } from "@/lib/money-rules";
+import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { collectedRevenueDollars } from "@/lib/pass-through";
@@ -287,7 +287,7 @@ function collectedShape(p: LedgerPayment, day: string, amount: number, timing: {
 /** Cash received on the paid day: full net_collected, including pass-through toll principal. */
 export function cashItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
-  for (const p of payments) {
+  for (const p of withoutCoveringLumps(payments)) {
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
     const item = collectedShape(p, got.day, money(got.net), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
@@ -298,7 +298,7 @@ export function cashItemsInRange(payments: readonly LedgerPayment[], from: strin
 
 export function collectedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: import("@/lib/pass-through").PassThroughIndex | null): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
-  for (const p of payments) {
+  for (const p of withoutCoveringLumps(payments)) {
     // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
@@ -317,7 +317,7 @@ export function collectedItemsInRange(payments: readonly LedgerPayment[], from: 
  */
 export function creditedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: import("@/lib/pass-through").PassThroughIndex | null): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
-  for (const p of payments) {
+  for (const p of withoutCoveringLumps(payments)) {
     const got = creditedOn({
       status: p.status,
       dueDate: p.dueDate,

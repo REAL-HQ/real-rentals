@@ -6,7 +6,8 @@ import type { DealRecord } from "@/lib/deal-schedule";
 // is not reported as $0. Collections rows are not owed here; an unpaid Reservation Fee
 // is in total_owed (and in holds) but never overdue.
 import { type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
-import { rentalLedger, type ChargeKind, type LedgerPayment } from "@/lib/rental-ledger";
+import { type ChargeKind, type LedgerPayment } from "@/lib/rental-ledger";
+import { renterBalance } from "@/lib/renter-balance";
 
 const SETTLED = new Set(["paid", "void", "voided", "refunded", "cancelled", "canceled", "waived", "entered_in_error"]);
 
@@ -71,7 +72,7 @@ export function reportedOwes(args: {
   deals?: readonly DealRecord[] | null;
 }): ReportedOwes {
   const rentalId = String(args.rental?.id ?? "rental");
-  const ledger = rentalLedger({
+  const shared = renterBalance({
     today: args.today,
     rental: {
       id: rentalId,
@@ -88,29 +89,29 @@ export function reportedOwes(args: {
     dailyPlan: args.dailyPlan ?? null,
     deals: args.deals ?? null,
   });
-  const lateFees = money(ledger.charges.filter((c) => c.label === "Late Fee").reduce((s, c) => s + c.amount, 0));
-  const returnBalance = money(ledger.charges.filter((c) => c.label === "Final Balance").reduce((s, c) => s + c.amount, 0));
   return {
     // FLEET's total still names an unpaid Reservation Fee (it is the next thing the renter pays);
     // it is never overdue and is not part of Bookings Owes (holds stay separate there).
-    total_owed: money(ledger.owedNow + ledger.holds),
-    overdue_owed: ledger.overdueNow,
-    rent_owed: ledger.owedByKind.rent,
-    late_fees_owed: lateFees,
-    return_balance: returnBalance,
-    overdue_days: ledger.overdueDays,
-    next_due: ledger.nextRentDue,
-    cadence: ledger.cadence,
-    owed_by_kind: ledger.owedByKind,
-    upcoming: ledger.upcoming,
-    next_due_amount: ledger.nextDue,
-    holds: ledger.holds,
+    total_owed: shared.total_owed,
+    overdue_owed: shared.overdue_owed,
+    rent_owed: shared.rent_owed,
+    late_fees_owed: shared.late_fees_owed,
+    return_balance: shared.return_balance,
+    overdue_days: shared.overdue_days,
+    next_due: shared.next_due,
+    cadence: shared.cadence,
+    owed_by_kind: shared.owed_by_kind,
+    upcoming: shared.upcoming,
+    next_due_amount: shared.next_due_amount,
+    holds: shared.holds,
   };
 }
 
-function ledgerFromStanding(p: StandingPayment & { id?: string | null }): LedgerPayment {
+function ledgerFromStanding(p: StandingPayment & { id?: string | null; rentalId?: string | null; driverId?: string | null; netCollected?: unknown; refundedAmount?: unknown }): LedgerPayment {
   return {
     id: p.id ?? null,
+    rentalId: p.rentalId ?? null,
+    driverId: p.driverId ?? null,
     type: p.type ?? null,
     reason: p.reason ?? null,
     notes: p.notes ?? null,
@@ -118,6 +119,8 @@ function ledgerFromStanding(p: StandingPayment & { id?: string | null }): Ledger
     amount: p.amount,
     balanceDue: p.balanceDue ?? null,
     lateFees: p.lateFees ?? null,
+    netCollected: (p.netCollected as number | string | null | undefined) ?? null,
+    refundedAmount: (p.refundedAmount as number | string | null | undefined) ?? null,
     dueDate: p.dueDate,
     paidDate: p.paidDate ?? null,
     createdAt: p.createdAt ?? null,
@@ -137,6 +140,13 @@ export function standingFromPaymentRow(p: Record<string, unknown>): StandingPaym
     lateFees: p.late_fees as number | string | null,
     dueDate: (p.due_date as string | null) ?? null,
     paidDate: (p.paid_date as string | null) ?? null,
+    createdAt: (p.created_at as string | null) ?? null,
+    stripeInvoiceId: (p.stripe_invoice_id as string | null) ?? null,
+    stripePaymentIntentId: (p.stripe_payment_intent_id as string | null) ?? null,
     ...(p.id ? { id: String(p.id) } : {}),
+    ...(p.rental_id ? { rentalId: String(p.rental_id) } : {}),
+    ...(p.driver_id ? { driverId: String(p.driver_id) } : {}),
+    ...(p.net_collected != null ? { netCollected: p.net_collected as number | string } : {}),
+    ...(p.refunded_amount != null ? { refundedAmount: p.refunded_amount as number | string } : {}),
   } as StandingPayment;
 }

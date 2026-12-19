@@ -221,12 +221,28 @@ export async function recordOneOffPayment(
   // Cheap checks before any Stripe read.
   if (appOwnsPayment({ session: input.session, paymentIntent: input.paymentIntent, charge: input.charge })) return { status: "skipped", why: "app_owned" };
   if (input.session && input.session.payment_status !== "paid") return { status: "skipped", why: "not_paid" };
-  const existing = await rows(admin.from("payments").select("id").eq("stripe_payment_intent_id", piId).limit(1));
-  if (existing.length) return { status: "skipped", why: "already_recorded" };
 
   const objs = await loadStripeObjects(stripe, piId, input);
   if (objs.paymentIntent?.status !== "succeeded") return { status: "skipped", why: "not_paid" };
   if (appOwnsPayment(objs)) return { status: "skipped", why: "app_owned" };
+  // Custom balance links and known-renter payments settle open rows here so a
+  // Payment Link never lands as a standalone fee while rent stays open.
+  // Replay still enters reconcile so a missed invoice mark can finish.
+  try {
+    const { reconcileCustomPayment, shouldReconcileCustom } = await import("@/lib/custom-payment-link.server");
+    const meta = { ...(objs.paymentLink?.metadata ?? {}), ...(objs.session?.metadata ?? {}), ...(objs.paymentIntent?.metadata ?? {}) };
+    const reconciled = await reconcileCustomPayment(admin, stripe, { paymentIntentId: piId, session: objs.session, charge: objs.charge, paymentIntent: objs.paymentIntent });
+    if (reconciled.handled) {
+      const rentalId = String(objs.paymentIntent?.metadata?.rental_id ?? objs.session?.metadata?.rental_id ?? objs.paymentLink?.metadata?.rental_id ?? objs.paymentIntent?.metadata?.rentalId ?? "");
+      return { status: "recorded", rentalId: rentalId || "reconciled", by: "metadata", inserted: !reconciled.alreadyRecorded };
+    }
+    if (shouldReconcileCustom(meta)) return { status: "skipped", why: "already_recorded" };
+  } catch (err) {
+    console.error("[one-off-payment] custom reconcile failed", err);
+    throw err;
+  }
+  const existing = await rows(admin.from("payments").select("id").eq("stripe_payment_intent_id", piId).limit(1));
+  if (existing.length) return { status: "skipped", why: "already_recorded" };
   // metadata.rentalId on the intent is the existing intent path's job. A
   // snake_case rental_id (what FLEET puts on Payment Links) is recorded here:
   // the intent path never read it, so it used to be dropped.
@@ -242,6 +258,12 @@ export async function recordOneOffPayment(
     return { status: "unmatched", why, identity: id };
   }
   const written = await insertMatchedOneOff(admin, id, match.rental, match.by);
+  try {
+    const { markCoveredSubscriptionInvoices } = await import("@/lib/custom-payment-link.server");
+    await markCoveredSubscriptionInvoices(admin, stripe, match.rental.id);
+  } catch (err) {
+    console.error("[one-off-payment] invoice out-of-band mark failed", err);
+  }
   return { status: "recorded", rentalId: match.rental.id, by: match.by, inserted: written.inserted };
 }
 

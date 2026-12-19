@@ -306,7 +306,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           .in("status", [...COLLECTIONS_WATCH_STATUSES]),
         supabase
           .from("payments")
-          .select("id, rental_id, driver_id, net_collected, paid_date, due_date, type, status, amount, balance_due, late_fees, refunded_amount, reason, notes")
+          .select("id, rental_id, driver_id, net_collected, paid_date, due_date, type, status, amount, balance_due, late_fees, refunded_amount, reason, notes, stripe_payment_intent_id")
           .in("status", ["paid", "refunded"])
           .in("type", REVENUE_TYPES as unknown as string[])
           .gte("paid_date", d84),

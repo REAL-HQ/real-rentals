@@ -13,6 +13,8 @@
  * left, a fully refunded row counts 0, and failed, void, waived, unpaid,
  * late, overdue, pending and upcoming rows count 0. Toll and ticket rows
  * count only our fee, the same Revenue rule as the Overview Revenue card.
+ * Covering Payment Link lumps and non-cash credits stay out, the same cash
+ * filters as Collected.
  *
  * Paid out of band: staff "Mark as Paid" (and a Stripe invoice marked paid
  * outside Stripe) leaves the payments row status = 'paid', so those rows count.
@@ -28,18 +30,22 @@
  * driver_id falls back to its rental's application_id. A driver with several
  * submissions (primary_application_id) sums every submission id.
  *
- * Client-safe: pass-through math only.
+ * Client-safe except the shared cash filters (covering lumps, non-cash credits).
  */
 import { collectedRevenueDollars, type PassThroughIndex } from "@/lib/pass-through";
+import { isNonCashCredit, withoutCoveringLumps } from "@/lib/money-rules";
 
 export type RevenueRow = {
   id?: string | null;
   driver_id?: string | null;
   rental_id?: string | null;
   net_collected?: unknown;
+  type?: string | null;
+  reason?: string | null;
+  status?: string | null;
   amount?: unknown;
   notes?: unknown;
-  type?: string | null;
+  stripe_payment_intent_id?: string | null;
 };
 
 function dollars(value: unknown): number {
@@ -50,15 +56,17 @@ function dollars(value: unknown): number {
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
-/** Sum net_collected per application id. `rentalApp` maps rental id to application id for rows with no driver_id. */
+/** Sum revenue per application id. `rentalApp` maps rental id to application id for rows with no driver_id. */
 export function sumDriverRevenue(
   rows: readonly RevenueRow[],
   rentalApp: ReadonlyMap<string, string> = new Map(),
   passThrough?: PassThroughIndex | null,
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const row of rows) {
+  const cash = withoutCoveringLumps(rows);
+  for (const row of cash) {
     if (String(row.type ?? "").trim().toLowerCase() === "deposit") continue;
+    if (isNonCashCredit(row)) continue;
     const collected = dollars(row.net_collected);
     if (collected <= 0) continue;
     const amount = collectedRevenueDollars({ id: row.id, type: row.type, notes: row.notes == null ? null : String(row.notes), amount: row.amount as number | string | null }, collected, passThrough);
@@ -70,11 +78,12 @@ export function sumDriverRevenue(
   return out;
 }
 
-/** Sum revenue per rental id, by the same rule (deposits left out, toll principal left out). Rows with no rental are skipped. */
+/** Sum revenue per rental id, by the same rule (deposits, covering lumps, non-cash credits and toll principal left out). Rows with no rental are skipped. */
 export function sumRentalRevenue(rows: readonly Record<string, unknown>[], passThrough?: PassThroughIndex | null): Map<string, number> {
   const out = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of withoutCoveringLumps(rows)) {
     if (String(row["type"] ?? "").trim().toLowerCase() === "deposit") continue;
+    if (isNonCashCredit(row as { type?: unknown; reason?: unknown })) continue;
     const collected = dollars(row["net_collected"]);
     const id = row["rental_id"] ? String(row["rental_id"]) : "";
     if (collected <= 0 || !id) continue;

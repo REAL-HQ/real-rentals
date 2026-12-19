@@ -85,9 +85,26 @@ export async function sendFailedPaymentText(
   // it. If the ledger table is not there yet, behave exactly as before.
   const slot = await webhookReminderSlot(admin, input.rentalId, input.invoice, "sms", now, { phone: input.phone });
   if (slot.kind === "taken") return { sent: false, reason: "already_sent" };
-  let body = failedPaymentSmsBody({ firstName: input.firstName, amount: input.amount, invoiceUrl: link, dueDate: input.invoice ? dueDateOf(input.invoice) : null, now });
+  // Quote the net balance after credits and deals, never the raw weekly rate
+  // or a rent-only invoice when the ledger says otherwise (Lisette, Dec 17 2026).
+  let amount = input.amount;
+  try {
+    const { loadRenterBalance } = await import("@/lib/renter-balance.server");
+    const { netBalanceDue } = await import("@/lib/renter-balance");
+    const { etToday } = await import("@/lib/money-rules");
+    const bal = await loadRenterBalance(admin, input.rentalId, { today: etToday(now) });
+    if (bal) {
+      const net = netBalanceDue(bal);
+      if (net > 0.004) amount = net;
+    }
+  } catch {
+    /* keep the invoice amount when the ledger cannot be read */
+  }
+  const invoiceDue = Number(input.invoice?.amount_due ?? input.invoice?.amount_remaining ?? 0) / 100;
+  if (invoiceDue > 0.004 && invoiceDue + 0.004 < amount) amount = Math.round(invoiceDue * 100) / 100;
+  let body = failedPaymentSmsBody({ firstName: input.firstName, amount, invoiceUrl: link, dueDate: input.invoice ? dueDateOf(input.invoice) : null, now });
   if (slot.kind === "claimed" && slot.useReminderTemplate) {
-    const rendered = await renderWebhookReminder(admin, slot, input, link, now);
+    const rendered = await renderWebhookReminder(admin, slot, { ...input, amount }, link, now);
     if (rendered) body = rendered.sms;
   }
   const send: SmsSender = deps.sendSms ?? (async (a) => (await import("@/lib/sms.server")).sendSms(a) as any);
