@@ -24,7 +24,7 @@ export const getPendingSignatures = createServerFn({ method: "GET" })
 
     const page = await context.supabase
       .from("agreements")
-      .select("id,application_id,title,status,sent_at,signed_at,signer_name,token_expires_at")
+      .select("id,application_id,title,status,sent_at,signed_at,signer_name,token_expires_at,source,metadata,voided_at")
       .in("status", ["sent", "viewed", "signing"])
       .is("signed_at", null)
       .not("sent_at", "is", null)

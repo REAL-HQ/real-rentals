@@ -21,10 +21,10 @@ describe("One Number (plan step 4)", () => {
   const links = passThroughByPayment([{ id: "t1", paymentId: "p-toll", vehicleId: null, chargeType: "toll", amount: "110.23", adminFee: "25" }], rows as never);
   const nov = earningsInRange(rows, "2026-11-01", "2026-11-30", links);
   test("cash collected is the old card math; revenue leaves out the toll principal, deposits out", () => {
-    const cash = collectedInRange(rows.map((r) => ledgerPaymentFromRow(r as never)), "2026-11-01", "2026-11-30").total;
-    expect(cash).toBe(935.23);
+    const cash = collectedInRange(rows.map((r) => ledgerPaymentFromRow(r as never)), "2026-11-01", "2026-11-30", links).total;
+    expect(cash).toBe(825);
     expect(nov.passThroughCents).toBe(11023);
-    expect(nov.totalCents / 100).toBe(cash - 110.23);
+    expect(nov.totalCents / 100).toBe(cash);
     expect(nov.totalCents).toBe(82500);
     // No fee known (no toll record, no fee note): the whole toll payment is pass-through and adds $0.
     expect(earningsInRange(rows, "2026-11-01", "2026-11-30").totalCents).toBe(80000);

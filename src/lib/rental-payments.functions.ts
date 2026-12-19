@@ -264,7 +264,15 @@ export const startRentalAutopay = createServerFn({ method: 'POST' })
       if (!rental) throw new Error('Rental not found');
       if (rental.status !== 'active') throw new Error('Autopay can only start on an active rental');
       if (rental.stripe_subscription_id) throw new Error('Autopay already active');
-      if (!rental.weekly_rate) throw new Error('Weekly rate not set');
+      let daily = false;
+      let dailyRate = 0;
+      try {
+        const extra = await supabaseAdmin.from('rentals').select('billing_cadence, daily_rate').eq('id', data.rentalId).maybeSingle();
+        daily = String((extra.data as any)?.billing_cadence ?? "") === "daily" && Number((extra.data as any)?.daily_rate) > 0;
+        dailyRate = Number((extra.data as any)?.daily_rate) || 0;
+      } catch { daily = false; }
+      if (!daily && !rental.weekly_rate) throw new Error('Weekly rate not set');
+      if (daily && !(dailyRate > 0)) throw new Error('Daily rate not set');
 
       let customerId = rental.stripe_customer_id as string | null;
       let paymentMethodId = rental.stripe_payment_method_id as string | null;
@@ -303,12 +311,13 @@ export const startRentalAutopay = createServerFn({ method: 'POST' })
         items: [{
           price_data: {
             currency: 'usd',
-            product_data: { name: `Weekly Rent — Rental ${String(rental.id).slice(0, 8)}` },
-            // rentals.weekly_rate is the single weekly charge. Additional Driver
-            // fees are already inside it when the agreement included them.
-            // billAdditionalDriver adds a separate line only when they are not.
-            unit_amount: Math.round(Number(rental.weekly_rate) * 100),
-            recurring: { interval: 'week' },
+            product_data: { name: `${daily ? "Daily" : "Weekly"} Rent, Rental ${String(rental.id).slice(0, 8)}` },
+            // Daily plans bill daily_rate every day. Weekly plans bill weekly_rate.
+            // Additional Driver fees are already inside the weekly rate when the
+            // agreement included them. billAdditionalDriver adds a separate line
+            // only when they are not.
+            unit_amount: Math.round(Number(daily ? dailyRate : rental.weekly_rate) * 100),
+            recurring: { interval: daily ? 'day' : 'week' },
           } as any,
         }],
         billing_cycle_anchor: startTs,

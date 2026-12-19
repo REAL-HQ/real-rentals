@@ -304,11 +304,12 @@ describe("wiring", () => {
       expect(src).not.toMatch(/stripe\.server|createStripeClient|sendSms|quo-sms|quo\.server|sendEmail|email\.server/i);
     }
   });
-  test("the table is a proposal only: not in supabase/migrations, marked not applied", () => {
-    const sql = read("proposed/late-fee-forgiveness-table.sql");
-    expect(sql).toMatch(/PROPOSED, NOT APPLIED/);
-    expect(sql).toMatch(/Dolmar's approval/);
-    expect(readdirSync("supabase/migrations").some((f) => f.includes("late_fee_forgiveness"))).toBe(false);
+  test("the table migration is in supabase/migrations and marked not applied", () => {
+    const sql = read("supabase/migrations/20261219180000_late_fee_forgiveness.sql");
+    expect(sql).toMatch(/NOT APPLIED/);
+    expect(sql).toMatch(/Dolmar/);
+    expect(sql).toMatch(/CREATE TABLE IF NOT EXISTS public.late_fee_forgiveness/);
+    expect(readdirSync("supabase/migrations").some((f) => f.includes("late_fee_forgiveness"))).toBe(true);
     expect(existsSync("proposed/late-fee-forgiveness-table.sql")).toBe(true);
   });
 });

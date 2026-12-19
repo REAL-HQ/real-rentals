@@ -335,19 +335,24 @@ async function handleCheckoutCompleted(session: any, env: StripeEnv) {
     card_on_file_at: new Date().toISOString(),
   };
   const admin: any = getSupabase();
+  const existingApp = await admin.from('applications').select('stripe_customer_id').eq('id', applicationId).maybeSingle();
+  const keptCustomer = (existingApp?.data?.stripe_customer_id as string | null) || customerId;
+  if (keptCustomer && customerId && keptCustomer !== customerId) {
+    await attachPaymentMethodToCustomer(stripe, pm.id, keptCustomer);
+  }
   await admin
     .from('applications')
-    .update({ stripe_customer_id: customerId, ...cardFields })
+    .update({ stripe_customer_id: keptCustomer, ...cardFields })
     .eq('id', applicationId);
 
   if (rentalId) {
-    await admin.from('rentals').update({ stripe_customer_id: customerId, ...cardFields }).eq('id', rentalId);
+    await admin.from('rentals').update({ stripe_customer_id: keptCustomer, ...cardFields }).eq('id', rentalId);
   }
   // Try to reuse the same customer for any other applications with the same email
   const { data: app } = await admin.from('applications').select('email').eq('id', applicationId).maybeSingle();
   if (app?.email) {
     await admin.from('applications')
-      .update({ stripe_customer_id: customerId })
+      .update({ stripe_customer_id: keptCustomer })
       .eq('email', app.email)
       .is('stripe_customer_id', null);
   }
@@ -1529,6 +1534,19 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       break;
     case 'invoice.payment_failed':
       await upsertPaymentFromInvoice(event.data.object, 'failed');
+      // A failed charge moves the subscription to past_due. Stripe is still
+      // retrying, so Autopay stays On (Schrita & Regina, Dec 2 2026).
+      await refreshNextChargeAfterInvoice(event.data.object, env);
+      try {
+        const subscriptionId = subscriptionIdOfInvoice(event.data.object);
+        if (subscriptionId) {
+          const stripe = webhookDeps.stripe ?? createStripeClient(env);
+          const sub = await stripe.subscriptions.retrieve(subscriptionId);
+          await handleSubscriptionUpdated(sub);
+        }
+      } catch (err) {
+        console.error('[webhook] past_due autopay sync failed', err);
+      }
       break;
     case 'charge.refunded':
       await handleChargeRefunded(event.data.object);

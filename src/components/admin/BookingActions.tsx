@@ -17,7 +17,14 @@ import {
   ArrowUpRight,
   FileSignature,
   Car,
+  Pause,
+  Ban,
+  CalendarDays,
 } from "lucide-react";
+import { PauseArrangementDialog } from "@/components/admin/PauseArrangementDialog";
+import { OneClickRepoDialog } from "@/components/admin/OneClickRepoDialog";
+import { DailyPlanDialog } from "@/components/admin/DailyPlanDialog";
+import { getOpsAutomationState } from "@/lib/ops-automation.functions";
 import { UpdatedAgreementDialog } from "@/components/admin/UpdatedAgreementDialog";
 import { Modal } from "@/components/admin/BookingModal";
 import { supabase } from "@/integrations/supabase/client";
@@ -83,10 +90,19 @@ export function BookingActions({
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [amendOpen, setAmendOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [repoOpen, setRepoOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [ops, setOps] = useState<{ paused: boolean; resumeOn: string | null; dailyRate: number | null; startsOn: string | null }>({ paused: false, resumeOn: null, dailyRate: null, startsOn: null });
+  const loadOps = useServerFn(getOpsAutomationState);
   const reserved = d.booking.phase === "reserved";
   const active = d.booking.phase === "active";
   const applicationId = d.driver.applicationId;
   const vehicleId = d.vehicle?.id ?? null;
+  useEffect(() => {
+    if (!active) return;
+    void loadOps({ data: { rentalId: d.booking.id } }).then(setOps).catch(() => undefined);
+  }, [active, d.booking.id, loadOps]);
 
   return (
     <>
@@ -99,6 +115,33 @@ export function BookingActions({
             testId="action-end-rental"
             onClick={() => setEnding(true)}
             primary
+          />
+        )}
+        {d.canManage && active && (
+          <ActionButton
+            icon={<Pause className="w-3.5 h-3.5" strokeWidth={1.75} />}
+            label={ops.paused ? "Resume" : "Pause"}
+            testId="action-pause-arrangement"
+            title="Pause / Arrangement: Stripe, due date, and reminders together."
+            onClick={() => setPauseOpen(true)}
+          />
+        )}
+        {d.canManage && active && (
+          <ActionButton
+            icon={<Ban className="w-3.5 h-3.5" strokeWidth={1.75} />}
+            label="Repo"
+            testId="action-one-click-repo"
+            title="Repo: recovery fee, close Stripe rent, blacklist, Collections."
+            onClick={() => setRepoOpen(true)}
+          />
+        )}
+        {d.canManage && active && (
+          <ActionButton
+            icon={<CalendarDays className="w-3.5 h-3.5" strokeWidth={1.75} />}
+            label="Daily Plan"
+            testId="action-daily-plan"
+            title="Staff-only daily plan. Public pages stay weekly."
+            onClick={() => setDailyOpen(true)}
           />
         )}
         {d.canManage && active && (
@@ -209,6 +252,31 @@ export function BookingActions({
           }}
         />
       ) : null}
+      {pauseOpen && (
+        <PauseArrangementDialog
+          rentalId={d.booking.id}
+          paused={ops.paused}
+          resumeOn={ops.resumeOn}
+          onClose={() => setPauseOpen(false)}
+          onSaved={() => { setPauseOpen(false); onRefresh(); void loadOps({ data: { rentalId: d.booking.id } }).then(setOps); }}
+        />
+      )}
+      {repoOpen && (
+        <OneClickRepoDialog
+          rentalId={d.booking.id}
+          onClose={() => setRepoOpen(false)}
+          onSaved={() => { setRepoOpen(false); onRefresh(); }}
+        />
+      )}
+      {dailyOpen && (
+        <DailyPlanDialog
+          rentalId={d.booking.id}
+          dailyRate={ops.dailyRate}
+          startsOn={ops.startsOn}
+          onClose={() => setDailyOpen(false)}
+          onSaved={() => { setDailyOpen(false); onRefresh(); void loadOps({ data: { rentalId: d.booking.id } }).then(setOps); }}
+        />
+      )}
       {amendOpen && (
         <UpdatedAgreementDialog
           rentalId={d.booking.id}

@@ -8,8 +8,8 @@ import { collectedOn, etToday, etYmdOf, monthRange, previousMonthRange, quarterR
 import { resolveRange, priorRange } from "../src/lib/date-range";
 import { resolvePnlRange, trendSpan, TREND_MIN_MONTHS } from "../src/lib/owner-pnl-range";
 import { periodDays, actualsThrough, compactRange } from "../src/lib/accounting-filters";
-import { buildLedgerSnapshot, collectedInRange, collectedRevenueInRange, ledgerPaymentFromRow, ledgerToday } from "../src/lib/rental-ledger";
-import { collectedItemsInRange } from "../src/lib/week-calendar";
+import { buildLedgerSnapshot, collectedInRange, ledgerPaymentFromRow, ledgerToday } from "../src/lib/rental-ledger";
+import { cashItemsInRange, collectedItemsInRange } from "../src/lib/week-calendar";
 import { buildWeeklyBilledCollected } from "../src/lib/overview-weekly-revenue";
 import { collectedRentCents, monthRange as projectedMonthRange, weekRange } from "../src/lib/projected-revenue";
 import { partnerMonths, etYearMonth } from "../src/lib/partner-portal";
@@ -111,11 +111,12 @@ const LEDGER = ROWS.map(ledgerPaymentFromRow);
 const WEEK = { from: "2026-11-29", through: "2026-12-05" };
 // Cash Nov 29..Dec 5: 350 + 135.23 + 400 + 50 = 935.23 (deposit, pending and void rows never count).
 const WEEK_CASH = 935.23;
-// Collected as Revenue leaves out the $135.23 toll principal (no fee of ours on that row).
+// Collected Nov 29..Dec 5: 350 + 400 + 50 = 800. The $135.23 toll is pass-through
+// with no fee on the row, so it adds $0 revenue (deposit, pending and void never count).
 const WEEK_TOTAL = 800;
 const NOV = { from: "2026-11-01", through: "2026-11-30" };
-// November: 350 + 135.23 + 375 + 25 = 885.23.
-const NOV_TOTAL = 885.23;
+// November: 350 + 375 + 25 = 750. Toll principal is not revenue.
+const NOV_TOTAL = 750;
 
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
 
@@ -128,8 +129,8 @@ describe("Collected: the same fixture gives the same total on every surface", ()
   });
 
   test("This Week Nov 29 to Dec 5", () => {
-    const overviewCash = collectedInRange(LEDGER, WEEK.from, WEEK.through).total;
-    const overviewCard = collectedRevenueInRange(LEDGER, WEEK.from, WEEK.through).total;
+    const overviewCash = cashItemsInRange(LEDGER, WEEK.from, WEEK.through).reduce((s, i) => s + i.amount, 0);
+    const overviewCard = collectedInRange(LEDGER, WEEK.from, WEEK.through).total;
     const paymentsCard = buildLedgerSnapshot({ today: "2026-12-01", rentals: [], payments: LEDGER }).thisWeek.collected.total;
     const weekCalendar = sum(collectedItemsInRange(LEDGER, WEEK.from, WEEK.through).map((i) => i.amount));
     const chart = buildWeeklyBilledCollected({ now: DEC1_0456_ET, collected: ROWS.filter((r) => r.type !== "deposit" && ["paid", "refunded"].includes(String(r.status))) as never, billed: [], label: () => "" });

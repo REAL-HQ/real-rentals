@@ -356,6 +356,7 @@ const completeSchema = z.object({
   balanceDueCents: z.number().int().min(0).max(500_000_00),
   depositApplyCents: z.number().int().min(0).max(500_000_00).optional(),
   tollsTicketsNote: z.string().max(2000).optional(),
+  returnLocation: z.enum(["office", "off_site"]).optional(),
 });
 
 export const completeReturn = createServerFn({ method: "POST" })
@@ -431,6 +432,18 @@ export const completeReturn = createServerFn({ method: "POST" })
       } catch (e) {
         console.error("[return-flow] checklist save", e);
       }
+    }
+
+    if (data.returnLocation === "off_site") {
+      const { applyOffSiteRecoveryFee } = await import("@/lib/one-click-repo.server");
+      const rentalBits = await supabaseAdmin.from("rentals").select("application_id,vehicle_id").eq("id", data.rentalId).maybeSingle();
+      await applyOffSiteRecoveryFee(supabaseAdmin, {
+        rentalId: data.rentalId,
+        applicationId: (rentalBits.data as { application_id?: string | null } | null)?.application_id ?? null,
+        vehicleId: data.vehicleId,
+      });
+    } else {
+      await supabaseAdmin.from("rentals").update({ return_location: "office" }).eq("id", data.rentalId);
     }
 
     const endDate = data.returnedAtEt.slice(0, 10);

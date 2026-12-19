@@ -33,9 +33,9 @@ import {
 } from "@/lib/rental-ledger";
 import { paymentReasonNote } from "@/lib/payment-category";
 import { addDays, COLLECTED_STATUSES, NOT_BILLED_STATUSES, collectedOn, creditedOn, monthRange, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
+import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
-import { collectedRevenueDollars } from "@/lib/pass-through";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
 import { activeDeals, allocatedPaymentIds, applyDeals, dealsWithMatchedPayments, movedDueByPayment, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
 
@@ -281,8 +281,8 @@ function collectedShape(p: LedgerPayment, day: string, amount: number, timing: {
 }
 
 /**
- * Cash received with paid_date on each day of [from, through] (collectedInRange, itemized).
- * This is the cash-basis list. The This Week strip uses creditedItemsInRange.
+ * Cash received with paid_date on each day of [from, through], including toll principal.
+ * Collected revenue on the This Week strip uses creditedItemsInRange and counts only our fee.
  */
 /** Cash received on the paid day: full net_collected, including pass-through toll principal. */
 export function cashItemsInRange(payments: readonly LedgerPayment[], from: string, through: string): WeekCollectedItem[] {
@@ -296,13 +296,24 @@ export function cashItemsInRange(payments: readonly LedgerPayment[], from: strin
   return out;
 }
 
-export function collectedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: import("@/lib/pass-through").PassThroughIndex | null): WeekCollectedItem[] {
+function revenueOfCollected(p: LedgerPayment, collected: number, passThrough?: PassThroughIndex | null): number {
+  const amountCents = Math.round(Number(p.amount ?? collected) * 100);
+  const collectedCents = Math.round(collected * 100);
+  return revenueCentsOfCollected(
+    { id: p.id ?? null, type: p.type == null ? null : String(p.type), notes: [p.notes, p.reason].map((v) => (v == null ? "" : String(v))).filter(Boolean).join(" ") || null },
+    Number.isFinite(amountCents) ? amountCents : collectedCents,
+    collectedCents,
+    passThrough,
+  ) / 100;
+}
+
+export function collectedItemsInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: PassThroughIndex | null): WeekCollectedItem[] {
   const out: WeekCollectedItem[] = [];
   for (const p of withoutCoveringLumps(payments)) {
     // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
-    const revenue = collectedRevenueDollars({ id: p.id, type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes), amount: p.amount }, got.net, passThrough);
+    const revenue = revenueOfCollected(p, got.net, passThrough);
     if (revenue <= 0) continue;
     const item = collectedShape(p, got.day, money(revenue), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
     if (item) out.push(item);
@@ -328,7 +339,7 @@ export function creditedItemsInRange(payments: readonly LedgerPayment[], from: s
       refundedAmount: p.refundedAmount,
     });
     if (!got || got.day < from || got.day > through) continue;
-    const revenue = collectedRevenueDollars({ id: p.id, type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes), amount: p.amount }, got.net, passThrough);
+    const revenue = revenueOfCollected(p, got.net, passThrough);
     if (revenue <= 0) continue;
     const item = collectedShape(p, got.day, money(revenue), { dueDate: ymd(p.dueDate), paidDay: got.paidDay, paidAt: got.paidAt, daysFromDue: got.daysFromDue }, out.length);
     if (item) out.push(item);

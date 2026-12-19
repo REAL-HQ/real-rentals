@@ -13,7 +13,7 @@
 // module adds the one-off charges, the not-yet-charged week, and the money in
 // and expected for a date range, all on the Eastern calendar.
 import { paymentCategory, paymentReasonNote, type CategorizableRow } from "@/lib/payment-category";
-import { collectedRevenueDollars, type PassThroughIndex } from "@/lib/pass-through";
+import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 import {
   activeDailyPlan,
   addDaysISO,
@@ -900,7 +900,7 @@ export type CollectedSummary = { total: number; byKind: Record<CollectedKind, nu
  * net_collected (already net of refunds; it is a generated column), every
  * type except deposits. The same money the Overview Revenue card counts.
  */
-export function collectedInRange(payments: readonly LedgerPayment[], from: string, through: string): CollectedSummary {
+export function collectedInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: PassThroughIndex | null): CollectedSummary {
   const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
   for (const p of withoutCoveringLumps(payments)) {
     // The shared collected rule (money-rules.ts collectedOn): every money page counts the same rows.
@@ -908,7 +908,16 @@ export function collectedInRange(payments: readonly LedgerPayment[], from: strin
     if (!got || got.day < from || got.day > through) continue;
     const kind = chargeKindOf(p);
     if (kind === "deposit") continue;
-    byKind[kind] = money(byKind[kind] + got.net);
+    // Toll and ticket money: only our fee is collected revenue. Principal is pass-through.
+    const amountCents = Math.round(Number(p.amount ?? got.net) * 100);
+    const collectedCents = Math.round(got.net * 100);
+    const revenue = revenueCentsOfCollected(
+      { id: p.id ?? null, type: p.type == null ? null : String(p.type), notes: [p.notes, p.reason].map((v) => (v == null ? "" : String(v))).filter(Boolean).join(" ") || null },
+      Number.isFinite(amountCents) ? amountCents : collectedCents,
+      collectedCents,
+      passThrough,
+    ) / 100;
+    byKind[kind] = money(byKind[kind] + revenue);
   }
   const total = money(Object.values(byKind).reduce((s, v) => s + v, 0));
   return { total, byKind };
@@ -926,7 +935,14 @@ export function collectedRevenueInRange(payments: readonly LedgerPayment[], from
     if (!got || got.day < from || got.day > through) continue;
     const kind = chargeKindOf(p);
     if (kind === "deposit") continue;
-    const revenue = collectedRevenueDollars({ id: p.id, type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes), amount: p.amount }, got.net, passThrough);
+    const amountCents = Math.round(Number(p.amount ?? got.net) * 100);
+    const collectedCents = Math.round(got.net * 100);
+    const revenue = revenueCentsOfCollected(
+      { id: p.id ?? null, type: p.type == null ? null : String(p.type), notes: [p.notes, p.reason].map((v) => (v == null ? "" : String(v))).filter(Boolean).join(" ") || null },
+      Number.isFinite(amountCents) ? amountCents : collectedCents,
+      collectedCents,
+      passThrough,
+    ) / 100;
     byKind[kind] = money(byKind[kind] + revenue);
   }
   const total = money(Object.values(byKind).reduce((s, v) => s + v, 0));
@@ -1341,7 +1357,7 @@ export function buildLedgerSnapshot(input: {
 
   const weekFrom = weekStartOf(today);
   const weekThrough = addDaysISO(weekFrom, 6);
-  const collected = collectedRevenueInRange(input.payments, weekFrom, today, input.passThrough);
+  const collected = collectedInRange(input.payments, weekFrom, today, input.passThrough);
   const expectedByKind = zero();
   for (const r of active) {
     const withDeal = input.expectedFor && activeDeals(input.deals, r.id).length > 0;

@@ -1,7 +1,7 @@
 import { NOT_BILLED_STATUSES as SHARED_NOT_BILLED, REVENUE_TYPES, WEEK_STARTS_ON, collectedOn, etToday, withoutCoveringLumps } from "@/lib/money-rules";
+import { collectedRevenueDollars, revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 import { coveredRentIds, ledgerPaymentFromRow } from "@/lib/rental-ledger";
 import { supersededChargeIds } from "@/lib/superseded-charges";
-import { collectedRevenueDollars, type PassThroughIndex } from "@/lib/pass-through";
 
 /**
  * Overview "Billed vs Collected" series.
@@ -173,8 +173,15 @@ export function buildWeeklyBilledCollected(input: {
     const got = collectedOn({ ...p, status: p.status ?? "paid" });
     const day = got ? dayNumber(got.day) : null;
     if (!got || day == null || day > today) continue;
+    const amountCents = Math.round(Number(p.amount ?? got.net) * 100);
+    const collectedCents = Math.round(got.net * 100);
+    const revenue = revenueCentsOfCollected(
+      { id: p.id ?? null, type: p.type ?? null, notes: [p.notes, p.reason].map((v) => (v == null ? "" : String(v))).filter(Boolean).join(" ") || null },
+      Number.isFinite(amountCents) ? amountCents : collectedCents,
+      collectedCents,
+      input.passThrough,
+    ) / 100;
     const idx = Math.floor((sundayOf(day) - start) / 7);
-    const revenue = collectedRevenueDollars({ id: p.id, type: p.type, notes: p.notes, amount: p.amount }, got.net, input.passThrough);
     if (idx >= 0 && idx < weeks) series[idx].collected += revenue;
   }
   const covered = coveredBilledIds([...input.billed, ...input.collected]);

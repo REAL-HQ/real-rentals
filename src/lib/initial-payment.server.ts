@@ -204,7 +204,7 @@ export async function createInitialPaymentLink(
         .eq("id", ag.application_id)
         .maybeSingle();
       let customerId = (app?.stripe_customer_id as string | null) ?? null;
-      if (!customerId && app?.email) {
+      if (app) {
         // One customer per application (reuses an existing Stripe customer for this renter).
         const { ensureApplicationStripeCustomer } = await import("@/lib/stripe-link.server");
         customerId = await ensureApplicationStripeCustomer(admin, stripe, { ...(app as any), id: ag.application_id as string });
@@ -228,7 +228,6 @@ export async function createInitialPaymentLink(
         withOffSessionCardSave(withCheckoutChargeMetadata({
           mode: "payment",
           customer: customerId ?? undefined,
-          customer_email: customerId ? undefined : (ag.signer_email as string),
           line_items: needed.map((n) => ({
             quantity: 1,
             price_data: {

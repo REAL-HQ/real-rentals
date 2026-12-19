@@ -111,7 +111,7 @@ describe("every Payments card, with and without the stale row", () => {
     // The same as if the stale row had never existed.
     expect(s.dueThisWeek).toEqual(summary([paidToll(), rentPaid]).dueThisWeek);
   });
-  test("Collected This Week: the paid toll counts once, and only our fee is Collected", () => {
+  test("Collected This Week: the toll is collected once; revenue is our $25 fee (not $270.46)", () => {
     const s = summary(rows);
     expect(s.collectedThisWeek.collectedByKind.toll).toBe(25);
     expect(s.collectedThisWeek.expectedByKind.toll).toBe(135.23);

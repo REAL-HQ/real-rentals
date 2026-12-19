@@ -44,7 +44,7 @@ describe("pass-through Collected", () => {
   test("a $32.62 FDOT toll with $0 of our fee is $0 revenue and $32.62 cash", () => {
     expect(collectedRevenueDollars({ id: "p-toll", type: "toll", notes: tollPay.notes, amount: 32.62 }, 32.62, links)).toBe(0);
     const rows = [tollPay, rentPay].map((r) => ledgerPaymentFromRow(r as never));
-    expect(collectedInRange(rows, "2026-12-13", TODAY).total).toBe(382.62);
+    expect(collectedInRange(rows, "2026-12-13", TODAY, links).total).toBe(350);
     expect(collectedRevenueInRange(rows, "2026-12-13", TODAY, links).total).toBe(350);
   });
 
