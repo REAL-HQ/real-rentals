@@ -96,7 +96,7 @@ export function PaymentSummaryCards({
         />
         <PaymentStatCard
           testId="payment-card-collections"
-          label="In Collections"
+          label="Collections"
           value={inCollections ? usd(inCollections.total) : "—"}
           hint={inCollections ? `${inCollections.renters} renter${inCollections.renters === 1 ? "" : "s"} · Not In Outstanding` : "Managers And Admins"}
           active={collectionsActive}

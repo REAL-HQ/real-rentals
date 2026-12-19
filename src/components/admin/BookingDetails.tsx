@@ -959,7 +959,7 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
                   <td className="py-1.5 pr-3 text-right tabular-nums">
                     {p.status === "paid" || (cover.statusLabel === "Paid" && !cover.feesOnly) ? "—" : usd(outstanding)}
                   </td>
-                  <td className="py-1.5 pl-3">
+                  <td className="py-1.5 pl-3 whitespace-nowrap">
                     {dueTodayOpen(p) ? (
                       <StatusPill status="due_today" tone={paymentStatusTone("due_today")}>Due Today</StatusPill>
                     ) : (

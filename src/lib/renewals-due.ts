@@ -18,7 +18,7 @@ export const PAYMENT_STATUS_LABEL: Record<string, string> = {
   past_due: "Past Due",
   failed: "Failed",
   unpaid: "Unpaid",
-  collections: "In Collections",
+  collections: "Collections",
   refunded: "Refunded",
   waived: "Waived",
   void: "Void",

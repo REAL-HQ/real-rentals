@@ -203,7 +203,7 @@ const APP_STATUS: Record<string, string> = {
 const PAYMENT_STATUS: Record<string, string> = {
   late: "Late",
   past_due: "Past Due",
-  collections: "In Collections",
+  collections: "Collections",
   overdue: "Overdue",
   failed: "Failed",
   unpaid: "Unpaid",

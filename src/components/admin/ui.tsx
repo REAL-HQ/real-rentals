@@ -323,7 +323,7 @@ export function StatusPill({
     (status === "onboarding" ? "Needs Setup" : status ? formatStatusLabel(String(status)) : "—");
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-medium ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-medium whitespace-nowrap ${className}`}
       style={{ backgroundColor: t.bg, color: t.fg }}
     >
       {label}

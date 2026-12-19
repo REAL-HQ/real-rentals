@@ -99,7 +99,7 @@ const STATUS_LABEL: Record<string, string> = {
   past_due: "Past Due",
   failed: "Failed",
   unpaid: "Unpaid",
-  collections: "In Collections",
+  collections: "Collections",
   refunded: "Refunded",
   waived: "Waived",
   void: "Void",
@@ -716,7 +716,7 @@ export function PaymentsPanel({
                   <td className="px-3 text-right tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums">{fmtDate(u.dueDate)}</td>
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap">—</td>
-                  <td className="px-3">
+                  <td className="px-3 whitespace-nowrap">
                     <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
                     {isDealScheduledRow(u, dealDue) ? null : (
                       <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
@@ -765,7 +765,7 @@ export function PaymentsPanel({
                   <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
                     {fmtDate(paidOnDate(p as any))}
                   </td>
-                  <td className="px-3">
+                  <td className="px-3 whitespace-nowrap">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
                       <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
                     ) : (
