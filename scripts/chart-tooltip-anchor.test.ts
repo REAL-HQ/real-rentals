@@ -47,7 +47,7 @@ describe("bar tooltip anchor", () => {
 
 describe("the chart: no fly-in", () => {
   const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
-  const tooltip = chart.slice(chart.indexOf("<ChartTooltip"), chart.indexOf("{scale.minCents < 0"));
+  const tooltip = chart.slice(chart.indexOf("<ChartTooltip"), chart.indexOf("One stack, upward from $0"));
   test("animation off, no transition, placed by the bar", () => {
     expect(tooltip).toContain("isAnimationActive={false}");
     expect(tooltip).toContain("animationDuration={0}");

@@ -8,19 +8,21 @@ import { earningsWeekLabel, isDay } from "@/lib/earnings-week";
 import {
   ACTUAL_NET_LABEL,
   CHART_BAR_OPACITY,
-  COLLECTED_BAR_SEGMENTS,
   EARNINGS_BUCKETS,
   EXPENSES_SERIES,
+  MONTH_BAR_SEGMENTS,
   OUTLOOK_SERIES,
   MONTH_LABELS,
-  chartBarBottomCents,
   chartBarTopCents,
-  chartScaleSigned,
+  chartScale,
+  chartTopSegment,
   earningsChartRows,
   formatAxis,
   formatEarnings,
   formatNegative,
+  type ChartBarSegmentId,
   type EarningsChartOutlook,
+  type EarningsChartRow,
   type EarningsHub,
 } from "@/lib/earnings-hub";
 
@@ -35,6 +37,7 @@ const BAR_CATEGORY_GAP = 0.18;
 const MAX_BAR_SIZE = 40;
 /** Every segment of a month sits in this one stack, so a month is one bar. */
 const MONTH_STACK = "month";
+const BAR_RADIUS = 3;
 /** Used until the tooltip has been drawn once and can be measured. */
 const TIP_SIZE_GUESS = { width: 270, height: 380 } as const;
 /** The tooltip is taller than the chart, so it may hang this far below it (over the legend) to stay level with a bar. */
@@ -51,13 +54,36 @@ export function seriesSwatchStyle(_id: string, color: string): CSSProperties {
 
 type ChartHover = { isTooltipActive?: boolean; activeTooltipIndex?: number; activeCoordinate?: { x?: number } } | null;
 
+type StackShapeProps = {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fill?: string;
+  payload?: EarningsChartRow;
+  dataKey?: string | number;
+};
+
+/** Only the topmost non-zero segment of each bar gets rounded top corners. */
+function StackedBarShape(props: unknown) {
+  const { x = 0, y = 0, width = 0, height = 0, fill, payload, dataKey } = (props ?? {}) as StackShapeProps;
+  if (width <= 0 || !payload) return <g />;
+  const h = Math.abs(height);
+  if (h <= 0) return <g />;
+  const top = height < 0 ? y + height : y;
+  const key = String(dataKey ?? "") as ChartBarSegmentId;
+  const radius = chartTopSegment(payload) === key ? Math.min(BAR_RADIUS, width / 2, h) : 0;
+  if (radius <= 0) return <rect x={x} y={top} width={width} height={h} fill={fill} fillOpacity={CHART_BAR_OPACITY} />;
+  const path = `M${x},${top + h} L${x},${top + radius} Q${x},${top} ${x + radius},${top} L${x + width - radius},${top} Q${x + width},${top} ${x + width},${top + radius} L${x + width},${top + h} Z`;
+  return <path d={path} fill={fill} fillOpacity={CHART_BAR_OPACITY} />;
+}
+
 /**
- * Monthly bars for the Earnings overview. Each month is ONE bar (Turo-style): Collected
- * (Rent, Reservations, Incidentals, Other), Upcoming and Overdue stack upward from $0;
- * Expenses hang downward from $0 in the same bar, so costs never inflate the revenue height.
- * The axis covers both directions. Every bar is full color; the selected month is marked only
- * by the gray column behind it and its bold label. An all-zero month draws no tooltip and no hover
- * band. Clicking the bar or the label selects that month.
+ * Monthly bars for the Earnings overview. Each month is ONE bar (Turo-style): Actual Net
+ * (green), Expenses (red), Upcoming (yellow) and Overdue (orange) stack upward from $0.
+ * The axis starts at $0 and never goes negative. Every bar is full color; the selected month
+ * is marked only by the gray column behind it and its bold label. An all-zero month draws no
+ * tooltip and no hover band. Clicking the bar or the label selects that month.
  * The tooltip appears at once beside the hovered bar (right, or left when there is no room),
  * never under the cursor, and jumps from month to month with no animation or transition.
  *
@@ -90,7 +116,7 @@ export function EarningsChart({
   onSelectMonth?: (month: string) => void;
 }) {
   const data = useMemo(() => earningsChartRows({ hub, outlook, expensesByMonth, metricsByMonth }), [hub, outlook, expensesByMonth, metricsByMonth]);
-  const scale = chartScaleSigned(Math.min(0, ...data.map(chartBarBottomCents)), Math.max(0, ...data.map(chartBarTopCents)));
+  const scale = chartScale(Math.max(0, ...data.map(chartBarTopCents)));
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<(BarTipAnchor & { index: number }) | null>(null);
@@ -122,7 +148,7 @@ export function EarningsChart({
         categoryGap: BAR_CATEGORY_GAP,
         maxBarSize: MAX_BAR_SIZE,
         topValue: chartBarTopCents(row),
-        axisMin: scale.minCents,
+        axisMin: 0,
         axisMax: scale.maxCents,
         tipWidth: tip.current?.offsetWidth || TIP_SIZE_GUESS.width,
         tipHeight: tip.current?.offsetHeight || TIP_SIZE_GUESS.height,
@@ -132,7 +158,7 @@ export function EarningsChart({
   };
   const selected = selectedMonth && data.some((row) => row.key === selectedMonth) ? selectedMonth : null;
   const chart = (
-    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={`${BAR_CATEGORY_GAP * 100}%`} stackOffset="sign" {...(fixedSize ?? {})} onMouseMove={onHover} onMouseLeave={() => setAnchor(null)}>
+    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={`${BAR_CATEGORY_GAP * 100}%`} {...(fixedSize ?? {})} onMouseMove={onHover} onMouseLeave={() => setAnchor(null)}>
       <CartesianGrid vertical={false} stroke="#EDEDF0" />
       <XAxis
         dataKey="key"
@@ -144,7 +170,7 @@ export function EarningsChart({
       />
       <YAxis
         width={Y_AXIS_WIDTH}
-        domain={[scale.minCents, scale.maxCents]}
+        domain={[0, scale.maxCents]}
         ticks={scale.ticks}
         tickFormatter={formatAxis}
         tickLine={false}
@@ -163,18 +189,14 @@ export function EarningsChart({
         allowEscapeViewBox={{ x: true, y: true }}
         wrapperStyle={{ transition: "none", animation: "none", zIndex: 20, pointerEvents: "none", visibility: anchor ? "visible" : "hidden" }}
       />
-      {/* One stack: Collected, Upcoming, Overdue above $0; Expenses below $0. */}
-      {COLLECTED_BAR_SEGMENTS.map((segment) => (
-        <Bar key={segment.id} dataKey={segment.id} stackId={MONTH_STACK} fill={segment.color} fillOpacity={CHART_BAR_OPACITY} name={segment.label} isAnimationActive={false} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
+      {/* One stack, upward from $0: Actual Net, Expenses, Upcoming, Overdue. */}
+      {MONTH_BAR_SEGMENTS.map((segment) => (
+        <Bar key={segment.id} dataKey={segment.id} stackId={MONTH_STACK} fill={segment.color} fillOpacity={CHART_BAR_OPACITY} name={segment.label} isAnimationActive={false} shape={StackedBarShape} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
       ))}
-      {OUTLOOK_SERIES.map((series, index) => (
-        <Bar key={series.id} dataKey={series.id} stackId={MONTH_STACK} fill={series.color} fillOpacity={CHART_BAR_OPACITY} name={series.label} isAnimationActive={false} radius={index === OUTLOOK_SERIES.length - 1 ? [3, 3, 0, 0] : 0} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
-      ))}
-      <Bar dataKey="expensesNeg" stackId={MONTH_STACK} fill={EXPENSES_SERIES.color} fillOpacity={CHART_BAR_OPACITY} name={EXPENSES_SERIES.label} isAnimationActive={false} radius={[0, 0, 3, 3]} maxBarSize={MAX_BAR_SIZE} cursor="pointer" onClick={(bar) => selectBar(bar, pick)} />
     </BarChart>
   );
   return (
-    <div ref={box} className="h-[260px] w-full sm:h-[300px]" data-selected-month={selected ?? "all"} data-tip-side={anchor?.side ?? "none"} data-axis-min={scale.minCents} data-stack="sign">
+    <div ref={box} className="h-[260px] w-full sm:h-[300px]" data-selected-month={selected ?? "all"} data-tip-side={anchor?.side ?? "none"} data-axis-min={0} data-stack="up">
       {fixedSize ? chart : <ResponsiveContainer width="100%" height="100%">{chart}</ResponsiveContainer>}
     </div>
   );
@@ -266,7 +288,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
           <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
         ))}
       </div>
-      {/* Expenses: the red segment below $0, taken off what was collected. */}
+      {/* Expenses: the red segment stacked on Actual Net, taken off what was collected. */}
       <div className="mt-2 flex justify-between gap-4 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
       {/* Actual Net: Collected minus Expenses, the biggest number, at the bottom of the sum. */}
       <div className="mt-2 border-t border-white/25 pt-2" data-testid="earnings-hub-tip-actual-net">
