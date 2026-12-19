@@ -115,6 +115,7 @@ ok(inRenewalWindow("2026-10-28T23:59:00Z", today), "a date-only prefix is compar
 
 ok(lastPaymentStatusLabel(null) === "No Payment", "no payment reads No Payment");
 ok(lastPaymentStatusLabel("past_due") === "Past Due", "a known payment status uses the Payments label");
+ok(lastPaymentStatusLabel("collections") === "Collections", "collections reads Collections");
 ok(lastPaymentStatusLabel("mystery_status") === "mystery_status", "an unknown payment status stays as stored");
 
 function rental(over: Partial<RenewalRental> & { id: string }): RenewalRental {

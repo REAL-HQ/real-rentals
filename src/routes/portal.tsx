@@ -2504,7 +2504,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
                   <td className="">{p.type}</td>
                   <td className="">
                     <span
-                      className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${
+                      className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${
                         p.status === "paid"
                           ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]"
                           : ["failed", "unpaid", "overdue", "past_due", "late", "collections"].includes(String(p.status))
