@@ -88,12 +88,14 @@ describe("shared cell is used in every list", () => {
     expect(cell).toContain("setOpen(false)");
     expect(src("components/admin/ReservationsPanel.tsx")).toContain("vehicleId={row.vehicleId}");
   });
-  test("Owner P&L uses the shared two-line Vehicle cell, not a one-line label", () => {
+  test("Owner P&L uses the shared Vehicle cell as a compact three-line stack", () => {
     const panel = src("components/admin/OwnerPnlPanel.tsx");
     expect(panel).toContain("LinkedVehicleCell");
     expect(panel).toContain("plate: row.plate");
     expect(panel).toContain("vinLast6: row.vinLast6");
     expect(panel).toContain("thumbnailPath={row.thumbnailPath ?? null}");
+    expect(panel).toContain("compactPlateVin");
+    expect(panel).toContain("after={<CurrentRenter renter={row.periodRenter} />}");
     expect(panel).not.toContain("thumbOnly");
     expect(panel).not.toContain("<span>{row.label}</span>");
     expect(panel).toContain('<SortHead label="Vehicle"');

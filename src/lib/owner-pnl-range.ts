@@ -11,6 +11,7 @@ import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type 
 import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
+import { periodRentersByCar, type PeriodRenter } from "@/lib/by-vehicle-renter";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
@@ -139,6 +140,11 @@ export type PnlCarRow = {
    * the filters. applicationId opens the driver profile; null when the rental names none.
    */
   currentRenter?: { name: string; applicationId: string | null } | null;
+  /**
+   * Who had the car in the selected period: the current (or most recent) renter,
+   * their tenure, and how many other renters had it in that period. Null when nobody did.
+   */
+  periodRenter?: PeriodRenter | null;
   /** vehicles.status today (maintenance, available, ...). Labels the line under the plate when nobody has the car. */
   vehicleStatus?: string | null;
   /**
@@ -553,6 +559,7 @@ export function buildOwnerPnlView(input: {
   const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
   const fixedCarsById = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car]));
   const currentRenters = currentRenterByCar(directory);
+  const periodRenters = periodRentersByCar(directory, input.range.current.from, input.range.current.through, input.today);
   const firstRentals = firstRentalByCar(directory.rentals, input.today);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
@@ -597,6 +604,7 @@ export function buildOwnerPnlView(input: {
       } : {}),
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
+      periodRenter: periodRenters.get(id) ?? null,
       vehicleStatus: vehicle?.status ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
       firstRentalDate: firstRentals.get(id) ?? null,

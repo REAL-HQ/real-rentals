@@ -12,7 +12,7 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { SortHeaderButton } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
-import { idleVehicleLabel } from "@/lib/vehicles-list";
+import { previousRentersLabel, type PeriodRenter } from "@/lib/by-vehicle-renter";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR, formatDateUs, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
@@ -319,7 +319,7 @@ export function OwnerPnlReport({
   useEffect(() => {
     if (!onExportRows || pnlView !== "by_car") return;
     onExportRows("by_car", byVehicleExportRows({
-      cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.currentRenter?.name ?? (row.inFleet === false ? null : idleVehicleLabel(row.vehicleStatus)), weeklyRate: row.weeklyRate, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
+      cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.periodRenter?.name ?? (row.inFleet === false ? null : "Unassigned"), weeklyRate: row.weeklyRate, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
       archived: archivedRow,
       company: companyRow,
       totals: totalMetrics,
@@ -500,13 +500,14 @@ export function OwnerPnlReport({
                   <tbody>
                     {cars.map((row) => (
                       <tr key={row.id} className="border-t border-[#EDEDF0]">
-                        {/* Wide enough for "PLATE · Renter Name" in every view; a longer name still ends in an ellipsis rather than pushing the table past the screen. */}
+                        {/* Wide enough for the three-line Vehicle stack in every view; a longer name still ends in an ellipsis rather than pushing the table past the screen. */}
                         <td className={`min-w-0 ${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 ${allTime ? "max-w-[15rem]" : "max-w-[18rem]"}`}>
                           <LinkedVehicleCell
                             vehicleId={row.id}
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
                             thumbnailPath={row.thumbnailPath ?? null}
-                            detailsAfterPlate={<CurrentRenter renter={row.currentRenter} status={row.vehicleStatus} />}
+                            compactPlateVin
+                            after={<CurrentRenter renter={row.periodRenter} />}
                           />
                         </td>
                         <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
@@ -746,28 +747,37 @@ function SpecialProjected({ metrics, aheadLabel }: { metrics: EarningsMetrics; a
 }
 
 export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
-export const VEHICLE_COLUMN_HELP = "Plate and current renter or status.";
+export const VEHICLE_COLUMN_HELP = "Plate, VIN and renter.";
 
-/** The gray line under a car: its current renter, linked to the driver profile, else its Vehicles page status (Available, Maintenance, ...). */
-export function CurrentRenter({ renter, status }: { renter: PnlCarRow["currentRenter"]; status?: string | null }) {
-  if (!renter) return <span data-testid="pnl-car-renter" data-renter="none">{idleVehicleLabel(status)}</span>;
-  if (!renter.applicationId) return <span data-testid="pnl-car-renter">{renter.name}</span>;
-  return (
+/** Third line under a car: renter and tenure, linked to the driver profile, else Unassigned. */
+export function CurrentRenter({ renter }: { renter: PeriodRenter | PnlCarRow["currentRenter"] | null | undefined; status?: string | null }) {
+  if (!renter) return <span data-testid="pnl-car-renter" data-renter="none" className="mt-0.5 block truncate text-[12px] leading-tight text-[#8A8A93]">Unassigned</span>;
+  const tenure = "tenure" in renter && renter.tenure ? renter.tenure : null;
+  const previous = "previousCount" in renter ? previousRentersLabel(renter.previousCount) : null;
+  const name = !renter.applicationId ? (
+    <span>{renter.name}</span>
+  ) : (
     <Link
       to="/admin"
       search={{ tab: "drivers", id: renter.applicationId } as never}
-      data-testid="pnl-car-renter"
       onClick={(event) => event.stopPropagation()}
       className="underline decoration-[#C8C8CE] underline-offset-2 hover:text-[#111114] hover:decoration-[#111114]"
     >
       {renter.name}
     </Link>
   );
+  return (
+    <span data-testid="pnl-car-renter" className="mt-0.5 block truncate text-[12px] leading-tight text-[#8A8A93]">
+      {name}
+      {tenure ? ` · ${tenure}` : ""}
+      {previous ? <span className="text-[#A3A3AB]">{` · ${previous}`}</span> : null}
+    </span>
+  );
 }
 
-/** By Vehicle search: the car (label, plate, VIN, number) or its current renter's name. */
-export function searchCarRows<T extends { id: string | null; label: string; currentRenter?: { name: string } | null }>(rows: readonly T[], q: string | null | undefined, vehicles?: Map<string, string>): T[] {
-  return searchRows(rows, q, (row) => `${row.label} ${(row.id && vehicles?.get(row.id)) || ""} ${row.currentRenter?.name ?? ""}`);
+/** By Vehicle search: the car (label, plate, VIN last 6, number) or a renter who had it. */
+export function searchCarRows<T extends { id: string | null; label: string; plate?: string | null; vinLast6?: string | null; currentRenter?: { name: string } | null; periodRenter?: { name: string; previousNames?: string[] } | null }>(rows: readonly T[], q: string | null | undefined, vehicles?: Map<string, string>): T[] {
+  return searchRows(rows, q, (row) => `${row.label} ${row.plate ?? ""} ${row.vinLast6 ?? ""} ${(row.id && vehicles?.get(row.id)) || ""} ${row.periodRenter?.name ?? row.currentRenter?.name ?? ""} ${(row.periodRenter?.previousNames ?? []).join(" ")}`);
 }
 
 /**
