@@ -4,6 +4,7 @@
 // A failed read is an empty map: every rental reads as weekly, which is what it
 // was before this setting existed.
 import { DAILY_RENT_PLANS_KEY, readDailyPlans, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
+import { dailyPlanFromRental } from "@/lib/daily-plan";
 
 /**
  * Same read as loadDailyRentPlans, plus ok=false when the app_settings read
@@ -17,10 +18,26 @@ export async function loadDailyRentPlansWithStatus(admin: any): Promise<{ plans:
       console.error("[daily-rent-plans] read failed; treating every rental as weekly", res.error?.message ?? res.error);
       return { plans: new Map(), ok: false };
     }
-    return { plans: readDailyPlans(res?.data?.value ?? null), ok: true };
+    const plans = readDailyPlans(res?.data?.value ?? null);
+    await overlayRentalDailyPlans(admin, plans);
+    return { plans, ok: true };
   } catch (e) {
     console.error("[daily-rent-plans] read threw; treating every rental as weekly", e instanceof Error ? e.message : e);
     return { plans: new Map(), ok: false };
+  }
+}
+
+/** Rental columns win over app_settings when a first-class daily plan is saved. */
+async function overlayRentalDailyPlans(admin: any, plans: Map<string, DailyRentPlan>): Promise<void> {
+  try {
+    const res = await admin.from("rentals").select("id,billing_cadence,daily_rate,daily_plan_starts_on,daily_plan_ends_on,daily_plan_note").eq("billing_cadence", "daily");
+    if (res?.error) return;
+    for (const row of (res?.data ?? []) as Record<string, unknown>[]) {
+      const plan = dailyPlanFromRental(row);
+      if (plan) plans.set(String(row.id), plan);
+    }
+  } catch {
+    /* columns absent until the Phase 2 migration: settings plans stay in force */
   }
 }
 

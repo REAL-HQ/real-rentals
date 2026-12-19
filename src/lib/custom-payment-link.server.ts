@@ -91,7 +91,11 @@ export async function createCustomPaymentLink(
     ...packMetadataIds(invoiceIds, "stripe_invoice_id"),
     amount_cents: String(Math.round(amount * 100)),
   };
-  const metadata = { ...charge, ...extra };
+  const metadata = {
+    ...charge,
+    ...extra,
+    ...(rental.stripe_customer_id ? { stripe_customer_id: String(rental.stripe_customer_id) } : {}),
+  };
 
   const price = await stripe.prices.create({
     currency: "usd",

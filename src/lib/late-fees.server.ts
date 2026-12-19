@@ -240,6 +240,11 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
     pausedDeal: 0,
     details: [],
   };
+  try {
+    const { resumeDueArrangements } = await import("@/lib/rental-pause.server");
+    await resumeDueArrangements(supabaseAdmin, opts.stripe ?? null, todayStr);
+  } catch { /* pause columns absent until the Phase 2 migration */ }
+
   if (!policy.enabled) return run;
 
   const { data: overdue } = await supabaseAdmin
@@ -282,6 +287,13 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
     dailyPlans = await loadDailyRentPlans(supabaseAdmin);
   }
   const capsBy = rentalIds.length ? await loadFeeCaps(supabaseAdmin, rentalIds) : new Map<string, { dueDate: string; maxDays: number }[]>();
+  let pausedRentals = new Set<string>();
+  if (rentalIds.length) {
+    try {
+      const { loadPausedRentalIds } = await import("@/lib/rental-pause.server");
+      pausedRentals = await loadPausedRentalIds(supabaseAdmin, rentalIds, todayStr);
+    } catch { pausedRentals = new Set(); }
+  }
   const waiversBy = new Map<string, any[]>();
   for (const w of (waiverRes.error ? [] : waiverRes.data ?? []) as any[]) (waiversBy.get(w.rental_id) ?? waiversBy.set(w.rental_id, []).get(w.rental_id)!).push(w);
   // Late fees stop once the car is back at the shop (D33).
@@ -328,6 +340,11 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
         run.skipped++;
         run.pausedDeal = (run.pausedDeal ?? 0) + 1;
         run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition: 0, reason: "approved payment deal open" });
+        continue;
+      }
+      if (p.rental_id && pausedRentals.has(p.rental_id)) {
+        run.skipped++;
+        run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition: 0, reason: "arrangement pause" });
         continue;
       }
       const stop = p.rental_id ? stopBy.get(p.rental_id) : undefined;

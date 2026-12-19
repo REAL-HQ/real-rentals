@@ -15940,6 +15940,7 @@ export type Database = {
           autopay_active: boolean
           autopay_next_charge_on: string | null
           balance_due_cents: number
+          billing_cadence: string | null
           card_brand: string | null
           card_exp_month: number | null
           card_exp_year: number | null
@@ -15947,6 +15948,10 @@ export type Database = {
           card_on_file_at: string | null
           close_reason: string | null
           created_at: string
+          daily_plan_ends_on: string | null
+          daily_plan_note: string | null
+          daily_plan_starts_on: string | null
+          daily_rate: number | null
           days_late_at_repo: number | null
           deposit_amount: number
           deposit_held: boolean
@@ -15963,9 +15968,16 @@ export type Database = {
           hold_started_at: string | null
           id: string
           next_payment_due: string | null
+          next_payment_due_before_pause: string | null
+          pause_notes: string | null
+          pause_reason: string | null
+          pause_resume_on: string | null
+          pause_started_on: string | null
           payment_status: string
           pickup_reading_id: string | null
+          recovery_fee_payment_id: string | null
           repossessed_on: string | null
+          return_location: string | null
           reservation_deposit_amount: number
           reservation_deposit_payment_id: string | null
           reservation_deposit_required: boolean
@@ -15988,6 +16000,7 @@ export type Database = {
           autopay_active?: boolean
           autopay_next_charge_on?: string | null
           balance_due_cents?: number
+          billing_cadence?: string | null
           card_brand?: string | null
           card_exp_month?: number | null
           card_exp_year?: number | null
@@ -15995,6 +16008,10 @@ export type Database = {
           card_on_file_at?: string | null
           close_reason?: string | null
           created_at?: string
+          daily_plan_ends_on?: string | null
+          daily_plan_note?: string | null
+          daily_plan_starts_on?: string | null
+          daily_rate?: number | null
           days_late_at_repo?: number | null
           deposit_amount?: number
           deposit_held?: boolean
@@ -16011,9 +16028,16 @@ export type Database = {
           hold_started_at?: string | null
           id?: string
           next_payment_due?: string | null
+          next_payment_due_before_pause?: string | null
+          pause_notes?: string | null
+          pause_reason?: string | null
+          pause_resume_on?: string | null
+          pause_started_on?: string | null
           payment_status?: string
           pickup_reading_id?: string | null
+          recovery_fee_payment_id?: string | null
           repossessed_on?: string | null
+          return_location?: string | null
           reservation_deposit_amount?: number
           reservation_deposit_payment_id?: string | null
           reservation_deposit_required?: boolean
@@ -16035,6 +16059,7 @@ export type Database = {
           autopay_active?: boolean
           autopay_next_charge_on?: string | null
           balance_due_cents?: number
+          billing_cadence?: string | null
           card_brand?: string | null
           card_exp_month?: number | null
           card_exp_year?: number | null
@@ -16042,6 +16067,10 @@ export type Database = {
           card_on_file_at?: string | null
           close_reason?: string | null
           created_at?: string
+          daily_plan_ends_on?: string | null
+          daily_plan_note?: string | null
+          daily_plan_starts_on?: string | null
+          daily_rate?: number | null
           days_late_at_repo?: number | null
           deposit_amount?: number
           deposit_held?: boolean
@@ -16058,9 +16087,16 @@ export type Database = {
           hold_started_at?: string | null
           id?: string
           next_payment_due?: string | null
+          next_payment_due_before_pause?: string | null
+          pause_notes?: string | null
+          pause_reason?: string | null
+          pause_resume_on?: string | null
+          pause_started_on?: string | null
           payment_status?: string
           pickup_reading_id?: string | null
+          recovery_fee_payment_id?: string | null
           repossessed_on?: string | null
+          return_location?: string | null
           reservation_deposit_amount?: number
           reservation_deposit_payment_id?: string | null
           reservation_deposit_required?: boolean
