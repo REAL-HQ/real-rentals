@@ -35,19 +35,20 @@ describe("idleVehicleLabel matches the Vehicles page", () => {
 });
 
 describe("CurrentRenter", () => {
-  test("a car in the shop with nobody on it reads Maintenance", () => {
-    expect(renderToStaticMarkup(<CurrentRenter renter={null} status="maintenance" />)).toContain(">Maintenance<");
-    expect(renderToStaticMarkup(<CurrentRenter renter={null} status="available" />)).toContain(">Available<");
+  test("a car with nobody on it reads Unassigned", () => {
+    expect(renderToStaticMarkup(<CurrentRenter renter={null} />)).toContain(">Unassigned<");
+    expect(renderToStaticMarkup(<CurrentRenter renter={null} status="maintenance" />)).toContain(">Unassigned<");
   });
-  test("a renter still wins over the status", () => {
-    const html = renderToStaticMarkup(<CurrentRenter renter={{ name: "Sample Renter", applicationId: null }} status="pending_reservation" />);
-    expect(html).toContain(">Sample Renter<");
-    expect(html).not.toContain("Pending Reservation");
+  test("a renter still wins over idle copy", () => {
+    const html = renderToStaticMarkup(<CurrentRenter renter={{ name: "Sample Renter", applicationId: null, tenure: "3 days", previousCount: 0, previousNames: [] }} />);
+    expect(html).toContain("Sample Renter");
+    expect(html).toContain("3 days");
+    expect(html).not.toContain("Unassigned");
   });
-  test("the table and the export both use the status", () => {
+  test("the table and the export both use the period renter", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    expect(panel).toContain("<CurrentRenter renter={row.currentRenter} status={row.vehicleStatus} />");
-    expect(panel).toContain('renter: row.currentRenter?.name ?? (row.inFleet === false ? null : idleVehicleLabel(row.vehicleStatus))');
+    expect(panel).toContain("<CurrentRenter renter={row.periodRenter} />");
+    expect(panel).toContain('renter: row.periodRenter?.name ?? (row.inFleet === false ? null : "Unassigned")');
     const server = readFileSync(new URL("../src/lib/owner-pnl.server.ts", import.meta.url), "utf8");
     expect(server).toContain('select("id,year,make,model,license_plate,vin,status")');
   });

@@ -163,7 +163,7 @@ describe("By Vehicle table", () => {
     expect(RESERVE_COLUMN_HELP).toBe("This car's all-time reserve balance.");
     expect(actualNetHelp(null)).toBe("Revenue minus expenses for this car.");
     expect(fixedColumnHelp(null)).toBe("Monthly fixed costs for this car.");
-    expect(VEHICLE_COLUMN_HELP).toBe("Plate and current renter or status.");
+    expect(VEHICLE_COLUMN_HELP).toBe("Plate, VIN and renter.");
   });
 
   test("removed from By Vehicle: the heading, the Fixed Costs link, the period bar and both footnotes", () => {
@@ -177,27 +177,33 @@ describe("By Vehicle table", () => {
     expect(accounting).toMatch(/carPeriodOn \? filterSummary\(filters, keys\.filter\(\(key\) => key !== "period" && key !== "vehicle"\)/);
   });
 
-  test("the Vehicle subline: plate and the current renter, linked to the driver profile, or its status", () => {
-    expect(table).toContain("detailsAfterPlate={<CurrentRenter renter={row.currentRenter} status={row.vehicleStatus} />}");
-    const linked = renderToStaticMarkup(<CurrentRenter renter={{ name: "Adam Waez", applicationId: null }} />);
-    expect(linked).toContain(">Adam Waez<");
-    expect(renderToStaticMarkup(<CurrentRenter renter={null} />)).toContain(">Available<");
-    expect(renderToStaticMarkup(<CurrentRenter renter={undefined} />)).toContain(">Available<");
+  test("the Vehicle stack: plate and VIN, then the period renter and tenure, or Unassigned", () => {
+    expect(table).toContain("compactPlateVin");
+    expect(table).toContain("after={<CurrentRenter renter={row.periodRenter} />}");
+    const linked = renderToStaticMarkup(<CurrentRenter renter={{ name: "Adam Waez", applicationId: null, tenure: "8 wks", previousCount: 0, previousNames: [] }} />);
+    expect(linked).toContain("Adam Waez");
+    expect(linked).toContain("8 wks");
+    expect(renderToStaticMarkup(<CurrentRenter renter={null} />)).toContain(">Unassigned<");
+    expect(renderToStaticMarkup(<CurrentRenter renter={undefined} />)).toContain(">Unassigned<");
     // The link stops the click so no row or header handler runs.
     expect(panel).toContain('search={{ tab: "drivers", id: renter.applicationId } as never}');
     expect(panel).toContain("onClick={(event) => event.stopPropagation()}");
     const cell = readFileSync(new URL("../src/components/admin/VehicleCell.tsx", import.meta.url), "utf8");
-    expect(cell).toContain("{detailsAfterPlate ? <>{p.plate ? `${p.plate} · ` : \"\"}{detailsAfterPlate}</> : p.detailLine}");
+    expect(cell).toContain("compactPlateVin");
+    expect(cell).toContain('[p.plate, p.vinLast6].filter(Boolean).join(" · ")');
   });
 
   test("search matches the current renter's name as well as the car", () => {
     const rows = [
-      { id: "v1", label: "2019 Toyota Camry · AAA111", currentRenter: { name: "Adam Waez" } },
-      { id: "v2", label: "2020 Honda Civic · BBB222", currentRenter: null },
+      { id: "v1", label: "2019 Toyota Camry · AAA111", plate: "AAA111", vinLast6: "123456", periodRenter: { name: "Adam Waez", previousNames: ["Prior Driver"] } },
+      { id: "v2", label: "2020 Honda Civic · BBB222", plate: "BBB222", vinLast6: "654321", periodRenter: null },
     ];
     expect(searchCarRows(rows, "adam").map((r) => r.id)).toEqual(["v1"]);
     expect(searchCarRows(rows, "Waez").map((r) => r.id)).toEqual(["v1"]);
     expect(searchCarRows(rows, "civic").map((r) => r.id)).toEqual(["v2"]);
+    expect(searchCarRows(rows, "123456").map((r) => r.id)).toEqual(["v1"]);
+    expect(searchCarRows(rows, "AAA111").map((r) => r.id)).toEqual(["v1"]);
+    expect(searchCarRows(rows, "Prior").map((r) => r.id)).toEqual(["v1"]);
     expect(searchCarRows(rows, "").length).toBe(2);
     expect(panel).toContain("(statement?.cars ?? []).filter((row) => !carPick || row.car.id === carPick)");
     expect(panel).toContain("sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc)");

@@ -67,6 +67,19 @@ export function weeksIn(startDate: string | null | undefined, today: string): nu
   return Math.floor(days / 7);
 }
 
+/**
+ * Compact rental tenure for a list row: "8 wks", "1 wk", "3 days", "1 day".
+ * Day count is calendarDaysBetween, the same span Bookings uses for Weeks.
+ * Under 7 days stays in days; 7 or more is whole weeks (floor), matching weeksIn.
+ */
+export function rentalTenureLabel(startDate: string | null | undefined, through: string | null | undefined): string | null {
+  const days = calendarDaysBetween(startDate, through);
+  if (days == null || days < 0) return null;
+  if (days < 7) return days === 1 ? "1 day" : `${days} days`;
+  const weeks = Math.floor(days / 7);
+  return weeks === 1 ? "1 wk" : `${weeks} wks`;
+}
+
 /** Days past next_payment_due. Null when the due date is missing. Zero when it is today or later. */
 export function overdueDays(nextPaymentDue: string | null | undefined, today: string): number | null {
   const days = calendarDaysBetween(nextPaymentDue, today);
