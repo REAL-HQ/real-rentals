@@ -18,7 +18,10 @@ The whole journey on one page (names and ids only, no phone numbers):
 | `queues.needs_staff` | open Needs Staff flags, oldest first (`lead_id, name, reason, since`) |
 | `queues.approved_no_vehicle` | approved, no car yet → `/fleet/assign-vehicle` |
 | `queues.approved_no_agreement` | approved with a car, no agreement → confirm terms, `/fleet/send-agreement` |
-| `queues.agreements_unsigned` | sent/viewed agreements with `hours_since_sent` and email/text delivery status → `/fleet/resend-link` |
+| `queues.agreements_unsigned` | sent/viewed rental agreements and addenda with `hours_since_sent` and email/text delivery status. Insurance Cancellation, Lease Termination, Return notices, expired links and other standalone documents are excluded → `/fleet/resend-link` |
+| `waitlist.count` | people waiting on the public waitlist (`waitlist.status = waiting`) |
+| `waitlist.approved_queue` | approved applicants holding for a car (`application_waitlist_holds`) |
+| `rentals.collected_revenue_this_week` | collected revenue this Eastern week: non-cash credits out, toll/ticket principal out (only our fee counts) |
 | `queues.signed_no_pickup` | signed, no booked pickup (a Pending Reservation with no pickup time still counts here) → `/fleet/pickup-slots` |
 | `queues.pickups_next_2_days` | booked pickups (reserved, or a Pending Reservation with a pickup time; not On Hold) today through 2 days out (Eastern) |
 | `rentals.active`, `rentals.autopay` | active rentals, how many on autopay |

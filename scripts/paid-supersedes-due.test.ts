@@ -111,9 +111,9 @@ describe("every Payments card, with and without the stale row", () => {
     // The same as if the stale row had never existed.
     expect(s.dueThisWeek).toEqual(summary([paidToll(), rentPaid]).dueThisWeek);
   });
-  test("Collected This Week: $135.23 collected once and expected once (not $270.46)", () => {
+  test("Collected This Week: the toll is collected once; revenue is our $25 fee (not $270.46)", () => {
     const s = summary(rows);
-    expect(s.collectedThisWeek.collectedByKind.toll).toBe(135.23);
+    expect(s.collectedThisWeek.collectedByKind.toll).toBe(25);
     expect(s.collectedThisWeek.expectedByKind.toll).toBe(135.23);
     expect(s.collectedThisWeek).toEqual(summary([paidToll(), rentPaid]).collectedThisWeek);
   });

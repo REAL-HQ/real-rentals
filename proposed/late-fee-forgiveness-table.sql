@@ -1,4 +1,5 @@
--- PROPOSED, NOT APPLIED. Needs Dolmar's approval before it is run.
+-- Copied to supabase/migrations/20261219180000_late_fee_forgiveness.sql.
+-- NOT APPLIED. Needs Dolmar's approval before it is run. Do not apply to a live DB.
 -- Manage Late Fees: one row per forgiven late fee (a late day, or part of one).
 --
 -- The app works before this is applied: forgiving whole days from the oldest

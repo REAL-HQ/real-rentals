@@ -1,5 +1,6 @@
 // Read-only list of agreements that were sent and are still unsigned.
 // No database access and no writes. Days use America/New_York calendar dates.
+import { isUnsignedRentalAgreement } from "@/lib/unsigned-agreements";
 
 export const PENDING_SIGNATURE_TIME_ZONE = "America/New_York";
 export const PENDING_SIGNATURE_READ_CAP = 999;
@@ -24,6 +25,9 @@ export type PendingAgreementRow = {
   signer_name: string | null;
   token_expires_at?: string | null;
   token_revoked_at?: string | null;
+  source?: string | null;
+  metadata?: unknown;
+  voided_at?: string | null;
 };
 
 export type PendingDriver = {
@@ -114,11 +118,14 @@ function statusLabel(row: PendingAgreementRow, now: Date): string {
   return row.status && row.status.trim() !== "" ? row.status : "Unknown";
 }
 
-function isOpenUnsigned(row: PendingAgreementRow): boolean {
+function isOpenUnsigned(row: PendingAgreementRow, now: Date): boolean {
   const status = typeof row.status === "string" ? row.status.trim().toLowerCase() : "";
   if (!(OPEN_STATUSES as readonly string[]).includes(status)) return false;
   if (row.signed_at) return false;
-  return typeof row.sent_at === "string" && row.sent_at.trim() !== "";
+  if (!(typeof row.sent_at === "string" && row.sent_at.trim() !== "")) return false;
+  // Insurance Cancellation, Lease Termination and other notices are not rental agreements.
+  // Expired links stay on this list with an Expired label; unsigned counts drop them.
+  return isUnsignedRentalAgreement({ ...row, token_expires_at: null }, now);
 }
 
 export function buildPendingSignatures(input: {
@@ -138,7 +145,7 @@ export function buildPendingSignatures(input: {
   const unchecked = new Set(input.namesUnchecked ?? []);
   const rows: PendingSignatureRow[] = [];
   for (const agreement of input.agreements) {
-    if (!isOpenUnsigned(agreement)) continue;
+    if (!isOpenUnsigned(agreement, input.now)) continue;
     const applicationId = agreement.application_id;
     if (applicationId && deleted.has(applicationId)) continue;
     const driver = applicationId ? drivers.get(applicationId) : undefined;

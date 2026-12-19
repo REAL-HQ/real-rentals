@@ -62,16 +62,20 @@ import { Route as ApiPublicFleetApplicantsRouteImport } from './routes/api/publi
 import { Route as ApiPublicFleetAssignVehicleRouteImport } from './routes/api/public/fleet/assign-vehicle'
 import { Route as ApiPublicFleetBackgroundReportRouteImport } from './routes/api/public/fleet/background-report'
 import { Route as ApiPublicFleetContactStatusRouteImport } from './routes/api/public/fleet/contact-status'
+import { Route as ApiPublicFleetCreditsRouteImport } from './routes/api/public/fleet/credits'
 import { Route as ApiPublicFleetCustomPaymentLinkRouteImport } from './routes/api/public/fleet/custom-payment-link'
 import { Route as ApiPublicFleetDealsRouteImport } from './routes/api/public/fleet/deals'
 import { Route as ApiPublicFleetDriverDocumentRouteImport } from './routes/api/public/fleet/driver-document'
+import { Route as ApiPublicFleetFeeLogRouteImport } from './routes/api/public/fleet/fee-log'
 import { Route as ApiPublicFleetGpsReadingsRouteImport } from './routes/api/public/fleet/gps-readings'
 import { Route as ApiPublicFleetHandoffRouteImport } from './routes/api/public/fleet/handoff'
 import { Route as ApiPublicFleetInsuranceAppliedRouteImport } from './routes/api/public/fleet/insurance-applied'
 import { Route as ApiPublicFleetInsuranceCardRouteImport } from './routes/api/public/fleet/insurance-card'
 import { Route as ApiPublicFleetInternalNotesRouteImport } from './routes/api/public/fleet/internal-notes'
+import { Route as ApiPublicFleetLateFeeForgiveRouteImport } from './routes/api/public/fleet/late-fee-forgive'
 import { Route as ApiPublicFleetLatePickupReviewRouteImport } from './routes/api/public/fleet/late-pickup-review'
 import { Route as ApiPublicFleetLicenseFactsRouteImport } from './routes/api/public/fleet/license-facts'
+import { Route as ApiPublicFleetMarkPaidRouteImport } from './routes/api/public/fleet/mark-paid'
 import { Route as ApiPublicFleetMileageReadingRouteImport } from './routes/api/public/fleet/mileage-reading'
 import { Route as ApiPublicFleetMissingItemsRouteImport } from './routes/api/public/fleet/missing-items'
 import { Route as ApiPublicFleetMonthlyInspectionRouteImport } from './routes/api/public/fleet/monthly-inspection'
@@ -382,6 +386,11 @@ const ApiPublicFleetContactStatusRoute =
     path: '/api/public/fleet/contact-status',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetCreditsRoute = ApiPublicFleetCreditsRouteImport.update({
+  id: '/api/public/fleet/credits',
+  path: '/api/public/fleet/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFleetCustomPaymentLinkRoute =
   ApiPublicFleetCustomPaymentLinkRouteImport.update({
     id: '/api/public/fleet/custom-payment-link',
@@ -399,6 +408,11 @@ const ApiPublicFleetDriverDocumentRoute =
     path: '/api/public/fleet/driver-document',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetFeeLogRoute = ApiPublicFleetFeeLogRouteImport.update({
+  id: '/api/public/fleet/fee-log',
+  path: '/api/public/fleet/fee-log',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFleetGpsReadingsRoute =
   ApiPublicFleetGpsReadingsRouteImport.update({
     id: '/api/public/fleet/gps-readings',
@@ -428,6 +442,12 @@ const ApiPublicFleetInternalNotesRoute =
     path: '/api/public/fleet/internal-notes',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetLateFeeForgiveRoute =
+  ApiPublicFleetLateFeeForgiveRouteImport.update({
+    id: '/api/public/fleet/late-fee-forgive',
+    path: '/api/public/fleet/late-fee-forgive',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetLatePickupReviewRoute =
   ApiPublicFleetLatePickupReviewRouteImport.update({
     id: '/api/public/fleet/late-pickup-review',
@@ -440,6 +460,11 @@ const ApiPublicFleetLicenseFactsRoute =
     path: '/api/public/fleet/license-facts',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetMarkPaidRoute = ApiPublicFleetMarkPaidRouteImport.update({
+  id: '/api/public/fleet/mark-paid',
+  path: '/api/public/fleet/mark-paid',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFleetMileageReadingRoute =
   ApiPublicFleetMileageReadingRouteImport.update({
     id: '/api/public/fleet/mileage-reading',
@@ -662,16 +687,20 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
+  '/api/public/fleet/credits': typeof ApiPublicFleetCreditsRoute
   '/api/public/fleet/custom-payment-link': typeof ApiPublicFleetCustomPaymentLinkRoute
   '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
+  '/api/public/fleet/fee-log': typeof ApiPublicFleetFeeLogRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
   '/api/public/fleet/internal-notes': typeof ApiPublicFleetInternalNotesRoute
+  '/api/public/fleet/late-fee-forgive': typeof ApiPublicFleetLateFeeForgiveRoute
   '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
+  '/api/public/fleet/mark-paid': typeof ApiPublicFleetMarkPaidRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
@@ -756,16 +785,20 @@ export interface FileRoutesByTo {
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
+  '/api/public/fleet/credits': typeof ApiPublicFleetCreditsRoute
   '/api/public/fleet/custom-payment-link': typeof ApiPublicFleetCustomPaymentLinkRoute
   '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
+  '/api/public/fleet/fee-log': typeof ApiPublicFleetFeeLogRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
   '/api/public/fleet/internal-notes': typeof ApiPublicFleetInternalNotesRoute
+  '/api/public/fleet/late-fee-forgive': typeof ApiPublicFleetLateFeeForgiveRoute
   '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
+  '/api/public/fleet/mark-paid': typeof ApiPublicFleetMarkPaidRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
@@ -851,16 +884,20 @@ export interface FileRoutesById {
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
+  '/api/public/fleet/credits': typeof ApiPublicFleetCreditsRoute
   '/api/public/fleet/custom-payment-link': typeof ApiPublicFleetCustomPaymentLinkRoute
   '/api/public/fleet/deals': typeof ApiPublicFleetDealsRoute
   '/api/public/fleet/driver-document': typeof ApiPublicFleetDriverDocumentRoute
+  '/api/public/fleet/fee-log': typeof ApiPublicFleetFeeLogRoute
   '/api/public/fleet/gps-readings': typeof ApiPublicFleetGpsReadingsRoute
   '/api/public/fleet/handoff': typeof ApiPublicFleetHandoffRoute
   '/api/public/fleet/insurance-applied': typeof ApiPublicFleetInsuranceAppliedRoute
   '/api/public/fleet/insurance-card': typeof ApiPublicFleetInsuranceCardRoute
   '/api/public/fleet/internal-notes': typeof ApiPublicFleetInternalNotesRoute
+  '/api/public/fleet/late-fee-forgive': typeof ApiPublicFleetLateFeeForgiveRoute
   '/api/public/fleet/late-pickup-review': typeof ApiPublicFleetLatePickupReviewRoute
   '/api/public/fleet/license-facts': typeof ApiPublicFleetLicenseFactsRoute
+  '/api/public/fleet/mark-paid': typeof ApiPublicFleetMarkPaidRoute
   '/api/public/fleet/mileage-reading': typeof ApiPublicFleetMileageReadingRoute
   '/api/public/fleet/missing-items': typeof ApiPublicFleetMissingItemsRoute
   '/api/public/fleet/monthly-inspection': typeof ApiPublicFleetMonthlyInspectionRoute
@@ -947,16 +984,20 @@ export interface FileRouteTypes {
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
     | '/api/public/fleet/contact-status'
+    | '/api/public/fleet/credits'
     | '/api/public/fleet/custom-payment-link'
     | '/api/public/fleet/deals'
     | '/api/public/fleet/driver-document'
+    | '/api/public/fleet/fee-log'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
     | '/api/public/fleet/internal-notes'
+    | '/api/public/fleet/late-fee-forgive'
     | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
+    | '/api/public/fleet/mark-paid'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
@@ -1041,16 +1082,20 @@ export interface FileRouteTypes {
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
     | '/api/public/fleet/contact-status'
+    | '/api/public/fleet/credits'
     | '/api/public/fleet/custom-payment-link'
     | '/api/public/fleet/deals'
     | '/api/public/fleet/driver-document'
+    | '/api/public/fleet/fee-log'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
     | '/api/public/fleet/internal-notes'
+    | '/api/public/fleet/late-fee-forgive'
     | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
+    | '/api/public/fleet/mark-paid'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
@@ -1135,16 +1180,20 @@ export interface FileRouteTypes {
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
     | '/api/public/fleet/contact-status'
+    | '/api/public/fleet/credits'
     | '/api/public/fleet/custom-payment-link'
     | '/api/public/fleet/deals'
     | '/api/public/fleet/driver-document'
+    | '/api/public/fleet/fee-log'
     | '/api/public/fleet/gps-readings'
     | '/api/public/fleet/handoff'
     | '/api/public/fleet/insurance-applied'
     | '/api/public/fleet/insurance-card'
     | '/api/public/fleet/internal-notes'
+    | '/api/public/fleet/late-fee-forgive'
     | '/api/public/fleet/late-pickup-review'
     | '/api/public/fleet/license-facts'
+    | '/api/public/fleet/mark-paid'
     | '/api/public/fleet/mileage-reading'
     | '/api/public/fleet/missing-items'
     | '/api/public/fleet/monthly-inspection'
@@ -1230,16 +1279,20 @@ export interface RootRouteChildren {
   ApiPublicFleetAssignVehicleRoute: typeof ApiPublicFleetAssignVehicleRoute
   ApiPublicFleetBackgroundReportRoute: typeof ApiPublicFleetBackgroundReportRoute
   ApiPublicFleetContactStatusRoute: typeof ApiPublicFleetContactStatusRoute
+  ApiPublicFleetCreditsRoute: typeof ApiPublicFleetCreditsRoute
   ApiPublicFleetCustomPaymentLinkRoute: typeof ApiPublicFleetCustomPaymentLinkRoute
   ApiPublicFleetDealsRoute: typeof ApiPublicFleetDealsRoute
   ApiPublicFleetDriverDocumentRoute: typeof ApiPublicFleetDriverDocumentRoute
+  ApiPublicFleetFeeLogRoute: typeof ApiPublicFleetFeeLogRoute
   ApiPublicFleetGpsReadingsRoute: typeof ApiPublicFleetGpsReadingsRoute
   ApiPublicFleetHandoffRoute: typeof ApiPublicFleetHandoffRoute
   ApiPublicFleetInsuranceAppliedRoute: typeof ApiPublicFleetInsuranceAppliedRoute
   ApiPublicFleetInsuranceCardRoute: typeof ApiPublicFleetInsuranceCardRoute
   ApiPublicFleetInternalNotesRoute: typeof ApiPublicFleetInternalNotesRoute
+  ApiPublicFleetLateFeeForgiveRoute: typeof ApiPublicFleetLateFeeForgiveRoute
   ApiPublicFleetLatePickupReviewRoute: typeof ApiPublicFleetLatePickupReviewRoute
   ApiPublicFleetLicenseFactsRoute: typeof ApiPublicFleetLicenseFactsRoute
+  ApiPublicFleetMarkPaidRoute: typeof ApiPublicFleetMarkPaidRoute
   ApiPublicFleetMileageReadingRoute: typeof ApiPublicFleetMileageReadingRoute
   ApiPublicFleetMissingItemsRoute: typeof ApiPublicFleetMissingItemsRoute
   ApiPublicFleetMonthlyInspectionRoute: typeof ApiPublicFleetMonthlyInspectionRoute
@@ -1644,6 +1697,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetContactStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/credits': {
+      id: '/api/public/fleet/credits'
+      path: '/api/public/fleet/credits'
+      fullPath: '/api/public/fleet/credits'
+      preLoaderRoute: typeof ApiPublicFleetCreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/custom-payment-link': {
       id: '/api/public/fleet/custom-payment-link'
       path: '/api/public/fleet/custom-payment-link'
@@ -1663,6 +1723,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/fleet/driver-document'
       fullPath: '/api/public/fleet/driver-document'
       preLoaderRoute: typeof ApiPublicFleetDriverDocumentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/fleet/fee-log': {
+      id: '/api/public/fleet/fee-log'
+      path: '/api/public/fleet/fee-log'
+      fullPath: '/api/public/fleet/fee-log'
+      preLoaderRoute: typeof ApiPublicFleetFeeLogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/fleet/gps-readings': {
@@ -1700,6 +1767,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetInternalNotesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/late-fee-forgive': {
+      id: '/api/public/fleet/late-fee-forgive'
+      path: '/api/public/fleet/late-fee-forgive'
+      fullPath: '/api/public/fleet/late-fee-forgive'
+      preLoaderRoute: typeof ApiPublicFleetLateFeeForgiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/late-pickup-review': {
       id: '/api/public/fleet/late-pickup-review'
       path: '/api/public/fleet/late-pickup-review'
@@ -1712,6 +1786,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/fleet/license-facts'
       fullPath: '/api/public/fleet/license-facts'
       preLoaderRoute: typeof ApiPublicFleetLicenseFactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/fleet/mark-paid': {
+      id: '/api/public/fleet/mark-paid'
+      path: '/api/public/fleet/mark-paid'
+      fullPath: '/api/public/fleet/mark-paid'
+      preLoaderRoute: typeof ApiPublicFleetMarkPaidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/fleet/mileage-reading': {
@@ -1974,16 +2055,20 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetAssignVehicleRoute: ApiPublicFleetAssignVehicleRoute,
   ApiPublicFleetBackgroundReportRoute: ApiPublicFleetBackgroundReportRoute,
   ApiPublicFleetContactStatusRoute: ApiPublicFleetContactStatusRoute,
+  ApiPublicFleetCreditsRoute: ApiPublicFleetCreditsRoute,
   ApiPublicFleetCustomPaymentLinkRoute: ApiPublicFleetCustomPaymentLinkRoute,
   ApiPublicFleetDealsRoute: ApiPublicFleetDealsRoute,
   ApiPublicFleetDriverDocumentRoute: ApiPublicFleetDriverDocumentRoute,
+  ApiPublicFleetFeeLogRoute: ApiPublicFleetFeeLogRoute,
   ApiPublicFleetGpsReadingsRoute: ApiPublicFleetGpsReadingsRoute,
   ApiPublicFleetHandoffRoute: ApiPublicFleetHandoffRoute,
   ApiPublicFleetInsuranceAppliedRoute: ApiPublicFleetInsuranceAppliedRoute,
   ApiPublicFleetInsuranceCardRoute: ApiPublicFleetInsuranceCardRoute,
   ApiPublicFleetInternalNotesRoute: ApiPublicFleetInternalNotesRoute,
+  ApiPublicFleetLateFeeForgiveRoute: ApiPublicFleetLateFeeForgiveRoute,
   ApiPublicFleetLatePickupReviewRoute: ApiPublicFleetLatePickupReviewRoute,
   ApiPublicFleetLicenseFactsRoute: ApiPublicFleetLicenseFactsRoute,
+  ApiPublicFleetMarkPaidRoute: ApiPublicFleetMarkPaidRoute,
   ApiPublicFleetMileageReadingRoute: ApiPublicFleetMileageReadingRoute,
   ApiPublicFleetMissingItemsRoute: ApiPublicFleetMissingItemsRoute,
   ApiPublicFleetMonthlyInspectionRoute: ApiPublicFleetMonthlyInspectionRoute,
