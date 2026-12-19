@@ -77,14 +77,14 @@ export async function runStripeChargeReconciliation(
   if (!gaps.length) return { status: "ok", checked: refs.length, gaps: 0, alerts: [] };
   const send = deps.sendAlert ?? (async (alert) => {
     const { sendTeamAlert } = await import("@/lib/team-alerts.server");
-    return sendTeamAlert(admin, { ...alert, link: "https://drivereal.com/admin?tab=payments" }, { settings: deps.settings });
+    return sendTeamAlert(admin, { ...alert, link: "https://drivereal.com/admin?tab=accounting&view=payments" }, { settings: deps.settings });
   });
   const alerts: Array<{ chargeId: string; status: string }> = [];
   for (const gap of gaps) {
     await storeUnmatchedFromGap(admin, gap);
     const copy = chargeGapAlert(gap);
     try {
-      const out = await send({ kind: "stripe_payment_gap", dedupeKey: copy.dedupeKey, title: copy.title, lines: copy.lines, link: "https://drivereal.com/admin?tab=payments" });
+      const out = await send({ kind: "stripe_payment_gap", dedupeKey: copy.dedupeKey, title: copy.title, lines: copy.lines, link: "https://drivereal.com/admin?tab=accounting&view=payments" });
       alerts.push({ chargeId: gap.chargeId, status: out.status });
     } catch (err) {
       console.error("[stripe-charge-reconcile] alert failed", gap.chargeId, err instanceof Error ? err.message : "alert");

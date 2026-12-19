@@ -42,7 +42,7 @@ export const AGENCY_PAYMENT_NOTE = "Agency Payment Not Tracked";
  * Tolls And Tickets is the source page. While that screen is compiled off,
  * the link opens Charges, which is the live toll and violation list.
  */
-export const TOLL_SOURCE_HREF = TOLLS_TICKETS_LEDGER_ENABLED ? "/admin?tab=tolls_tickets" : "/admin?tab=charges";
+export const TOLL_SOURCE_HREF = TOLLS_TICKETS_LEDGER_ENABLED ? "/admin?tab=tolls_tickets" : "/admin?tab=accounting&view=payments&sub=charges";
 
 export const LEDGER_SOURCES = ["manual", "toll", "ticket", "stripe", "reimbursement"] as const;
 export type LedgerSource = (typeof LEDGER_SOURCES)[number];

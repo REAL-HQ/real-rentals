@@ -344,7 +344,7 @@ console.log("\nDEEP LINKS AND RUBBISH LAND SOMEWHERE SENSIBLE");
     ["/admin?tab=drivers", (v) => v.driversList, "the Drivers list"],
     [`/admin?tab=drivers&id=${APP_A}`, (v) => v.drawer, "that applicant"],
     ["/admin?tab=vehicles", (v) => /Vehicles/.test(v.h1), "Vehicles"],
-    ["/admin?tab=payments", (v) => /Payments/.test(v.h1), "Payments"],
+    ["/admin?tab=payments", (v) => /Earnings/.test(v.h1), "Earnings Payments"],
     ["/admin?tab=waitlist", (v) => /Waitlist/.test(v.h1), "Waitlist"],
     [`/admin?tab=waitlist&id=${APP_A}&add=%221%22`, (v) => /Waitlist/.test(v.h1),
       "Waitlist with another tab's parameters stripped"],

@@ -593,7 +593,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
               : "$0 outstanding"
           }
           href="/admin"
-          search={{ tab: "payments", filter: "overdue" }}
+          search={{ tab: "accounting", view: "payments", filter: "overdue" }}
           control="view"
           surface="yellow"
           tint={overdueAmt > 0 ? "red" : undefined}
@@ -1043,7 +1043,7 @@ function ActionCard({
   title: string;
   hint?: string;
   href: string;
-  search: { tab?: string; id?: string; filter?: string; add?: "1" };
+  search: { tab?: string; id?: string; filter?: string; add?: "1"; view?: string };
   control: "add" | "view";
   badge?: number;
   tint?: "red" | "amber";
@@ -1185,7 +1185,7 @@ export function RevenueCard({
       : failed
         ? "The payments for this period could not be read. Click Retry to try again."
         : "Loading recorded payments for this period.";
-  const goPayments = () => !open && navigate({ to: "/admin", search: { tab: "payments" } });
+  const goPayments = () => !open && navigate({ to: "/admin", search: { tab: "accounting", view: "payments" } });
   const label = RANGE_LABELS.find((r) => r.key === rangeKey)?.label ?? "Range";
 
   return (

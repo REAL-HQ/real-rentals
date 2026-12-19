@@ -10,7 +10,7 @@ import {
 } from "../src/lib/accounting-filters";
 import {
   ACCOUNTING_SUBTITLE, ACCOUNTING_TITLE, LEGACY_ACCOUNTING_TABS, accountingSearch, accountingViewsFor, expenseSubtabsFor,
-  legacyAccountingSearch, overviewSource, resolveAccountingState,
+  legacyAccountingSearch, legacyPaymentsSearch, overviewSource, resolveAccountingState,
 } from "../src/lib/accounting-nav";
 import { CREATE_ACTIONS, GROUP_ORDER, TABS, railEntries, resolveAdminTab, resolvesToAccounting, visibleCreateActions } from "../src/components/admin/nav-config";
 import { cleanSearch, pageBounds, pageOfIndex, vehicleWordsMatch, EXPENSE_SORTS } from "../src/lib/accounting-expense-query";
@@ -37,7 +37,8 @@ describe("navigation", () => {
     expect(business).toEqual(["accounting", "partners", "documents"]);
     const ids = railEntries("owner").map((t) => t.id);
     for (const gone of ["expenses", "owner_pnl", "fixed_costs"]) expect(ids).not.toContain(gone);
-    expect(railEntries("owner").find((t) => t.id === "payments")?.group).toBe("RENTALS");
+    expect(railEntries("owner").some((t) => t.id === "payments")).toBe(false);
+    expect(railEntries("owner").some((t) => t.id === "bookings")).toBe(true);
   });
   test("coordinators do not see Accounting", () => {
     expect(railEntries("coordinator").map((t) => t.id)).not.toContain("accounting");
@@ -54,7 +55,7 @@ describe("navigation", () => {
       owner_pnl: {},
       fixed_costs: { view: "expenses", sub: "fixed" },
       reimbursements: { view: "expenses", sub: "reimbursements" },
-      revenue: { view: "revenue" },
+      revenue: { view: "payments", sub: "collected" },
     };
     for (const [tab, want] of Object.entries(map)) {
       expect(resolvesToAccounting(tab)).toBe(true);
@@ -72,6 +73,7 @@ describe("navigation", () => {
     expect(legacyAccountingSearch("fixed_costs", { section: "gps" })?.section).toBe("gps");
     expect(legacyAccountingSearch("expenses", { add: "1" })?.add).toBe("1");
     expect(legacyAccountingSearch("bookings", {})).toBeNull();
+    expect(legacyPaymentsSearch("payments", { filter: "overdue" })).toMatchObject({ tab: "accounting", view: "payments", filter: "overdue" });
   });
   test("global Add menu reaches Add Expense and Add Reimbursement", () => {
     const expense = CREATE_ACTIONS.find((a) => a.id === "expense")!;
@@ -84,9 +86,9 @@ describe("navigation", () => {
 });
 
 describe("tabs and permissions", () => {
-  test("owner sees all views and subtabs; manager no Revenue or Fixed", () => {
-    expect(accountingViewsFor("owner").map((v) => v.id)).toEqual(["overview", "revenue", "expenses", "performance", "pricing"]);
-    expect(accountingViewsFor("manager").map((v) => v.id)).toEqual(["overview", "expenses", "performance"]);
+  test("owner sees all views and subtabs; manager sees Payments, no Pricing or Fixed", () => {
+    expect(accountingViewsFor("owner").map((v) => v.id)).toEqual(["overview", "payments", "expenses", "performance", "pricing"]);
+    expect(accountingViewsFor("manager").map((v) => v.id)).toEqual(["overview", "payments", "expenses", "performance"]);
     expect(accountingViewsFor("coordinator")).toEqual([]);
     expect(expenseSubtabsFor("owner").map((s) => s.id)).toEqual(["ledger", "fixed", "reimbursements"]);
     expect(expenseSubtabsFor("manager").map((s) => s.id)).toEqual(["ledger", "reimbursements"]);
@@ -95,7 +97,8 @@ describe("tabs and permissions", () => {
     expect(overviewSource("coordinator")).toBeNull();
   });
   test("URL state falls back for a tier that may not open it", () => {
-    expect(resolveAccountingState({ view: "revenue" }, "manager").view).toBe("overview");
+    expect(resolveAccountingState({ view: "revenue" }, "manager").view).toBe("payments");
+    expect(resolveAccountingState({ view: "payments" }, "manager").view).toBe("payments");
     expect(resolveAccountingState({ view: "expenses", sub: "fixed" }, "manager").sub).toBe("ledger");
     expect(resolveAccountingState({ view: "expenses" }, "owner").sub).toBe("ledger");
     expect(resolveAccountingState({ add: "1" }, "owner")).toMatchObject({ view: "expenses", sub: "ledger" });
@@ -149,7 +152,8 @@ describe("filters", () => {
   test("only section-relevant fields", () => {
     expect(filtersFor({ view: "overview", sub: null }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "category"]);
     expect(filtersFor({ view: "overview", sub: null }, "vehicle_pl")).toEqual(["period"]);
-    expect(filtersFor({ view: "revenue", sub: null }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "status"]);
+    expect(filtersFor({ view: "payments", sub: "collected" }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source", "status"]);
+    expect(filtersFor({ view: "payments", sub: null }, "owner_pnl")).toEqual([]);
     expect(filtersFor({ view: "expenses", sub: "ledger" }, "owner_pnl")).toEqual(["period", "vehicle", "category", "source", "vendor", "status"]);
     expect(filtersFor({ view: "expenses", sub: "fixed" }, "owner_pnl")).toEqual([]);
     expect(filtersFor({ view: "expenses", sub: "reimbursements" }, "owner_pnl")).toEqual(["period", "vehicle", "renter", "source"]);

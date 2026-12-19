@@ -1,5 +1,5 @@
 // Accounting page (Dolmar t870u, Nov 30 2026): one rail entry under BUSINESS that
-// holds Overview | Revenue | Expenses, with Ledger | Fixed | Reimbursements inside
+// holds Overview | Payments | Expenses, with Ledger | Fixed | Reimbursements inside
 // Expenses. Pure data and functions so routing, legacy links and the permission
 // matrix can be tested without React. Visibility here is convenience only: every
 // panel's server function keeps its own requireOwner / requireManager check.
@@ -14,9 +14,10 @@ export const ACCOUNTING_SUBTITLE = "Manage Revenue, Expenses And Profitability";
 
 export const ACCOUNTING_VIEWS = [
   { id: "overview", label: "Overview" },
-  // Plan step 3 (Dolmar t985u, Dec 4 2026): Revenue became Transaction History. Dolmar t1159u (Dec 15 2026): the tab reads "Revenue" again.
-  // The id stays "revenue" so old links work.
-  { id: "revenue", label: "Revenue" },
+  // Payments (Dolmar, Dec 19 2026): the operational ledger lives here. Old Revenue
+  // links (`view=revenue`) resolve to Payments; Owner collected history stays as
+  // Payments `sub=collected`.
+  { id: "payments", label: "Payments" },
   { id: "expenses", label: "Expenses" },
   // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
   { id: "performance", label: "Performance" },
@@ -51,11 +52,12 @@ export const DEFAULT_REPORT_VIEW: ReportView = "by_car";
 /**
  * Who may open what. Matches the access each screen had before the merge:
  * Expenses (vehicle P&L, Ledger, Reimbursements) was Manager+, Owner P&L and
- * Fixed Costs were Owner only. Revenue is built from the Owner P&L reads
- * (Stripe charges and fees), so it is Owner only too. Coordinators see nothing.
+ * Fixed Costs were Owner only. Payments is Manager+, the same access the old
+ * Payments page had. Collected history inside Payments stays Owner only.
+ * Coordinators see nothing.
  */
 export const ACCOUNTING_MIN_TIER: StaffTier = "manager";
-export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", revenue: "owner", expenses: "manager", performance: "manager", pricing: "owner" };
+export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", payments: "manager", expenses: "manager", performance: "manager", pricing: "owner" };
 export const SUBTAB_MIN_TIER: Record<ExpenseSubtab, StaffTier> = { ledger: "manager", fixed: "owner", reimbursements: "manager" };
 
 /**
@@ -71,11 +73,7 @@ export function overviewSource(tier: StaffTier | null): "owner_pnl" | "vehicle_p
 
 export function accountingViewsFor(tier: StaffTier | null): (typeof ACCOUNTING_VIEWS)[number][] {
   if (!tierAllows(tier, ACCOUNTING_MIN_TIER)) return [];
-  return ACCOUNTING_VIEWS.filter((v) => {
-    if (!tierAllows(tier, VIEW_MIN_TIER[v.id])) return false;
-    if (v.id === "revenue") return OWNER_PNL_ENABLED;
-    return true;
-  });
+  return ACCOUNTING_VIEWS.filter((v) => tierAllows(tier, VIEW_MIN_TIER[v.id]));
 }
 
 export function expenseSubtabsFor(tier: StaffTier | null): (typeof EXPENSE_SUBTABS)[number][] {
@@ -110,7 +108,8 @@ const isReport = (v: unknown): v is ReportView => REPORT_VIEWS.some((x) => x.id 
  * A view or subtab this tier may not open falls back to the first one it may.
  */
 export function resolveAccountingState(search: AccountingSearchInput, tier: StaffTier | null): AccountingState {
-  let view: AccountingView = isView(search.view) ? search.view : search.add === "1" ? "expenses" : "overview";
+  const namedView = search.view === "revenue" ? "payments" : search.view;
+  let view: AccountingView = isView(namedView) ? namedView : search.add === "1" ? "expenses" : "overview";
   if (tier) {
     const views = accountingViewsFor(tier);
     if (!views.some((v) => v.id === view)) view = views[0]?.id ?? "overview";
@@ -152,7 +151,7 @@ export const LEGACY_ACCOUNTING_TABS: Record<string, Partial<AccountingState>> = 
   fixed: { view: "expenses", sub: "fixed" },
   reimbursements: { view: "expenses", sub: "reimbursements" },
   renter_reimbursements: { view: "expenses", sub: "reimbursements" },
-  revenue: { view: "revenue" },
+  revenue: { view: "payments" },
 };
 
 export function isLegacyAccountingTab(tab: string | null | undefined): boolean {
@@ -179,7 +178,89 @@ export function legacyAccountingSearch(
   });
   // Ledger is the default Expenses view, but say so for old links so the target is explicit in the address bar.
   if (target.view === "expenses" && !out.sub) out.sub = "ledger";
+  // Old Revenue bookmarks keep the Owner collected-history ledger.
+  if (urlTab === "revenue") out.sub = "collected";
   if (search.add === "1" && target.view === "expenses" && target.sub !== "fixed") out.add = "1";
+  if (search.msg) out.msg = search.msg;
+  return out;
+}
+
+/** Old Payments workspace tabs that now live under Earnings → Payments. */
+export const LEGACY_PAYMENTS_TABS = ["payments", "charges"] as const;
+
+export function isLegacyPaymentsTab(tab: string | null | undefined): boolean {
+  return !!tab && (LEGACY_PAYMENTS_TABS as readonly string[]).includes(tab);
+}
+
+export type PaymentsLegacySearch = {
+  tab?: string;
+  view?: string;
+  sub?: string;
+  filter?: string;
+  add?: string;
+  sort?: string;
+  cat?: string;
+  manual?: string;
+  id?: string;
+  q?: string;
+  paymentId?: string;
+  rentalId?: string;
+  msg?: string;
+};
+
+/**
+ * Where `/admin?tab=payments` (and Charges / Reservation Fees) lands.
+ * Keeps Payments filters, Add Payment, Collections focus, and record ids.
+ */
+export function legacyPaymentsSearch(
+  urlTab: string | null | undefined,
+  search: PaymentsLegacySearch,
+): {
+  tab: "accounting";
+  view: "payments";
+  sub?: string;
+  filter?: string;
+  add?: "1";
+  sort?: string;
+  cat?: string;
+  manual?: string;
+  id?: string;
+  q?: string;
+  paymentId?: string;
+  rentalId?: string;
+  msg?: string;
+} | null {
+  if (!isLegacyPaymentsTab(urlTab) && urlTab !== "deposits_ledger" && !(urlTab === ACCOUNTING_TAB && search.view === "revenue")) return null;
+  const out: {
+    tab: "accounting";
+    view: "payments";
+    sub?: string;
+    filter?: string;
+    add?: "1";
+    sort?: string;
+    cat?: string;
+    manual?: string;
+    id?: string;
+    q?: string;
+    paymentId?: string;
+    rentalId?: string;
+    msg?: string;
+  } = { tab: ACCOUNTING_TAB, view: "payments" };
+  if (urlTab === "charges" || search.view === "charges") out.sub = "charges";
+  else if (urlTab === "deposits_ledger" || search.view === "deposits" || search.view === "deposits_ledger") out.sub = "deposits";
+  else if (search.view === "collections" || search.view === "stripe" || search.view === "collected") out.sub = search.view;
+  else if (search.sub === "charges" || search.sub === "deposits" || search.sub === "collections" || search.sub === "stripe" || search.sub === "collected") out.sub = search.sub;
+  else if (urlTab === ACCOUNTING_TAB && search.view === "revenue") out.sub = "collected";
+  if (search.filter) out.filter = search.filter;
+  if (search.add === "1") out.add = "1";
+  if (search.sort) out.sort = search.sort;
+  if (search.cat) out.cat = search.cat;
+  if (search.manual) out.manual = search.manual;
+  if (search.id) out.id = search.id;
+  else if (search.paymentId) out.id = search.paymentId;
+  if (search.q) out.q = search.q;
+  if (search.paymentId) out.paymentId = search.paymentId;
+  if (search.rentalId) out.rentalId = search.rentalId;
   if (search.msg) out.msg = search.msg;
   return out;
 }

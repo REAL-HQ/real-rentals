@@ -29,7 +29,7 @@ describe("Workspace headers put the section toggle on the title row", () => {
     assert.doesNotMatch(header, /gradient|border-l-|border-t-\[|accent/);
   });
 
-  it("covers Drivers, Payments, Service, and Partners with the same toggle", () => {
+  it("covers Drivers, Service, and Partners with the same toggle", () => {
     assert.match(nav, /drivers: \[\{ id: "drivers", label: "Drivers" \}, \{ id: "dnc", label: "DNC" \}, \{ id: "add_drivers", label: "Add Driver" \}\]/);
     assert.match(nav, /payments: \[\{ id: "payments", label: "Payments" \}, \{ id: "charges", label: "Charges" \}/);
     assert.match(nav, /maintenance: \[\{ id: "maintenance", label: "Maintenance" \}, \{ id: "inspections", label: "Inspections" \}, \{ id: "issues", label: "Issues" \}\]/);

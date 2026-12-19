@@ -42,7 +42,7 @@ import {
  HandCoins,
 } from "lucide-react";
 import { tierAllows, type StaffTier } from "@/lib/roles";
-import { ACCOUNTING_TAB, ACCOUNTING_TITLE, isLegacyAccountingTab } from "@/lib/accounting-nav";
+import { ACCOUNTING_TAB, ACCOUNTING_TITLE, isLegacyAccountingTab, isLegacyPaymentsTab } from "@/lib/accounting-nav";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
 import { INCIDENT_BOARD_ENABLED } from "@/lib/incident-board";
 import { FLEET_AVAILABILITY_ENABLED } from "@/lib/fleet-availability";
@@ -97,7 +97,8 @@ export const TABS: readonly TabDef[] = [
     group: "RENTALS",
     description: "Reservations, Active Rentals And Past Bookings",
   },
-  { id: "payments", label: "Payments", icon: CreditCard, minTier: "manager", group: "RENTALS", description: "Rent, Reservation Fees, Balances And Incidentals" },
+  // Payments lives under Earnings (no rail entry). Old ?tab=payments links still resolve.
+  { id: "payments", label: "Payments", icon: CreditCard, minTier: "manager", description: "Rent, Reservation Fees, Balances And Incidentals" },
   { id: "charges", label: "Charges", icon: Receipt, minTier: "manager", description: "Tolls And Violations, Matched To The Renter Who Had The Car" },
   { id: "deposits_ledger", label: "Reservation Fees", icon: Banknote, minTier: "manager", description: "Stripe Refunds, Reservation Fees Held And The Period Net" },
   { id: "vehicles", label: "Vehicles", icon: Car, minTier: "coordinator", group: "FLEET", description: "Fleet Inventory & Vehicle Status" },
@@ -107,8 +108,8 @@ export const TABS: readonly TabDef[] = [
   // Issues lives inside Service as its third toggle (Dolmar, Nov 30 2026). No rail
   // entry; ?tab=issues still opens it with Service highlighted. Same Manager+ access.
   { id: "issues", label: "Issues", icon: ShieldAlert, minTier: "manager", description: "Accidents, Claims, Breakdowns And Driver Reports" },
-  // Accounting (t870u): Overview | Revenue | Expenses (Ledger | Fixed | Reimbursements) in one page.
-  // Manager+ like the old Expenses page; Owner-only parts stay Owner-only inside (lib/accounting-nav.ts).
+  // Accounting (t870u): Overview | Payments | Expenses (Ledger | Fixed | Reimbursements) in one page.
+  // Manager+ like the old Expenses and Payments pages; Owner-only parts stay Owner-only inside (lib/accounting-nav.ts).
   { id: "accounting", label: ACCOUNTING_TITLE, icon: Landmark, minTier: "manager", group: "BUSINESS", description: "Manage Revenue, Expenses And Profitability" },
   { id: "vendors", label: "Vendors", icon: Truck, minTier: "coordinator", description: "Every Vendor We Work With — Repair Shops, Towing, GPS, Insurance" },
   { id: "partners", label: "Owners", icon: Handshake, minTier: "manager", group: "BUSINESS", description: "Lenders And Owners" },
@@ -264,7 +265,7 @@ const TOLLS_TAB: TabDef = {
 function withTolls(tabs: TabDef[], tier: StaffTier | null): TabDef[] {
   if (!TOLLS_TICKETS_LEDGER_ENABLED || !tierAllows(tier, "manager")) return tabs;
   const next = [...tabs];
-  const at = next.findIndex((t) => t.id === "payments");
+  const at = next.findIndex((t) => t.id === "bookings");
   next.splice(at + 1, 0, TOLLS_TAB);
   return next;
 }
@@ -397,8 +398,9 @@ export const WORKSPACE_TABS: Record<string, readonly { id: string; label: string
  */
 export const WORKSPACE_ACTION_TABS: ReadonlySet<string> = new Set(["add_drivers"]);
 
-/** Which rail entry is highlighted for a tab (DNC → Drivers, Add Driver → Drivers, Charges → Payments, Inspections → Service, Issues → Service, Vendors → Partners). */
+/** Which rail entry is highlighted for a tab (DNC → Drivers, Add Driver → Drivers, Payments/Charges → Earnings, Inspections → Service, Issues → Service, Vendors → Partners). */
 export function navOwner(tab: string): string {
+  if (tab === "payments" || tab === "charges" || tab === "deposits_ledger") return "accounting";
   for (const [parent, kids] of Object.entries(WORKSPACE_TABS)) if (kids.some((k) => k.id === tab)) return parent;
   return tab;
 }
@@ -433,7 +435,7 @@ export function railEntries(tier: StaffTier | null): (TabDef & { href: string })
     .map((t) => ({ ...t, href: visibleWorkspaceTabs(t.id, tier)[0]?.id ?? "" }))
     .filter((t) => t.href);
   if (TOLLS_TICKETS_LEDGER_ENABLED && tierAllows(tier, "manager")) {
-    const at = entries.findIndex((t) => t.id === "payments");
+    const at = entries.findIndex((t) => t.id === "bookings");
     entries.splice(at + 1, 0, { ...TOLLS_TAB, href: "tolls_tickets" });
   }
   if (TODAYS_OPS_ENABLED && tierAllows(tier, "manager")) {
@@ -467,9 +469,9 @@ export function railEntries(tier: StaffTier | null): (TabDef & { href: string })
   return withFixedCosts(withFinanceDepositLedger(withOwnerPnl(entries, tier, "owner_pnl"), tier, "finance_deposit_ledger"), tier, "fixed_costs");
 }
 
-/** `accounting` itself, or an old destination that now lives inside it (expenses, owner_pnl, pnl, fixed_costs, ...). */
+/** `accounting` itself, or an old destination that now lives inside it (expenses, owner_pnl, pnl, fixed_costs, payments, ...). */
 export function resolvesToAccounting(urlTab: string | null | undefined): boolean {
-  return urlTab === ACCOUNTING_TAB || isLegacyAccountingTab(urlTab);
+  return urlTab === ACCOUNTING_TAB || isLegacyAccountingTab(urlTab) || isLegacyPaymentsTab(urlTab);
 }
 
 /** Global "+ Create" — each entry is an existing flow reached by deep link. */
@@ -479,7 +481,7 @@ export const CREATE_ACTIONS: readonly CreateAction[] = [
   { id: "vehicle", label: "Vehicle", icon: Car, tab: "vehicles", add: true, minTier: "coordinator" },
   { id: "fleet_files", label: "Files", icon: Upload, tab: "fleet_inbox", add: false, minTier: "coordinator" },
   { id: "service", label: "Service", icon: Wrench, tab: "maintenance", add: true, minTier: "manager" },
-  { id: "payment", label: "Payment", icon: CreditCard, tab: "payments", add: true, minTier: "manager" },
+  { id: "payment", label: "Payment", icon: CreditCard, tab: "accounting", add: true, minTier: "manager", search: { view: "payments" } },
   { id: "expense", label: "Expense", icon: Wallet, tab: "accounting", add: true, minTier: "manager", search: { view: "expenses", sub: "ledger" } },
   // Accounting has no page button (Dolmar t874u); its adds live here.
   { id: "reimbursement", label: "Reimbursement", icon: HandCoins, tab: "accounting", add: true, minTier: "manager", search: { view: "expenses", sub: "reimbursements" } },
@@ -504,7 +506,7 @@ export function resolveAdminTab(args: {
     if (!FLEET_AVAILABILITY_ENABLED || (args.tier && !tierAllows(args.tier, "coordinator"))) return "overview";
     return "fleet_availability";
   }
-  // Old Expenses, P&L and Fixed Costs links open Accounting (t870u). The page
+  // Old Expenses, P&L, Fixed Costs, and Payments links open Accounting. The page
   // narrows the view to what the tier may open; Coordinators land on Overview.
   if (resolvesToAccounting(args.urlTab)) {
     if (args.tier && !tierAllows(args.tier, "manager")) return "overview";
@@ -538,7 +540,7 @@ export function resolveAdminTab(args: {
     // Hidden from the Payments workspace until reservation deposits are On (or the source flag).
     // A deep link still resolves for managers; the panel/server refuse when both are Off.
     if (args.tier && !tierAllows(args.tier, "manager")) return "overview";
-    return "deposits_ledger";
+    return "accounting";
   }
   if (!args.urlTab || !TABS.some((t) => t.id === args.urlTab)) return "overview";
   if (args.tier && !args.navTabs.some((t) => t.id === args.urlTab)) return "overview";
@@ -550,4 +552,4 @@ export function visibleCreateActions(tier: StaffTier | null): CreateAction[] {
 }
 
 /** Tabs that accept `add=1` to open their creation flow. */
-export const ADD_TABS = ["vehicles", "payments", "accounting"] as const;
+export const ADD_TABS = ["vehicles", "accounting"] as const;

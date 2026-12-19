@@ -271,7 +271,7 @@ export type RenewalDueRow = {
   triggerDate: string;
   reasons: string[];
   lastPaymentStatus: string;
-  paymentsSearch: { tab: "payments" };
+  paymentsSearch: { tab: "accounting"; view: "payments" };
   /** Null while the payment-history flag is off, or when the payment read was capped. */
   paidCharges: number | null;
   goodPaymentHistory: boolean | null;
@@ -393,7 +393,7 @@ export function buildRenewalsDue(input: RenewalsDueInput): RenewalsDueBoard {
       triggerDate,
       reasons,
       lastPaymentStatus: lastPaymentStatusLabel(payment?.status),
-      paymentsSearch: { tab: "payments" },
+      paymentsSearch: { tab: "accounting", view: "payments" },
       paidCharges: historyKnown ? paidRentCharges(charges) : null,
       goodPaymentHistory,
     });

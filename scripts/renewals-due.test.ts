@@ -170,7 +170,7 @@ ok(billing.triggerDate === "2026-10-21" && billing.reasons.join() === "Next Bill
 ok(billing.driverSearch?.id === "app-bea" && billing.driverSearch.id !== "auth-bea" && billing.driverName === "Bea Driver", "the driver link uses the application id");
 ok(billing.lastPaymentStatus === "Past Due", "the same timestamp keeps the later payment id");
 ok(billing.vehicleLabel === "#4 · 2021 Toyota Camry", "the vehicle label uses year, make, model, and unit");
-ok(billing.paymentsSearch.tab === "payments" && !("id" in billing.paymentsSearch), "the Payments link opens Payments with no rental id");
+ok(billing.paymentsSearch.tab === "accounting" && billing.paymentsSearch.view === "payments" && !("id" in billing.paymentsSearch), "the Payments link opens Payments with no rental id");
 const soon = built.rows[1];
 ok(soon.reasons.join() === "End Date" && soon.nextPaymentDue === "2026-11-01" && soon.lastPaymentStatus === "mystery_status" && soon.driverName === "Unnamed Driver", "end date alone lists the rental, an unknown status stays raw, and a blank name stays unnamed");
 const both = built.rows[2];

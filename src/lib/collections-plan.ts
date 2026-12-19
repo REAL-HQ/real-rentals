@@ -183,7 +183,7 @@ export function collectionsPlanBellBody(plan: CollectionsPlan): string {
 function makeItem(row: Omit<CollectionsPlanItem, "adminPath">): CollectionsPlanItem {
   const adminPath = row.applicationId
     ? `/admin?tab=drivers&id=${encodeURIComponent(row.applicationId)}`
-    : "/admin?tab=payments";
+    : "/admin?tab=accounting&view=payments";
   return { ...row, adminPath };
 }
 

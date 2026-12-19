@@ -618,7 +618,7 @@ export function earningsHistorySearch(year: number, today: string, vehicleId?: s
   const window = earningsYearWindow(year, today);
   const current = Number(today.slice(0, 4)) === year;
   return {
-    view: "revenue",
+    view: "payments",
     sub: undefined,
     report: undefined,
     period: current || !window ? "ytd" : "custom",

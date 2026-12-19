@@ -397,7 +397,7 @@ export function EarningsHubView({
           className="ml-auto inline-flex items-center gap-1 text-[13px] font-semibold text-[#D03020] hover:underline"
           data-testid="earnings-hub-history"
         >
-          View Revenue <ArrowRight className="h-3.5 w-3.5" />
+          View Payments <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </section>

@@ -258,7 +258,7 @@ export function buildTollsTicketsLedger(input: TollsTicketsInput): TollsTicketsL
       vehicle: nameOf(input.vehicles, row.vehicleId, "Not Recorded"),
       notes: row.notes,
       reference: row.referenceNumber,
-      link: "/admin?tab=charges",
+      link: "/admin?tab=accounting&view=payments&sub=charges",
     });
   }
 
@@ -282,7 +282,7 @@ export function buildTollsTicketsLedger(input: TollsTicketsInput): TollsTicketsL
       vehicle: nameOf(input.vehicles, row.vehicleId, "Not Recorded"),
       notes: row.notes,
       reference: null,
-      link: "/admin?tab=payments",
+      link: "/admin?tab=accounting&view=payments",
     });
   }
 
