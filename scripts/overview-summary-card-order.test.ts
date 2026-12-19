@@ -59,7 +59,7 @@ describe("Overview summary card placement", () => {
     const leads = mustIndex(overview, "<LeadPriorities");
     const block = overview.slice(grid, leads);
 
-    expect(block).toContain('search={{ tab: "payments", filter: "overdue" }}');
+    expect(block).toContain('search={{ tab: "accounting", view: "payments", filter: "overdue" }}');
     expect(block).toContain('search={{ tab: "maintenance" }}');
     expect(block).toContain('search={{ tab: "drivers", filter: "active" }}');
     expect(block).toContain("activeRentalCount");

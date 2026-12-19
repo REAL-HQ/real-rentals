@@ -67,6 +67,11 @@ import { revenueSpanOf } from "@/lib/week-calendar";
 import { WeekCalendarPanel } from "./WeekCalendar";
 import { FleetPerformancePanel } from "./FleetPerformancePanel";
 import { PricingPanel } from "./PricingPanel";
+import { PaymentsPanel } from "../PaymentsPanel";
+import { ChargesPanel } from "../ChargesPanel";
+import { DepositsLedgerPanel } from "../DepositsLedgerPanel";
+import { DEPOSITS_LEDGER_ENABLED } from "@/lib/deposits-ledger-flag";
+import { OWNER_PNL_ENABLED } from "@/lib/owner-pnl-flag";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
@@ -81,6 +86,7 @@ export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
   period?: string; span?: string; em?: string; ey?: string; ew?: string; grain?: string; vmonth?: string; vyear?: string; vcar?: string; vview?: string; vdate?: string; vday?: string; from?: string; through?: string; car?: string; renter?: string; source?: string; cat?: string;
   vendor?: string; status?: string; q?: string; sort?: string; dir?: string; page?: string;
+  filter?: string; manual?: string; id?: string; paymentId?: string; rentalId?: string;
 };
 
 /** Reimbursements list rows plus a Total, for Export CSV and Print. */
@@ -125,7 +131,7 @@ function useExpenseVendorOptions(enabled: boolean): { id: string; name: string }
  * Every piece of state is in the URL. Panels gate on the real tier; every
  * server function keeps its own role check.
  */
-export function AccountingPanel({ tier, search }: { tier: StaffTier | null; search: AccountingSearchProps }) {
+export function AccountingPanel({ tier, search, reservationDepositEnabled = false }: { tier: StaffTier | null; search: AccountingSearchProps; reservationDepositEnabled?: boolean }) {
   const navigate = useNavigate();
   const state = resolveAccountingState(search, tier);
   const source = overviewSource(tier);
@@ -134,6 +140,9 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const day = useEasternDay();
   const dayNow = useMemo(() => new Date(`${day}T12:00:00-05:00`), [day]);
   const ownerOverview = state.view === "overview" && source === "owner_pnl" && tierAllows(tier, "owner");
+  const collectedView = state.view === "payments" && search.sub === "collected" && tierAllows(tier, "owner") && OWNER_PNL_ENABLED;
+  const paymentsOps = state.view === "payments" && !collectedView;
+  const depositsOn = DEPOSITS_LEDGER_ENABLED || reservationDepositEnabled;
   // Earnings > Overview has ONE filter bar (Dolmar, Dec 8 2026): Vehicle, Month and Year, read straight
   // from the URL. It is the period and the vehicle for the headline, the chart, the cards and every
   // report below, so nothing on the page can be on a different period. Old links map to a month or a year.
@@ -155,7 +164,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
     }
     : urlFilters;
   const q = search.q ?? "";
-  const keys = filtersFor(state, source);
+  const keys = filtersFor({ view: state.view, sub: state.view === "payments" ? (search.sub ?? null) : state.sub }, source);
   const kpiKeys = kpiFilterKeys(state, source);
   const ledgerView = state.view === "expenses" && (state.sub ?? "ledger") === "ledger";
   // Ticket and Fees are ledger categories. Owner P&L has no such expense category.
@@ -250,6 +259,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const [openReimbursement, setOpenReimbursement] = useState<number | null>(null);
   useEffect(() => {
     if (search.add !== "1") return;
+    if (state.view === "payments") return;
     setAdding(state.view === "expenses" && state.sub === "reimbursements" ? "reimbursement" : "expense");
     go({ add: undefined }, true);
   }, [search.add, state.view, state.sub, go]);
@@ -325,7 +335,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       ? owner.view.options.categories.map((c) => ({ value: c.category, label: c.label }))
       : ledgerView ? [...EXPENSE_CATEGORY_OPTIONS, ...LEDGER_EXTRA_CATEGORIES] : EXPENSE_CATEGORY_OPTIONS,
     vendors: (ledgerPage?.vendors ?? []).map((v) => ({ value: v.id, label: v.name })),
-    statuses: state.view === "revenue" ? REVENUE_STATUS_OPTIONS : RECEIPT_STATUS_OPTIONS,
+    statuses: collectedView ? REVENUE_STATUS_OPTIONS : RECEIPT_STATUS_OPTIONS,
   };
   const vehicleName = (id: string) => {
     const v = (vehicles as { id: string }[]).find((x) => x.id === id);
@@ -402,7 +412,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       const rows = vehiclePlRows(plRows);
       return { name: `vehicle-pnl-${stamp}.csv`, title: "Vehicle P&L", rows };
     }
-    if (state.view === "revenue") {
+    if (collectedView) {
       const lines = owner.view?.revenueLines;
       if (!lines) return null;
       return { name: `history-by-date-${stamp}.csv`, title: "Transaction History", rows: revenueRowsFromLines(lines, revenueParams, vehicleText) };
@@ -445,7 +455,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       toast.error("Could Not Print.");
     }
   };
-  const columns = state.view === "revenue" ? revenueCols : state.sub === "ledger" ? ledgerCols : state.sub === "reimbursements" ? reimbursementCols : null;
+  const columns = collectedView ? revenueCols : state.sub === "ledger" ? ledgerCols : state.sub === "reimbursements" ? reimbursementCols : null;
 
   // ---- summary line
   const fixedView = state.view === "expenses" && state.sub === "fixed";
@@ -462,7 +472,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   const summaryLeft = fixedView ? FIXED_COSTS_COPY.projectedBasis : carPeriodOn ? filterSummary(filters, keys.filter((key) => key !== "period" && key !== "vehicle"), summaryLabels) : [periodLine, rangeLine, filtersLine].filter(Boolean).join(" · ");
   // Print has no cards, so it keeps the period too.
   const printSummary = fixedView ? FIXED_COSTS_COPY.projectedBasis : [filterSummary(filters, keys, summaryLabels, dayNow), rangeLine].filter(Boolean).join(" · ");
-  const count = state.view === "revenue"
+  const count = collectedView
     ? (revenueCount == null ? undefined : recordCount(revenueCount, "Payment", "Payments"))
     : state.sub === "ledger"
       ? (ledgerPage ? recordCount(ledgerPage.total, "Expense", "Expenses") : undefined)
@@ -478,7 +488,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Vehicle", "Vehicles") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
   const listOnly = !fixedView && state.view !== "overview" && (listOnlyScope(filters, keys, kpiKeys, q) || ledgerOnlyCategory);
-  const listSection: ListTotals["kind"] | null = state.view === "revenue" ? "revenue"
+  const listSection: ListTotals["kind"] | null = collectedView ? "revenue"
     : state.view === "expenses" && state.sub === "ledger" ? "expenses"
     : reimbursementsView ? "reimbursements" : null;
   const listTotals: ListTotals | null = listSection === "revenue"
@@ -544,7 +554,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
           }}
         />
       )
-      : state.view === "revenue"
+      : collectedView
         ? <SegmentPills label="Status" testId="revenue-status" items={[{ id: "", label: "All" }, { id: "counted", label: "Counted" }, { id: "review", label: "Review" }] as const} value={filters.status === "counted" ? "counted" : filters.status ? "review" : ""} onChange={(id) => go({ status: id === "review" ? "unmatched" : id || undefined, page: undefined }, true)} />
         : null;
   // The Week dropdown (Week mode): the weeks of the year in the Year dropdown beside it, newest first (this week for this year).
@@ -616,13 +626,31 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             ...(pageScope.week && pageWindow?.preset === "custom" ? { period: "custom", from: pageWindow.from, through: pageWindow.through, ew: pageScope.week } : { ew: undefined }),
             em: undefined, ey: undefined, grain: undefined,
           })}
-          onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "payments", filter } } as never)}
+          onPayments={(filter) => void navigate({ to: "/admin", search: { tab: "accounting", view: "payments", filter } } as never)}
         />
       )}
       {/* Performance (plan step 8) has its own period switch and fleet cards, so the P&L toolbar, cards and summary stay off there. */}
       {state.view === "performance" && <FleetPerformancePanel refreshKey={refreshKey} />}
       {state.view === "pricing" && <PricingPanel refreshKey={refreshKey} />}
-      {state.view !== "performance" && state.view !== "pricing" && (<>
+      {state.view === "payments" && (
+        <PaymentsWorkspace
+          sub={collectedView ? "collected" : search.sub}
+          depositsOn={depositsOn}
+          collectedOn={tierAllows(tier, "owner") && OWNER_PNL_ENABLED}
+          onSub={(next) => go({ view: "payments", sub: next === "ledger" ? undefined : next, filter: next === "ledger" ? search.filter : undefined, status: undefined, page: undefined }, true)}
+        />
+      )}
+      {paymentsOps && search.sub === "charges" && <ChargesPanel />}
+      {paymentsOps && search.sub === "deposits" && depositsOn && <DepositsLedgerPanel />}
+      {paymentsOps && search.sub !== "charges" && !(search.sub === "deposits" && depositsOn) && (
+        <PaymentsPanel
+          initialFilter={search.filter}
+          autoOpenAdd={search.add === "1"}
+          tier={tier}
+          initialRecordId={search.id ?? search.paymentId}
+        />
+      )}
+      {state.view !== "performance" && state.view !== "pricing" && !paymentsOps && (<>
       <AccountingToolbar
         wrapRight={carPeriodOn}
         oneLine={ownerOverview}
@@ -644,7 +672,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
             ) : null}
             <MoreMenu
               onExport={fixedView ? undefined : () => void exportCsv()}
-              onExportByRental={state.view === "revenue" ? exportByRental : undefined}
+              onExportByRental={collectedView ? exportByRental : undefined}
               onPrint={() => void printView()}
               onRefresh={refresh}
               columns={columns}
@@ -669,14 +697,14 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
       )}
       {state.view === "overview" && source === "vehicle_pl" && <ProfitAndLoss data={vpl} q={q} vehicleText={vehicleText} sort={plSort.sort} dir={plSort.dir} onSort={onSort(VEHICLE_PL_SORTS)} />}
       {/* Revenue strip: Month, Week, or Day. Week is the default. The ledger below keeps the page period filter. */}
-      {state.view === "revenue" && (
+      {collectedView && (
         <WeekCalendarPanel
           refreshKey={refreshKey}
           span={revenueSpanOf(search.span)}
           onSpanChange={(next) => go({ span: next === "week" ? undefined : next })}
         />
       )}
-      {state.view === "revenue" && (
+      {collectedView && (
         <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} lines={owner.view?.revenueLines ?? null} loading={owner.loading} problem={owner.problem ?? (owner.response?.status === "unavailable" ? owner.response.reason : null)} vehicleText={vehicleText} />
       )}
       {state.view === "expenses" && state.sub === "ledger" && (
@@ -707,7 +735,7 @@ export function AccountingPanel({ tier, search }: { tier: StaffTier | null; sear
   );
 }
 
-/** Overview | Revenue | Expenses in the page header row (portal into admin.tsx's host). Red when selected. */
+/** Overview | Payments | Expenses in the page header row (portal into admin.tsx's host). Red when selected. */
 function HeaderTabs({ views, value, onChange }: { views: { id: AccountingView; label: string }[]; value: AccountingView; onChange: (v: AccountingView) => void }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { setHost(document.getElementById("accounting-header-actions")); }, []);
@@ -729,4 +757,20 @@ function HeaderTabs({ views, value, onChange }: { views: { id: AccountingView; l
     </div>
   );
   return host ? createPortal(tabs, host) : tabs;
+}
+
+/** Payments | Charges | Reservation Fees, plus Owner Collected history from the old Revenue tab. */
+function PaymentsWorkspace({ sub, depositsOn, collectedOn, onSub }: { sub?: string; depositsOn: boolean; collectedOn: boolean; onSub: (next: string) => void }) {
+  const items = [
+    { id: "ledger", label: "Payments" },
+    { id: "charges", label: "Charges" },
+    ...(depositsOn ? [{ id: "deposits", label: "Reservation Fees" }] : []),
+    ...(collectedOn ? [{ id: "collected", label: "Collected" }] : []),
+  ];
+  const value = sub === "charges" || (sub === "deposits" && depositsOn) || (sub === "collected" && collectedOn) ? sub : "ledger";
+  return (
+    <div className="print:hidden">
+      <SegmentPills label="Payments" testId="payments-workspace" items={items} value={value} onChange={onSub} />
+    </div>
+  );
 }

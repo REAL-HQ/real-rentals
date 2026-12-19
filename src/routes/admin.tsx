@@ -61,7 +61,7 @@ import { alertIsUnseen, shellUnread } from "@/lib/message-unread";
 import { getReservationDepositSettings } from "@/lib/reservations.functions";
 import { getAdminNotifications } from "@/lib/admin-overview.functions";
 import { INCIDENT_BOARD_ENABLED } from "@/lib/incident-board";
-import { legacyAccountingSearch } from "@/lib/accounting-nav";
+import { legacyAccountingSearch, legacyPaymentsSearch } from "@/lib/accounting-nav";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "@/lib/tolls-tickets-flag";
 import { RENTER_PORTAL_ENABLED } from "@/lib/renter-portal";
 import { FINANCE_DEPOSIT_LEDGER_ENABLED } from "@/lib/finance-deposit-ledger-flag";
@@ -121,10 +121,9 @@ function AdminTabFallback() {
 
 const VehiclesPanel = lazyNamed(() => import("@/components/admin/VehiclesPanel").then((m) => m.VehiclesPanel));
 const DriversPanel = lazyNamed(() => import("@/components/admin/DriversPanel").then((m) => m.DriversPanel));
-const DAILY_PLAN_TABS = new Set<string>(["overview", "payments", "bookings", "accounting", "partners"]);
+const DAILY_PLAN_TABS = new Set<string>(["overview", "bookings", "accounting", "partners"]);
 const PartnersPanel = lazyNamed(() => import("@/components/admin/PartnersPanel").then((m) => m.PartnersPanel));
 const DocumentsPanel = lazyNamed(() => import("@/components/admin/DocumentsPanel").then((m) => m.DocumentsPanel));
-const PaymentsPanel = lazyNamed(() => import("@/components/admin/PaymentsPanel").then((m) => m.PaymentsPanel));
 const MaintenancePanel = lazyNamed(() => import("@/components/admin/MaintenancePanel").then((m) => m.MaintenancePanel));
 const DncPanel = lazyNamed(() => import("@/components/admin/DncPanel").then((m) => m.DncPanel));
 const AddDriverRequestsPanel = lazyNamed(() => import("@/components/admin/AddDriverRequests").then((m) => m.AddDriverRequestsPanel));
@@ -132,8 +131,6 @@ const SettingsWorkspace = lazyNamed(() => import("@/components/admin/SettingsWor
 const OverviewPanel = lazyNamed(() => import("@/components/admin/OverviewPanel").then((m) => m.OverviewPanel));
 const VendorsPanel = lazyNamed(() => import("@/components/admin/VendorsPanel").then((m) => m.VendorsPanel));
 const InspectionsPanel = lazyNamed(() => import("@/components/admin/InspectionsPanel").then((m) => m.InspectionsPanel));
-const ChargesPanel = lazyNamed(() => import("@/components/admin/ChargesPanel").then((m) => m.ChargesPanel));
-const DepositsLedgerPanel = lazyNamed(() => import("@/components/admin/DepositsLedgerPanel").then((m) => m.DepositsLedgerPanel));
 const IssuesPanel = lazyNamed(() => import("@/components/admin/IssuesPanel").then((m) => m.IssuesPanel));
 const IncidentBoard = lazyNamed(() => import("@/components/admin/IncidentBoard").then((m) => m.IncidentBoard));
 const AccountingPanel = lazyNamed(() => import("@/components/admin/accounting/AccountingPanel").then((m) => m.AccountingPanel));
@@ -149,12 +146,15 @@ const FleetAvailability = lazyNamed(() => import("@/components/admin/FleetAvaila
 const FleetInboxPanel = lazyNamed(() => import("@/components/admin/FleetInboxPanel").then((m) => m.FleetInboxPanel));
 const BookingsWorkspace = lazyNamed(() => import("@/components/admin/BookingsWorkspace").then((m) => m.BookingsWorkspace));
 
-/** Deep-link parameters the Overview cards and applicant rows send. */
+  /** Deep-link parameters the Overview cards and applicant rows send. */
 type AdminSearch = {
   tab?: string;
   id?: string;
   filter?: string;
   add?: "1";
+  /** Old Payments deep links. Kept so Earnings → Payments can focus the same record. */
+  paymentId?: string;
+  rentalId?: string;
   /** Settings workspace section, or Accounting > Expenses > Fixed (vehicles, commercial, renter, gps, reserve). */
   section?: string;
   /** Accounting: Expenses subtab (ledger | fixed | reimbursements) and Overview report (by_car default | by_category | by_month | by_source | by_renter | summary). `view` holds Overview | Revenue | Expenses. */
@@ -255,14 +255,16 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   // panel fell back to whichever vehicle sorted first, and a pre-delivery
   // inspection could be filed against the wrong one.
   // "bookings" opens a rental record on the Past tab.
-  id: ["drivers", "vehicles", "inspections", "bookings"],
+  id: ["drivers", "vehicles", "inspections", "bookings", "accounting"],
   recordTab: ["drivers", "vehicles", "bookings"],
   contact: ["drivers"],
   docs: ["drivers"],
   deleted: ["drivers"],
   inspection: ["inspections"],
   expiry: ["drivers"],
-  manual: ["payments"],
+  manual: ["accounting"],
+  paymentId: ["accounting"],
+  rentalId: ["accounting"],
   stype: ["documents"],
   doc: ["documents"],
   open: ["partners"],
@@ -274,7 +276,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   sel: ["issues"],
   claims: ["issues"],
   // Payments is the only list that takes a filter from a link today.
-  filter: ["payments", "drivers", "issues", "vendors", "maintenance", "partners", "documents"],
+  filter: ["accounting", "drivers", "issues", "vendors", "maintenance", "partners", "documents"],
   // A creation flow opened from "+ Create".
   add: [...ADD_TABS],
   section: ["settings", "accounting"],
@@ -284,9 +286,9 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   vstatus: ["vehicles"],
   body: ["vehicles"],
   partner: ["vehicles"],
-  sort: ["vehicles", "bookings", "accounting", "payments"],
+  sort: ["vehicles", "bookings", "accounting"],
   page: ["vehicles", "bookings", "accounting"],
-  view: ["vehicles", "bookings", "accounting", "documents", "payments", "maintenance"],
+  view: ["vehicles", "bookings", "accounting", "documents", "maintenance"],
   ready: ["vehicles"],
   phase: ["bookings"],
   detail: ["bookings"],
@@ -311,7 +313,7 @@ const PARAM_OWNER: Record<Exclude<keyof AdminSearch, "tab" | "msg" | "fixture" |
   car: ["accounting"],
   renter: ["accounting"],
   source: ["accounting"],
-  cat: ["accounting", "payments"],
+  cat: ["accounting"],
   vendor: ["accounting"],
   status: ["accounting"],
   dir: ["accounting"],
@@ -332,7 +334,7 @@ export function rootSearch(tab: string): AdminSearch {
 function ownedSearch(tab: string, search: AdminSearch): AdminSearch {
   const out: AdminSearch = { tab };
   if (search.msg) out.msg = search.msg;
-  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "detail", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) {
+  for (const key of ["id", "filter", "add", "section", "q", "vstatus", "body", "partner", "sort", "page", "view", "ready", "phase", "detail", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", "paymentId", "rentalId", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) {
     const value = search[key];
     if (value !== undefined && PARAM_OWNER[key].includes(tab)) {
       // TypeScript cannot see that the key and value agree; they do.
@@ -360,6 +362,8 @@ export const Route = createFileRoute("/admin")({
     const out: AdminSearch = {};
     if (str(raw.tab)) out.tab = str(raw.tab);
     if (str(raw.id)) out.id = str(raw.id);
+    if (str(raw.paymentId)) out.paymentId = str(raw.paymentId);
+    if (str(raw.rentalId)) out.rentalId = str(raw.rentalId);
     // Older staff emails linked /admin?driver=<application id>, a parameter
     // this page never read, so "Open Driver Record" landed on the dashboard
     // (t445u). Read it as the driver's record.
@@ -375,7 +379,7 @@ export const Route = createFileRoute("/admin")({
     if (raw.add === "1" || raw.add === 1 || raw.add === true) out.add = "1";
     if (str(raw.section)) out.section = str(raw.section);
     if (typeof raw.q === "number") out.q = String(raw.q);
-    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "detail", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
+    for (const k of ["q", "vstatus", "body", "partner", "sort", "view", "ready", "phase", "detail", "vehicle", "issue", "recordTab", "contact", "docs", "deleted", "inspection", "paymentId", "rentalId", ...NAV_PARAMS, ...ACCOUNTING_PARAMS] as const) if (str(raw[k])) out[k] = str(raw[k]);
     if (raw.page !== undefined && Number(raw.page) > 1) out.page = String(Math.floor(Number(raw.page)));
     // Week is the default Revenue strip, so it stays out of the address. Anything else is dropped.
     if (out.span !== "month" && out.span !== "day") delete out.span;
@@ -579,7 +583,7 @@ function Admin() {
       if (!FLEET_AVAILABILITY_ENABLED || (tier && !tierAllows(tier, "coordinator"))) return "overview";
       return "fleet_availability";
     }
-    // Accounting (t870u): also old Expenses, P&L (owner_pnl, pnl) and Fixed Costs links.
+    // Accounting (t870u): also old Expenses, P&L (owner_pnl, pnl), Fixed Costs, and Payments links.
     // Manager+; the page narrows Owner-only views, and each server refuses the rest.
     if (resolvesToAccounting(urlTab)) {
       if (tier && !tierAllows(tier, "manager")) return "overview";
@@ -607,11 +611,11 @@ function Admin() {
       if (!VEHICLE_TURNAROUND_ENABLED || (tier && !tierAllows(tier, "manager"))) return "overview";
       return "vehicle_turnaround";
     }
-    // Payments workspace extra: Deposits shows once Reservation Fees are collected.
+    // Reservation Fees lived on the Payments workspace. They now open Earnings → Payments.
     if (urlTab === "deposits_ledger") {
       if (tier && !tierAllows(tier, "manager")) return "overview";
       if (!DEPOSITS_LEDGER_ENABLED && !reservationDepositEnabled) return "overview";
-      return "deposits_ledger";
+      return "accounting";
     }
     // Rental Renewal Due is not in TABS. While the flag is off a direct link falls back to Overview.
     if (urlTab === "renewals_due") {
@@ -636,6 +640,12 @@ function Admin() {
     const accountingLegacy = tab === "accounting" ? legacyAccountingSearch(urlTab, search) : null;
     if (accountingLegacy) {
       void navigate({ to: "/admin", search: accountingLegacy, replace: true });
+      return;
+    }
+    // Old Payments, Charges, Reservation Fees, and Revenue links land on Earnings → Payments.
+    const paymentsLegacy = tab === "accounting" ? legacyPaymentsSearch(urlTab, search) : null;
+    if (paymentsLegacy) {
+      void navigate({ to: "/admin", search: paymentsLegacy, replace: true });
       return;
     }
     // Old bookmarks (?tab=messages / automations / team) land on their new home.
@@ -1136,7 +1146,7 @@ function Admin() {
                         <DropdownMenuItem
                           key={n.id}
                           onSelect={() => void navigate(n.type === "payment"
-                            ? { to: "/admin", search: { tab: "payments" } }
+                            ? { to: "/admin", search: { tab: "accounting", view: "payments" } }
                             : { to: "/admin", search: { tab: "drivers", id: n.id } })}
                           className="block px-3 py-2.5 rounded-none border-b border-[#F4F4F6] last:border-0"
                         >
@@ -1262,13 +1272,10 @@ function Admin() {
             {tab === "fleet_inbox" && <FleetInboxPanel isManager={tierAllows(tier, "manager")} />}
             {tab === "partners" && <PartnersPanel externalSearch={partnerSearch} />}
             {tab === "documents" && <DocumentsPanel isOwner={tier === "owner"} />}
-            {tab === "payments" && <PaymentsPanel initialFilter={urlFilter ?? undefined} autoOpenAdd={urlAdd} tier={tier} initialRecordId={urlRecordId ?? undefined} />}
             {tab === "maintenance" && <MaintenancePanel autoOpenAdd={urlAdd} />}
             {tab === "vendors" && <VendorsPanel initialTypeFilter={urlFilter ?? "all"} />}
             {RENTER_PORTAL_ENABLED && tab === "vendors" && <RenterVendorsPanel />}
             {tab === "inspections" && <InspectionsPanel />}
-            {tab === "charges" && <ChargesPanel />}
-            {tab === "deposits_ledger" && <DepositsLedgerPanel />}
             {tab === "issues" && (
               <IssuesPanel
                 seedIssueId={search.issue ?? null}
@@ -1276,7 +1283,7 @@ function Admin() {
               />
             )}
             {INCIDENT_BOARD_ENABLED && tab === "incident_board" && <IncidentBoard />}
-            {tab === "accounting" && tierAllows(tier, "manager") && <AccountingPanel tier={tier} search={search} />}
+            {tab === "accounting" && tierAllows(tier, "manager") && <AccountingPanel tier={tier} search={search} reservationDepositEnabled={reservationDepositEnabled} />}
             {TOLLS_TICKETS_LEDGER_ENABLED && tab === "tolls_tickets" && <TollsTickets />}
             {FLEET_AVAILABILITY_ENABLED && tab === "fleet_availability" && (
               <FleetAvailability canOpenWaitingList={tierAllows(tier, "manager")} />

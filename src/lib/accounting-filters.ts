@@ -96,9 +96,9 @@ export function accountingFilterSearch(f: AccountingFilters): Omit<AccountingFil
  * period. Fixed is a projection from today's rates, so it has no period and no
  * filters at all.
  */
-export function filtersFor(state: Pick<AccountingState, "view" | "sub">, source: "owner_pnl" | "vehicle_pl" | null): AccountingFilterKey[] {
+export function filtersFor(state: { view: AccountingState["view"]; sub: string | null }, source: "owner_pnl" | "vehicle_pl" | null): AccountingFilterKey[] {
   if (state.view === "overview") return source === "owner_pnl" ? ["period", "vehicle", "renter", "source", "category"] : ["period"];
-  if (state.view === "revenue") return ["period", "vehicle", "renter", "source", "status"];
+  if (state.view === "payments") return state.sub === "collected" ? ["period", "vehicle", "renter", "source", "status"] : [];
   if (state.view === "performance" || state.view === "pricing") return [];
   if (state.sub === "fixed") return [];
   if (state.sub === "reimbursements") return ["period", "vehicle", "renter", "source"];

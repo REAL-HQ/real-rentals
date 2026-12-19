@@ -195,7 +195,7 @@ const missingPay = ledger.lines.find((line) => line.id === "charge-missing-pay")
 ok(missingPay?.paid === null && missingPay.billedToRenter === true, "a charge whose payment row is missing does not claim paid");
 
 const fee = ledger.lines.find((line) => line.id === "pay-fee");
-ok(fee?.kind === "Fee" && fee.dateEt === "Oct 15, 2026" && fee.billedToRenter === true && fee.paid === false && fee.link === "/admin?tab=payments", "a fee payment is listed on its calendar date");
+ok(fee?.kind === "Fee" && fee.dateEt === "Oct 15, 2026" && fee.billedToRenter === true && fee.paid === false && fee.link === "/admin?tab=accounting&view=payments", "a fee payment is listed on its calendar date");
 const loose = ledger.lines.find((line) => line.id === "pay-loose");
 ok(loose?.dateEt === "Oct 14, 2026", "an unpaid toll payment with no due date uses the Eastern Time created date");
 const ticket = ledger.lines.find((line) => line.id === "incident-1");

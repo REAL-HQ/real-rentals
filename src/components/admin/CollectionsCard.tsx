@@ -6,7 +6,7 @@ import { listCollections, type CollectionItemRow } from "@/lib/collections.funct
 import { collectionBalance, collectionReasonLabel, collectionStatusLabel, collectionsTotal, isOpenCollectionStatus } from "@/lib/collections";
 
 const usd = (v: number) => `$${v.toFixed(2)}`;
-export const COLLECTIONS_ITEM_HREF = (itemId: string) => `/admin?tab=payments&filter=collections-tab&id=${itemId}`;
+export const COLLECTIONS_ITEM_HREF = (itemId: string) => `/admin?tab=accounting&view=payments&filter=collections-tab&id=${itemId}`;
 
 /**
  * Renter profile card: what this renter still owes in Collections, each line linking to it on
@@ -37,7 +37,7 @@ export function CollectionsCard({ applicationId, canSee }: { applicationId: stri
       <ul className="mt-2 space-y-1">
         {open.map((i) => (
           <li key={i.id} className="flex items-center gap-2 text-[12px]">
-            <Link to="/admin" search={{ tab: "payments", filter: "collections-tab", id: i.id } as never} className="font-medium text-[#111114] hover:underline">
+            <Link to="/admin" search={{ tab: "accounting", view: "payments", filter: "collections-tab", id: i.id } as never} className="font-medium text-[#111114] hover:underline">
               {collectionReasonLabel(i.reason)}
             </Link>
             <span className="text-muted-foreground">{collectionStatusLabel(i.status)}</span>

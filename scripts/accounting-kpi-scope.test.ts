@@ -41,7 +41,7 @@ describe("default cards are unchanged", () => {
   test("default Ledger page (This Month, no filters, no search) is not list-only", () => {
     const state = { view: "expenses" as const, sub: "ledger" as const };
     expect(listOnlyScope(EMPTY_FILTERS, filtersFor(state, "owner_pnl"), kpiFilterKeys(state, "owner_pnl"), "")).toBe(false);
-    const rstate = { view: "revenue" as const, sub: null };
+    const rstate = { view: "payments" as const, sub: "collected" };
     expect(listOnlyScope(EMPTY_FILTERS, filtersFor(rstate, "owner_pnl"), kpiFilterKeys(rstate, "owner_pnl"), "")).toBe(false);
   });
   test("no list total yet, or a capped total (null): P&L figures, no list scope", () => {

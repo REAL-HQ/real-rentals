@@ -201,7 +201,7 @@ export function PaymentsPanel({
   const [manualView, setManualView] = useAdminSearchState<"" | "open" | "pending" | "history">("manual", "", ["", "open", "pending", "history"]);
   const showManual = manualView !== "";
   const setShowManual = (open: boolean) => setManualView(open ? "open" : "");
-  const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("view", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
+  const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("sub", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
   const canSeeCollections = tier === "owner" || tier === "manager";
   const [rentals, setRentals] = useState<{ id: string; application_id?: string | null; vehicle_id?: string | null; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
   const [tollLinks, setTollLinks] = useState<TollChargeLink[]>([]);

@@ -34,15 +34,16 @@ describe("historyByRentalRows", () => {
 });
 
 describe("wiring", () => {
-  test("the tab reads Revenue and keeps the revenue id", () => {
-    expect(ACCOUNTING_VIEWS.find((v) => v.id === "revenue")?.label).toBe("Revenue");
+  test("the tab reads Payments in place of Revenue", () => {
+    expect(ACCOUNTING_VIEWS.find((v) => v.id === "payments")?.label).toBe("Payments");
+    expect(ACCOUNTING_VIEWS.find((v) => v.id === "revenue")).toBeUndefined();
   });
   test("the menu offers Export By Date and By Rental on History", () => {
     const bar = readFileSync(new URL("../src/components/admin/accounting/AccountingToolbar.tsx", import.meta.url), "utf8");
     expect(bar).toContain("Export By Rental");
     expect(bar).toContain("Export By Date");
     const panel = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");
-    expect(panel).toContain('onExportByRental={state.view === "revenue" ? exportByRental : undefined}');
+    expect(panel).toContain("onExportByRental={collectedView ? exportByRental : undefined}");
     expect(panel).toContain("history-by-rental-");
   });
 });

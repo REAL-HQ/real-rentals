@@ -38,7 +38,7 @@ export async function renderAutomationPreview(id: string): Promise<{ subject: st
     due_tomorrow: () => m.sendPaymentDueTomorrowEmail({ to: TO, firstName: "Jordan", amount: 350, dueDate: tomorrow }),
     past_due: () => m.sendPastDueReminderEmail({ to: TO, firstName: "Jordan", amount: 350, dueDate: today, daysLate: 3 }),
     team_alert: () => m.sendTeamPaymentAlertEmail({ event: "past_due", driverName: "Jordan Sample", amount: 350, dueDate: today, daysLate: 1 }),
-    collections_plan: () => m.sendTeamCollectionsPlanEmail({ today, tomorrow, dueToday: [{ renterName: "Jordan Sample", vehicleLabel: "2015 Ford Fusion", plate: "ABC-1234", amount: 350, dueDate: today, method: "Card", autopay: true, adminPath: "/admin?tab=payments" }], dueTomorrow: [] }),
+    collections_plan: () => m.sendTeamCollectionsPlanEmail({ today, tomorrow, dueToday: [{ renterName: "Jordan Sample", vehicleLabel: "2015 Ford Fusion", plate: "ABC-1234", amount: 350, dueDate: today, method: "Card", autopay: true, adminPath: "/admin?tab=accounting&view=payments" }], dueTomorrow: [] }),
     payment_failed: () => m.sendPaymentFailedEmail({ to: TO, firstName: "Jordan", amount: 350, reason: "weekly_rent", last4: "4242", brand: "Visa", dueDate: "2026-12-24" }),
     payment_receipt: () => m.sendPaymentReceiptEmail({ to: TO, firstName: "Jordan", amount: 350, reason: "weekly_rent", last4: "4242", brand: "Visa" }),
     card_expiring: () => m.sendCardExpiringEmail({ to: TO, firstName: "Jordan", last4: "4242", brand: "Visa", expMonth: 12, expYear: 2026 }),

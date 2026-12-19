@@ -54,7 +54,7 @@ describe("Revenue card Stripe Collected", () => {
     expect(src).toContain("consolidated={canSeeCollections ? { internalNonStripe } : null}");
     expect(src).toContain("function RevenueCard(");
     expect(src).not.toContain("Stripe Collected");
-    expect(src).toContain('search: { tab: "payments" }');
+    expect(src).toContain('search: { tab: "accounting", view: "payments" }');
     expect(readFileSync(new URL("../src/lib/revenue-state.ts", import.meta.url), "utf8")).toContain("(!row.stripe_payment_intent_id && !row.stripe_invoice_id) || settledOutsideStripe(row)");
     expect(src).toContain('.from("payments")\n          .select("net_collected, stripe_payment_intent_id, stripe_invoice_id, failure_reason, notified_status, status, type, reason, notes, amount, refunded_amount, paid_date", { count: "exact" })');
     expect(src).toContain("Possible Double Collection / Refund Owed");

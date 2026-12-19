@@ -325,7 +325,7 @@ export function buildTodaysOps(input: TodaysOpsInput): TodaysOpsBoard {
           id: row.id,
           label: person(row.driver_name),
           detail: [PAYMENT_STATUS[row.status] ?? row.status, money(row.amount)].filter(Boolean).join(" · "),
-          search: { tab: "payments", filter: "overdue" },
+          search: { tab: "accounting", view: "payments", filter: "overdue" },
         })),
         overdue.truncated,
       ),
