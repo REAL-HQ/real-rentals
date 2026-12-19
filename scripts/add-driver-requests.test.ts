@@ -266,6 +266,7 @@ describe("request and payment", () => {
     expect(created.line_items[0].price_data.unit_amount).toBe(10000);
     expect(created.line_items[0].price_data.product_data.name).toBe("Add Driver $100/Week");
     expect(created.payment_intent_data.description).toBe("Add Driver $100/Week");
+    expect(created.payment_intent_data.setup_future_usage).toBe("off_session");
     expect(opts.idempotencyKey).toBe(`add-driver-checkout:${pay.id}:attempt:1`);
     expect(created.success_url).toBe("https://drivereal.com/portal?add_driver=paid");
 

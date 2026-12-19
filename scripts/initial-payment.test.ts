@@ -76,6 +76,10 @@ ok(
   /mode: "payment"/.test(src) && /paymentIds: ids.join/.test(src),
   "Checkout is a payment for the rows written first",
 );
+ok(
+  /withOffSessionCardSave/.test(src) && /setup_future_usage: "off_session"/.test(src),
+  "initial payment Checkout saves the card for off-session reuse",
+);
 ok(!/stripe_payment_intent_id/.test(src), "the two rows do not share a payment intent id");
 ok(
   /initial_payment_link/.test(src) && /tiedToRenter: false/.test(src),

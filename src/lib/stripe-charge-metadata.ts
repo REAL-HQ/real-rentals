@@ -140,6 +140,19 @@ export function withCheckoutChargeMetadata(params: any, meta: Record<string, str
   return { ...params, metadata, payment_intent_data: { ...pi, metadata: piMeta } };
 }
 
+/**
+ * Save the card collected by a one-time Checkout Session or Payment Link for
+ * later off-session charges. Checkout Sessions should also pass `customer`.
+ * Payment Links cannot take an existing customer id (Stripe API); they need
+ * customer_creation "always" so a Customer exists to attach the card to.
+ */
+export function withOffSessionCardSave(params: any): any {
+  const pi = { ...(params?.payment_intent_data ?? {}), setup_future_usage: "off_session" };
+  const next = { ...params, payment_intent_data: pi };
+  if (!next.customer) next.customer_creation = "always";
+  return next;
+}
+
 /** PaymentIntent create: one metadata object. There is no nested payment_intent_data. */
 export function withPaymentIntentMetadata<T extends { metadata?: Record<string, string> }>(
   params: T,

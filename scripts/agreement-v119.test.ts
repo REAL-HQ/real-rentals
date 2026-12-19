@@ -175,7 +175,7 @@ describe("v1.19 stays selectable; older families stay unchanged", () => {
   });
 
   it("the Florida addendum stays preview-only and is not changed by v1.19", () => {
-    expect(FL_ADDENDUM_VERSION).toBe("1.1");
+    expect(FL_ADDENDUM_VERSION).toBe("1.2");
     expect(FL_ADDENDUM_OWNER_APPROVAL).toBeNull();
     expect(FL_ADDENDUM_SOURCE).toContain(CLAUSE_STARTER_INTERRUPT_V118);
     expect(FL_ADDENDUM_SOURCE).not.toContain("occasioned wholly or in part");

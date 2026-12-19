@@ -134,7 +134,8 @@ describe("charge after signing", () => {
   });
   test("the payments webhook saves the Reservation Fee card on file and holds the car once paid", () => {
     const wh = readFileSync("src/routes/api/public/payments/webhook.ts", "utf8");
-    expect(wh).toMatch(/session\.mode === 'payment' && session\.metadata\?\.reason === 'reservation_fee'[\s\S]*saveReservationFeeCard/);
+    expect(wh).toMatch(/session\.mode === 'payment' && session\.payment_status === 'paid'[\s\S]*saveCheckoutPaymentCard/);
+    expect(wh).toContain("reservation_fee");
     expect(wh).toMatch(/upsertPaymentFromPaymentIntent\(event\.data\.object, 'paid'\);\s*await holdReservationAfterFee/);
     expect(readFileSync("src/lib/email.server.ts", "utf8")).toMatch(/Reservation Fee<\/a>/);
     expect(readFileSync("src/lib/email.server.ts", "utf8")).toMatch(/feeUnpaid \? "One Last Step: Reserve Your Car" : "Agreement Signed — You're All Set"/);

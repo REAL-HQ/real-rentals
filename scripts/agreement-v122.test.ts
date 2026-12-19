@@ -236,12 +236,14 @@ describe("v1.22 is the default; v1.21 stays unchanged", () => {
     expect(parseLayout(p.body).filter((b) => b.k === "sig")).toHaveLength(1);
   });
 
-  it("the Florida addendum stays preview-only and is not changed by v1.22", () => {
-    expect(FL_ADDENDUM_VERSION).toBe("1.1");
+  it("the Florida addendum stays preview-only and now carries the v1.22 protections", () => {
+    expect(FL_ADDENDUM_VERSION).toBe("1.2");
     expect(FL_ADDENDUM_OWNER_APPROVAL).toBeNull();
-    expect(FL_ADDENDUM_SOURCE).not.toContain("office/shop or agreed-upon location");
-    const flSrc = readFileSync(new URL("../src/lib/agreement-fl-addendum.ts", import.meta.url), "utf8");
-    expect(flSrc).not.toMatch(/agreement-v122|V122_/);
+    expect(FL_ADDENDUM_SOURCE).toContain("office/shop or agreed-upon location");
+    expect(FL_ADDENDUM_SOURCE).toContain("Equifax, Experian, and TransUnion");
+    expect(FL_ADDENDUM_SOURCE).toContain("itemized final statement within 14 to 30 days");
+    expect(FL_ADDENDUM_SOURCE).not.toMatch(/kill switch/i);
+    expect(FL_ADDENDUM_SOURCE).not.toMatch(/[\u2013\u2014]/);
     for (const f of ["src/lib/agreements.functions.ts", "src/lib/agreement-v122.ts", "src/lib/vehicle-swap.server.ts", "src/lib/rental-amendment.ts"]) {
       expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).not.toMatch(/agreement-fl-addendum|FL_ADDENDUM/);
     }

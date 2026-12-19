@@ -97,6 +97,8 @@ describe("apply after the owner approves", () => {
     expect(calls[1]).toEqual(["paymentLinks.update", "plink_old", { active: false }]);
     expect(calls[3][1].metadata).toMatchObject({ rentalId: ADAM, dealId: "D1", dealLineId: "L2", forDate: "2026-12-16", rental_id: ADAM, lead_id: "L0", reason: "rent", plate: "TEST01" });
     expect(calls[3][1].payment_intent_data.metadata).toMatchObject({ dealLineId: "L2", rental_id: ADAM, for_date: "2026-12-16" });
+    expect(calls[3][1].payment_intent_data.setup_future_usage).toBe("off_session");
+    expect(calls[3][1].customer_creation).toBe("always");
     expect(calls[5][2]).toMatchObject({ proration_behavior: "none" });
     expect(log.filter((l) => l[0] === "rental_deals").map((l) => l[2].stripe_sync)).toEqual(["approved", "applied"]);
     expect(log.some((l) => l[0] === "rental_payment_links" && l[1] === "insert" && l[2].stripe_id === "plink_new")).toBe(true);

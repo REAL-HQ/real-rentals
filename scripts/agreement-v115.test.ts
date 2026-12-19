@@ -23,7 +23,7 @@ import { fleetAgreementPrep } from "../src/lib/fleet-agreement.server";
 import { LIBRARY, libraryTemplate, acknowledgmentsOf, lineDiff, DEFAULT_LIBRARY_KEY, OWNER_APPROVED_LIBRARY, isRetiredLibrary } from "../src/lib/agreement-library";
 import { V114_SOURCE } from "../src/lib/agreement-v114";
 import * as V115 from "../src/lib/agreement-v115";
-import { FL_ADDENDUM_SOURCE, FL_ADDENDUM_OWNER_APPROVAL, renderFloridaAddendum, addendumBlockers, UNKNOWN_AGREEMENT_NUMBER } from "../src/lib/agreement-fl-addendum";
+import { FL_ADDENDUM_SOURCE, FL_ADDENDUM_VERSION, FL_ADDENDUM_OWNER_APPROVAL, renderFloridaAddendum, addendumBlockers, UNKNOWN_AGREEMENT_NUMBER } from "../src/lib/agreement-fl-addendum";
 import { CLAUSE_STARTER_INTERRUPT_V118 } from "../src/lib/agreement-v118";
 import { floridaAddendumFields } from "../src/lib/florida-addendum.functions";
 import { homeAddressMissing, missingHomeAddressParts, formatHomeAddress, HOME_ADDRESS_LABEL } from "../src/lib/agreement-home-address";
@@ -280,7 +280,7 @@ describe("Florida 812.155 Addendum", () => {
     }
     expect(body).toContain(`| ${V115.PEST_FEE_ITEM} | ${V115.PEST_FEE_AMOUNT}`);
     expect(text).toContain("This addendum is part of your Vehicle Rental Agreement No. RRA-20261116-ABC123 and applies to the Vehicle and any replacement vehicle.");
-    expect(acknowledgmentsOf(body)).toHaveLength(8);
+    expect(acknowledgmentsOf(body)).toHaveLength(14);
     expect(acknowledgmentsOf(body)[5]).toMatch(/Starter-Interrupt Device/);
     expect(parseLayout(body).filter((b) => b.k === "sig")).toHaveLength(1);
     expect(parseLayout(body).some((b) => b.k === "notice" && /812\.155\(6\)/.test((b as any).lead))).toBe(true);
@@ -288,6 +288,17 @@ describe("Florida 812.155 Addendum", () => {
     expect(body).not.toMatch(/\{\{|\[\[/);
     expect(text).toContain("Service Area: 100-mile radius of Tampa, FL");
     expect(FL_ADDENDUM_SOURCE).not.toMatch(/bristol|allcom|clarence|deposit/i);
+    expect(FL_ADDENDUM_VERSION).toBe("1.2");
+    expect(text).toContain("You must return the Vehicle to our office/shop or agreed-upon location.");
+    expect(text).toContain("off-session charges to the saved card on file after return, termination, or repossession");
+    expect(text).toContain("Equifax, Experian, and TransUnion");
+    expect(text).toContain("$150 minimum or actual replacement or rekeying cost (whichever is greater) + Loss of Use");
+    expect(text).toContain("GPS, Telematics, or starter-interrupt device tampering");
+    expect(text).toContain("Toll transponder replacement: $25");
+    expect(text).toContain("Excessive or prolonged engine idling");
+    expect(text).toContain("itemized final statement within 14 to 30 days");
+    expect(FL_ADDENDUM_SOURCE).not.toMatch(/[\u2013\u2014]/);
+    expect(FL_ADDENDUM_SOURCE).not.toMatch(/kill switch/i);
   });
 
   it("prints ___ when the agreement number is not on file (paper agreements)", () => {

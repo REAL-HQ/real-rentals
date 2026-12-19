@@ -167,7 +167,7 @@ describe("signing wiring", () => {
   });
   test("the payment still records on the lead through the existing webhook", () => {
     const wh = readFileSync("src/routes/api/public/payments/webhook.ts", "utf8");
-    expect(wh).toMatch(/session\.mode === 'payment' && session\.metadata\?\.reason === 'reservation_fee'[\s\S]*saveReservationFeeCard/);
+    expect(wh).toMatch(/session\.mode === 'payment' && session\.payment_status === 'paid'[\s\S]*saveCheckoutPaymentCard/);
   });
 });
 
