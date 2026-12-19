@@ -25,8 +25,14 @@
 //                       previous default for new sends.
 //   insurance_included_v121  "REAL RENTALS - Vehicle Rental Agreement (v1.21)" (agreement-v121.ts):
 //                       v1.20 with a processing fee per toll ($2.50). Tickets and
-//                       citations keep the $25 administrative fee; the default for
-//                       new sends. Older agreements keep tolls at cost.
+//                       citations keep the $25 administrative fee. Older agreements
+//                       keep tolls at cost.
+//   insurance_included_v122  "REAL RENTALS - Vehicle Rental Agreement (v1.22)" (agreement-v122.ts):
+//                       v1.21 with recovery and return-location wording, off-session
+//                       card charges after return or repossession, credit-bureau
+//                       reporting consent, Section 4 fee-table minimums, prohibited
+//                       engine idling, and a post-return final-statement timeline;
+//                       the default for new sends.
 // no_insurance and insurance_required are RETIRED (Nov 19 2026): they stay here
 // so they can still be previewed and compared, but nothing can send them. See
 // RETIRED_REASON below for why they were retired rather than patched.
@@ -46,6 +52,7 @@ import { V118_SOURCE, V118_TERM_DEFAULTS } from "@/lib/agreement-v118";
 import { V119_SOURCE, V119_TERM_DEFAULTS } from "@/lib/agreement-v119";
 import { V120_SOURCE, V120_TERM_DEFAULTS } from "@/lib/agreement-v120";
 import { V121_SOURCE, V121_TERM_DEFAULTS } from "@/lib/agreement-v121";
+import { V122_SOURCE, V122_TERM_DEFAULTS } from "@/lib/agreement-v122";
 
 export type LibraryTemplate = {
   key: string;
@@ -203,6 +210,12 @@ export const LIBRARY: LibraryTemplate[] = [
     source: V121_SOURCE, terms: V121_TERM_DEFAULTS, body: writeTerms(V121_SOURCE, V121_TERM_DEFAULTS), reservationStyle: "amount",
     compareWith: "insurance_included_v120",
   },
+  {
+    key: "insurance_included_v122", name: "Vehicle Rental Agreement — Insurance Included", displayVersion: "1.22",
+    insuranceRequired: false, insuranceIncluded: true, sourceFile: "agreement-v122.ts (v1.21 with recovery, card-on-file, credit reporting, fee-table, idling, and final-statement updates, Dec 19 2026)",
+    source: V122_SOURCE, terms: V122_TERM_DEFAULTS, body: writeTerms(V122_SOURCE, V122_TERM_DEFAULTS), reservationStyle: "amount",
+    compareWith: "insurance_included_v121",
+  },
 ];
 
 export const LIBRARY_KEYS = LIBRARY.map((t) => t.key) as [string, ...string[]];
@@ -239,14 +252,15 @@ export function lineDiff(a: string, b: string): { t: "same" | "del" | "add"; lin
 }
 
 /**
- * The agreement new sends use when no saved template is active: v1.21
- * (Insurance Included) = v1.20 with a $2.50 processing fee per toll (tickets
- * and citations keep the $25 administrative fee). v1.20 and older stay
- * approved and selectable. Signed agreements keep the text they were signed
- * with, so older rentals keep tolls at cost. Sending v1.21 takes effect only
- * when this change is merged.
+ * The agreement new sends use when no saved template is active: v1.22
+ * (Insurance Included) = v1.21 with recovery and return-location wording,
+ * off-session card charges after return or repossession, credit-bureau
+ * reporting consent, Section 4 fee-table minimums, prohibited engine idling,
+ * and a post-return final-statement timeline. v1.21 and older stay approved
+ * and selectable. Signed agreements keep the text they were signed with.
+ * Sending v1.22 takes effect only when this change is merged.
  */
-export const DEFAULT_LIBRARY_KEY = "insurance_included_v121";
+export const DEFAULT_LIBRARY_KEY = "insurance_included_v122";
 /** Library families the Owner approved for sending (an Owner approval, not a legal review). */
 export const OWNER_APPROVED_LIBRARY: Record<string, { at: string; by: string }> = {
   insurance_included: { at: "2026-11-16", by: "Dolmar Cross (Owner), t319u" },
@@ -266,6 +280,8 @@ export const OWNER_APPROVED_LIBRARY: Record<string, { at: string; by: string }> 
   // Dolmar decided the $2.50 per toll fee (relayed by Fleet Manager, Dec 3 2026).
   // Takes effect only when Dolmar merges the PR that adds it.
   insurance_included_v121: { at: "2026-12-03", by: "Dolmar Cross (Owner), on merging the v1.21 PR" },
+  // Takes effect only when Dolmar merges the PR that adds it.
+  insurance_included_v122: { at: "2026-12-19", by: "Dolmar Cross (Owner), on merging the v1.22 PR" },
 };
 
 /** True when a library family is retired (previewable, never sendable). */

@@ -18,6 +18,7 @@ import {
 import { libraryTemplate, DEFAULT_LIBRARY_KEY, LIBRARY } from "../src/lib/agreement-library";
 import { V120_SOURCE } from "../src/lib/agreement-v120";
 import { V121_SOURCE, V121_TERM_DEFAULTS } from "../src/lib/agreement-v121";
+import { V122_SOURCE, V122_TERM_DEFAULTS } from "../src/lib/agreement-v122";
 import { resolveTerms, writeTerms } from "../src/lib/agreement-builder";
 import type { AgreementFact } from "../src/lib/florida-addendum-need";
 
@@ -44,10 +45,17 @@ describe("agreement v1.21 text", () => {
     expect(V120_SOURCE).toContain("We add no fee of our own on ordinary tolls.");
     expect(libraryTemplate("insurance_included_v120")!.body).toContain("no added fee");
   });
-  test("v1.21 is the default and compares with v1.20", () => {
-    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v121");
+  test("v1.22 is the default; v1.21 still compares with v1.20", () => {
+    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v122");
     expect(libraryTemplate("insurance_included_v121")!.compareWith).toBe("insurance_included_v120");
-    expect(LIBRARY).toHaveLength(10);
+    expect(libraryTemplate("insurance_included_v122")!.compareWith).toBe("insurance_included_v121");
+    expect(LIBRARY).toHaveLength(11);
+  });
+  test("v1.22 still prints the $2.50 toll processing fee", () => {
+    const v122 = resolveTerms(writeTerms(V122_SOURCE, V122_TERM_DEFAULTS));
+    expect(v122).toContain("| Tolls (SunPass / toll-by-plate) | Actual amount owed + $2.50 processing fee per toll");
+    expect(v122).toContain("you also pay the $2.50 processing fee shown in Section 4");
+    expect(V122_TERM_DEFAULTS.fee_toll_processing).toBe(V121_TERM_DEFAULTS.fee_toll_processing);
   });
   test("the Toll And Fee Authorization default matches the agreement", () => {
     const src = readFileSync("src/lib/template-docs.ts", "utf8");
@@ -84,6 +92,7 @@ describe("old vs new terms", () => {
     expect(versionHasTollProcessingFee("1.14")).toBe(false);
     expect(versionHasTollProcessingFee("1.21")).toBe(true);
     expect(versionHasTollProcessingFee("1.22")).toBe(true);
+    expect(tollFeeTermsFor([signed("insurance_included_v122", "2026-12-19T15:00:00Z")])).toEqual({ applies: true, version: "1.22", reason: "new_terms" });
     expect(versionHasTollProcessingFee(null)).toBe(false);
     expect(versionHasTollProcessingFee("garbage")).toBe(false);
   });
