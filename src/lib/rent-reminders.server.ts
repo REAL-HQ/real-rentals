@@ -274,6 +274,8 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
   };
   const states: RentalBillingState[] = [];
   let errors = 0;
+  const { loadRenterBalance } = await import("@/lib/renter-balance.server");
+  const { netBalanceDue } = await import("@/lib/renter-balance");
   for (const r of list) {
     const app = appById.get(r.application_id) ?? {};
     const base = {
@@ -354,6 +356,18 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
       // including the day-before heads-up, which manualOwed never looks at.
       const covered = base.weeklyRate > 0 && paid + 0.005 >= base.weeklyRate;
       states.push({ ...base, mode: "manual", dueDate: due, owing: owed.owing, rentOwed: owed.rentOwed, covered });
+    }
+  }
+  for (const s of states) {
+    try {
+      const bal = await loadRenterBalance(admin, s.rentalId, { today });
+      if (!bal) continue;
+      const net = netBalanceDue(bal);
+      s.netDue = net;
+      if (s.owing && bal.ledger.owedNow > 0.004) s.rentOwed = bal.ledger.owedNow;
+      else if (!s.owing && net > 0.004) s.rentOwed = net;
+    } catch {
+      /* a missing ledger read leaves the invoice / weekly amount already on the state */
     }
   }
   return { states, errors };

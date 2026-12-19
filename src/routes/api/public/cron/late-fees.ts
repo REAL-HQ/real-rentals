@@ -24,6 +24,13 @@ async function handle(request: Request): Promise<Response> {
   if (tokenErr || !expectedToken) return new Response("token config missing", { status: 500 });
   if (!provided || provided !== expectedToken) return new Response("unauthorized", { status: 401 });
 
-  const result = await applyLateFees();
+  let stripe: unknown = null;
+  try {
+    const { createStripeClient } = await import("@/lib/stripe.server");
+    stripe = createStripeClient("live", { timeout: 10000 });
+  } catch {
+    stripe = null;
+  }
+  const result = await applyLateFees(undefined, { stripe });
   return Response.json({ ok: true, ...result });
 }

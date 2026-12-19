@@ -145,6 +145,9 @@ export type LateFeeRun = {
   pausedDeal?: number;
   /** Per payment, what was (or with dryRun would be) added. */
   details?: { payment_id: string; rental_id: string | null; due_date: string; addition: number; reason: string }[];
+  /** Stripe invoices brought in step with the ledger (late fees on, credits off). */
+  stripeSynced?: number;
+  stripeErrors?: number;
 };
 
 const ET = "America/New_York";
@@ -213,7 +216,7 @@ export function excludedLateDays(args: { dueDate: string; today: string; waivers
   return { days, wholeWeekWaived: false };
 }
 
-export async function applyLateFees(today?: string, opts: { admin?: any; now?: Date; dryRun?: boolean; policy?: LateFeePolicy } = {}): Promise<LateFeeRun> {
+export async function applyLateFees(today?: string, opts: { admin?: any; now?: Date; dryRun?: boolean; policy?: LateFeePolicy; stripe?: any } = {}): Promise<LateFeeRun> {
   const supabaseAdmin = opts.admin ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
   const todayStr = today ?? easternToday(opts.now ?? new Date());
 
@@ -388,5 +391,57 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
     }
   }
 
+  // Same sweep, same Eastern day: put the ledger's late fees (and any credits)
+  // onto the renter's Stripe invoice so a retry cannot collect rent only.
+  // Tests pass a fake client. The cron route passes the live client. A call
+  // with no client writes the ledger only and never opens Stripe.
+  if (!opts.dryRun && opts.stripe) {
+    const synced = await syncLateFeesToStripe(supabaseAdmin, todayStr, opts.stripe);
+    run.stripeSynced = synced.synced;
+    run.stripeErrors = synced.errors;
+  }
+
   return run;
+}
+
+async function syncLateFeesToStripe(admin: any, today: string, stripe: any): Promise<{ synced: number; errors: number }> {
+  if (!stripe) return { synced: 0, errors: 0 };
+  const { syncRentalInvoice } = await import("@/lib/invoice-sync.server");
+  const { data: rentals } = await admin
+    .from("rentals")
+    .select("id, application_id, stripe_customer_id, stripe_subscription_id, status")
+    .eq("status", "active")
+    .limit(500);
+  let synced = 0;
+  let errors = 0;
+  for (const r of (rentals ?? []) as any[]) {
+    if (!r.stripe_customer_id) continue;
+    try {
+      const pays = await admin.from("payments").select("id, type, status, amount, balance_due, late_fees, due_date").eq("rental_id", r.id);
+      const rows = (pays?.data ?? []) as any[];
+      let lateFeesOwed = 0;
+      let dueDate = today;
+      for (const p of rows) {
+        const st = String(p.status ?? "").toLowerCase();
+        if (["paid", "void", "voided", "waived", "refunded", "cancelled", "canceled"].includes(st)) continue;
+        const due = String(p.due_date ?? "").slice(0, 10);
+        // Due today is never overdue: no late fee on the invoice until the ET day ends.
+        if (due && due >= today) continue;
+        if (String(p.type ?? "rent") === "rent") {
+          lateFeesOwed = round2(lateFeesOwed + Math.max(0, Number(p.late_fees ?? 0)));
+          if (due && due < dueDate) dueDate = due;
+        } else if (String(p.type ?? "") === "late_fee") {
+          const bal = p.balance_due == null || p.balance_due === "" ? Number(p.amount ?? 0) : Number(p.balance_due);
+          lateFeesOwed = round2(lateFeesOwed + Math.max(0, bal));
+          if (due && due < dueDate) dueDate = due;
+        }
+      }
+      const result = await syncRentalInvoice(admin, stripe, r, { today, dueDate, lateFeesOwed });
+      if (!result.skipped) synced++;
+    } catch (e) {
+      errors++;
+      console.error("[late-fees] stripe sync failed", r.id, e);
+    }
+  }
+  return { synced, errors };
 }

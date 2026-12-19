@@ -815,6 +815,40 @@ async function holdDraftForPaidWeek(invoice: any, env: StripeEnv): Promise<void>
   }
 }
 
+/**
+ * Draft renewal invoices can still take lines. Put open late fees on and take
+ * renter credits off before Stripe finalizes and charges. Never throws.
+ */
+async function syncDraftInvoiceAdjustments(invoice: any, env: StripeEnv): Promise<void> {
+  try {
+    if (!invoice?.id || invoice.status !== 'draft') return;
+    const subscriptionId = subscriptionIdOfInvoice(invoice);
+    if (!subscriptionId) return;
+    const admin: any = getSupabase();
+    const rental = ((await admin.from('rentals').select('id, application_id, stripe_customer_id, stripe_subscription_id, status').eq('stripe_subscription_id', subscriptionId).eq('status', 'active').limit(1)).data ?? [])[0];
+    if (!rental) return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const { easternToday } = await import('@/lib/late-fees.server');
+    const today = easternToday();
+    const pays = await admin.from('payments').select('type, status, amount, balance_due, late_fees, due_date').eq('rental_id', rental.id);
+    let lateFeesOwed = 0;
+    let dueDate = today;
+    for (const p of (pays?.data ?? []) as any[]) {
+      const st = String(p.status ?? '').toLowerCase();
+      if (['paid', 'void', 'voided', 'waived', 'refunded', 'cancelled', 'canceled'].includes(st)) continue;
+      const due = String(p.due_date ?? '').slice(0, 10);
+      if (due && due >= today) continue;
+      if (String(p.type ?? 'rent') === 'rent') lateFeesOwed += Math.max(0, Number(p.late_fees ?? 0));
+      else if (String(p.type ?? '') === 'late_fee') lateFeesOwed += Math.max(0, Number(p.balance_due ?? p.amount ?? 0));
+      if (due && due < dueDate) dueDate = due;
+    }
+    const { syncRentalInvoice } = await import('@/lib/invoice-sync.server');
+    await syncRentalInvoice(admin, stripe, rental, { today, dueDate, lateFeesOwed: Math.round(lateFeesOwed * 100) / 100, invoice });
+  } catch (err) {
+    console.error('[payments] draft invoice credit/late-fee sync failed', err);
+  }
+}
+
 function bellDate(iso: string | null): string {
   if (!iso) return 'an earlier week';
   const d = new Date(`${iso}T12:00:00Z`);
@@ -1491,6 +1525,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
     }
     case 'invoice.created':
       await holdDraftForPaidWeek(event.data.object, env);
+      await syncDraftInvoiceAdjustments(event.data.object, env);
       break;
     case 'invoice.payment_failed':
       await upsertPaymentFromInvoice(event.data.object, 'failed');

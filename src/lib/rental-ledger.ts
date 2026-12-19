@@ -29,7 +29,7 @@ import {
   type RentStanding,
   type StandingPayment,
 } from "@/lib/rent-standing";
-import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart } from "@/lib/money-rules";
+import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
@@ -901,7 +901,7 @@ export type CollectedSummary = { total: number; byKind: Record<CollectedKind, nu
  */
 export function collectedInRange(payments: readonly LedgerPayment[], from: string, through: string): CollectedSummary {
   const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
-  for (const p of payments) {
+  for (const p of withoutCoveringLumps(payments)) {
     // The shared collected rule (money-rules.ts collectedOn): every money page counts the same rows.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
