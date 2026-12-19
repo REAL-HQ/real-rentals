@@ -7,13 +7,12 @@ import { listExpensePage } from "@/lib/accounting-expenses.functions";
 import { ArrowRight } from "lucide-react";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
+  ACTUAL_NET_SERIES,
   CHART_NOTE,
-  EARNINGS_BUCKETS,
   EXPENSES_HELP,
   EXPENSES_SERIES,
   MONTH_LABELS,
   OUTLOOK_SERIES,
-  REFUNDS_HELP,
   buildEarningsHub,
   earningsChartMonths,
   earningsChartYears,
@@ -32,7 +31,7 @@ import { buildWeeklyHub, chartWeekSpan, chartWeekStarts, earningsWeekTitle, week
 import { weekChartFigures } from "@/lib/earnings-week-chart";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
-import { EarningsChart, seriesSwatchStyle } from "./EarningsChart";
+import { EarningsChart } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
 
 type Outlook = NonNullable<ReturnType<typeof outlookByChartMonth>>;
@@ -376,10 +375,8 @@ export function EarningsHubView({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-center" data-testid="earnings-hub-legend">
-        {EARNINGS_BUCKETS.filter((b) => b.id !== "other" || (hub?.totals.other ?? 0) !== 0).map((b) => (
-          <LegendItem key={b.id} label={b.label} help={b.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />} />
-        ))}
-        {/* Same order as the single bar: Collected, Expenses, Upcoming, Overdue. */}
+        {/* Same order as the single bar: Actual Net, Expenses, Upcoming, Overdue. */}
+        <LegendItem label={ACTUAL_NET_SERIES.label} help={ACTUAL_NET_SERIES.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: ACTUAL_NET_SERIES.color }} />} />
         <LegendItem label={EXPENSES_SERIES.label} help={EXPENSES_SERIES.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />} />
         {OUTLOOK_SERIES.map((o) => {
           const cents = outlook ? (o.id === "upcoming" ? outlook.upcomingCents : outlook.overdueCents) : null;
@@ -389,9 +386,6 @@ export function EarningsHubView({
             <LegendItem key={o.id} label={o.label} help={o.help} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />} />
           );
         })}
-        {hub && hub.refundsCents > 0 ? (
-          <LegendItem label="Refunds" help={REFUNDS_HELP} swatch={<span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border bg-white" style={{ borderColor: STATUS_COLORS.grayLight }} />} />
-        ) : null}
       </div>
 
       <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={weekMode ? null : month} outlook={weekMode ? null : outlook} outlookFailed={outlookFailed} onPayments={onPayments} collectionsCents={collectionsCents} />

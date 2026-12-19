@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { STATUS_CARD, STATUS_COLORS } from "../src/lib/status-colors";
 import {
   CHART_BAR_OPACITY,
+  ACTUAL_NET_HELP,
   CHART_NOTE,
   EXPENSES_SERIES,
   REFUNDS_HELP,
@@ -250,13 +251,13 @@ describe("header source", () => {
     expect(chart).not.toContain("Not Included");
     expect(chart).toContain("Projected Net");
     expect(chart).not.toContain("chartBarOpacity");
-    // One signed stack: Expenses never inflate the upward revenue height.
-    expect(chart.match(/fillOpacity=\{CHART_BAR_OPACITY\}/g)!.length).toBe(3);
-    expect(chart.match(/<Bar /g)!.length).toBe(3);
+    // One upward stack from $0: Actual Net, Expenses, Upcoming, Overdue.
+    expect(chart).toContain("fillOpacity={CHART_BAR_OPACITY}");
+    expect(chart.match(/<Bar /g)!.length).toBe(1);
     expect(chart).toContain("stackId={MONTH_STACK}");
-    expect(chart).toContain('stackOffset="sign"');
+    expect(chart).not.toContain("stackOffset");
     expect(chart).not.toContain('stackId="spent"');
-    expect(chart).toContain("data-axis-min={scale.minCents}");
+    expect(chart).toContain("data-axis-min={0}");
     expect(chart).not.toContain("<Cell");
     expect(chart).toContain("<ReferenceArea x1={selected} x2={selected} fill={CHART_HOVER_BAND}");
     expect(chart).toContain("fontWeight={selected ? 700 : 400}");
@@ -294,15 +295,15 @@ describe("header source", () => {
     expect(src).toContain("justify-center");
     expect(src).toContain("text-center");
   });
-  test("legend follows the cards and the bar stack (Dec 9 2026): collected buckets, Expenses, Upcoming, Overdue", () => {
+  test("legend follows the bar stack: Actual Net, Expenses, Upcoming, Overdue", () => {
     const legend = src.slice(src.indexOf('data-testid="earnings-hub-legend"'), src.indexOf("<KpiRow"));
-    const buckets = legend.indexOf("EARNINGS_BUCKETS.filter");
+    const actualNet = legend.indexOf("label={ACTUAL_NET_SERIES.label}");
     const expenses = legend.indexOf("label={EXPENSES_SERIES.label}");
     const outlook = legend.indexOf("OUTLOOK_SERIES.map");
-    expect(buckets).toBeGreaterThan(-1);
-    expect(buckets).toBeLessThan(expenses);
+    expect(actualNet).toBeGreaterThan(-1);
+    expect(actualNet).toBeLessThan(expenses);
     expect(expenses).toBeLessThan(outlook);
-    expect(EARNINGS_BUCKETS.slice(0, 3).map((b) => b.label)).toEqual(["Rent", "Reservations", "Incidentals"]);
+    expect(legend).not.toContain("EARNINGS_BUCKETS.filter");
     expect(OUTLOOK_SERIES.map((o) => o.label)).toEqual(["Upcoming", "Overdue"]);
   });
   test("every Earnings (?) is short (Dolmar t1032u, Dec 9 2026): at most 2 short sentences, no figures, no parentheticals", async () => {
@@ -311,7 +312,7 @@ describe("header source", () => {
     const reserve = await import("../src/lib/reserve-balance");
     const fleet = await import("../src/components/admin/accounting/FleetPerformancePanel");
     const texts = [
-      ...EARNINGS_BUCKETS.map((b) => b.help), ...OUTLOOK_SERIES.map((o) => o.help), EXPENSES_SERIES.help, REFUNDS_HELP, CHART_NOTE,
+      ...EARNINGS_BUCKETS.map((b) => b.help), ...OUTLOOK_SERIES.map((o) => o.help), EXPENSES_SERIES.help, ACTUAL_NET_HELP, REFUNDS_HELP, CHART_NOTE,
       header.grossRevenueHelp("selected month", 60_446), header.actualNetHelp("selected month", 35_824, 1, { since: "2026-11-01", row: null }), header.PROJECTED_NET_HELP,
       pnl.actualNetHelp(null), pnl.fixedColumnHelp(null), pnl.projectedNetHelp(null, 100_000), pnl.COMPANY_COSTS_HELP, pnl.VEHICLE_COLUMN_HELP,
       reserve.RESERVE_COLUMN_HELP, reserve.reserveHelp("Nov 1, 2026"), fleet.WEEKLY_RATE_HELP,
