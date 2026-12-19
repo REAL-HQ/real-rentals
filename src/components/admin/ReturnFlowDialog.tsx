@@ -71,6 +71,7 @@ export function ReturnFlowDialog({
   const [conditionNotes, setConditionNotes] = useState("");
   const [keysReturned, setKeysReturned] = useState<boolean | null>(null);
   const [destination, setDestination] = useState<"available" | "maintenance" | "needs_inspection">("needs_inspection");
+  const [returnLocation, setReturnLocation] = useState<"office" | "off_site" | "">("");
 
   const [photos, setPhotos] = useState<Array<{ bucket: typeof RETURN_PHOTO_BUCKET; path: string; angle: string }>>([]);
   const [skipReason, setSkipReason] = useState("");
@@ -162,8 +163,8 @@ export function ReturnFlowDialog({
   function goNext() {
     setError(null);
     if (step === "details") {
-      if (!detailsReady({ returnedAtEt, mileage, fuelOrCharge }) || keysReturned == null) {
-        setError("Enter return time, mileage, fuel or charge, and whether keys came back.");
+      if (!detailsReady({ returnedAtEt, mileage, fuelOrCharge }) || keysReturned == null || !returnLocation) {
+        setError("Enter return time, mileage, fuel or charge, keys, and where the car came back.");
         return;
       }
       setStep("photos");
@@ -272,6 +273,7 @@ export function ReturnFlowDialog({
           balanceDueCents: finalCents,
           depositApplyCents: depositApply,
           tollsTicketsNote: conditionNotes,
+          returnLocation,
         },
       });
       setResultBadge(res.badge);
@@ -430,6 +432,32 @@ export function ReturnFlowDialog({
                     </button>
                   ))}
                 </div>
+              </div>
+              <div>
+                <MicroLabel>Returned At</MicroLabel>
+                <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["office", "Office/Shop"],
+                      ["off_site", "Off-Site"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={returnLocation === id}
+                      onClick={() => setReturnLocation(id)}
+                      className={`rounded-lg border px-3 py-2 text-[13px] ${
+                        returnLocation === id
+                          ? "border-[#D03020] bg-[rgba(208,48,32,0.04)] font-medium text-[#111114]"
+                          : "border-[#EDEDF0] bg-white text-[#55555E]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] text-[#9A9AA3]">Off-Site adds the Vehicle Recovery Fee. Office/Shop is a Real Rentals location.</p>
               </div>
               <div>
                 <MicroLabel>Vehicle Goes To</MicroLabel>

@@ -80,7 +80,9 @@ import { Route as ApiPublicFleetPickupSlotsRouteImport } from './routes/api/publ
 import { Route as ApiPublicFleetProfileNoteRouteImport } from './routes/api/public/fleet/profile-note'
 import { Route as ApiPublicFleetRefundReservationRouteImport } from './routes/api/public/fleet/refund-reservation'
 import { Route as ApiPublicFleetRentalInspectionPhotoRouteImport } from './routes/api/public/fleet/rental-inspection-photo'
+import { Route as ApiPublicFleetRentalPauseRouteImport } from './routes/api/public/fleet/rental-pause'
 import { Route as ApiPublicFleetRentalPickupOdometerRouteImport } from './routes/api/public/fleet/rental-pickup-odometer'
+import { Route as ApiPublicFleetRepoRouteImport } from './routes/api/public/fleet/repo'
 import { Route as ApiPublicFleetResendLinkRouteImport } from './routes/api/public/fleet/resend-link'
 import { Route as ApiPublicFleetReservationFeeLinkRouteImport } from './routes/api/public/fleet/reservation-fee-link'
 import { Route as ApiPublicFleetScreeningResultRouteImport } from './routes/api/public/fleet/screening-result'
@@ -486,12 +488,23 @@ const ApiPublicFleetRentalInspectionPhotoRoute =
     path: '/api/public/fleet/rental-inspection-photo',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetRentalPauseRoute =
+  ApiPublicFleetRentalPauseRouteImport.update({
+    id: '/api/public/fleet/rental-pause',
+    path: '/api/public/fleet/rental-pause',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetRentalPickupOdometerRoute =
   ApiPublicFleetRentalPickupOdometerRouteImport.update({
     id: '/api/public/fleet/rental-pickup-odometer',
     path: '/api/public/fleet/rental-pickup-odometer',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetRepoRoute = ApiPublicFleetRepoRouteImport.update({
+  id: '/api/public/fleet/repo',
+  path: '/api/public/fleet/repo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFleetResendLinkRoute =
   ApiPublicFleetResendLinkRouteImport.update({
     id: '/api/public/fleet/resend-link',
@@ -667,7 +680,9 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
   '/api/public/fleet/rental-inspection-photo': typeof ApiPublicFleetRentalInspectionPhotoRoute
+  '/api/public/fleet/rental-pause': typeof ApiPublicFleetRentalPauseRoute
   '/api/public/fleet/rental-pickup-odometer': typeof ApiPublicFleetRentalPickupOdometerRoute
+  '/api/public/fleet/repo': typeof ApiPublicFleetRepoRoute
   '/api/public/fleet/resend-link': typeof ApiPublicFleetResendLinkRoute
   '/api/public/fleet/reservation-fee-link': typeof ApiPublicFleetReservationFeeLinkRoute
   '/api/public/fleet/screening-result': typeof ApiPublicFleetScreeningResultRoute
@@ -759,7 +774,9 @@ export interface FileRoutesByTo {
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
   '/api/public/fleet/rental-inspection-photo': typeof ApiPublicFleetRentalInspectionPhotoRoute
+  '/api/public/fleet/rental-pause': typeof ApiPublicFleetRentalPauseRoute
   '/api/public/fleet/rental-pickup-odometer': typeof ApiPublicFleetRentalPickupOdometerRoute
+  '/api/public/fleet/repo': typeof ApiPublicFleetRepoRoute
   '/api/public/fleet/resend-link': typeof ApiPublicFleetResendLinkRoute
   '/api/public/fleet/reservation-fee-link': typeof ApiPublicFleetReservationFeeLinkRoute
   '/api/public/fleet/screening-result': typeof ApiPublicFleetScreeningResultRoute
@@ -852,7 +869,9 @@ export interface FileRoutesById {
   '/api/public/fleet/profile-note': typeof ApiPublicFleetProfileNoteRoute
   '/api/public/fleet/refund-reservation': typeof ApiPublicFleetRefundReservationRoute
   '/api/public/fleet/rental-inspection-photo': typeof ApiPublicFleetRentalInspectionPhotoRoute
+  '/api/public/fleet/rental-pause': typeof ApiPublicFleetRentalPauseRoute
   '/api/public/fleet/rental-pickup-odometer': typeof ApiPublicFleetRentalPickupOdometerRoute
+  '/api/public/fleet/repo': typeof ApiPublicFleetRepoRoute
   '/api/public/fleet/resend-link': typeof ApiPublicFleetResendLinkRoute
   '/api/public/fleet/reservation-fee-link': typeof ApiPublicFleetReservationFeeLinkRoute
   '/api/public/fleet/screening-result': typeof ApiPublicFleetScreeningResultRoute
@@ -946,7 +965,9 @@ export interface FileRouteTypes {
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
     | '/api/public/fleet/rental-inspection-photo'
+    | '/api/public/fleet/rental-pause'
     | '/api/public/fleet/rental-pickup-odometer'
+    | '/api/public/fleet/repo'
     | '/api/public/fleet/resend-link'
     | '/api/public/fleet/reservation-fee-link'
     | '/api/public/fleet/screening-result'
@@ -1038,7 +1059,9 @@ export interface FileRouteTypes {
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
     | '/api/public/fleet/rental-inspection-photo'
+    | '/api/public/fleet/rental-pause'
     | '/api/public/fleet/rental-pickup-odometer'
+    | '/api/public/fleet/repo'
     | '/api/public/fleet/resend-link'
     | '/api/public/fleet/reservation-fee-link'
     | '/api/public/fleet/screening-result'
@@ -1130,7 +1153,9 @@ export interface FileRouteTypes {
     | '/api/public/fleet/profile-note'
     | '/api/public/fleet/refund-reservation'
     | '/api/public/fleet/rental-inspection-photo'
+    | '/api/public/fleet/rental-pause'
     | '/api/public/fleet/rental-pickup-odometer'
+    | '/api/public/fleet/repo'
     | '/api/public/fleet/resend-link'
     | '/api/public/fleet/reservation-fee-link'
     | '/api/public/fleet/screening-result'
@@ -1223,7 +1248,9 @@ export interface RootRouteChildren {
   ApiPublicFleetProfileNoteRoute: typeof ApiPublicFleetProfileNoteRoute
   ApiPublicFleetRefundReservationRoute: typeof ApiPublicFleetRefundReservationRoute
   ApiPublicFleetRentalInspectionPhotoRoute: typeof ApiPublicFleetRentalInspectionPhotoRoute
+  ApiPublicFleetRentalPauseRoute: typeof ApiPublicFleetRentalPauseRoute
   ApiPublicFleetRentalPickupOdometerRoute: typeof ApiPublicFleetRentalPickupOdometerRoute
+  ApiPublicFleetRepoRoute: typeof ApiPublicFleetRepoRoute
   ApiPublicFleetResendLinkRoute: typeof ApiPublicFleetResendLinkRoute
   ApiPublicFleetReservationFeeLinkRoute: typeof ApiPublicFleetReservationFeeLinkRoute
   ApiPublicFleetScreeningResultRoute: typeof ApiPublicFleetScreeningResultRoute
@@ -1743,11 +1770,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetRentalInspectionPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/rental-pause': {
+      id: '/api/public/fleet/rental-pause'
+      path: '/api/public/fleet/rental-pause'
+      fullPath: '/api/public/fleet/rental-pause'
+      preLoaderRoute: typeof ApiPublicFleetRentalPauseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/rental-pickup-odometer': {
       id: '/api/public/fleet/rental-pickup-odometer'
       path: '/api/public/fleet/rental-pickup-odometer'
       fullPath: '/api/public/fleet/rental-pickup-odometer'
       preLoaderRoute: typeof ApiPublicFleetRentalPickupOdometerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/fleet/repo': {
+      id: '/api/public/fleet/repo'
+      path: '/api/public/fleet/repo'
+      fullPath: '/api/public/fleet/repo'
+      preLoaderRoute: typeof ApiPublicFleetRepoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/fleet/resend-link': {
@@ -1952,8 +1993,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetRefundReservationRoute: ApiPublicFleetRefundReservationRoute,
   ApiPublicFleetRentalInspectionPhotoRoute:
     ApiPublicFleetRentalInspectionPhotoRoute,
+  ApiPublicFleetRentalPauseRoute: ApiPublicFleetRentalPauseRoute,
   ApiPublicFleetRentalPickupOdometerRoute:
     ApiPublicFleetRentalPickupOdometerRoute,
+  ApiPublicFleetRepoRoute: ApiPublicFleetRepoRoute,
   ApiPublicFleetResendLinkRoute: ApiPublicFleetResendLinkRoute,
   ApiPublicFleetReservationFeeLinkRoute: ApiPublicFleetReservationFeeLinkRoute,
   ApiPublicFleetScreeningResultRoute: ApiPublicFleetScreeningResultRoute,

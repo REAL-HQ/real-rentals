@@ -398,6 +398,11 @@ export async function runRentReminders(admin: any, deps: ReminderDeps = {}): Pro
     // Daily-rent renters are on a staff-run arrangement; weekly rent texts would quote the wrong amount.
     if (s.dailyPlan) { bump(run, "daily_plan"); continue; }
     if (!s.dueDate) { bump(run, "no_due_date"); continue; }
+    try {
+      const { loadPausedRentalIds } = await import("@/lib/rental-pause.server");
+      const paused = await loadPausedRentalIds(admin, [s.rentalId], today);
+      if (paused.has(s.rentalId)) { bump(run, "arrangement_pause"); continue; }
+    } catch { /* pause columns absent: reminders stay as they were */ }
     // A payment deal (staff or FLEET) pauses this renter's automatic notices.
     const pause = await (deps.pauseCheck ?? activePaymentPause)(admin, s.rentalId, now);
     if (pause === "unavailable") { bump(run, "pause_unavailable"); continue; }

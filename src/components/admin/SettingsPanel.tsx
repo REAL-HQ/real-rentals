@@ -39,6 +39,7 @@ const SECTIONS: {
   { key: "payment_settings", title: "Payments", fields: [
     { key: "late_fee_amount", label: "Late Fee ($)", type: "number" },
     { key: "grace_days", label: "Grace Period (Days)", type: "number" },
+    { key: "vehicle_recovery_fee", label: "Vehicle Recovery Fee ($)", type: "number", hint: "Added once when a car is repossessed or recovered away from a Real Rentals location. Default $250." },
     { key: "default_method", label: "Default Payment Method", type: "text" },
   ]},
   { key: "notifications", title: "Notifications",
