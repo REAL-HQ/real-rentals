@@ -132,9 +132,9 @@ describe("paid charges, void rows and no double counting", () => {
     const mon = cal.days.find((d) => d.date === "2026-11-30")!;
     const tue = cal.days.find((d) => d.date === "2026-12-01")!;
     expect(mon.collected).toBe(0);
-    expect(tue.collected).toBe(135.23);
+    expect(tue.collected).toBe(0);
     expect(tue.scheduled.find((x) => x.kind === "toll")!.applied[0]!.daysFromDue).toBe(-1);
-    expect(cal.totals.collected).toBe(135.23);
+    expect(cal.totals.collected).toBe(0);
     expect(cal.totals.remaining).toBe(450);
   });
 

@@ -23,6 +23,7 @@ import {
 } from "@/lib/collections-plan";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
 import { addDays as addEtDays, etToday } from "@/lib/money-rules";
+import { isUnsignedRentalAgreement } from "@/lib/unsigned-agreements";
 
 export const Route = createFileRoute("/api/public/cron/ops-reminders")({
   server: {
@@ -390,7 +391,7 @@ async function handle(request: Request): Promise<Response> {
   const threeDaysAgo = new Date(today.getTime() - 3 * 86400000).toISOString();
   const { data: openAgreements } = await supabaseAdmin
     .from("agreements")
-    .select("id,title,application_id,signer_email,sent_at,status,owner_only_flag:metadata->>owner_only")
+    .select("id,title,application_id,signer_email,sent_at,status,source,metadata,voided_at,signed_at,token_expires_at,owner_only_flag:metadata->>owner_only")
     .in("status", ["sent", "viewed"])
     .lt("sent_at", threeDaysAgo)
     .gt("token_expires_at", today.toISOString())
@@ -400,6 +401,7 @@ async function handle(request: Request): Promise<Response> {
     if (!on("agreement_reminder")) break;
     // Owner Only documents get no automatic reminder (Owner handles them directly).
     if ((a as { owner_only_flag?: string | null }).owner_only_flag === "true") continue;
+    if (!isUnsignedRentalAgreement(a as any, today)) continue;
     try {
       const { data: app } = await supabaseAdmin
         .from("applications")

@@ -238,6 +238,20 @@ export async function completeSigning(
   } catch (e) {
     console.error("[esign] reservation confirmation check failed", e);
   }
+  // Competing unsigned rental agreements on this car expire once this renter signs.
+  try {
+    const vehicleId = (ag as any)?.vehicle_id ?? null;
+    if (vehicleId && ag?.application_id) {
+      const { expireCompetingUnsignedAgreements } = await import("@/lib/rented-vehicle-agreements.server");
+      await expireCompetingUnsignedAgreements(admin, {
+        vehicleId: String(vehicleId),
+        keepApplicationId: String(ag.application_id),
+        reason: "another renter signed the rental agreement",
+      });
+    }
+  } catch (e) {
+    console.error("[esign] competing agreement expiry failed", e);
+  }
   return { result: "won", archived };
 }
 

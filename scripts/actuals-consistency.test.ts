@@ -109,11 +109,12 @@ const ROWS: Record<string, unknown>[] = [
 ];
 const LEDGER = ROWS.map(ledgerPaymentFromRow);
 const WEEK = { from: "2026-11-29", through: "2026-12-05" };
-// Collected Nov 29..Dec 5: 350 + 135.23 + 400 + 50 = 935.23 (deposit, pending and void rows never count).
-const WEEK_TOTAL = 935.23;
+// Collected Nov 29..Dec 5: 350 + 400 + 50 = 800. The $135.23 toll is pass-through
+// with no fee on the row, so it adds $0 revenue (deposit, pending and void never count).
+const WEEK_TOTAL = 800;
 const NOV = { from: "2026-11-01", through: "2026-11-30" };
-// November: 350 + 135.23 + 375 + 25 = 885.23.
-const NOV_TOTAL = 885.23;
+// November: 350 + 375 + 25 = 750. Toll principal is not revenue.
+const NOV_TOTAL = 750;
 
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
 

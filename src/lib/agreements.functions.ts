@@ -847,6 +847,14 @@ async function prepareAgreement(admin: any, applicationId: string, prep?: Agreem
   // Never for an amendment: it carries its own no-fee preparation.
   if (!prep && !amendment && lib?.key === DEFAULT_LIBRARY_KEY) prep = await autoSendPrep(admin, applicationId);
   const built = await buildMergeData(admin, applicationId, vehicleId, prep, amendment?.weeklyRate, amendment?.swap);
+  if (!amendment) {
+    const { rentedVehicleAgreementBlocker } = await import("@/lib/rented-vehicle-agreements.server");
+    const why = await rentedVehicleAgreementBlocker(admin, {
+      applicationId,
+      vehicleId: built.namedVehicleId ?? (built.app?.vehicle_id as string | null) ?? vehicleId ?? null,
+    });
+    if (why) built.blockers.push({ field: "vehicle_id", label: "Vehicle Already Rented", why });
+  }
   const tpl = lib ? await libraryWithDraft(admin, lib) : (saved as { body: string; meta: TemplateMeta });
   let tplBody = tpl.body;
   if (prep) {
@@ -1534,13 +1542,16 @@ export async function hasOpenOrSignedAgreement(
 ): Promise<boolean> {
   const { data } = await admin
     .from("agreements")
-    .select("id,metadata,rental_id,created_at")
+    .select("id,metadata,rental_id,created_at,source,title,status,signed_at,voided_at")
     .eq("application_id", applicationId)
     .in("status", ["sent", "viewed", "signed"])
     .limit(50);
+  const { isNoticeDocument } = await import("@/lib/unsigned-agreements");
   // First To Pay: a Car Taken agreement (someone else paid first) is not one
   // they can act on, so staff and FLEET can send an updated one for another car.
-  const live = ((data ?? []) as AgreementScopeRow[]).filter((a) => !a?.metadata?.car_taken);
+  // Notice documents (Insurance Cancellation, Lease Termination, standalone PDFs)
+  // are not rental agreements and never block a send.
+  const live = ((data ?? []) as AgreementScopeRow[]).filter((a) => !a?.metadata?.car_taken && !isNoticeDocument(a as any));
   if (!live.length) return false;
   const { currentRentalScope } = await import("@/lib/returning-renter.server");
   const scope = await currentRentalScope(admin, applicationId);

@@ -7,7 +7,9 @@ All endpoints: `POST`, JSON body (exceptions: `vehicle-expenses` also answers `G
 "FLEET (automated)". FLEET may decline (`applicant-decision`, reason required;
 the decline email and text send unless `skip_notify` is true) and may append
 profile notes (`profile-note`, or `note` on a decision). FLEET never marks
-anyone insured or verified, and never touches billing. Renter
+anyone insured or verified. Billing writes go only through the audited
+endpoints (`mark-paid`, `credits`, `fee-log`, `rental-pause`, `late-fee-forgive`,
+`custom-payment-link`). Renter
 texts the site sends go from the 888 line, 8 AM to 9 PM ET, with consent and
 STOP checked.
 
@@ -37,6 +39,12 @@ Base: `https://drivereal.com/api/public/fleet/`
 | `refund-reservation` | refund a paid Reservation Fee for one of the six refundable reasons (idempotent; one per fee) | [reservation-fee-refunds.md](reservation-fee-refunds.md) |
 | `reservation-fee-link` | get the $50 Reservation Fee Checkout link for a signed applicant (reuses the open one; sends nothing) | [fleet-reservation-fee-link.md](fleet-reservation-fee-link.md) |
 | `custom-payment-link` | create a Stripe Payment Link for selected open rent / late-fee / fee rows on a rental (negotiated amount allowed; sends nothing) | [fleet-custom-payment-link.md](fleet-custom-payment-link.md) |
+| `mark-paid` | mark an open rent/fee row paid (method, amount, reference/note); idempotent; audited | below |
+| `credits` | apply a non-cash credit to a renter's ledger and sync the Stripe invoice; idempotent; audited | below |
+| `fee-log` | log a toll/ticket/damage/recovery/other fee with pass-through principal vs our fee; idempotent; audited | below |
+| `rental-pause` | Pause / Arrangement and Resume (PR 815); audited | below |
+| `repo` | one-click Repo (PR 815); audited | below |
+| `late-fee-forgive` | forgive specific late-fee days or a partial amount (Manage Late Fees) and sync Stripe; idempotent; audited | below |
 | `vehicle-maintenance` | read: mileage log, oil next service due, monthly inspection and its history | [below](#vehicle-maintenance) |
 | `mileage-reading` | append one mileage log entry, optional photo (switch, Off) | [below](#mileage-reading) |
 | `service-due` | set the next oil service due miles and date (switch, Off) | [below](#service-due) |
@@ -74,12 +82,12 @@ FLEET cannot set or clear this pause; staff clear it on the driver profile
 - Close or reopen an application; clear a Needs Staff flag or a handoff.
   Decline is `applicant-decision` with `decision: "decline"`.
 - Run or record a background check or MVR; verify insurance; verify a license.
-- Charge or waive anything, or refund anything except a paid Reservation Fee
-  through `refund-reservation` (six refundable reasons only; one refund per
-  fee). Change a rate directly. (A new rate for an active rental goes only
-  through `amend-agreement`: it is pending until the renter signs the updated
-  agreement, and Stripe is never changed by FLEET except for that Reservation
-  Fee refund.)
+- Refund anything except a paid Reservation Fee through `refund-reservation`
+  (six refundable reasons only; one refund per fee). Change a rate directly.
+  (A new rate for an active rental goes only through `amend-agreement`: it is
+  pending until the renter signs the updated agreement.) Mark-paid, credits,
+  fee logging, pause/resume and late-fee forgiveness go through the audited
+  Fleet billing endpoints above.
 - Propose a weekly rate outside $200–$1,000 (staff only).
 - Complete the pickup checklist, activate a rental, record a return, end a rental.
 - File a signed agreement or a rental application (eSign and staff only), or

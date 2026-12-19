@@ -52,7 +52,8 @@ date, amount and status (Unpaid, Paid, Forgiven, No Fee (Payment Deal)).
 - Owner can Undo a forgiveness; it puts back exactly what came off the row.
 - Nothing is sent to the renter and no Stripe charge is touched.
 
-Before `proposed/late-fee-forgiveness-table.sql` is applied (needs Dolmar's
-approval), Forgive All and whole days from the oldest are saved as a staff
-waiver (`rent_late_fee_waivers`); part of a fee, a later day on its own, and
-Undo say they need the update and change nothing.
+Before `supabase/migrations/20261219180000_late_fee_forgiveness.sql` is applied
+(needs Dolmar's approval; do not apply to a live DB), Forgive All and whole
+days from the oldest are saved as a staff waiver (`rent_late_fee_waivers`);
+part of a fee, a later day on its own, and Undo say they need the update and
+change nothing.

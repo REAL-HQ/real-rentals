@@ -23,8 +23,11 @@ import { isNoAutomationStatus } from "@/lib/application-status";
 import { cleanText, fleetAdmin, fleetJson, fleetRequestBody, tableMissing, UUID_RE, type FleetDeps } from "@/lib/fleet-api.server";
 import { paymentOwed, reportedOwes, standingFromPaymentRow } from "@/lib/rental-owes";
 import { renterBalance } from "@/lib/renter-balance";
-import { LEDGER_PAYMENT_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow } from "@/lib/rental-ledger";
+import { LEDGER_PAYMENT_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, collectedInRange } from "@/lib/rental-ledger";
 import { isUnpaidReservationFee } from "@/lib/payments-summary";
+import { isNoticeDocument, isUnsignedRentalAgreement } from "@/lib/unsigned-agreements";
+import { weekStart } from "@/lib/money-rules";
+import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "@/lib/pass-through";
 import { type DailyRentPlan } from "@/lib/rent-standing";
 import { fleetContactsFor, lookupLeadByContact } from "@/lib/driver-contacts.server";
 import { missingItems, type MissingItemKey } from "@/lib/missing-items";
@@ -71,7 +74,7 @@ const APP_COLS =
   "id,full_name,email,phone,status,created_at,updated_at,contacted_at,reviewed_at,vehicle_id,weekly_rent,deposit_amount,deposit_status,deposit_paid," +
   "contract_start_date,pickup_date,pickup_time,background_check_status,insurance_status,card_on_file_at,card_last4,sms_consent,sms_opt_out_at,sms_consent_phone," +
   "license_photo_url,profile_screenshot_url,income_proof_url,vehicle_size,expected_duration,gig_status,drive_type,deleted_at,primary_application_id,legal_hold";
-const AGR_COLS = "id,application_id,rental_id,status,sent_at,viewed_at,signed_at,voided_at,token_expires_at,email_status,sms_status,created_at";
+const AGR_COLS = "id,application_id,rental_id,status,sent_at,viewed_at,signed_at,voided_at,token_expires_at,email_status,sms_status,created_at,source,title,metadata";
 const RENTAL_COLS =
   "id,application_id,vehicle_id,status,start_date,end_date,weekly_rate,autopay_active,payment_status,card_last4,card_on_file_at,next_payment_due," +
   "reservation_deposit_required,reservation_deposit_amount,reservation_deposit_status,balance_due_cents,reservation_note,created_at";
@@ -212,7 +215,11 @@ export function computeJourney(i: JourneyInput) {
   const { app, now } = i;
   const status = String(app.status ?? "").toLowerCase();
   const missing: MissingItemKey[] = missingItems(app as any, i.docs as any);
-  const liveAgreements = i.agreements.filter((a) => !a.voided_at && a.status !== "voided").sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+  const liveAgreements = i.agreements.filter((a) => {
+    if (a.voided_at || a.status === "voided") return false;
+    if (a.status === "signed" && a.signed_at) return !isNoticeDocument(a);
+    return isUnsignedRentalAgreement(a, now);
+  }).sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
   const agreement = liveAgreements[0] ?? null;
   const signed = liveAgreements.find((a) => a.signed_at && a.status === "signed") ?? null;
   const rentals = [...i.rentals].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
@@ -339,7 +346,8 @@ export async function leadStatus(admin: Admin, leadId: string, now: Date) {
     botPauseFor(admin, leadId),
     activeStaffTextPause(admin, app.phone ?? null, now),
   ]);
-  const j = computeJourney({ app, docs: arr(docs), agreements: arr(agreements), rentals: arr(rentals), payments: arr(payments), needsStaff, botPause, now });
+  const liveAgreements = arr(agreements).filter((g) => String(g.status) === "signed" || isUnsignedRentalAgreement(g, now) || (String(g.status) === "voided"));
+  const j = computeJourney({ app, docs: arr(docs), agreements: liveAgreements, rentals: arr(rentals), payments: arr(payments), needsStaff, botPause, now });
   const rentalPayments = j.rental ? arr(payments).filter((p) => !p.rental_id || p.rental_id === j.rental!.id) : arr(payments);
   const lastIn = arr(quoIn)[0] ?? null;
   const lastOut = arr(outMsg)[0] ?? null;
@@ -417,13 +425,18 @@ export async function fleetDigest(admin: Admin, now: Date) {
   const in2 = easternDate(new Date(now.getTime() + 2 * 86400_000));
   const since24 = new Date(now.getTime() - 86400_000).toISOString();
   const since7d = new Date(now.getTime() - 7 * 86400_000).toISOString();
-  const [appsRes, agrRes, rentRes, payRes, nsRes, whRes] = await Promise.all([
+  const weekFrom = weekStart(today);
+  const [appsRes, agrRes, rentRes, payRes, nsRes, whRes, waitRes, holdRes, paidRes, tollRes] = await Promise.all([
     admin.from("applications").select("id,full_name,status,vehicle_id,created_at,insurance_status,primary_application_id,contact_status").in("status", [...OPEN_STAGES, "active"]).is("deleted_at", null).limit(2000),
     admin.from("agreements").select(AGR_COLS).in("status", [...OPEN_AGREEMENT, "signed"]).is("voided_at", null).limit(2000),
     admin.from("rentals").select(RENTAL_COLS).in("status", ["active", ...OPEN_RENTAL_STATUSES, "closed"]).limit(2000),
     admin.from("payments").select(PAY_COLS).not("status", "in", `(${SETTLED_PAYMENT.join(",")})`).limit(2000),
     admin.from("fleet_review_decisions").select("application_id,reason,escalation_codes,created_at").eq("decision", "needs_staff").is("resolved_at", null).order("created_at", { ascending: true }).limit(500),
     admin.from("fleet_webhook_deliveries").select("event_type,status,created_at").gte("created_at", since24).limit(5000),
+    admin.from("waitlist").select("id,status").eq("status", "waiting").limit(5000),
+    admin.from("application_waitlist_holds").select("id,application_id").is("removed_at", null).limit(2000),
+    admin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", ["paid", "refunded"]).gte("paid_date", weekFrom).lte("paid_date", today).limit(5000),
+    admin.from("toll_charges").select(TOLL_LINK_COLUMNS).not("payment_id", "is", null).limit(5000),
   ]);
   if (appsRes.error) throw new Error("Could not read applications.");
   // Declined and Unqualified leads are closed: not in FLEET's queues (renters stay).
@@ -433,7 +446,7 @@ export async function fleetDigest(admin: Admin, now: Date) {
   const stages: Record<string, number> = {};
   for (const a of apps) stages[a.status] = (stages[a.status] ?? 0) + 1;
 
-  const agreements = arr(agrRes);
+  const agreements = arr(agrRes).filter((g) => isUnsignedRentalAgreement(g, now) || String(g.status) === "signed");
   const agrBy = new Map<string, any[]>();
   for (const g of agreements) if (g.application_id) (agrBy.get(g.application_id) ?? agrBy.set(g.application_id, []).get(g.application_id)!).push(g);
   const rentals = arr(rentRes);
@@ -443,7 +456,7 @@ export async function fleetDigest(admin: Admin, now: Date) {
   const approved = apps.filter((a) => a.status === "approved");
   const approvedNoVehicle = approved.filter((a) => !a.vehicle_id);
   const approvedNoAgreement = approved.filter((a) => a.vehicle_id && !(agrBy.get(a.id) ?? []).length);
-  const unsigned = agreements.filter((g) => OPEN_AGREEMENT.includes(g.status) && byId.has(g.application_id));
+  const unsigned = agreements.filter((g) => isUnsignedRentalAgreement(g, now) && byId.has(g.application_id));
   const signedIds = new Set(agreements.filter((g) => g.status === "signed").map((g) => g.application_id));
   const signedNoPickup = approved.filter((a) => signedIds.has(a.id) && !reservedBy.has(a.id));
   const pickups = rentals
@@ -530,6 +543,16 @@ export async function fleetDigest(admin: Admin, now: Date) {
       failed_payments_7d: failedRecent.length,
       open_balance_total: money(payments.reduce((s, p) => s + owed(p), 0)),
       returned_with_balance: returnedWithBalance.length,
+      collected_revenue_this_week: (() => {
+        const paid = arr(paidRes).map((p) => ledgerPaymentFromRow(p));
+        const links = passThroughByPayment(arr(tollRes).map((r) => tollLinkFromRow(r)), arr(paidRes));
+        return collectedInRange(paid, weekFrom, today, links).total;
+      })(),
+    },
+    waitlist: {
+      count: waitRes?.error ? 0 : arr(waitRes).length,
+      waiting: waitRes?.error ? 0 : arr(waitRes).length,
+      approved_queue: holdRes?.error ? 0 : arr(holdRes).length,
     },
     webhooks_24h: { delivered: whCount("delivered"), pending: whCount("pending"), failed: whCount("failed"), skipped: whCount("skipped") },
     staff_actions: staffActions,

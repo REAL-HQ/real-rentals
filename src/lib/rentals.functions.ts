@@ -641,6 +641,20 @@ export async function activateRentalCore(
     } catch (e) {
       console.error("[activate] reservation fee credit failed", e);
     }
+    // Competing unsigned rental agreements on this car expire once it is rented.
+    try {
+      const vehicleId = (rental as any).vehicle_id ?? data.vehicleId ?? null;
+      if (vehicleId) {
+        const { expireCompetingUnsignedAgreements } = await import("@/lib/rented-vehicle-agreements.server");
+        await expireCompetingUnsignedAgreements(supabaseAdmin, {
+          vehicleId: String(vehicleId),
+          keepApplicationId: data.applicationId,
+          reason: "vehicle became actively rented",
+        });
+      }
+    } catch (e) {
+      console.error("[activate] competing agreement expiry failed", e);
+    }
     // Partner-owned car: tell the owner it went out on rent (no renter details).
     // Switch partner_rental_notice, OFF by default. Never blocks activation.
     await import("@/lib/partner-notices.server")

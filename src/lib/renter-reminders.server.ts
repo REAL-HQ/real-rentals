@@ -349,7 +349,7 @@ export async function runRenterReminders(admin: Admin, deps: ReminderDeps = {}):
     const since = new Date(now.getTime() - 48 * 3600_000).toISOString();
     const { data: ags } = await admin
       .from("agreements")
-      .select("id,status,application_id,rental_id,sent_at,signed_at,voided_at,token_expires_at,signer_email,metadata")
+      .select("id,status,application_id,rental_id,sent_at,signed_at,voided_at,token_expires_at,signer_email,metadata,source,title")
       .in("status", ["sent", "viewed"])
       .gte("sent_at", since)
       .limit(200);
@@ -358,6 +358,8 @@ export async function runRenterReminders(admin: Admin, deps: ReminderDeps = {}):
       // First To Pay: no "please sign" reminder for an agreement whose car went to someone else.
       if (a.metadata?.car_taken) continue;
       if (a.token_expires_at && new Date(a.token_expires_at).getTime() <= now.getTime()) continue;
+      const { isUnsignedRentalAgreement } = await import("@/lib/unsigned-agreements");
+      if (!isUnsignedRentalAgreement(a, now)) continue;
       const steps = dueAgreementStep({ sent_at: a.sent_at }, now);
       if (!steps.length) continue;
       const { data: app } = await admin.from("applications").select("id,full_name,phone,email").eq("id", a.application_id).maybeSingle();
