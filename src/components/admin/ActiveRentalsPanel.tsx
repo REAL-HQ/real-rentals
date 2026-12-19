@@ -40,6 +40,7 @@ import { getRentalLateFeeDeals, getRentalLateFees, type RentalLateFeeStatus } fr
 import type { LateFeeDealChip } from "@/lib/late-fee-deals";
 import { money } from "@/lib/rent-reminders";
 import { RecordPaymentDialog, WaiveLateFeeDialog, lateFeeLabel } from "./RentPaymentActions";
+import { CustomPaymentLinkDialog } from "./CustomPaymentLinkDialog";
 import { autopayRowLabel, formatChargeDate } from "@/lib/autopay-status";
 import { OverdueStatus } from "./OverdueStatus";
 import { ManageLateFeesDialog } from "./ManageLateFeesDialog";
@@ -102,7 +103,7 @@ export function ActiveRentalsPanel({
   const invalidate = useInvalidateLedger();
   // Reload this board and every other money view (the version bump reloads this one).
   const refresh = () => invalidate();
-  const [dialog, setDialog] = useState<{ kind: "pay" | "waive" | "return" | "fees"; row: ActiveRentalRow } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "pay" | "waive" | "return" | "fees" | "link"; row: ActiveRentalRow } | null>(null);
 
   useEffect(() => {
     if (previewRows) return;
@@ -386,6 +387,7 @@ export function ActiveRentalsPanel({
                             {fees.get(row.id)?.mode === "manual" ? (
                               <DropdownMenuItem onSelect={() => setDialog({ kind: "pay", row })}>Record Payment</DropdownMenuItem>
                             ) : null}
+                            <DropdownMenuItem onSelect={() => setDialog({ kind: "link", row })}>Payment Link</DropdownMenuItem>
                             {fees.get(row.id) ? (
                               <DropdownMenuItem onSelect={() => setDialog({ kind: "fees", row })}>Manage Late Fees</DropdownMenuItem>
                             ) : null}
@@ -420,6 +422,9 @@ export function ActiveRentalsPanel({
           </table>
         </AdminTableScroll>
       )}
+      {dialog?.kind === "link" ? (
+        <CustomPaymentLinkDialog open onClose={() => setDialog(null)} rentalId={dialog.row.id} driverName={dialog.row.driverName} />
+      ) : null}
       {dialog?.kind === "pay" ? (
         <RecordPaymentDialog
           open

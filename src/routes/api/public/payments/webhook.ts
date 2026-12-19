@@ -431,7 +431,7 @@ export async function warnUnmatchedPayment(admin: any, pi: any, status: 'paid' |
   }
 }
 
-async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed') {
+async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed', env: StripeEnv = 'live') {
   // A declined card inside the Add Driver Checkout is not a failed rent payment:
   // the $100 stays owed on its own row, the renter can try again in Checkout,
   // and the rental, its payment status and the failure notices are untouched.
@@ -481,15 +481,35 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
     }
   } else {
     // Intents created elsewhere (legacy): keyed by intent id, inserted once.
-    const { data: existing } = await admin.from('payments').select('id').eq('stripe_payment_intent_id', pi.id).maybeSingle();
+    let { data: existing } = await admin.from('payments').select('id').eq('stripe_payment_intent_id', pi.id).maybeSingle();
     // A payment deal link (metadata.rentalId, amount = the deal total): the deal row is marked
     // paid and the deal week gets its own paid row (payment-deal-settle.server.ts). Checked on
     // every paid event, including replays, so a step that failed partway is finished.
     const dealSettled = status === 'paid' && !!rentalId
       ? (await (await import('@/lib/payment-deal-settle.server')).settlePaymentDealIntent(admin, pi, today())).handled
       : false;
+    let customSettled = false;
     if (dealSettled) {
       changed = 1;
+    } else if (status === 'paid') {
+      // Custom Payment Link (payment_row_ids / custom_balance): settle the named
+      // rows here so the legacy insert never writes a standalone fee. Fallback
+      // oldest-open-balance for links without those keys stays in recordOneOff.
+      const { reconcileCustomPayment, shouldReconcileCustom } = await import("@/lib/custom-payment-link.server");
+      if (shouldReconcileCustom(pi.metadata ?? {})) {
+        const stripe = webhookDeps.stripe ?? createStripeClient(env);
+        const reconciled = await reconcileCustomPayment(admin, stripe, { paymentIntentId: pi.id, paymentIntent: pi, rentalId: rentalId ?? (pi.metadata?.rental_id as string | undefined) ?? null });
+        if (reconciled.handled) {
+          customSettled = true;
+          changed = 1;
+          existing = existing ?? { id: reconciled.paidRowIds[0] ?? pi.id };
+        } else {
+          customSettled = true;
+        }
+      }
+    }
+    if (dealSettled || customSettled) {
+      // Deal or custom-balance reconcile already wrote the ledger.
     } else if (existing) {
       let q = admin.from('payments').update(status === 'paid'
         ? { status: 'paid', paid_date: today(), balance_due: 0, failure_reason: null }
@@ -1411,6 +1431,9 @@ function unownedIntent(pi: any): boolean {
   // path, so the one-off recorder must still see it.
   // applicationId / agreementId alone are not ownership: the intent path writes
   // nothing without paymentIds or rentalId (FLEET pickup links, Nov 27 2026).
+  // Custom balance links carry rentalId plus payment_row_ids; the one-off
+  // recorder still has to see them so checkout and intent events agree.
+  if (m.payment_row_ids || m.reason === 'custom_balance') return true;
   return !m.paymentIds && !m.rentalId && m.reason !== 'reservation_fee';
 }
 
@@ -1420,7 +1443,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       await handleCheckoutCompleted(event.data.object, env);
       break;
     case 'payment_intent.succeeded':
-      await upsertPaymentFromPaymentIntent(event.data.object, 'paid');
+      await upsertPaymentFromPaymentIntent(event.data.object, 'paid', env);
       await holdReservationAfterFee(event.data.object);
       if (event.data.object?.metadata?.reason === 'add_driver') {
         // Moves the Add Driver request to Paid once its $100 row is paid. Never throws.
@@ -1445,7 +1468,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       }
       break;
     case 'payment_intent.payment_failed':
-      await upsertPaymentFromPaymentIntent(event.data.object, 'failed');
+      await upsertPaymentFromPaymentIntent(event.data.object, 'failed', env);
       break;
     case 'invoice.paid':
     case 'invoice.payment_succeeded': {
