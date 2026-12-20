@@ -418,15 +418,15 @@ export function MetricCard({
   const hasDelta = typeof delta === "number";
   const positive = (delta ?? 0) >= 0;
   const palette = urgent
-    ? { bg: "#FEE2E2", border: "#FCA5A5", title: "#991B1B", value: "#DC2626", iconBg: "#FECACA" }
-    : { bg: "#EFF6FF", border: "#BFDBFE", title: "#1E40AF", value: "#1D4ED8", iconBg: "#DBEAFE" };
+    ? { iconBg: "#FEE2E2", icon: "#DC2626" }
+    : { iconBg: "#EFF6FF", icon: "#1D4ED8" };
   return (
     <div
       className="overflow-hidden rounded-xl border px-4 py-3.5"
-      style={{ backgroundColor: palette.bg, borderColor: palette.border }}
+      style={{ backgroundColor: "#FFFFFF", borderColor: "#E5E7EB" }}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[13px] font-semibold" style={{ color: palette.title }}>{label}</div>
+        <div className="text-[13px] font-semibold" style={{ color: "#374151" }}>{label}</div>
         <div className="flex items-center gap-1">
           {hasDelta && (
             <span
@@ -437,21 +437,21 @@ export function MetricCard({
               {Math.abs(delta!)}%
             </span>
           )}
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: palette.iconBg, color: palette.value }}>
-            <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: palette.iconBg, color: palette.icon }}>
+            <Icon className="h-4 w-4" strokeWidth={1.75} />
           </span>
         </div>
       </div>
-      <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums sm:text-[26px]" style={{ color: palette.value }}>
+      <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums sm:text-[26px]" style={{ color: "#111827" }}>
         {value}
       </div>
       {hint && (
-        <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>
+        <div className="mt-1 truncate text-xs" style={{ color: "#6B7280" }}>
           {hint}
         </div>
       )}
       {deltaLabel && hasDelta && (
-        <div className="mt-0.5 text-[10px]" style={{ color: palette.title }}>
+        <div className="mt-0.5 text-[10px]" style={{ color: "#6B7280" }}>
           {deltaLabel}
         </div>
       )}

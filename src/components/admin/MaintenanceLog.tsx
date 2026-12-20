@@ -115,19 +115,19 @@ function MaintenanceDueTileLive() {
       data-testid="maintenance-due-tile"
       className="group relative overflow-hidden rounded-xl border px-4 py-3.5"
       style={{
-        backgroundColor: overdue > 0 ? "#FEE2E2" : dueSoon > 0 ? "#FEF9C3" : "#DCFCE7",
-        borderColor: overdue > 0 ? "#FCA5A5" : dueSoon > 0 ? "#FDE047" : "#86EFAC",
-        color: overdue > 0 ? "#991B1B" : dueSoon > 0 ? "#854D0E" : "#166534",
+        backgroundColor: "#FFFFFF",
+        borderColor: "#E5E7EB",
+        color: "#374151",
       }}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] font-semibold">Maintenance Due</div>
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: overdue > 0 ? "#FECACA" : dueSoon > 0 ? "#FEF08A" : "#BBF7D0", color: overdue > 0 ? "#DC2626" : dueSoon > 0 ? "#A16207" : "#15803D" }}>
-          <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: overdue > 0 ? "#FEE2E2" : dueSoon > 0 ? "#FEF9C3" : "#DCFCE7", color: overdue > 0 ? "#DC2626" : dueSoon > 0 ? "#A16207" : "#15803D" }}>
+          <Wrench className="h-4 w-4" strokeWidth={1.75} />
         </span>
       </div>
-      <div className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight sm:text-[26px]" style={{ color: overdue > 0 ? "#DC2626" : dueSoon > 0 ? "#A16207" : "#15803D" }}>{title}</div>
-      <div className="mt-1 truncate text-xs">{hint}</div>
+      <div className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight sm:text-[26px]" style={{ color: "#111827" }}>{title}</div>
+      <div className="mt-1 truncate text-xs" style={{ color: "#6B7280" }}>{hint}</div>
     </Link>
   );
 }
