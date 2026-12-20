@@ -2,13 +2,14 @@ import type { LucideIcon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 /** Full-color pastel KPI fills from Payments PR #824. No gradients, no top accent stripe. */
-export type KpiCardTone = "green" | "yellow" | "red" | "blue";
+export type KpiCardTone = "green" | "yellow" | "red" | "blue" | "neutral";
 
 export const KPI_CARD_TONES: Record<KpiCardTone, { bg: string; border: string; title: string; value: string; iconBg: string }> = {
   green: { bg: "#DCFCE7", border: "#86EFAC", title: "#166534", value: "#15803D", iconBg: "#BBF7D0" },
   yellow: { bg: "#FEF9C3", border: "#FDE047", title: "#854D0E", value: "#A16207", iconBg: "#FEF08A" },
   red: { bg: "#FEE2E2", border: "#FCA5A5", title: "#991B1B", value: "#DC2626", iconBg: "#FECACA" },
   blue: { bg: "#EFF6FF", border: "#BFDBFE", title: "#1E40AF", value: "#1D4ED8", iconBg: "#DBEAFE" },
+  neutral: { bg: "#FFFFFF", border: "#E5E7EB", title: "#111827", value: "#111827", iconBg: "#F3F4F6" },
 };
 
 export const KPI_CARD_VALUE_CLASS = "mt-1.5 text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap sm:text-[26px]";

@@ -550,7 +550,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Available"
           value={statValue(stats?.available)}
-          tone="green"
+          tone="neutral"
           icon={CheckCircle2}
           active={statusFilter === "available"}
           onClick={() => setList({ status: "available" })}

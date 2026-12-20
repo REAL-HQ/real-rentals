@@ -454,7 +454,7 @@ describe("filled summary cards", () => {
       "earnings-kpi-revenue": "background-color:#DCFCE7",
       "earnings-kpi-expenses": "background-color:#FEE2E2",
       "earnings-kpi-projected": "background-color:#FEF9C3",
-      "earnings-kpi-projected-net": "background-color:#DCFCE7",
+      "earnings-kpi-projected-net": "background-color:#EFF6FF",
     };
     for (const [id, fill] of Object.entries(fills)) {
       const idx = html.indexOf(`data-testid="${id}"`);

@@ -634,7 +634,7 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
       Revenue: { bg: "#DCFCE7", value: "#15803D" },
       Expenses: { bg: "#FEE2E2", value: "#DC2626" },
       "Upcoming Revenue": { bg: "#FEF9C3", value: "#A16207" },
-      "Projected Net": { bg: "#DCFCE7", value: "#15803D" },
+      "Projected Net": { bg: "#EFF6FF", value: "#1D4ED8" },
     };
     for (const part of dec.parts.filter((p) => !p.filled)) {
       expect(part.markup).toMatch(/^<div class="min-w-0 overflow-hidden rounded-xl border px-4 py-3.5/);
@@ -648,6 +648,7 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(kpiNumberColor("green")).toBe("#15803D");
     expect(kpiNumberColor("yellow")).toBe("#A16207");
     expect(kpiNumberColor("red")).toBe("#DC2626");
+    expect(kpiNumberColor("blue")).toBe("#1D4ED8");
   });
 
   test("contrast of each hue as a number on white, recorded (none is darkened except yellow)", () => {

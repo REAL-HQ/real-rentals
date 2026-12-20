@@ -440,14 +440,15 @@ export const KPI_CARDS = [
   { id: "expenses", label: "Expenses", tone: "red" },
   { id: "profit", label: "Actual Net (So Far)", tone: "green" },
   { id: "projected", label: "Upcoming Revenue", tone: "yellow" },
-  { id: "projected-net", label: "Projected Net", tone: "green" },
+  { id: "projected-net", label: "Projected Net", tone: "blue" },
 ] as const;
-export type KpiTone = "green" | "red" | "yellow" | "orange";
+export type KpiTone = "green" | "red" | "yellow" | "orange" | "blue";
 
 /** Pastel value color for each Earnings KPI tone. */
 export function kpiNumberColor(tone: KpiTone): string {
   if (tone === "yellow") return KPI_CARD_TONES.yellow.value;
   if (tone === "red" || tone === "orange") return KPI_CARD_TONES.red.value;
+  if (tone === "blue") return KPI_CARD_TONES.blue.value;
   return KPI_CARD_TONES.green.value;
 }
 
@@ -600,7 +601,7 @@ function KpiRow({
           />
         ) : null}
       />
-      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
+      <KpiCard id="projected-net" label="Projected Net" tone="blue" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
     </div>
     </div>
   );
@@ -678,7 +679,7 @@ function KpiCard({
       </div>
     );
   }
-  const cardTone: KpiCardTone = tone === "yellow" ? "yellow" : tone === "red" || tone === "orange" ? "red" : "green";
+  const cardTone: KpiCardTone = tone === "yellow" ? "yellow" : tone === "blue" ? "blue" : tone === "red" || tone === "orange" ? "red" : "green";
   const palette = KPI_CARD_TONES[cardTone];
   const Icon = id === "expenses" ? Receipt : id === "projected" ? CalendarClock : TrendingUp;
   const numberStyle: CSSProperties = { color: palette.value, fontSize: KPI_NUMBER_SIZE };

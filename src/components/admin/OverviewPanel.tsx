@@ -1054,7 +1054,7 @@ function ActionCard({
   details: React.ReactNode;
 }) {
   const tone: KpiCardTone =
-    surface === "red" || tint === "red" ? "red" : surface === "yellow" || tint === "amber" ? "yellow" : eyebrow === "Active Renters" ? "green" : "blue";
+    surface === "red" || tint === "red" ? "red" : surface === "yellow" || tint === "amber" ? "yellow" : "blue";
   const palette = KPI_CARD_TONES[tone];
   const badgeBg = tone === "yellow" ? "bg-[#FEF9C3] text-[#A16207] border border-[#FDE047]" : "bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]";
 
