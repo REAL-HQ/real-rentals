@@ -826,22 +826,23 @@ export type DayCashBadge = {
   kind: "paid" | "due" | "failed" | "none";
   label: string;
   title: string;
+  amount: string;
 };
 
-/** Soft-tinted daily total badges for a cash-flow day cell. */
+/** Soft-tinted daily total badges for a cash-flow day cell. Due/Failed always lead Paid. */
 export function dayCashBadges(day: Pick<WeekDay, "collected" | "remaining" | "scheduled" | "received">): DayCashBadge[] {
   const badges: DayCashBadge[] = [];
-  if (day.collected > 0.004) {
-    const money = compactCalendarMoney(day.collected);
-    badges.push({ kind: "paid", label: `+${money.compact} Paid`, title: `+${money.exact} Paid` });
-  }
   const failed = day.scheduled.some((item) => item.status === "overdue" && unpaidPortion(item) > 0.004);
   if (day.remaining > 0.004) {
     const money = compactCalendarMoney(day.remaining);
-    if (failed) badges.push({ kind: "failed", label: `${money.compact} Failed`, title: `${money.exact} Failed` });
-    else badges.push({ kind: "due", label: `${money.compact} Due`, title: `${money.exact} Due` });
+    if (failed) badges.push({ kind: "failed", label: `${money.compact} Failed`, title: `${money.exact} Failed`, amount: money.compact });
+    else badges.push({ kind: "due", label: `${money.compact} Due`, title: `${money.exact} Due`, amount: money.compact });
   }
-  if (badges.length === 0) badges.push({ kind: "none", label: "No Payments", title: "No Payments" });
+  if (day.collected > 0.004) {
+    const money = compactCalendarMoney(day.collected);
+    badges.push({ kind: "paid", label: `+${money.compact} Paid`, title: `+${money.exact} Paid`, amount: money.compact });
+  }
+  if (badges.length === 0) badges.push({ kind: "none", label: "No Payments", title: "No Payments", amount: "" });
   return badges;
 }
 

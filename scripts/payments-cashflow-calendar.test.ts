@@ -66,11 +66,14 @@ describe("compact badge formatting", () => {
     expect(compactCalendarMoney(1_250_000).exact).toBe("$1,250,000.00");
   });
 
-  test("day badges use Paid, Due, Failed, or No Payments", () => {
+  test("day badges put Due or Failed first, then Paid, or No Payments", () => {
     const paid = dayCashBadges({ collected: 350, remaining: 50, scheduled: [{ status: "due", amount: 50, applied: [] } as never], received: [{} as never] });
-    expect(paid.map((b) => b.label)).toEqual(["+$350 Paid", "$50 Due"]);
+    expect(paid.map((b) => b.label)).toEqual(["$50 Due", "+$350 Paid"]);
+    expect(paid[0]).toMatchObject({ kind: "due", amount: "$50" });
     const failed = dayCashBadges({ collected: 0, remaining: 50, scheduled: [{ status: "overdue", amount: 50, applied: [] } as never], received: [] });
-    expect(failed[0]).toMatchObject({ kind: "failed", label: "$50 Failed" });
+    expect(failed[0]).toMatchObject({ kind: "failed", label: "$50 Failed", amount: "$50" });
+    const paidOnly = dayCashBadges({ collected: 350, remaining: 0, scheduled: [], received: [{} as never] });
+    expect(paidOnly.map((b) => b.label)).toEqual(["+$350 Paid"]);
     expect(dayCashBadges({ collected: 0, remaining: 0, scheduled: [], received: [] })[0]!.label).toBe("No Payments");
   });
 });

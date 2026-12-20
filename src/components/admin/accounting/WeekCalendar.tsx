@@ -427,21 +427,43 @@ function DayTile({
         </div>
         <div className="text-[10px] tabular-nums text-[#8A8A93]">{paidCount}/{paidCount + dueCount}</div>
       </div>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {badges.map((badge) => (
-          <span
-            key={badge.kind}
-            title={badge.title}
-            className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap ${
-              badge.kind === "paid" ? "bg-[#E8F8EC] text-[#1F7F36]"
-                : badge.kind === "due" ? "bg-[#FFF4E5] text-[#C93400]"
-                  : badge.kind === "failed" ? "bg-[#FDECEC] text-[#D70015]"
-                    : "text-[#8A8A93]"
-            }`}
-          >
-            {badge.label}
-          </span>
-        ))}
+      <div className="mt-1 flex flex-wrap items-end gap-1" data-testid={`week-day-badges-${day.date}`}>
+        {badges.map((badge) => {
+          if (badge.kind === "due" || badge.kind === "failed") {
+            const failed = badge.kind === "failed";
+            return (
+              <span
+                key={badge.kind}
+                title={badge.title}
+                className={`inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "bg-[#FDECEC] text-[#D70015]" : "bg-[#FFF4E5] text-[#C93400]"}`}
+              >
+                <span className={`font-bold leading-none ${compact ? "text-[15px]" : "text-[19px]"}`}>{badge.amount}</span>
+                <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>{failed ? "Failed" : "Due"}</span>
+              </span>
+            );
+          }
+          if (badge.kind === "paid") {
+            const paidOnly = badges.length === 1;
+            return (
+              <span
+                key={badge.kind}
+                title={badge.title}
+                className={`rounded-full bg-[#E8F8EC] font-medium tabular-nums whitespace-nowrap text-[#1F7F36] ${
+                  paidOnly
+                    ? compact ? "px-1.5 py-0.5 text-[12px]" : "px-2 py-0.5 text-[13px]"
+                    : "px-1.5 py-0.5 text-[10px]"
+                }`}
+              >
+                {badge.label}
+              </span>
+            );
+          }
+          return (
+            <span key={badge.kind} title={badge.title} className="text-[10px] font-medium text-[#8A8A93]">
+              {badge.label}
+            </span>
+          );
+        })}
       </div>
       <ul className="mt-1.5 space-y-1">
         {day.received.map((item) => {
