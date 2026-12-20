@@ -3,7 +3,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { fmtDate } from "@/lib/date-format";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 import { paymentCategoryLabel } from "@/lib/payment-category";
-import { StatusPill, paymentStatusTone } from "./ui";
+import { StatusPill, paymentStatusTone, paymentStatusPillStyle } from "./ui";
 import { LinkedVehicleCell } from "./VehicleCell";
 import type { Payment } from "./types";
 
@@ -52,7 +52,7 @@ export function PaymentDetailDrawer({
                 <div className="shrink-0 text-right text-[20px] font-semibold tabular-nums text-[#111114]">{usd(amount)}</div>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
-                <StatusPill status={statusLabel} tone={paymentStatusTone(statusLabel)}>{statusLabel}</StatusPill>
+                <StatusPill status={statusLabel} tone={paymentStatusTone(statusLabel)} style={paymentStatusPillStyle(statusLabel)}>{statusLabel}</StatusPill>
                 <span className="rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[11px] font-medium text-[#55555E]">{paymentCategoryLabel(payment)}</span>
               </div>
             </SheetHeader>

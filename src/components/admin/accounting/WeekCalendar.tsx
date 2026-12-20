@@ -36,7 +36,7 @@ const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", curren
 
 const STATUS_TONE: Record<WeekItemStatus, { backgroundColor: string; color: string }> = {
   paid: { backgroundColor: STATUS_TINT.green, color: STATUS_TEXT.green },
-  due: { backgroundColor: "#F0F0F2", color: "#55555E" },
+  due: { backgroundColor: "#FEF9C3", color: "#A16207" },
   overdue: { backgroundColor: STATUS_TINT.orange, color: STATUS_TEXT.orange },
 };
 
@@ -300,7 +300,7 @@ export function WeekCalendarView({
         <>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAFB] px-3 py-2" data-testid="week-calendar-totals">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-              <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap" style={{ color: "#C93400" }}>{cal ? usd(cal.totals.projected) : "–"}</strong></span>
+              <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap" style={{ color: "#A16207" }}>{cal ? usd(cal.totals.projected) : "–"}</strong></span>
               <span data-testid="week-total-collected">Collected <strong className="tabular-nums whitespace-nowrap" style={{ color: STATUS_TEXT.green }}>{cal ? usd(cal.totals.collected) : "–"}</strong></span>
               <span data-testid="week-total-remaining">Remaining <strong className="tabular-nums whitespace-nowrap" style={{ color: remainingOverdue ? "#D70015" : "#111114" }}>{cal ? usd(cal.totals.remaining) : "–"}</strong></span>
               <span className="inline-flex min-w-[88px] items-center gap-2">
@@ -312,7 +312,7 @@ export function WeekCalendarView({
             </div>
             <div className="flex items-center gap-3 text-[11px] text-[#8A8A93]">
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#1F7F36]" /> Collected</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#C93400]" /> Upcoming</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#EAB308]" /> Upcoming</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#D70015]" /> Failed</span>
             </div>
           </div>
@@ -460,7 +460,7 @@ function DayTile({
               <span
                 key={badge.kind}
                 title={badge.title}
-                className={`inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "bg-[#FDECEC] text-[#D70015]" : "bg-[#FFF4E5] text-[#C93400]"}`}
+                className={`inline-flex items-baseline gap-1 rounded-md border px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "border-[#FCA5A5] bg-[#FEE2E2] text-[#DC2626]" : "border-[#FDE047] bg-[#FEF9C3] text-[#A16207]"}`}
               >
                 <span className={`font-bold leading-none ${compact ? "text-[15px]" : "text-[19px]"}`}>{badge.amount}</span>
                 <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>{failed ? "Failed" : "Due"}</span>
@@ -511,7 +511,7 @@ function DayTile({
           return (
             <li key={item.key}>
               <button type="button" className="flex w-full items-center gap-1 text-left text-[11px]" title={money.exact} onClick={() => onOpenPayment?.(item.paymentId, item.rentalId)}>
-                <span className={`h-2 w-2 rounded-full ${failed ? "bg-[#D70015]" : "bg-[#C93400]"}`} />
+                <span className={`h-2 w-2 rounded-full ${failed ? "bg-[#D70015]" : "bg-[#EAB308]"}`} />
                 <span className="min-w-0 flex-1 truncate">{person.name}</span>
                 <span className="tabular-nums text-[#55555E]">{money.compact}</span>
               </button>

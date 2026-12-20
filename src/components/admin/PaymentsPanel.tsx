@@ -26,7 +26,7 @@ import { sortRows, type ColumnSort } from "@/lib/admin-table-sort";
 import { cyclePaymentColumnSort, DEFAULT_PAYMENT_SORT, paymentSortFromSearch, paymentSortSearchValue, paidOnDate, paidOnSortValue, sortPaymentsByDue, type PaymentSortKey } from "@/lib/payments-list-sort";
 import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isPaidTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
-import { StatusPill, EmptyState, paymentStatusTone } from "./ui";
+import { StatusPill, EmptyState, paymentStatusTone, paymentStatusPillStyle } from "./ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -787,7 +787,7 @@ export function PaymentsPanel({
                   <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums">–</td>
                   <td className="px-3 text-center whitespace-nowrap" data-testid="payment-status-cell">
                     <div className="flex flex-col items-center justify-center">
-                      <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
+                      <StatusPill status={statusText} tone={paymentStatusTone(statusText)} style={paymentStatusPillStyle(statusText)}>{statusText}</StatusPill>
                       {isDealScheduledRow(u, dealDue) ? null : (
                         <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
                       )}
@@ -863,7 +863,7 @@ export function PaymentsPanel({
                   <td className="px-3 text-center whitespace-nowrap" data-testid="payment-status-cell">
                     <div className="flex flex-col items-center justify-center">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
+                      <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))} style={paymentStatusPillStyle(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -871,7 +871,7 @@ export function PaymentsPanel({
                     >
                       <SelectTrigger className="relative inline-flex h-7 w-auto items-center justify-center whitespace-nowrap border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>span]:line-clamp-none [&>span]:inline-flex [&>span]:items-center [&>svg]:hidden">
                         <span className="relative inline-flex items-center justify-center whitespace-nowrap">
-                          <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>
+                          <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))} style={paymentStatusPillStyle(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>
                             {cover.statusLabel ?? paymentStatusLabel(p, movedDue)}
                           </StatusPill>
                           <ChevronDown className="absolute left-full top-1/2 ml-1 h-3 w-3 -translate-y-1/2 text-[#9A9AA3]" />

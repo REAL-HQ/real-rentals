@@ -35,6 +35,8 @@ describe("payment status badge tone", () => {
   test("every payment status pill uses the payment tone", () => {
     expect(paymentStatusTone("Due Today")).toBe("amber");
     expect(paymentStatusTone("Due")).toBe("amber");
+    expect(panel).toContain("paymentStatusPillStyle");
+    expect(readFileSync(new URL("../src/components/admin/ui.tsx", import.meta.url), "utf8")).toContain('backgroundColor: "#FEF9C3", color: "#A16207"');
     expect(paymentStatusTone("Overdue")).toBe("red");
     expect(paymentStatusTone("Failed")).toBe("red");
     expect(panel).toContain('data-testid="payment-status-cell"');
@@ -42,7 +44,7 @@ describe("payment status badge tone", () => {
     expect(panel).toContain("relative inline-flex items-center justify-center whitespace-nowrap");
     expect(panel).toContain("absolute left-full top-1/2 ml-1 h-3 w-3 -translate-y-1/2");
     expect(panel).toContain("[&>span]:line-clamp-none");
-    expect(panel.match(/<StatusPill status=\{cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\} tone=\{paymentStatusTone\(cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\)\}>/g)?.length).toBe(2);
+    expect(panel.match(/<StatusPill status=\{cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\} tone=\{paymentStatusTone\(cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\)\} style=\{paymentStatusPillStyle\(cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\)\}>/g)?.length).toBe(2);
     expect(panel).not.toMatch(/<StatusPill status=\{p\.status\}>/);
     expect(booking).toContain("tone={paymentStatusTone(cover.statusLabel ?? p.status)}");
   });

@@ -4,10 +4,10 @@ import type { PaymentsCashflowSummary } from "@/lib/payments-cashflow";
 const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: v % 1 ? 2 : 0 })}`;
 
 const TONE = {
-  collected: { bar: "#1F7F36", value: "#1F7F36", iconBg: "#E8F8EC", Icon: CheckCircle2 },
-  upcoming: { bar: "#C93400", value: "#C93400", iconBg: "#FFF4E5", Icon: CalendarClock },
-  overdue: { bar: "#D70015", value: "#D70015", iconBg: "#FDECEC", Icon: AlertTriangle },
-  recovery: { bar: "#636366", value: "#3C3C43", iconBg: "#F0F0F2", Icon: RotateCcw },
+  collected: { bg: "#DCFCE7", border: "#86EFAC", value: "#15803D", label: "#166534", iconBg: "#BBF7D0", Icon: CheckCircle2 },
+  upcoming: { bg: "#FEF9C3", border: "#FDE047", value: "#A16207", label: "#854D0E", iconBg: "#FEF08A", Icon: CalendarClock },
+  overdue: { bg: "#FEE2E2", border: "#FCA5A5", value: "#DC2626", label: "#991B1B", iconBg: "#FECACA", Icon: AlertTriangle },
+  recovery: { bg: "#EFF6FF", border: "#BFDBFE", value: "#1D4ED8", label: "#1E40AF", iconBg: "#DBEAFE", Icon: RotateCcw },
 } as const;
 
 export function PaymentsCashflowCard({ summary }: { summary: PaymentsCashflowSummary }) {
@@ -25,11 +25,12 @@ export function PaymentsCashflowCard({ summary }: { summary: PaymentsCashflowSum
           return (
             <div
               key={cell.key}
-              className="min-w-0 overflow-hidden rounded-2xl border border-[#EDEDF0] border-t-[3px] bg-white px-4 py-3"
-              style={{ borderTopColor: cell.tone.bar }}
+              className="min-w-0 overflow-hidden rounded-xl border px-4 py-3.5"
+              style={{ backgroundColor: cell.tone.bg, borderColor: cell.tone.border }}
               data-testid={`payments-kpi-${cell.key}`}
             >
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[13px] font-semibold" style={{ color: cell.tone.label }}>{cell.label}</div>
                 <span
                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
                   style={{ backgroundColor: cell.tone.iconBg, color: cell.tone.value }}
@@ -39,14 +40,13 @@ export function PaymentsCashflowCard({ summary }: { summary: PaymentsCashflowSum
                 </span>
               </div>
               <div
-                className="mt-1 font-semibold tabular-nums whitespace-nowrap"
-                style={{ color: cell.tone.value, fontSize: "clamp(1.05rem, 1.6vw, 1.55rem)" }}
+                className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap sm:text-[26px]"
+                style={{ color: cell.tone.value }}
                 title={usd(cell.value)}
               >
                 {usd(cell.value)}
               </div>
-              <div className="mt-1 text-[12px] font-medium text-[#111114]">{cell.label}</div>
-              <div className="truncate text-[11px] text-[#8A8A93]">{cell.hint}</div>
+              <div className="mt-1 truncate text-xs" style={{ color: cell.tone.label }}>{cell.hint}</div>
             </div>
           );
         })}
