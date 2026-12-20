@@ -7,6 +7,7 @@ import { ZERO_PARTS, earningsMetrics, type EarningsMetrics } from "@/lib/earning
 import { earningsWeekLabel, isDay } from "@/lib/earnings-week";
 import {
   ACTUAL_NET_LABEL,
+  ACTUAL_NET_SERIES,
   CHART_BAR_OPACITY,
   EARNINGS_BUCKETS,
   EXPENSES_SERIES,
@@ -44,13 +45,15 @@ const TIP_SIZE_GUESS = { width: 270, height: 380 } as const;
 const TIP_OVERFLOW_BELOW = 190;
 
 /**
- * The square beside a series name (legend and hover overlay): always the series' solid color.
- * Incidentals is solid palette blue (Dolmar, Dec 9 2026): it is the only blue on Earnings, so it
- * needs no stripe to stand apart from Expenses red.
+ * The square beside a bar series name (legend and hover overlay): always the series' solid color.
+ * The overlay uses this only for the three stacked bar colors: Actual Net green, Expenses red,
+ * Upcoming yellow.
  */
 export function seriesSwatchStyle(_id: string, color: string): CSSProperties {
   return { background: color };
 }
+
+const BAR_SWATCH = "h-2.5 w-2.5 shrink-0 rounded-[3px]";
 
 type ChartHover = { isTooltipActive?: boolean; activeTooltipIndex?: number; activeCoordinate?: { x?: number } } | null;
 
@@ -241,11 +244,11 @@ function MonthTick({ x = 0, y = 0, payload, selectedMonth, showYear, onSelect }:
 }
 
 /**
- * The hover overlay (Dolmar, Dec 9 2026), read top to bottom as one sum: Collected and its lines,
- * Expenses as one red negative line, then the month's Actual Net as the biggest number, which is
- * what the bar shows. Upcoming and Overdue follow in one small muted section, only when one of
- * them is not $0 (usually the month now running), listing only the ones that are not $0. No
- * projected figures here: those stay on the cards.
+ * The hover overlay, read top to bottom as one sum: Collected, then non-zero revenue sub-lines
+ * as muted indented plain text (no leftover Rent / Reservations / Incidentals swatches, and no
+ * $0 clutter). Expenses keep the red bar swatch as one negative line. Actual Net is the biggest
+ * number and carries the green bar swatch. Upcoming uses the yellow bar swatch. Overdue stays a
+ * muted plain-text line with no bar-color swatch. Projected Net stays at the bottom.
  */
 export function MonthTip({ active, payload, year, side = "right", innerRef, currentMonth = null }: {
   active?: boolean;
@@ -260,7 +263,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
 }) {
   if (!active || !payloadMonthHasData(payload, EARNINGS_MONTH_SERIES)) return null;
   const row = payload![0]!.payload;
-  const rows = EARNINGS_BUCKETS.filter((b) => b.id !== "other" || Number(row.other) !== 0);
+  const collectedLines = EARNINGS_BUCKETS.filter((b) => Number(row[b.id] || 0) !== 0);
   const weekKey = isDay(row.month) ? String(row.month) : null;
   const month = weekKey ?? (/^\d{4}-\d{2}$/.test(String(row.month ?? "")) ? String(row.month) : null);
   const shownYear = month ? month.slice(0, 4) : year ?? "";
@@ -283,22 +286,33 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
         <span className="text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</span>
         <b className="text-[15px] tabular-nums">{formatEarnings(collected)}</b>
       </div>
-      <div className="mt-1 space-y-0.5 text-white/80">
-        {rows.map((b) => (
-          <div key={b.id} className="flex justify-between gap-4"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={seriesSwatchStyle(b.id, b.color)} data-swatch={b.id} />{b.label}</span><b className="tabular-nums">{formatEarnings(Number(row[b.id]))}</b></div>
-        ))}
-      </div>
+      {collectedLines.length ? (
+        <div className="mt-1 space-y-0.5 pl-2 text-[11.5px] text-white/55" data-testid="earnings-hub-tip-collected-lines">
+          {collectedLines.map((b) => (
+            <div key={b.id} className="flex justify-between gap-4" data-testid={`earnings-hub-tip-${b.id}`}><span>{b.label}</span><b className="tabular-nums font-medium">{formatEarnings(Number(row[b.id]))}</b></div>
+          ))}
+        </div>
+      ) : null}
       {/* Expenses: the red segment stacked on Actual Net, taken off what was collected. */}
-      <div className="mt-2 flex justify-between gap-4 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: EXPENSES_SERIES.color }} />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
-      {/* Actual Net: Collected minus Expenses, the biggest number, at the bottom of the sum. */}
+      <div className="mt-2 flex justify-between gap-4 border-t border-white/15 pt-2" data-testid="earnings-hub-tip-expenses"><span className="flex items-center gap-2"><span className={BAR_SWATCH} style={seriesSwatchStyle(EXPENSES_SERIES.id, EXPENSES_SERIES.color)} data-swatch="expenses" />{EXPENSES_SERIES.label}</span><b className="tabular-nums" style={{ color: EXPENSES_SERIES.color }}>{formatNegative(expenses)}</b></div>
+      {/* Actual Net: Collected minus Expenses, the biggest number, tied to the green bar. */}
       <div className="mt-2 border-t border-white/25 pt-2" data-testid="earnings-hub-tip-actual-net">
-        <div className="text-[11px] font-medium tracking-[0.04em] text-white/70" data-testid={soFar ? "earnings-hub-tip-so-far" : undefined}>{soFar ? `${ACTUAL_NET_LABEL} (So Far)` : ACTUAL_NET_LABEL}</div>
+        <div className="flex items-center gap-2 text-[11px] font-medium tracking-[0.04em] text-white/70">
+          <span className={BAR_SWATCH} style={seriesSwatchStyle(ACTUAL_NET_SERIES.id, ACTUAL_NET_SERIES.color)} data-swatch="actualNetBar" />
+          <span data-testid={soFar ? "earnings-hub-tip-so-far" : undefined}>{soFar ? `${ACTUAL_NET_LABEL} (So Far)` : ACTUAL_NET_LABEL}</span>
+        </div>
         <div className="text-[22px] font-bold leading-7 tabular-nums" style={actualNet < 0 ? { color: loss } : undefined}>{actualNet < 0 ? formatNegative(actualNet) : formatEarnings(actualNet)}</div>
       </div>
       {outlook.length ? (
         <div className="mt-2 space-y-0.5 border-t border-white/15 pt-2 text-[11.5px] text-white/60" data-testid="earnings-hub-tip-outlook">
           {outlook.map((o) => (
-            <div key={o.id} className="flex justify-between gap-4" data-testid={`earnings-hub-tip-${o.id}`}><span className="flex items-center gap-2"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: o.color }} />{o.label}</span><b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b></div>
+            <div key={o.id} className="flex justify-between gap-4" data-testid={`earnings-hub-tip-${o.id}`}>
+              <span className="flex items-center gap-2">
+                {o.id === "upcoming" ? <span className={BAR_SWATCH} style={seriesSwatchStyle(o.id, o.color)} data-swatch="upcoming" /> : null}
+                {o.label}
+              </span>
+              <b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b>
+            </div>
           ))}
         </div>
       ) : null}

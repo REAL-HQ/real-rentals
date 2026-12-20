@@ -46,7 +46,7 @@ describe("shared status palette", () => {
     expect(outlook("overdue").color).toBe(STATUS_COLORS.orange);
   });
 
-  test("MonthTip renders a matching swatch for every collected and outlook row", () => {
+  test("MonthTip swatches match the three stacked bar colors only", () => {
     const html = renderToStaticMarkup(createElement(MonthTip, {
       active: true,
       year: 2026,
@@ -55,10 +55,22 @@ describe("shared status palette", () => {
         reimbursements: 15000, other: 10000, upcoming: 20000, overdue: 5000,
       } }],
     }));
-    for (const series of [...EARNINGS_BUCKETS, ...OUTLOOK_SERIES]) {
-      expect(html).toContain(series.label);
-      expect(html).toContain(`style="background:${series.color}"`);
-    }
+    for (const series of EARNINGS_BUCKETS) expect(html).toContain(series.label);
+    expect(html).toContain("Upcoming");
+    expect(html).toContain("Overdue");
+    expect(html).toContain(`data-swatch="actualNetBar"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.green}"`);
+    expect(html).toContain(`data-swatch="expenses"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.red}"`);
+    expect(html).toContain(`data-swatch="upcoming"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.yellow}"`);
+    expect(html).not.toContain(`data-swatch="rent"`);
+    expect(html).not.toContain(`data-swatch="reservation"`);
+    expect(html).not.toContain(`data-swatch="reimbursements"`);
+    expect(html).not.toContain(`data-swatch="other"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.blue}"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.gray}"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.orange}"`);
     expect(html).toContain('data-testid="earnings-hub-tip"');
   });
 });
