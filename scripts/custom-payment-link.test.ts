@@ -238,10 +238,65 @@ describe("webhook reconciliation", () => {
     expect(standalone).toHaveLength(0);
     const withPi = db._state.payments.filter((r) => r.stripe_payment_intent_id === PI);
     expect(withPi.length).toBe(1);
-    const lateFeePaid = db._state.payments.filter((r) => r.type === "late_fee" && r.status === "paid");
-    expect(lateFeePaid.some((r) => Number(r.amount) === 100)).toBe(true);
+    expect(Number(rent.amount)).toBe(350);
+    expect(Number(rent.late_fees)).toBe(100);
+    expect(Number(fee.amount)).toBe(200);
+    const slices = db._state.payments.filter((r) => r.type === "late_fee" && r.status === "paid" && r.id !== FEE_ROW);
+    expect(slices).toHaveLength(0);
+    const collected = db._state.payments
+      .filter((r) => r.status === "paid")
+      .reduce((s, r) => s + Number(r.amount ?? 0) + (String(r.type) === "late_fee" ? 0 : Number(r.late_fees ?? 0)), 0);
+    expect(collected).toBe(650);
     expect(stripe.calls.some((c) => c[0] === "invoices.pay" && c[1] === INV && c[2]?.paid_out_of_band === true)).toBe(true);
     expect(db._state.rentals[0].payment_status).toBe("current");
+  });
+
+  test("combined payment settles the matching late-fee deal and leaves an unrelated open deal", async () => {
+    const DEAL = "6fe48170-7585-5916-9798-34030d75298a";
+    const OTHER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+    const OTHER_ROW = "44444444-4444-4444-8444-444444444444";
+    const db = fakeDb({
+      rentals: [rental()], applications: [app()], vehicles: [veh()],
+      payments: [...damonRows(), { id: OTHER_ROW, rental_id: RENTAL, driver_id: APP, vehicle_id: "veh-1", type: "fee", status: "overdue", amount: 40, balance_due: 40, late_fees: 0, due_date: "2026-12-20", notes: "" }],
+      rental_deals: [
+        { id: DEAL, rental_id: RENTAL, status: "active", title: "Late Fee Deal" },
+        { id: OTHER, rental_id: RENTAL, status: "active", title: "Other Fee Deal" },
+      ],
+      rental_deal_lines: [
+        { id: "line-1", deal_id: DEAL, rental_id: RENTAL, target_payment_id: FEE_ROW, kind: "late_fee_set" },
+        { id: "line-2", deal_id: OTHER, rental_id: RENTAL, target_payment_id: OTHER_ROW, kind: "custom_charge" },
+      ],
+      notifications: [], app_settings: [],
+    });
+    const stripe = stripeForLink();
+    expect((await quiet(() => postVerifiedPaymentWebhook({ type: "checkout.session.completed", data: { object: session() } }, db, "live", { stripe }))).status).toBe(200);
+    expect(db._state.payments.find((r) => r.id === RENT_ROW)!.status).toBe("paid");
+    expect(db._state.payments.find((r) => r.id === FEE_ROW)!.status).toBe("paid");
+    expect(db._state.payments.find((r) => r.id === OTHER_ROW)!.status).toBe("overdue");
+    expect(db._state.rental_deals.find((d) => d.id === DEAL)!.status).toBe("settled");
+    expect(db._state.rental_deals.find((d) => d.id === OTHER)!.status).toBe("active");
+  });
+
+  test("capped late-fee deal amount is what the $600 link collects, without a second fee row", async () => {
+    const rows = [
+      { id: RENT_ROW, rental_id: RENTAL, driver_id: APP, vehicle_id: "veh-1", type: "rent", status: "overdue", amount: 350, balance_due: 400, late_fees: 50, due_date: "2026-12-17", stripe_invoice_id: INV, notes: "[late-fee-deal total=400.00 fees=50.00 date=2026-12-17]" },
+      { id: FEE_ROW, rental_id: RENTAL, driver_id: APP, vehicle_id: "veh-1", type: "late_fee", status: "overdue", amount: 200, balance_due: 200, late_fees: 0, due_date: "2026-12-18", notes: "" },
+    ];
+    const db = fakeDb({ rentals: [rental()], applications: [app()], vehicles: [veh()], payments: rows, notifications: [], app_settings: [] });
+    const stripe = stripeForLink();
+    const meta = { ...session().metadata, amount_cents: "60000" };
+    stripe.paymentIntents.retrieve = async () => intent({ amount: 60000, amount_received: 60000, metadata: meta });
+    stripe.charges.retrieve = async () => charge({ amount: 60000, amount_captured: 60000 });
+    stripe.checkout.sessions.list = async () => ({ data: [session({ amount_total: 60000, metadata: meta })] });
+    const s = session({ amount_total: 60000, metadata: meta });
+    expect((await quiet(() => postVerifiedPaymentWebhook({ type: "checkout.session.completed", data: { object: s } }, db, "live", { stripe }))).status).toBe(200);
+    const rent = db._state.payments.find((r) => r.id === RENT_ROW)!;
+    expect(rent.status).toBe("paid");
+    expect(Number(rent.amount)).toBe(350);
+    expect(Number(rent.late_fees)).toBe(50);
+    expect(db._state.payments.find((r) => r.id === FEE_ROW)!.status).toBe("paid");
+    const collected = db._state.payments.filter((r) => r.status === "paid").reduce((s, r) => s + Number(r.amount ?? 0) + (String(r.type) === "late_fee" ? 0 : Number(r.late_fees ?? 0)), 0);
+    expect(collected).toBe(600);
   });
 
   test("negotiated $600 marks the rent row paid and leaves $50 on the late-fee row", async () => {
@@ -256,6 +311,23 @@ describe("webhook reconciliation", () => {
     const fee = db._state.payments.find((r) => r.id === FEE_ROW)!;
     expect(fee.status).toBe("overdue");
     expect(Number(fee.balance_due)).toBe(50);
+  });
+
+  test("fallback rent link that equals rent + late fees keeps the split on the paid rows", async () => {
+    const db = fakeDb({ rentals: [rental()], applications: [app()], vehicles: [veh()], payments: damonRows(), notifications: [], app_settings: [] });
+    const stripe = stripeForLink();
+    const meta = { rental_id: RENTAL, lead_id: APP, reason: "rent", customer: CUS };
+    const s = session({ metadata: meta });
+    stripe.paymentIntents.retrieve = async () => intent({ metadata: meta });
+    stripe.checkout.sessions.list = async () => ({ data: [s] });
+    stripe.paymentLinks.retrieve = async () => ({ id: PLINK, metadata: meta });
+    expect((await quiet(() => postVerifiedPaymentWebhook({ type: "checkout.session.completed", data: { object: s } }, db, "live", { stripe }))).status).toBe(200);
+    const rent = db._state.payments.find((r) => r.id === RENT_ROW)!;
+    expect(rent.status).toBe("paid");
+    expect(Number(rent.amount)).toBe(350);
+    expect(Number(rent.late_fees)).toBe(100);
+    expect(db._state.payments.find((r) => r.id === FEE_ROW)!.status).toBe("paid");
+    expect(db._state.payments.filter((r) => r.status === "paid" && Number(r.amount) === 650)).toHaveLength(0);
   });
 
   test("fallback oldest-open-balance-first when payment_row_ids is absent, overpayment gets its own row", async () => {
@@ -284,7 +356,7 @@ describe("webhook reconciliation", () => {
     await send("checkout.session.completed", session());
     await send("payment_intent.succeeded", intent());
     const paid = db._state.payments.filter((r) => r.status === "paid");
-    const collected = paid.reduce((s, r) => s + Number(r.amount ?? 0), 0);
+    const collected = paid.reduce((s, r) => s + Number(r.amount ?? 0) + (String(r.type) === "late_fee" ? 0 : Number(r.late_fees ?? 0)), 0);
     expect(collected).toBe(650);
     expect(db._state.payments.filter((r) => r.stripe_payment_intent_id === PI)).toHaveLength(1);
     const pays = stripe.calls.filter((c) => c[0] === "invoices.pay");

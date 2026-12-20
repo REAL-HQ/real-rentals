@@ -790,6 +790,8 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
       net_collected: payment.netCollected,
       amount: payment.amount,
       refunded_amount: payment.refundedAmount,
+      late_fees: payment.lateFees,
+      type: payment.type,
     });
     const collectedCents = Math.round(net * 100);
     if (!Number.isSafeInteger(collectedCents) || collectedCents < 0) { revenueComplete = false; continue; }
