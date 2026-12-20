@@ -11,7 +11,7 @@ import { FileUploader } from "@/components/FileUploader";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { paymentCategoryLabel } from "@/lib/payment-category";
-import { rentalDurationLabel } from "@/lib/payments-cashflow";
+import { durationForRow, type DurationRental } from "@/lib/rental-renter-lookup";
 import { TIER_LABELS } from "@/lib/roles";
 import type { Payment, Application, Vehicle } from "./types";
 import {
@@ -28,7 +28,7 @@ import {
 } from "@/lib/manual-payments.functions";
 
 type Dialog = null | { kind: "record"; chargeId: string } | { kind: "verify" | "reject" | "reverse" | "extend" | "reconcile"; id: string };
-type RentalLite = { id: string; start_date?: string | null; end_date?: string | null };
+type RentalLite = DurationRental;
 type PreviewActor = { userId: string; role: Role; name: string };
 
 export function ManualPaymentsWorkspace({
@@ -341,9 +341,14 @@ function ChargeVehicleRenter({ payment, driverMap, vehicleMap, rentals }: {
   const rentalId = (payment as { rental_id?: string } | undefined)?.rental_id;
   const d = driverId ? driverMap[driverId] : null;
   const v = vehicleId ? vehicleMap[vehicleId] : null;
-  const rental = rentalId ? rentals.find((r) => r.id === rentalId) : null;
   const renterName = d?.full_name || (driverId ? "Unnamed Driver" : "–");
-  const duration = rentalDurationLabel(rental?.start_date, rental?.end_date, etToday());
+  const duration = durationForRow(rentals, {
+    rentalId,
+    driverId,
+    vehicleId,
+    rowDate: payment?.paid_date || payment?.due_date || payment?.created_at,
+    today: etToday(),
+  });
   return (
     <div className="flex min-w-0 items-center gap-3" data-testid="vehicle-renter-cell">
       {vehicleId ? (

@@ -8,7 +8,7 @@ import { AdminTableScroll } from "../AdminTableScroll";
 import { SortableColumnHeader } from "../SortableColumnHeader";
 import { EmptyState } from "../ui";
 import { VehicleRenterCell } from "../VehicleRenterCell";
-import { useActiveVehicleRenters, type VehicleRenterInfo } from "@/lib/use-active-vehicle-renters";
+import { useVehicleRenterLookup, type VehicleRenterInfo } from "@/lib/use-active-vehicle-renters";
 import { deleteExpense } from "@/lib/expenses.functions";
 import { listExpensePage, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { ExpenseSort } from "@/lib/accounting-expense-query";
@@ -116,8 +116,8 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
 }) {
   const read = useServerFn(listExpensePage);
   const del = useServerFn(deleteExpense);
-  const liveRenters = useActiveVehicleRenters(!previewPage);
-  const renters = previewRenters ?? liveRenters;
+  const liveLookup = useVehicleRenterLookup(!previewPage);
+  const renters = previewRenters ?? liveLookup.byVehicle;
   const [res, setRes] = useState<ExpensePage | null>(previewPage ?? null);
   const [loading, setLoading] = useState(!previewPage);
   const [tick, setTick] = useState(0);
@@ -200,6 +200,9 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     else if (r.href) window.location.assign(r.href);
                   };
                   const interactive = r.editable !== false || !!r.href;
+                  const rowRenter = previewRenters
+                    ? (r.vehicle_id ? renters.get(r.vehicle_id) ?? null : null)
+                    : liveLookup.forRow({ rentalId: r.rental_id, vehicleId: r.vehicle_id, rowDate: r.incurred_on });
                   return (
                   <tr
                     key={r.id}
@@ -220,9 +223,9 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                             vehicleId={previewPage ? null : r.vehicle_id}
                             vehicle={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }}
                             fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }}
-                            renterName={renters.get(r.vehicle_id)?.name ?? null}
-                            renterId={renters.get(r.vehicle_id)?.renterId ?? null}
-                            duration={renters.get(r.vehicle_id)?.duration ?? null}
+                            renterName={rowRenter?.name ?? (r.vehicle_id ? renters.get(r.vehicle_id)?.name : null) ?? null}
+                            renterId={rowRenter?.renterId ?? (r.vehicle_id ? renters.get(r.vehicle_id)?.renterId : null) ?? null}
+                            duration={rowRenter?.duration ?? (r.vehicle_id ? renters.get(r.vehicle_id)?.duration : null) ?? null}
                           />
                         ) : <span className="text-[#55555E]">Company</span>}
                       </td>

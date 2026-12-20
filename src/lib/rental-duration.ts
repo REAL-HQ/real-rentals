@@ -56,3 +56,71 @@ export function formatRentalDuration(
   const through = end || today || start;
   return formatRentalDurationDays(daysBetween(start, through));
 }
+
+/** Statuses end_rental_tx and Bookings already treat as a finished rental. */
+export const ENDED_RENTAL_STATUSES = ["ended", "completed", "closed", "returned", "finished", "terminated"] as const;
+
+const ENDED_STATUS_SET = new Set<string>(ENDED_RENTAL_STATUSES);
+
+export type RentalDurationSource = {
+  status?: string | null;
+  start_date?: string | null;
+  startDate?: string | null;
+  end_date?: string | null;
+  endDate?: string | null;
+  repossessed_on?: string | null;
+  repossessedOn?: string | null;
+};
+
+export function rentalStatusOf(status: string | null | undefined): string {
+  return String(status ?? "").trim().toLowerCase();
+}
+
+export function isActiveRentalStatus(status: string | null | undefined): boolean {
+  const value = rentalStatusOf(status);
+  return value === "active" || value === "rented";
+}
+
+export function isEndedRentalStatus(status: string | null | undefined): boolean {
+  return ENDED_STATUS_SET.has(rentalStatusOf(status));
+}
+
+/** Active or ended rentals can show a duration. Cancelled and reserved rows cannot. */
+export function rentalShowsDuration(status: string | null | undefined): boolean {
+  const value = rentalStatusOf(status);
+  return !value || isActiveRentalStatus(value) || isEndedRentalStatus(value);
+}
+
+function rentalStart(rental: RentalDurationSource | null | undefined): string | null {
+  return dateOnly(rental?.start_date ?? rental?.startDate);
+}
+
+/** Actual return / close date. Scheduled end dates on still-active rentals are ignored by callers. */
+export function rentalActualEndDate(rental: RentalDurationSource | null | undefined): string | null {
+  return dateOnly(rental?.end_date ?? rental?.endDate) ?? dateOnly(rental?.repossessed_on ?? rental?.repossessedOn);
+}
+
+/**
+ * Day the duration counts through.
+ * Active rentals run to today. Ended rentals freeze on the actual end/return date.
+ */
+export function rentalDurationThrough(
+  rental: RentalDurationSource | null | undefined,
+  today?: string | null,
+): string | null {
+  if (!rental) return null;
+  if (isActiveRentalStatus(rental.status) || !rentalStatusOf(rental.status)) {
+    return dateOnly(today) ?? rentalActualEndDate(rental) ?? rentalStart(rental);
+  }
+  if (!isEndedRentalStatus(rental.status) && rentalStatusOf(rental.status)) return null;
+  return rentalActualEndDate(rental);
+}
+
+/** Shared duration for one rental: start → today while active, start → actual end once finished. */
+export function formatRentalDurationForRental(
+  rental: RentalDurationSource | null | undefined,
+  today?: string | null,
+): string | null {
+  if (!rental || !rentalShowsDuration(rental.status)) return null;
+  return formatRentalDurationDays(daysBetween(rentalStart(rental), rentalDurationThrough(rental, today)));
+}
