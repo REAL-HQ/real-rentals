@@ -1,0 +1,64 @@
+/** Display grouping for Earnings > Expenses. Pure: same net as the ledger Total. */
+
+export type ExpenseCategorySlice = {
+  key: string;
+  label: string;
+  amount: number;
+  pct: number;
+  color: string;
+};
+
+export type ExpenseCategoryRow = {
+  category: string;
+  category_label?: string | null;
+  amount: number;
+  repaid_cents?: number | null;
+  upcoming?: boolean;
+};
+
+/** Distinct category hues. Not status colors: a slice is a spend bucket, not a state. */
+export const EXPENSE_CATEGORY_COLORS = [
+  "#3AD35C",
+  "#2563EB",
+  "#DC2626",
+  "#CA8A04",
+  "#7C3AED",
+  "#0891B2",
+  "#EA580C",
+  "#4F46E5",
+  "#0F766E",
+  "#BE185D",
+  "#65A30D",
+  "#9333EA",
+  "#0369A1",
+  "#B45309",
+  "#475569",
+] as const;
+
+export function expenseNetAmount(row: ExpenseCategoryRow): number {
+  if (row.upcoming) return 0;
+  const cents = Math.round(Number(row.amount) * 100) - (row.repaid_cents ?? 0);
+  return Math.max(0, cents) / 100;
+}
+
+export function expensesByCategory(rows: readonly ExpenseCategoryRow[]): { total: number; slices: ExpenseCategorySlice[] } {
+  const totals = new Map<string, { label: string; amount: number }>();
+  for (const row of rows) {
+    const amount = expenseNetAmount(row);
+    if (amount <= 0) continue;
+    const key = row.category || "other";
+    const label = (row.category_label || key).trim() || "Other";
+    const prev = totals.get(key);
+    totals.set(key, { label: prev?.label ?? label, amount: (prev?.amount ?? 0) + amount });
+  }
+  const ranked = [...totals.entries()]
+    .map(([key, value]) => ({ key, label: value.label, amount: Math.round(value.amount * 100) / 100 }))
+    .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label));
+  const total = Math.round(ranked.reduce((sum, row) => sum + row.amount, 0) * 100) / 100;
+  const slices = ranked.map((row, index) => ({
+    ...row,
+    pct: total > 0 ? Math.max(row.amount > 0 ? 0.1 : 0, Math.round((row.amount / total) * 1000) / 10) : 0,
+    color: EXPENSE_CATEGORY_COLORS[index % EXPENSE_CATEGORY_COLORS.length]!,
+  }));
+  return { total, slices };
+}

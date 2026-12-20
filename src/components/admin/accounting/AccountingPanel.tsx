@@ -74,6 +74,7 @@ import { DepositsLedgerPanel } from "../DepositsLedgerPanel";
 import { DEPOSITS_LEDGER_ENABLED } from "@/lib/deposits-ledger-flag";
 import { OWNER_PNL_ENABLED } from "@/lib/owner-pnl-flag";
 import { ExpenseLedger, ledgerRows, type LedgerParams } from "./ExpenseLedger";
+import { ExpensesByCategory } from "./ExpensesByCategory";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { ExpenseDetailsModal } from "./ExpenseDetailsModal";
 import { ReimbursementDetails } from "./ReimbursementDetails";
@@ -719,7 +720,10 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
         <RevenueLedger params={revenueParams} columns={revenueCols} refreshKey={refreshKey} onSort={onSort(REVENUE_SORTS)} onPage={onPage} onCount={(n, cents) => { setRevenueCount(n); setRevenueTotal({ key: listKeys.current.revenue, cents, count: n }); }} lines={owner.view?.revenueLines ?? null} loading={owner.loading} problem={owner.problem ?? (owner.response?.status === "unavailable" ? owner.response.reason : null)} vehicleText={vehicleText} />
       )}
       {state.view === "expenses" && state.sub === "ledger" && (
-        <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={(p) => { setLedgerPage(p); setLedgerTotal({ key: listKeys.current.ledger, page: p }); }} />
+        <>
+          <ExpensesByCategory params={ledgerParams} refreshKey={refreshKey} />
+          <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={(p) => { setLedgerPage(p); setLedgerTotal({ key: listKeys.current.ledger, page: p }); }} />
+        </>
       )}
       {fixedView && <FixedCostsPanel query={q} refreshKey={refreshKey} />}
       {reimbursementsView && (

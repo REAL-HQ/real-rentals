@@ -138,7 +138,7 @@ describe("Performance table", () => {
   test("Weekly Rate is staff only: the owner portal gets no rates and no column", () => {
     expect(PERFORMANCE_COLS.find((c) => c.id === "weeklyRate")!.staffOnly).toBe(true);
     expect(panel).toContain("PERFORMANCE_COLS.filter((c) => !(owner && c.staffOnly))");
-    expect(panel).toContain('{owner ? null : <td className="px-3 py-2 text-right tabular-nums" data-testid="performance-weekly-rate"');
+    expect(panel).toContain('{owner ? null : <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]" data-testid="performance-weekly-rate"');
     const portal = readFileSync(new URL("../src/lib/partner-portal.functions.ts", import.meta.url), "utf8");
     const block = portal.slice(portal.indexOf("export const getMyPartnerPerformance"));
     expect(block).not.toContain("weekly_rate");
@@ -149,8 +149,10 @@ describe("Performance table", () => {
     expect(staff).not.toMatch(/\.(insert|update|upsert|delete)\(/);
   });
   test("cards: Weeks Rented and Days Idle join the row", () => {
-    expect(panel).toContain('{ label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented) }');
-    expect(panel).toContain('{ label: "Days Idle", value: String(d.fleet.daysIdle), bar: "neutral" }');
+    expect(panel).toContain('{ label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented), tone: "blue", icon: Timer }');
+    expect(panel).toContain('{ label: "Days Idle", value: String(d.fleet.daysIdle), tone: "yellow", icon: Clock }');
     expect(panel).toContain("grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6");
+    expect(panel).toContain("CollectionProgressBar");
+    expect(panel).toContain("VehicleRenterCell");
   });
 });
