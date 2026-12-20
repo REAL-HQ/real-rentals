@@ -2,10 +2,11 @@
  * Pass-through money: tolls and tickets a renter pays us so we can pay the agency (Dolmar t1155u,
  * Dec 15 2026). Only OUR fee is revenue. The toll or ticket itself is never added to revenue or net.
  *
- *   Toll   $30.12 toll + $2.50 fee billed as $32.62  ->  $2.50 counts
+ *   Toll   $30.12 toll + our fee billed as the total  ->  only our fee counts
  *   Ticket $100 ticket + $25 fee billed as $125     ->  $25 counts
  *   A toll or ticket with no fee attached adds $0.
  *   A fee the agency charges ($2.50 FDOT admin charge) adds $0: it is the agency's, not ours.
+ *   Historical recorded fees stay as billed. New daily toll fees are still only our fee.
  *
  * Pure: no database, no Stripe. Amounts are whole cents.
  *

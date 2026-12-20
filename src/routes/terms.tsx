@@ -52,12 +52,12 @@ function TermsPage() {
 
           <div>
             <h2 className="text-xl font-semibold text-foreground">No Deposit & Card On File</h2>
-            <p className="mt-3">REAL RENTALS does not collect a security deposit. By signing your rental agreement, you authorize REAL RENTALS to keep a valid payment card on file and to charge that card for tolls, tickets, citations, damage, cleaning, and unpaid rent incurred during your rental, as described in the Rental Agreement. The card on file is an incidentals authorization — it is not a deposit and is not pre-charged at booking. Payment card data is securely tokenized through our payment processor; raw card numbers are not stored by REAL RENTALS.</p>
+            <p className="mt-3">REAL RENTALS does not collect a security deposit. By signing your rental agreement, you authorize REAL RENTALS to keep a valid payment card on file and to charge that card for tolls, tickets, citations, damage, cleaning, and unpaid rent incurred during your rental, as described in the Rental Agreement. The card on file is an incidentals authorization. It is not a deposit and is not pre-charged at booking. Payment card data is securely tokenized through our payment processor; raw card numbers are not stored by REAL RENTALS.</p>
           </div>
 
           <div>
             <h2 className="text-xl font-semibold text-foreground">Tolls, Tickets & Charges</h2>
-            <p className="mt-3">The renter is responsible for all tolls, tickets, citations, and traffic or parking violations incurred during the rental period. For any unpaid item, REAL RENTALS will identify the renter to the issuing authority under the rental agreement — in Florida, via the affidavit process under Fla. Stat. § 316.1001 — transferring the citation to the renter. Tolls are billed at cost plus a processing fee per toll. An administrative fee applies to each ticket, citation, camera fine, or mailed notice. Fees are charged to the payment card on file as described in your rental agreement.</p>
+            <p className="mt-3">The renter is responsible for all tolls, tickets, citations, and traffic or parking violations incurred during the rental period. For any unpaid item, REAL RENTALS will identify the renter to the issuing authority under the rental agreement (in Florida, via the affidavit process under Fla. Stat. § 316.1001), transferring the citation to the renter. Tolls are billed at the actual amount plus $4.95 per day a toll road is used, capped at $35 per 30-day period. You can avoid the toll fee by using your own SunPass or toll transponder. An administrative fee applies to each ticket, citation, camera fine, or mailed notice. Fees are charged to the payment card on file as described in your rental agreement.</p>
           </div>
 
           <div>

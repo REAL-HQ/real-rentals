@@ -156,11 +156,11 @@ export const AMENDMENT_CARD_NEXT_PAYMENT_LINE = "Saved at next payment";
 
 /**
  * The template an updated agreement is generated from: the agreement new
- * rentals get, v1.22 (library family insurance_included_v122, Dec 19 2026;
- * v1.21 before that). Must equal agreement-library.ts DEFAULT_LIBRARY_KEY.
+ * rentals get, v1.23 (library family insurance_included_v123, Dec 20 2026;
+ * v1.22 before that). Must equal agreement-library.ts DEFAULT_LIBRARY_KEY.
  * The Owner's saved/approved version of that family is used (libraryWithDraft).
  */
-export const AMENDMENT_TEMPLATE_KEY = "insurance_included_v122";
+export const AMENDMENT_TEMPLATE_KEY = "insurance_included_v123";
 
 /** v1.14 staff choices an amendment needs; omitted ones come from the agreement being amended. */
 export type AmendmentTerms = {

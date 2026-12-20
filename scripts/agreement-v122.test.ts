@@ -1,7 +1,7 @@
 /**
  * v1.22 (v1.21 with recovery, card-on-file, credit reporting, fee-table,
- * idling, and final-statement updates) is the default agreement. Fake data
- * only; no database, no email, no Stripe, nothing sent.
+ * idling, and final-statement updates) stays approved and selectable.
+ * Fake data only; no database, no email, no Stripe, nothing sent.
  * Run: bunx vitest run scripts/agreement-v122.test.ts
  */
 import "./test-email-safety.mjs"; // tests never send live email: marks the run as a test and trips on any call to the email provider
@@ -116,11 +116,11 @@ const v121 = libraryTemplate("insurance_included_v121")!;
 const resolved = resolveTerms(writeTerms(V122_SOURCE, V122_TERM_DEFAULTS));
 const resolved121 = resolveTerms(writeTerms(V121_SOURCE, V121_TERM_DEFAULTS));
 
-describe("v1.22 is the default; v1.21 stays unchanged", () => {
-  it("v1.21 stays approved; new sends, amendments, and swaps use v1.22", () => {
-    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v122");
+describe("v1.22 stays approved; v1.21 stays unchanged", () => {
+  it("v1.21 and v1.22 stay approved; new sends, amendments, and swaps use v1.23", () => {
+    expect(DEFAULT_LIBRARY_KEY).toBe("insurance_included_v123");
     expect(AMENDMENT_TEMPLATE_KEY).toBe(DEFAULT_LIBRARY_KEY);
-    expect(SWAP_TERMS_VERSION).toBe("v1.22");
+    expect(SWAP_TERMS_VERSION).toBe("v1.23");
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v121).toEqual({ at: "2026-12-03", by: "Dolmar Cross (Owner), on merging the v1.21 PR" });
     expect(OWNER_APPROVED_LIBRARY.insurance_included_v122).toEqual({ at: "2026-12-19", by: "Dolmar Cross (Owner), on merging the v1.22 PR" });
     expect(v122.displayVersion).toBe("1.22");
@@ -129,7 +129,7 @@ describe("v1.22 is the default; v1.21 stays unchanged", () => {
     expect(V122_SOURCE).toContain("#- Vehicle Rental Agreement (v1.22)");
     expect(acknowledgmentsOf(v122.body)).toEqual(acknowledgmentsOf(v121.body));
     expect(parseLayout(v122.body).filter((b) => b.k === "sig")).toHaveLength(1);
-    expect(LIBRARY).toHaveLength(11);
+    expect(LIBRARY).toHaveLength(12);
   });
 
   it("keeps v1.21 wording except the listed substitutions", () => {
@@ -205,9 +205,9 @@ describe("v1.22 is the default; v1.21 stays unchanged", () => {
     expect(versionHasTollProcessingFee("1.22")).toBe(true);
   });
 
-  it("the default send stores v1.22 and leaves an explicit v1.21 send on v1.21", async () => {
+  it("an explicit v1.22 send stores v1.22 and leaves an explicit v1.21 send on v1.21", async () => {
     const db = fakeDb(seed());
-    const sent = await issueAgreement(db as any, APP.id, { createdBy: null, prep: fleetAgreementPrep({ enabled: true, amount: 50 }, null) });
+    const sent = await issueAgreement(db as any, APP.id, { createdBy: null, prep: fleetAgreementPrep({ enabled: true, amount: 50 }, null), templateKey: "insurance_included_v122" });
     const row = db.state.agreements.find((a: any) => a.id === sent.id);
     expect(row.metadata.template_key).toBe("insurance_included_v122");
     expect(row.body).toContain("(v1.22)");
@@ -227,12 +227,12 @@ describe("v1.22 is the default; v1.21 stays unchanged", () => {
     expect(row121.body).toContain("Actual replacement cost + Loss of Use");
   });
 
-  it("a preview of the default has no blockers and one agreement", async () => {
-    const p = await prepare(fakeDb(seed()) as any, APP.id);
-    expect(p.blockers).toEqual([]);
+  it("a preview of v1.22 has one agreement and keeps the per-toll fee", async () => {
+    const p = await prepare(fakeDb(seed()) as any, APP.id, fleetAgreementPrep({ enabled: true, amount: 50 }, null), "insurance_included_v122");
     expect(p.tpl.meta.key).toBe("insurance_included_v122");
     expect(plain(p.body)).toContain("office/shop or agreed-upon location");
     expect(plain(p.body)).toContain("itemized final statement within 14 to 30 days");
+    expect(plain(p.body)).toContain("$2.50 processing fee per toll");
     expect(parseLayout(p.body).filter((b) => b.k === "sig")).toHaveLength(1);
   });
 

@@ -42,6 +42,7 @@ import { agencyFeeLabel } from "@/lib/pass-through";
 function tollFeeHint(p: TollFeePreview | null): string {
   if (!p) return "Checking the renter's agreement…";
   if (!p.attributed) return "Nobody had this car at that time, so there is no agreement to check. The fee is off unless you turn it on.";
+  if (p.applies && p.model === "per_day") return `The renter signed Agreement v${p.version}, which includes the daily toll fee. It is on by default.`;
   if (p.applies) return `The renter signed Agreement v${p.version}, which includes the fee. It is on by default.`;
   if (p.reason === "older_agreement") return `The renter signed Agreement v${p.version}, which bills tolls at cost with no fee. It is off by default.`;
   if (p.reason === "unknown_version") return "The signed agreement version could not be read. The fee is off unless you turn it on.";
@@ -673,11 +674,11 @@ function AddChargeForm({
     if (Number.isNaN(at.getTime())) return;
     let live = true;
     setFeeTerms(null);
-    preview({ data: { vehicleId, occurredAt: at.toISOString() } })
+    preview({ data: { vehicleId, occurredAt: at.toISOString(), tollCount: Math.max(1, tollCountNum) } })
       .then((p) => { if (live) setFeeTerms(p); })
-      .catch(() => { if (live) setFeeTerms({ applies: false, version: null, reason: "paper_or_missing", attributed: false }); });
+      .catch(() => { if (live) setFeeTerms({ applies: false, version: null, reason: "paper_or_missing", attributed: false, model: "none", defaultAmount: 0 }); });
     return () => { live = false; };
-  }, [chargeType, vehicleId, occurredAt, preview]);
+  }, [chargeType, vehicleId, occurredAt, preview, tollCountNum]);
 
   async function save() {
     const amt = Number(amount.replace(/[^\d.]/g, ""));
@@ -810,7 +811,11 @@ function AddChargeForm({
           </div>
           <p className="text-xs text-muted-foreground">
             {feeOn && tollCountNum > 0
-              ? `Adds its own line: ${tollCountNum} x $${(TOLL_PROCESSING_FEE_CENTS / 100).toFixed(2)} = $${((tollCountNum * TOLL_PROCESSING_FEE_CENTS) / 100).toFixed(2)}. `
+              ? feeTerms?.model === "per_day" || (!feeTerms?.applies && feeChoice === true)
+                ? (feeTerms?.defaultAmount ?? 0) > 0
+                  ? `Adds its own line: $${(feeTerms?.defaultAmount ?? 0).toFixed(2)} for this toll day. `
+                  : "No processing fee line is added for this toll day. "
+                : `Adds its own line: ${tollCountNum} x $${(TOLL_PROCESSING_FEE_CENTS / 100).toFixed(2)} = $${((tollCountNum * TOLL_PROCESSING_FEE_CENTS) / 100).toFixed(2)}. `
               : "No processing fee line is added. "}
             {tollFeeHint(feeTerms)}
             {feeChoice !== null && feeChoice !== (feeTerms?.applies ?? false) ? " You changed the default." : ""}
@@ -1060,7 +1065,7 @@ function ImportForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
               <span>
                 Add Toll Processing Fee
                 <span className="block text-xs text-muted-foreground">
-                  One fee line per toll, only for renters who signed the new agreement. Renters on older agreements stay at cost.
+                  Fee lines follow each renter's signed agreement. Daily-fee agreements add one fee per toll day.
                 </span>
               </span>
             </label>

@@ -118,7 +118,7 @@ describe("Item 12: Fleet billing endpoints", () => {
     expect(isNonCashCredit({ type: "credit", reason: "renter_credit" })).toBe(true);
   });
 
-  test("fee-log splits toll principal from the $2.50 fee", async () => {
+  test("fee-log splits toll principal from the $4.95 daily fee", async () => {
     const { handleFleetFeeLog } = await import("../src/lib/fleet-billing.server");
     const db = fakeDb({
       rentals: [{ id: RENTAL, application_id: APP_A, vehicle_id: VEH, status: "active" }],
@@ -130,8 +130,8 @@ describe("Item 12: Fleet billing endpoints", () => {
     expect(res.status).toBe(201);
     const body = (await res.json()) as any;
     expect(body.principal).toBe(30.12);
-    expect(body.our_fee).toBe(2.5);
-    expect(body.billed).toBe(32.62);
+    expect(body.our_fee).toBe(4.95);
+    expect(body.billed).toBe(35.07);
     const again = await handleFleetFeeLog(req({ rental_id: RENTAL, kind: "toll", amount: 30.12, idempotency_key: "toll-1" }), { admin: db, env });
     expect(((await again.json()) as any).duplicate).toBe(true);
   });

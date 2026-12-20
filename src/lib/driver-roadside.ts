@@ -80,7 +80,7 @@ export const ROADSIDE_SECTIONS: RoadsideSection[] = [
     stated: [
       "You're responsible for all tolls, tickets, camera citations, and violations during your rental.",
     ],
-    todo: "Any fee added on top of the toll or ticket. One agreement family adds a processing fee and a later family says tolls have no added fee, so no fee is shown here.",
+    todo: "Any fee added on top of the toll or ticket. Agreement families print different toll fees, so no fee is shown here.",
   },
 ];
 

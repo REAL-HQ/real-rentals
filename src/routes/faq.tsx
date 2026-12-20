@@ -10,11 +10,11 @@ const faqs = [
   { q: "Is a security deposit required?", a: "No. We do not collect a security deposit. We do require a valid payment card on file to cover tolls, citations, damage, cleaning, and unpaid rent per your rental agreement." },
   { q: "What is included in the weekly payment?", a: "Routine maintenance, unlimited miles, and 24/7 driver support. Insurance is included, with the policy in your name. One less bill to worry about. You handle fuel and cleanliness." },
   { q: "Can I drive for Uber, Lyft, and delivery apps?", a: "Most vehicles qualify for Uber and Lyft on the same car. DoorDash, Instacart, Uber Eats, and Amazon Flex are permitted. Some vehicles are delivery-focused, so each listing shows what it's approved for." },
-  { q: "Are maintenance and repairs included?", a: "Yes. Routine maintenance and most mechanical repairs are on us — oil changes, brakes, tires, and scheduled service." },
+  { q: "Are maintenance and repairs included?", a: "Yes. Routine maintenance and most mechanical repairs are on us, including oil changes, brakes, tires, and scheduled service." },
   { q: "How quickly can I get approved?", a: "Most applications are reviewed the same day, and many drivers pick up the same day or within 24 to 48 hours of applying." },
   { q: "Is insurance included?", a: "Yes. Insurance is included, with the policy in your name. One less bill to worry about." },
   { q: ADDITIONAL_DRIVER_FAQ_QUESTION, a: ADDITIONAL_DRIVER_FAQ_ANSWER },
-  { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at cost plus a small processing fee per toll. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
+  { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at the actual amount plus $4.95 per day a toll road is used, capped at $35 per 30-day period. You can avoid the toll fee by using your own SunPass or toll transponder. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
   { q: "What happens if my vehicle needs repairs?", a: "Contact support, schedule a swap or service appointment, and we'll get you back on the road quickly. Most routine work is covered." },
   { q: "How do fleet owners earn money?", a: "Vehicle owners place vehicles into the Real Rentals fleet and earn passive monthly income. After expenses, rent collected is split 50/50, and our half is our management fee. We handle driver acquisition, screening, collections, GPS tracking, and maintenance." },
   { q: "How do I pay weekly rent?", a: "Rent is due weekly. You can pay through your payment link or your renter portal." },
@@ -24,9 +24,9 @@ const faqs = [
 export const Route = createFileRoute("/faq")({
   head: () => ({
     meta: [
-      { title: "FAQ — REAL RENTALS" },
+      { title: "FAQ | REAL RENTALS" },
       { name: "description", content: "Answers about mileage, insurance included, the no-deposit policy, tolls, maintenance, payments, and platform deactivation." },
-      { property: "og:title", content: "FAQ — REAL RENTALS" },
+      { property: "og:title", content: "FAQ | REAL RENTALS" },
       { property: "og:description", content: "Everything you need to know before applying." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

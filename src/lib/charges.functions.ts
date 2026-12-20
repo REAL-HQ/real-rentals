@@ -12,12 +12,16 @@ import {
   TOLL_CHARGE_DEADLINE_COLUMNS,
 } from "@/lib/toll-charge-deadlines";
 import {
+  dailyTollFeeWindowStart,
   decideTollFee,
   MAX_TOLLS_PER_ENTRY,
+  tollFeeDay,
   tollFeeNote,
   tollFeeReference,
   tollFeeTermsFor,
   TOLL_PROCESSING_FEE_CHARGE_TYPE,
+  type DailyTollFeePrior,
+  type TollFeeModel,
   type TollFeeTerms,
 } from "@/lib/toll-processing-fee";
 import { agreementFactFromRow, type AgreementFact } from "@/lib/florida-addendum-need";
@@ -134,6 +138,41 @@ async function loadAgreementFacts(admin: any, applicationId: string | null): Pro
  */
 async function tollFeeTermsAt(admin: any, applicationId: string | null, occurredAt: string): Promise<TollFeeTerms> {
   return tollFeeTermsFor(await loadAgreementFacts(admin, applicationId), occurredAt);
+}
+
+const FEE_OPEN_STATUSES = ["new", "assigned", "rebilled", "paid"] as const;
+
+/**
+ * Daily-fee history for this renter (or this car, when no rental is known)
+ * in the 30-day window that ends on the toll day. Read only. Historical
+ * payment rows are not changed.
+ */
+async function loadDailyFeePrior(
+  admin: any,
+  input: { rentalId: string | null; applicationId: string | null; vehicleId: string; occurredAt: string },
+): Promise<DailyTollFeePrior> {
+  const day = tollFeeDay(input.occurredAt);
+  if (!day) return { chargedDays: [], windowFeeCents: 0 };
+  const from = dailyTollFeeWindowStart(day);
+  let q = admin
+    .from("toll_charges")
+    .select("occurred_at,amount,status,rental_id,application_id,vehicle_id")
+    .eq("charge_type", TOLL_PROCESSING_FEE_CHARGE_TYPE)
+    .in("status", [...FEE_OPEN_STATUSES]);
+  if (input.rentalId) q = q.eq("rental_id", input.rentalId);
+  else if (input.applicationId) q = q.eq("application_id", input.applicationId);
+  else q = q.eq("vehicle_id", input.vehicleId);
+  const { data, error } = await q;
+  if (error) return { chargedDays: [], windowFeeCents: 0 };
+  const chargedDays: string[] = [];
+  let windowFeeCents = 0;
+  for (const row of data ?? []) {
+    const feeDay = tollFeeDay(row.occurred_at as string);
+    if (!feeDay || feeDay < from || feeDay > day) continue;
+    chargedDays.push(feeDay);
+    windowFeeCents += Math.round(Math.max(0, Number(row.amount) || 0) * 100);
+  }
+  return { chargedDays, windowFeeCents };
 }
 
 /** Insert the separate Toll Processing Fee line item for one toll entry. */
@@ -283,7 +322,7 @@ export const createTollCharge = createServerFn({ method: "POST" })
         notes: z.string().max(1000).nullable().optional(),
         agencyDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         renterPayBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-        // How many tolls the Amount covers. A batch of N tolls adds N processing fees.
+        // How many tolls the Amount covers. Per-toll agreements add N fees; daily agreements add one day.
         tollCount: z.number().int().min(1).max(MAX_TOLLS_PER_ENTRY).default(1),
         // Staff override of the Toll Processing Fee. Omit to follow the renter's agreement.
         addProcessingFee: z.boolean().nullable().optional(),
@@ -324,14 +363,21 @@ export const createTollCharge = createServerFn({ method: "POST" })
     if (inserted.error || !inserted.data?.id) throw new Error(chargeWriteError(inserted.error ?? {}));
     const tollId = inserted.data.id as string;
 
-    // Toll Processing Fee: its own line item, N tolls x the fee. Default follows
-    // the agreement the renter signed; staff can override either way.
+    // Toll Processing Fee: its own line item. v1.21 and v1.22 stay N tolls x
+    // $2.50. v1.23 and later are $4.95 per day, capped at $35 per 30-day
+    // period. Default follows the agreement the renter signed; staff can
+    // override either way. Already-recorded fees are left as they are.
     const terms = await tollFeeTermsAt(supabaseAdmin, applicationId, data.occurredAt);
+    const priorDailyFees = await loadDailyFeePrior(supabaseAdmin, {
+      rentalId, applicationId, vehicleId: data.vehicleId, occurredAt: data.occurredAt,
+    });
     const fee = decideTollFee({
       chargeType: data.chargeType,
       tollCount: data.tollCount,
       terms,
       staffChoice: data.addProcessingFee,
+      occurredAt: data.occurredAt,
+      priorDailyFees,
     });
     let feeAmount = 0;
     let feeError: string | null = null;
@@ -341,7 +387,7 @@ export const createTollCharge = createServerFn({ method: "POST" })
         { tollId, vehicleId: data.vehicleId, rentalId, applicationId, occurredAt: data.occurredAt, userId: context.userId, status: rentalId ? "assigned" : "new" },
         data.tollCount,
         fee.amount,
-        tollFeeNote(data.tollCount, fee.overridden, terms),
+        tollFeeNote(data.tollCount, fee.overridden, terms, fee.model, Math.round(fee.amount * 100)),
         deadlines,
       );
       if (feeRow.error) {
@@ -379,20 +425,47 @@ export type TollFeePreview = {
   reason: TollFeeTerms["reason"];
   /** False when no rental covered that time, so no renter is known yet. */
   attributed: boolean;
+  /** per_toll on v1.21 and v1.22, per_day on v1.23 and later, none otherwise. */
+  model: TollFeeModel;
+  /** Default fee in dollars for this entry, before a staff override. */
+  defaultAmount: number;
 };
 
 /** What the Add Charge form defaults the Toll Processing Fee to, for this car and time. Read only. */
 export const previewTollFeeTerms = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ vehicleId: z.string().uuid(), occurredAt: z.string().min(10) }).parse(d),
+    z.object({
+      vehicleId: z.string().uuid(),
+      occurredAt: z.string().min(10),
+      tollCount: z.number().int().min(1).max(MAX_TOLLS_PER_ENTRY).optional(),
+    }).parse(d),
   )
   .handler(async ({ data, context }): Promise<TollFeePreview> => {
     await assertStaff(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { rentalId, applicationId } = await attribute(supabaseAdmin, data.vehicleId, data.occurredAt);
     const terms = await tollFeeTermsAt(supabaseAdmin, applicationId, data.occurredAt);
-    return { applies: terms.applies, version: terms.version, reason: terms.reason, attributed: !!rentalId };
+    const priorDailyFees = await loadDailyFeePrior(supabaseAdmin, {
+      rentalId, applicationId, vehicleId: data.vehicleId, occurredAt: data.occurredAt,
+    });
+    const fee = decideTollFee({
+      chargeType: "toll",
+      tollCount: data.tollCount ?? 1,
+      terms,
+      // Show the amount staff would add if they turn the fee on.
+      staffChoice: terms.applies ? null : true,
+      occurredAt: data.occurredAt,
+      priorDailyFees,
+    });
+    return {
+      applies: terms.applies,
+      version: terms.version,
+      reason: terms.reason,
+      attributed: !!rentalId,
+      model: terms.applies ? terms.model : "per_day",
+      defaultAmount: fee.amount,
+    };
   });
 
 export type ImportOutcome = {
@@ -425,7 +498,7 @@ export const importTollStatement = createServerFn({ method: "POST" })
         chargeType: z.string().max(40).default("toll"),
         agency: z.string().max(120).nullable().optional(),
         adminFeePerCharge: z.number().min(0).max(1000).optional(),
-        // Toll Processing Fee per imported toll. Omit to follow each renter's agreement; false turns it off for this import.
+        // Toll Processing Fee for imported tolls. Omit to follow each renter's agreement; false turns it off for this import.
         addProcessingFee: z.boolean().nullable().optional(),
       })
       .parse(d),
@@ -522,14 +595,24 @@ export const importTollStatement = createServerFn({ method: "POST" })
           facts = factsByApp.get(applicationId) ?? null;
         }
         const terms = tollFeeTermsFor(facts, occurredAt);
-        const fee = decideTollFee({ chargeType: data.chargeType, tollCount: 1, terms, staffChoice: data.addProcessingFee });
+        const priorDailyFees = await loadDailyFeePrior(supabaseAdmin, {
+          rentalId, applicationId, vehicleId, occurredAt,
+        });
+        const fee = decideTollFee({
+          chargeType: data.chargeType,
+          tollCount: 1,
+          terms,
+          staffChoice: data.addProcessingFee,
+          occurredAt,
+          priorDailyFees,
+        });
         if (fee.add) {
           const feeRow = await insertTollFeeRow(
             supabaseAdmin,
             { tollId: inserted.data.id as string, vehicleId, rentalId, applicationId, occurredAt, userId: context.userId, status: rentalId ? "assigned" : "new" },
             1,
             fee.amount,
-            tollFeeNote(1, fee.overridden, terms),
+            tollFeeNote(1, fee.overridden, terms, fee.model, Math.round(fee.amount * 100)),
             deadlines,
           );
           if (feeRow.error) outcome.processingFeeFailed++;

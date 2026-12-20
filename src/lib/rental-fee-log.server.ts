@@ -1,11 +1,20 @@
 // Log a toll / ticket / damage / recovery / other fee on a rental.
 // Tolls and tickets keep pass-through principal separate from our fee
-// ($2.50 per toll, $25 per ticket). Idempotent on reference_number.
-import { etToday } from "@/lib/money-rules";
+// ($4.95 per day a toll road is used, capped at $35 per 30-day period,
+// $25 per ticket). Idempotent on reference_number.
+// Already-recorded historical toll payments are not rewritten.
+import { etDay, etToday } from "@/lib/money-rules";
+import {
+  dailyTollFeeCents,
+  dailyTollFeeWindowStart,
+  TOLL_DAILY_FEE_CENTS,
+  TOLL_PROCESSING_FEE_CHARGE_TYPE,
+} from "@/lib/toll-processing-fee";
 
 type Admin = any;
 
-export const TOLL_FEE = 2.5;
+/** Current default daily toll fee, in dollars. */
+export const TOLL_FEE = TOLL_DAILY_FEE_CENTS / 100;
 export const TICKET_FEE = 25;
 
 export type FeeKind = "toll" | "ticket" | "damage" | "recovery" | "other";
@@ -30,6 +39,32 @@ function defaultFee(kind: FeeKind, amount: number, ourFee: number | null | undef
   return 0;
 }
 
+async function defaultDailyTollFee(admin: Admin, rentalId: string, occurredAt: string): Promise<number> {
+  const day = etDay(occurredAt);
+  if (!day) return TOLL_FEE;
+  const from = dailyTollFeeWindowStart(day);
+  const { data } = await admin
+    .from("toll_charges")
+    .select("occurred_at,amount,admin_fee,charge_type,status")
+    .eq("rental_id", rentalId)
+    .in("charge_type", ["toll", TOLL_PROCESSING_FEE_CHARGE_TYPE]);
+  const chargedDays: string[] = [];
+  let windowFeeCents = 0;
+  for (const row of data ?? []) {
+    const status = String(row.status ?? "").toLowerCase();
+    if (status === "disputed" || status === "written_off" || status === "void" || status === "voided") continue;
+    const feeDay = etDay(row.occurred_at as string);
+    if (!feeDay || feeDay < from || feeDay > day) continue;
+    const fee = row.charge_type === TOLL_PROCESSING_FEE_CHARGE_TYPE
+      ? Math.max(0, Number(row.amount) || 0)
+      : Math.max(0, Number(row.admin_fee) || 0);
+    if (fee <= 0) continue;
+    chargedDays.push(feeDay);
+    windowFeeCents += Math.round(fee * 100);
+  }
+  return dailyTollFeeCents(day, { chargedDays, windowFeeCents }) / 100;
+}
+
 export async function logRentalFee(
   admin: Admin,
   input: FeeLogInput,
@@ -46,7 +81,10 @@ export async function logRentalFee(
   const rental = rentalRes?.data;
   if (!rental) return { ok: false, error: "Rental not found." };
 
-  const ourFee = defaultFee(kind, principal, input.ourFee);
+  const occurred = input.occurredAt && /^\d{4}-\d{2}-\d{2}/.test(input.occurredAt) ? input.occurredAt : `${etToday()}T12:00:00Z`;
+  const ourFee = kind === "toll" && (input.ourFee == null || !Number.isFinite(input.ourFee))
+    ? await defaultDailyTollFee(admin, rental.id, occurred)
+    : defaultFee(kind, principal, input.ourFee);
   const billed = r2(kind === "toll" || kind === "ticket" ? principal + ourFee : principal);
   const reference = String(input.reference ?? input.idempotencyKey ?? "").trim() || null;
 
@@ -65,7 +103,6 @@ export async function logRentalFee(
     }
   }
 
-  const occurred = input.occurredAt && /^\d{4}-\d{2}-\d{2}/.test(input.occurredAt) ? input.occurredAt : `${etToday()}T12:00:00Z`;
   let chargeId: string | null = null;
   if (kind === "toll" || kind === "ticket") {
     const ins = await admin
