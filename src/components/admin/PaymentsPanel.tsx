@@ -204,7 +204,6 @@ export function PaymentsPanel({
   const [vehicles, setVehicles] = useState<Vehicle[]>(previewVehicles ?? []);
   const [detailId, setDetailId] = useState<string | null>(initialRecordId ?? null);
   const [calendarSpan, setCalendarSpan] = useState(revenueSpanOf(previewSpan));
-  const [calendarMonth, setCalendarMonth] = useState<string | null>(jumpMonth);
   // Arriving from the dashboard's Collections card asks for everything
   // unresolved at once, which no single status covers.
   const [statusFilter, setStatusFilter] = useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
@@ -215,6 +214,7 @@ export function PaymentsPanel({
   const columnSort = paymentSortFromSearch(sortValue);
   const setColumnSort = (next: ColumnSort<PaymentSortKey>) => setSortValue(paymentSortSearchValue(next));
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
+  const [addDueDate, setAddDueDate] = useState<string | null>(null);
   const [showPayLink, setShowPayLink] = useState(false);
   // Manual Payments open + its sub-tab live in the URL (open | pending | history); practice data never does.
   const [manualView, setManualView] = useAdminSearchState<"" | "open" | "pending" | "history">("manual", "", ["", "open", "pending", "history"]);
@@ -389,6 +389,7 @@ export function PaymentsPanel({
     setPayments((cur) => [data as Payment, ...cur]);
     invalidate();
     setShowAdd(false);
+    setAddDueDate(null);
   }
 
   function paymentSortValue(p: Payment, key: PaymentSortKey): unknown {
@@ -536,7 +537,7 @@ export function PaymentsPanel({
   const previewCalendarData = useMemo(() => {
     if (!preview) return previewCalendar;
     const today = etDayNow;
-    const anchor = calendarMonth ? `${calendarMonth}-01` : today;
+    const anchor = jumpMonth ? `${jumpMonth}-01` : today;
     const { from, through } = revenueRange(calendarSpan, anchor);
     const calendar = buildRangeCalendar({
       today,
@@ -555,7 +556,7 @@ export function PaymentsPanel({
       };
     }
     return { calendar, rentals: names, payers: {} };
-  }, [preview, previewCalendar, etDayNow, calendarMonth, calendarSpan, rentals, livePayments, dailyPlans, driverMap]);
+  }, [preview, previewCalendar, etDayNow, jumpMonth, calendarSpan, rentals, livePayments, dailyPlans, driverMap]);
 
   // Rent owed with no row yet, counted with its tab (rows listed with it, unbilled-rows.ts).
   const unbilledCount = (overdueOnly: boolean) => {
@@ -584,15 +585,16 @@ export function PaymentsPanel({
     <div className="max-lg:min-w-0">
       {paymentsSection === "ledger" ? (
         <>
-          <PaymentsCashflowCard summary={cashflow} onMonth={(month) => { setCalendarMonth(month); setCalendarSpan("month"); }} />
+          <PaymentsCashflowCard summary={cashflow} />
           <div className="mb-4">
             <WeekCalendarPanel
               refreshKey={ledgerVersion}
               span={calendarSpan}
               onSpanChange={setCalendarSpan}
               previewData={previewCalendarData}
-              jumpMonth={calendarMonth}
+              jumpMonth={jumpMonth}
               onOpenPayment={(paymentId) => { if (paymentId) setDetailId(paymentId); }}
+              onAddPayment={(date) => { setAddDueDate(date); setShowAdd(true); }}
             />
           </div>
         </>
@@ -706,7 +708,7 @@ export function PaymentsPanel({
               </button>
             ) : null}
             <button
-              onClick={() => setShowAdd(true)}
+              onClick={() => { setAddDueDate(null); setShowAdd(true); }}
               className="rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150 max-lg:flex-1"
             >
               + Add Payment
@@ -910,7 +912,8 @@ export function PaymentsPanel({
         <AddPayment
           drivers={drivers}
           vehicles={vehicles}
-          onClose={() => setShowAdd(false)}
+          initialDueDate={addDueDate}
+          onClose={() => { setShowAdd(false); setAddDueDate(null); }}
           onSave={add}
         />
       )}
@@ -990,11 +993,13 @@ export function PaymentsPanel({
 function AddPayment({
   drivers,
   vehicles,
+  initialDueDate,
   onClose,
   onSave,
 }: {
   drivers: Application[];
   vehicles: Vehicle[];
+  initialDueDate?: string | null;
   onClose: () => void;
   onSave: (p: Partial<Payment>) => void;
 }) {
@@ -1003,7 +1008,7 @@ function AddPayment({
     status: "current",
     amount: 0,
     // Eastern date: toISOString() is UTC, a day ahead after 7 PM ET.
-    due_date: etToday(),
+    due_date: initialDueDate || etToday(),
   });
   return (
     <ModalShell onClose={onClose} size="md" label="Add Payment">

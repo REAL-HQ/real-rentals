@@ -2,6 +2,7 @@
 // Run: bun test scripts/payments-cashflow-calendar.test.ts
 import { describe, expect, test } from "bun:test";
 import type { LedgerPayment, LedgerRental } from "../src/lib/rental-ledger";
+import { readFileSync } from "node:fs";
 import { buildWeekCalendar, compactCalendarMoney, dayCashBadges, periodProgress } from "../src/lib/week-calendar";
 import { buildPaymentsCashflowSummary, rentalDurationLabel } from "../src/lib/payments-cashflow";
 
@@ -75,6 +76,19 @@ describe("compact badge formatting", () => {
     const paidOnly = dayCashBadges({ collected: 350, remaining: 0, scheduled: [], received: [{} as never] });
     expect(paidOnly.map((b) => b.label)).toEqual(["+$350 Paid"]);
     expect(dayCashBadges({ collected: 0, remaining: 0, scheduled: [], received: [] })[0]!.label).toBe("No Payments");
+    const calendar = readFileSync(new URL("../src/components/admin/accounting/WeekCalendar.tsx", import.meta.url), "utf8");
+    expect(calendar).toContain("flex flex-col items-start gap-1");
+    expect(calendar).toContain('color: "#C93400"');
+    const cashflowCard = readFileSync(new URL("../src/components/admin/PaymentsCashflowCard.tsx", import.meta.url), "utf8");
+    expect(cashflowCard).not.toContain("Monthly Status");
+    expect(cashflowCard).not.toContain("payments-month-status");
+    expect(calendar).toContain("week-day-add-");
+    expect(calendar).toContain("opacity-0");
+    expect(calendar).toContain("group-hover:opacity-100");
+    expect(calendar).toContain('title="Add Payment"');
+    const panel = readFileSync(new URL("../src/components/admin/PaymentsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("onAddPayment={(date) => { setAddDueDate(date); setShowAdd(true); }}");
+    expect(panel).toContain("due_date: initialDueDate || etToday()");
   });
 });
 

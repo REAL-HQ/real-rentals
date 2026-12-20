@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, X } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmtDate } from "@/lib/date-format";
 import { formatPaidOn, paymentCreditNote } from "@/lib/money-rules";
@@ -141,6 +141,7 @@ export function WeekCalendarPanel({
   onSpanChange,
   previewData,
   onOpenPayment,
+  onAddPayment,
   jumpMonth,
 }: {
   refreshKey?: unknown;
@@ -148,6 +149,7 @@ export function WeekCalendarPanel({
   onSpanChange?: (span: RevenueSpan) => void;
   previewData?: WeekCalendarResponse;
   onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
+  onAddPayment?: (date: string) => void;
   jumpMonth?: string | null;
 }) {
   const load = useServerFn(getWeekCalendar);
@@ -213,6 +215,7 @@ export function WeekCalendarPanel({
       onThisWeek={() => setDay(null)}
       onRetry={() => setAttempt((a) => a + 1)}
       onOpenPayment={onOpenPayment}
+      onAddPayment={onAddPayment}
     />
   );
 }
@@ -231,6 +234,7 @@ export function WeekCalendarView({
   renderVehicle = (vehicleId) => <LinkedVehicleCell vehicleId={vehicleId} size="sm" />,
   renderRenter = defaultRenter,
   onOpenPayment,
+  onAddPayment,
 }: {
   state: WeekCalendarState;
   span?: RevenueSpan;
@@ -244,6 +248,7 @@ export function WeekCalendarView({
   onRetry: () => void;
   initialOpenDay?: string | null;
   onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
+  onAddPayment?: (date: string) => void;
 } & Renderers) {
   const [openDay, setOpenDay] = useState<string | null>(initialOpenDay);
   const ready = state.status === "ready" ? state.data : null;
@@ -261,6 +266,7 @@ export function WeekCalendarView({
   const dayDetail = span === "day" ? cal?.days[0] ?? null : null;
   const rangeLabel = from && through ? (from === through ? fmtDate(from) : `${monthDay(from)} – ${fmtDate(through)}`) : "";
   const progress = cal ? periodProgress(cal.totals.projected, cal.totals.collected) : { remaining: 0, pct: 0 };
+  const remainingOverdue = !!cal?.days.some((day) => day.remaining > 0.004 && day.scheduled.some((item) => item.status === "overdue"));
   const who = (rentalId: string | null, driverId?: string | null) =>
     (rentalId && ready?.rentals[rentalId]) || (driverId && ready?.payers?.[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
   return (
@@ -294,9 +300,9 @@ export function WeekCalendarView({
         <>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAFB] px-3 py-2" data-testid="week-calendar-totals">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-              <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap">{cal ? usd(cal.totals.projected) : "–"}</strong></span>
+              <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap" style={{ color: "#C93400" }}>{cal ? usd(cal.totals.projected) : "–"}</strong></span>
               <span data-testid="week-total-collected">Collected <strong className="tabular-nums whitespace-nowrap" style={{ color: STATUS_TEXT.green }}>{cal ? usd(cal.totals.collected) : "–"}</strong></span>
-              <span data-testid="week-total-remaining">Remaining <strong className="tabular-nums whitespace-nowrap">{cal ? usd(cal.totals.remaining) : "–"}</strong></span>
+              <span data-testid="week-total-remaining">Remaining <strong className="tabular-nums whitespace-nowrap" style={{ color: remainingOverdue ? "#D70015" : "#111114" }}>{cal ? usd(cal.totals.remaining) : "–"}</strong></span>
               <span className="inline-flex min-w-[88px] items-center gap-2">
                 <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#EDEDF0]">
                   <span className="block h-full rounded-full bg-[#1F7F36]" style={{ width: `${Math.min(100, progress.pct)}%` }} />
@@ -317,12 +323,12 @@ export function WeekCalendarView({
               </div>
             ) : <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div>
           ) : span === "month" ? (
-            <MonthGrid days={cal?.days ?? null} who={who} onOpenPayment={onOpenPayment} />
+            <MonthGrid days={cal?.days ?? null} who={who} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} />
           ) : (
             <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="week-calendar-scroll">
               <div className="grid min-w-[880px] grid-cols-7 lg:min-w-0" data-testid="week-calendar-days">
                 {cal
-                  ? cal.days.map((d, i) => <DayTile key={d.date} day={d} who={who} edge={i === 0 ? "start" : i === 6 ? "end" : null} onOpenPayment={onOpenPayment} />)
+                  ? cal.days.map((d, i) => <DayTile key={d.date} day={d} who={who} edge={i === 0 ? "start" : i === 6 ? "end" : null} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} />)
                   : Array.from({ length: 7 }, (_, i) => (
                     <div key={i} className="border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
                       <div className="h-3 w-12 animate-pulse rounded bg-[#F0F0F2]" />
@@ -361,7 +367,7 @@ export function WeekCalendarView({
   );
 }
 
-function MonthGrid({ days, who, onOpenPayment }: { days: WeekDay[] | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void }) {
+function MonthGrid({ days, who, onOpenPayment, onAddPayment }: { days: WeekDay[] | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void; onAddPayment?: (date: string) => void }) {
   const first = days?.[0]?.date;
   const lead = first ? new Date(`${first}T12:00:00Z`).getUTCDay() : 0;
   return (
@@ -376,7 +382,7 @@ function MonthGrid({ days, who, onOpenPayment }: { days: WeekDay[] | null; who: 
               {Array.from({ length: lead }, (_, i) => (
                 <div key={`lead-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad" />
               ))}
-              {days.map((d, i) => <DayTile key={d.date} day={d} who={who} compact edge={((lead + i) % 7 === 0) ? "start" : ((lead + i) % 7 === 6) ? "end" : null} onOpenPayment={onOpenPayment} />)}
+              {days.map((d, i) => <DayTile key={d.date} day={d} who={who} compact edge={((lead + i) % 7 === 0) ? "start" : ((lead + i) % 7 === 6) ? "end" : null} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} />)}
             </>
           )
           : Array.from({ length: 35 }, (_, i) => (
@@ -397,12 +403,14 @@ function DayTile({
   compact = false,
   edge = null,
   onOpenPayment,
+  onAddPayment,
 }: {
   day: WeekDay;
   who: (rentalId: string | null, driverId?: string | null) => WeekRenter;
   compact?: boolean;
   edge?: "start" | "end" | null;
   onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
+  onAddPayment?: (date: string) => void;
 }) {
   const badges = dayCashBadges(day);
   const paidCount = day.received.length;
@@ -416,7 +424,7 @@ function DayTile({
     : undefined;
   return (
     <div
-      className={`flex min-h-[148px] min-w-0 flex-col border border-[#EDEDF0] bg-white px-2 py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
+      className={`group flex min-h-[148px] min-w-0 flex-col border border-[#EDEDF0] bg-white px-2 py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
       style={radius}
       data-testid={`week-day-${day.date}`}
       data-today={day.isToday ? "true" : undefined}
@@ -425,9 +433,26 @@ function DayTile({
         <div className={`text-[12px] font-semibold leading-tight ${day.isToday ? "text-[#D03020]" : "text-[#111114]"}`}>
           <div>{weekdayShort(day.date)} {Number(day.date.slice(8, 10))}</div>
         </div>
-        <div className="text-[10px] tabular-nums text-[#8A8A93]">{paidCount}/{paidCount + dueCount}</div>
+        <div className="flex items-center gap-1">
+          {onAddPayment ? (
+            <button
+              type="button"
+              title="Add Payment"
+              aria-label="Add Payment"
+              data-testid={`week-day-add-${day.date}`}
+              className="inline-flex h-5 w-5 items-center justify-center rounded-md text-[#8A8A93] opacity-0 transition-opacity hover:bg-[#F0F0F2] hover:text-[#111114] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D03020]/30"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddPayment(day.date);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+          <div className="text-[10px] tabular-nums text-[#8A8A93]">{paidCount}/{paidCount + dueCount}</div>
+        </div>
       </div>
-      <div className="mt-1 flex flex-wrap items-end gap-1" data-testid={`week-day-badges-${day.date}`}>
+      <div className="mt-1 flex flex-col items-start gap-1" data-testid={`week-day-badges-${day.date}`}>
         {badges.map((badge) => {
           if (badge.kind === "due" || badge.kind === "failed") {
             const failed = badge.kind === "failed";
