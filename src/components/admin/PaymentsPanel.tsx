@@ -783,11 +783,13 @@ export function PaymentsPanel({
                   <td className="px-3 text-center tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
                   <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums">{fmtDate(u.dueDate)}</td>
                   <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums">–</td>
-                  <td className="px-3 text-center whitespace-nowrap">
-                    <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
-                    {isDealScheduledRow(u, dealDue) ? null : (
-                      <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
-                    )}
+                  <td className="px-3 text-center whitespace-nowrap" data-testid="payment-status-cell">
+                    <div className="flex flex-col items-center justify-center">
+                      <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
+                      {isDealScheduledRow(u, dealDue) ? null : (
+                        <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -856,7 +858,8 @@ export function PaymentsPanel({
                   <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
                     {fmtDate(paidOnDate(p as any))}
                   </td>
-                  <td className="px-3 text-center whitespace-nowrap">
+                  <td className="px-3 text-center whitespace-nowrap" data-testid="payment-status-cell">
+                    <div className="flex flex-col items-center justify-center">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
                       <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
                     ) : (
@@ -864,15 +867,15 @@ export function PaymentsPanel({
                       value={p.status}
                       onValueChange={(s) => changeStatus(p, driverName, "set_open_status", s)}
                     >
-                      <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
-                        <span className="inline-flex items-center gap-1">
+                      <SelectTrigger className="relative inline-flex h-7 w-auto items-center justify-center whitespace-nowrap border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>span]:line-clamp-none [&>span]:inline-flex [&>span]:items-center [&>svg]:hidden">
+                        <span className="relative inline-flex items-center justify-center whitespace-nowrap">
                           <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>
                             {cover.statusLabel ?? paymentStatusLabel(p, movedDue)}
                           </StatusPill>
-                          <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />
+                          <ChevronDown className="absolute left-full top-1/2 ml-1 h-3 w-3 -translate-y-1/2 text-[#9A9AA3]" />
                         </span>
                       </SelectTrigger>
-                      <SelectContent align="start" className="min-w-[11rem]">
+                      <SelectContent align="center" className="min-w-[11rem]">
                         {STATUS_MENU_OPTIONS.map((s) => (
                           <SelectItem key={s} value={s} className="text-[13px]">
                             {STATUS_LABEL[s]}
@@ -884,6 +887,7 @@ export function PaymentsPanel({
                     {cover.note ? (
                       <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
                     ) : null}
+                    </div>
                   </td>
                 </tr>
               );

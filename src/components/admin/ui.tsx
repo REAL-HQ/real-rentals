@@ -115,13 +115,12 @@ export function toneFor(status?: string | null): Tone {
   return toneForImpl(status);
 }
 
-/** Payment rows only: "current" is shown as Due (money owed now), so it reads red like
- *  Overdue. Due Today stays amber until the ET day ends. Elsewhere "current"
- *  (insurance, registration) stays green via toneFor. */
+/** Payment rows only: Due and Due Today stay amber until the money is late.
+ *  Overdue and Failed stay red. Elsewhere "current" (insurance, registration)
+ *  stays green via toneFor. */
 export function paymentStatusTone(status?: string | null): Tone {
   const s = (status ?? "").trim().toLowerCase();
-  if (s === "due today" || s === "due_today") return "amber";
-  if (s === "current" || s === "due") return "red";
+  if (s === "due today" || s === "due_today" || s === "due" || s === "current") return "amber";
   return toneFor(s);
 }
 
