@@ -100,7 +100,7 @@ export const Route = createFileRoute("/$slug")({
       // The loader only throws notFound(), so this is an unknown city page.
       return {
         meta: [
-          { title: "City Not Found — REAL RENTALS" },
+          { title: "City Not Found | REAL RENTALS" },
           { name: "description", content: "We're not in this market yet." },
           { name: "robots", content: "noindex, nofollow" },
         ],
@@ -421,9 +421,9 @@ function CityFAQSection({ cityLabel, content }: { cityLabel: string; content: Co
     { q: "How fast can I be on the road?", a: "Most drivers are approved the same day and picking up a vehicle within 24 to 48 hours." },
     { q: "Is insurance included?", a: "Yes. Insurance is included, with the policy in your name. One less bill to worry about." },
     { q: ADDITIONAL_DRIVER_FAQ_QUESTION, a: ADDITIONAL_DRIVER_FAQ_ANSWER },
-    { q: "Are miles unlimited?", a: "Yes. Drive as many miles as you need — there are no per-mile fees." },
+    { q: "Are miles unlimited?", a: "Yes. Drive as many miles as you need. There are no per-mile fees." },
     { q: "What if the car needs maintenance?", a: "Routine maintenance is included. If something comes up, we handle it so you can keep earning." },
-    { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at cost plus a small processing fee per toll. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
+    { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at the actual amount plus $4.95 per day a toll road is used, capped at $35 per 30-day period. You can avoid the toll fee by using your own SunPass or toll transponder. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
     { q: `Do you operate in ${cityLabel}?`, a: `Yes. We support gig drivers throughout the ${cityLabel} metro area. Call us to confirm pickup near you.` },
   ];
   const items = arrayOfObjects<FaqItem>(content.faq, defaults);
