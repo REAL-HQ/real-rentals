@@ -202,7 +202,37 @@ describe("the chart and its overlay", () => {
     const both = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...base, month: "2026-12", label: "Dec", upcoming: 775_000, overdue: 95_000 } }]} currentMonth="2026-12" />);
     expect(text(both, "earnings-hub-tip-outlook")).toBe("Upcoming $7,750 Overdue $950");
     expect(both).toContain(`style="background:${STATUS_COLORS.yellow}"`);
-    expect(both).toContain(`style="background:${STATUS_COLORS.orange}"`);
+    expect(both).toContain('data-swatch="upcoming"');
+    expect(both).not.toContain(`style="background:${STATUS_COLORS.orange}"`);
+    expect(both).not.toContain('data-swatch="overdue"');
+  });
+
+  test("the overlay swatches are only the three bar colors, and $0 collected lines stay hidden", () => {
+    const mixed = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 120_000, overdue: 35_000, expenses: 210_000 };
+    const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: mixed }]} currentMonth="2026-12" />);
+    const swatches = [...html.matchAll(/data-swatch="([^"]+)"/g)].map((m) => m[1]);
+    expect(swatches).toEqual(["expenses", "actualNetBar", "upcoming"]);
+    expect(html).toContain(`style="background:${STATUS_COLORS.green}" data-swatch="actualNetBar"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.red}" data-swatch="expenses"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.yellow}" data-swatch="upcoming"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.blue}"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.gray}"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.orange}"`);
+    expect(html).not.toContain("rounded-full");
+    expect(text(html, "earnings-hub-tip-rent")).toBe("Rent $4,500");
+    expect(text(html, "earnings-hub-tip-reservation")).toBe("Reservations $300");
+    expect(text(html, "earnings-hub-tip-reimbursements")).toBe("Incidentals $200");
+    expect(450_000 + 30_000 + 20_000).toBe(500_000);
+    expect(html).not.toContain("Other");
+    const rentOnly = { label: "Dec", month: "2026-12", total: 249_423, rent: 249_423, reservation: 0, reimbursements: 0, other: 0, upcoming: 815_000, overdue: 10_000, expenses: 81_372 };
+    const only = renderToStaticMarkup(<MonthTip active payload={[{ payload: rentOnly }]} currentMonth="2026-12" />);
+    expect(text(only, "earnings-hub-tip-collected")).toBe("Collected $2,494");
+    expect(text(only, "earnings-hub-tip-rent")).toBe("Rent $2,494");
+    expect(only).not.toContain("Reservations");
+    expect(only).not.toContain("Incidentals");
+    expect(only).not.toContain("$0");
+    expect(text(only, "earnings-hub-tip-overdue")).toBe("Overdue $100");
+    expect(only).not.toContain('data-swatch="overdue"');
   });
 
   test("Actual Net closes the sum: plain in a past month, tagged so far in the month still running", () => {
@@ -262,7 +292,7 @@ describe("the chart and its overlay", () => {
     expect(formatAxis(0)).toBe("$0");
   });
 
-  test("Incidentals is solid palette blue (Dolmar, Dec 9 2026): no stripe on the bar, the legend or the overlay", () => {
+  test("Incidentals stays solid palette blue in the buckets; the overlay uses only bar-color swatches", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     expect(EARNINGS_BUCKETS.find((b) => b.id === "reimbursements")!.color).toBe(STATUS_COLORS.blue);
@@ -275,11 +305,15 @@ describe("the chart and its overlay", () => {
     expect(seriesSwatchStyle("rent", STATUS_COLORS.green)).toEqual({ background: STATUS_COLORS.green });
     expect(header).toContain("style={{ background: ACTUAL_NET_SERIES.color }}");
     expect(header).toContain("style={{ background: EXPENSES_SERIES.color }}");
-    // Rendered overlay: the Incidentals row is solid blue, the Expenses row solid red.
+    // Rendered overlay: Incidentals is plain text, Expenses keep the red bar swatch.
     const row = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 0, overdue: 0, expenses: 210_000 };
     const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} />);
-    expect(html).toContain(`style="background:${STATUS_COLORS.blue}" data-swatch="reimbursements"`);
-    expect(html).toMatch(/style="background:[^"]*" data-swatch="rent"/);
+    expect(html).toContain("Incidentals");
+    expect(html).not.toContain(`data-swatch="reimbursements"`);
+    expect(html).not.toContain(`data-swatch="rent"`);
+    expect(html).not.toContain(`style="background:${STATUS_COLORS.blue}"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.red}" data-swatch="expenses"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.green}" data-swatch="actualNetBar"`);
     // Rendered chart: Actual Net is green, Expenses red. Collected buckets stay in the tooltip.
     const svg = renderToStaticMarkup(
       <EarningsChart fixedSize={{ width: 600, height: 300 }} outlook={null} expensesByMonth={[210_000]} hub={{ months: [{ month: "2026-11", label: "Nov", totalCents: 500_000, buckets: { rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0 } }] } as never} />,

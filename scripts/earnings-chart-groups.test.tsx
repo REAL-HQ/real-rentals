@@ -131,9 +131,11 @@ describe("Earnings chart groups", () => {
     const row = { label: "Dec", month: "2026-12", total: cents(6397), rent: cents(5372), reservation: cents(100), reimbursements: cents(675), other: cents(250), upcoming: cents(4150), overdue: 0, expenses: cents(2431) };
     const tip = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
     expect(tip).toContain(`background:${STATUS_COLORS.green}`);
-    expect(tip).toContain(`background:${STATUS_COLORS.blue}`);
     expect(tip).toContain(`background:${STATUS_COLORS.red}`);
     expect(tip).toContain(`background:${STATUS_COLORS.yellow}`);
+    expect(tip).not.toContain(`background:${STATUS_COLORS.blue}`);
+    expect(tip).not.toContain(`data-swatch="rent"`);
+    expect(tip).not.toContain(`data-swatch="reimbursements"`);
     const svg = renderToStaticMarkup(
       <EarningsChart
         fixedSize={{ width: 800, height: 300 }}
