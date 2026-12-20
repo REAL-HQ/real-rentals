@@ -12,15 +12,16 @@ const SIZES = {
   md: "sm:max-w-[680px]",
   lg: "sm:max-w-3xl",
   workspace: "sm:max-w-6xl",
+  wide: "sm:w-[95vw] sm:max-w-[1380px]",
 } as const;
 
 export type ModalSize = keyof typeof SIZES;
 
 export function ModalShell({
-  onClose, size = "md", label, children, closeOnBackdrop = true, z = "z-50",
+  onClose, size = "md", label, children, closeOnBackdrop = true, z = "z-50", panelClassName = "",
 }: {
   onClose: () => void; size?: ModalSize; label: string; children: ReactNode;
-  closeOnBackdrop?: boolean; z?: string;
+  closeOnBackdrop?: boolean; z?: string; panelClassName?: string;
 }) {
   const close = useRef(onClose);
   close.current = onClose;
@@ -35,7 +36,7 @@ export function ModalShell({
     <div role="dialog" aria-modal="true" aria-label={label}
       className={`fixed inset-0 ${z} flex items-end sm:items-center justify-center bg-overlay sm:p-6`}
       onMouseDown={(e) => { if (closeOnBackdrop && e.target === e.currentTarget) onClose(); }}>
-      <div className={`flex w-full ${SIZES[size]} max-h-[94dvh] sm:max-h-[90dvh] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-card text-card-foreground shadow-xl`}>
+      <div className={`flex w-full ${SIZES[size]} max-h-[94dvh] sm:max-h-[90dvh] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-card text-card-foreground shadow-xl ${panelClassName}`}>
         {children}
       </div>
     </div>

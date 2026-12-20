@@ -132,7 +132,7 @@ export function ManualPaymentsWorkspace({
   };
 
   return (
-    <ModalShell onClose={onClose} size="workspace" label="Manual Payments">
+    <ModalShell onClose={onClose} size="wide" label="Manual Payments">
       <ModalHeader title="Manual Payments" subtitle="Record, verify, reject and reverse payments received outside card checkout." onClose={onClose} />
       <ModalBody>
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
@@ -161,12 +161,12 @@ export function ManualPaymentsWorkspace({
                 <td className="p-2 align-middle">
                   <ChargeVehicleRenter payment={p} driverMap={driverMap} vehicleMap={vehicleMap} rentals={rentals} />
                 </td>
-                <td className="p-2 text-center text-[13px]">{info(c.id).purpose}</td>
-                <td className="p-2 text-center tabular-nums text-[13px]">{fmtDate((p as { due_date?: string } | undefined)?.due_date)}</td>
-                <td className="p-2 text-center tabular-nums text-[13px]">${c.balance.toFixed(2)}</td>
-                <td className="p-2 text-center tabular-nums text-[13px]">${r.toFixed(2)}</td>
-                <td className="p-2 text-center tabular-nums text-[13px]">${Math.max(0, c.balance - r).toFixed(2)}</td>
-                <td className="p-2 text-right"><button disabled={!canRecord(role)} title={canRecord(role) ? "" : "Not allowed for this role"} onClick={() => setDlg({ kind: "record", chargeId: c.id })} className="rounded-md bg-primary px-3 py-1 text-primary-foreground disabled:opacity-40">Record Payment</button></td>
+                <td className="whitespace-nowrap p-2 text-center text-[13px]">{info(c.id).purpose}</td>
+                <td className="whitespace-nowrap p-2 text-center tabular-nums text-[13px]">{fmtDate((p as { due_date?: string } | undefined)?.due_date)}</td>
+                <td className="whitespace-nowrap p-2 text-center tabular-nums text-[13px]">${c.balance.toFixed(2)}</td>
+                <td className="whitespace-nowrap p-2 text-center tabular-nums text-[13px]">${r.toFixed(2)}</td>
+                <td className="whitespace-nowrap p-2 text-center tabular-nums text-[13px]">${Math.max(0, c.balance - r).toFixed(2)}</td>
+                <td className="whitespace-nowrap p-2 text-right"><button disabled={!canRecord(role)} title={canRecord(role) ? "" : "Not allowed for this role"} onClick={() => setDlg({ kind: "record", chargeId: c.id })} className="rounded-md bg-primary px-3 py-1 text-primary-foreground disabled:opacity-40">Record Payment</button></td>
               </tr>); })}
           </Table>
         )}
@@ -194,30 +194,37 @@ export function ManualPaymentsWorkspace({
           <div className="hidden sm:block">
           <Table headers={<>
             <SortableColumnHeader label="Driver" className="p-2 font-semibold" {...paySort.header("driver")} />
-            <SortableColumnHeader label="Purpose" className="p-2 font-semibold" {...paySort.header("purpose")} />
-            <SortableColumnHeader label="Amount" className="p-2 font-semibold" {...paySort.header("amount")} />
-            <SortableColumnHeader label="Method" className="p-2 font-semibold" {...paySort.header("method")} />
-            <SortableColumnHeader label="Received" className="p-2 font-semibold" {...paySort.header("received")} />
-            <SortableColumnHeader label="Reference" className="p-2 font-semibold" {...paySort.header("reference")} />
-            <SortableColumnHeader label="Evidence" className="p-2 font-semibold" {...paySort.header("evidence")} />
-            <SortableColumnHeader label="Recorded By" className="p-2 font-semibold" {...paySort.header("recordedBy")} />
-            <SortableColumnHeader label="Deadline" className="p-2 font-semibold" {...paySort.header("deadline")} />
-            <SortableColumnHeader label="Time Left" className="p-2 font-semibold" {...paySort.header("timeLeft")} />
-            <SortableColumnHeader label="Status" className="p-2 font-semibold" {...paySort.header("status")} />
+            <SortableColumnHeader label="Purpose" align="center" className="p-2 font-semibold" {...paySort.header("purpose")} />
+            <SortableColumnHeader label="Amount" align="center" className="p-2 font-semibold" {...paySort.header("amount")} />
+            <SortableColumnHeader label="Method" align="center" className="p-2 font-semibold" {...paySort.header("method")} />
+            <SortableColumnHeader label="Received" align="center" className="p-2 font-semibold" {...paySort.header("received")} />
+            <SortableColumnHeader label="Reference" align="center" className="p-2 font-semibold" {...paySort.header("reference")} />
+            <SortableColumnHeader label="Evidence" align="center" className="p-2 font-semibold" {...paySort.header("evidence")} />
+            <SortableColumnHeader label="Recorded By" align="center" className="p-2 font-semibold" {...paySort.header("recordedBy")} />
+            <SortableColumnHeader label="Deadline" align="center" className="p-2 font-semibold" {...paySort.header("deadline")} />
+            <SortableColumnHeader label="Status" align="center" className="p-2 font-semibold" {...paySort.header("status")} />
             <th className="p-2 font-semibold" />
           </>} empty={tab === "pending" ? "Nothing waiting for verification." : "No payments recorded yet."}>
             {paySort.rows.map((c) => (
-              <tr key={c.id} className="border-t border-border align-top">
-                <td className="p-2">{info(c.chargeId).driver}<History c={c} /></td>
-                <td className="p-2">{info(c.chargeId).purpose}</td>
-                <td className="p-2 tabular-nums">${c.amount.toFixed(2)}</td><td className="p-2">{METHOD_LABEL[c.method]}</td>
-                <td className="p-2">{fmtDate(c.receivedOn)}</td><td className="p-2">{c.reference ?? "—"}</td>
-                <td className="p-2"><ReceiptLink c={c} preview={preview} /></td>
-                <td className="p-2">{c.recordedBy}</td>
-                <td className="p-2">{c.status === "pending" ? fmtDateTime(c.expiresAt) : "—"}</td>
-                <td className="p-2">{c.status === "pending" ? timeLeft(c.expiresAt, now) : "—"}</td>
-                <td className="p-2"><span className={c.status === "expired" ? "font-medium text-[#946800]" : ""}>{STATUS_LABEL[c.status]}</span></td>
-                <td className="p-2 text-right"><div className="flex flex-wrap justify-end gap-1">{actions(c)}</div></td>
+              <tr key={c.id} className="border-t border-border align-middle">
+                <td className="whitespace-nowrap p-2 text-left">{info(c.chargeId).driver}<History c={c} /></td>
+                <td className="whitespace-nowrap p-2 text-center">{info(c.chargeId).purpose}</td>
+                <td className="whitespace-nowrap p-2 text-center tabular-nums">${c.amount.toFixed(2)}</td>
+                <td className="whitespace-nowrap p-2 text-center">{METHOD_LABEL[c.method]}</td>
+                <td className="whitespace-nowrap p-2 text-center">{fmtDate(c.receivedOn)}</td>
+                <td className="whitespace-nowrap p-2 text-center">{c.reference ?? "—"}</td>
+                <td className="whitespace-nowrap p-2 text-center"><ReceiptLink c={c} preview={preview} /></td>
+                <td className="whitespace-nowrap p-2 text-center">{c.recordedBy}</td>
+                <td className="whitespace-nowrap p-2 text-center">
+                  {c.status === "pending" ? (
+                    <div>
+                      <div>{shortDeadline(c.expiresAt)}</div>
+                      <div className="text-[11px] text-muted-foreground">{timeLeft(c.expiresAt, now)} left</div>
+                    </div>
+                  ) : "—"}
+                </td>
+                <td className="whitespace-nowrap p-2 text-center"><StatusBadge status={c.status} /></td>
+                <td className="whitespace-nowrap p-2 text-right"><div className="flex items-center justify-end gap-1.5 whitespace-nowrap">{actions(c)}</div></td>
               </tr>
             ))}
           </Table>
@@ -345,27 +352,33 @@ function ChargeVehicleRenter({ payment, driverMap, vehicleMap, rentals }: {
           compactPlateVin
           fallback={v ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin } : undefined}
           after={(
-            <button
-              type="button"
-              data-no-row-click
-              className="mt-0.5 block truncate text-left text-[12px] font-medium text-[#111114] underline underline-offset-2"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (driverId) void navigate({ to: "/admin", search: { tab: "drivers", id: driverId } as never });
-              }}
-            >
-              {renterName}{duration ? ` · ${duration}` : ""}
-            </button>
+            <div className="mt-0.5 truncate text-left text-[12px] font-medium text-[#111114]">
+              <button
+                type="button"
+                data-no-row-click
+                className="underline underline-offset-2"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (driverId) void navigate({ to: "/admin", search: { tab: "drivers", id: driverId } as never });
+                }}
+              >
+                {renterName}
+              </button>
+              {duration ? <span className="no-underline"> · {duration}</span> : null}
+            </div>
           )}
         />
       ) : (
-        <button
-          type="button"
-          className="truncate text-left text-[13px] font-medium underline underline-offset-2"
-          onClick={() => { if (driverId) void navigate({ to: "/admin", search: { tab: "drivers", id: driverId } as never }); }}
-        >
-          {renterName}{duration ? ` · ${duration}` : ""}
-        </button>
+        <div className="truncate text-left text-[13px] font-medium">
+          <button
+            type="button"
+            className="underline underline-offset-2"
+            onClick={() => { if (driverId) void navigate({ to: "/admin", search: { tab: "drivers", id: driverId } as never }); }}
+          >
+            {renterName}
+          </button>
+          {duration ? <span> · {duration}</span> : null}
+        </div>
       )}
     </div>
   );
@@ -378,7 +391,7 @@ function ReceiptLink({ c, preview }: { c: Collection; preview: boolean }) {
   return (
     <button
       type="button"
-      className="text-left font-medium underline underline-offset-2"
+      className="whitespace-nowrap text-center font-medium underline underline-offset-2"
       onClick={async () => {
         if (preview) { toast.message("Receipt preview uses a stored file in live mode."); return; }
         const res = await getUrl({ data: { path: c.receiptPath! } });
@@ -391,8 +404,33 @@ function ReceiptLink({ c, preview }: { c: Collection; preview: boolean }) {
   );
 }
 
+const STATUS_BADGE: Record<string, { label: string; bg: string; border: string; fg: string }> = {
+  pending: { label: "Pending", bg: "#FEF9C3", border: "#FDE047", fg: "#A16207" },
+  verified: { label: "Verified", bg: "#DCFCE7", border: "#86EFAC", fg: "#15803D" },
+  rejected: { label: "Rejected", bg: "#FEE2E2", border: "#FCA5A5", fg: "#DC2626" },
+  reversed: { label: "Reversed", bg: "#FEE2E2", border: "#FCA5A5", fg: "#DC2626" },
+  expired: { label: "Expired", bg: "#FEF9C3", border: "#FDE047", fg: "#A16207" },
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const tone = STATUS_BADGE[status] ?? STATUS_BADGE.pending;
+  return (
+    <span className="inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium" style={{ backgroundColor: tone.bg, borderColor: tone.border, color: tone.fg }}>
+      {tone.label}
+    </span>
+  );
+}
+
+function shortDeadline(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${months[d.getMonth()]} ${d.getDate()}, ${time}`;
+}
+
 function Btn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return <button onClick={onClick} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">{children}</button>;
+  return <button onClick={onClick} className="whitespace-nowrap rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">{children}</button>;
 }
 function Table({ headers, empty, children }: { headers: ReactNode; empty: string; children: React.ReactNode[] }) {
   return (

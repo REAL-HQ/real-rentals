@@ -111,6 +111,9 @@ describe("expired reconciliation, partials, isolation", () => {
     const src = readFileSync("src/components/admin/ManualPaymentsWorkspace.tsx", "utf8");
     expect(src).not.toMatch(/Practice Mode|Practice As|Sample Charge \(Practice\)|Fast Expire/);
     expect(src).toMatch(/Vehicle & Renter/);
+    expect(src).toMatch(/\{renterName\}\s*<\/button>/);
+    expect(src).toMatch(/ · \{duration\}/);
+    expect(src).not.toMatch(/\{renterName\}\{duration \? ` · \$\{duration\}` : ""\}/);
     expect(src).toMatch(/Record & Verify/);
     expect(src).toMatch(/uploadManualPaymentReceipt|getManualPaymentReceiptUrl/);
     expect(src).toMatch(/listManualPaymentCollections/);
@@ -119,6 +122,13 @@ describe("expired reconciliation, partials, isolation", () => {
     expect(src).toMatch(/label="Due"/);
     expect(src).toMatch(/label="Pending"/);
     expect(src).toMatch(/label="Available"/);
+    expect(src).toMatch(/size="wide"/);
+    expect(readFileSync("src/components/admin/modal.tsx", "utf8")).toMatch(/sm:max-w-\[1380px\]/);
+    expect(src).toMatch(/whitespace-nowrap/);
+    expect(src).toMatch(/flex items-center justify-end gap-1.5 whitespace-nowrap/);
+    expect(src).toMatch(/#FEF9C3/);
+    expect(src).toMatch(/#DCFCE7/);
+    expect(src).toMatch(/#FEE2E2/);
     const lib = readFileSync("src/lib/manual-payments.ts", "utf8");
     expect(lib).toMatch(/MANUAL_PAYMENTS_LIVE = true/);
   });
