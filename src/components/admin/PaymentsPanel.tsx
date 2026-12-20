@@ -858,7 +858,7 @@ export function PaymentsPanel({
                   </td>
                   <td className="px-3 text-center whitespace-nowrap">
                     {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
+                      <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
                     ) : (
                     <Select
                       value={p.status}
@@ -866,7 +866,7 @@ export function PaymentsPanel({
                     >
                       <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
                         <span className="inline-flex items-center gap-1">
-                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
+                          <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>
                             {cover.statusLabel ?? paymentStatusLabel(p, movedDue)}
                           </StatusPill>
                           <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />
@@ -1136,7 +1136,7 @@ function VehicleRenterCell({
             <button
               type="button"
               data-no-row-click
-              className="mt-0.5 block truncate text-left text-[12px] font-medium text-[#111114] underline decoration-[#A3A3AB] underline-offset-4"
+              className="mt-0.5 block truncate text-left text-[12px] font-medium text-[#111114] underline underline-offset-2"
               onClick={(e) => {
                 e.stopPropagation();
                 if (renterId) void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });
@@ -1150,7 +1150,7 @@ function VehicleRenterCell({
         <button
           type="button"
           data-no-row-click
-          className="truncate text-left text-[13px] font-medium underline decoration-[#A3A3AB] underline-offset-4"
+          className="truncate text-left text-[13px] font-medium underline underline-offset-2"
           onClick={(e) => {
             e.stopPropagation();
             if (renterId) void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });

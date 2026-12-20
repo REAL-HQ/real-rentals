@@ -26,8 +26,12 @@ export function PaymentsCashflowCard({
     <section className="mb-4 overflow-hidden rounded-2xl border border-[#EDEDF0] bg-white" data-testid="payments-cashflow-card">
       <div className="grid grid-cols-2 xl:grid-cols-4">
         {cells.map((cell) => (
-          <div key={cell.key} className="min-w-0 border-[#EDEDF0] px-4 py-3 xl:border-r xl:last:border-r-0" data-testid={`payments-kpi-${cell.key}`}>
-            <div className="h-[3px] w-10 rounded-full" style={{ backgroundColor: cell.tone.bar }} />
+          <div
+            key={cell.key}
+            className="min-w-0 border-t-[3px] border-[#EDEDF0] px-4 py-3 xl:border-r xl:last:border-r-0"
+            style={{ borderTopColor: cell.tone.bar }}
+            data-testid={`payments-kpi-${cell.key}`}
+          >
             <div
               className="mt-2 font-semibold tabular-nums whitespace-nowrap"
               style={{ color: cell.tone.value, fontSize: "clamp(1.05rem, 1.6vw, 1.55rem)" }}
