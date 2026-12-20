@@ -31,8 +31,8 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
     span: z.enum(["month", "week", "day"]).optional(),
   }).parse(d ?? {}))
   .handler(async ({ data, context }): Promise<WeekCalendarResponse> => {
-    const { requireOwner } = await import("@/lib/roles.server");
-    await requireOwner(context.userId);
+    const { requireManager } = await import("@/lib/roles.server");
+    await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();

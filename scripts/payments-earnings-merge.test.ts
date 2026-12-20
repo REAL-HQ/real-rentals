@@ -43,11 +43,11 @@ describe("earnings tabs", () => {
   test("Payments workspace keeps Charges, Add Payment, and Collected history", () => {
     expect(panel).toContain("<PaymentsPanel");
     expect(panel).toContain("<ChargesPanel");
-    expect(panel).toContain('label: "Collected"');
+    expect(panel).toContain('label: "Ledger"');
     expect(panel).toContain("<RevenueLedger");
-    expect(panel).toContain("<WeekCalendarPanel");
+    expect(payments).toContain("<WeekCalendarPanel");
     expect(payments).toContain("+ Add Payment");
-    expect(payments).toContain("Manual Payments");
+    expect(payments).toContain("Manual");
     expect(payments).toContain("Payment Link");
     expect(payments).toContain('data-testid="payments-quick-tabs"');
     expect(payments).toContain("Outstanding:");

@@ -160,13 +160,15 @@ describe("month boundaries use the same credit rules as the week", () => {
     expect(dec31.scheduled.some((s) => s.paymentId === "fee-dec-31")).toBe(true);
     expect(december.days.some((d) => d.scheduled.some((s) => s.paymentId === "fee-jan-1"))).toBe(false);
     expect(jan1.scheduled.some((s) => s.paymentId === "fee-jan-1")).toBe(true);
-    // Paid Jan 1 at 12:30 AM ET for a Dec 31 due: December gets the credit, January gets the cash.
-    expect(dec31.collected).toBe(400);
-    expect(dec31.received[0]).toMatchObject({ paymentId: "late-dec", paidDay: "2027-01-01", daysFromDue: 1 });
-    expect(january.days.reduce((s, d) => s + d.collected, 0)).toBe(25);
-    expect(jan1.collected).toBe(25);
-    expect(cents(december.totals.collected)).toBe(cents(400));
-    expect(cents(january.totals.collected)).toBe(cents(25));
+    // Paid Jan 1 at 12:30 AM ET for a Dec 31 due: cash and collected both land on January.
+    // The Jan 1 due paid Dec 31 lands on December.
+    expect(dec31.collected).toBe(25);
+    expect(dec31.received[0]).toMatchObject({ paymentId: "early-jan", paidDay: "2026-12-31" });
+    expect(january.days.reduce((s, d) => s + d.collected, 0)).toBe(400);
+    expect(jan1.collected).toBe(400);
+    expect(jan1.received[0]).toMatchObject({ paymentId: "late-dec", paidDay: "2027-01-01", daysFromDue: 1 });
+    expect(cents(december.totals.collected)).toBe(cents(25));
+    expect(cents(january.totals.collected)).toBe(cents(400));
     expect(cents(december.totals.cashReceived)).toBe(cents(25));
     expect(cents(january.totals.cashReceived)).toBe(cents(400));
     expect(cents(december.days.reduce((s, d) => s + d.projected, 0))).toBe(cents(december.totals.projected));
@@ -242,9 +244,9 @@ describe("Eastern Time edges", () => {
     });
     const december = calendar("day", "2026-12-31", "2027-01-02", [onTime, late]);
     const january = calendar("day", "2027-01-01", "2027-01-02", [onTime, late]);
-    expect(december.totals.collected).toBe(30);
+    expect(december.totals.collected).toBe(12);
     expect(december.totals.cashReceived).toBe(12);
-    expect(january.totals.collected).toBe(0);
+    expect(january.totals.collected).toBe(18);
     expect(january.totals.cashReceived).toBe(18);
     const applied = december.days[0]!.scheduled.flatMap((s) => s.applied);
     expect(applied.find((a) => a.paymentId === "on-time")).toMatchObject({ paidDay: "2026-12-31", daysFromDue: 0 });

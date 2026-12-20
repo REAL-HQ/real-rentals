@@ -9,10 +9,10 @@ import { useEasternDay } from "@/hooks/use-eastern-day";
 import { getWeekCalendar, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
 import {
   WEEK_ITEM_STATUS_LABEL,
-  cashGapNote,
-  cashReceivedLabel,
+  compactCalendarMoney,
+  dayCashBadges,
   monthDay,
-  revenueNavLabels,
+  periodProgress,
   createPeriodRefresh,
   PERIOD_REFRESH_GAP_MS,
   revenuePeriodTitle,
@@ -135,13 +135,34 @@ function PeriodSwitch({ span, onChange }: { span: RevenueSpan; onChange: (span: 
  * received lists. A week or month cell opens the day: who pays, the vehicle,
  * charge, amount, status, Autopay or Manual, in a wide dialog. Numbers from getWeekCalendar.
  */
-export function WeekCalendarPanel({ refreshKey, span = "week", onSpanChange }: { refreshKey?: unknown; span?: RevenueSpan; onSpanChange?: (span: RevenueSpan) => void }) {
+export function WeekCalendarPanel({
+  refreshKey,
+  span = "week",
+  onSpanChange,
+  previewData,
+  onOpenPayment,
+  jumpMonth,
+}: {
+  refreshKey?: unknown;
+  span?: RevenueSpan;
+  onSpanChange?: (span: RevenueSpan) => void;
+  previewData?: WeekCalendarResponse;
+  onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
+  jumpMonth?: string | null;
+}) {
   const load = useServerFn(getWeekCalendar);
   const today = useEasternDay();
   const [day, setDay] = useState<string | null>(null);
-  const [state, setState] = useState<WeekCalendarState>({ status: "loading" });
+  const [state, setState] = useState<WeekCalendarState>(previewData ? { status: "ready", data: previewData } : { status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (jumpMonth && /^\d{4}-\d{2}$/.test(jumpMonth)) setDay(`${jumpMonth}-01`);
+  }, [jumpMonth]);
+  useEffect(() => {
+    if (previewData) {
+      setState({ status: "ready", data: previewData });
+      return;
+    }
     let live = true;
     let ticket = 0;
     let applied = 0;
@@ -175,7 +196,7 @@ export function WeekCalendarPanel({ refreshKey, span = "week", onSpanChange }: {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [load, day, span, attempt, refreshKey]);
+  }, [load, day, span, attempt, refreshKey, previewData]);
   const anchor = day ?? (state.status === "ready" ? state.data.calendar.today : today);
   const step = useCallback((direction: -1 | 1) => {
     setDay(shiftRevenueAnchor(span, anchor, direction));
@@ -191,6 +212,7 @@ export function WeekCalendarPanel({ refreshKey, span = "week", onSpanChange }: {
       onNext={() => step(1)}
       onThisWeek={() => setDay(null)}
       onRetry={() => setAttempt((a) => a + 1)}
+      onOpenPayment={onOpenPayment}
     />
   );
 }
@@ -208,6 +230,7 @@ export function WeekCalendarView({
   initialOpenDay = null,
   renderVehicle = (vehicleId) => <LinkedVehicleCell vehicleId={vehicleId} size="sm" />,
   renderRenter = defaultRenter,
+  onOpenPayment,
 }: {
   state: WeekCalendarState;
   span?: RevenueSpan;
@@ -220,6 +243,7 @@ export function WeekCalendarView({
   onThisWeek: () => void;
   onRetry: () => void;
   initialOpenDay?: string | null;
+  onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
 } & Renderers) {
   const [openDay, setOpenDay] = useState<string | null>(initialOpenDay);
   const ready = state.status === "ready" ? state.data : null;
@@ -232,33 +256,29 @@ export function WeekCalendarView({
   const from = cal?.from ?? predicted?.from ?? "";
   const through = cal?.through ?? predicted?.through ?? "";
   const title = revenuePeriodTitle(span, from);
-  const nav = revenueNavLabels(span);
   const current = cal ? cal.isCurrentWeek : anchor == null;
   const navBtn = "inline-flex h-8 items-center gap-1 rounded-full border border-[#EDEDF0] bg-white px-3 text-[12px] font-medium text-[#111114] hover:border-[#C8C8CE] disabled:opacity-50";
   const dayDetail = span === "day" ? cal?.days[0] ?? null : null;
+  const rangeLabel = from && through ? (from === through ? fmtDate(from) : `${monthDay(from)} – ${fmtDate(through)}`) : "";
+  const progress = cal ? periodProgress(cal.totals.projected, cal.totals.collected) : { remaining: 0, pct: 0 };
+  const who = (rentalId: string | null, driverId?: string | null) =>
+    (rentalId && ready?.rentals[rentalId]) || (driverId && ready?.payers?.[driverId]) || { name: "Renter", applicationId: null, vehicleId: null };
   return (
     <section className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-4 sm:px-5" data-testid="week-calendar" data-span={span} aria-label={title}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold text-[#111114]" data-testid="revenue-period-title">{title}</h3>
-          {span === "day" ? null : (
-            <div className="text-[12px] text-[#55555E]" data-testid="week-calendar-range">
-              {span === "week" && !cal ? "Sunday – Saturday" : from && through ? `${fmtDate(from)} – ${fmtDate(through)}` : ""}
-            </div>
-          )}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="week-calendar-nav">
+          <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label="Prev" data-testid="week-calendar-prev">
+            ‹ Prev
+          </button>
+          <div className="px-1 text-[13px] font-semibold text-[#111114]" data-testid="week-calendar-range">{rangeLabel}</div>
+          <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label="Next" data-testid="week-calendar-next">
+            Next ›
+          </button>
+          <button type="button" className={`${navBtn} ${current ? "border-[#D03020] text-[#D03020]" : ""}`} onClick={onThisWeek} aria-pressed={current} data-testid="week-calendar-this">
+            Today
+          </button>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <div className="flex items-center gap-1.5" data-testid="week-calendar-nav">
-            <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label={nav.prev} data-testid="week-calendar-prev">
-              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> {nav.prev}
-            </button>
-            <button type="button" className={`${navBtn} ${current ? "border-[#D03020] text-[#D03020]" : ""}`} onClick={onThisWeek} aria-pressed={current} data-testid="week-calendar-this">
-              {nav.current}
-            </button>
-            <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label={nav.next} data-testid="week-calendar-next">
-              {nav.next} <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+        <div className="ml-auto">
           <PeriodSwitch span={span} onChange={onSpan ?? (() => {})} />
         </div>
       </div>
@@ -272,25 +292,23 @@ export function WeekCalendarView({
         </div>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="week-calendar-totals">
-            {([
-              [`${span === "month" ? "Month" : span === "day" ? "Day" : "Week"} Total`, "week-total-projected", cal?.totals.projected, {}, cal ? `${cal.totals.renters} ${cal.totals.renters === 1 ? "Renter" : "Renters"}` : ""],
-              ["Collected", "week-total-collected", cal?.totals.collected, { color: STATUS_TEXT.green }, "Money In"],
-              ["Remaining", "week-total-remaining", cal?.totals.remaining, { color: cal && cal.totals.remaining > 0 ? STATUS_TEXT.red : "#111114" }, "Not Paid Yet"],
-            ] as const).map(([label, testid, value, tone, hint]) => (
-              <div key={label} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-[#FAFAFB] px-3 py-2 sm:block" data-testid={testid}>
-                <div className="text-[11px] font-medium text-[#55555E]">{label}</div>
-                {cal ? (
-                  <div className="truncate text-[18px] font-semibold tabular-nums" style={tone}>{usd(value ?? 0)}</div>
-                ) : (
-                  <div aria-busy="true" className="mt-1 h-6 w-20 animate-pulse rounded-md bg-[#F0F0F2]" />
-                )}
-                {cal && hint ? <div className="hidden text-[11px] text-[#8A8A93] sm:block">{hint}</div> : null}
-                {label === "Collected" && cal && Math.round(cal.totals.cashReceived * 100) !== Math.round((value ?? 0) * 100) ? (
-                  <div className="w-full text-[11px] leading-snug text-[#8A8A93]" data-testid="week-cash-received">{cashReceivedLabel(span)} {usd(cal.totals.cashReceived)}{(() => { const note = cashGapNote(span, cal.totals.cashReceived, value ?? 0); return note ? <span data-testid="week-cash-gap"> · {note}</span> : null; })()}</div>
-                ) : null}
-              </div>
-            ))}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAFB] px-3 py-2" data-testid="week-calendar-totals">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+              <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap">{cal ? usd(cal.totals.projected) : "–"}</strong></span>
+              <span data-testid="week-total-collected">Collected <strong className="tabular-nums whitespace-nowrap" style={{ color: STATUS_TEXT.green }}>{cal ? usd(cal.totals.collected) : "–"}</strong></span>
+              <span data-testid="week-total-remaining">Remaining <strong className="tabular-nums whitespace-nowrap">{cal ? usd(cal.totals.remaining) : "–"}</strong></span>
+              <span className="inline-flex min-w-[88px] items-center gap-2">
+                <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#EDEDF0]">
+                  <span className="block h-full rounded-full bg-[#1F7F36]" style={{ width: `${Math.min(100, progress.pct)}%` }} />
+                </span>
+                <span className="tabular-nums text-[#55555E]">{cal ? `${progress.pct}%` : ""}</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-[#8A8A93]">
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#1F7F36]" /> Collected</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#C93400]" /> Upcoming</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#D70015]" /> Failed</span>
+            </div>
           </div>
           {span === "day" ? (
             dayDetail && ready ? (
@@ -299,14 +317,14 @@ export function WeekCalendarView({
               </div>
             ) : <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div>
           ) : span === "month" ? (
-            <MonthGrid days={cal?.days ?? null} onOpen={setOpenDay} />
+            <MonthGrid days={cal?.days ?? null} who={who} onOpenPayment={onOpenPayment} />
           ) : (
             <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="week-calendar-scroll">
-              <div className="grid min-w-[880px] grid-cols-7 gap-2 lg:min-w-0" data-testid="week-calendar-days">
+              <div className="grid min-w-[880px] grid-cols-7 lg:min-w-0" data-testid="week-calendar-days">
                 {cal
-                  ? cal.days.map((d) => <DayTile key={d.date} day={d} onOpen={() => setOpenDay(d.date)} />)
+                  ? cal.days.map((d, i) => <DayTile key={d.date} day={d} who={who} edge={i === 0 ? "start" : i === 6 ? "end" : null} onOpenPayment={onOpenPayment} />)
                   : Array.from({ length: 7 }, (_, i) => (
-                    <div key={i} className="rounded-xl border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
+                    <div key={i} className="border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
                       <div className="h-3 w-12 animate-pulse rounded bg-[#F0F0F2]" />
                       <div className="mt-3 h-5 w-16 animate-pulse rounded bg-[#F0F0F2]" />
                       <div className="mt-2 h-3 w-14 animate-pulse rounded bg-[#F0F0F2]" />
@@ -343,12 +361,12 @@ export function WeekCalendarView({
   );
 }
 
-function MonthGrid({ days, onOpen }: { days: WeekDay[] | null; onOpen: (date: string) => void }) {
+function MonthGrid({ days, who, onOpenPayment }: { days: WeekDay[] | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void }) {
   const first = days?.[0]?.date;
   const lead = first ? new Date(`${first}T12:00:00Z`).getUTCDay() : 0;
   return (
     <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="revenue-month-grid">
-      <div className="grid min-w-[880px] grid-cols-7 gap-2 lg:min-w-0">
+      <div className="grid min-w-[880px] grid-cols-7 lg:min-w-0">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name) => (
           <div key={name} className="px-1 text-[11px] font-semibold text-[#55555E]">{name}</div>
         ))}
@@ -356,13 +374,13 @@ function MonthGrid({ days, onOpen }: { days: WeekDay[] | null; onOpen: (date: st
           ? (
             <>
               {Array.from({ length: lead }, (_, i) => (
-                <div key={`lead-${i}`} aria-hidden="true" className="min-h-16 rounded-xl bg-[#FAFAFB]" data-testid="revenue-month-pad" />
+                <div key={`lead-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad" />
               ))}
-              {days.map((d) => <DayTile key={d.date} day={d} onOpen={() => onOpen(d.date)} />)}
+              {days.map((d, i) => <DayTile key={d.date} day={d} who={who} compact edge={((lead + i) % 7 === 0) ? "start" : ((lead + i) % 7 === 6) ? "end" : null} onOpenPayment={onOpenPayment} />)}
             </>
           )
           : Array.from({ length: 35 }, (_, i) => (
-            <div key={i} className="rounded-xl border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
+            <div key={i} className="border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
               <div className="h-3 w-10 animate-pulse rounded bg-[#F0F0F2]" />
               <div className="mt-3 h-4 w-14 animate-pulse rounded bg-[#F0F0F2]" />
             </div>
@@ -373,43 +391,88 @@ function MonthGrid({ days, onOpen }: { days: WeekDay[] | null; onOpen: (date: st
   );
 }
 
-function DayTile({ day, onOpen }: { day: WeekDay; onOpen: () => void }) {
-  // Inset ring only: the outline stays inside the card box, so the scroll
-  // container's clipping and the neighboring tiles can never cut it off, and
-  // the card keeps the same size as every other day card.
-  const border = day.isToday ? "border-[#D03020] ring-1 ring-inset ring-[#D03020]" : "border-[#EDEDF0] hover:border-[#C8C8CE]";
-  const label = `${weekdayShort(day.date)} ${fmtDate(day.date)}`;
-  const timings = cardTimings(day);
-  const collectedLine = day.collected > 0 || day.isPast || day.isToday ? `${usd(day.collected)} of ${usd(day.projected)}` : "Upcoming";
+function DayTile({
+  day,
+  who,
+  compact = false,
+  edge = null,
+  onOpenPayment,
+}: {
+  day: WeekDay;
+  who: (rentalId: string | null, driverId?: string | null) => WeekRenter;
+  compact?: boolean;
+  edge?: "start" | "end" | null;
+  onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
+}) {
+  const badges = dayCashBadges(day);
+  const paidCount = day.received.length;
+  const dueCount = day.scheduled.filter((item) => item.status !== "paid").length;
+  const radius = day.isToday
+    ? {
+        borderBottomLeftRadius: edge === "start" ? 12 : 0,
+        borderBottomRightRadius: edge === "end" ? 12 : 0,
+        boxShadow: "inset 0 0 0 2px #D03020",
+      }
+    : undefined;
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={`flex min-w-0 flex-col rounded-xl border bg-white px-3 py-2.5 text-left transition-colors ${border}`}
-      aria-label={`${label}: Upcoming ${usd(day.projected)}, Collected ${usd(day.collected)}`}
+    <div
+      className={`flex min-h-[148px] min-w-0 flex-col border border-[#EDEDF0] bg-white px-2 py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
+      style={radius}
       data-testid={`week-day-${day.date}`}
       data-today={day.isToday ? "true" : undefined}
     >
-      <div className="flex items-baseline justify-between gap-1">
-        <span className={`whitespace-nowrap text-[11px] font-semibold ${day.isToday ? "text-[#D03020]" : "text-[#55555E]"}`}>{day.isToday ? "Today" : weekdayShort(day.date)}</span>
-        <span className="whitespace-nowrap text-[11px] text-[#8A8A93]">{monthDay(day.date)}</span>
-      </div>
-      <div className="mt-1.5 truncate text-[16px] font-semibold tabular-nums text-[#111114]" data-testid="week-day-projected">{usd(day.projected)}</div>
-      <div className="text-[10px] text-[#8A8A93]">Upcoming</div>
-      <div className="mt-1 break-words text-[12px] font-medium leading-tight tabular-nums" style={{ color: day.collected > 0 ? STATUS_TEXT.green : "#55555E" }} data-testid="week-day-collected">
-        {collectedLine}
-      </div>
-      <div className="mt-0.5 text-[11px] text-[#55555E]" data-testid="week-day-renters">
-        {day.renters} {day.renters === 1 ? "Renter" : "Renters"}
-      </div>
-      {timings.length > 0 ? (
-        <div className="mt-1.5 space-y-1" data-testid="week-day-paid-notes">
-          {timings.map((applied) => (
-            <PaymentTiming key={applied.paymentId ?? `${applied.paidDay}:${applied.amount}`} paidDay={applied.paidDay} paidAt={applied.paidAt} daysFromDue={applied.daysFromDue} compact />
-          ))}
+      <div className="flex items-start justify-between gap-1">
+        <div className={`text-[12px] font-semibold leading-tight ${day.isToday ? "text-[#D03020]" : "text-[#111114]"}`}>
+          <div>{weekdayShort(day.date)} {Number(day.date.slice(8, 10))}</div>
         </div>
-      ) : null}
-    </button>
+        <div className="text-[10px] tabular-nums text-[#8A8A93]">{paidCount}/{paidCount + dueCount}</div>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {badges.map((badge) => (
+          <span
+            key={badge.kind}
+            title={badge.title}
+            className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap ${
+              badge.kind === "paid" ? "bg-[#E8F8EC] text-[#1F7F36]"
+                : badge.kind === "due" ? "bg-[#FFF4E5] text-[#C93400]"
+                  : badge.kind === "failed" ? "bg-[#FDECEC] text-[#D70015]"
+                    : "text-[#8A8A93]"
+            }`}
+          >
+            {badge.label}
+          </span>
+        ))}
+      </div>
+      <ul className="mt-1.5 space-y-1">
+        {day.received.map((item) => {
+          const person = who(item.rentalId, item.driverId);
+          const money = compactCalendarMoney(item.amount);
+          return (
+            <li key={item.key}>
+              <button type="button" className="flex w-full items-center gap-1 text-left text-[11px]" title={money.exact} onClick={() => onOpenPayment?.(item.paymentId, item.rentalId)}>
+                <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#E8F8EC] text-[9px] text-[#1F7F36]">✓</span>
+                <span className="min-w-0 flex-1 truncate">{person.name}</span>
+                <span className="tabular-nums text-[#1F7F36]">{money.compact}</span>
+              </button>
+            </li>
+          );
+        })}
+        {day.scheduled.filter((item) => item.status !== "paid").slice(0, compact ? 3 : 8).map((item) => {
+          const person = who(item.rentalId);
+          const money = compactCalendarMoney(item.amount);
+          const failed = item.status === "overdue";
+          return (
+            <li key={item.key}>
+              <button type="button" className="flex w-full items-center gap-1 text-left text-[11px]" title={money.exact} onClick={() => onOpenPayment?.(item.paymentId, item.rentalId)}>
+                <span className={`h-2 w-2 rounded-full ${failed ? "bg-[#D70015]" : "bg-[#C93400]"}`} />
+                <span className="min-w-0 flex-1 truncate">{person.name}</span>
+                <span className="tabular-nums text-[#55555E]">{money.compact}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

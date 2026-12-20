@@ -63,7 +63,8 @@ describe("cards and the ledger snapshot", () => {
 
   test("PaymentsPanel passes the snapshot state to the cards", () => {
     const src = readFileSync(new URL("../src/components/admin/PaymentsPanel.tsx", import.meta.url), "utf8");
-    expect(src).toContain('ledger={preview ? "ready" : ledgerSnapshot.data ? "ready" : ledgerSnapshot.failed ? "failed" : "loading"}');
+    expect(src).toContain("buildPaymentsCashflowSummary(");
+    expect(src).toContain("useLedgerSnapshot(!preview)");
   });
 });
 

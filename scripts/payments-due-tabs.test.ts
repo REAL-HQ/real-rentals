@@ -124,10 +124,11 @@ describe("Paid On", () => {
     expect(compareSortValues("", "2026-11-26", "date", "asc")).toBe(1);
   });
   test("panel shows a Paid On column next to Due and each tab sets its order", () => {
-    expect(panel).toContain('["due", "Due", "left"],\n                ["paid_on", "Paid On", "left"],');
+    expect(panel).toContain('["due", "Due", "center"]');
+    expect(panel).toContain('["paid_on", "Paid On", "center"]');
     expect(panel).toContain('data-testid="payment-paid-on-cell"');
     expect(panel).toContain('statusFilter === DUE_TAB_FILTER ? "due:asc" : statusFilter === "paid" ? "paid_on:desc" : "due:desc"');
     expect(panel).toContain('filter: tab === "all" ? undefined : statusFilterForTab(tab), sort: undefined');
-    expect(panel).toContain("colSpan={11}");
+    expect(panel).toContain("colSpan={8}");
   });
 });
