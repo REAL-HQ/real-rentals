@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { formatRentalDuration, formatRentalDurationDays } from "../src/lib/rental-duration";
+import { formatRentalDuration, formatRentalDurationDays, formatRentalDurationForRental } from "../src/lib/rental-duration";
 import { rentalDurationLabel } from "../src/lib/payments-cashflow";
 import { rentalTenureLabel } from "../src/lib/active-rentals";
 import { RenterDurationLine } from "../src/components/admin/VehicleRenterCell";
@@ -22,6 +22,12 @@ describe("shared rental duration", () => {
     expect(rentalDurationLabel("2026-10-16", null, "2026-12-18")).toBe("9 wks (2 mos)");
     expect(rentalTenureLabel("2026-10-16", "2026-12-18")).toBe("9 wks (2 mos)");
     expect(rentalDurationLabel("2026-10-16", null, "2026-12-18")).not.toBe("2 mos");
+  });
+
+  test("ended rentals freeze at the return date while active rentals keep counting to today", () => {
+    expect(formatRentalDurationForRental({ status: "active", start_date: "2026-10-18", end_date: "2027-01-15" }, "2026-12-20")).toBe("9 wks (2 mos)");
+    expect(formatRentalDurationForRental({ status: "closed", start_date: "2026-11-01", end_date: "2026-12-13" }, "2026-12-20")).toBe("6 wks (1.5 mos)");
+    expect(formatRentalDurationForRental({ status: "closed", start_date: "2026-11-01", end_date: "2026-12-13" }, "2027-02-01")).toBe("6 wks (1.5 mos)");
   });
 });
 

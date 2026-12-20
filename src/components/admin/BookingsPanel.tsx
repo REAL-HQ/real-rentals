@@ -1,5 +1,5 @@
 import { VehicleRenterCell } from "./VehicleRenterCell";
-import { formatRentalDuration } from "@/lib/rental-duration";
+import { formatRentalDurationForRental } from "@/lib/rental-duration";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -102,7 +102,7 @@ function BookingVehicleCell({ b }: { b: BookingRow }) {
       thumbnailPath={b.thumbnailPath ?? null}
       renterName={b.driverName}
       renterId={b.applicationId}
-      duration={formatRentalDuration(b.startDate, b.endDate, contractTodayIso())}
+      duration={formatRentalDurationForRental({ status: b.phase === "active" ? "active" : b.status, start_date: b.startDate, end_date: b.endDate }, contractTodayIso())}
     />
   );
 }

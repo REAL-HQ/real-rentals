@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { FileUploader } from "@/components/FileUploader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VehicleRenterCell } from "./VehicleRenterCell";
-import { formatRentalDuration } from "@/lib/rental-duration";
+import { formatRentalDurationForRental } from "@/lib/rental-duration";
+import { etToday } from "@/lib/money-rules";
 import { StatusPill, EmptyState } from "./ui";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, inputCls } from "./modal";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
@@ -142,7 +143,7 @@ export function CollectionsPanel({ tier, focusItemId = null, onChanged, applicat
                   vehicleId={g.vehicleId}
                   renterName={name}
                   renterId={g.applicationId}
-                  duration={formatRentalDuration(r?.start_date, r?.end_date)}
+                  duration={formatRentalDurationForRental(r, etToday())}
                 />
               ) : null}
               {r ? (

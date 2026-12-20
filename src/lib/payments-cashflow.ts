@@ -13,7 +13,7 @@ import {
   type LedgerRental,
 } from "@/lib/rental-ledger";
 import { isRecentFailure, type SummaryPayment } from "@/lib/payments-summary";
-import { formatRentalDuration } from "@/lib/rental-duration";
+import { formatRentalDuration, formatRentalDurationForRental } from "@/lib/rental-duration";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import type { PassThroughIndex } from "@/lib/pass-through";
 import type { DealRecord } from "@/lib/deal-schedule";
@@ -53,7 +53,8 @@ function yearMonths(today: string): { key: string; from: string; through: string
   });
 }
 
-export function rentalDurationLabel(start?: string | null, end?: string | null, today?: string): string | null {
+export function rentalDurationLabel(start?: string | null, end?: string | null, today?: string, status?: string | null): string | null {
+  if (status) return formatRentalDurationForRental({ status, start_date: start, end_date: end }, today);
   return formatRentalDuration(start, end, today);
 }
 
