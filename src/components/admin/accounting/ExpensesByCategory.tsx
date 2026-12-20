@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { listExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
-import { expensesByCategory, type ExpenseCategorySlice } from "@/lib/expense-category-breakdown";
+import { donutTotalFontPx, expensesByCategory, type ExpenseCategorySlice } from "@/lib/expense-category-breakdown";
 import { EXPENSES_CHANGED_EVENT } from "@/lib/expenses-changed-event";
 import { ledgerRequest, type LedgerParams } from "./ExpenseLedger";
 import { money } from "./labels";
 
 function Donut({ total, slices }: { total: number; slices: ExpenseCategorySlice[] }) {
-  const size = 168;
-  const stroke = 18;
+  const size = 196;
+  const stroke = 14;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const gap = 2;
   let offset = 0;
   const denom = total > 0 ? total : 1;
+  const totalLabel = money(total);
+  const hole = size - stroke * 2 - 20;
   return (
     <div className="relative mx-auto shrink-0" style={{ width: size, height: size }} data-testid="expenses-category-donut">
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
@@ -40,10 +42,16 @@ function Donut({ total, slices }: { total: number; slices: ExpenseCategorySlice[
           return el;
         })}
       </svg>
-      <div className="absolute inset-0 grid place-items-center">
-        <div className="text-center">
-          <div className="text-[20px] font-bold tabular-nums leading-none text-[#111114] whitespace-nowrap">{money(total)}</div>
-          <div className="mt-1 text-[11px] font-semibold text-[#8A8A93]">Total</div>
+      <div className="absolute inset-0 grid place-items-center px-3">
+        <div className="text-center" style={{ maxWidth: hole }}>
+          <div
+            className="font-bold tabular-nums leading-none text-[#111114] whitespace-nowrap"
+            style={{ fontSize: donutTotalFontPx(totalLabel) }}
+            data-testid="expenses-category-donut-total"
+          >
+            {totalLabel}
+          </div>
+          <div className="mt-1.5 text-[11px] font-semibold text-[#8A8A93]">Total</div>
         </div>
       </div>
     </div>

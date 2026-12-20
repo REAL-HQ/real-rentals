@@ -15,7 +15,7 @@ import { VehicleRenterCell } from "../VehicleRenterCell";
 import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
 import { CarCountPill } from "../CarCountPill";
-import { KpiCard, type KpiCardTone } from "../KpiCard";
+import { KpiCard } from "../KpiCard";
 import { CollectionProgressBar } from "../CollectionProgressBar";
 import { useActiveVehicleRenters, type VehicleRenterInfo } from "@/lib/use-active-vehicle-renters";
 import { CalendarDays, Clock, Gauge, Percent, Timer, Wallet } from "lucide-react";
@@ -111,13 +111,13 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto, prev
   }, { initial: { key: "utilizationPct", dir: "desc" } });
   const rows = sorted.rows;
   const cols = PERFORMANCE_COLS.filter((c) => !(owner && c.staffOnly));
-  const fleetCards: { label: string; value: string; cars?: number; tone: KpiCardTone; icon: typeof Percent }[] = d ? [
-    { label: "Utilization", value: pct(d.fleet.utilizationPct), cars: rows.length, tone: "blue", icon: Percent },
-    { label: "Days Rented", value: String(d.fleet.daysRented), tone: "blue", icon: CalendarDays },
-    { label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented), tone: "blue", icon: Timer },
-    { label: "Days Idle", value: String(d.fleet.daysIdle), tone: "yellow", icon: Clock },
-    { label: "Daily Rate", value: dollars(d.fleet.avgDailyRate), tone: "green", icon: Wallet },
-    { label: "On Time", value: pct(d.fleet.onTimePct), tone: "green", icon: Gauge },
+  const fleetCards: { label: string; value: string; cars?: number; icon: typeof Percent }[] = d ? [
+    { label: "Utilization", value: pct(d.fleet.utilizationPct), cars: rows.length, icon: Percent },
+    { label: "Days Rented", value: String(d.fleet.daysRented), icon: CalendarDays },
+    { label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented), icon: Timer },
+    { label: "Days Idle", value: String(d.fleet.daysIdle), icon: Clock },
+    { label: "Daily Rate", value: dollars(d.fleet.avgDailyRate), icon: Wallet },
+    { label: "On Time", value: pct(d.fleet.onTimePct), icon: Gauge },
   ] : [];
   return (
     <section className="space-y-3" data-testid="fleet-performance">
@@ -137,7 +137,9 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto, prev
                 titleExtra={c.cars != null ? <CarCountPill n={c.cars} help="Cars included in this utilization figure." testId="performance-cars" /> : null}
                 value={c.value}
                 icon={c.icon}
-                tone={c.tone}
+                tone="neutral"
+                titleColor="#374151"
+                iconColor="#6B7280"
               />
             ))}
           </div>

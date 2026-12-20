@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { STATUS_PILL } from "@/lib/status-colors";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Paperclip, Pencil, Trash2 } from "lucide-react";
+import { FileText, Pencil, Receipt, Trash2 } from "lucide-react";
 import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "../AdminTableScroll";
 import { SortableColumnHeader } from "../SortableColumnHeader";
@@ -33,6 +33,35 @@ export type LedgerParams = {
 };
 
 export const LEDGER_PAGE_SIZE = 25;
+
+function isPdfReceipt(mime: string | null | undefined, name?: string | null): boolean {
+  if (mime) return mime === "application/pdf";
+  return /\.pdf$/i.test(name ?? "");
+}
+
+/** Image thumbnail when the receipt loads; otherwise a Lucide badge so a broken img never shows. */
+function ReceiptThumb({ url, mime, name }: { url: string; mime?: string | null; name?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = isImageReceipt(mime, name) && !failed && !!url;
+  if (!showImage) {
+    const Icon = isPdfReceipt(mime, name) ? FileText : Receipt;
+    return (
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#EDEDF0] bg-[#F8FAFC] text-[#55555E]" data-testid="expense-receipt-fallback">
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      className="h-8 w-8 rounded border border-[#EDEDF0] object-cover"
+      loading="lazy"
+      data-testid="expense-receipt-thumb"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 /** Flat solid pills. No gradient and no side border, so a label is never clipped or restyled. */
 const SOURCE_PILL: Record<string, string> = {
@@ -227,7 +256,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                       <td className={`${TD} text-center`}>
                         {r.receipt_url ? (
                           <span className="inline-flex items-center gap-1.5 text-[12px] text-[#111114]" data-testid="expense-receipt-chip">
-                            {isImageReceipt(r.receipt_mime, r.receipt_name) ? <img src={r.receipt_url} alt="" className="h-8 w-8 rounded border border-[#EDEDF0] object-cover" loading="lazy" /> : <Paperclip className="h-3.5 w-3.5" />}
+                            <ReceiptThumb url={r.receipt_url} mime={r.receipt_mime} name={r.receipt_name} />
                             Receipt
                           </span>
                         ) : <span className="text-[12px] text-[#8A8A93]">None</span>}

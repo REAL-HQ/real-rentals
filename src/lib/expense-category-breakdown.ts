@@ -35,6 +35,15 @@ export const EXPENSE_CATEGORY_COLORS = [
   "#475569",
 ] as const;
 
+/** Center total size for the Expenses By Category donut. Longer 6- and 7-figure amounts step down so the text stays inside the hole. */
+export function donutTotalFontPx(label: string): number {
+  const n = label.trim().length;
+  if (n >= 13) return 13;
+  if (n >= 11) return 15;
+  if (n >= 9) return 17;
+  return 20;
+}
+
 export function expenseNetAmount(row: ExpenseCategoryRow): number {
   if (row.upcoming) return 0;
   const cents = Math.round(Number(row.amount) * 100) - (row.repaid_cents ?? 0);

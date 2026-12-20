@@ -149,8 +149,11 @@ describe("Performance table", () => {
     expect(staff).not.toMatch(/\.(insert|update|upsert|delete)\(/);
   });
   test("cards: Weeks Rented and Days Idle join the row", () => {
-    expect(panel).toContain('{ label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented), tone: "blue", icon: Timer }');
-    expect(panel).toContain('{ label: "Days Idle", value: String(d.fleet.daysIdle), tone: "yellow", icon: Clock }');
+    expect(panel).toContain('{ label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented), icon: Timer }');
+    expect(panel).toContain('{ label: "Days Idle", value: String(d.fleet.daysIdle), icon: Clock }');
+    expect(panel).toContain('tone="neutral"');
+    expect(panel).toContain('titleColor="#374151"');
+    expect(panel).toContain('iconColor="#6B7280"');
     expect(panel).toContain("grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6");
     expect(panel).toContain("CollectionProgressBar");
     expect(panel).toContain("VehicleRenterCell");

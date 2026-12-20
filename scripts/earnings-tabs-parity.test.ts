@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { expensesByCategory, expenseNetAmount } from "../src/lib/expense-category-breakdown";
+import { donutTotalFontPx, expensesByCategory, expenseNetAmount } from "../src/lib/expense-category-breakdown";
 import { COLLECTION_FILL, COLLECTION_TRACK } from "../src/components/admin/CollectionProgressBar";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -41,6 +41,18 @@ describe("expenses by category", () => {
     const cards = read("src/components/admin/accounting/KpiCards.tsx");
     expect(panel).toContain("<ExpensesByCategory");
     expect(read("src/components/admin/accounting/ExpensesByCategory.tsx")).toContain("Expenses By Category");
+    expect(donutTotalFontPx("$1,252,878.90")).toBe(13);
+    expect(donutTotalFontPx("$9,999,999.99")).toBe(13);
+    expect(donutTotalFontPx("$248,500.00")).toBe(15);
+    expect(donutTotalFontPx("$312.00")).toBe(20);
+    const donut = read("src/components/admin/accounting/ExpensesByCategory.tsx");
+    expect(donut).toContain("const size = 196");
+    expect(donut).toContain("const stroke = 14");
+    expect(donut).toContain("donutTotalFontPx(totalLabel)");
+    expect(ledger).toContain("onError={() => setFailed(true)}");
+    expect(ledger).toContain("expense-receipt-fallback");
+    expect(ledger).toContain("FileText, Pencil, Receipt, Trash2");
+    expect(ledger).toContain("isPdfReceipt(mime, name) ? FileText : Receipt");
     expect(ledger).toContain("VehicleRenterCell");
     expect(ledger).toContain('align={center ? "center" : "left"}');
     expect(ledger).toContain('label={c.label} align={center ? "center" : "left"}');
@@ -59,5 +71,20 @@ describe("pricing stays weekly on the default table", () => {
     expect(panel).not.toContain("Suggestions never change a price");
     expect(panel).toContain("VehicleRenterCell");
     expect(panel).toContain("<KpiCard");
+  });
+});
+
+describe("performance KPI cards are white with gray icons", () => {
+  test("all six Performance cards use the neutral white palette and gray glyphs", () => {
+    const panel = read("src/components/admin/accounting/FleetPerformancePanel.tsx");
+    expect(panel).toContain('tone="neutral"');
+    expect(panel).toContain('titleColor="#374151"');
+    expect(panel).toContain('iconColor="#6B7280"');
+    expect(panel).not.toContain('tone: "blue"');
+    expect(panel).not.toContain('tone: "yellow"');
+    expect(panel).not.toContain('tone: "green"');
+    expect(read("src/components/admin/accounting/KpiCards.tsx")).toContain('tone: "green"');
+    expect(read("src/components/admin/accounting/PricingPanel.tsx")).toContain('tone: "green"');
+    expect(read("src/components/admin/KpiCard.tsx")).toContain('neutral: { bg: "#FFFFFF", border: "#E5E7EB"');
   });
 });
