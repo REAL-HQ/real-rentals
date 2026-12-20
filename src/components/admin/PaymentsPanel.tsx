@@ -72,6 +72,7 @@ import { releaseUnconfirmedPayment } from "@/lib/payment-unconfirmed.functions";
 import { chargeCardOnRental } from "@/lib/rental-payments.functions";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
+import { AddPaymentDriverSelect } from "@/components/admin/AddPaymentDriverSelect";
 import { StripeCollections } from "./StripeCollections";
 import { RefundReservationDialog } from "./RefundReservationDialog";
 import { OfferCreditDialog } from "./OfferCreditDialog";
@@ -1015,30 +1016,18 @@ function AddPayment({
       <ModalHeader title="Add Payment" onClose={onClose} />
       <ModalBody>
         <div className="space-y-4 text-sm">
-          <Select
-            value={form.driver_id || "none"}
-            onValueChange={(v) => {
-              const d = drivers.find((x) => x.id === v);
+          <AddPaymentDriverSelect
+            drivers={drivers}
+            value={form.driver_id}
+            onChange={(driverId, driver) => {
               setForm({
                 ...form,
-                driver_id: v === "none" ? null : v,
-                vehicle_id: d?.vehicle_id || form.vehicle_id,
-                amount: form.amount || d?.weekly_rent || 0,
+                driver_id: driverId,
+                vehicle_id: driver?.vehicle_id || form.vehicle_id,
+                amount: form.amount || driver?.weekly_rent || 0,
               });
             }}
-          >
-            <SelectTrigger className="bg-white text-foreground">
-              <SelectValue placeholder="Driver" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">None</SelectItem>
-              {drivers.map((d) => (
-                <SelectItem key={d.id} value={d.id}>
-                  {d.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
           <VehicleCombobox
             vehicles={vehicles as any}
             value={form.vehicle_id}
@@ -1060,14 +1049,14 @@ function AddPayment({
               </SelectContent>
             </Select>
             <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-              <SelectTrigger className="bg-white text-foreground">
+              <SelectTrigger className="bg-white text-foreground" data-testid="add-payment-status">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent data-testid="add-payment-status-menu">
                 {/* A new charge starts owed. Money received is recorded with Mark as Paid, which is audited. */}
                 {STATUS_MENU_OPTIONS.map((s) => (
                   <SelectItem key={s} value={s}>
-                    {enumDisplayLabel(s)}
+                    {formatStatusLabel(s)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1096,7 +1085,7 @@ function AddPayment({
           <label className="block text-xs">
             Reason
             <input
-              placeholder="Excessive cleaning"
+              placeholder="Excessive Cleaning"
               maxLength={200}
               value={form.reason || ""}
               onChange={(e) => setForm({ ...form, reason: e.target.value })}
@@ -1105,7 +1094,7 @@ function AddPayment({
             />
           </label>
           <input
-            placeholder="Payment method (e.g. Card, ACH)"
+            placeholder="Payment Method (e.g. Card, ACH)"
             value={form.payment_method || ""}
             onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
             className={inputCls}
