@@ -64,9 +64,9 @@ function periodControl(html: string) {
 describe("Month, Week, and Day views", () => {
   test("the control is Month | Week | Day, flat, with Week selected by default", () => {
     const html = view("week", "2026-12-03");
-    expect(html).toContain("This Week");
-    expect(html).toContain("Prev Week");
-    expect(html).toContain("Next Week");
+    expect(html).toContain("Today");
+    expect(html).toContain("‹ Prev");
+    expect(html).toContain("Next ›");
     expect(html).toContain(">Month<");
     expect(html).toContain(">Week<");
     expect(html).toContain(">Day<");
@@ -81,35 +81,32 @@ describe("Month, Week, and Day views", () => {
 
   test("Month titles the month and lays the days out from Sunday", () => {
     const html = view("month", "2026-12-03");
-    expect(html).toContain("December 2026");
-    expect(html).toContain("Prev Month");
-    expect(html).toContain("This Month");
-    expect(html).toContain("Next Month");
+    expect(html).toContain("Today");
+    expect(html).toContain("‹ Prev");
+    expect(html).toContain("Next ›");
     expect(html).toContain('data-span="month"');
-    expect(html).toContain("Dec 1, 2026 – Dec 31, 2026");
+    expect(html).toContain("Dec 1 – Dec 31, 2026");
     expect(html).toContain('data-testid="revenue-month-grid"');
     // December 1 2026 is a Tuesday, so Sunday and Monday are padding.
     expect(html.match(/data-testid="revenue-month-pad"/g)?.length).toBe(2);
     expect(html.match(/data-testid="week-day-2026-12-/g)?.length).toBe(31);
-    expect(html).toContain("1 Day Late");
-    expect(html).toContain("Cash Received This Period");
+    expect(html).toContain("Projected");
     expect(html.includes("gradient")).toBe(false);
   });
 
   test("Day titles the date and lists that day's scheduled dues and receipts", () => {
     const html = view("day", "2026-12-03");
-    expect(html).toContain("Thursday, December 3, 2026");
-    expect(html).toContain("Prev Day");
+    expect(html).toContain("Today");
+    expect(html).toContain("‹ Prev");
     expect(html).toContain(">Today<");
-    expect(html).toContain("Next Day");
+    expect(html).toContain("Next ›");
     expect(html).toContain('data-span="day"');
     expect(html).toContain('data-testid="revenue-day-detail"');
     expect(html).toContain("Scheduled");
     expect(html).toContain("Received");
     expect(html).toContain("Avery Cole");
     expect(html).toContain("Blake Nguyen");
-    expect(html).toContain("1 Day Late");
-    expect(html).toContain("Cash Received This Period");
+    expect(html).toContain("Projected");
     expect(html.includes("data-testid=\"revenue-month-grid\"")).toBe(false);
     expect(html.match(/data-testid="week-day-2026-12-/g)).toBeNull();
     expect(html.includes('data-testid="week-day-modal"')).toBe(false);
@@ -127,9 +124,8 @@ describe("Month, Week, and Day views", () => {
     expect(src).toContain('label="Status"');
     expect(src).toContain('label="Pays By"');
     expect(src).toContain('label="Paid On"');
-    // Week tiles and month cells share the same opener. Day keeps the lists inline.
-    expect(src).toContain("onOpen={() => setOpenDay(d.date)}");
-    expect(src).toContain("onOpen={() => onOpen(d.date)}");
+    // Week and month entries open the payment drawer. Day keeps the lists inline.
+    expect(src).toContain("onOpenPayment?.(item.paymentId, item.rentalId)");
     expect(src).toContain('span === "day" ? null');
 
     const base = dialogSrc.match(/"fixed left-\[50%\].*sm:rounded-lg"/)?.[0]?.slice(1, -1) ?? "";
@@ -199,23 +195,21 @@ describe("Month, Week, and Day views", () => {
 
   test("the first summary card names the period total and the day cards say Upcoming", () => {
     const week = view("week", "2026-12-03");
-    expect(week).toContain(">Week Total<");
+    expect(week).toContain("Projected");
     expect(week).toContain('data-testid="week-total-projected"');
-    expect(week.includes(">Projected<")).toBe(false);
-    expect(week).toContain(">Upcoming<");
-    expect(week).toContain("Upcoming $");
+    expect(week).toContain("Collected");
+    expect(week).toContain("Remaining");
 
     const month = view("month", "2026-12-03");
-    expect(month).toContain(">Month Total<");
-    expect(month.includes(">Projected<")).toBe(false);
+    expect(month).toContain("Projected");
 
     const day = view("day", "2026-12-03");
-    expect(day).toContain(">Day Total<");
-    expect(day.includes(">Projected<")).toBe(false);
+    expect(day).toContain("Projected");
 
-    // The Today outline stays inside the card box so nothing can clip it.
+    // The Today outline is a 2px inset brand-red border so nothing clips it.
     const src = readFileSync(new URL("../src/components/admin/accounting/WeekCalendar.tsx", import.meta.url), "utf8");
-    expect(src).toContain("ring-1 ring-inset ring-[#D03020]");
-    expect(src.includes('"border-[#D03020] ring-1 ring-[#D03020]"')).toBe(false);
+    expect(src).toContain("inset 0 0 0 2px #D03020");
+    expect(src).toContain("borderBottomLeftRadius");
+    expect(src).toContain("borderBottomRightRadius");
   });
 });

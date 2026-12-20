@@ -15,7 +15,7 @@ export function SortHeaderButton({
   label: string;
   active: boolean;
   dir?: SortDir;
-  align?: "left" | "right";
+  align?: "left" | "right" | "center";
   onClick: () => void;
   className?: string;
   testId?: string;
@@ -37,6 +37,7 @@ export function SortHeaderButton({
         "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-sm text-[#9A9AA3] hover:text-[#55555E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D03020]/40",
         active && "font-semibold text-[#111114]",
         align === "right" && "w-full justify-end",
+        align === "center" && "w-full justify-center",
         className,
       )}
     >
@@ -58,7 +59,7 @@ export function SortableColumnHeader({
   label: string;
   active: boolean;
   dir?: SortDir;
-  align?: "left" | "right";
+  align?: "left" | "right" | "center";
   onClick: () => void;
   /** Extra classes for the header cell. Width and padding from the table stay here. */
   className?: string;
@@ -68,7 +69,7 @@ export function SortableColumnHeader({
       {...rest}
       scope="col"
       aria-sort={ariaSortValue(active, dir)}
-      className={cn(align === "right" ? "text-right" : "text-left", className ?? "px-3 py-2.5")}
+      className={cn(align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left", className ?? "px-3 py-2.5")}
     >
       <SortHeaderButton label={label} active={active} dir={dir} align={align} onClick={onClick} />
     </th>

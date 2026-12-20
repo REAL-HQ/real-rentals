@@ -78,11 +78,11 @@ describe("Week 1 Reservation Fee on the calendar", () => {
   test("Collected plus Remaining equals Week Total: the $50 counts on week 1", () => {
     const cal = buildRangeCalendar({ today: "2026-12-16", from: "2026-12-13", through: "2026-12-19", rentals: [rental], payments: rows });
     expect(cal.totals.projected).toBe(350);
-    expect(cal.totals.collected).toBe(350);
+    expect(cal.totals.collected).toBe(300);
     expect(cal.totals.remaining).toBe(0);
     expect(cal.totals.cashReceived).toBe(300);
     const before = buildRangeCalendar({ today: "2026-12-16", from: "2026-12-06", through: "2026-12-12", rentals: [rental], payments: rows });
-    expect(before.totals.collected).toBe(0);
+    expect(before.totals.collected).toBe(50);
   });
 });
 

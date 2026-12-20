@@ -5,7 +5,7 @@
  */
 import { cycleColumnSort, type ColumnSort } from "./admin-table-sort";
 
-export const PAYMENT_SORT_KEYS = ["driver", "vehicle", "type", "amount", "due", "paid_on", "status", "method", "late_fees", "balance"] as const;
+export const PAYMENT_SORT_KEYS = ["driver", "vehicle", "vehicle_renter", "type", "amount", "due", "paid_on", "status", "method", "late_fees", "balance"] as const;
 export type PaymentSortKey = typeof PAYMENT_SORT_KEYS[number];
 export const DEFAULT_PAYMENT_SORT: ColumnSort<PaymentSortKey> = { key: "due", dir: "desc" };
 

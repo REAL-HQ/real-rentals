@@ -6,13 +6,12 @@
 // Payments > Collected This Week: scheduled rent on each rent date, daily plan
 // days, rent rows billed off the schedule, and one-off charges on their due date.
 //
-// Collected on this strip applies a payment to the due it pays (creditedOn in
-// money-rules.ts). A payments row with a due_date counts on that due's day,
-// whether it was paid early, on time or late. A row with no due_date counts on
-// its paid day. Partials credit net collected. Toll and ticket payments count
-// only our fee (lib/pass-through.ts), the same Revenue rule as Earnings.
-// totals.cashReceived stays the cash figure for the same range, so the tile
-// can still show what was actually received.
+// Collected on this strip is cash-flow: a paid row counts on the Eastern day
+// the money arrived (collectedOn / paid_date in money-rules.ts). A Thursday due
+// paid on Saturday appears on Saturday. Scheduled dues stay on their due day.
+// Partials credit net collected. Toll and ticket payments count only our fee
+// (lib/pass-through.ts), the same Revenue rule as Earnings. totals.cashReceived
+// stays the cash figure including pass-through principal.
 //
 // Superseded due rows are removed first (superseded-charges.ts). Void, waived
 // and Collections rows are never expected. Weeks run Sunday through Saturday.
@@ -142,9 +141,9 @@ export type WeekCalendar = {
     remaining: number;
     renters: number;
     projectedByKind: Record<ChargeKind, number>;
-    /** Due-day credits (and unlinked receipts) that make up `collected`. */
+    /** Paid-day revenue that makes up `collected`. */
     collectedByKind: Record<ChargeKind, number>;
-    /** Cash actually received in the week by paid date, through today. May differ from `collected`. */
+    /** Cash actually received in the week by paid date, through today, including pass-through principal. */
     cashReceived: number;
     cashByKind: Record<ChargeKind, number>;
   };
@@ -315,7 +314,16 @@ export function collectedItemsInRange(payments: readonly LedgerPayment[], from: 
     if (!got || got.day < from || got.day > through) continue;
     const revenue = revenueOfCollected(p, got.net, passThrough);
     if (revenue <= 0) continue;
-    const item = collectedShape(p, got.day, money(revenue), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: p.stripePaidAt ?? null, daysFromDue: null }, out.length);
+    const credit = creditedOn({
+      status: p.status,
+      dueDate: p.dueDate,
+      paidDate: p.paidDate,
+      stripePaidAt: p.stripePaidAt,
+      netCollected: p.netCollected,
+      amount: p.amount,
+      refundedAmount: p.refundedAmount,
+    });
+    const item = collectedShape(p, got.day, money(revenue), { dueDate: ymd(p.dueDate), paidDay: got.day, paidAt: credit?.paidAt ?? p.stripePaidAt ?? null, daysFromDue: credit?.daysFromDue ?? null }, out.length);
     if (item) out.push(item);
   }
   return out;
@@ -727,15 +735,10 @@ export function buildRangeCalendar(input: {
   }
   const applied = appliedPayments(scheduled, payments);
   for (const item of scheduled) item.applied = applied.get(item.key) ?? [];
-  // Due-day credits cover the whole range, including a due paid early (its day is still ahead) or late.
-  // A Reservation Fee credited to week 1 counts on week 1's day (the rental's start date), so the
-  // week reads Collected plus Remaining equals Week Total (Kameron, Dec 15 2026: $50 paid Dec 9).
-  const startOf = new Map(input.rentals.map((r) => [r.id, ymd(r.startDate ?? null)]));
-  const received = creditedItemsInRange(payments.map((p) => {
-    if (chargeKindOf(p) !== "reservation" || !p.rentalId || !/credited_week1:/.test(String(p.notes ?? ""))) return p;
-    const start = startOf.get(p.rentalId);
-    return start ? { ...p, dueDate: start } : p;
-  }), from, through, input.passThrough);
+  // Cash-flow placement: collected money sits on the paid day, never the due day.
+  // A late Saturday payment for a Thursday due appears on Saturday. Reservation
+  // Fees stay on the day they were collected. Each paid row is counted once.
+  const received = collectedItemsInRange(payments, from, through, input.passThrough);
   // Cash is the paid date, through today, the same window as Collected This Week.
   const cashThrough = through < today ? through : today;
   const cash = cashItemsInRange(payments, from, cashThrough);
@@ -796,6 +799,57 @@ export function buildWeekCalendar(input: {
 }): WeekCalendar {
   const { from, through } = revenueRange("week", input.day);
   return buildRangeCalendar({ today: input.today, from, through, rentals: input.rentals, payments: input.payments, dailyPlans: input.dailyPlans, deals: input.deals, passThrough: input.passThrough });
+}
+
+const usdExact = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/** Compact badge text for 6- and 7-figure calendar totals. Exact dollars stay in the tooltip. */
+export function compactCalendarMoney(amount: number): { compact: string; exact: string } {
+  const exact = usdExact(amount);
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? "-" : "";
+  if (abs >= 1_000_000) {
+    const millions = abs / 1_000_000;
+    const text = millions >= 10 ? millions.toFixed(1).replace(/\.0$/, "") : millions.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+    return { compact: `${sign}$${text}M`, exact };
+  }
+  if (abs >= 100_000) {
+    const thousands = abs / 1000;
+    const text = Number.isInteger(thousands) ? String(thousands) : thousands.toFixed(1).replace(/\.0$/, "");
+    return { compact: `${sign}$${text}k`, exact };
+  }
+  const whole = Number.isInteger(amount) ? `$${Math.abs(amount).toLocaleString("en-US")}` : exact.replace(/\.00$/, "");
+  return { compact: amount < 0 ? `-${whole.replace(/^-/, "")}` : whole, exact };
+}
+
+export type DayCashBadge = {
+  kind: "paid" | "due" | "failed" | "none";
+  label: string;
+  title: string;
+  amount: string;
+};
+
+/** Soft-tinted daily total badges for a cash-flow day cell. Due/Failed always lead Paid. */
+export function dayCashBadges(day: Pick<WeekDay, "collected" | "remaining" | "scheduled" | "received">): DayCashBadge[] {
+  const badges: DayCashBadge[] = [];
+  const failed = day.scheduled.some((item) => item.status === "overdue" && unpaidPortion(item) > 0.004);
+  if (day.remaining > 0.004) {
+    const money = compactCalendarMoney(day.remaining);
+    if (failed) badges.push({ kind: "failed", label: `${money.compact} Failed`, title: `${money.exact} Failed`, amount: money.compact });
+    else badges.push({ kind: "due", label: `${money.compact} Due`, title: `${money.exact} Due`, amount: money.compact });
+  }
+  if (day.collected > 0.004) {
+    const money = compactCalendarMoney(day.collected);
+    badges.push({ kind: "paid", label: `+${money.compact} Paid`, title: `+${money.exact} Paid`, amount: money.compact });
+  }
+  if (badges.length === 0) badges.push({ kind: "none", label: "No Payments", title: "No Payments", amount: "" });
+  return badges;
+}
+
+export function periodProgress(projected: number, collected: number): { remaining: number; pct: number } {
+  const remaining = Math.max(0, money(projected - collected));
+  const pct = projected > 0.004 ? Math.round((collected / projected) * 100) : 0;
+  return { remaining, pct };
 }
 
 /** "Tue" for a calendar date. */

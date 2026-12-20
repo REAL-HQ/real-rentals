@@ -1,5 +1,5 @@
 /**
- * Payments: red Due badge, All / Due / Paid quick tabs, Paid On column and per-tab order.
+ * Payments: amber Due badge, All / Due / Paid quick tabs, Paid On column and per-tab order.
  * Pure helpers plus source checks. No production data.
  */
 import { describe, expect, test } from "bun:test";
@@ -22,8 +22,9 @@ const panel = readFileSync(new URL("../src/components/admin/PaymentsPanel.tsx", 
 const booking = readFileSync(new URL("../src/components/admin/BookingDetails.tsx", import.meta.url), "utf8");
 
 describe("payment status badge tone", () => {
-  test("Due (stored as current) is red; Paid green; Void gray; Overdue and Late stay red", () => {
-    expect(paymentStatusTone("current")).toBe("red");
+  test("Due (stored as current) is amber; Paid green; Void gray; Overdue and Failed stay red", () => {
+    expect(paymentStatusTone("current")).toBe("amber");
+    expect(paymentStatusTone("Due")).toBe("amber");
     expect(paymentStatusTone("paid")).toBe("green");
     expect(paymentStatusTone("void")).toBe("neutral");
     for (const s of ["overdue", "late", "past_due", "failed", "unpaid", "collections"]) expect(paymentStatusTone(s)).toBe("red");
@@ -32,7 +33,18 @@ describe("payment status badge tone", () => {
     expect(toneFor("current")).toBe("green");
   });
   test("every payment status pill uses the payment tone", () => {
-    expect(panel.match(/<StatusPill status=\{cover\.statusLabel \?\? p\.status\} tone=\{paymentStatusTone\(cover\.statusLabel \?\? p\.status\)\}>/g)?.length).toBe(2);
+    expect(paymentStatusTone("Due Today")).toBe("amber");
+    expect(paymentStatusTone("Due")).toBe("amber");
+    expect(panel).toContain("paymentStatusPillStyle");
+    expect(readFileSync(new URL("../src/components/admin/ui.tsx", import.meta.url), "utf8")).toContain('backgroundColor: "#FEF9C3", color: "#A16207"');
+    expect(paymentStatusTone("Overdue")).toBe("red");
+    expect(paymentStatusTone("Failed")).toBe("red");
+    expect(panel).toContain('data-testid="payment-status-cell"');
+    expect(panel).toContain("flex flex-col items-center justify-center");
+    expect(panel).toContain("relative inline-flex items-center justify-center whitespace-nowrap");
+    expect(panel).toContain("absolute left-full top-1/2 ml-1 h-3 w-3 -translate-y-1/2");
+    expect(panel).toContain("[&>span]:line-clamp-none");
+    expect(panel.match(/<StatusPill status=\{cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\} tone=\{paymentStatusTone\(cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\)\} style=\{paymentStatusPillStyle\(cover\.statusLabel \?\? paymentStatusLabel\(p, movedDue\)\)\}>/g)?.length).toBe(2);
     expect(panel).not.toMatch(/<StatusPill status=\{p\.status\}>/);
     expect(booking).toContain("tone={paymentStatusTone(cover.statusLabel ?? p.status)}");
   });
@@ -124,10 +136,11 @@ describe("Paid On", () => {
     expect(compareSortValues("", "2026-11-26", "date", "asc")).toBe(1);
   });
   test("panel shows a Paid On column next to Due and each tab sets its order", () => {
-    expect(panel).toContain('["due", "Due", "left"],\n                ["paid_on", "Paid On", "left"],');
+    expect(panel).toContain('["due", "Due", "center"]');
+    expect(panel).toContain('["paid_on", "Paid On", "center"]');
     expect(panel).toContain('data-testid="payment-paid-on-cell"');
     expect(panel).toContain('statusFilter === DUE_TAB_FILTER ? "due:asc" : statusFilter === "paid" ? "paid_on:desc" : "due:desc"');
     expect(panel).toContain('filter: tab === "all" ? undefined : statusFilterForTab(tab), sort: undefined');
-    expect(panel).toContain("colSpan={11}");
+    expect(panel).toContain("colSpan={8}");
   });
 });

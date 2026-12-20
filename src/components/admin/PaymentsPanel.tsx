@@ -26,7 +26,7 @@ import { sortRows, type ColumnSort } from "@/lib/admin-table-sort";
 import { cyclePaymentColumnSort, DEFAULT_PAYMENT_SORT, paymentSortFromSearch, paymentSortSearchValue, paidOnDate, paidOnSortValue, sortPaymentsByDue, type PaymentSortKey } from "@/lib/payments-list-sort";
 import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isPaidTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
-import { StatusPill, EmptyState, paymentStatusTone } from "./ui";
+import { StatusPill, EmptyState, paymentStatusTone, paymentStatusPillStyle } from "./ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,7 +35,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreVertical, ChevronDown, Check, ListFilter } from "lucide-react";
+import { ChevronDown, Check, ListFilter } from "lucide-react";
 import { STATUS_TEXT } from "@/lib/status-colors";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
@@ -49,7 +49,12 @@ import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, displayRowBalance, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
 import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
 import { CollectionsPanel } from "./CollectionsPanel";
-import { PaymentSummaryCards } from "./PaymentSummaryCards";
+import { PaymentsCashflowCard } from "./PaymentsCashflowCard";
+import { PaymentDetailDrawer } from "./PaymentDetailDrawer";
+import { WeekCalendarPanel } from "./accounting/WeekCalendar";
+import { buildPaymentsCashflowSummary, rentalDurationLabel } from "@/lib/payments-cashflow";
+import { buildRangeCalendar, revenueRange, revenueSpanOf } from "@/lib/week-calendar";
+import type { WeekCalendarResponse } from "@/lib/week-calendar.functions";
 import { STRIPE_UNMATCHED_PAYMENTS_ENABLED } from "@/lib/stripe-unmatched-flag";
 import { UnmatchedStripePayments } from "./UnmatchedStripePayments";
 import { UnmatchedPaymentsQueue } from "./UnmatchedPaymentsQueue";
@@ -119,6 +124,7 @@ const TYPES = ["rent", "deposit", "late_fee", "toll", "damage", "fee", "other"] 
 const PAYMENT_SORT_KIND: Record<PaymentSortKey, "text" | "number" | "date"> = {
   driver: "text",
   vehicle: "text",
+  vehicle_renter: "text",
   type: "text",
   amount: "number",
   due: "date",
@@ -133,8 +139,8 @@ const PAYMENT_SORT_KIND: Record<PaymentSortKey, "text" | "number" | "date"> = {
 // Date-only values (due_date, paid_date) are calendar dates: formatDate reads
 // "2026-11-05" as Nov 5. new Date() would read it as UTC midnight, a day early in ET.
 function fmtDate(iso?: string | null) {
-  if (!iso) return "—";
-  return formatDate(iso) || "—";
+  if (!iso) return "–";
+  return formatDate(iso) || "–";
 }
 
 function isReservationFeePayment(p: { reason?: string | null; notes?: string | null }) {
@@ -167,6 +173,11 @@ export function PaymentsPanel({
   previewDrivers,
   previewRentals,
   previewDailyPlans,
+  previewVehicles,
+  previewCalendar,
+  hideActions = false,
+  jumpMonth = null,
+  previewSpan,
 }: {
   initialFilter?: string;
   autoOpenAdd?: boolean;
@@ -180,12 +191,19 @@ export function PaymentsPanel({
   previewRentals?: { id: string; status?: string | null; next_payment_due?: string | null; weekly_rate?: number | string | null; autopay_active?: boolean | null; stripe_subscription_id?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[];
   /** Daily rent plans for a fixture preview, keyed by rental id. */
   previewDailyPlans?: ReadonlyMap<string, DailyRentPlan> | Readonly<Record<string, DailyRentPlan>> | null;
+  previewVehicles?: Vehicle[];
+  previewCalendar?: WeekCalendarResponse;
+  hideActions?: boolean;
+  jumpMonth?: string | null;
+  previewSpan?: "month" | "week" | "day";
 } = {}) {
   const navigate = useNavigate();
   const preview = previewPayments != null;
   const [payments, setPayments] = useState<Payment[]>(previewPayments ?? []);
   const [drivers, setDrivers] = useState<Application[]>(previewDrivers ?? []);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>(previewVehicles ?? []);
+  const [detailId, setDetailId] = useState<string | null>(initialRecordId ?? null);
+  const [calendarSpan, setCalendarSpan] = useState(revenueSpanOf(previewSpan));
   // Arriving from the dashboard's Collections card asks for everything
   // unresolved at once, which no single status covers.
   const [statusFilter, setStatusFilter] = useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
@@ -196,6 +214,7 @@ export function PaymentsPanel({
   const columnSort = paymentSortFromSearch(sortValue);
   const setColumnSort = (next: ColumnSort<PaymentSortKey>) => setSortValue(paymentSortSearchValue(next));
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
+  const [addDueDate, setAddDueDate] = useState<string | null>(null);
   const [showPayLink, setShowPayLink] = useState(false);
   // Manual Payments open + its sub-tab live in the URL (open | pending | history); practice data never does.
   const [manualView, setManualView] = useAdminSearchState<"" | "open" | "pending" | "history">("manual", "", ["", "open", "pending", "history"]);
@@ -251,10 +270,12 @@ export function PaymentsPanel({
       .from("applications")
       .select("id,full_name,vehicle_id,weekly_rent")
       .then(({ data }) => setDrivers((data as any) || []));
-    supabase
-      .from("vehicles")
-      .select("*")
-      .then(({ data }) => setVehicles((data as any) || []));
+    if (!previewVehicles) {
+      supabase
+        .from("vehicles")
+        .select("*")
+        .then(({ data }) => setVehicles((data as any) || []));
+    }
     supabase
       .from("rentals")
       .select("id,application_id,vehicle_id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,autopay_next_charge_on,start_date,end_date,balance_due_cents")
@@ -269,7 +290,7 @@ export function PaymentsPanel({
         if (error || !Array.isArray(data)) { setTollLinks([]); return; }
         setTollLinks((data as Record<string, unknown>[]).map(tollLinkFromRow));
       });
-  }, [preview, ledgerVersion]);
+  }, [preview, ledgerVersion, previewVehicles]);
   useEffect(() => {
     if (preview || !canSeeCollections) return setCollectionItems(null);
     (supabase as any)
@@ -368,6 +389,7 @@ export function PaymentsPanel({
     setPayments((cur) => [data as Payment, ...cur]);
     invalidate();
     setShowAdd(false);
+    setAddDueDate(null);
   }
 
   function paymentSortValue(p: Payment, key: PaymentSortKey): unknown {
@@ -379,6 +401,11 @@ export function PaymentsPanel({
       case "vehicle": {
         const v = p.vehicle_id ? vehicleMap[p.vehicle_id] : null;
         return v ? `${v.year} ${v.make} ${v.model}` : "";
+      }
+      case "vehicle_renter": {
+        const d = p.driver_id ? driverMap[p.driver_id] : null;
+        const v = p.vehicle_id ? vehicleMap[p.vehicle_id] : null;
+        return `${v ? `${v.year} ${v.make} ${v.model}` : ""} ${d?.full_name || ""}`.trim();
       }
       case "type":
         return paymentCategoryLabel(p);
@@ -493,6 +520,43 @@ export function PaymentsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [livePayments, coveredIds, rentals, collectionItems, dailyPlans, etDayNow, passThrough],
   );
+  const cashflow = useMemo(
+    () => buildPaymentsCashflowSummary({
+      today: etDayNow,
+      payments: livePayments as any,
+      rentals,
+      dailyPlans,
+      deals: ledgerSnapshot.data?.deals ?? null,
+      passThrough,
+      collectionItems,
+      coveredIds,
+    }),
+    [livePayments, rentals, dailyPlans, ledgerSnapshot.data, passThrough, collectionItems, coveredIds, etDayNow],
+  );
+  const detailPayment = detailId ? payments.find((p) => p.id === detailId) ?? livePayments.find((p) => p.id === detailId) ?? null : null;
+  const previewCalendarData = useMemo(() => {
+    if (!preview) return previewCalendar;
+    const today = etDayNow;
+    const anchor = jumpMonth ? `${jumpMonth}-01` : today;
+    const { from, through } = revenueRange(calendarSpan, anchor);
+    const calendar = buildRangeCalendar({
+      today,
+      from,
+      through,
+      rentals: rentals.map((r) => ledgerRentalFromRow(r as unknown as Record<string, unknown>)),
+      payments: livePayments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)),
+      dailyPlans,
+    });
+    const names: Record<string, { name: string; applicationId: string | null; vehicleId: string | null }> = {};
+    for (const r of rentals) {
+      names[r.id] = {
+        name: (r.application_id && driverMap[r.application_id]?.full_name) || "Renter",
+        applicationId: r.application_id ?? null,
+        vehicleId: r.vehicle_id ?? null,
+      };
+    }
+    return { calendar, rentals: names, payers: {} };
+  }, [preview, previewCalendar, etDayNow, jumpMonth, calendarSpan, rentals, livePayments, dailyPlans, driverMap]);
 
   // Rent owed with no row yet, counted with its tab (rows listed with it, unbilled-rows.ts).
   const unbilledCount = (overdueOnly: boolean) => {
@@ -519,28 +583,24 @@ export function PaymentsPanel({
 
   return (
     <div className="max-lg:min-w-0">
-      <PaymentSummaryCards
-        summary={summary}
-        ledger={preview ? "ready" : ledgerSnapshot.data ? "ready" : ledgerSnapshot.failed ? "failed" : "loading"}
-        overdueActive={paymentsSection === "ledger" && statusFilter === "overdue"}
-        failedActive={paymentsSection === "ledger" && statusFilter === FAILED_RECENT_FILTER}
-        collectionsActive={paymentsSection === "collections"}
-        onOverdue={() => { setPaymentsSection("ledger"); setTypeFilter("all"); setStatusFilter("overdue"); }}
-        onCollections={canSeeCollections ? () => setPaymentsSection("collections") : undefined}
-        onFailed={() => { setPaymentsSection("ledger"); setTypeFilter("all"); setStatusFilter(FAILED_RECENT_FILTER); }}
-      />
+      {paymentsSection === "ledger" ? (
+        <>
+          <PaymentsCashflowCard summary={cashflow} />
+          <div className="mb-4">
+            <WeekCalendarPanel
+              refreshKey={ledgerVersion}
+              span={calendarSpan}
+              onSpanChange={setCalendarSpan}
+              previewData={previewCalendarData}
+              jumpMonth={jumpMonth}
+              onOpenPayment={(paymentId) => { if (paymentId) setDetailId(paymentId); }}
+              onAddPayment={(date) => { setAddDueDate(date); setShowAdd(true); }}
+            />
+          </div>
+        </>
+      ) : null}
       <div className="admin-sticky-bar mb-4 grid grid-cols-1 gap-2 pb-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Select value={paymentsSection} onValueChange={(value) => setPaymentsSection(value as "ledger" | "stripe" | "collections")}>
-            <SelectTrigger aria-label="Payment View" className="h-8 w-36 shrink-0 bg-white text-xs text-foreground">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ledger">Payments</SelectItem>
-              {canSeeCollections ? <SelectItem value="collections">Collections</SelectItem> : null}
-              <SelectItem value="stripe">Stripe Collections</SelectItem>
-            </SelectContent>
-          </Select>
           {paymentsSection === "ledger" ? (
             <>
               <div role="tablist" aria-label="Payment Status" data-testid="payments-quick-tabs" className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md border border-border bg-white p-0.5">
@@ -597,6 +657,12 @@ export function PaymentsPanel({
                     </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator />
+                  {canSeeCollections ? (
+                    <DropdownMenuItem onSelect={() => setPaymentsSection("collections")} className="bg-white text-xs text-foreground focus:bg-muted">Collections</DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem onSelect={() => setPaymentsSection("stripe")} className="bg-white text-xs text-foreground focus:bg-muted">Stripe</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setShowManual(true)} className="bg-white text-xs text-foreground focus:bg-muted">Manual</DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">Sort Payments</DropdownMenuLabel>
                   {SORT_OPTIONS.map((option) => (
                     <DropdownMenuItem
@@ -625,13 +691,13 @@ export function PaymentsPanel({
             </>
           ) : null}
         </div>
-        {paymentsSection === "ledger" ? (
+        {paymentsSection === "ledger" && !hideActions ? (
           <div className="flex shrink-0 items-center gap-2 max-lg:w-full">
             <button
               onClick={() => setShowManual(true)}
               className="ml-auto rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium max-lg:ml-0 max-lg:flex-1"
             >
-              Manual Payments
+              Manual
             </button>
             {tierAllows(tier, "manager") ? (
               <button
@@ -642,7 +708,7 @@ export function PaymentsPanel({
               </button>
             ) : null}
             <button
-              onClick={() => setShowAdd(true)}
+              onClick={() => { setAddDueDate(null); setShowAdd(true); }}
               className="rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150 max-lg:flex-1"
             >
               + Add Payment
@@ -659,27 +725,28 @@ export function PaymentsPanel({
         </div>
       ) : (
       <>
-      <UnmatchedPaymentsQueue />
-      {STRIPE_UNMATCHED_PAYMENTS_ENABLED ? <UnmatchedStripePayments /> : null}
-      <UnmatchedRenterPayments />
+      {preview ? null : <UnmatchedPaymentsQueue />}
+      {!preview && STRIPE_UNMATCHED_PAYMENTS_ENABLED ? <UnmatchedStripePayments /> : null}
+      {preview ? null : <UnmatchedRenterPayments />}
       {(BILLING_PM_UPDATE_LINK_ENABLED || BILLING_DAY_CHANGE_ENABLED || BILLING_ONE_TIME_EXTENSION_ENABLED) ? <BillingControls /> : null}
 
       {showManual && <ManualPaymentsWorkspace payments={payments} driverMap={driverMap} tab={manualView || "open"} onTab={setManualView} onClose={() => setShowManual(false)} />}
-      <AdminTableScroll className="max-lg:min-w-0 rounded-2xl border border-[#EDEDF0] bg-white shadow-sm">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[12px] text-[#8A8A93]">Showing {sorted.length + unbilledShown.length} Payments</div>
+      </div>
+      <AdminTableScroll className="max-lg:min-w-0 rounded-2xl border border-[#EDEDF0] bg-white">
         <table className="w-full text-sm max-lg:min-w-[52rem]">
-          <thead className="bg-[#FAFAFB] text-[10px] font-semibold tracking-[0.12em] text-[#9A9AA3]">
+          <thead className="bg-[#F4F4F6] text-[12px] font-semibold text-[#3C3C43]">
             <tr>
               {([
-                ["driver", "Driver", "left"],
-                ["vehicle", "Vehicle", "left"],
-                ["type", "Type", "left"],
-                ["amount", "Amount", "right"],
-                ["due", "Due", "left"],
-                ["paid_on", "Paid On", "left"],
-                ["status", "Status", "left"],
-                ["method", "Method", "left"],
-                ["late_fees", "Late Fees", "right"],
-                ["balance", "Balance", "right"],
+                ["vehicle_renter", "Vehicle & Renter", "left"],
+                ["type", "Type", "center"],
+                ["amount", "Amount", "center"],
+                ["late_fees", "Late Fees", "center"],
+                ["balance", "Balance", "center"],
+                ["due", "Due", "center"],
+                ["paid_on", "Paid On", "center"],
+                ["status", "Status", "center"],
               ] as const).map(([key, label, align]) => (
                 <SortableColumnHeader
                   key={key}
@@ -690,7 +757,6 @@ export function PaymentsPanel({
                   onClick={() => setColumnSort(cyclePaymentColumnSort(columnSort, key))}
                 />
               ))}
-              <th></th>
             </tr>
           </thead>
           <tbody className="[&>tr>td:not([colspan])]:py-3">
@@ -704,35 +770,37 @@ export function PaymentsPanel({
                   data-testid="payments-unbilled-row"
                   {...rowNav(navigate, u.driverId ? { tab: "drivers", id: u.driverId } : null, "border-t border-[#EDEDF0]")}
                 >
-                  <td className="px-3 align-middle text-[13px] font-medium text-[#111114] max-lg:whitespace-nowrap">{d?.full_name || (u.driverId ? "Unnamed driver" : "—")}</td>
                   <td className="px-3 align-middle">
-                    {u.vehicleId ? (
-                      <LinkedVehicleCell vehicleId={u.vehicleId} fallback={v ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin } : undefined} />
-                    ) : (
-                      "—"
-                    )}
+                    <VehicleRenterCell
+                      vehicleId={u.vehicleId}
+                      vehicle={v}
+                      renterName={d?.full_name || (u.driverId ? "Unnamed Driver" : "–")}
+                      renterId={u.driverId}
+                      duration={rentalDurationLabel(rentals.find((r) => r.id === u.rentalId)?.start_date, rentals.find((r) => r.id === u.rentalId)?.end_date, etToday())}
+                    />
                   </td>
-                  <td className="px-3 text-[13px]">{u.label}</td>
-                  <td className="px-3 text-right tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
-                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums">{fmtDate(u.dueDate)}</td>
-                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap">—</td>
-                  <td className="px-3 whitespace-nowrap">
-                    <StatusPill status={statusText} tone={paymentStatusTone(statusText)}>{statusText}</StatusPill>
-                    {isDealScheduledRow(u, dealDue) ? null : (
-                      <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
-                    )}
+                  <td className="px-3 text-center text-[13px]">{u.label}</td>
+                  <td className="px-3 text-center tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
+                  <td className="px-3 text-center tabular-nums text-[13px] text-[#9A9AA3]">$0</td>
+                  <td className="px-3 text-center tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
+                  <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums">{fmtDate(u.dueDate)}</td>
+                  <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums">–</td>
+                  <td className="px-3 text-center whitespace-nowrap" data-testid="payment-status-cell">
+                    <div className="flex flex-col items-center justify-center">
+                      <StatusPill status={statusText} tone={paymentStatusTone(statusText)} style={paymentStatusPillStyle(statusText)}>{statusText}</StatusPill>
+                      {isDealScheduledRow(u, dealDue) ? null : (
+                        <span className="mt-0.5 block text-[11px] font-medium text-[#9A9AA3]" data-testid="payments-no-invoice-note">No Invoice</span>
+                      )}
+                    </div>
                   </td>
-                  <td className="px-3 text-[13px]">{methodByRental.get(u.rentalId) ?? "—"}</td>
-                  <td className="px-3 text-right tabular-nums text-[13px] text-[#9A9AA3]">$0</td>
-                  <td className="px-3 text-right tabular-nums text-[13px]">${u.amount.toLocaleString()}</td>
-                  <td className="px-3"></td>
                 </tr>
               );
             })}
             {sorted.map((p) => {
               const d = p.driver_id ? driverMap[p.driver_id] : null;
               const v = p.vehicle_id ? vehicleMap[p.vehicle_id] : null;
-              const driverName = d?.full_name || (p.driver_id ? "Unnamed driver" : "—");
+              const driverName = d?.full_name || (p.driver_id ? "Unnamed Driver" : "–");
+              const rental = p.rental_id ? rentals.find((r) => r.id === p.rental_id) : null;
               const lateFees = Number(p.late_fees || 0);
               const plan = p.rental_id ? dailyPlans?.get(p.rental_id) ?? null : null;
               const peers = livePayments
@@ -742,61 +810,27 @@ export function PaymentsPanel({
               return (
                 <tr
                   key={p.id}
-                  {...rowNav(navigate, p.driver_id ? { tab: "drivers", id: p.driver_id } : null, "border-t border-[#EDEDF0]")}
+                  className="cursor-pointer border-t border-[#EDEDF0] hover:bg-[#FAFAFB]"
+                  onClick={() => setDetailId(p.id)}
                 >
-                  <td className="px-3 align-middle text-[13px] font-medium text-[#111114] max-lg:whitespace-nowrap">{driverName}</td>
                   <td className="px-3 align-middle">
-                    {p.vehicle_id ? (
-                      <LinkedVehicleCell vehicleId={p.vehicle_id} fallback={v ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin } : undefined} />
-                    ) : (
-                      "—"
-                    )}
+                    <VehicleRenterCell
+                      vehicleId={p.vehicle_id}
+                      vehicle={v}
+                      renterName={driverName}
+                      renterId={p.driver_id}
+                      duration={rentalDurationLabel(rental?.start_date, rental?.end_date, etToday())}
+                    />
                   </td>
-                  <td className="px-3 text-[13px]" data-testid="payment-type-cell">
+                  <td className="px-3 text-center text-[13px]" data-testid="payment-type-cell">
                     {paymentCategoryLabel(p)}
                     {paymentReasonNote(p) ? <span className="block max-w-[180px] truncate text-[11px] text-muted-foreground" data-testid="payment-reason-note" title={paymentReasonNote(p) ?? undefined}>{paymentReasonNote(p)}</span> : null}
                   </td>
-                  <td className="px-3 text-right tabular-nums text-[13px]">
+                  <td className="px-3 text-center tabular-nums text-[13px]">
                     ${Number(p.amount).toLocaleString()}
                   </td>
-                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums">
-                    {fmtDate(dealRowDue(p as any, movedDue))}
-                  </td>
-                  <td className="px-3 text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
-                    {fmtDate(paidOnDate(p as any))}
-                  </td>
-                  <td className="px-3 whitespace-nowrap">
-                    {!canTake(tier, "set_open_status", String(p.status)) ? (
-                      <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
-                    ) : (
-                    <Select
-                      value={p.status}
-                      onValueChange={(s) => changeStatus(p, driverName, "set_open_status", s)}
-                    >
-                      <SelectTrigger className="h-7 w-auto border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>svg]:hidden">
-                        <span className="inline-flex items-center gap-1">
-                          <StatusPill status={cover.statusLabel ?? p.status} tone={paymentStatusTone(cover.statusLabel ?? p.status)}>
-                            {cover.statusLabel ?? paymentStatusLabel(p, movedDue)}
-                          </StatusPill>
-                          <ChevronDown className="w-3 h-3 text-[#9A9AA3]" />
-                        </span>
-                      </SelectTrigger>
-                      <SelectContent align="start" className="min-w-[11rem]">
-                        {STATUS_MENU_OPTIONS.map((s) => (
-                          <SelectItem key={s} value={s} className="text-[13px]">
-                            {STATUS_LABEL[s]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    )}
-                    {cover.note ? (
-                      <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
-                    ) : null}
-                  </td>
-                  <td className="px-3 text-[13px]">{paymentMethodLabel(p.payment_method, p)}</td>
                   <td
-                    className={`px-3 text-right tabular-nums text-[13px] ${lateFees > 0 ? "text-[#D03020] font-medium" : "text-[#9A9AA3]"}`}
+                    className={`px-3 text-center tabular-nums text-[13px] ${lateFees > 0 ? "text-[#D03020] font-medium" : "text-[#9A9AA3]"}`}
                   >
                     {p.rental_id && (tier === "owner" || tier === "manager") && (lateFees > 0 || String(p.type ?? "rent") === "rent") ? (
                       <button
@@ -817,71 +851,52 @@ export function PaymentsPanel({
                       <>${lateFees.toLocaleString()}</>
                     )}
                   </td>
-                  <td className="px-3 text-right tabular-nums text-[13px]">
+                  <td className="px-3 text-center tabular-nums text-[13px]">
                     ${displayRowBalance(p as any, coveredIds).toLocaleString()}
                   </td>
-                  <td className="px-3 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-[#F4F4F6] text-[#9A9AA3]">
-                        <MoreVertical className="w-4 h-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {canTake(tier, "mark_paid", String(p.status)) && (
-                          <DropdownMenuItem onClick={() => changeStatus(p, driverName, "mark_paid")}>
-                            <Check className="w-4 h-4 mr-2" /> Mark As Paid (Received Outside Stripe)
-                          </DropdownMenuItem>
-                        )}
-                        {tier === "owner" && p.rental_id && !p.stripe_invoice_id && p.status !== "upcoming" && OPEN_STATUSES.includes(p.status as any) && (
-                          <DropdownMenuItem onClick={() => chargeExisting(p, driverName)}>
-                            Charge Card For This Charge
-                          </DropdownMenuItem>
-                        )}
-                        {canTake(tier, "waive", String(p.status)) && (
-                          <DropdownMenuItem onClick={() => changeStatus(p, driverName, "waive")}>
-                            Waive (Forgive Debt)
-                          </DropdownMenuItem>
-                        )}
-                        {canTake(tier, "void", String(p.status)) && (
-                          <DropdownMenuItem
-                            className="text-[#D03020] focus:text-[#D03020]"
-                            onClick={() => changeStatus(p, driverName, "void")}
-                          >
-                            Void (Entered In Error)
-                          </DropdownMenuItem>
-                        )}
-                        {isReservationFeePayment(p) && p.status === "paid" && tierAllows(tier, "manager") && (
-                          <DropdownMenuItem onClick={() => setRefundRow({ id: p.id, name: driverName, amount: Number(p.amount ?? 0) })}>
-                            Refund Reservation
-                          </DropdownMenuItem>
-                        )}
-                        {isReservationFeePayment(p) && p.status === "paid" && tierAllows(tier, "manager") && (
-                          <DropdownMenuItem onClick={() => setOfferRow({ id: p.id, name: driverName, amount: Number(p.amount ?? 0) })}>
-                            Offer Credit
-                          </DropdownMenuItem>
-                        )}
-                        {isReservationFeePayment(p) && p.status === "refunded" && (
-                          <DropdownMenuItem disabled>{paymentStatusLabel(p, movedDue)}</DropdownMenuItem>
-                        )}
-                        {!isReservationFeePayment(p) && (p.status === "paid" || p.status === "refunded") && (
-                          <DropdownMenuItem disabled>Refunds Happen In The Stripe Dashboard</DropdownMenuItem>
-                        )}
-                        {(p.status === "pending") && (
-                          <DropdownMenuItem disabled>Processing In Stripe: Check Stripe Before Any Change</DropdownMenuItem>
-                        )}
-                        {p.status === "pending" && tier === "owner" && (
-                          <DropdownMenuItem onClick={() => releaseUnconfirmed(p, driverName)}>
-                            Check Stripe And Release (Not Collected)
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                  <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums">
+                    {fmtDate(dealRowDue(p as any, movedDue))}
+                  </td>
+                  <td className="px-3 text-center text-[13px] text-[#55555E] tabular-nums max-lg:whitespace-nowrap" data-testid="payment-paid-on-cell">
+                    {fmtDate(paidOnDate(p as any))}
+                  </td>
+                  <td className="px-3 text-center whitespace-nowrap" data-testid="payment-status-cell">
+                    <div className="flex flex-col items-center justify-center">
+                    {!canTake(tier, "set_open_status", String(p.status)) ? (
+                      <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))} style={paymentStatusPillStyle(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>{cover.statusLabel ?? paymentStatusLabel(p, movedDue)}</StatusPill>
+                    ) : (
+                    <Select
+                      value={p.status}
+                      onValueChange={(s) => changeStatus(p, driverName, "set_open_status", s)}
+                    >
+                      <SelectTrigger className="relative inline-flex h-7 w-auto items-center justify-center whitespace-nowrap border-0 bg-transparent p-0 shadow-none hover:opacity-80 focus:ring-0 [&>span]:line-clamp-none [&>span]:inline-flex [&>span]:items-center [&>svg]:hidden">
+                        <span className="relative inline-flex items-center justify-center whitespace-nowrap">
+                          <StatusPill status={cover.statusLabel ?? paymentStatusLabel(p, movedDue)} tone={paymentStatusTone(cover.statusLabel ?? paymentStatusLabel(p, movedDue))} style={paymentStatusPillStyle(cover.statusLabel ?? paymentStatusLabel(p, movedDue))}>
+                            {cover.statusLabel ?? paymentStatusLabel(p, movedDue)}
+                          </StatusPill>
+                          <ChevronDown className="absolute left-full top-1/2 ml-1 h-3 w-3 -translate-y-1/2 text-[#9A9AA3]" />
+                        </span>
+                      </SelectTrigger>
+                      <SelectContent align="center" className="min-w-[11rem]">
+                        {STATUS_MENU_OPTIONS.map((s) => (
+                          <SelectItem key={s} value={s} className="text-[13px]">
+                            {STATUS_LABEL[s]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    )}
+                    {cover.note ? (
+                      <span className="mt-0.5 block text-[11px] font-medium" style={{ color: STATUS_TEXT.green }} data-testid="payment-covered-note">{cover.note}</span>
+                    ) : null}
+                    </div>
                   </td>
                 </tr>
               );
             })}
             {sorted.length === 0 && unbilledShown.length === 0 && (
               <tr>
-                <td colSpan={11} className="p-4">
+                <td colSpan={8} className="p-4">
                   <EmptyState
                     title="No Payments Yet"
                     hint="Payments appear here once a driver is charged or a rental invoice is created."
@@ -897,11 +912,29 @@ export function PaymentsPanel({
         <AddPayment
           drivers={drivers}
           vehicles={vehicles}
-          onClose={() => setShowAdd(false)}
+          initialDueDate={addDueDate}
+          onClose={() => { setShowAdd(false); setAddDueDate(null); }}
           onSave={add}
         />
       )}
       <CustomPaymentLinkDialog open={showPayLink} onClose={() => setShowPayLink(false)} />
+      <PaymentDetailDrawer
+        payment={detailPayment}
+        renterName={detailPayment?.driver_id ? (driverMap[detailPayment.driver_id]?.full_name || "Renter") : "Renter"}
+        vehicleId={detailPayment?.vehicle_id ?? null}
+        vehicle={detailPayment?.vehicle_id ? vehicleMap[detailPayment.vehicle_id] ?? null : null}
+        statusLabel={detailPayment ? paymentStatusLabel(detailPayment, movedDue) : ""}
+        duration={detailPayment?.rental_id ? rentalDurationLabel(rentals.find((r) => r.id === detailPayment.rental_id)?.start_date, rentals.find((r) => r.id === detailPayment.rental_id)?.end_date, etToday()) : null}
+        onClose={() => setDetailId(null)}
+        actions={detailPayment ? (
+          <>
+            {canTake(tier, "mark_paid", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium" onClick={() => changeStatus(detailPayment, driverMap[detailPayment.driver_id ?? ""]?.full_name || "Renter", "mark_paid")}>Mark Paid</button> : null}
+            {canTake(tier, "waive", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium" onClick={() => changeStatus(detailPayment, driverMap[detailPayment.driver_id ?? ""]?.full_name || "Renter", "waive")}>Waive</button> : null}
+            {canTake(tier, "void", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium text-[#D03020]" onClick={() => changeStatus(detailPayment, driverMap[detailPayment.driver_id ?? ""]?.full_name || "Renter", "void")}>Void</button> : null}
+            {detailPayment.driver_id ? <button type="button" className="rounded-md bg-[#111114] px-3 py-1.5 text-[12px] font-medium text-white" onClick={() => void navigate({ to: "/admin", search: { tab: "drivers", id: detailPayment.driver_id } as never })}>Profile</button> : null}
+          </>
+        ) : null}
+      />
       {lateFeeRow ? (
         <ManageLateFeesDialog
           open
@@ -960,11 +993,13 @@ export function PaymentsPanel({
 function AddPayment({
   drivers,
   vehicles,
+  initialDueDate,
   onClose,
   onSave,
 }: {
   drivers: Application[];
   vehicles: Vehicle[];
+  initialDueDate?: string | null;
   onClose: () => void;
   onSave: (p: Partial<Payment>) => void;
 }) {
@@ -973,7 +1008,7 @@ function AddPayment({
     status: "current",
     amount: 0,
     // Eastern date: toISOString() is UTC, a day ahead after 7 PM ET.
-    due_date: etToday(),
+    due_date: initialDueDate || etToday(),
   });
   return (
     <ModalShell onClose={onClose} size="md" label="Add Payment">
@@ -996,7 +1031,7 @@ function AddPayment({
               <SelectValue placeholder="Driver" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">— None —</SelectItem>
+              <SelectItem value="none">None</SelectItem>
               {drivers.map((d) => (
                 <SelectItem key={d.id} value={d.id}>
                   {d.full_name}
@@ -1082,5 +1117,57 @@ function AddPayment({
         <ModalButton variant="primary" onClick={() => onSave(form)}>Add Payment</ModalButton>
       </ModalFooter>
     </ModalShell>
+  );
+}
+
+function VehicleRenterCell({
+  vehicleId,
+  vehicle,
+  renterName,
+  renterId,
+  duration,
+}: {
+  vehicleId?: string | null;
+  vehicle?: Vehicle | null;
+  renterName: string;
+  renterId?: string | null;
+  duration?: string | null;
+}) {
+  const navigate = useNavigate();
+  return (
+    <div className="flex min-w-0 items-center gap-3" data-testid="vehicle-renter-cell">
+      {vehicleId ? (
+        <LinkedVehicleCell
+          vehicleId={vehicleId}
+          compactPlateVin
+          fallback={vehicle ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin } : undefined}
+          after={(
+            <button
+              type="button"
+              data-no-row-click
+              className="mt-0.5 block truncate text-left text-[12px] font-medium text-[#111114] underline underline-offset-2"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (renterId) void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });
+              }}
+            >
+              {renterName}{duration ? ` · ${duration}` : ""}
+            </button>
+          )}
+        />
+      ) : (
+        <button
+          type="button"
+          data-no-row-click
+          className="truncate text-left text-[13px] font-medium underline underline-offset-2"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (renterId) void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });
+          }}
+        >
+          {renterName}{duration ? ` · ${duration}` : ""}
+        </button>
+      )}
+    </div>
   );
 }

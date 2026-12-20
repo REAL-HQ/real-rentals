@@ -41,12 +41,13 @@ function reconcile(today: string, rentals: LedgerRental[], payments: LedgerPayme
 
 describe("This Week reconciles with the Payments cards", () => {
   for (const today of DAYS) {
-    test(`${today}: Projected = Expected and Collected = Collected This Week, to the cent`, () => {
+    test(`${today}: Projected = Expected and Collected = paid-date revenue, to the cent`, () => {
       const { snapshot, summary, cal } = reconcile(today, ALL_RENTALS, ALL_PAYMENTS);
       expect(cal.isCurrentWeek).toBe(true);
       expect(cal.from).toBe(summary.collectedThisWeek.weekStart);
       expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
       expect(cents(cal.totals.cashReceived)).toBe(cents(comparableCollected(collectedInRange(ALL_PAYMENTS, cal.from, today)).total));
+      expect(cents(cal.totals.collected)).toBe(cents(summary.collectedThisWeek.collected));
       expect(cal.totals.projectedByKind).toEqual(summary.collectedThisWeek.expectedByKind);
       expect(cents(summary.collectedThisWeek.collected)).toBeLessThanOrEqual(cents(cal.totals.cashReceived));
       expect(cents(cal.totals.projected)).toBe(cents(snapshot.thisWeek.expected.total));
@@ -177,28 +178,28 @@ describe("payments apply to the due they pay", () => {
     ...base, type: "rent", reason: null, status: "paid", amount: 0, netCollected: 0, dueDate: null, paidDate: null, createdAt: "2026-12-03T05:20:56Z", ...p,
   });
 
-  test("due 2026-12-02, paid at 2026-12-03T05:20:56Z, credits Wednesday and shows 1 day late", () => {
+  test("due 2026-12-02, paid at 2026-12-03T05:20:56Z, lands on Thursday when cash arrived", () => {
     const late = pay({ id: "late-350", amount: 350, netCollected: 350, dueDate: "2026-12-02", paidDate: "2026-12-03", stripePaidAt: "2026-12-03T05:20:56Z" });
-    // Paid this week for a due last week: cash counts it, the strip does not.
+    // Paid this week for a due last week: cash and collected both count it on the paid day.
     const prior = pay({ id: "prior-100", amount: 100, netCollected: 100, dueDate: "2026-11-20", paidDate: "2026-12-03" });
     const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [rental], payments: [late, prior], dailyPlans: new Map() });
     const wed = cal.days.find((d) => d.date === "2026-12-02")!;
     const thu = cal.days.find((d) => d.date === "2026-12-03")!;
     expect(wed.projected).toBe(400);
-    expect(wed.collected).toBe(350);
+    expect(wed.collected).toBe(0);
     expect(wed.remaining).toBe(50);
-    expect(thu.collected).toBe(0);
-    expect(thu.received.some((r) => r.amount === 350)).toBe(false);
+    expect(thu.collected).toBe(450);
+    expect(thu.received.some((r) => r.amount === 350)).toBe(true);
     const applied = wed.scheduled.find((s) => s.label === "Rent")!.applied;
     expect(applied).toEqual([{ paymentId: "late-350", amount: 350, paidDay: "2026-12-03", paidAt: "2026-12-03T05:20:56Z", daysFromDue: 1 }]);
     expect(formatPaidOn(applied[0]!)).toBe("Paid Thu Dec 3, 12:20 AM ET");
     expect(paymentCreditNote(applied[0]!.daysFromDue)).toBe("1 Day Late");
-    expect(cal.totals.collected).toBe(350);
+    expect(cal.totals.collected).toBe(450);
     expect(cal.totals.remaining).toBe(50);
     expect(cal.totals.cashReceived).toBe(450);
   });
 
-  test("paid early credits the due's day, not the paid day", () => {
+  test("paid early lands on the paid day, not the due day", () => {
     const early = pay({
       id: "early", amount: 400, netCollected: 400, dueDate: "2026-12-04", paidDate: "2026-12-01", stripePaidAt: "2026-12-01T15:00:00Z",
     });
@@ -206,9 +207,9 @@ describe("payments apply to the due they pay", () => {
     const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [fridayRental], payments: [early], dailyPlans: new Map() });
     const fri = cal.days.find((d) => d.date === "2026-12-04")!;
     const tue = cal.days.find((d) => d.date === "2026-12-01")!;
-    expect(fri.collected).toBe(400);
+    expect(fri.collected).toBe(0);
     expect(fri.remaining).toBe(0);
-    expect(tue.collected).toBe(0);
+    expect(tue.collected).toBe(400);
     expect(fri.scheduled[0]!.applied[0]).toMatchObject({ paidDay: "2026-12-01", daysFromDue: -3 });
     expect(paymentCreditNote(-3)).toBe("Paid Early");
   });
@@ -236,7 +237,7 @@ describe("payments apply to the due they pay", () => {
     const cal = buildWeekCalendar({ today: "2026-12-03", day: "2026-12-03", rentals: [rental], payments, dailyPlans: new Map() });
     const wed = cal.days.find((d) => d.date === "2026-12-02")!;
     expect(wed.projected).toBe(450);
-    expect(wed.collected).toBe(390);
+    expect(wed.collected).toBe(40);
     expect(wed.remaining).toBe(60);
     const rent = wed.scheduled.find((s) => s.label === "Rent")!;
     expect(rent.status).not.toBe("paid");
@@ -245,5 +246,7 @@ describe("payments apply to the due they pay", () => {
     expect(wed.scheduled.find((s) => s.label === "Toll")!.applied).toEqual([]);
     expect(cal.totals.collected).toBe(390);
     expect(cal.totals.remaining).toBe(60);
+    expect(cal.days.find((d) => d.date === "2026-12-01")!.collected).toBe(150);
+    expect(cal.days.find((d) => d.date === "2026-12-03")!.collected).toBe(200);
   });
 });

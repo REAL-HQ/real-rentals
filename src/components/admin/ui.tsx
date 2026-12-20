@@ -115,12 +115,20 @@ export function toneFor(status?: string | null): Tone {
   return toneForImpl(status);
 }
 
-/** Payment rows only: "current" is shown as Due (money owed now), so it reads red like
- *  Overdue. Elsewhere "current" (insurance, registration) stays green via toneFor. */
+/** Payment rows only: Due and Due Today stay true yellow until the money is late.
+ *  Overdue and Failed stay red. Elsewhere "current" (insurance, registration)
+ *  stays green via toneFor. */
 export function paymentStatusTone(status?: string | null): Tone {
   const s = (status ?? "").trim().toLowerCase();
-  if (s === "current" || s === "due") return "red";
+  if (s === "due today" || s === "due_today" || s === "due" || s === "current") return "amber";
   return toneFor(s);
+}
+
+/** Payments page Due / Due Today / Pending pills: true yellow, never orange. */
+export const PAYMENT_DUE_PILL = { backgroundColor: "#FEF9C3", color: "#A16207" } as const;
+
+export function paymentStatusPillStyle(status?: string | null): { backgroundColor: string; color: string } | undefined {
+  return paymentStatusTone(status) === "amber" ? PAYMENT_DUE_PILL : undefined;
 }
 
 /** One sentence and one action. A hint stays in the same sentence so existing copy is not dropped. */
@@ -308,6 +316,7 @@ export function StatusPill({
   children,
   className = "",
   caret = false,
+  style,
 }: {
   status?: string | null;
   tone?: Tone;
@@ -316,6 +325,7 @@ export function StatusPill({
   /** Renders the same h-3 w-3 downward chevron the Contact Status badge uses;
    *  pass it only when the pill actually opens a menu for the current user. */
   caret?: boolean;
+  style?: { backgroundColor?: string; color?: string };
 }) {
   const t = TONE[tone ?? toneFor(status)];
   const label =
@@ -324,7 +334,7 @@ export function StatusPill({
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-medium whitespace-nowrap ${className}`}
-      style={{ backgroundColor: t.bg, color: t.fg }}
+      style={{ backgroundColor: t.bg, color: t.fg, ...style }}
     >
       {label}
       {caret ? <ChevronDown className="h-3 w-3 shrink-0" /> : null}

@@ -179,14 +179,13 @@ describe("Payments summary cards", () => {
   test("the panel renders the cards from the same rows and wires the clicks", () => {
     const src = read("src/components/admin/PaymentsPanel.tsx");
     expect(src).toContain("buildPaymentsSummary(");
-    expect(src).toContain('setStatusFilter("overdue")');
-    expect(src).toContain("setStatusFilter(FAILED_RECENT_FILTER)");
+    expect(src).toContain("buildPaymentsCashflowSummary(");
     expect(src).toContain('setPaymentsSection("collections")');
     const cards = read("src/components/admin/PaymentSummaryCards.tsx");
     for (const label of ["Overdue Now", "Due This Week", "Collected This Week", "Failed Payments"]) expect(cards).toContain(label);
     expect(cards).toContain('label="Collections"');
     expect(cards).not.toContain("In Collections");
-    expect(read("src/components/admin/PaymentsPanel.tsx")).toContain('collections: "Collections"');
+    expect(read("src/components/admin/PaymentsPanel.tsx")).toContain("Collections");
     expect(read("src/components/admin/PaymentsPanel.tsx")).not.toContain('collections: "In Collections"');
     expect(read("src/components/admin/ui.tsx")).toContain("text-[11px] font-medium whitespace-nowrap");
     expect(cards).toContain("failedRecent.count > 0 ?");

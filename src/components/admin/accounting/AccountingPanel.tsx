@@ -69,6 +69,7 @@ import { FleetPerformancePanel } from "./FleetPerformancePanel";
 import { PricingPanel } from "./PricingPanel";
 import { PaymentsPanel } from "../PaymentsPanel";
 import { ChargesPanel } from "../ChargesPanel";
+import { supabase } from "@/integrations/supabase/client";
 import { DepositsLedgerPanel } from "../DepositsLedgerPanel";
 import { DEPOSITS_LEDGER_ENABLED } from "@/lib/deposits-ledger-flag";
 import { OWNER_PNL_ENABLED } from "@/lib/owner-pnl-flag";
@@ -171,6 +172,11 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   const ledgerOnlyCategory = ledgerView && (filters.category === "ticket" || filters.category === "fees");
   const days = periodDays(filters, dayNow);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [chargesCount, setChargesCount] = useState(0);
+  useEffect(() => {
+    if (state.view !== "payments") return;
+    void supabase.from("toll_charges").select("id", { count: "exact", head: true }).in("status", ["new", "assigned"]).then(({ count }) => setChargesCount(count ?? 0));
+  }, [state.view, refreshKey]);
   const firstDay = useRef(day);
   useEffect(() => {
     if (firstDay.current === day) return;
@@ -634,21 +640,26 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       {state.view === "pricing" && <PricingPanel refreshKey={refreshKey} />}
       {state.view === "payments" && (
         <PaymentsWorkspace
-          sub={collectedView ? "collected" : search.sub}
+          sub={search.sub === "charges" || search.sub === "deposits" ? search.sub : "ledger"}
           depositsOn={depositsOn}
-          collectedOn={tierAllows(tier, "owner") && OWNER_PNL_ENABLED}
+          chargesCount={chargesCount}
           onSub={(next) => go({ view: "payments", sub: next === "ledger" ? undefined : next, filter: next === "ledger" ? search.filter : undefined, status: undefined, page: undefined }, true)}
         />
       )}
       {paymentsOps && search.sub === "charges" && <ChargesPanel />}
       {paymentsOps && search.sub === "deposits" && depositsOn && <DepositsLedgerPanel />}
-      {paymentsOps && search.sub !== "charges" && !(search.sub === "deposits" && depositsOn) && (
+      {paymentsOps && search.sub !== "charges" && !(search.sub === "deposits" && depositsOn) && search.sub !== "collected" && (
         <PaymentsPanel
           initialFilter={search.filter}
           autoOpenAdd={search.add === "1"}
           tier={tier}
           initialRecordId={search.id ?? search.paymentId}
         />
+      )}
+      {collectedView && (
+        <p className="mb-3 text-[12px] text-[#55555E]">
+          <button type="button" className="font-medium text-[#111114] underline decoration-[#A3A3AB] underline-offset-4" onClick={() => go({ view: "payments", sub: undefined })}>Ledger</button>
+        </p>
       )}
       {state.view !== "performance" && state.view !== "pricing" && !paymentsOps && (<>
       <AccountingToolbar
@@ -759,17 +770,16 @@ function HeaderTabs({ views, value, onChange }: { views: { id: AccountingView; l
   return host ? createPortal(tabs, host) : tabs;
 }
 
-/** Payments | Charges | Reservation Fees, plus Owner Collected history from the old Revenue tab. */
-function PaymentsWorkspace({ sub, depositsOn, collectedOn, onSub }: { sub?: string; depositsOn: boolean; collectedOn: boolean; onSub: (next: string) => void }) {
+/** Ledger | Charges, plus Reservation Fees when that ledger is on. Collected history stays on Ledger. */
+function PaymentsWorkspace({ sub, depositsOn, chargesCount, onSub }: { sub?: string; depositsOn: boolean; chargesCount: number; onSub: (next: string) => void }) {
   const items = [
-    { id: "ledger", label: "Payments" },
-    { id: "charges", label: "Charges" },
-    ...(depositsOn ? [{ id: "deposits", label: "Reservation Fees" }] : []),
-    ...(collectedOn ? [{ id: "collected", label: "Collected" }] : []),
+    { id: "ledger", label: "Ledger" },
+    { id: "charges", label: chargesCount > 0 ? `Charges · ${chargesCount}` : "Charges" },
+    ...(depositsOn ? [{ id: "deposits", label: "Fees" }] : []),
   ];
-  const value = sub === "charges" || (sub === "deposits" && depositsOn) || (sub === "collected" && collectedOn) ? sub : "ledger";
+  const value = sub === "charges" || (sub === "deposits" && depositsOn) ? sub : "ledger";
   return (
-    <div className="print:hidden">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
       <SegmentPills label="Payments" testId="payments-workspace" items={items} value={value} onChange={onSub} />
     </div>
   );
