@@ -167,7 +167,7 @@ if (unexpected.length || missing.length) {
 }
 
 assertConstant("src/lib/stripe-collections.ts", "STRIPE_COLLECTIONS_ENABLED", "true");
-assertConstant("src/lib/manual-payments.ts", "MANUAL_PAYMENTS_LIVE", "false");
+assertConstant("src/lib/manual-payments.ts", "MANUAL_PAYMENTS_LIVE", "true");
 assertConstant("src/lib/stripe-collections.test-mode.ts", "STRIPE_COLLECTIONS_TEST_MODE", "false");
 assertConstant("src/lib/roadside-sms-flag.ts", "ROADSIDE_SMS_ALERTS_ENABLED", "false");
 
