@@ -1073,8 +1073,8 @@ function ActionCard({
             </Link>
           </Button>
           <SummaryExpandControl expanded={expanded} onExpand={onExpand} />
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: palette.iconBg, color: palette.value }} aria-hidden="true">
-            <Icon className="h-3.5 w-3.5" />
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: palette.iconBg, color: palette.icon }} aria-hidden="true">
+            <Icon className="h-4 w-4" />
           </span>
         </div>
       </div>
@@ -1089,7 +1089,7 @@ function ActionCard({
           </span>
         )}
       </div>
-      {hint && <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>{hint}</div>}
+      {hint && <div className="mt-1 truncate text-xs" style={{ color: palette.hint }}>{hint}</div>}
       </Link>
       <SummaryDetails expanded={expanded} label={`${eyebrow} Details`}>{details}</SummaryDetails>
     </div>
@@ -1205,8 +1205,8 @@ export function RevenueCard({
           {label} <ChevronDown className="w-3 h-3" />
         </Button>
         <SummaryExpandControl expanded={expanded} onExpand={onExpand} />
-        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: KPI_CARD_TONES.green.iconBg, color: KPI_CARD_TONES.green.value }} aria-hidden="true">
-          <Receipt className="h-3.5 w-3.5" />
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: KPI_CARD_TONES.green.iconBg, color: KPI_CARD_TONES.green.icon }} aria-hidden="true">
+          <Receipt className="h-4 w-4" />
         </span>
         </div>
       </div>
@@ -1234,13 +1234,13 @@ export function RevenueCard({
           </button>
         )}
       </div>
-      {bucketLine ? <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.title }} data-testid="revenue-buckets">{bucketLine}</div> : null}
+      {bucketLine ? <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.hint }} data-testid="revenue-buckets">{bucketLine}</div> : null}
       {overlapOwed != null && overlapOwed > 0 && (
-        <div className="mt-1 text-xs" style={{ color: KPI_CARD_TONES.yellow.value }}>
+        <div className="mt-1 text-xs" style={{ color: KPI_CARD_TONES.yellow.icon }}>
           Possible Double Collection / Refund Owed · {usd(overlapOwed)}
         </div>
       )}
-      <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.title }}>
+      <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.hint }}>
         {describeRange(range)}
         {delta != null ? (
           <>
@@ -1363,7 +1363,7 @@ export function RevenueCard({
 }
 
 function OpStat({ label, value, tone }: { label: string; value: string; tone?: "red" }) {
-  const palette = tone === "red" ? KPI_CARD_TONES.red : label === "Available Now" || label === "Active Rentals" ? KPI_CARD_TONES.green : KPI_CARD_TONES.blue;
+  const palette = tone === "red" ? KPI_CARD_TONES.red : label === "Available Now" ? KPI_CARD_TONES.neutral : KPI_CARD_TONES.blue;
   return (
     <div className="min-w-0 overflow-hidden rounded-xl border px-2 py-2.5 sm:px-3 lg:min-w-[auto] lg:px-3" style={{ backgroundColor: palette.bg, borderColor: palette.border }}>
       <div className="text-[9px] font-semibold leading-tight tracking-normal sm:text-[10px] lg:text-[10px] lg:leading-normal" style={{ color: palette.title }}>

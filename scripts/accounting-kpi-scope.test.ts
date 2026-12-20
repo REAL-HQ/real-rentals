@@ -274,7 +274,7 @@ describe("pickers open above the popover they sit in (t901u)", () => {
   });
 });
 
-describe("shared pastel KPI cards on every Earnings tab", () => {
+describe("shared white KPI cards on every Earnings tab", () => {
   const src = (f: string) => readFileSync(f, "utf8");
   test("one shared KpiCard: Overview, Revenue and Expenses cards, Fixed, Performance and Pricing", () => {
     expect(src("src/components/admin/accounting/EarningsHubHeader.tsx")).toContain("<SharedKpiCard");
@@ -283,9 +283,14 @@ describe("shared pastel KPI cards on every Earnings tab", () => {
       expect(s).toContain("<KpiCard");
       expect(s).not.toContain("<KpiTopBar");
     }
-    expect(src("src/components/admin/KpiCard.tsx")).toContain("#DCFCE7");
-    expect(src("src/components/admin/KpiCard.tsx")).toContain("#FEF9C3");
-    expect(src("src/components/admin/KpiCard.tsx")).toContain("#FEE2E2");
-    expect(src("src/components/admin/KpiCard.tsx")).toContain("#EFF6FF");
+    const card = src("src/components/admin/KpiCard.tsx");
+    expect(card).toContain("#FFFFFF");
+    expect(card).toContain("#E5E7EB");
+    expect(card).toContain("#111827");
+    expect(card).toContain("#DCFCE7");
+    expect(card).toContain("#FEF9C3");
+    expect(card).toContain("#FEE2E2");
+    expect(card).toContain("#EFF6FF");
+    expect(card).toContain("#F3F4F6");
   });
 });

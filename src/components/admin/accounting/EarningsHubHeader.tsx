@@ -444,7 +444,7 @@ export const KPI_CARDS = [
 ] as const;
 export type KpiTone = "green" | "red" | "yellow" | "orange" | "blue";
 
-/** Pastel value color for each Earnings KPI tone. */
+/** Dark neutral value color for each Earnings KPI tone. Color lives on the icon badge. */
 export function kpiNumberColor(tone: KpiTone): string {
   if (tone === "yellow") return KPI_CARD_TONES.yellow.value;
   if (tone === "red" || tone === "orange") return KPI_CARD_TONES.red.value;
@@ -645,7 +645,7 @@ function KpiCard({
   onOpen?: () => void;
   testId?: string;
 }) {
-  const fill = filled ? STATUS_CARD[tone === "red" ? "red" : "green"] : null;
+  const fill = filled ? (tone === "red" ? STATUS_CARD.red : { bg: "#3AD35C", fg: STATUS_ON_FILL }) : null;
   if (fill) {
     const numberStyle: CSSProperties = { color: fill.fg, fontSize: KPI_NUMBER_SIZE };
     return (
@@ -727,7 +727,7 @@ const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
  */
 function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
   const text = `${formatEarnings(cents, true)} overdue`;
-  const style: CSSProperties = { color: KPI_CARD_TONES.red.value };
+  const style: CSSProperties = { color: KPI_CARD_TONES.red.icon };
   return (
     <div className="min-w-0" data-testid="earnings-hub-overdue-block">
     <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="red">

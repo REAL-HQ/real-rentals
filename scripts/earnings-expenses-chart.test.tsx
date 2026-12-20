@@ -440,29 +440,30 @@ describe("filled summary cards", () => {
   });
 
   test("Actual Net (So Far) is the one filled card, with the label, (?) and number in the readable color", () => {
-    for (const [id, fill] of [["earnings-kpi-profit", STATUS_CARD.green]] as const) {
-      const markup = card(id);
-      expect(markup).toContain(`background:${fill.bg}`);
-      expect(markup).toContain('data-filled="true"');
-      expect(markup).toMatch(new RegExp(`<button[^>]*style="color:${fill.fg};border-color:${fill.fg}"`));
-      expect(markup).toContain(`tabular-nums" style="color:${fill.fg};font-size:clamp(18px, 2cqi, 24px)"`);
-    }
+    const fill = { bg: "#3AD35C", fg: STATUS_ON_FILL };
+    const markup = card("earnings-kpi-profit");
+    expect(markup).toContain(`background:${fill.bg}`);
+    expect(markup).toContain('data-filled="true"');
+    expect(markup).toMatch(new RegExp(`<button[^>]*style="color:${fill.fg};border-color:${fill.fg}"`));
+    expect(markup).toContain(`tabular-nums" style="color:${fill.fg};font-size:clamp(18px, 2cqi, 24px)"`);
   });
 
-  test("Revenue, Expenses, Upcoming Revenue and Projected Net use the shared pastel KPI cards", () => {
-    const fills: Record<string, string> = {
+  test("Revenue, Expenses, Upcoming Revenue and Projected Net use white KPI cards with colored icon badges", () => {
+    const icons: Record<string, string> = {
       "earnings-kpi-revenue": "background-color:#DCFCE7",
       "earnings-kpi-expenses": "background-color:#FEE2E2",
       "earnings-kpi-projected": "background-color:#FEF9C3",
       "earnings-kpi-projected-net": "background-color:#EFF6FF",
     };
-    for (const [id, fill] of Object.entries(fills)) {
+    for (const [id, icon] of Object.entries(icons)) {
       const idx = html.indexOf(`data-testid="${id}"`);
       expect(idx).toBeGreaterThan(-1);
       const open = html.slice(html.lastIndexOf("<div", idx), html.indexOf(">", idx) + 1);
       expect(open).toContain(`data-testid="${id}"`);
-      expect(open).toContain(fill);
-      expect(open).not.toContain("bg-white");
+      expect(open).toContain("background-color:#FFFFFF");
+      expect(open).toContain("border-color:#E5E7EB");
+      const cardMarkup = html.slice(html.lastIndexOf("<div", idx), html.indexOf(`data-testid="earnings-kpi-`, idx + 20));
+      expect(cardMarkup).toContain(icon);
       expect(html).not.toContain('data-kpi-bar="true"');
     }
     expect(html).not.toContain("earnings-kpi-reserves");

@@ -11,7 +11,7 @@ function money(cents: number | null): string {
 }
 
 /**
- * Revenue, Expenses, Profit. Three equal pastel cards from ONE AccountingKpis
+ * Revenue, Expenses, Profit. Three equal white cards from ONE AccountingKpis
  * (accounting-kpis.ts), narrowed to the list on screen by scopedKpis when a
  * search or list-only filter is on. Sits under the toolbar, so every card
  * follows the tabs, Search and Filters above it. Each card is only its icon,
@@ -48,8 +48,8 @@ export function KpiCards({ kpis, status, filtered, onClear, onRetry }: {
             value={status === "ready" ? money(card.value) : undefined}
             valueNode={status === "ready" ? undefined : status === "loading" ? (
               <div aria-busy="true" data-testid={`accounting-kpi-loading-${card.id}`}>
-                <div className="mt-3 h-7 w-32 animate-pulse rounded-md bg-white/70" />
-                <div className="mt-2 text-[12px]" style={{ color: card.tone === "red" ? "#991B1B" : card.tone === "green" ? "#166534" : "#1E40AF" }}>Loading</div>
+                <div className="mt-3 h-7 w-32 animate-pulse rounded-md bg-[#F3F4F6]" />
+                <div className="mt-2 text-[12px]" style={{ color: "#6B7280" }}>Loading</div>
               </div>
             ) : (
               <div data-testid={`accounting-kpi-error-${card.id}`}>

@@ -1,15 +1,23 @@
 import type { LucideIcon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
-/** Full-color pastel KPI fills from Payments PR #824. No gradients, no top accent stripe. */
+/** White KPI cards. Color lives only on the icon badge. No pastel fills, no gradients, no top stripe. */
 export type KpiCardTone = "green" | "yellow" | "red" | "blue" | "neutral";
 
-export const KPI_CARD_TONES: Record<KpiCardTone, { bg: string; border: string; title: string; value: string; iconBg: string }> = {
-  green: { bg: "#DCFCE7", border: "#86EFAC", title: "#166534", value: "#15803D", iconBg: "#BBF7D0" },
-  yellow: { bg: "#FEF9C3", border: "#FDE047", title: "#854D0E", value: "#A16207", iconBg: "#FEF08A" },
-  red: { bg: "#FEE2E2", border: "#FCA5A5", title: "#991B1B", value: "#DC2626", iconBg: "#FECACA" },
-  blue: { bg: "#EFF6FF", border: "#BFDBFE", title: "#1E40AF", value: "#1D4ED8", iconBg: "#DBEAFE" },
-  neutral: { bg: "#FFFFFF", border: "#E5E7EB", title: "#111827", value: "#111827", iconBg: "#F3F4F6" },
+export const KPI_CARD_SURFACE = {
+  bg: "#FFFFFF",
+  border: "#E5E7EB",
+  title: "#374151",
+  value: "#111827",
+  hint: "#6B7280",
+} as const;
+
+export const KPI_CARD_TONES: Record<KpiCardTone, { bg: string; border: string; title: string; value: string; hint: string; iconBg: string; icon: string }> = {
+  green: { ...KPI_CARD_SURFACE, iconBg: "#DCFCE7", icon: "#15803D" },
+  yellow: { ...KPI_CARD_SURFACE, iconBg: "#FEF9C3", icon: "#A16207" },
+  red: { ...KPI_CARD_SURFACE, iconBg: "#FEE2E2", icon: "#DC2626" },
+  blue: { ...KPI_CARD_SURFACE, iconBg: "#EFF6FF", icon: "#1D4ED8" },
+  neutral: { ...KPI_CARD_SURFACE, iconBg: "#F3F4F6", icon: "#4B5563" },
 };
 
 export const KPI_CARD_VALUE_CLASS = "mt-1.5 text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap sm:text-[26px]";
@@ -60,7 +68,7 @@ export function KpiCard({
   const palette = KPI_CARD_TONES[tone];
   const style: CSSProperties = {
     backgroundColor: palette.bg,
-    borderColor: active ? palette.value : palette.border,
+    borderColor: active ? "#9CA3AF" : palette.border,
   };
   const body = (
     <>
@@ -72,24 +80,24 @@ export function KpiCard({
         <div className="flex shrink-0 items-center gap-1">
           {actions}
           <span
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: palette.iconBg, color: palette.value }}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+            style={{ backgroundColor: palette.iconBg, color: palette.icon }}
             data-testid={iconTestId}
             aria-hidden="true"
           >
-            <Icon className="h-3.5 w-3.5" />
+            <Icon className="h-4 w-4" />
           </span>
         </div>
       </div>
       {loading ? (
-        <div className="mt-1.5 h-7 w-28 animate-pulse rounded-md" style={{ backgroundColor: palette.iconBg }} aria-busy="true" />
+        <div className="mt-1.5 h-7 w-28 animate-pulse rounded-md bg-[#F3F4F6]" aria-busy="true" />
       ) : valueNode ?? (
         <div className={KPI_CARD_VALUE_CLASS} style={{ color: palette.value }} data-testid={valueTestId} title={typeof value === "string" ? value : undefined}>
           {value}
         </div>
       )}
       {detail}
-      {hint ? <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>{hint}</div> : null}
+      {hint ? <div className="mt-1 truncate text-xs" style={{ color: palette.hint }}>{hint}</div> : null}
       {footer}
     </>
   );

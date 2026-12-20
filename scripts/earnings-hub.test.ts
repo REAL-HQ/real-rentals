@@ -283,7 +283,7 @@ describe("header source", () => {
     expect(body).toMatch(/View Payments <ArrowRight/);
     expect(src).not.toContain("Transaction History <ArrowRight");
   });
-  test("the Expenses card uses the shared red pastel KPI tone", () => {
+  test("the Expenses card uses the shared red KPI tone", () => {
     const card = src.match(/<KpiCard id="expenses"[^\n]*/)?.[0] ?? "";
     expect(card).toContain('tone="red"');
     expect(src).toContain("SharedKpiCard");

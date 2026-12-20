@@ -618,10 +618,10 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(net.bar).toBeNull();
     const nov = cards(SCOPES[1]!, null);
     expect(nov.period.actualNetCents).toBeGreaterThan(0);
-    expect(nov.parts[2]!.background).toBe(STATUS_COLORS.green);
+    expect(nov.parts[2]!.background).toBe("#3AD35C");
     expect(nov.parts[2]!.number[1]).toBe(STATUS_ON_FILL);
     const zero = cards(SCOPES[0]!, null, { profitCents: 0 }).parts[2]!;
-    expect(zero.background).toBe(STATUS_COLORS.green);
+    expect(zero.background).toBe("#3AD35C");
     const negative = cards(SCOPES[0]!, null, { profitCents: -1 }).parts[2]!;
     expect(negative.filled).toBe(true);
     expect(negative.background).toBe(STATUS_COLORS.red);
@@ -629,26 +629,30 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(negative.number[2]).toBe("-$0.01");
   });
 
-  test("Revenue, Expenses, Upcoming Revenue and Projected Net use pastel fills; Actual Net stays the solid hero card", () => {
-    const expected: Record<string, { bg: string; value: string }> = {
-      Revenue: { bg: "#DCFCE7", value: "#15803D" },
-      Expenses: { bg: "#FEE2E2", value: "#DC2626" },
-      "Upcoming Revenue": { bg: "#FEF9C3", value: "#A16207" },
-      "Projected Net": { bg: "#EFF6FF", value: "#1D4ED8" },
+  test("Revenue, Expenses, Upcoming Revenue and Projected Net are white KPI cards; Actual Net stays the solid hero card", () => {
+    const expected: Record<string, { iconBg: string; icon: string }> = {
+      Revenue: { iconBg: "#DCFCE7", icon: "#15803D" },
+      Expenses: { iconBg: "#FEE2E2", icon: "#DC2626" },
+      "Upcoming Revenue": { iconBg: "#FEF9C3", icon: "#A16207" },
+      "Projected Net": { iconBg: "#EFF6FF", icon: "#1D4ED8" },
     };
     for (const part of dec.parts.filter((p) => !p.filled)) {
       expect(part.markup).toMatch(/^<div class="min-w-0 overflow-hidden rounded-xl border px-4 py-3.5/);
-      expect(part.background).toBe(expected[part.label]!.bg);
+      expect(part.background).toBe("#FFFFFF");
       expect(part.bar).toBeNull();
-      expect(part.number[1]).toBe(expected[part.label]!.value);
+      expect(part.number[1]).toBe("#111827");
+      expect(part.markup).toContain(`background-color:${expected[part.label]!.iconBg}`);
+      expect(part.markup).toContain(`color:${expected[part.label]!.icon}`);
       expect(part.markup).toContain("font-bold");
       expect(part.markup).not.toContain("data-kpi-bar");
     }
     expect(dec.parts[2]!.filled).toBe(true);
-    expect(kpiNumberColor("green")).toBe("#15803D");
-    expect(kpiNumberColor("yellow")).toBe("#A16207");
-    expect(kpiNumberColor("red")).toBe("#DC2626");
-    expect(kpiNumberColor("blue")).toBe("#1D4ED8");
+    expect(dec.parts[2]!.background).toBe(dec.period.actualNetCents < 0 ? STATUS_COLORS.red : "#3AD35C");
+    expect(cards(SCOPES[1]!, null).parts[2]!.background).toBe("#3AD35C");
+    expect(kpiNumberColor("green")).toBe("#111827");
+    expect(kpiNumberColor("yellow")).toBe("#111827");
+    expect(kpiNumberColor("red")).toBe("#111827");
+    expect(kpiNumberColor("blue")).toBe("#111827");
   });
 
   test("contrast of each hue as a number on white, recorded (none is darkened except yellow)", () => {
