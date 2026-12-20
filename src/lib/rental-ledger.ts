@@ -30,7 +30,7 @@ import {
   type RentStanding,
   type StandingPayment,
 } from "@/lib/rent-standing";
-import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedOn, etToday, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
+import { COLLECTED_STATUSES, NOT_BILLED_STATUSES, SETTLED_STATUSES, collectedNet, collectedOn, etToday, weekStart, withoutCoveringLumps } from "@/lib/money-rules";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 const NOT_BILLED_FOR_DEAL: ReadonlySet<string> = new Set([...NOT_BILLED_STATUSES]);
 import { isPastDueDay } from "@/lib/due-today";
@@ -949,10 +949,17 @@ export function collectedRevenueInRange(payments: readonly LedgerPayment[], from
   return { total, byKind };
 }
 
-/** What a paid row brought in: net_collected, or amount less refunds when net_collected is absent. */
+/** What a paid row brought in: net_collected, or charge gross less refunds when net_collected is absent. */
 export function paymentNet(p: LedgerPayment): number {
-  if (p.netCollected != null && p.netCollected !== "") return Math.max(0, n(p.netCollected));
-  return Math.max(0, n(p.amount) - n(p.refundedAmount));
+  return collectedNet({
+    status: p.status ?? "paid",
+    netCollected: p.netCollected,
+    amount: p.amount,
+    refundedAmount: p.refundedAmount,
+    lateFees: p.lateFees,
+    type: p.type,
+    reason: p.reason,
+  });
 }
 
 /**

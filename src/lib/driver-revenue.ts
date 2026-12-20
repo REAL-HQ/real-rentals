@@ -6,8 +6,10 @@
  * column is generated in the database:
  *
  *   net_collected = status IN ('paid','refunded')
- *                     ? max(amount - refunded_amount, 0)
+ *                     ? max(amount + late fees on the row - refunded_amount, 0)
  *                     : 0
+ * Late fees sitting on a rent row are part of the charge. A late_fee row's
+ * amount already is the fee, so late_fees is not added again.
  *
  * So a paid row counts its full amount, a partly refunded row counts what is
  * left, a fully refunded row counts 0, and failed, void, waived, unpaid,

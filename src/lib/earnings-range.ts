@@ -18,7 +18,7 @@ import { EARNINGS_BUCKETS, earningsBucket, isOneDayRentFee, type EarningsBucketC
 export type RangeRow = {
   id?: unknown;
   status?: unknown; type?: unknown; reason?: unknown; notes?: unknown;
-  paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown;
+  paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown; late_fees?: unknown;
   stripe_payment_intent_id?: unknown; stripe_invoice_id?: unknown;
 };
 
