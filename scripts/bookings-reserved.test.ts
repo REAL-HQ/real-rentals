@@ -44,7 +44,7 @@ describe("Bookings Reserved tab", () => {
     for (const h of ["Driver", "Vehicle", "Reserved", "Pickup", "Rate"]) assert.match(panel, new RegExp(`label="${h}"|label=\\{chargeLabel\\}`));
     assert.match(panel, /Reserved Vehicle\{shown\.length === 1/);
     assert.doesNotMatch(panel, />Open<\/th>/);
-    assert.match(panel, /<VehicleCell/);
+    assert.match(panel, /<VehicleRenterCell/);
     assert.match(panel, /vinLast6: row\.vinLast6/);
     assert.match(panel, /bookingRowSearch\("reserved", row\.id\)/);
     assert.match(panel, /Reserve A Car/);

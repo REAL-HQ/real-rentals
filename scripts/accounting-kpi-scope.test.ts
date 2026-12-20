@@ -122,8 +122,7 @@ describe("layout and header guards", () => {
   });
   test("cards have lucide icons in the Dashboard bubble style and only icon, label and amount (t1160u)", () => {
     for (const icon of ["TrendingUp", "Receipt", "PiggyBank"]) expect(cards).toContain(icon);
-    expect(cards).toContain("h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F4F4F6] text-[#55555E]");
-    expect(cards).toContain('strokeWidth={1.75}');
+    expect(cards).toContain("<KpiCard");
     expect(cards).toContain("items-stretch");
     expect(cards).not.toContain("accounting-kpi-detail-");
     for (const line of ["Reserve Set-Aside", "Net After Reserve", "Operating ", "Filtered Profit", "Actuals Through"]) expect(cards).not.toContain(line);
@@ -156,7 +155,10 @@ describe("Revenue Vs Expenses chart removed", () => {
     expect(pnl).toContain('data-testid="pnl-statement"');
   });
   test("the KPI card amounts keep their strong green and red", () => {
-    expect(readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8")).toContain('const TONE = { good: { color: STATUS_TEXT.green }, bad: { color: STATUS_TEXT.red }, muted: { color: "#55555E" } } as const;');
+    const src = readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8");
+    expect(src).toContain('tone: "green"');
+    expect(src).toContain('tone: "red"');
+    expect(src).toContain("<KpiCard");
   });
 });
 
@@ -272,15 +274,18 @@ describe("pickers open above the popover they sit in (t901u)", () => {
   });
 });
 
-describe("thin top bar on every Earnings tab (t1164u)", () => {
+describe("shared pastel KPI cards on every Earnings tab", () => {
   const src = (f: string) => readFileSync(f, "utf8");
-  test("one shared KpiTopBar: Overview, Revenue and Expenses cards, Fixed, Performance and Pricing", () => {
-    expect(src("src/components/admin/accounting/EarningsHubHeader.tsx")).toContain("<KpiTopBar tone={tone} />");
+  test("one shared KpiCard: Overview, Revenue and Expenses cards, Fixed, Performance and Pricing", () => {
+    expect(src("src/components/admin/accounting/EarningsHubHeader.tsx")).toContain("<SharedKpiCard");
     for (const f of ["accounting/KpiCards.tsx", "accounting/FleetPerformancePanel.tsx", "accounting/PricingPanel.tsx", "FixedCostsPanel.tsx"]) {
       const s = src("src/components/admin/" + f);
-      expect(s).toContain("<KpiTopBar tone=");
-      expect(s).toContain("KPI_BAR_HOST_CLASS");
+      expect(s).toContain("<KpiCard");
+      expect(s).not.toContain("<KpiTopBar");
     }
-    expect(src("src/components/admin/accounting/KpiCards.tsx")).toContain('card.tone === "bad" ? "red" : card.tone === "good" ? "green" : "neutral"');
+    expect(src("src/components/admin/KpiCard.tsx")).toContain("#DCFCE7");
+    expect(src("src/components/admin/KpiCard.tsx")).toContain("#FEF9C3");
+    expect(src("src/components/admin/KpiCard.tsx")).toContain("#FEE2E2");
+    expect(src("src/components/admin/KpiCard.tsx")).toContain("#EFF6FF");
   });
 });

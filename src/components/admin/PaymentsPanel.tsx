@@ -1,6 +1,6 @@
 import { paymentDealDue } from "@/lib/payment-deal";
 import { dealRowDue, movedDueByPayment } from "@/lib/deal-schedule";
-import { LinkedVehicleCell } from "./VehicleCell";
+import { VehicleRenterCell } from "./VehicleRenterCell";
 import { paymentMethodLabel } from "@/lib/stripe-payment-method";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { useNavigate } from "@tanstack/react-router";
@@ -771,7 +771,7 @@ export function PaymentsPanel({
                   {...rowNav(navigate, u.driverId ? { tab: "drivers", id: u.driverId } : null, "border-t border-[#EDEDF0]")}
                 >
                   <td className="px-3 align-middle">
-                    <VehicleRenterCell
+                    <PaymentsVehicleRenterCell
                       vehicleId={u.vehicleId}
                       vehicle={v}
                       renterName={d?.full_name || (u.driverId ? "Unnamed Driver" : "–")}
@@ -814,7 +814,7 @@ export function PaymentsPanel({
                   onClick={() => setDetailId(p.id)}
                 >
                   <td className="px-3 align-middle">
-                    <VehicleRenterCell
+                    <PaymentsVehicleRenterCell
                       vehicleId={p.vehicle_id}
                       vehicle={v}
                       renterName={driverName}
@@ -1120,7 +1120,7 @@ function AddPayment({
   );
 }
 
-function VehicleRenterCell({
+function PaymentsVehicleRenterCell({
   vehicleId,
   vehicle,
   renterName,
@@ -1133,41 +1133,13 @@ function VehicleRenterCell({
   renterId?: string | null;
   duration?: string | null;
 }) {
-  const navigate = useNavigate();
   return (
-    <div className="flex min-w-0 items-center gap-3" data-testid="vehicle-renter-cell">
-      {vehicleId ? (
-        <LinkedVehicleCell
-          vehicleId={vehicleId}
-          compactPlateVin
-          fallback={vehicle ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin } : undefined}
-          after={(
-            <button
-              type="button"
-              data-no-row-click
-              className="mt-0.5 block truncate text-left text-[12px] font-medium text-[#111114] underline underline-offset-2"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (renterId) void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });
-              }}
-            >
-              {renterName}{duration ? ` · ${duration}` : ""}
-            </button>
-          )}
-        />
-      ) : (
-        <button
-          type="button"
-          data-no-row-click
-          className="truncate text-left text-[13px] font-medium underline underline-offset-2"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (renterId) void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });
-          }}
-        >
-          {renterName}{duration ? ` · ${duration}` : ""}
-        </button>
-      )}
-    </div>
+    <VehicleRenterCell
+      vehicleId={vehicleId}
+      vehicle={vehicle ? { year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin } : undefined}
+      renterName={renterName}
+      renterId={renterId}
+      duration={duration}
+    />
   );
 }

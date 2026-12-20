@@ -1,4 +1,5 @@
-import { VehicleCell } from "./VehicleCell";
+import { VehicleRenterCell } from "./VehicleRenterCell";
+import { formatRentalDuration } from "@/lib/rental-duration";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -94,7 +95,16 @@ function DriverCell({ b }: { b: BookingRow }) {
 
 function BookingVehicleCell({ b }: { b: BookingRow }) {
   if (!b.vehicleId) return <span className="text-muted-foreground">Unknown</span>;
-  return <VehicleCell vehicleId={b.vehicleId} vehicle={b} thumbnailPath={b.thumbnailPath ?? null} />;
+  return (
+    <VehicleRenterCell
+      vehicleId={b.vehicleId}
+      vehicle={b}
+      thumbnailPath={b.thumbnailPath ?? null}
+      renterName={b.driverName}
+      renterId={b.applicationId}
+      duration={formatRentalDuration(b.startDate, b.endDate, contractTodayIso())}
+    />
+  );
 }
 
 /** Active rentals only: the 11-month mark, shown from 30 days before it. Computed from the start date. */

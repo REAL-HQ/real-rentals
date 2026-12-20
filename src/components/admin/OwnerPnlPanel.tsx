@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { Link } from "@tanstack/react-router";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { WEEKLY_RATE_HELP, weeklyRateNote } from "./accounting/FleetPerformancePanel";
 import { expenseBreakdown, fixedCostBreakdown, type CellBreakdown } from "@/lib/by-vehicle-breakdown";
@@ -12,6 +11,7 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { SortHeaderButton } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
+import { RenterDurationLine } from "./VehicleRenterCell";
 import { previousRentersLabel, type PeriodRenter } from "@/lib/by-vehicle-renter";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR, formatDateUs, type ProjectedCarNet } from "@/lib/fixed-costs";
@@ -754,23 +754,9 @@ export function CurrentRenter({ renter }: { renter: PeriodRenter | PnlCarRow["cu
   if (!renter) return <span data-testid="pnl-car-renter" data-renter="none" className="mt-0.5 block truncate text-[12px] leading-tight text-[#8A8A93]">Unassigned</span>;
   const tenure = "tenure" in renter && renter.tenure ? renter.tenure : null;
   const previous = "previousCount" in renter ? previousRentersLabel(renter.previousCount) : null;
-  const name = !renter.applicationId ? (
-    <span>{renter.name}</span>
-  ) : (
-    <Link
-      to="/admin"
-      search={{ tab: "drivers", id: renter.applicationId } as never}
-      onClick={(event) => event.stopPropagation()}
-      className="underline decoration-[#C8C8CE] underline-offset-2 hover:text-[#111114] hover:decoration-[#111114]"
-    >
-      {renter.name}
-    </Link>
-  );
   return (
-    <span data-testid="pnl-car-renter" className="mt-0.5 block truncate text-[12px] leading-tight text-[#8A8A93]">
-      {name}
-      {tenure ? ` · ${tenure}` : ""}
-      {previous ? <span className="text-[#A3A3AB]">{` · ${previous}`}</span> : null}
+    <span data-testid="pnl-car-renter">
+      <RenterDurationLine name={renter.name} renterId={renter.applicationId} duration={tenure} extra={previous} />
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { BOOKING_FROM_LIST_STATE, bookingRowSearch } from "@/lib/bookings-workspace";
 import { EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
-import { VehicleCell } from "./VehicleCell";
+import { VehicleRenterCell } from "./VehicleRenterCell";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -406,10 +406,12 @@ export function ReservationsPanel({
                       ) : null}
                     </td>
                     <td className="px-2 py-2 align-middle text-[#111114]">
-                      <VehicleCell
+                      <VehicleRenterCell
                         vehicleId={row.vehicleId}
                         vehicle={{ label: row.vehicleLabel, plate: row.plate, vinLast6: row.vinLast6, unitNumber: row.unitNumber }}
                         thumbnailPath={row.thumbnailPath ?? null}
+                        renterName={row.driverName}
+                        renterId={row.applicationId}
                       />
                     </td>
                     <td className="px-2 py-2 align-middle whitespace-nowrap">{fmtDate(row.createdAt)}</td>

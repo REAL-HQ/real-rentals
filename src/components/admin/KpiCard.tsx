@@ -1,0 +1,114 @@
+import type { LucideIcon } from "lucide-react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+
+/** Full-color pastel KPI fills from Payments PR #824. No gradients, no top accent stripe. */
+export type KpiCardTone = "green" | "yellow" | "red" | "blue";
+
+export const KPI_CARD_TONES: Record<KpiCardTone, { bg: string; border: string; title: string; value: string; iconBg: string }> = {
+  green: { bg: "#DCFCE7", border: "#86EFAC", title: "#166534", value: "#15803D", iconBg: "#BBF7D0" },
+  yellow: { bg: "#FEF9C3", border: "#FDE047", title: "#854D0E", value: "#A16207", iconBg: "#FEF08A" },
+  red: { bg: "#FEE2E2", border: "#FCA5A5", title: "#991B1B", value: "#DC2626", iconBg: "#FECACA" },
+  blue: { bg: "#EFF6FF", border: "#BFDBFE", title: "#1E40AF", value: "#1D4ED8", iconBg: "#DBEAFE" },
+};
+
+export const KPI_CARD_VALUE_CLASS = "mt-1.5 text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap sm:text-[26px]";
+
+/**
+ * Shared admin KPI / summary metric card. Title and icon share the first row,
+ * the primary figure sits directly underneath, and optional subtext is last.
+ */
+export function KpiCard({
+  title,
+  value,
+  hint,
+  icon: Icon,
+  tone,
+  testId,
+  valueTestId,
+  iconTestId,
+  titleExtra,
+  actions,
+  footer,
+  detail,
+  loading = false,
+  onClick,
+  active = false,
+  className = "",
+  titleAttr,
+  valueNode,
+}: {
+  title: ReactNode;
+  value?: ReactNode;
+  hint?: ReactNode;
+  icon: LucideIcon;
+  tone: KpiCardTone;
+  testId?: string;
+  valueTestId?: string;
+  iconTestId?: string;
+  titleExtra?: ReactNode;
+  actions?: ReactNode;
+  footer?: ReactNode;
+  detail?: ReactNode;
+  loading?: boolean;
+  onClick?: () => void;
+  active?: boolean;
+  className?: string;
+  titleAttr?: string;
+  valueNode?: ReactNode;
+}) {
+  const palette = KPI_CARD_TONES[tone];
+  const style: CSSProperties = {
+    backgroundColor: palette.bg,
+    borderColor: active ? palette.value : palette.border,
+  };
+  const body = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold" style={{ color: palette.title }}>
+          <span className="min-w-0">{title}</span>
+          {titleExtra}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {actions}
+          <span
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+            style={{ backgroundColor: palette.iconBg, color: palette.value }}
+            data-testid={iconTestId}
+            aria-hidden="true"
+          >
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+        </div>
+      </div>
+      {loading ? (
+        <div className="mt-1.5 h-7 w-28 animate-pulse rounded-md" style={{ backgroundColor: palette.iconBg }} aria-busy="true" />
+      ) : valueNode ?? (
+        <div className={KPI_CARD_VALUE_CLASS} style={{ color: palette.value }} data-testid={valueTestId} title={typeof value === "string" ? value : undefined}>
+          {value}
+        </div>
+      )}
+      {detail}
+      {hint ? <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>{hint}</div> : null}
+      {footer}
+    </>
+  );
+  const cls = `min-w-0 overflow-hidden rounded-xl border px-4 py-3.5 text-left ${onClick ? "cursor-pointer" : ""} ${className}`.trim();
+  if (!onClick) {
+    return (
+      <div className={cls} style={style} data-testid={testId} data-tone={tone} title={titleAttr}>
+        {body}
+      </div>
+    );
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onClick();
+    }
+  };
+  return (
+    <button type="button" onClick={onClick} onKeyDown={onKeyDown} aria-pressed={active} className={cls} style={style} data-testid={testId} data-tone={tone} title={titleAttr}>
+      {body}
+    </button>
+  );
+}

@@ -444,29 +444,27 @@ describe("filled summary cards", () => {
       const markup = card(id);
       expect(markup).toContain(`background:${fill.bg}`);
       expect(markup).toContain('data-filled="true"');
-      // The (?) button takes the card's text color for its glyph and ring, and is still a button.
       expect(markup).toMatch(new RegExp(`<button[^>]*style="color:${fill.fg};border-color:${fill.fg}"`));
       expect(markup).toContain(`tabular-nums" style="color:${fill.fg};font-size:clamp(18px, 2cqi, 24px)"`);
     }
   });
 
-  test("Revenue, Expenses, Upcoming Revenue and Projected Net are white, not filled", () => {
-    for (const id of ["earnings-kpi-revenue", "earnings-kpi-expenses", "earnings-kpi-projected", "earnings-kpi-projected-net"]) {
-      // The card's own opening tag: the last "<div" before its data-testid, through that tag's ">".
+  test("Revenue, Expenses, Upcoming Revenue and Projected Net use the shared pastel KPI cards", () => {
+    const fills: Record<string, string> = {
+      "earnings-kpi-revenue": "background-color:#DCFCE7",
+      "earnings-kpi-expenses": "background-color:#FEE2E2",
+      "earnings-kpi-projected": "background-color:#FEF9C3",
+      "earnings-kpi-projected-net": "background-color:#DCFCE7",
+    };
+    for (const [id, fill] of Object.entries(fills)) {
       const idx = html.indexOf(`data-testid="${id}"`);
       expect(idx).toBeGreaterThan(-1);
       const open = html.slice(html.lastIndexOf("<div", idx), html.indexOf(">", idx) + 1);
       expect(open).toContain(`data-testid="${id}"`);
-      // Each white card opens with its 4px colored top bar.
-      expect(html.slice(html.indexOf(">", idx) + 1).startsWith('<span aria-hidden="true" data-kpi-bar="true"')).toBe(true);
-      expect(open).not.toContain('data-filled="true"');
-      expect(open).toContain("bg-white");
+      expect(open).toContain(fill);
+      expect(open).not.toContain("bg-white");
+      expect(html).not.toContain('data-kpi-bar="true"');
     }
-    expect(html.match(/data-filled="true"/g)).toHaveLength(1);
-    // Four top bars in all (Dec 9 2026, no Overdue card): the filled Actual Net card has none.
-    expect(html.match(/data-kpi-bar="true"/g)).toHaveLength(4);
-    const filledIdx = html.indexOf('data-filled="true"');
-    expect(html.slice(html.indexOf(">", filledIdx) + 1).startsWith("<span aria-hidden")).toBe(false);
     expect(html).not.toContain("earnings-kpi-reserves");
   });
 });

@@ -8,7 +8,8 @@ import { CalendarCheck, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, SegmentedTabs, countLabel as countNoun, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
-import { VehicleCell } from "./VehicleCell";
+import { VehicleRenterCell } from "./VehicleRenterCell";
+import { formatRentalDuration } from "@/lib/rental-duration";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -277,10 +278,13 @@ export function ActiveRentalsPanel({
                       {row.cardPending ? <span className="mt-0.5 block"><CardPendingChip note={row.cardPending.note} /></span> : null}
                     </td>
                     <td className="px-2 py-2 align-middle text-[#111114]">
-                      <VehicleCell
+                      <VehicleRenterCell
                         vehicleId={row.vehicleId}
                         vehicle={{ label: row.vehicleLabel, plate: vehiclePlate, vinLast6: row.vehicleVinLast6, unitNumber: row.vehicleUnit }}
                         thumbnailPath={row.thumbnailPath ?? null}
+                        renterName={row.driverName}
+                        renterId={row.applicationId}
+                        duration={formatRentalDuration(row.startDate, null, etDateISO())}
                       />
                     </td>
                     <td className="px-2 py-2 align-middle">

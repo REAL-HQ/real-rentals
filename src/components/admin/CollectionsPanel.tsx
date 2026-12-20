@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight, Paperclip, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Paperclip, Plus, RotateCcw } from "lucide-react";
+import { KpiCard } from "./KpiCard";
 import { supabase } from "@/integrations/supabase/client";
 import { FileUploader } from "@/components/FileUploader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LinkedVehicleCell } from "./VehicleCell";
+import { VehicleRenterCell } from "./VehicleRenterCell";
+import { formatRentalDuration } from "@/lib/rental-duration";
 import { StatusPill, EmptyState } from "./ui";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, inputCls } from "./modal";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
@@ -100,15 +102,18 @@ export function CollectionsPanel({ tier, focusItemId = null, onChanged, applicat
 
   return (
     <div className="space-y-4" data-testid="collections-panel">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#EDEDF0] bg-white px-4 py-3">
-        <div>
-          <div className="text-[10px] font-semibold text-muted-foreground">Total In Collections</div>
-          <div className="text-[18px] font-semibold tabular-nums text-[#D03020]" data-testid="collections-total">{usd(total)}</div>
+      <div className="flex flex-wrap items-stretch gap-3">
+        <div className="min-w-[220px] flex-1">
+          <KpiCard
+            title="Total In Collections"
+            value={usd(total)}
+            hint="Past Balance"
+            icon={RotateCcw}
+            tone="blue"
+            valueTestId="collections-total"
+          />
         </div>
-        <p className="max-w-xl text-xs text-muted-foreground">
-          Debts from rentals that ended with money owed. Kept out of Overdue and Outstanding, no late fees, and no automatic texts or emails. Payments that come in later apply here automatically.
-        </p>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center">
           <Select value={show} onValueChange={(v) => setShow(v as "owed" | "all")}>
             <SelectTrigger aria-label="Collections View" className="h-8 w-40 bg-white text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -132,7 +137,14 @@ export function CollectionsPanel({ tier, focusItemId = null, onChanged, applicat
               <button type="button" className="text-left text-sm font-semibold text-[#111114] hover:underline" onClick={() => navigate({ to: "/admin", search: { tab: "drivers", id: g.applicationId } as never })}>
                 {name}
               </button>
-              {g.vehicleId ? <LinkedVehicleCell vehicleId={g.vehicleId} size="sm" /> : null}
+              {g.vehicleId ? (
+                <VehicleRenterCell
+                  vehicleId={g.vehicleId}
+                  renterName={name}
+                  renterId={g.applicationId}
+                  duration={formatRentalDuration(r?.start_date, r?.end_date)}
+                />
+              ) : null}
               {r ? (
                 <span className="text-xs text-[#55555E]" data-testid="collections-rental-facts">
                   {r.close_reason === "repossessed" ? "Repossessed" : r.status === "closed" ? "Ended" : formatTitle(r.status)}
