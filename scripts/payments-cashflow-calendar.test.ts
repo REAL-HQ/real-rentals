@@ -112,9 +112,12 @@ describe("compact badge formatting", () => {
 
 describe("cashflow summary", () => {
   test("duration labels and month strip stay Title Case ready", () => {
+    expect(rentalDurationLabel("2026-12-16", "2026-12-20", "2026-12-20")).toBe("4 days");
     expect(rentalDurationLabel("2026-12-01", "2026-12-10", "2026-12-20")).toBe("1 wk");
     expect(rentalDurationLabel("2026-11-01", null, "2026-12-20")).toBe("7 wks (1.5 mos)");
     expect(rentalDurationLabel("2026-10-16", null, "2026-12-18")).toBe("9 wks (2 mos)");
+    expect(rentalDurationLabel("2026-09-21", null, "2026-12-20")).toBe("12 wks (3 mos)");
+    expect(rentalDurationLabel("2025-12-20", null, "2026-12-20")).toBe("1 yr");
     const summary = buildPaymentsCashflowSummary({
       today: "2026-12-20",
       payments: [],
