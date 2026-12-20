@@ -208,7 +208,7 @@ describe("Unpaid badge is red like Overdue", () => {
 describe("Collections UI contracts", () => {
   test("vehicle shows thumbnail + plate + VIN6, never the unit number", () => {
     const src = read("src/components/admin/CollectionsPanel.tsx");
-    expect(src).toContain("LinkedVehicleCell");
+    expect(src).toContain("VehicleRenterCell");
     expect(src).not.toMatch(/unit_number|unitNumber/);
   });
   test("profile card links each line to Payments > Collections, Managers and Owners only", () => {

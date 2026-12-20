@@ -460,6 +460,7 @@ function DayTile({
               <span
                 key={badge.kind}
                 title={badge.title}
+                data-badge-role="primary"
                 className={`inline-flex items-baseline gap-1 rounded-md border px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "border-[#FCA5A5] bg-[#FEE2E2] text-[#DC2626]" : "border-[#FDE047] bg-[#FEF9C3] text-[#A16207]"}`}
               >
                 <span className={`font-bold leading-none ${compact ? "text-[15px]" : "text-[19px]"}`}>{badge.amount}</span>
@@ -468,16 +469,26 @@ function DayTile({
             );
           }
           if (badge.kind === "paid") {
-            const paidOnly = badges.length === 1;
+            const paidPrimary = !badges.some((item) => item.kind === "due" || item.kind === "failed");
+            if (paidPrimary) {
+              return (
+                <span
+                  key={badge.kind}
+                  title={badge.title}
+                  data-badge-role="primary"
+                  className="inline-flex items-baseline gap-1 rounded-md border border-[#86EFAC] bg-[#DCFCE7] px-1.5 py-0.5 tabular-nums whitespace-nowrap text-[#15803D]"
+                >
+                  <span className={`font-bold leading-none ${compact ? "text-[15px]" : "text-[19px]"}`}>+{badge.amount}</span>
+                  <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>Paid</span>
+                </span>
+              );
+            }
             return (
               <span
                 key={badge.kind}
                 title={badge.title}
-                className={`rounded-full bg-[#E8F8EC] font-medium tabular-nums whitespace-nowrap text-[#1F7F36] ${
-                  paidOnly
-                    ? compact ? "px-1.5 py-0.5 text-[12px]" : "px-2 py-0.5 text-[13px]"
-                    : "px-1.5 py-0.5 text-[10px]"
-                }`}
+                data-badge-role="secondary"
+                className="rounded-full bg-[#E8F8EC] px-1.5 py-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap text-[#1F7F36]"
               >
                 {badge.label}
               </span>

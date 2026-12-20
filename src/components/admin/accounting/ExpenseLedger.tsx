@@ -172,7 +172,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     data-source={r.source}
                   >
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(r.incurred_on)}</td>}
-                    {show("vehicle") && <td className={TD}>{r.vehicle_id ? <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /> : <span className="text-[#55555E]">Company</span>}</td>}
+                    {show("vehicle") && <td className={TD}>{r.vehicle_id ? <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" compactPlateVin fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /> : <span className="text-[#55555E]">Company</span>}</td>}
                     {show("category") && <td className={`${TD} whitespace-nowrap`}>{r.category_label || expenseCategoryLabel(r.category)}</td>}
                     {show("source") && (
                       <td className={TD}>
@@ -183,7 +183,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                       <td className={`${TD} max-w-[16rem]`} title={r.status_note ? `${r.description}. ${r.status_note}` : r.description}>
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate">{r.description}</span>
-                          {r.upcoming ? <span className="shrink-0 rounded-full bg-[#FFF6D6] px-1.5 py-px text-[11px] font-medium text-[#946800]" data-testid="expense-upcoming-tag">Upcoming</span> : null}
+                          {r.upcoming ? <span className="shrink-0 rounded-full border border-[#FDE047] bg-[#FEF9C3] px-1.5 py-px text-[11px] font-medium text-[#A16207]" data-testid="expense-upcoming-tag">Upcoming</span> : null}
                         </div>
                         {r.status_note ? <div className="truncate text-[12px] text-[#8A8A93]">{r.status_note}</div> : null}
                       </td>

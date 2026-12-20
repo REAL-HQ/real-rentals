@@ -96,6 +96,8 @@ describe("Vehicles and Drivers wiring", () => {
     expect(vehiclesPanel).toContain('label="Total"');
     expect(vehiclesPanel).toContain('label="Rented"');
     expect(vehiclesPanel).toContain('label="Available"');
+    expect(vehiclesPanel).toContain('label="Available"\n          value={statValue(stats?.available)}\n          tone="neutral"');
+    expect(vehiclesPanel).toContain('label="Rented"\n          value={statValue(stats?.rented)}\n          hint="Active rentals"\n          tone="green"');
     expect(vehiclesPanel).toContain('label="Maintenance"');
     expect(vehiclesPanel).toContain('label="Utilization"');
     expect(vehiclesPanel).toContain("Excludes unlisted");

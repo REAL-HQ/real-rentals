@@ -67,7 +67,7 @@ describe("shared cell is used in every list", () => {
     ["Driver My Rentals", "routes/portal.tsx"],
     ["Driver Staff Photos", "components/portal/DriverStaffPhotos.tsx"],
   ];
-  for (const [name, file] of users) test(name, () => expect(src(file)).toMatch(/(Linked)?VehicleCell/));
+  for (const [name, file] of users) test(name, () => expect(src(file)).toMatch(/(Linked)?Vehicle(Renter)?Cell/));
 
   test("bookings list query carries VIN and photo", () => {
     const f = src("lib/bookings.functions.ts");

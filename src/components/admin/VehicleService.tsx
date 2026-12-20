@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Plus, Gauge, Wrench, FileText, AlertTriangle, Lock, Clock } from "lucide-react";
+import { Loader2, Plus, Gauge, Wrench, FileText, AlertTriangle, Lock, Clock, CalendarCheck, Wallet } from "lucide-react";
+import { KpiCard, type KpiCardTone } from "./KpiCard";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { getFleetDocumentFile } from "@/lib/fleet-inbox.functions";
@@ -105,12 +106,12 @@ export function VehicleService({ vehicleId, openAdd = false }: { vehicleId: stri
           return (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Stat label="Mileage" value={mi(data.currentMileage)} sub={data.mileageAsOf ? `As Of ${d(data.mileageAsOf)}` : "No Readings Yet"} />
-                <Stat label="Latest Service" value={latest ? latest.item : "None On Record"} sub={latest ? `${d(latest.performed_on)}${latest.odometer ? ` · ${mi(latest.odometer)}` : ""}` : undefined} />
-                <Stat label="Next Service" value={status !== "ready" ? "Unknown" : next ? next.item : schedules.length ? "Unknown" : "No Intervals Set"} sub={next?.due.reason} tone={next?.due.state} />
+                <Stat label="Mileage" value={mi(data.currentMileage)} sub={data.mileageAsOf ? `As Of ${d(data.mileageAsOf)}` : "No Readings Yet"} toneName="blue" icon={Gauge} />
+                <Stat label="Latest Service" value={latest ? latest.item : "None On Record"} sub={latest ? `${d(latest.performed_on)}${latest.odometer ? ` · ${mi(latest.odometer)}` : ""}` : undefined} toneName="green" icon={CalendarCheck} />
+                <Stat label="Next Service" value={status !== "ready" ? "Unknown" : next ? next.item : schedules.length ? "Unknown" : "No Intervals Set"} sub={next?.due.reason} tone={next?.due.state} toneName={next?.due.state === "overdue" ? "red" : next?.due.state === "due" || next?.due.state === "due_soon" ? "yellow" : "blue"} icon={Clock} />
                 {data.canCost
-                  ? <Stat label="Maintenance Spend" value={usd(data.spend)} sub={`${data.downtimeDays} Days Downtime`} />
-                  : <Stat label="Downtime" value={`${data.downtimeDays} Days`} sub="In Maintenance" />}
+                  ? <Stat label="Maintenance Spend" value={usd(data.spend)} sub={`${data.downtimeDays} Days Downtime`} toneName="red" icon={Wallet} />
+                  : <Stat label="Downtime" value={`${data.downtimeDays} Days`} sub="In Maintenance" toneName="yellow" icon={Wrench} />}
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -190,14 +191,8 @@ export function VehicleService({ vehicleId, openAdd = false }: { vehicleId: stri
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">{label}</div>
-      <div className="mt-1 truncate text-[15px] font-semibold">{value}</div>
-      {sub && <div className={`mt-0.5 truncate text-[12px] ${tone === "overdue" || tone === "due" ? "text-brand" : "text-muted-foreground"}`}>{sub}</div>}
-    </div>
-  );
+function Stat({ label, value, sub, toneName, icon }: { label: string; value: string; sub?: string; tone?: string; toneName: KpiCardTone; icon: typeof Gauge }) {
+  return <KpiCard title={label} value={value} hint={sub} icon={icon} tone={toneName} />;
 }
 
 function ServiceRow({ r, canCost, onOpen, onEvidence }: { r: any; canCost: boolean; onOpen: () => void; onEvidence: (id: string) => void }) {

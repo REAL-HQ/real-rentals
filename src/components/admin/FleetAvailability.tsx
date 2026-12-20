@@ -5,6 +5,8 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { rowNav } from "@/lib/row-click";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { KpiCard, type KpiCardTone } from "./KpiCard";
+import { Car, CheckCircle2, CircleHelp, Wrench } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { listFleetAvailability } from "@/lib/fleet-availability.functions";
@@ -50,12 +52,15 @@ export function FleetAvailability({ canOpenWaitingList }: { canOpenWaitingList: 
       {query.data && (
         <>
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            {FLEET_GROUPS.map((id) => (
-              <li key={id} className="rounded-2xl border border-[#EDEDF0] bg-white px-4 py-3">
-                <div className="text-[12px] text-[#55555E]">{FLEET_GROUP_LABEL[id]}</div>
-                <div className="mt-1 text-[28px] font-semibold leading-none text-[#111114]">{query.data.counts[id]}</div>
-              </li>
-            ))}
+            {FLEET_GROUPS.map((id) => {
+              const tone: KpiCardTone = id === "available_now" || id === "rented" ? "green" : id === "in_shop" ? "yellow" : id === "not_rentable" ? "red" : "blue";
+              const icon = id === "available_now" ? CheckCircle2 : id === "in_shop" ? Wrench : id === "unknown" ? CircleHelp : Car;
+              return (
+                <li key={id}>
+                  <KpiCard title={FLEET_GROUP_LABEL[id]} value={String(query.data.counts[id])} icon={icon} tone={tone} />
+                </li>
+              );
+            })}
           </ul>
 
           <WaitingHint count={query.data.waitingCount} canOpen={canOpenWaitingList} />

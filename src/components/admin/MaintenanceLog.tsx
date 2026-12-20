@@ -108,21 +108,26 @@ function MaintenanceDueTileLive() {
       : overdue + dueSoon === 0
         ? "0 due"
         : "View Vehicles";
-  const tint = overdue > 0 ? "border-[#D70015]/40 hover:border-[#D70015]" : dueSoon > 0 ? "border-[#946800]/40 hover:border-[#946800]" : "border-[#EDEDF0] hover:border-[#D03020]";
-
   return (
     <Link
       to="/admin"
       search={{ tab: "vehicles" }}
       data-testid="maintenance-due-tile"
-      className={`group relative rounded-2xl border bg-white text-[#111114] shadow-sm px-5 py-4 transition-colors ${tint}`}
+      className="group relative overflow-hidden rounded-xl border px-4 py-3.5"
+      style={{
+        backgroundColor: overdue > 0 ? "#FEE2E2" : dueSoon > 0 ? "#FEF9C3" : "#DCFCE7",
+        borderColor: overdue > 0 ? "#FCA5A5" : dueSoon > 0 ? "#FDE047" : "#86EFAC",
+        color: overdue > 0 ? "#991B1B" : dueSoon > 0 ? "#854D0E" : "#166534",
+      }}
     >
-      <div className="flex items-center gap-2 text-[11px] font-medium text-[#55555E]">
-        <Wrench className="h-4 w-4" strokeWidth={1.75} />
-        Maintenance Due
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] font-semibold">Maintenance Due</div>
+        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: overdue > 0 ? "#FECACA" : dueSoon > 0 ? "#FEF08A" : "#BBF7D0", color: overdue > 0 ? "#DC2626" : dueSoon > 0 ? "#A16207" : "#15803D" }}>
+          <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />
+        </span>
       </div>
-      <div className="mt-2 text-[22px] font-semibold tracking-tight">{title}</div>
-      <div className="mt-1 text-[13px] text-[#55555E]">{hint}</div>
+      <div className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight sm:text-[26px]" style={{ color: overdue > 0 ? "#DC2626" : dueSoon > 0 ? "#A16207" : "#15803D" }}>{title}</div>
+      <div className="mt-1 truncate text-xs">{hint}</div>
     </Link>
   );
 }

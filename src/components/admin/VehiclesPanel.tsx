@@ -32,7 +32,8 @@ import { VehiclePhotoViewer } from "./VehiclePhotos";
 import { AddVehicleDialog } from "./AddVehicleDialog";
 import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Wrench } from "lucide-react";
+import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Wrench, CheckCircle2, Gauge } from "lucide-react";
+import { KpiCard, type KpiCardTone } from "./KpiCard";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { VehicleListingActions } from "./VehicleListingActions";
 import { restoreVehicle } from "@/lib/vehicles.functions";
@@ -144,6 +145,7 @@ function VehicleListCell({
       <VehicleCell
         vehicleId={vehicle.id}
         vehicle={{ year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin }}
+        compactPlateVin
         thumbnailPath={staffPath}
         onThumbClick={staffPath ? openPhotos : undefined}
         thumbBusy={opening}
@@ -531,6 +533,8 @@ function FleetVehicles({
           label="Total"
           value={statValue(unlistedExcludedTotal)}
           hint="Excludes unlisted"
+          tone="blue"
+          icon={Car}
           active={statusFilter === "all"}
           onClick={() => setList({ status: "all" })}
         />
@@ -538,18 +542,24 @@ function FleetVehicles({
           label="Rented"
           value={statValue(stats?.rented)}
           hint="Active rentals"
+          tone="green"
+          icon={CheckCircle2}
           active={statusFilter === ON_RENT_STATUS_FILTER}
           onClick={() => setList({ status: ON_RENT_STATUS_FILTER })}
         />
         <VehicleStatCard
           label="Available"
           value={statValue(stats?.available)}
+          tone="neutral"
+          icon={CheckCircle2}
           active={statusFilter === "available"}
           onClick={() => setList({ status: "available" })}
         />
         <VehicleStatCard
           label="Maintenance"
           value={statValue(stats?.maintenance)}
+          tone="red"
+          icon={Wrench}
           active={statusFilter === "maintenance"}
           onClick={() => setList({ status: "maintenance" })}
         />
@@ -557,6 +567,8 @@ function FleetVehicles({
           label="Utilization"
           value={stats?.utilizationPct == null ? "—" : `${stats.utilizationPct}%`}
           hint="Of unarchived"
+          tone="blue"
+          icon={Gauge}
         />
       </div>
       <AdminToolbar compact
@@ -810,35 +822,28 @@ function VehicleStatCard({
   label,
   value,
   hint,
+  tone,
+  icon,
   active = false,
   onClick,
 }: {
   label: string;
   value: string;
   hint?: string;
+  tone: KpiCardTone;
+  icon: typeof Car;
   active?: boolean;
   onClick?: () => void;
 }) {
-  const className = `min-w-0 rounded-2xl border bg-white px-4 py-3 text-left shadow-sm transition-colors ${
-    onClick
-      ? active
-        ? "border-[#D03020]"
-        : "border-[#EDEDF0] hover:border-[#D03020]"
-      : "border-[#EDEDF0]"
-  }`;
-  const body = (
-    <>
-      <div className="text-[10px] font-semibold text-muted-foreground">{label}</div>
-      <div className="mt-1 text-[18px] font-semibold tabular-nums">{value}</div>
-      {hint ? <div className="mt-0.5 text-[11px] text-[#55555E]">{hint}</div> : null}
-    </>
-  );
-  if (!onClick) {
-    return <div className={className}>{body}</div>;
-  }
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} aria-label={`${label} ${value}`} className={className}>
-      {body}
-    </button>
+    <KpiCard
+      title={label}
+      value={value}
+      hint={hint}
+      tone={tone}
+      icon={icon}
+      active={active}
+      onClick={onClick}
+    />
   );
 }

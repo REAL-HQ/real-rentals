@@ -24,7 +24,7 @@ const rental = (id: string, vehicleId: string, driverId: string, status: string,
 describe("rentalTenureLabel matches Bookings day counts", () => {
   test("whole weeks use the same floor as weeksIn", () => {
     expect(weeksIn("2026-10-24", TODAY)).toBe(8);
-    expect(rentalTenureLabel("2026-10-24", TODAY)).toBe("8 wks");
+    expect(rentalTenureLabel("2026-10-24", TODAY)).toBe("8 wks (2 mos)");
     expect(rentalTenureLabel("2026-12-12", TODAY)).toBe("1 wk");
     expect(rentalTenureLabel("2026-12-18", TODAY)).toBe("1 day");
     expect(rentalTenureLabel("2026-12-16", TODAY)).toBe("3 days");
@@ -57,7 +57,7 @@ describe("periodRentersByCar", () => {
     expect(map.get("v1")).toEqual({
       name: "Damon T Sykes",
       applicationId: "app-d1",
-      tenure: "8 wks",
+      tenure: "8 wks (2 mos)",
       previousCount: 0,
       previousNames: [],
     });
@@ -126,7 +126,7 @@ describe("By Vehicle row and cell", () => {
     const busy = view.cars.find((row) => row.id === "v1")!;
     const idle = view.cars.find((row) => row.id === "v2");
     expect(busy.vinLast6).toBe("123456");
-    expect(busy.periodRenter).toMatchObject({ name: "Damon T Sykes", tenure: "8 wks", previousCount: 0 });
+    expect(busy.periodRenter).toMatchObject({ name: "Damon T Sykes", tenure: "8 wks (2 mos)", previousCount: 0 });
     expect(busy.revenueCents).toBe(35_000);
     if (idle) expect(idle.periodRenter).toBeNull();
   });

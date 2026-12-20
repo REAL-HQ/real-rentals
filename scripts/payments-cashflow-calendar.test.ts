@@ -78,21 +78,28 @@ describe("compact badge formatting", () => {
     expect(dayCashBadges({ collected: 0, remaining: 0, scheduled: [], received: [] })[0]!.label).toBe("No Payments");
     const calendar = readFileSync(new URL("../src/components/admin/accounting/WeekCalendar.tsx", import.meta.url), "utf8");
     expect(calendar).toContain("flex flex-col items-start gap-1");
+    expect(calendar).toContain('data-badge-role="primary"');
+    expect(calendar).toContain('data-badge-role="secondary"');
+    expect(calendar).toContain("paidPrimary");
+    expect(calendar).toContain("bg-[#DCFCE7]");
     expect(calendar).toContain('color: "#A16207"');
     expect(calendar).toContain("bg-[#EAB308]");
     expect(calendar).toContain("bg-[#FEF9C3]");
     expect(calendar).not.toContain("#C93400");
     expect(calendar).not.toContain("#FFF4E5");
     const cashflowCard = readFileSync(new URL("../src/components/admin/PaymentsCashflowCard.tsx", import.meta.url), "utf8");
+    const kpiCard = readFileSync(new URL("../src/components/admin/KpiCard.tsx", import.meta.url), "utf8");
     expect(cashflowCard).not.toContain("Monthly Status");
     expect(cashflowCard).not.toContain("payments-month-status");
-    expect(cashflowCard).toContain("#FEF9C3");
-    expect(cashflowCard).toContain("#A16207");
-    expect(cashflowCard).toContain("flex items-center justify-between");
-    expect(cashflowCard).toContain("rounded-xl border px-4 py-3.5");
-    expect(cashflowCard).not.toContain("border-t-[3px]");
-    expect(cashflowCard).not.toContain("#C93400");
-    expect(cashflowCard).not.toContain("#FFF4E5");
+    expect(cashflowCard).toContain("<KpiCard");
+    expect(cashflowCard).toContain('tone: "yellow"');
+    expect(kpiCard).toContain("#FEF9C3");
+    expect(kpiCard).toContain("#A16207");
+    expect(kpiCard).toContain("flex items-center justify-between");
+    expect(kpiCard).toContain("rounded-xl border px-4 py-3.5");
+    expect(kpiCard).not.toContain("border-t-[3px]");
+    expect(kpiCard).not.toContain("#C93400");
+    expect(kpiCard).not.toContain("#FFF4E5");
     expect(calendar).toContain("week-day-add-");
     expect(calendar).toContain("opacity-0");
     expect(calendar).toContain("group-hover:opacity-100");
@@ -105,10 +112,11 @@ describe("compact badge formatting", () => {
 
 describe("cashflow summary", () => {
   test("duration labels and month strip stay Title Case ready", () => {
-    expect(rentalDurationLabel("2026-12-16", "2026-12-20", "2026-12-20")).toBe("5 days");
+    expect(rentalDurationLabel("2026-12-16", "2026-12-20", "2026-12-20")).toBe("4 days");
     expect(rentalDurationLabel("2026-12-01", "2026-12-10", "2026-12-20")).toBe("1 wk");
     expect(rentalDurationLabel("2026-11-01", null, "2026-12-20")).toBe("7 wks (1.5 mos)");
-    expect(rentalDurationLabel("2026-09-21", null, "2026-12-20")).toBe("13 wks (3 mos)");
+    expect(rentalDurationLabel("2026-10-16", null, "2026-12-18")).toBe("9 wks (2 mos)");
+    expect(rentalDurationLabel("2026-09-21", null, "2026-12-20")).toBe("12 wks (3 mos)");
     expect(rentalDurationLabel("2025-12-20", null, "2026-12-20")).toBe("1 yr");
     const summary = buildPaymentsCashflowSummary({
       today: "2026-12-20",

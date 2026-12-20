@@ -176,7 +176,7 @@ describe("earnings reconciliation: headline = cards = overlay = By Vehicle Total
 
 describe("the definitions", () => {
   test("one formula for every figure", () => {
-    const m = earningsMetrics({ collectedCents: 100000, refundsCents: 2500, vehicleExpenseCents: 20000, fixedCents: 8000, companyCents: 3000, upcomingCents: 50000, overdueCents: 10000, remainingFixedCents: 12000 });
+    const m = earningsMetrics({ collectedCents: 100000, refundsCents: 2500, vehicleExpenseCents: 20000, fixedCents: 8000, companyCents: 3000, upcomingCents: 50000, overdueCents: 10000, remainingFixedCents: 12000, reimbursableCents: 0 });
     expect(m.revenueCents).toBe(97500);
     expect(m.expensesCents).toBe(31000);
     expect(m.actualNetCents).toBe(66500);
@@ -515,12 +515,12 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
       reserve: pageView.reserveBalance ? { since: pageView.reserveBalance.since, row: reserveFor(pageView.reserveBalance, vehicleId) } : null,
     }));
     const row = html.slice(html.indexOf('data-testid="earnings-kpis"'), html.lastIndexOf("<div", html.indexOf('data-testid="earnings-hub-footer"')));
-    const parts = row.split(/(?=<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border)/).slice(1).map((markup) => ({
+    const parts = row.split(/(?=<div class="(?:min-w-0 overflow-hidden rounded-xl border px-4 py-3.5|relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border))/).slice(1).map((markup) => ({
       markup,
       testId: /data-testid="([^"]+)"/.exec(markup)![1]!,
       tone: /data-tone="([^"]+)"/.exec(markup)![1]! as KpiTone,
       filled: /^<div[^>]*data-filled="true"/.test(markup),
-      background: /^<div[^>]*style="background:([^;"]+)/.exec(markup)?.[1] ?? null,
+      background: /(?:background-color|background):(#[0-9A-Fa-f]{6})/.exec(markup)?.[1] ?? null,
       bar: /data-kpi-bar="true"[^>]*style="background:([^;"]+)"/.exec(markup)?.[1] ?? null,
       label: /<span class="min-w-0">([^<]+)<\/span>/.exec(markup)![1]!,
       number: /tabular-nums[^>]*style="color:([^;"]+)[^"]*"[^>]*>([^<]*)</.exec(markup) ?? /style="color:([^;"]+)[^"]*"[^>]*class="[^"]*tabular-nums[^>]*>([^<]*)</.exec(markup)!,
@@ -590,7 +590,6 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
       expect(part.markup).toContain("font-size:clamp(18px, 2cqi, 24px)");
       expect(part.markup).not.toContain("text-[24px]");
       expect(part.markup).toContain("whitespace-nowrap");
-      expect(part.markup).not.toMatch(/class="[^"]*\b(sm|md|lg|xl|2xl):/);
     }
   });
 
@@ -613,12 +612,10 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
   test("only Actual Net (So Far) is filled: green at or above $0, red below, dark text", () => {
     expect(dec.parts.filter((part) => part.filled).map((part) => part.label)).toEqual(["Actual Net (So Far)"]);
     const net = dec.parts[2]!;
-    // The fixture's December carries its fixed costs in full from Dec 1 and has collected 8 days of rent: a loss so far, so red fill.
     expect(dec.period.actualNetCents).toBeLessThan(0);
     expect(net.background).toBe(STATUS_COLORS.red);
     expect(net.number[1]).toBe(STATUS_ON_FILL);
     expect(net.bar).toBeNull();
-    // A finished month that made money is the green fill.
     const nov = cards(SCOPES[1]!, null);
     expect(nov.period.actualNetCents).toBeGreaterThan(0);
     expect(nov.parts[2]!.background).toBe(STATUS_COLORS.green);
@@ -632,24 +629,26 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(negative.number[2]).toBe("-$0.01");
   });
 
-  test("the other five are white with a 4px top bar in a STATUS_COLORS base hue, and the number in the same hue (yellow's number is dark)", () => {
-    const base = [STATUS_COLORS.green, STATUS_COLORS.yellow, STATUS_COLORS.orange, STATUS_COLORS.red] as string[];
-    expect(base).toEqual(["#4CD964", "#FFCC33", "#FF9500", "#FF3B30"]);
-    const expected: Record<string, string> = { Revenue: STATUS_COLORS.green, Expenses: STATUS_COLORS.red, "Upcoming Revenue": STATUS_COLORS.yellow, Overdue: STATUS_COLORS.orange, "Projected Net": STATUS_COLORS.green };
+  test("Revenue, Expenses, Upcoming Revenue and Projected Net use pastel fills; Actual Net stays the solid hero card", () => {
+    const expected: Record<string, { bg: string; value: string }> = {
+      Revenue: { bg: "#DCFCE7", value: "#15803D" },
+      Expenses: { bg: "#FEE2E2", value: "#DC2626" },
+      "Upcoming Revenue": { bg: "#FEF9C3", value: "#A16207" },
+      "Projected Net": { bg: "#EFF6FF", value: "#1D4ED8" },
+    };
     for (const part of dec.parts.filter((p) => !p.filled)) {
-      expect(part.markup).toMatch(/^<div class="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-2\.5 py-3\.5 @\[1120px\]:px-3 border-\[#EDEDF0\] bg-white"/);
-      expect(part.background).toBeNull();
-      expect(part.markup).toContain('class="absolute inset-x-0 top-0 h-1"');
-      expect(part.bar).toBe(expected[part.label]!);
-      expect(base).toContain(part.bar!);
-      expect(part.number[1]).toBe(part.label === "Upcoming Revenue" ? STATUS_ON_FILL : part.bar!);
-      expect(part.number[1]).toBe(kpiNumberColor(part.tone));
+      expect(part.markup).toMatch(/^<div class="min-w-0 overflow-hidden rounded-xl border px-4 py-3.5/);
+      expect(part.background).toBe(expected[part.label]!.bg);
+      expect(part.bar).toBeNull();
+      expect(part.number[1]).toBe(expected[part.label]!.value);
       expect(part.markup).toContain("font-bold");
+      expect(part.markup).not.toContain("data-kpi-bar");
     }
-    // Every color on a card is a base hue or the one dark text color: no darker text shade, no tint.
-    const colors = dec.parts.flatMap((part) => [...part.markup.matchAll(/(?:background|color|border-color):(#[0-9A-Fa-f]{6}|rgba?\([^)]*\))/g)].map((m) => m[1]!));
-    for (const color of colors) expect([...base, STATUS_ON_FILL]).toContain(color);
-    for (const shade of Object.values(STATUS_TEXT)) expect(dec.parts.map((p) => p.markup).join("")).not.toContain(shade);
+    expect(dec.parts[2]!.filled).toBe(true);
+    expect(kpiNumberColor("green")).toBe("#15803D");
+    expect(kpiNumberColor("yellow")).toBe("#A16207");
+    expect(kpiNumberColor("red")).toBe("#DC2626");
+    expect(kpiNumberColor("blue")).toBe("#1D4ED8");
   });
 
   test("contrast of each hue as a number on white, recorded (none is darkened except yellow)", () => {

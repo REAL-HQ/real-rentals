@@ -13,6 +13,7 @@ import {
   type LedgerRental,
 } from "@/lib/rental-ledger";
 import { isRecentFailure, type SummaryPayment } from "@/lib/payments-summary";
+import { formatRentalDuration } from "@/lib/rental-duration";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import type { PassThroughIndex } from "@/lib/pass-through";
 import type { DealRecord } from "@/lib/deal-schedule";
@@ -52,29 +53,8 @@ function yearMonths(today: string): { key: string; from: string; through: string
   });
 }
 
-function halfMonths(days: number): number {
-  return Math.max(1, Math.round((days / 30.4375) * 2) / 2);
-}
-
-function monthPart(months: number): string {
-  const text = Number.isInteger(months) ? String(months) : months.toFixed(1);
-  return `${text} ${months === 1 ? "mo" : "mos"}`;
-}
-
 export function rentalDurationLabel(start?: string | null, end?: string | null, today?: string): string | null {
-  const from = String(start ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
-  const through = /^\d{4}-\d{2}-\d{2}$/.test(String(end ?? "").slice(0, 10)) ? String(end).slice(0, 10) : (today ?? from);
-  const days = Math.max(1, Math.round((Date.parse(`${through}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1);
-  if (days < 7) return `${days} ${days === 1 ? "day" : "days"}`;
-  const weeks = Math.floor(days / 7);
-  if (weeks <= 4) return `${weeks} ${weeks === 1 ? "wk" : "wks"}`;
-  const months = halfMonths(days);
-  if (weeks < 52) return `${weeks} wks (${monthPart(months)})`;
-  const years = Math.floor(months / 12);
-  const rem = Math.round((months - years * 12) * 2) / 2;
-  const yearText = `${years} ${years === 1 ? "yr" : "yrs"}`;
-  return rem > 0 ? `${yearText} ${monthPart(rem)}` : yearText;
+  return formatRentalDuration(start, end, today);
 }
 
 export function buildPaymentsCashflowSummary(input: {

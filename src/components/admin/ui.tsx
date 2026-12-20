@@ -102,7 +102,7 @@ type Tone = "green" | "amber" | "red" | "blue" | "neutral";
 
 const TONE: Record<Tone, { bg: string; fg: string; ring: string }> = {
   green: { bg: STATUS_TINT.green, fg: STATUS_TEXT.green, ring: STATUS_COLORS.green },
-  amber: { bg: STATUS_TINT.yellow, fg: STATUS_TEXT.yellow, ring: STATUS_COLORS.yellow },
+  amber: { bg: "#FEF9C3", fg: "#A16207", ring: "#FDE047" },
   red: { bg: STATUS_TINT.red, fg: STATUS_TEXT.red, ring: STATUS_COLORS.red },
   // The Waitlist application status only (VIB-21): its own hue, so it never reads as New/Reviewing (yellow),
   // Approved/Active (green), Suspended/Declined (red) or Closed (gray).
@@ -417,50 +417,41 @@ export function MetricCard({
 }) {
   const hasDelta = typeof delta === "number";
   const positive = (delta ?? 0) >= 0;
+  const palette = urgent
+    ? { bg: "#FEE2E2", border: "#FCA5A5", title: "#991B1B", value: "#DC2626", iconBg: "#FECACA" }
+    : { bg: "#EFF6FF", border: "#BFDBFE", title: "#1E40AF", value: "#1D4ED8", iconBg: "#DBEAFE" };
   return (
     <div
-      className={`rounded-2xl border px-5 py-4 shadow-sm transition-colors ${
-        urgent
-          ? "bg-[#D03020] text-white border-transparent"
-          : "bg-white text-[#111114] border-[#EDEDF0]"
-      }`}
+      className="overflow-hidden rounded-xl border px-4 py-3.5"
+      style={{ backgroundColor: palette.bg, borderColor: palette.border }}
     >
-      <div className="flex items-center justify-between">
-        <div
-          className={`h-8 w-8 rounded-full grid place-items-center ${
-            urgent ? "bg-white/15 text-white" : "bg-[#F4F4F6] text-[#55555E]"
-          }`}
-        >
-          <Icon className="w-4 h-4" strokeWidth={1.75} />
-        </div>
-        {hasDelta && (
-          <span
-            className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${
-              urgent ? "text-white/90" : positive ? "text-success" : "text-[#D70015]"
-            }`}
-          >
-            {positive ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
-            {Math.abs(delta!)}%
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] font-semibold" style={{ color: palette.title }}>{label}</div>
+        <div className="flex items-center gap-1">
+          {hasDelta && (
+            <span
+              className="inline-flex items-center gap-0.5 text-[11px] font-medium"
+              style={{ color: positive ? "#15803D" : "#DC2626" }}
+            >
+              {positive ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+              {Math.abs(delta!)}%
+            </span>
+          )}
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: palette.iconBg, color: palette.value }}>
+            <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
           </span>
-        )}
+        </div>
       </div>
-      <div
-        className={`mt-3 text-[24px] leading-none font-semibold tracking-tight tabular-nums ${urgent ? "text-white" : "text-[#111114]"}`}
-      >
+      <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums sm:text-[26px]" style={{ color: palette.value }}>
         {value}
       </div>
-      <div
-        className={`mt-1 text-[12px] font-medium ${urgent ? "text-white/90" : "text-[#111114]"}`}
-      >
-        {label}
-      </div>
       {hint && (
-        <div className={`mt-0.5 text-[11px] ${urgent ? "text-white/70" : "text-[#55555E]"}`}>
+        <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>
           {hint}
         </div>
       )}
       {deltaLabel && hasDelta && (
-        <div className={`mt-0.5 text-[10px] ${urgent ? "text-white/60" : "text-[#9A9AA3]"}`}>
+        <div className="mt-0.5 text-[10px]" style={{ color: palette.title }}>
           {deltaLabel}
         </div>
       )}

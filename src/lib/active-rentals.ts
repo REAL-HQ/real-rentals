@@ -9,6 +9,7 @@ import { isRentRow } from "@/lib/payment-category";
 import { type DailyRentPlan } from "@/lib/rent-standing";
 import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 import { owedBreakdownLabel, rentalLedger, type ChargeKind, type LedgerPayment, type RentalLedger } from "@/lib/rental-ledger";
+import { formatRentalDurationDays } from "@/lib/rental-duration";
 
 /** Same window the vehicle profile already uses for plate, registration, and insurance. */
 export const DOCUMENT_EXPIRING_DAYS = 45;
@@ -68,16 +69,11 @@ export function weeksIn(startDate: string | null | undefined, today: string): nu
 }
 
 /**
- * Compact rental tenure for a list row: "8 wks", "1 wk", "3 days", "1 day".
+ * Compact rental tenure for a list row: "8 wks (2 mos)", "1 wk", "3 days", "1 yr 2 mos".
  * Day count is calendarDaysBetween, the same span Bookings uses for Weeks.
- * Under 7 days stays in days; 7 or more is whole weeks (floor), matching weeksIn.
  */
 export function rentalTenureLabel(startDate: string | null | undefined, through: string | null | undefined): string | null {
-  const days = calendarDaysBetween(startDate, through);
-  if (days == null || days < 0) return null;
-  if (days < 7) return days === 1 ? "1 day" : `${days} days`;
-  const weeks = Math.floor(days / 7);
-  return weeks === 1 ? "1 wk" : `${weeks} wks`;
+  return formatRentalDurationDays(calendarDaysBetween(startDate, through));
 }
 
 /** Days past next_payment_due. Null when the due date is missing. Zero when it is today or later. */

@@ -26,6 +26,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { BilledCollectedChart } from "./BilledCollectedChart";
 import { SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
+import { KPI_CARD_TONES, type KpiCardTone } from "./KpiCard";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { compareReadiness, type ReadinessResult } from "@/lib/readiness";
 import {
@@ -1052,43 +1053,34 @@ function ActionCard({
   onExpand: () => void;
   details: React.ReactNode;
 }) {
-  const border =
-    surface === "yellow"
-      ? "border-warning/40 hover:border-warning"
-      : surface === "red"
-        ? "border-destructive/30 hover:border-destructive"
-        : tint === "red"
-          ? "border-[#D70015]/40 hover:border-[#D70015]"
-          : tint === "amber"
-            ? "border-[#946800]/40 hover:border-[#946800]"
-            : "border-[#EDEDF0] hover:border-[#D03020]";
-  const surfaceBg = surface === "yellow" ? "bg-warning-soft" : surface === "red" ? "bg-danger-soft" : "bg-card";
-  const iconTone = surface === "yellow" ? "text-warning-foreground" : surface === "red" ? "text-destructive" : "text-[#55555E]";
-  const badgeBg = surface === "red" || tint !== "amber" ? "bg-destructive text-destructive-foreground" : "bg-[#946800] text-white";
+  const tone: KpiCardTone =
+    surface === "red" || tint === "red" ? "red" : surface === "yellow" || tint === "amber" ? "yellow" : "blue";
+  const palette = KPI_CARD_TONES[tone];
+  const badgeBg = tone === "yellow" ? "bg-[#FEF9C3] text-[#A16207] border border-[#FDE047]" : "bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]";
 
   return (
     <div
-      className={`group relative min-w-0 rounded-2xl border ${surfaceBg} text-foreground shadow-sm px-5 py-4 transition-colors ${border}`}
+      className="group relative min-w-0 overflow-hidden rounded-xl border px-4 py-3.5"
+      style={{ backgroundColor: palette.bg, borderColor: palette.border }}
+      data-tone={tone}
     >
-      <div className="flex items-center justify-between">
-        <div className={`h-9 w-9 rounded-full grid place-items-center bg-[#F4F4F6] ${iconTone}`}>
-          <Icon className="w-4 h-4" strokeWidth={1.75} />
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] font-semibold" style={{ color: palette.title }}>{eyebrow}</div>
         <div className="flex shrink-0 items-center gap-1">
-          <Button asChild variant={control === "add" ? "default" : "link"} size={control === "add" ? "icon" : "sm"} className={control === "add" ? "h-7 w-7 rounded-full" : "h-7 px-1 text-[11px] text-muted-foreground hover:text-destructive"}>
+          <Button asChild variant={control === "add" ? "default" : "link"} size={control === "add" ? "icon" : "sm"} className={control === "add" ? "h-7 w-7 rounded-full" : "h-7 px-1 text-[11px]"} style={{ color: palette.title }}>
             <Link to={href} search={search} aria-label={control === "add" ? "Add Vehicle" : `View ${eyebrow}`}>
               {control === "add" ? <Plus strokeWidth={2} /> : <>View <ArrowUpRight /></>}
             </Link>
           </Button>
           <SummaryExpandControl expanded={expanded} onExpand={onExpand} />
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: palette.iconBg, color: palette.value }} aria-hidden="true">
+            <Icon className="h-3.5 w-3.5" />
+          </span>
         </div>
       </div>
       <Link to={href} search={search} className="block">
-      <div className="mt-4 text-[10px] font-semibold text-muted-foreground">
-        {eyebrow}
-      </div>
-      <div className="mt-1 flex flex-wrap items-baseline gap-2">
-        <div className="text-[18px] font-semibold">{title}</div>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+        <div className="text-2xl font-bold tabular-nums tracking-tight sm:text-[26px]" style={{ color: palette.value }}>{title}</div>
         {badge != null && (
           <span
             className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-semibold ${badgeBg}`}
@@ -1097,7 +1089,7 @@ function ActionCard({
           </span>
         )}
       </div>
-      {hint && <div className="mt-0.5 text-[11px] text-[#55555E]">{hint}</div>}
+      {hint && <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>{hint}</div>}
       </Link>
       <SummaryDetails expanded={expanded} label={`${eyebrow} Details`}>{details}</SummaryDetails>
     </div>
@@ -1195,12 +1187,12 @@ export function RevenueCard({
       aria-label="Revenue — Open Payments"
       onClick={goPayments}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goPayments(); } }}
-      className="relative min-w-0 cursor-pointer rounded-2xl border border-success/30 bg-success-soft shadow-sm px-5 py-4 hover:border-success transition-colors"
+      className="relative min-w-0 cursor-pointer overflow-hidden rounded-xl border px-4 py-3.5"
+      style={{ backgroundColor: KPI_CARD_TONES.green.bg, borderColor: KPI_CARD_TONES.green.border }}
+      data-tone="green"
     >
-      <div className="flex items-center justify-between">
-        <div className="h-9 w-9 rounded-full grid place-items-center bg-[#F4F4F6] text-success">
-          <Receipt className="w-4 h-4" strokeWidth={1.75} />
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] font-semibold" style={{ color: KPI_CARD_TONES.green.title }}>Revenue</div>
         <div className="flex min-w-0 items-center gap-1">
         <Button
           variant="outline"
@@ -1213,21 +1205,24 @@ export function RevenueCard({
           {label} <ChevronDown className="w-3 h-3" />
         </Button>
         <SummaryExpandControl expanded={expanded} onExpand={onExpand} />
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: KPI_CARD_TONES.green.iconBg, color: KPI_CARD_TONES.green.value }} aria-hidden="true">
+          <Receipt className="h-3.5 w-3.5" />
+        </span>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-2 text-[10px] font-semibold text-muted-foreground">
-        Revenue
+      <div className="mt-1.5 flex items-center gap-2 text-[10px] font-semibold" style={{ color: KPI_CARD_TONES.green.title }}>
         <span
           title={coverageHint}
           aria-label={`${coverage}: ${coverageHint}`}
-          className="normal-case tracking-normal rounded border border-[#EDEDF0] px-1 py-px text-[10px] font-medium text-[#55555E]"
+          className="normal-case tracking-normal rounded border px-1 py-px text-[10px] font-medium"
+          style={{ borderColor: KPI_CARD_TONES.green.border, color: KPI_CARD_TONES.green.title }}
         >
           {coverage}
         </span>
         {cars != null && shownAmount != null ? <span className="ml-auto"><CarCountPill n={cars} help="Cars that brought in revenue this period." testId="revenue-cars" /></span> : null}
       </div>
-      <div className="mt-1 text-[22px] font-semibold tracking-tight tabular-nums leading-none">
+      <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums leading-none sm:text-[26px]" style={{ color: KPI_CARD_TONES.green.value }}>
         {shownAmount != null ? usd(shownAmount) : shownLoading ? <span className="text-[#C7C7CC]">—</span> : (
           <button
             type="button"
@@ -1239,13 +1234,13 @@ export function RevenueCard({
           </button>
         )}
       </div>
-      {bucketLine ? <div className="mt-1 text-[11px] text-[#55555E] truncate" data-testid="revenue-buckets">{bucketLine}</div> : null}
+      {bucketLine ? <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.title }} data-testid="revenue-buckets">{bucketLine}</div> : null}
       {overlapOwed != null && overlapOwed > 0 && (
-        <div className="mt-1 text-[11px] text-[#946800]">
+        <div className="mt-1 text-xs" style={{ color: KPI_CARD_TONES.yellow.value }}>
           Possible Double Collection / Refund Owed · {usd(overlapOwed)}
         </div>
       )}
-      <div className="mt-1 text-[11px] text-[#55555E] truncate">
+      <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.title }}>
         {describeRange(range)}
         {delta != null ? (
           <>
@@ -1368,14 +1363,15 @@ export function RevenueCard({
 }
 
 function OpStat({ label, value, tone }: { label: string; value: string; tone?: "red" }) {
+  const palette = tone === "red" ? KPI_CARD_TONES.red : label === "Available Now" || label === "Active Rentals" ? KPI_CARD_TONES.green : KPI_CARD_TONES.blue;
   return (
-    <div className="min-w-0 rounded-xl border border-[#EDEDF0] bg-white px-2 py-2.5 sm:px-3 lg:min-w-[auto] lg:px-3">
-      <div className="text-[9px] font-semibold leading-tight tracking-normal text-[#9A9AA3] sm:text-[10px] sm:tracking-[0.12em] lg:text-[10px] lg:leading-normal lg:tracking-[0.12em]">
+    <div className="min-w-0 overflow-hidden rounded-xl border px-2 py-2.5 sm:px-3 lg:min-w-[auto] lg:px-3" style={{ backgroundColor: palette.bg, borderColor: palette.border }}>
+      <div className="text-[9px] font-semibold leading-tight tracking-normal sm:text-[10px] lg:text-[10px] lg:leading-normal" style={{ color: palette.title }}>
         {label}
       </div>
       <div
-        className="mt-1 break-words text-[16px] font-semibold tabular-nums leading-tight sm:text-[18px] lg:break-normal lg:text-[18px] lg:leading-none"
-        style={{ color: tone === "red" ? STATUS_TEXT.red : "#111114" }}
+        className="mt-1 break-words text-[16px] font-bold tabular-nums leading-tight sm:text-[18px] lg:break-normal lg:text-[18px] lg:leading-none"
+        style={{ color: palette.value }}
       >
         {value}
       </div>

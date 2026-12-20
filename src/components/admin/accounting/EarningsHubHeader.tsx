@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { STATUS_CARD, STATUS_COLORS, STATUS_ON_FILL } from "@/lib/status-colors";
-import { KpiTopBar } from "./KpiTopBar";
+import { STATUS_CARD, STATUS_ON_FILL } from "@/lib/status-colors";
+import { KpiCard as SharedKpiCard, KPI_CARD_TONES, type KpiCardTone } from "../KpiCard";
+import { ArrowRight, CalendarClock, Receipt, TrendingUp } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
-import { ArrowRight } from "lucide-react";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
   ACTUAL_NET_SERIES,
@@ -433,23 +433,23 @@ export function netProfitHelp(periodWord: string, reserveCents: number | null | 
 
 /**
  * The five cards, in order (Dolmar, Dec 9 2026): two each side of Actual Net, which is centered and
- * the only filled card. Overdue is no longer a card; it is the orange line under Upcoming Revenue.
+ * keeps the vibrant solid hero fill. Overdue is no longer a card; it is the red line under Upcoming Revenue.
  */
 export const KPI_CARDS = [
   { id: "revenue", label: "Revenue", tone: "green" },
   { id: "expenses", label: "Expenses", tone: "red" },
   { id: "profit", label: "Actual Net (So Far)", tone: "green" },
   { id: "projected", label: "Upcoming Revenue", tone: "yellow" },
-  { id: "projected-net", label: "Projected Net", tone: "green" },
+  { id: "projected-net", label: "Projected Net", tone: "blue" },
 ] as const;
-export type KpiTone = "green" | "red" | "yellow" | "orange";
+export type KpiTone = "green" | "red" | "yellow" | "orange" | "blue";
 
-/**
- * The number's color on a white card: the card's own base hue. Yellow is the exception, because
- * yellow on white is 1.5:1, so its number is dark and only its top bar is yellow.
- */
+/** Pastel value color for each Earnings KPI tone. */
 export function kpiNumberColor(tone: KpiTone): string {
-  return tone === "yellow" ? STATUS_ON_FILL : STATUS_COLORS[tone];
+  if (tone === "yellow") return KPI_CARD_TONES.yellow.value;
+  if (tone === "red" || tone === "orange") return KPI_CARD_TONES.red.value;
+  if (tone === "blue") return KPI_CARD_TONES.blue.value;
+  return KPI_CARD_TONES.green.value;
 }
 
 export const PROJECTED_NET_HELP = "Revenue plus upcoming and overdue, minus expenses.";
@@ -601,7 +601,7 @@ function KpiRow({
           />
         ) : null}
       />
-      <KpiCard id="projected-net" label="Projected Net" tone="green" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
+      <KpiCard id="projected-net" label="Projected Net" tone="blue" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
     </div>
     </div>
   );
@@ -646,40 +646,73 @@ function KpiCard({
   testId?: string;
 }) {
   const fill = filled ? STATUS_CARD[tone === "red" ? "red" : "green"] : null;
-  const numberStyle: CSSProperties = { color: fill ? fill.fg : kpiNumberColor(tone), fontSize: KPI_NUMBER_SIZE };
-  return (
-    <div
-      className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-3.5 @[1120px]:px-3 ${fill ? "" : "border-[#EDEDF0] bg-white"}${className ? ` ${className}` : ""}`}
-      style={fill ? { background: fill.bg, borderColor: fill.bg, color: fill.fg } : undefined}
-      data-filled={fill ? "true" : undefined}
-      data-tone={tone}
-      data-testid={testId ?? `earnings-kpi-${id}`}
-    >
-      {fill ? null : <KpiTopBar tone={tone} />}
-      {/* The label may take two lines in a narrow card; the numbers stay level along the bottom. */}
-      <div className={`flex items-start gap-1 @[1120px]:gap-1.5 text-[12px] font-medium leading-4 ${fill ? "" : "text-[#55555E]"}`}>
-        <span className="min-w-0">{label}</span>
-        <HelpTip label={label} help={help} {...(fill ? { color: fill.fg } : {})} />
-        {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled={!!fill} /></span> : null}
+  if (fill) {
+    const numberStyle: CSSProperties = { color: fill.fg, fontSize: KPI_NUMBER_SIZE };
+    return (
+      <div
+        className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-3.5 @[1120px]:px-3${className ? ` ${className}` : ""}`}
+        style={{ background: fill.bg, borderColor: fill.bg, color: fill.fg }}
+        data-filled="true"
+        data-tone={tone}
+        data-testid={testId ?? `earnings-kpi-${id}`}
+      >
+        <div className="flex items-start gap-1 @[1120px]:gap-1.5 text-[12px] font-medium leading-4">
+          <span className="min-w-0">{label}</span>
+          <HelpTip label={label} help={help} color={fill.fg} />
+          {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled /></span> : null}
+        </div>
+        <div className="min-w-0">
+        {loading ? (
+          <div className="mt-2 h-7 w-24 animate-pulse rounded-md bg-current opacity-25" aria-busy="true" />
+        ) : onOpen ? (
+          <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 whitespace-nowrap text-left font-bold leading-8 tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
+        ) : (
+          <div className="mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
+        )}
+        {detail ?? (detailSlot ? <div aria-hidden="true" className={detailSlot === 2 ? KPI_DETAIL_SLOT_TWO_CLASS : KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
+        {countSlot ? (
+          <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
+            {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled plain /></span> : null}
+          </div>
+        ) : null}
+        </div>
       </div>
-      {/* The number and its optional line below move together, so every number in the row sits on one level. */}
-      <div className="min-w-0">
-      {loading ? (
-        <div className={`mt-2 h-7 w-24 animate-pulse rounded-md ${fill ? "bg-current opacity-25" : "bg-[#EDEDF0]"}`} aria-busy="true" />
-      ) : onOpen ? (
+    );
+  }
+  const cardTone: KpiCardTone = tone === "yellow" ? "yellow" : tone === "blue" ? "blue" : tone === "red" || tone === "orange" ? "red" : "green";
+  const palette = KPI_CARD_TONES[cardTone];
+  const Icon = id === "expenses" ? Receipt : id === "projected" ? CalendarClock : TrendingUp;
+  const numberStyle: CSSProperties = { color: palette.value, fontSize: KPI_NUMBER_SIZE };
+  return (
+    <SharedKpiCard
+      title={label}
+      titleExtra={
+        <>
+          <HelpTip label={label} help={help} color={palette.title} />
+          {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled={false} /></span> : null}
+        </>
+      }
+      icon={Icon}
+      tone={cardTone}
+      testId={testId ?? `earnings-kpi-${id}`}
+      className={className}
+      loading={loading}
+      valueNode={loading ? undefined : onOpen ? (
         <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 whitespace-nowrap text-left font-bold leading-8 tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
       ) : (
         <div className="mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums" style={numberStyle}>{value}</div>
       )}
-      {detail ?? (detailSlot ? <div aria-hidden="true" className={detailSlot === 2 ? KPI_DETAIL_SLOT_TWO_CLASS : KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
-      {/* Narrow rows: the count sits on its own line under the number, and every card keeps that line so the numbers stay level. Wide rows: the count is in the title row and this line is gone. */}
-      {countSlot ? (
-        <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
-          {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled={!!fill} plain /></span> : null}
-        </div>
-      ) : null}
-      </div>
-    </div>
+      detail={(
+        <>
+          {detail ?? (detailSlot ? <div aria-hidden="true" className={detailSlot === 2 ? KPI_DETAIL_SLOT_TWO_CLASS : KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
+          {countSlot ? (
+            <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
+              {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled={false} plain /></span> : null}
+            </div>
+          ) : null}
+        </>
+      )}
+    />
   );
 }
 
@@ -694,10 +727,10 @@ const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
  */
 function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
   const text = `${formatEarnings(cents, true)} overdue`;
-  const style: CSSProperties = { color: STATUS_COLORS.orange };
+  const style: CSSProperties = { color: KPI_CARD_TONES.red.value };
   return (
     <div className="min-w-0" data-testid="earnings-hub-overdue-block">
-    <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="orange">
+    <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="red">
       {onOpen ? (
         <button type="button" onClick={onOpen} style={style} className="min-w-0 whitespace-nowrap text-left tabular-nums underline decoration-[#D6D6DB] underline-offset-2 hover:decoration-current" aria-label="Open Overdue On Payments">{text}</button>
       ) : (

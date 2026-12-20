@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { STATUS_PILL, STATUS_TEXT } from "@/lib/status-colors";
-import { RefreshCw } from "lucide-react";
+import { PiggyBank, Radio, RefreshCw, Shield, Wallet } from "lucide-react";
 import { FIXED_COSTS_LOAD_ERROR, loadWithRetry } from "@/lib/fixed-costs-load";
 import { VEHICLE_SAVED_EVENT } from "@/lib/vehicle-saved-event";
 import { useServerFn } from "@tanstack/react-start";
@@ -49,7 +49,7 @@ import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort, type TableSortColumn } from "@/lib/use-table-sort";
 import { closeInsuranceReminder } from "@/lib/insurance-cost-sync.functions";
 import { RenterInsuranceReminders } from "./RenterInsuranceReminders";
-import { KPI_BAR_HOST_CLASS, KpiTopBar, type KpiBarTone } from "./accounting/KpiTopBar";
+import { KpiCard, type KpiCardTone } from "./KpiCard";
 import { announceReminderChanged, INSURANCE_COPY as IC, INSURANCE_REMINDER_CHANGED_EVENT, missingPolicyLabel } from "@/lib/insurance-cost-sync";
 
 const money = (n: number | null | undefined) =>
@@ -386,14 +386,14 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
       <div className="space-y-3" data-testid="fixed-costs-totals">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="fixed-costs-monthly">
           {/* With Reserve leads: it is the figure the P&L charges as Fixed (Dolmar, Nov 30 2026). */}
-          <Total label={C.monthlyCost} value={money(all.withReserve)} hint={C.withReserve} strong />
-          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong />
+          <Total label={C.monthlyCost} value={money(all.withReserve)} hint={C.withReserve} strong tone="red" />
+          <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong tone="red" />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
           <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
           <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} cars={{ n: t.carCount, help: "Cars the commercial policy cost is split across." }} />
           <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={renterHint} />
-          <Total onClick={() => setSection("reserve")} active={section === "reserve"} bar="yellow" label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
+          <Total onClick={() => setSection("reserve")} active={section === "reserve"} tone="yellow" label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
         </div>
       </div>
 
@@ -914,21 +914,22 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Total({ label, value, hint, strong = false, onClick, active = false, cars, bar = "red" }: { label: string; value: string; hint?: string; strong?: boolean; onClick?: () => void; active?: boolean; cars?: { n: number; help: string }; bar?: KpiBarTone }) {
-  const cls = `@container ${KPI_BAR_HOST_CLASS} rounded-xl border px-4 py-3 text-left ${strong ? "border-[#111114] bg-[#111114] text-white" : active ? "border-[#111114] bg-white" : "border-[#EDEDF0] bg-white"}${onClick ? " cursor-pointer hover:border-[#111114]" : ""}`;
-  const body = (
-    <>
-      <KpiTopBar tone={bar} />
-      <div className={`flex items-center gap-2 text-[12px] ${strong ? "text-white/70" : "text-[#55555E]"}`}>
-        <span className="min-w-0 whitespace-nowrap">{label}</span>
-        {cars ? <span className="ml-auto hidden @[250px]:inline-flex"><CarCountPill n={cars.n} help={cars.help} filled={strong} testId="fixed-costs-cars" /></span> : null}
-      </div>
-      <div className="mt-1 text-[22px] font-semibold tabular-nums">{value}</div>
-      {cars ? <div className="mt-1 @[250px]:hidden"><CarCountPill n={cars.n} help={cars.help} filled={strong} testId="fixed-costs-cars-line" /></div> : null}
-      {hint ? <div className={`mt-0.5 text-[12px] ${strong ? "text-white/70" : "text-[#D03020]"}`}>{hint}</div> : null}
-    </>
+function Total({ label, value, hint, strong = false, onClick, active = false, cars, tone = "red" }: { label: string; value: string; hint?: string; strong?: boolean; onClick?: () => void; active?: boolean; cars?: { n: number; help: string }; tone?: KpiCardTone }) {
+  const icon = tone === "yellow" ? PiggyBank : label === C.gpsTotal ? Radio : label === C.roamlyTotal || label === C.renterTotal ? Shield : Wallet;
+  return (
+    <KpiCard
+      title={label}
+      titleExtra={cars ? <span className="ml-auto hidden @[250px]:inline-flex"><CarCountPill n={cars.n} help={cars.help} testId="fixed-costs-cars" /></span> : null}
+      value={value}
+      hint={hint}
+      icon={icon}
+      tone={tone}
+      active={active || strong}
+      onClick={onClick}
+      footer={cars ? <div className="mt-1 @[250px]:hidden"><CarCountPill n={cars.n} help={cars.help} testId="fixed-costs-cars-line" /></div> : null}
+      className="@container"
+    />
   );
-  return onClick ? <button type="button" onClick={onClick} aria-pressed={active} className={cls}>{body}</button> : <div className={cls}>{body}</div>;
 }
 
 /** "Showing 3 Of 11" while a search is typed; the totals below stay full-fleet. */

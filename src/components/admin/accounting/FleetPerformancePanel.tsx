@@ -14,8 +14,9 @@ import { HelpTip } from "./HelpTip";
 import { VehicleCell } from "../VehicleCell";
 import { SegmentPills } from "./AccountingToolbar";
 import { STATUS_COLORS } from "@/lib/status-colors";
-import { KPI_BAR_HOST_CLASS, KpiTopBar, type KpiBarTone } from "./KpiTopBar";
 import { CarCountPill } from "../CarCountPill";
+import { KpiCard, type KpiCardTone } from "../KpiCard";
+import { CalendarDays, Clock, Gauge, Percent, Timer, Wallet } from "lucide-react";
 
 /** One Weekly Rate explanation, for Performance and Earnings > By Vehicle. */
 export const WEEKLY_RATE_HELP = "Agreed weekly price for this car.";
@@ -101,13 +102,13 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
   }, { initial: { key: "utilizationPct", dir: "desc" } });
   const rows = sorted.rows;
   const cols = PERFORMANCE_COLS.filter((c) => !(owner && c.staffOnly));
-  const fleetCards: { label: string; value: string; cars?: number; bar?: KpiBarTone }[] = d ? [
-    { label: "Utilization", value: pct(d.fleet.utilizationPct), cars: rows.length },
-    { label: "Days Rented", value: String(d.fleet.daysRented) },
-    { label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented) },
-    { label: "Days Idle", value: String(d.fleet.daysIdle), bar: "neutral" },
-    { label: "Daily Rate", value: dollars(d.fleet.avgDailyRate) },
-    { label: "On Time", value: pct(d.fleet.onTimePct), bar: "neutral" },
+  const fleetCards: { label: string; value: string; cars?: number; tone: KpiCardTone; icon: typeof Percent }[] = d ? [
+    { label: "Utilization", value: pct(d.fleet.utilizationPct), cars: rows.length, tone: "blue", icon: Percent },
+    { label: "Days Rented", value: String(d.fleet.daysRented), tone: "green", icon: CalendarDays },
+    { label: "Weeks Rented", value: formatWeeksRented(d.fleet.daysRented), tone: "green", icon: Timer },
+    { label: "Days Idle", value: String(d.fleet.daysIdle), tone: "yellow", icon: Clock },
+    { label: "Daily Rate", value: dollars(d.fleet.avgDailyRate), tone: "blue", icon: Wallet },
+    { label: "On Time", value: pct(d.fleet.onTimePct), tone: "green", icon: Gauge },
   ] : [];
   return (
     <section className="space-y-3" data-testid="fleet-performance">
@@ -121,14 +122,14 @@ export function FleetPerformancePanel({ refreshKey = 0, owner, renderPhoto }: {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="performance-fleet">
             {fleetCards.map((c) => (
-              <div key={c.label} className={`${KPI_BAR_HOST_CLASS} rounded-xl border border-border bg-white px-4 py-3`}>
-                <KpiTopBar tone={c.bar ?? "green"} />
-                <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                  <span className="min-w-0 whitespace-nowrap">{c.label}</span>
-                  {c.cars != null ? <span className="ml-auto"><CarCountPill n={c.cars} help="Cars included in this utilization figure." testId="performance-cars" /></span> : null}
-                </div>
-                <div className="mt-1 text-[22px] font-semibold tabular-nums">{c.value}</div>
-              </div>
+              <KpiCard
+                key={c.label}
+                title={c.label}
+                titleExtra={c.cars != null ? <CarCountPill n={c.cars} help="Cars included in this utilization figure." testId="performance-cars" /> : null}
+                value={c.value}
+                icon={c.icon}
+                tone={c.tone}
+              />
             ))}
           </div>
           {rows.length === 0 ? <p className="rounded-xl border border-border bg-white p-6 text-center text-sm text-[#55555E]">No Vehicles Yet</p> : (

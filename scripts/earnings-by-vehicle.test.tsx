@@ -186,8 +186,10 @@ describe("By Vehicle table", () => {
     expect(renderToStaticMarkup(<CurrentRenter renter={null} />)).toContain(">Unassigned<");
     expect(renderToStaticMarkup(<CurrentRenter renter={undefined} />)).toContain(">Unassigned<");
     // The link stops the click so no row or header handler runs.
-    expect(panel).toContain('search={{ tab: "drivers", id: renter.applicationId } as never}');
-    expect(panel).toContain("onClick={(event) => event.stopPropagation()}");
+    const renterCell = readFileSync(new URL("../src/components/admin/VehicleRenterCell.tsx", import.meta.url), "utf8");
+    expect(renterCell).toContain('search: { tab: "drivers", id: renterId }');
+    expect(renterCell).toContain("event.stopPropagation()");
+    expect(renterCell).toContain("no-underline");
     const cell = readFileSync(new URL("../src/components/admin/VehicleCell.tsx", import.meta.url), "utf8");
     expect(cell).toContain("compactPlateVin");
     expect(cell).toContain('[p.plate, p.vinLast6].filter(Boolean).join(" · ")');
