@@ -43,7 +43,8 @@ describe("Car count pills on Home Revenue, Fixed Costs and Performance", () => {
 
   test("Utilization counts the cars in the Performance table", () => {
     const s = src("src/components/admin/accounting/FleetPerformancePanel.tsx");
-    expect(s).toContain('{ label: "Utilization", value: pct(d.fleet.utilizationPct), cars: rows.length, tone: "blue", icon: Percent }');
+    expect(s).toContain('{ label: "Utilization", value: pct(d.fleet.utilizationPct), cars: rows.length, icon: Percent }');
+    expect(s).toContain('tone="neutral"');
     expect(s).toContain('help="Cars included in this utilization figure."');
   });
 

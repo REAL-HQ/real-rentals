@@ -5,10 +5,10 @@ import { SortHeaderButton } from "../SortableColumnHeader";
 export const TH = "px-3 py-2.5 text-left text-[12px] font-medium text-[#55555E] whitespace-nowrap";
 export const TD = "px-3 py-3 align-middle";
 
-export function SortTh({ label, id, sort, dir, onSort, align = "left" }: { label: string; id: string; sort: string; dir: "asc" | "desc"; onSort: (id: string) => void; align?: "left" | "right" }) {
+export function SortTh({ label, id, sort, dir, onSort, align = "left" }: { label: string; id: string; sort: string; dir: "asc" | "desc"; onSort: (id: string) => void; align?: "left" | "right" | "center" }) {
   const active = sort === id;
   return (
-    <th className={`${TH} ${align === "right" ? "text-right" : ""}`} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th className={`${TH} ${align === "right" ? "text-right" : align === "center" ? "text-center" : ""}`} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
       <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align={align} onClick={() => onSort(id)} className="print:hidden" testId={`sort-${id}`} />
       <span className="hidden print:inline">{label}</span>
     </th>

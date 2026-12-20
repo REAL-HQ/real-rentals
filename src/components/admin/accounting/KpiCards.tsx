@@ -1,5 +1,4 @@
 import { PiggyBank, Receipt, RefreshCw, TrendingUp, X } from "lucide-react";
-import { profitTone } from "@/lib/accounting-kpis";
 import type { KpiCardStatus, ScopedKpis } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { HelpTip } from "./HelpTip";
@@ -30,7 +29,7 @@ export function KpiCards({ kpis, status, filtered, onClear, onRetry }: {
   const cards: { id: "revenue" | "expenses" | "profit"; label: string; icon: typeof TrendingUp; value: number | null; tone: KpiCardTone }[] = [
     { id: "revenue", label: "Revenue", icon: TrendingUp, value: k?.revenueCents ?? null, tone: "green" },
     { id: "expenses", label: "Expenses", icon: Receipt, value: k?.expensesCents ?? null, tone: "red" },
-    { id: "profit", label: "Profit", icon: PiggyBank, value: k?.profitCents ?? null, tone: profitTone(k?.profitCents ?? null) === "bad" ? "red" : profitTone(k?.profitCents ?? null) === "good" ? "green" : "blue" },
+    { id: "profit", label: "Profit", icon: PiggyBank, value: k?.profitCents ?? null, tone: "green" },
   ];
   return (
     <div className="space-y-2" data-testid="accounting-kpi-block">

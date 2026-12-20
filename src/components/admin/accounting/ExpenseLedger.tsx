@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { STATUS_PILL } from "@/lib/status-colors";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Paperclip, Pencil, Trash2 } from "lucide-react";
+import { FileText, Pencil, Receipt, Trash2 } from "lucide-react";
 import { useTableSort } from "@/lib/use-table-sort";
 import { AdminTableScroll } from "../AdminTableScroll";
 import { SortableColumnHeader } from "../SortableColumnHeader";
 import { EmptyState } from "../ui";
-import { LinkedVehicleCell } from "../VehicleCell";
+import { VehicleRenterCell } from "../VehicleRenterCell";
+import { useActiveVehicleRenters, type VehicleRenterInfo } from "@/lib/use-active-vehicle-renters";
 import { deleteExpense } from "@/lib/expenses.functions";
 import { listExpensePage, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { ExpenseSort } from "@/lib/accounting-expense-query";
@@ -32,6 +33,35 @@ export type LedgerParams = {
 };
 
 export const LEDGER_PAGE_SIZE = 25;
+
+function isPdfReceipt(mime: string | null | undefined, name?: string | null): boolean {
+  if (mime) return mime === "application/pdf";
+  return /\.pdf$/i.test(name ?? "");
+}
+
+/** Image thumbnail when the receipt loads; otherwise a Lucide badge so a broken img never shows. */
+function ReceiptThumb({ url, mime, name }: { url: string; mime?: string | null; name?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = isImageReceipt(mime, name) && !failed && !!url;
+  if (!showImage) {
+    const Icon = isPdfReceipt(mime, name) ? FileText : Receipt;
+    return (
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#EDEDF0] bg-[#F8FAFC] text-[#55555E]" data-testid="expense-receipt-fallback">
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      className="h-8 w-8 rounded border border-[#EDEDF0] object-cover"
+      loading="lazy"
+      data-testid="expense-receipt-thumb"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 /** Flat solid pills. No gradient and no side border, so a label is never clipped or restyled. */
 const SOURCE_PILL: Record<string, string> = {
@@ -71,7 +101,7 @@ export function ledgerRequest(p: LedgerParams, extra: { page?: number; pageSize?
  * expense; Edit and Delete stop the row click. Delete is the existing
  * Manager delete (audited), unchanged.
  */
-export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onOpen, onEdit, onResult }: {
+export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onOpen, onEdit, onResult, previewPage, previewRenters }: {
   params: LedgerParams;
   columns: ColumnVisibility;
   refreshKey: number;
@@ -81,11 +111,15 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   onOpen: (index: number, row: ExpensePageRow) => void;
   onEdit: (row: ExpensePageRow, index: number) => void;
   onResult: (page: ExpensePage | null) => void;
+  previewPage?: ExpensePage;
+  previewRenters?: Map<string, VehicleRenterInfo>;
 }) {
   const read = useServerFn(listExpensePage);
   const del = useServerFn(deleteExpense);
-  const [res, setRes] = useState<ExpensePage | null>(null);
-  const [loading, setLoading] = useState(true);
+  const liveRenters = useActiveVehicleRenters(!previewPage);
+  const renters = previewRenters ?? liveRenters;
+  const [res, setRes] = useState<ExpensePage | null>(previewPage ?? null);
+  const [loading, setLoading] = useState(!previewPage);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const onChange = () => setTick((n) => n + 1);
@@ -97,8 +131,15 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   // (after Clear the old matches used to linger until the new read came back).
   // A sort or page change keeps the current rows dimmed instead.
   const filterKey = listFilterKey(params);
-  const [resFilterKey, setResFilterKey] = useState<string | null>(null);
+  const [resFilterKey, setResFilterKey] = useState<string | null>(previewPage ? listFilterKey(params) : null);
   useEffect(() => {
+    if (previewPage) {
+      setRes(previewPage);
+      setResFilterKey(listFilterKey(params));
+      setLoading(false);
+      onResult(previewPage);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     read({ data: ledgerRequest(params) })
@@ -107,7 +148,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [read, key, refreshKey, tick]);
+  }, [read, key, refreshKey, tick, previewPage]);
 
   async function onDelete(r: ExpensePageRow) {
     if (!confirm(`Delete this ${expenseCategoryLabel(r.category)} expense of ${money(r.amount)}?\n\n${r.description}`)) return;
@@ -122,6 +163,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   const local = useTableSort(pageRows, {
     description: { kind: "text", get: (r) => r.description },
     method: { kind: "text", get: (r) => methodLabel(r.payment_method) },
+    receipt: { kind: "text", get: (r) => (r.receipt_url ? "Receipt" : "None") },
   });
   if (!res || resFilterKey !== filterKey) {
     if (loading) return <p className="text-sm text-[#55555E]" data-testid="expense-ledger-loading">Loading Expenses</p>;
@@ -142,12 +184,11 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                 <tr>
                   {cols.map((c) => {
                     const serverSort = ["date", "amount", "vehicle", "category", "source"].includes(c.id);
-                    const right = c.id === "amount" || c.id === "actions";
-                    if (c.id === "actions") return <th key={c.id} className={`${TH} text-right`}><span className="sr-only">Actions</span></th>;
-                    if (c.id === "receipt") return <th key={c.id} className={TH}>{c.label}</th>;
-                    if (serverSort) return <SortTh key={c.id} id={c.id} label={c.label} sort={local.sort ? "" : params.sort} dir={params.dir} onSort={(id) => { local.clear(); onSort(id); }} align={right ? "right" : "left"} />;
-                    if (c.id === "description" || c.id === "method") return <SortableColumnHeader key={c.id} label={c.label} className={TH} {...local.header(c.id)} />;
-                    return <th key={c.id} className={`${TH} ${right ? "text-right" : ""}`}>{c.label}</th>;
+                    const center = c.id === "amount" || c.id === "category" || c.id === "source" || c.id === "receipt" || c.id === "method";
+                    if (c.id === "actions") return <th key={c.id} className={`${TH} text-center`}><span className="sr-only">Actions</span></th>;
+                    if (serverSort) return <SortTh key={c.id} id={c.id} label={c.label} sort={local.sort ? "" : params.sort} dir={params.dir} onSort={(id) => { local.clear(); onSort(id); }} align={center ? "center" : "left"} />;
+                    if (c.id === "description" || c.id === "method" || c.id === "receipt") return <SortableColumnHeader key={c.id} label={c.label} align={center ? "center" : "left"} className={`${TH} ${center ? "text-center" : ""}`} {...local.header(c.id)} />;
+                    return <th key={c.id} className={`${TH} ${center ? "text-center" : ""}`}>{c.label}</th>;
                   })}
                 </tr>
               </thead>
@@ -172,11 +213,32 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     data-source={r.source}
                   >
                     {show("date") && <td className={`${TD} whitespace-nowrap text-[#55555E]`}>{formatDateUs(r.incurred_on)}</td>}
-                    {show("vehicle") && <td className={TD}>{r.vehicle_id ? <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" compactPlateVin fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /> : <span className="text-[#55555E]">Company</span>}</td>}
-                    {show("category") && <td className={`${TD} whitespace-nowrap`}>{r.category_label || expenseCategoryLabel(r.category)}</td>}
-                    {show("source") && (
+                    {show("vehicle") && (
                       <td className={TD}>
-                        <span data-testid="expense-source" className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium ${SOURCE_PILL[r.source] ?? SOURCE_PILL.manual}`} style={r.source === "ticket" ? STATUS_PILL.yellow : undefined}>{r.source_label}</span>
+                        {r.vehicle_id ? (
+                          <VehicleRenterCell
+                            vehicleId={previewPage ? null : r.vehicle_id}
+                            vehicle={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }}
+                            fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }}
+                            renterName={renters.get(r.vehicle_id)?.name ?? null}
+                            renterId={renters.get(r.vehicle_id)?.renterId ?? null}
+                            duration={renters.get(r.vehicle_id)?.duration ?? null}
+                          />
+                        ) : <span className="text-[#55555E]">Company</span>}
+                      </td>
+                    )}
+                    {show("category") && (
+                      <td className={`${TD} text-center whitespace-nowrap`}>
+                        <div className="flex justify-center">
+                          <span className="inline-flex items-center rounded-full bg-[#F4F4F6] px-2 py-0.5 text-[12px] font-medium text-[#3F3F46]">{r.category_label || expenseCategoryLabel(r.category)}</span>
+                        </div>
+                      </td>
+                    )}
+                    {show("source") && (
+                      <td className={`${TD} text-center`}>
+                        <div className="flex justify-center">
+                          <span data-testid="expense-source" className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium ${SOURCE_PILL[r.source] ?? SOURCE_PILL.manual}`} style={r.source === "ticket" ? STATUS_PILL.yellow : undefined}>{r.source_label}</span>
+                        </div>
                       </td>
                     )}
                     {show("description") && (
@@ -188,20 +250,20 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                         {r.status_note ? <div className="truncate text-[12px] text-[#8A8A93]">{r.status_note}</div> : null}
                       </td>
                     )}
-                    {show("method") && <td className={`${TD} whitespace-nowrap`}>{methodLabel(r.payment_method)}</td>}
-                    {show("amount") && <td className={`${TD} text-right font-medium tabular-nums`}>{money(r.amount)}</td>}
+                    {show("method") && <td className={`${TD} text-center whitespace-nowrap`}>{methodLabel(r.payment_method)}</td>}
+                    {show("amount") && <td className={`${TD} min-w-[8.5rem] text-center font-medium tabular-nums whitespace-nowrap`}>{money(r.amount)}</td>}
                     {show("receipt") && (
-                      <td className={TD}>
+                      <td className={`${TD} text-center`}>
                         {r.receipt_url ? (
                           <span className="inline-flex items-center gap-1.5 text-[12px] text-[#111114]" data-testid="expense-receipt-chip">
-                            {isImageReceipt(r.receipt_mime, r.receipt_name) ? <img src={r.receipt_url} alt="" className="h-8 w-8 rounded border border-[#EDEDF0] object-cover" loading="lazy" /> : <Paperclip className="h-3.5 w-3.5" />}
+                            <ReceiptThumb url={r.receipt_url} mime={r.receipt_mime} name={r.receipt_name} />
                             Receipt
                           </span>
                         ) : <span className="text-[12px] text-[#8A8A93]">None</span>}
                       </td>
                     )}
                     {show("actions") && (
-                      <td className={`${TD} whitespace-nowrap text-right`}>
+                      <td className={`${TD} whitespace-nowrap text-center`}>
                         {r.editable !== false ? (
                           <>
                             <button type="button" onClick={(e) => { e.stopPropagation(); onEdit(r, offset + i); }} aria-label="Edit Expense" title="Edit" data-testid="expense-edit" className="mr-3 text-[#55555E] hover:text-[#111114]"><Pencil className="h-4 w-4" /></button>
@@ -222,13 +284,13 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                 <tfoot>
                   <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB] text-[13px]">
                     <td className={`${TD} font-medium`} colSpan={Math.max(1, cols.findIndex((c) => c.id === "amount"))}>Total</td>
-                    {show("amount") && <td className={`${TD} text-right font-semibold tabular-nums`} data-testid="ledger-total">{money(res.totalAmount)}</td>}
+                    {show("amount") && <td className={`${TD} min-w-[8.5rem] text-center font-semibold tabular-nums whitespace-nowrap`} data-testid="ledger-total">{money(res.totalAmount)}</td>}
                     <td className={TD} colSpan={Math.max(1, cols.length - cols.findIndex((c) => c.id === "amount") - 1)} />
                   </tr>
                   {res.upcomingAmount ? (
                     <tr className="bg-[#FAFAFB] text-[13px] text-[#55555E]" data-testid="ledger-upcoming-row">
                       <td className={TD} colSpan={Math.max(1, cols.findIndex((c) => c.id === "amount"))}>Upcoming</td>
-                      {show("amount") && <td className={TD + " text-right tabular-nums"} data-testid="ledger-upcoming">{money(res.upcomingAmount)}</td>}
+                      {show("amount") && <td className={`${TD} min-w-[8.5rem] text-center tabular-nums whitespace-nowrap`} data-testid="ledger-upcoming">{money(res.upcomingAmount)}</td>}
                       <td className={TD} colSpan={Math.max(1, cols.length - cols.findIndex((c) => c.id === "amount") - 1)} />
                     </tr>
                   ) : null}

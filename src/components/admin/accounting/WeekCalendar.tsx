@@ -31,6 +31,7 @@ import { SortableColumnHeader } from "../SortableColumnHeader";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { RenterAvatar } from "./RenterAvatar";
 import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+import { CollectionProgressBar } from "../CollectionProgressBar";
 
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -303,10 +304,8 @@ export function WeekCalendarView({
               <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap" style={{ color: "#A16207" }}>{cal ? usd(cal.totals.projected) : "–"}</strong></span>
               <span data-testid="week-total-collected">Collected <strong className="tabular-nums whitespace-nowrap" style={{ color: STATUS_TEXT.green }}>{cal ? usd(cal.totals.collected) : "–"}</strong></span>
               <span data-testid="week-total-remaining">Remaining <strong className="tabular-nums whitespace-nowrap" style={{ color: remainingOverdue ? "#D70015" : "#111114" }}>{cal ? usd(cal.totals.remaining) : "–"}</strong></span>
-              <span className="inline-flex min-w-[88px] items-center gap-2">
-                <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#EDEDF0]">
-                  <span className="block h-full rounded-full bg-[#1F7F36]" style={{ width: `${Math.min(100, progress.pct)}%` }} />
-                </span>
+              <span className="inline-flex min-w-[120px] items-center gap-2">
+                <CollectionProgressBar pct={progress.pct} className="h-2.5 w-24" testId="payments-collection-progress" />
                 <span className="tabular-nums text-[#55555E]">{cal ? `${progress.pct}%` : ""}</span>
               </span>
             </div>

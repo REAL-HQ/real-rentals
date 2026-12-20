@@ -37,6 +37,8 @@ export function KpiCard({
   className = "",
   titleAttr,
   valueNode,
+  titleColor,
+  iconColor,
 }: {
   title: ReactNode;
   value?: ReactNode;
@@ -56,8 +58,14 @@ export function KpiCard({
   className?: string;
   titleAttr?: string;
   valueNode?: ReactNode;
+  /** Optional label color. Performance uses gray labels on white cards. */
+  titleColor?: string;
+  /** Optional icon color. Performance uses gray Lucide icons on white cards. */
+  iconColor?: string;
 }) {
   const palette = KPI_CARD_TONES[tone];
+  const labelColor = titleColor ?? palette.title;
+  const glyphColor = iconColor ?? palette.value;
   const style: CSSProperties = {
     backgroundColor: palette.bg,
     borderColor: active ? palette.value : palette.border,
@@ -65,7 +73,7 @@ export function KpiCard({
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold" style={{ color: palette.title }}>
+        <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold" style={{ color: labelColor }}>
           <span className="min-w-0">{title}</span>
           {titleExtra}
         </div>
@@ -73,7 +81,7 @@ export function KpiCard({
           {actions}
           <span
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: palette.iconBg, color: palette.value }}
+            style={{ backgroundColor: palette.iconBg, color: glyphColor }}
             data-testid={iconTestId}
             aria-hidden="true"
           >
@@ -89,7 +97,7 @@ export function KpiCard({
         </div>
       )}
       {detail}
-      {hint ? <div className="mt-1 truncate text-xs" style={{ color: palette.title }}>{hint}</div> : null}
+      {hint ? <div className="mt-1 truncate text-xs" style={{ color: labelColor }}>{hint}</div> : null}
       {footer}
     </>
   );
