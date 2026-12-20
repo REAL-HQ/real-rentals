@@ -730,7 +730,7 @@ export function PaymentsPanel({
       {preview ? null : <UnmatchedRenterPayments />}
       {(BILLING_PM_UPDATE_LINK_ENABLED || BILLING_DAY_CHANGE_ENABLED || BILLING_ONE_TIME_EXTENSION_ENABLED) ? <BillingControls /> : null}
 
-      {showManual && <ManualPaymentsWorkspace payments={payments} driverMap={driverMap} tab={manualView || "open"} onTab={setManualView} onClose={() => setShowManual(false)} />}
+      {showManual && <ManualPaymentsWorkspace payments={payments} driverMap={driverMap} vehicleMap={vehicleMap} rentals={rentals} tab={manualView || "open"} onTab={setManualView} onClose={() => setShowManual(false)} onChanged={() => { if (preview) return; invalidate(); supabase.from("payments").select("*").then(({ data }) => setPayments(data || [])); }} />}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="text-[12px] text-[#8A8A93]">Showing {sorted.length + unbilledShown.length} Payments</div>
       </div>
