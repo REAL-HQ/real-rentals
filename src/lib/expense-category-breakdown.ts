@@ -35,13 +35,14 @@ export const EXPENSE_CATEGORY_COLORS = [
   "#475569",
 ] as const;
 
-/** Center total size for the Expenses By Category donut. Longer 6- and 7-figure amounts step down so the text stays inside the hole. */
+/** Center total size for the Expenses By Category donut. Longer amounts step down so the text stays inside the hole with a clear margin. */
 export function donutTotalFontPx(label: string): number {
   const n = label.trim().length;
-  if (n >= 13) return 13;
-  if (n >= 11) return 15;
-  if (n >= 9) return 17;
-  return 20;
+  if (n >= 14) return 15; // 8-figure, e.g. $12,528,789.00
+  if (n >= 13) return 18; // 7-figure, e.g. $1,252,878.90
+  if (n >= 11) return 19; // 6-figure, e.g. $248,500.00
+  if (n >= 9) return 21; // 4-5 figure, e.g. $8,450.00
+  return 22;
 }
 
 export function expenseNetAmount(row: ExpenseCategoryRow): number {

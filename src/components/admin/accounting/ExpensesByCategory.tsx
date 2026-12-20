@@ -7,7 +7,7 @@ import { ledgerRequest, type LedgerParams } from "./ExpenseLedger";
 import { money } from "./labels";
 
 function Donut({ total, slices }: { total: number; slices: ExpenseCategorySlice[] }) {
-  const size = 196;
+  const size = 172;
   const stroke = 14;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -15,7 +15,8 @@ function Donut({ total, slices }: { total: number; slices: ExpenseCategorySlice[
   let offset = 0;
   const denom = total > 0 ? total : 1;
   const totalLabel = money(total);
-  const hole = size - stroke * 2 - 20;
+  const hole = size - stroke * 2;
+  const textMax = hole - 32;
   return (
     <div className="relative mx-auto shrink-0" style={{ width: size, height: size }} data-testid="expenses-category-donut">
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
@@ -43,9 +44,9 @@ function Donut({ total, slices }: { total: number; slices: ExpenseCategorySlice[
         })}
       </svg>
       <div className="absolute inset-0 grid place-items-center px-3">
-        <div className="text-center" style={{ maxWidth: hole }}>
+        <div className="text-center" style={{ maxWidth: textMax }}>
           <div
-            className="font-bold tabular-nums leading-none text-[#111114] whitespace-nowrap"
+            className="font-bold tracking-tight tabular-nums leading-none text-[#111114] whitespace-nowrap"
             style={{ fontSize: donutTotalFontPx(totalLabel) }}
             data-testid="expenses-category-donut-total"
           >
