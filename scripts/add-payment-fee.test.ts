@@ -186,7 +186,7 @@ describe("the Add Payment form", () => {
   test("the label is one word and the copy has no em dash", () => {
     const form = panel.slice(panel.indexOf("function AddPayment("));
     expect(form).toMatch(/Reason\s*<input/);
-    const reasonBlock = form.slice(form.indexOf("Reason"), form.indexOf("Payment method"));
+    const reasonBlock = form.slice(form.indexOf("Reason"), form.indexOf("Payment Method"));
     expect(reasonBlock).not.toContain("—");
     expect(reasonBlock).not.toContain("<select");
   });
