@@ -12,6 +12,7 @@ import {
   invoiceIdsOn,
   invoicesCoveredBy,
   owedOn,
+  rentOwedOn,
   packMetadataIds,
   paymentRowIdsOf,
   selectedTotal,
@@ -240,14 +241,32 @@ async function refreshRentalAfterSettle(admin: Admin, rentalId: string, paidDay:
   }
 }
 
+const SETTLED_DEAL_ROW = new Set(["paid", "void", "voided", "refunded", "cancelled", "canceled", "waived", "entered_in_error"]);
+
 async function settleDealIfAny(admin: Admin, rentalId: string) {
   try {
     const deals = await admin.from("rental_deals").select("id, status").eq("rental_id", rentalId).in("status", ["approved", "active", "open", "pending"]);
     if (deals?.error || !deals?.data?.length) return;
     const open = await listOpenBalanceRows(admin, rentalId);
-    if (open.some((r) => owedOn(r) > 0.004 && ["rent", "late_fee", "fee"].includes(String(r.type ?? "")))) return;
+    const stillOwing = open.some((r) => owedOn(r) > 0.004 && ["rent", "late_fee", "fee"].includes(String(r.type ?? "")));
+    let lines: { deal_id?: string; target_payment_id?: string | null }[] = [];
+    try {
+      const found = await admin.from("rental_deal_lines").select("deal_id, target_payment_id").eq("rental_id", rentalId);
+      if (!found?.error && Array.isArray(found.data)) lines = found.data;
+    } catch {
+      lines = [];
+    }
+    const targetIds = [...new Set(lines.map((l) => String(l.target_payment_id ?? "").trim()).filter(Boolean))];
+    const targets = targetIds.length
+      ? await rows(admin.from("payments").select("id, status").in("id", targetIds))
+      : [];
+    const targetById = new Map(targets.map((r: { id: string; status?: string | null }) => [String(r.id), String(r.status ?? "")]));
     for (const d of deals.data as { id: string }[]) {
-      await admin.from("rental_deals").update({ status: "settled" }).eq("id", d.id);
+      const dealTargets = lines.filter((l) => String(l.deal_id) === String(d.id) && l.target_payment_id).map((l) => String(l.target_payment_id));
+      const covered = dealTargets.length
+        ? dealTargets.every((id) => SETTLED_DEAL_ROW.has(String(targetById.get(id) ?? "").toLowerCase()))
+        : !stillOwing;
+      if (covered) await admin.from("rental_deals").update({ status: "settled" }).eq("id", d.id);
     }
   } catch {
     // Deal tables may be absent.
@@ -294,6 +313,7 @@ export async function reconcileCustomPayment(
   if (prior.length) {
     const invoices = await finishInvoices(admin, stripe, rentalId, id, prior);
     await refreshRentalAfterSettle(admin, rentalId, id.paidDay);
+    await settleDealIfAny(admin, rentalId);
     return { handled: true, alreadyRecorded: true, paidRowIds: prior.map((r) => r.id), leftoverRowId: null, invoicesMarked: invoices };
   }
 
@@ -308,12 +328,20 @@ export async function reconcileCustomPayment(
       if (activeDailyPlan((await loadDailyRentPlans(admin)).get(rentalId) ?? null, id.paidDay)) return { handled: false, why: "daily_plan" };
     } catch { /* no daily plan read: weekly fallback still runs */ }
     if (!open.some((r) => owedOn(r) > 0.004 && (includeTolls || String(r.type ?? "") !== "toll"))) return { handled: false, why: "no_open_rows" };
-    // Established rent Payment Links keep the insert-and-void path unless this
-    // payment also covers a separate late-fee / fee row (Damon, Dec 19 2026).
+    // Established rent Payment Links keep the insert-and-void path, including
+    // a multi-week rent payment that leaves unwaived late fees on a week
+    // (Damon, Nov 22 2026). Reconcile a rent-like payment only when it also
+    // covers late fees: a separate late-fee / fee row, or one charge that
+    // equals the open balance and is more than the rent principal
+    // (Damon, Dec 19 2026: $350 rent + $300 late fees).
     const reason = String(id.reason ?? "").trim().toLowerCase();
     const rentLike = !reason || reason === "rent" || ["daily_50", "daily_rent", "weekly_rent", "pickup_balance"].includes(reason);
     const separateFees = open.some((r) => ["late_fee", "fee", "damage", "other"].includes(String(r.type ?? "")));
-    if (rentLike && !separateFees) return { handled: false, why: "rent_link" };
+    const feesOnRent = open.some((r) => String(r.type ?? "rent") === "rent" && num(r.late_fees) > 0.004);
+    const openBalance = open.filter((r) => String(r.type ?? "") !== "toll").reduce((s, r) => s + owedOn(r), 0);
+    const rentPrincipal = open.filter((r) => String(r.type ?? "rent") === "rent").reduce((s, r) => s + rentOwedOn(r), 0);
+    const coversCombinedBalance = feesOnRent && Math.abs(id.amount - openBalance) <= 0.02 && id.amount > rentPrincipal + 0.009;
+    if (rentLike && !separateFees && !coversCombinedBalance) return { handled: false, why: "rent_link" };
   }
 
   const selected = explicit ? open.filter((r) => id.paymentRowIds.includes(String(r.id).toLowerCase())) : open;
@@ -322,6 +350,7 @@ export async function reconcileCustomPayment(
     const named = await rows(admin.from("payments").select(ROW_COLS).in("id", id.paymentRowIds));
     if (named.some((r) => String(r.notes ?? "").includes(piId) || r.stripe_payment_intent_id === piId || String(r.status) === "paid")) {
       const invoices = await finishInvoices(admin, stripe, rentalId, id, named);
+      await settleDealIfAny(admin, rentalId);
       return { handled: true, alreadyRecorded: true, paidRowIds: named.map((r) => r.id), leftoverRowId: null, invoicesMarked: invoices };
     }
     return { handled: false, why: "rows_not_open" };
@@ -367,26 +396,14 @@ export async function reconcileCustomPayment(
         stripe_receipt_url: id.receiptUrl,
       };
       if (putPi) patch.stripe_payment_intent_id = piId;
-      // Late fees collected on a rent row are not in payments.amount, and
-      // net_collected is generated from amount. Record those fees on their
-      // own paid late_fee row so Earnings and Payments count the full charge.
       const u = await admin.from("payments").update(patch).eq("id", row.id).eq("status", row.status).select("id");
       if (u?.error && u.error.code !== "23505") throw new Error(u.error.message);
       if (u?.data?.length) {
         paidRowIds.push(row.id);
         if (putPi) piPlaced = true;
       }
-      if (a.lateFeeApplied > 0.004 && String(row.type ?? "") === "rent") {
-        await insertCollectedSlice(admin, rental, id, {
-          type: "late_fee",
-          amount: a.lateFeeApplied,
-          dueDate: a.dueDate,
-          reason: "Late Fee",
-          putPi: !piPlaced,
-          note: `Late fees paid ${id.paidDay} with ${via} on rent row ${row.id}.`,
-        });
-        if (!piPlaced) piPlaced = true;
-      }
+      // Keep late_fees on the paid rent row. net_collected includes those fees,
+      // so a second late_fee slice would count the same dollars twice.
     } else {
       const left = r2(a.owedBefore - a.applied);
       const note = `${String(row.notes ?? "").trim()} $${a.applied.toFixed(2)} paid ${id.paidDay} by ${via}; $${left.toFixed(2)} still owed.`.trim().slice(0, 2000);

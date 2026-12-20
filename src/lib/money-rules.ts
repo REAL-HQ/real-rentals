@@ -66,7 +66,7 @@ function intentOf(row: { stripe_payment_intent_id?: unknown; stripePaymentIntent
  * A covering lump (one paid row for the whole Payment Link) plus the rows it
  * settled would count the same cash twice. Drop the lump when the other paid
  * rows that name the same intent already add up to it (Damon, Dec 19 2026:
- * the $650 link row beside the $350 + $100 + $200 paid rows).
+ * the $650 link row beside the paid rent and late-fee rows).
  */
 export function withoutCoveringLumps<T>(rows: readonly T[]): T[] {
   const paid = rows.filter((r) => isCollectedStatus((r as { status?: unknown }).status));
@@ -77,12 +77,7 @@ export function withoutCoveringLumps<T>(rows: readonly T[]): T[] {
     (byIntent.get(pi) ?? byIntent.set(pi, []).get(pi)!).push(r);
   }
   const drop = new Set<T>();
-  const dollars = (r: T) => {
-    const row = r as { net_collected?: unknown; netCollected?: unknown; amount?: unknown };
-    const n = row.net_collected ?? row.netCollected ?? row.amount;
-    const v = Number(n);
-    return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-  };
+  const dollars = (r: T) => collectedNet({ ...(r as object), status: (r as { status?: unknown }).status ?? "paid" });
   for (const group of byIntent.values()) {
     if (group.length < 2) continue;
     for (const lump of group) {
@@ -94,13 +89,28 @@ export function withoutCoveringLumps<T>(rows: readonly T[]): T[] {
   return rows.filter((r) => !drop.has(r) && !isNonCashCredit(r as { type?: unknown; reason?: unknown }));
 }
 
-/** What a collected row brought in: net_collected when present, else amount less refunds. 0 when not collected. */
-export function collectedNet(row: { status?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown; type?: unknown; reason?: unknown }): number {
+/**
+ * Charge gross on one payments row: rent (or other principal) plus late fees
+ * sitting on the row. A late_fee row's amount already is the fee, so late_fees
+ * is not added again. Matches Overview billedDollars and the generated
+ * payments.net_collected expression.
+ */
+export function paymentChargeGross(row: { type?: unknown; amount?: unknown; late_fees?: unknown; lateFees?: unknown }): number {
+  const n = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
+  const amount = Math.max(0, n(row.amount));
+  if (String(row.type ?? "").trim().toLowerCase() === "late_fee") return Math.round(amount * 100) / 100;
+  const fees = Math.max(0, n(row.late_fees ?? row.lateFees));
+  return Math.round((amount + fees) * 100) / 100;
+}
+
+/** What a collected row brought in: net_collected when present, else charge gross less refunds. 0 when not collected. */
+export function collectedNet(row: { status?: unknown; net_collected?: unknown; netCollected?: unknown; amount?: unknown; refunded_amount?: unknown; refundedAmount?: unknown; late_fees?: unknown; lateFees?: unknown; type?: unknown; reason?: unknown }): number {
   if (isNonCashCredit(row)) return 0;
   if (!isCollectedStatus(row.status)) return 0;
   const n = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
-  if (row.net_collected != null && row.net_collected !== "") return Math.max(0, n(row.net_collected));
-  return Math.max(0, n(row.amount) - n(row.refunded_amount));
+  const stored = row.net_collected ?? row.netCollected;
+  if (stored != null && stored !== "") return Math.max(0, n(stored));
+  return Math.max(0, paymentChargeGross(row) - n(row.refunded_amount ?? row.refundedAmount));
 }
 
 // ---------------------------------------------------------------------------
@@ -188,6 +198,7 @@ export function collectedOn(row: {
   net_collected?: unknown; netCollected?: unknown;
   amount?: unknown;
   refunded_amount?: unknown; refundedAmount?: unknown;
+  late_fees?: unknown; lateFees?: unknown;
   type?: unknown;
   reason?: unknown;
 }): { day: string; net: number } | null {
@@ -200,6 +211,9 @@ export function collectedOn(row: {
     net_collected: row.net_collected ?? row.netCollected,
     amount: row.amount,
     refunded_amount: row.refunded_amount ?? row.refundedAmount,
+    late_fees: row.late_fees ?? row.lateFees,
+    type: row.type,
+    reason: row.reason,
   });
   return { day, net };
 }
@@ -278,6 +292,9 @@ export function creditedOn(row: {
   net_collected?: unknown; netCollected?: unknown;
   amount?: unknown;
   refunded_amount?: unknown; refundedAmount?: unknown;
+  late_fees?: unknown; lateFees?: unknown;
+  type?: unknown;
+  reason?: unknown;
 }): PaymentCredit | null {
   if (!isCollectedStatus(row.status)) return null;
   const { paidAt, paidDay } = paidInstant(row);
@@ -287,6 +304,9 @@ export function creditedOn(row: {
     net_collected: row.net_collected ?? row.netCollected,
     amount: row.amount,
     refunded_amount: row.refunded_amount ?? row.refundedAmount,
+    late_fees: row.late_fees ?? row.lateFees,
+    type: row.type,
+    reason: row.reason,
   });
   const due = etDay(cleanMoneyText(row.due_date ?? row.dueDate) || null);
   if (!due) return { day: paidDay, net, paidDay, paidAt, daysFromDue: null };
