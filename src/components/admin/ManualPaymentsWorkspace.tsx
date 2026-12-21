@@ -89,7 +89,9 @@ export function ManualPaymentsWorkspace({
   const info = (id: string) => {
     const p = paymentOf(id);
     const d = p && driverMap[(p as { driver_id?: string }).driver_id ?? ""];
-    return { driver: d?.full_name ?? "Driver", purpose: paymentCategoryLabel(p ?? { type: "other" }) };
+    const v = p && vehicleMap[(p as { vehicle_id?: string }).vehicle_id ?? ""];
+    const vehicle = v ? [v.year, v.make, v.model, v.license_plate].filter(Boolean).join(" ") : "";
+    return { driver: d?.full_name ?? "Driver", purpose: paymentCategoryLabel(p ?? { type: "other" }), vehicle };
   };
 
   const [review, setReview] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function ManualPaymentsWorkspace({
   const pending = colls.filter((c) => c.status === "pending");
   const payRows = tab === "pending" ? pending : colls;
   const openSort = useTableSort(charges, {
-    vehicle: { kind: "text", get: (c) => info(c.id).driver },
+    vehicle: { kind: "text", get: (c) => `${info(c.id).vehicle} ${info(c.id).driver}`.trim() },
     type: { kind: "text", get: (c) => info(c.id).purpose },
     due: { kind: "date", get: (c) => (paymentOf(c.id) as { due_date?: string } | undefined)?.due_date },
     balance: { kind: "number", firstDir: "desc", get: (c) => c.balance },

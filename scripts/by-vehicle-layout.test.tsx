@@ -39,7 +39,7 @@ describe("centered cells", () => {
     // The car row, then the Archived Vehicles row and the Company Costs row: nine each.
     expect(table.match(/py-3 text-center tabular-nums/g)!.length).toBe(27);
     for (const id of ["pnl-car-weekly-rate", "pnl-car-expenses", "pnl-car-fixed", "pnl-car-payback", "pnl-car-net", "pnl-car-projected", "pnl-car-reserve"]) {
-      expect(table).toMatch(new RegExp(`text-center tabular-nums\`\\}[^>]*data-testid="${id}"`));
+      expect(table).toMatch(new RegExp(`text-center tabular-nums whitespace-nowrap\`\\}[^>]*data-testid="${id}"`));
     }
     // The sort arrow and the (?) stay with the label, centered as one group.
     const head = panel.slice(panel.indexOf("function SortHead("), panel.indexOf("function sortCars("));

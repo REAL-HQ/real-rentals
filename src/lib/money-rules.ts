@@ -153,6 +153,27 @@ export function addDays(ymd: string, days: number): string {
   return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
 }
 
+/**
+ * Shift a YYYY-MM-DD date by whole months, clamping to the last day of the
+ * target month (Mar 31 minus 1 month is Feb 28/29, never Mar 3).
+ */
+export function addCalendarMonths(ymd: string, months: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const target = new Date(Date.UTC(y!, m! - 1 + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(d!, last))).toISOString().slice(0, 10);
+}
+
+/** ISO timestamp of midnight Eastern on `ymd`. Spend windows must start here, not at UTC midnight. */
+export function etDayStartIso(ymd: string): string {
+  const probe = new Date(`${ymd}T12:00:00Z`);
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TZ, timeZoneName: "longOffset" })
+    .formatToParts(probe)
+    .find((p) => p.type === "timeZoneName")?.value ?? "GMT-05:00";
+  const zone = offset.replace("GMT", "") || "-05:00";
+  return new Date(Date.parse(`${ymd}T00:00:00${zone}`)).toISOString();
+}
+
 /** First day (Sunday) of the business week containing `ymd`. */
 export function weekStart(ymd: string): string {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -230,7 +251,7 @@ export function collectedOn(row: {
 }
 
 /** Whole calendar days from `from` to `to` (negative when `to` is earlier). */
-function calendarDaysBetween(from: string, to: string): number {
+export function calendarDaysBetween(from: string, to: string): number {
   const [ay, am, ad] = from.split("-").map(Number);
   const [by, bm, bd] = to.split("-").map(Number);
   return Math.round((Date.UTC(by!, bm! - 1, bd!) - Date.UTC(ay!, am! - 1, ad!)) / 86400000);

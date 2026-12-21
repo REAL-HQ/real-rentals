@@ -33,6 +33,7 @@ import {
 import { MicroLabel } from "./ui";
 import { VehiclePickerPhoto } from "./VehiclePickerPhoto";
 import { invalidateLedger } from "@/lib/ledger-refresh";
+import { formatStatusLabel } from "@/lib/ui-display-labels";
 
 /**
  * Guided Return for an active rental. Manager+ only (server re-checks).
@@ -502,7 +503,7 @@ export function ReturnFlowDialog({
                 >
                   {["front", "rear", "driver_side", "passenger_side", "interior_front", "interior_rear", "damage"].map((a) => (
                     <option key={a} value={a}>
-                      {a.replace(/_/g, " ")}
+                      {formatStatusLabel(a)}
                     </option>
                   ))}
                 </AppSelect>

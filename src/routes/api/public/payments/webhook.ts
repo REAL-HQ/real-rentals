@@ -447,6 +447,7 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
   const amount = Number(pi.amount ?? 0) / 100;
   const failure = (pi.last_payment_error?.message as string | undefined)?.slice(0, 500) ?? 'Payment failed';
   const ids = String(pi.metadata?.paymentIds ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+  const paidDay = Number.isFinite(Number(pi?.created)) && Number(pi.created) > 0 ? easternDateOf(Number(pi.created)) : today();
   // Which collection attempt this intent was (set by collectRows). Older intents have none.
   const attemptNo = Number(pi.metadata?.attempt);
 
@@ -466,7 +467,7 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
       const openIds = ids.filter((id) => !alreadyPaidIds.includes(id));
       if (openIds.length) {
         const r = must(await admin.from('payments')
-          .update({ status: 'paid', paid_date: today(), balance_due: 0, failure_reason: null, ...(ids.length === 1 ? { stripe_payment_intent_id: pi.id } : {}) })
+          .update({ status: 'paid', paid_date: paidDay, balance_due: 0, failure_reason: null, ...(ids.length === 1 ? { stripe_payment_intent_id: pi.id } : {}) })
           .in('id', openIds).neq('status', 'paid').neq('status', 'refunded').select('id'));
         changed = r.data?.length ?? 0;
       }
@@ -517,7 +518,7 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
       // Deal or custom-balance reconcile already wrote the ledger.
     } else if (existing) {
       let q = admin.from('payments').update(status === 'paid'
-        ? { status: 'paid', paid_date: today(), balance_due: 0, failure_reason: null }
+        ? { status: 'paid', paid_date: paidDay, balance_due: 0, failure_reason: null }
         : { status: 'failed', failure_reason: failure }).eq('id', existing.id).neq('status', 'paid').neq('status', 'refunded');
       if (status !== 'paid') q = q.neq('status', 'void').neq('status', 'waived');
       const r = must(await q.select('id'));
@@ -537,7 +538,7 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
         status,
         failure_reason: status === 'failed' ? failure : null,
         stripe_payment_intent_id: pi.id,
-        paid_date: status === 'paid' ? today() : null,
+        paid_date: status === 'paid' ? paidDay : null,
       }).select('id'));
       changed = ins.data?.length ?? 0; // 0 when a duplicate event lost the insert race
     }
@@ -1075,7 +1076,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   if (!notify || !rental) return;
 
   const patch = status === 'paid'
-    ? { status: 'paid', paid_date: today(), balance_due: 0, amount, failure_reason: null, stripe_paid_at: receipts.stripe_paid_at, ...(outOfBand ? { notified_status: 'paid' } : {}) }
+    ? { status: 'paid', paid_date: paidDateOf(invoice, receipts) ?? today(), balance_due: 0, amount, failure_reason: null, stripe_paid_at: receipts.stripe_paid_at, ...(outOfBand ? { notified_status: 'paid' } : {}) }
     // attempt_count is ours (collectRows' idempotency keys); Stripe's invoice retry count never
     // overwrites it, or a later attempt could reuse an old key.
     // This path already skips paid/refunded/void/waived rows, so clearing

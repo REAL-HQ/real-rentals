@@ -305,6 +305,8 @@ describe("wording and links", () => {
     expect(templateProblem("stripe", "daily", { ...DEFAULT_TEMPLATES.stripe.daily, sms: "You owe {{balance}}: {{link}} Reply STOP" })).not.toBeNull();
     expect(templateProblem("stripe", "due_tomorrow", { ...DEFAULT_TEMPLATES.stripe.due_tomorrow, sms: "Charged tomorrow {{link}} Reply STOP" })).not.toBeNull();
     expect(templateProblem("stripe", "due_tomorrow", { ...DEFAULT_TEMPLATES.stripe.due_tomorrow, sms: "Update card " + CARD_URL + " Reply STOP" })).not.toBeNull();
+    expect(templateProblem("stripe", "overdue", { ...ok, sms: ok.sms + " Your card on file will be charged." })).toBe("Renter Reminders May Not Mention Autopay, Automatic Charges, Or A Card On File");
+    expect(templateProblem("manual", "due_today", { ...DEFAULT_TEMPLATES.manual.due_today, email: DEFAULT_TEMPLATES.manual.due_today.email + " — thanks" })).toBe("Renter Reminders May Not Use Em Dashes");
     for (const mode of ["stripe", "manual"] as const) for (const st of ["due_tomorrow", "due_today", "overdue", "daily"] as const) {
       expect(templateProblem(mode, st, DEFAULT_TEMPLATES[mode][st])).toBeNull();
     }

@@ -9,6 +9,7 @@ import { notReadyMessage, hasValidRate } from "@/lib/vehicle-readiness";
 import { normalizeDisplayText } from "@/lib/display-normalize";
 import { isUsStateCode } from "@/lib/us-states";
 import { fmtDate as formatDate } from "@/lib/date-format";
+import { calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
 
 async function loadVehicleDocPresence(sb: any, vehicleId: string, includeFinance: boolean) {
   const m = await import("@/lib/vehicle-doc-presence.server");
@@ -727,12 +728,13 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
 
     // Expiry alerts reuse the dates already on the record rather than a
     // second set of fields.
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = etToday();
     const alerts: VehicleProfile["alerts"] = [];
     const pushAlert = (what: string, date: string | null) => {
       if (!date) return;
-      const days = Math.round((new Date(date).getTime() - today.getTime()) / 86400_000);
+      const day = etDay(date);
+      if (!day) return;
+      const days = calendarDaysBetween(today, day);
       if (days <= 45) alerts.push({ what, expires_on: date, days });
     };
     pushAlert("Plate", v.plate_expires_on);

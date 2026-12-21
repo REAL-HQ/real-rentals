@@ -615,7 +615,7 @@ export function gapPeriod(id: string): "this_month" | "last_3" | "last_12" | "al
 }
 
 function categoryLabel(value: string): string {
-  return EXPENSE_CATEGORIES.find((item) => item.value === value)?.label ?? (value === "unknown" ? "Unknown" : value);
+  return EXPENSE_CATEGORIES.find((item) => item.value === value)?.label ?? formatStatusLabel(value);
 }
 
 // ------------------------------------------------------------------ form

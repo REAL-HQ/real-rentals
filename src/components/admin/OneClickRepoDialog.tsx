@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter } from "@/components/admin/modal";
 import { oneClickRepo } from "@/lib/ops-automation.functions";
 import { etToday } from "@/lib/money-rules";
+import { invalidateLedger } from "@/lib/ledger-refresh";
 
 export function OneClickRepoDialog({
   rentalId,
@@ -25,6 +26,7 @@ export function OneClickRepoDialog({
       const r = await run({ data: { rentalId, repoDate, note: note || null, vehicleStatus: "maintenance" } });
       if (!r.ok) { toast.error(r.error); return; }
       toast.success(`Repo saved. Recovery fee $${r.recoveryFee.amount.toFixed(2)}.`);
+      invalidateLedger();
       onSaved();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save the repo.");

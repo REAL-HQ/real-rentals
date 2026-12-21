@@ -15,6 +15,7 @@
 import { checkVin } from "@/lib/vin";
 import { presentSlots } from "@/lib/vehicle-doc-presence";
 import { isOilChangeItem, OIL_CHANGE_REMINDER_WINDOW_MILES } from "@/lib/oil-next-due";
+import { calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
 
 export const ONBOARDING_STATUS = "onboarding";
 
@@ -145,9 +146,9 @@ const SAFETY_ISSUE = new Set(["critical", "high", "safety", "urgent"]);
 const SAFETY_INCIDENT = new Set(["major", "total_loss"]);
 
 function daysUntil(date: string, today: Date): number {
-  const d = new Date(`${date.slice(0, 10)}T00:00:00`);
-  const t = new Date(today); t.setHours(0, 0, 0, 0);
-  return Math.round((d.getTime() - t.getTime()) / 86400_000);
+  const day = etDay(date);
+  if (!day) return 0;
+  return calendarDaysBetween(etToday(today), day);
 }
 const mdY = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split("-"); return `${m}-${d}-${y}`; };
 
