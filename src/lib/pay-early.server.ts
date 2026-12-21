@@ -184,6 +184,7 @@ export async function payRentEarlyCore(
 
   // 4. Settle the week on the site, audit, bell.
   const nextDue = addDaysIso(offer.dueDate, 7);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDue)) throw new Error("Invalid next due date");
   await d.admin.from("rentals").update({ next_payment_due: nextDue, payment_status: "current" })
     .eq("id", rental.id).or(`next_payment_due.is.null,next_payment_due.lt.${nextDue}`).then(() => {}, () => {});
   await d.admin.from("audit_log").insert({

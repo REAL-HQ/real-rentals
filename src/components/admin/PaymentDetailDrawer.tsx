@@ -49,7 +49,7 @@ export function PaymentDetailDrawer({
                   <SheetTitle className="truncate text-[16px] font-semibold text-[#111114]">{renterName}</SheetTitle>
                   <SheetDescription className="text-[12px] text-[#55555E]">{paymentCategoryLabel(payment)}{duration ? ` · ${duration}` : ""}</SheetDescription>
                 </div>
-                <div className="shrink-0 text-right text-[20px] font-semibold tabular-nums text-[#111114]">{usd(amount)}</div>
+                <div className="shrink-0 whitespace-nowrap text-right text-[20px] font-semibold tabular-nums text-[#111114]">{usd(amount)}</div>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <StatusPill status={statusLabel} tone={paymentStatusTone(statusLabel)} style={paymentStatusPillStyle(statusLabel)}>{statusLabel}</StatusPill>

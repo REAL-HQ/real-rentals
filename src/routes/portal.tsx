@@ -3,6 +3,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { SortableColumnHeader } from "@/components/admin/SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { chargeTypeLabel, enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
+import { isDueToday } from "@/lib/due-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { initialPortalTab, rememberPayIntent, wantsPay } from "@/lib/portal-pay-link";
 import { AddDriverCard } from "@/components/portal/AddDriverCard";
@@ -144,6 +145,12 @@ import {
   shellNavItemClass,
   shellSpace,
 } from "@/components/portal/ui";
+
+function portalPaymentStatusLabel(p: { status?: string | null; due_date?: string | null }) {
+  const st = String(p.status ?? "").toLowerCase();
+  if (["failed", "unpaid", "overdue", "past_due", "late", "pending", "current", "upcoming"].includes(st) && isDueToday(p.due_date)) return "Due Today";
+  return formatStatusLabel(p.status);
+}
 
 export const Route = createFileRoute("/portal")({
   head: () => ({
@@ -2363,7 +2370,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
   const paymentSort = useTableSort(data.payments, {
     date: { kind: "date", get: (p) => p.paid_date },
     type: { kind: "text", get: (p) => p.type },
-    status: { kind: "status", get: (p) => formatStatusLabel(p.status) },
+    status: { kind: "status", get: (p) => portalPaymentStatusLabel(p) },
     amount: { kind: "number", firstDir: "desc", get: (p) => p.amount },
   });
 
@@ -2434,12 +2441,12 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
               </div>
             </div>
           </div>
-          {(billing.pastDue ?? billing.paymentStatus === "past_due") && (
+          {billing.pastDue === true && (
             <div className="mt-4 rounded-lg bg-[rgba(255,59,48,0.10)] border border-[rgba(255,59,48,0.30)] text-[#D70015] text-sm p-3">
               Your rent payment is past due. Pay the balance below.
             </div>
           )}
-          {billing.pastDue === false && billing.paymentStatus === "past_due" && billing.outstandingCents > 0 && (
+          {billing.pastDue !== true && billing.paymentStatus === "past_due" && billing.outstandingCents > 0 && (
             <div className="mt-4 rounded-lg bg-[rgba(255,204,51,0.20)] border border-[rgba(255,204,51,0.40)] text-[#946800] text-sm p-3" data-testid="portal-due-today">
               Your rent payment is due today. Pay the balance below.
             </div>
@@ -2456,7 +2463,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
                 disabled={busy}
                 className="rounded-lg bg-real-red text-white text-sm px-4 py-2 disabled:opacity-50"
               >
-                {busy ? "Charging…" : `Pay Now — ${fmt(billing.outstandingCents / 100)}`}
+                {busy ? "Charging…" : `Pay Now ${fmt(billing.outstandingCents / 100)}`}
               </button>
             )}
             {!viewOnly && !billing.processing && (
@@ -2507,6 +2514,8 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
                       className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${
                         p.status === "paid"
                           ? "bg-[rgba(76,217,100,0.14)] text-[#1F7F36]"
+                          : portalPaymentStatusLabel(p) === "Due Today"
+                            ? "bg-[rgba(255,204,51,0.20)] text-[#946800]"
                           : ["failed", "unpaid", "overdue", "past_due", "late", "collections"].includes(String(p.status))
                             ? DANGER_BADGE
                             : p.status === "pending"
@@ -2514,7 +2523,7 @@ function PaymentsView({ data }: { data: DriverDashboard }) {
                               : "bg-[rgba(142,142,147,0.14)] text-[#636366]"
                       }`}
                     >
-                      {formatStatusLabel(p.status)}
+                      {portalPaymentStatusLabel(p)}
                     </span>
                   </td>
                   <td className="text-right">{fmt(p.amount)}</td>

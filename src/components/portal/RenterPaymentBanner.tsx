@@ -22,7 +22,7 @@ export function RenterPaymentBanner({
     >
       {pastDue ? (
         <>
-          Payment past due since {model.dueLabel} — call{" "}
+          Payment past due since {model.dueLabel}. Call{" "}
           <a href={phone.tel} className="font-medium underline">
             {phone.display}
           </a>

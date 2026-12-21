@@ -22,7 +22,7 @@ ok(/if \(body\.includes\(BLANK\)\) throw/.test(src), "a rendered body still carr
 ok(!/const body = opts\.body \?\?/.test(src), "  the unconditional override is gone, in any spelling");
 
 console.log("\nA BLOCKED AGREEMENT OFFERS NO SENDABLE DRAFT");
-ok(/body: blockers\.length \? null :/.test(src), "the preview withholds the body while blocked");
+ok(/if \(!blockers\.length\) \{[\s\S]{0,400}renderPreviewPdf/.test(src) && /pdfBase64/.test(src), "the preview withholds the body while blocked");
 ok(/blockers/.test(card), "the card reads blockers");
 ok(/This agreement cannot be sent yet/.test(card), "  and says so plainly");
 // Updated: there is no editable draft; Send is disabled while blocked and the
@@ -33,7 +33,7 @@ ok(/disabled=\{busy \|\| !preview\.canSend/.test(card), "  and the Send button h
 
 console.log("\nDATES COME FROM A LIVE RENTAL, OR THE AGREED FALLBACK");
 ok(/\.eq\("status", "active"\)/.test(src), "only an active rental is authoritative");
-ok(/\(fromRental \? rental\.end_date : null\) \?\? app\.contract_end_date/.test(src),
+ok(/\(\(fromRental \? rental\?\.end_date : null\) \?\? app\.contract_end_date/.test(src),
    "an open-ended live rental falls back to the agreed end date rather than blocking forever");
 ok(/endDate <= startDate/.test(src), "an end on or before the start is a blocker");
 // Home Address (street, city, state, ZIP) via the shared check (agreement-home-address.ts, v1.15).

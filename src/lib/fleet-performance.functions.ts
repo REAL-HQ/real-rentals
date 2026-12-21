@@ -19,6 +19,7 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
     const { etToday } = await import("@/lib/money-rules");
     const today = etToday();
     const win = performanceWindow(today, data.period);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(win.from)) throw new Error("Invalid performance window");
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     const [veh, rentals, payments, dailyPlans] = await Promise.all([
       supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),

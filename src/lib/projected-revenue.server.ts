@@ -12,6 +12,7 @@ import {
 import { tierAllows, type StaffTier } from "./roles";
 import type { DailyRentPlan } from "./rent-standing";
 import type { LedgerPayment } from "./rental-ledger";
+import type { DealRecord } from "./deal-schedule";
 
 export type ProjectedRevenueResponse =
   | { status: "forbidden"; summary: null }
@@ -41,7 +42,7 @@ export async function runProjectedRevenueSummary(input: {
   tier: StaffTier | null;
   today?: string;
   load: () => Promise<
-    | { ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans?: Map<string, DailyRentPlan>; rentRows?: LedgerPayment[] | null }
+    | { ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans?: Map<string, DailyRentPlan>; rentRows?: LedgerPayment[] | null; deals?: DealRecord[] | null }
     | { ok: false; reason: string }
   >;
 }): Promise<ProjectedRevenueResponse> {
@@ -56,6 +57,7 @@ export async function runProjectedRevenueSummary(input: {
     collected: loaded.collected,
     plans: loaded.plans ?? null,
     rentRows: loaded.rentRows ?? null,
+    deals: loaded.deals ?? null,
   });
   if (!summary) return { status: "unavailable", reason: "Could not build the week or month window", summary: null };
   return { status: "ready", summary };
@@ -64,7 +66,7 @@ export async function runProjectedRevenueSummary(input: {
 export async function loadProjectedRevenue(
   supabase: ProjectedRevenueClient,
   today: string,
-): Promise<{ ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans: Map<string, DailyRentPlan>; rentRows: LedgerPayment[] | null } | { ok: false; reason: string }> {
+): Promise<{ ok: true; rentals: PeriodRental[]; collected: CollectedRentRow[]; plans: Map<string, DailyRentPlan>; rentRows: LedgerPayment[] | null; deals: DealRecord[] } | { ok: false; reason: string }> {
   const { weekRange, monthRange } = await import("./projected-revenue");
   const week = weekRange(today);
   const month = monthRange(today);
@@ -128,7 +130,9 @@ export async function loadProjectedRevenue(
     const res = await supabase.from("payments").select(LEDGER_COLUMNS).in("rental_id", rentals.map((r) => r.id)).limit(5000);
     if (!res.error && res.data && res.data.length < 5000) rentRows = res.data.map((row) => ledgerPaymentFromRow(row));
   }
-  return { ok: true, rentals, collected, plans, rentRows };
+  const { rentalDeals } = await import("./deal-records.server");
+  const deals = rentals.length ? await rentalDeals(supabase, rentals.map((r) => r.id)) : [];
+  return { ok: true, rentals, collected, plans, rentRows, deals };
 }
 
 function mapRental(row: Record<string, unknown>): PeriodRental | null {

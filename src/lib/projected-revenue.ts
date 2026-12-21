@@ -19,6 +19,9 @@
 import { expectedInRange, scheduledRent, type LedgerPayment } from "./rental-ledger";
 import { businessWeek, collectedOn, monthRange as sharedMonthRange } from "./money-rules";
 import type { DailyRentPlan } from "./rent-standing";
+import { activeDeals, type DealRecord } from "./deal-schedule";
+import { expectedFromItems } from "./deal-resolver";
+import { scheduledItemsForRental } from "./week-calendar";
 import {
   dollarsToCents,
   etToday,
@@ -78,6 +81,8 @@ export function projectedRentCents(
   through: string,
   plans?: ReadonlyMap<string, DailyRentPlan> | null,
   rows?: readonly LedgerPayment[] | null,
+  deals?: readonly DealRecord[] | null,
+  today?: string,
 ): { cents: number; excludedMissingDue: number } {
   let cents = 0;
   let excludedMissingDue = 0;
@@ -98,7 +103,11 @@ export function projectedRentCents(
       // With the rental's payments rows: the same expected rent as Payments and the week calendar
       // (skipped weeks, moved deal balances, prorated rows).
       const mine = rows.filter((p) => p.rentalId === rental.id);
-      cents += dollarsToCents(expectedInRange({ rental: ledgerRental, payments: mine, from, through, dailyPlan: plan }).rent) ?? 0;
+      // Active rental_deals reshape expected rent the same way Payments and the week calendar do.
+      const rent = today && activeDeals(deals, rental.id).length
+        ? expectedFromItems(scheduledItemsForRental({ today, from, through, rental: ledgerRental, payments: mine, dailyPlan: plan, deals }).items).rent
+        : expectedInRange({ rental: ledgerRental, payments: mine, from, through, dailyPlan: plan }).rent;
+      cents += dollarsToCents(rent) ?? 0;
       continue;
     }
     const scheduled = scheduledRent(ledgerRental, from, through, plan);
@@ -131,13 +140,14 @@ export function buildProjectedRevenueSummary(input: {
   plans?: ReadonlyMap<string, DailyRentPlan> | null;
   /** Payments rows for the active rentals; when given, Projected follows the ledger. */
   rentRows?: readonly LedgerPayment[] | null;
+  deals?: readonly DealRecord[] | null;
 }): ProjectedRevenueSummary | null {
   const today = input.today ?? etToday();
   const week = weekRange(today);
   const month = monthRange(today);
   if (!week || !month) return null;
-  const weekProj = projectedRentCents(input.rentals, week.from, week.through, input.plans, input.rentRows);
-  const monthProj = projectedRentCents(input.rentals, month.from, month.through, input.plans, input.rentRows);
+  const weekProj = projectedRentCents(input.rentals, week.from, week.through, input.plans, input.rentRows, input.deals, today);
+  const monthProj = projectedRentCents(input.rentals, month.from, month.through, input.plans, input.rentRows, input.deals, today);
   return {
     today,
     week: {

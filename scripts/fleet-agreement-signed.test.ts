@@ -134,7 +134,7 @@ describe("notifyFleetAgreementSigned", () => {
 describe("wiring", () => {
   test("completeSigning notifies FLEET after archive, guarded by try/catch", () => {
     const s = readFileSync("src/lib/esign.server.ts", "utf8");
-    expect(s).toMatch(/archiveDocument\(admin, ag, null\);\s*\/\/ FLEET[^\n]*\n\s*try \{\s*const \{ notifyFleetAgreementSigned \}[\s\S]*?await notifyFleetAgreementSigned\(admin, args\.id\);\s*\} catch/);
+    expect(s).toMatch(/archiveDocument\(admin, ag, null\);[\s\S]*?try \{\s*const \{ notifyFleetAgreementSigned \}[\s\S]*?await notifyFleetAgreementSigned\(admin, args\.id\);\s*\} catch/);
     expect(fw.FLEET_AGREEMENT_EVENTS).toEqual(["agreement_signed_by_renter"]);
     expect(readFileSync("docs/fleet-webhooks.md", "utf8")).toContain("agreement_signed_by_renter");
   });

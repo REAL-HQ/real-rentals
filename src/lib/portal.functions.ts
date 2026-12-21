@@ -63,6 +63,7 @@ export type DriverDashboard = {
   payments: Array<{
     id: string;
     paid_date: string | null;
+    due_date?: string | null;
     amount: number;
     type: string;
     status: string;
@@ -290,7 +291,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
       appIds.length
         ? supabase
             .from("payments")
-            .select("id,paid_date,amount,type,status")
+            .select("id,paid_date,due_date,amount,type,status")
             .in("driver_id", appIds)
             .order("paid_date", { ascending: false, nullsFirst: false })
             .limit(60)
@@ -361,8 +362,10 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
 
     let weeks = 0;
     if (rental?.start_date) {
-      const start = new Date(rental.start_date).getTime();
-      weeks = Math.max(0, Math.floor((Date.now() - start) / (7 * 24 * 60 * 60 * 1000)));
+      const { etDay, etToday } = await import("@/lib/money-rules");
+      const { daysBetween } = await import("@/lib/rent-standing");
+      const start = etDay(String(rental.start_date));
+      if (start) weeks = Math.max(0, Math.floor(daysBetween(start, etToday()) / 7));
     }
 
     // The pre-rental panel cannot tell an approved applicant from a rejected
@@ -398,6 +401,7 @@ export const getDriverDashboard = createServerFn({ method: "GET" })
       payments: portalRecentPayments(paymentsRes.data ?? []).map((p: any) => ({
         id: p.id,
         paid_date: p.paid_date,
+        due_date: p.due_date ?? null,
         amount: Number(p.amount ?? 0),
         type: p.type,
         status: p.status,

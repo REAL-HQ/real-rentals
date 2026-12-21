@@ -3,7 +3,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createStripeClient, getStripeErrorMessage, type StripeEnv } from '@/lib/stripe.server';
 import { RENTAL_SUBSCRIPTION_COORDINATION_ENABLED } from '@/lib/record-rental-live-path';
 import { AUTOPAY_START_OFF_MESSAGE, RENTAL_AUTOPAY_START_ENABLED } from '@/lib/rental-autopay-flag';
-import { addDays, etToday } from '@/lib/money-rules';
+import { addDays, calendarDayNoonUtcUnix, etToday } from '@/lib/money-rules';
 
 const previewInput = (d: unknown): { previewDriverId?: string } => {
   const id = (d as any)?.previewDriverId;
@@ -293,8 +293,11 @@ export const startRentalAutopay = createServerFn({ method: 'POST' })
         invoice_settings: { default_payment_method: paymentMethodId },
       });
 
-      const startTs = rental.start_date
-        ? Math.max(Math.floor(new Date(rental.start_date as string).getTime() / 1000), Math.floor(Date.now() / 1000) + 60)
+      // Date-only start_date is an Eastern calendar day. new Date("YYYY-MM-DD") is UTC
+      // midnight, the evening before in ET, which would anchor Stripe a day early.
+      const startUnix = calendarDayNoonUtcUnix(typeof rental.start_date === "string" ? rental.start_date : null);
+      const startTs = startUnix != null
+        ? Math.max(startUnix, Math.floor(Date.now() / 1000) + 60)
         : Math.floor(Date.now() / 1000) + 60;
 
       const { chargeMetadataForRental } = await import('@/lib/stripe-charge-metadata.server');

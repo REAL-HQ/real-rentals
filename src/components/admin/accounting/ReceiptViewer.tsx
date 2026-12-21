@@ -104,11 +104,13 @@ export function ReceiptViewer({
   const [full, setFull] = useState(false);
   const file = files[index] ?? null;
   const pdf = file ? isPdfFile(file) : false;
+  const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
     setZoomIdx(2);
     setPage(1);
     setPages(1);
+    setImageFailed(false);
   }, [file?.url]);
 
   useEffect(() => {
@@ -160,8 +162,10 @@ export function ReceiptViewer({
       <div className="min-h-0 flex-1 overflow-auto p-4" data-viewer-control tabIndex={0} aria-label="Receipt">
         {pdf ? (
           <PdfPages url={file.url} zoom={zoom} page={page} onPages={setPages} />
+        ) : imageFailed ? (
+          <div className="flex flex-col items-center gap-2 p-8 text-[13px] text-[#55555E]" data-testid="receipt-image-fallback"><FileText className="h-8 w-8" /> Preview Not Available</div>
         ) : (file.mime ?? "").startsWith("image/") || !file.mime ? (
-          <img src={file.url} alt={file.name ?? "Receipt"} className="mx-auto block max-w-none rounded-sm bg-white shadow-sm" style={{ width: `${zoom * 100}%` }} data-testid="receipt-image" />
+          <img src={file.url} alt={file.name ?? "Receipt"} className="mx-auto block max-w-none rounded-sm bg-white shadow-sm" style={{ width: `${zoom * 100}%` }} data-testid="receipt-image" onError={() => setImageFailed(true)} />
         ) : (
           <div className="flex flex-col items-center gap-2 p-8 text-[13px] text-[#55555E]"><FileText className="h-8 w-8" /> Preview Not Available</div>
         )}

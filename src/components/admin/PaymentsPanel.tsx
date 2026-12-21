@@ -42,6 +42,7 @@ import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
+import { isDueToday } from "@/lib/due-today";
 import { dealDueKeys, isDealScheduledRow, rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
 import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
@@ -148,7 +149,7 @@ function fmtDate(iso?: string | null) {
 function isReservationFeePayment(p: { reason?: string | null; notes?: string | null }) {
   return p.reason === RESERVATION_FEE_REASON || /reservation_fee:/.test(String(p.notes ?? ""));
 }
-function paymentStatusLabel(p: { id?: string | null; status?: string | null; type?: string | null; reason?: string | null; notes?: string | null; due_date?: string | null }, moved?: ReadonlyMap<string, string>) {
+export function paymentStatusLabel(p: { id?: string | null; status?: string | null; type?: string | null; reason?: string | null; notes?: string | null; due_date?: string | null }, moved?: ReadonlyMap<string, string>) {
   // Under an active deal's Move Due line (else a legacy payment deal tag) the row is Due on the deal date,
   // not Overdue, until that day ends.
   const dealDue = (p.id ? moved?.get(String(p.id)) : undefined) ?? paymentDealDue(p as any);
@@ -159,10 +160,11 @@ function paymentStatusLabel(p: { id?: string | null; status?: string | null; typ
   if (isReservationFeePayment(p) && (p.status === "refunded" || refundReasonFromNotes(p.notes))) {
     return reservationFeeRefundedDetail(refundReasonFromNotes(p.notes));
   }
-  // An open charge due today (a toll, ticket or fee) is Due Today until the ET day ends.
+  // An open charge due today (rent, a toll, ticket or fee) is Due Today until the ET day ends,
+  // even when a charge attempt already failed.
   const st = String(p.status ?? "").toLowerCase();
   const due = String(dealDue ?? p.due_date ?? "").slice(0, 10);
-  if (["unpaid", "pending", "current", "upcoming"].includes(st) && due && due === etToday() && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit") return "Due Today";
+  if (["unpaid", "pending", "current", "upcoming", "overdue", "past_due", "late", "failed"].includes(st) && due && isDueToday(due) && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit") return "Due Today";
   return STATUS_LABEL[String(p.status ?? "")] ?? enumDisplayLabel(String(p.status ?? ""));
 }
 

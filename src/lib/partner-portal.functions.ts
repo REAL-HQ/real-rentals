@@ -224,10 +224,11 @@ export const getMyPartnerPerformance = createServerFn({ method: "POST" })
     const { etToday } = await import("@/lib/money-rules");
     const today = etToday();
     const win = performanceWindow(today, data.period);
-    const veh = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at").eq("partner_id", partner.id).neq("status", "sold").limit(500);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(win.from)) throw new Error("Invalid performance window");
+    const veh = await admin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").eq("partner_id", partner.id).neq("status", "sold").limit(500);
     if (veh.error) throw new Error(veh.error.message);
     const rows = ((veh.data ?? []) as any[]).filter(isPerformanceVehicle);
-    const ids = rows.map((v) => String(v.id));
+    const ids = rows.map((v) => String(v.id)).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
     const vehicles = rows.map((v) => ({ id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null, plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: null as string | null }));
     if (!ids.length) return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: [], rentals: [], payments: [] }) };
     const rentals = await admin.from("rentals").select("id,vehicle_id,status,start_date,end_date").in("vehicle_id", ids).neq("status", "cancelled").limit(5000);
@@ -239,8 +240,9 @@ export const getMyPartnerPerformance = createServerFn({ method: "POST" })
     if (payments.error) throw new Error(payments.error.message);
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
     const dailyPlans = await loadDailyRentPlans(admin);
-    const { loadPaymentCovers } = await import("@/lib/deal-records.server");
-    const { coverDueByPayment } = await import("@/lib/deal-schedule");
+    const { loadPaymentCovers, rentalDeals } = await import("@/lib/deal-records.server");
+    const { coverDueByPayment, movedDueByPayment } = await import("@/lib/deal-schedule");
     const weekCovers = coverDueByPayment(await loadPaymentCovers(admin, { rentalIds }));
-    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, weekCovers }) };
+    const movedDue = rentalIds.length ? movedDueByPayment(await rentalDeals(admin, rentalIds)) : null;
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, weekCovers, movedDue, listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
   });

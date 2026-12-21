@@ -115,8 +115,8 @@ const details = readFileSync("src/components/admin/BookingDetails.tsx", "utf8");
 const pairs = [
   ["space-y-6", "max-lg:min-w-0 space-y-6", "overview root at lg"],
   [
-    "flex items-center gap-3 px-5 py-3 border-b border-[#F4F4F6] last:border-0 hover:bg-[#FAFAFB] transition-colors",
-    "flex flex-wrap items-center max-lg:gap-x-3 max-lg:gap-y-2 border-b border-[#F4F4F6] px-4 py-3 last:border-0 transition-colors hover:bg-[#FAFAFB] sm:px-5 lg:flex-nowrap lg:gap-3",
+    "flex items-center gap-3 px-5 py-3 hover:bg-[#FAFAFB] transition-colors",
+    "flex flex-wrap items-center max-lg:gap-x-3 max-lg:gap-y-2 px-4 py-3 transition-colors hover:bg-[#FAFAFB] sm:px-5 lg:flex-nowrap lg:gap-3",
     "application row at lg",
   ],
   [

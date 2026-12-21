@@ -572,7 +572,7 @@ export function ApplicantDocuments({
                           >
                             <span className="relative block h-14 w-20 shrink-0 overflow-hidden rounded-md border border-[#EDEDF0] bg-[#FAFAFB]">
                               {d.url && isImageDoc(d) ? (
-                                <img src={d.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                                <DocCoverThumb url={d.url} />
                               ) : d.url && isPdfDoc(d) ? (
                                 <PdfThumbnail url={d.url} label={fileName} />
                               ) : (
@@ -790,4 +790,16 @@ export function ApplicantDocuments({
       /> : null}
     </div>
   );
+}
+
+function DocCoverThumb({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="absolute inset-0 grid place-items-center text-[#9A9AA3]">
+        <FileText className="h-4 w-4" />
+      </span>
+    );
+  }
+  return <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" onError={() => setFailed(true)} />;
 }

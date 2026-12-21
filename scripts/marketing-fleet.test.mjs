@@ -420,7 +420,7 @@ ok(
   "the empty state offers the catalog instead of a dead end",
 );
 ok(
-  /Availability changes daily\.\s+Start your application and we will confirm your car on a quick call\./.test(fleet) &&
+  /These are the types of vehicles we regularly offer\.\s+Availability changes daily\./.test(fleet) &&
     !/Availability changes daily\s*—/.test(fleet),
   "the fleet intro is two plain sentences with no em dash",
 );

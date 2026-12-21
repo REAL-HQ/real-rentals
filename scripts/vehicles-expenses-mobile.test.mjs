@@ -103,8 +103,8 @@ const pairs = [
     "vehicles card at lg",
   ],
   [
-    "mt-3 flex gap-2",
-    "mt-3 flex gap-2 max-lg:flex-wrap",
+    "mt-3 flex items-center justify-end gap-2",
+    "mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap",
     "vehicles card actions at lg",
   ],
   [

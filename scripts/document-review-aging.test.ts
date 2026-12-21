@@ -123,7 +123,7 @@ describe("document review aging", () => {
     );
     assert.equal(
       awaitingReviewCategory({ category: "insurance", is_current: true, review_status: "uploaded" }),
-      "insurance_card",
+      null,
     );
     assert.equal(
       awaitingReviewCategory({ category: " license_front ", is_current: true, review_status: "uploaded" }),
@@ -167,7 +167,7 @@ describe("document review aging", () => {
     assert.equal(result.failed, false);
     assert.deepEqual(
       result.categories.map((category) => category.key),
-      ["insurance_card", "license_front", "license_back"],
+      ["income", "license_front", "license_back"],
     );
     const front = result.categories.find((category) => category.key === "license_front");
     assert.deepEqual(
@@ -177,10 +177,7 @@ describe("document review aging", () => {
     assert.equal(front?.rows[0]?.days, 2);
     assert.equal(front?.rows[2]?.name, "Unnamed Applicant");
     assert.equal(front?.oldestDays, 2);
-    const insurance = result.categories[0];
-    assert.equal(insurance?.oldestDays, 3);
-    assert.equal(insurance?.rows.length, 1);
-    assert.equal(insurance?.rows[0]?.name, "Ada Lovelace");
+    assert.equal(result.categories.some((category) => category.key === "insurance" || category.key === "insurance_card"), false);
     const future = front?.rows.find((row) => row.id === "future");
     assert.equal(future?.days, null);
     assert.equal(waitingDayLabel(future?.days ?? null), "Unknown");
@@ -188,13 +185,14 @@ describe("document review aging", () => {
     assert.equal(result.categories.some((category) => category.rows.some((row) => row.id === "verified")), false);
     assert.equal(result.categories.some((category) => category.rows.some((row) => row.id === "rejected")), false);
     assert.equal(result.categories.some((category) => category.rows.some((row) => row.id === "superseded")), false);
-    assert.equal(result.categories.some((category) => category.rows.some((row) => row.id === "trip" || row.id === "proof")), false);
+    assert.equal(result.categories.some((category) => category.rows.some((row) => row.id === "proof")), false);
+    assert.equal(result.categories.some((category) => category.key === "income" && category.rows.some((row) => row.id === "trip")), true);
   });
 
   it("orders equal oldest waits by the required-document list", () => {
     const result = buildDocumentReviewAging({
       documents: [
-        doc({ id: "ins", category: "insurance_card", created_at: "2026-03-08T05:00:00.000Z" }),
+        doc({ id: "back", category: "license_back", created_at: "2026-03-08T05:00:00.000Z" }),
         doc({ id: "front", category: "license_front", created_at: "2026-03-08T05:00:00.000Z" }),
       ],
       applications: [{ id: "ada", full_name: "Ada Lovelace" }],
@@ -203,7 +201,7 @@ describe("document review aging", () => {
     });
     assert.deepEqual(
       result.categories.map((category) => category.key),
-      ["license_front", "insurance_card"],
+      ["license_front", "license_back"],
     );
     assert.equal(result.categories[0]?.oldestDays, 1);
     assert.equal(result.categories[1]?.oldestDays, 1);
@@ -486,11 +484,13 @@ describe("document review aging pages", () => {
     assert.equal(Math.max(...batches), 100);
     assert.deepEqual(
       result.categories.map((category) => category.key),
-      ["license_front"],
+      ["income", "license_front"],
     );
-    assert.equal(result.categories[0]?.count, 101);
-    assert.equal(result.categories[0]?.rows.some((row) => row.id === "doc-100"), true);
-    assert.equal(result.categories[0]?.rows.some((row) => row.id === "verified" || row.id === "old" || row.id === "trip"), false);
+    const fronts = result.categories.find((category) => category.key === "license_front");
+    assert.equal(fronts?.count, 101);
+    assert.equal(fronts?.rows.some((row) => row.id === "doc-100"), true);
+    assert.equal(result.categories.some((category) => category.rows.some((row) => row.id === "verified" || row.id === "old")), false);
+    assert.equal(result.categories.some((category) => category.key === "income" && category.rows.some((row) => row.id === "trip")), true);
   });
 
   it("drops uploads whose applicant was soft-deleted", async () => {
@@ -544,7 +544,7 @@ describe("document review aging flag off", () => {
     writeFileSync(`${out}/stub/supabase.js`, readFileSync("scripts/fake-supabase.src.mjs", "utf8"));
     writeFileSync(
       `${out}/stub/react-start.js`,
-      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\nexport const createMiddleware = () => ({ server: (fn) => fn });\n`,
+      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\n`,
     );
     writeFileSync(`${out}/stub/auth-middleware.js`, `export const requireSupabaseAuth = {};`);
     const alias = [

@@ -51,7 +51,7 @@ check(!vehicles.includes("admin-sticky-bar flex flex-col lg:flex-row"), "the old
 check(!vehicles.includes("self-start lg:self-auto"), "the old lg: action row is gone");
 for (const c of ["TOOLBAR.search", "TOOLBAR.select", "TOOLBAR.button", "TOOLBAR.primary", "TOOLBAR.segmented"]) check(vehicles.includes(c), `Vehicles uses ${c}`);
 check(vehicles.includes("Add Vehicle") && vehicles.includes("fleet_inbox") && vehicles.includes('data-testid="fleet-readiness"'), "Add Vehicle, Import and Fleet readiness stay");
-check(vehicles.includes("const VEHICLE_TOOLBAR") && vehicles.includes('w-[7.75rem]') && vehicles.includes('replace("h-9", "h-8")'), "Vehicles derives a compact 100%-desktop toolbar from the shared controls");
+check(vehicles.includes("const VEHICLE_TOOLBAR") && vehicles.includes("h-8 w-full min-w-0") && vehicles.includes('replace("h-9", "h-8")'), "Vehicles derives a compact 100%-desktop toolbar from the shared controls");
 check(vehicles.includes("text-[13px]") && vehicles.includes("[&_td]:py-1") && vehicles.includes("[&_th]:py-1.5"), "Vehicles compacts table type and row spacing without changing shared tables");
 
 // 5. Top search is visible and clearable.
@@ -64,19 +64,19 @@ check(/const hasActiveFilters = topSearch !== "" \|\|/.test(vehicles), "top sear
 check(/function clearAll\(\)[\s\S]{0,250}onClearExternalSearch\?\.\(\)/.test(vehicles), "Clear also clears the top search");
 check(vehicles.includes("No Vehicles Match “${topSearch}”") && vehicles.includes("The top search “${topSearch}” is also applied here"), "empty state names the top search instead of a bare No Matching Vehicles");
 check(/action=\{hasActiveFilters \? <button onClick=\{clearAll\}/.test(vehicles), "empty state offers Clear Filters");
-check(admin.includes('<VehiclesPanel externalSearch={globalSearch} onClearExternalSearch={() => setGlobalSearch("")}'), "admin wires the clear back to the top search box");
+check(admin.includes('tab === "vehicles" && <VehiclesPanel') && admin.includes("listState={{ q: search?.q"), "admin wires Vehicles list search from the URL");
 
 
 // Ordinal is a separate first column; the table's old Unit cell is now a
 // private staff thumbnail/slideshow, while cards retain their unit identifier.
-check(/aria-label="Row Number">#<\/th>\s*<th[^>]*>Vehicle/.test(vehicles), "narrow # column precedes the shared Vehicle cell");
+check(/aria-label="Row Number">#<\/th>\s*<SortableColumnHeader label="Vehicle"/.test(vehicles), "narrow # column precedes the shared Vehicle cell");
 check(vehicles.includes("<VehicleListCell"), "table identity cells use the shared vehicle cell with the list gallery");
 check(vehicles.includes('{v.unit_number ?? ""}'), "unit identifiers stay unchanged in cards");
 check(vehicles.includes("async function openPhotos") && vehicles.includes("event.stopPropagation();") && vehicles.includes("<VehiclePhotoViewer"), "thumbnail clicks stop row navigation and open the shared slideshow");
-check((vehicles.match(/rows\.map\(\(v, index\)/g) ?? []).length === 2 && (vehicles.match(/rowNumber\(index\)/g) ?? []).length === 2, "table and cards use the same visible ordinal");
+check(vehicles.includes("rows.map((v, index)") && vehicles.includes("sortedVehicles.rows.map((v, index)") && (vehicles.match(/rowNumber\(index\)/g) ?? []).length === 2, "table and cards use the same visible ordinal");
 check(vehicles.includes('vehicleRowNumber(result?.page ?? page, result?.pageSize ?? VEHICLE_LIST_PAGE_SIZE, index)'), "placeholder rows retain their returned page numbers while fetching");
-check(vehicles.includes('vehicles total${archivedcount > 0') && vehicles.includes('unlisted') && vehicles.includes('{total} matching'), "fleet scope and filtered counts are explicitly labeled");
-check(vehicles.includes('Loading vehicle total…') && vehicles.includes('Vehicle total unavailable'), "loading and missing counts never invent a zero");
+check(vehicles.includes("Vehicles Total") && vehicles.includes("Unlisted") && vehicles.includes("{total} Matching"), "fleet scope and filtered counts are explicitly labeled");
+check(vehicles.includes("Loading Vehicle Total…") && vehicles.includes("Vehicle Total Unavailable"), "loading and missing counts never invent a zero");
 check(!vehicles.includes('colSpan='), "empty and loading states are outside the table, so no stale colspans");
 
 console.log(`${checks} admin toolbar checks passed`);

@@ -180,8 +180,8 @@ for (const [before, after, label] of pairs) sameAtLg(before, after, label);
 
 const present = [
   [drivers, "max-lg:min-w-0", "drivers list can shrink inside the admin column"],
-  [drivers, "admin-sticky-bar mb-4 flex flex-col gap-2 text-xs", "drivers filters stack; chips wrap at every width"],
-  [drivers, "flex min-w-0 flex-wrap items-center gap-2", "drivers chips wrap without a horizontal scroller"],
+  [drivers, "admin-sticky-bar mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs", "drivers filters stack; chips wrap at every width"],
+  [drivers, "flex min-w-0 items-center gap-2 overflow-x-auto pb-1", "drivers chips stay in the sticky filter row"],
   [drivers, "data-contact-filter", "the contact status filter stays"],
   [drivers, "Merge Duplicates", "merge duplicates stays"],
   [drivers, "w-full table-fixed text-sm", "the drivers table is fixed-width with no min-width scroll"],
@@ -228,7 +228,7 @@ const mounts = [
   ["STALLED_APPLICATIONS_ENABLED === true", "stalled applications render only when the flag is true"],
 ];
 for (const [needle, label] of mounts) check(drivers.includes(needle), label);
-check(payments.includes("COLLECTIONS_WATCH_STATUSES"), "payments still uses the collections watch statuses");
+check(readFileSync("src/lib/payments-summary.ts", "utf8").includes("COLLECTIONS_WATCH_STATUSES"), "payments still uses the collections watch statuses");
 
 const flags = [
   ["src/lib/onboarding-checklist.ts", "ONBOARDING_CHECKLIST_ENABLED: boolean = false"],

@@ -200,7 +200,7 @@ try {
     // Owed statuses only, without 'collections' (a row reaches Collections only through a move).
     assert.match(add, /\{STATUS_MENU_OPTIONS\.map\(\(s\) => \(/);
     assert.doesNotMatch(add, /\{STATUSES\.map/, "Add Payment offers paid, refunded or waived");
-    assert.match(readFileSync("src/routes/admin.tsx", "utf8"), /<PaymentsPanel [^>]*tier=\{tier\}/);
+    assert.match(readFileSync("src/components/admin/accounting/AccountingPanel.tsx", "utf8"), /<PaymentsPanel[\s\S]*tier=\{tier\}/);
   });
 } finally {
   rmSync(out, { recursive: true, force: true });

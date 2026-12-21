@@ -664,7 +664,7 @@ export async function listSwaps(admin: Admin, scope: { rentalId?: string | null;
     .order("created_at", { ascending: true })
     .limit(100);
   if (scope.rentalId) q = q.eq("rental_id", scope.rentalId);
-  if (scope.vehicleId) q = q.or(`from_vehicle_id.eq.${scope.vehicleId},to_vehicle_id.eq.${scope.vehicleId}`);
+  if (scope.vehicleId && /^[0-9a-f-]{36}$/i.test(scope.vehicleId)) q = q.or(`from_vehicle_id.eq.${scope.vehicleId},to_vehicle_id.eq.${scope.vehicleId}`);
   const r = await q;
   if (r.error) return { installed: !tableMissing(r.error, VEHICLE_SWAPS_TABLE), entries: [] };
   return {

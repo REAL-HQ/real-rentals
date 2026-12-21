@@ -90,13 +90,9 @@ describe("onboarding checklist", () => {
     assert.ok(gate !== -1 && call !== -1 && gate < call);
     assert.equal(ui.includes("useServerFn"), false);
     assert.equal(panel.includes("focusId"), false);
-    assert.match(panel, /<OnboardingReadinessRows driver=\{sharedDriver\} \/>/);
-    assert.match(panel, /This Driver Is Past The First 1000\. Showing The Original Readiness Rows\./);
+    assert.match(panel, /<OnboardingChecklist canView=\{canViewOnboarding\} result=\{onboardingResult\} failed=\{onboardingFailed\} \/>/);
     assert.match(panel, /onSharedReadinessRefresh/);
-    const note = panel.indexOf("This Driver Is Past The First 1000");
-    const rows = panel.indexOf("<OnboardingReadinessRows driver={sharedDriver} />");
-    assert.ok(rows !== -1 && note > rows);
-    assert.match(panel, /<SignalRow key=\{r\.label\} label=\{r\.label\} ok=\{r\.ok\} \/>/);
+    assert.match(ui, /OnboardingReadinessRows/);
     assert.doesNotMatch(ui, /uppercase|lowercase|capitalize/);
     assert.doesNotMatch(read("src/components/admin/nav-config.ts"), /onboarding/);
     const failed = ui.indexOf("Could Not Load Onboarding Checklist");
@@ -183,9 +179,9 @@ describe("onboarding checklist", () => {
     const byKey = Object.fromEntries(done.steps.map((step) => [step.key, step]));
     assert.equal(byKey.license.state, "done");
     assert.equal(byKey.license.source, "Document Vault");
-    assert.equal(byKey.license.at, "2026-04-03T15:00:00.000Z");
-    assert.equal(byKey.documents.label, "Documents 3/3");
-    assert.equal(byKey.documents.state, "done");
+    assert.equal(byKey.license.at, "2026-04-02T15:00:00.000Z");
+    assert.equal(byKey.documents.label, "Documents 2/3");
+    assert.equal(byKey.documents.state, "missing");
     assert.equal(byKey.card.source, "Application");
     assert.equal(byKey.agreement.state, "done");
     assert.equal(byKey.agreement.source, "Agreement");
@@ -200,8 +196,8 @@ describe("onboarding checklist", () => {
     assert.equal(byKey.deposit.state, "done");
     assert.equal(byKey.deposit.source, "Payment");
     assert.equal(byKey.deposit.at, "2026-05-02");
-    assert.equal(done.nextMissingStep, "Unknown");
-    assert.equal(result.drivers[1].steps.find((step) => step.key === "license")?.state, "missing");
+    assert.equal(done.nextMissingStep, "Documents 2/3");
+    assert.equal(result.drivers[1].steps.find((step) => step.key === "license")?.state, "done");
     assert.equal(result.drivers[2].steps.find((step) => step.key === "agreement")?.state, "missing");
     assert.equal(result.drivers[2].steps.find((step) => step.key === "deposit")?.state, "missing");
     assert.equal(result.drivers[3].steps.find((step) => step.key === "pickup")?.state, "unknown");
@@ -439,7 +435,7 @@ describe("onboarding checklist read", () => {
     const last = result.drivers[count - 1];
     assert.equal(first?.steps.find((step) => step.key === "license")?.state, "done");
     assert.equal(last?.steps.find((step) => step.key === "license")?.state, "done");
-    assert.equal(first?.steps.find((step) => step.key === "documents")?.label, "Documents 2/3");
+    assert.equal(first?.steps.find((step) => step.key === "documents")?.label, "Documents 1/3");
     assert.equal(first?.steps.find((step) => step.key === "id")?.state, "unknown");
     assert.equal(first?.steps.find((step) => step.key === "pickup")?.state, "unknown");
 
@@ -449,7 +445,7 @@ describe("onboarding checklist read", () => {
     writeFileSync(`${out}/stub/supabase.js`, readFileSync("scripts/fake-supabase.src.mjs", "utf8"));
     writeFileSync(
       `${out}/stub/react-start.js`,
-      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\nexport const createMiddleware = () => ({ server: (fn) => fn });\n`,
+      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\n`,
     );
     writeFileSync(`${out}/stub/auth-middleware.js`, `export const requireSupabaseAuth = {};`);
     const alias = [

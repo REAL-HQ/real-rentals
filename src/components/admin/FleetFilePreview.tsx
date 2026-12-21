@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { canThumb, lightboxShouldRequest, previewKind, typeLabel, type PreviewState, type PreviewStore } from "@/lib/fleet-file-preview";
@@ -18,6 +18,7 @@ export function FleetFileThumb({ item, store, onOpen }: { item: Item; store: Pre
   const ref = useRef<HTMLButtonElement>(null);
   const thumb = canThumb(item);
   const p = usePreview(store, item.document_id);
+  const [imgFailed, setImgFailed] = useState(false);
   useEffect(() => {
     if (!thumb || !store || !item.document_id || p) return;
     const el = ref.current;
@@ -31,7 +32,8 @@ export function FleetFileThumb({ item, store, onOpen }: { item: Item; store: Pre
   const name = item.file_name ?? "file";
   let inner;
   if (!item.document_id) inner = <span className="text-[10px] font-semibold text-[#55555E]">{typeLabel(kind, name)}</span>;
-  else if (thumb && p?.state === "ready") inner = <img src={p.url} alt="" className="h-full w-full object-cover" />;
+  else if (thumb && p?.state === "ready" && !imgFailed) inner = <img src={p.url} alt="" className="h-full w-full object-cover" onError={() => setImgFailed(true)} />;
+  else if (thumb && imgFailed) inner = <span className="text-[10px] font-semibold text-[#946800]">No Preview</span>;
   else if (thumb && (!p || p.state === "loading")) inner = <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-[#9A9AA3]" />;
   else if (p?.state === "restricted") inner = <span className="text-[10px] font-semibold text-[#55555E]">Restricted</span>;
   else if (thumb && p?.state === "error") inner = <span className="text-[10px] font-semibold text-[#946800]">No Preview</span>;

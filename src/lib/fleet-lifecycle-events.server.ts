@@ -25,6 +25,9 @@
 import { docsSummary, enqueueFleetEvent, type FleetEvent } from "@/lib/fleet-webhook.server";
 import { missingItems } from "@/lib/missing-items";
 import { summarizeBalance } from "@/lib/fleet-status.server";
+import { renterBalance } from "@/lib/renter-balance";
+import { LEDGER_PAYMENT_COLUMNS, LEDGER_RENTAL_COLUMNS } from "@/lib/rental-ledger";
+import { etToday } from "@/lib/money-rules";
 
 type Admin = any;
 export const FLEET_LIFECYCLE_EVENTS_KEY = "fleet_lifecycle_events";
@@ -70,7 +73,7 @@ export async function planLifecycleEvents(admin: Admin, now: Date, windowMs = LI
   for (const a of audits) if (a.action !== "document.delivery_failed" && a.entity_id) rentalIds.add(String(a.entity_id));
   for (const p of payments) if (p.rental_id) rentalIds.add(String(p.rental_id));
   const [rentRes, agrRes] = await Promise.all([
-    rentalIds.size ? admin.from("rentals").select("id,application_id,vehicle_id,status,start_date,end_date,weekly_rate,autopay_active,balance_due_cents").in("id", [...rentalIds]) : Promise.resolve({ data: [] }),
+    rentalIds.size ? admin.from("rentals").select(`${LEDGER_RENTAL_COLUMNS},application_id`).in("id", [...rentalIds]) : Promise.resolve({ data: [] }),
     agreementIds.length ? admin.from("agreements").select("id,application_id,status,email_status,sms_status,email_error,sms_error,sent_at").in("id", agreementIds) : Promise.resolve({ data: [] }),
   ]);
   const rentals = new Map(arr(rentRes).map((r) => [String(r.id), r]));
@@ -85,7 +88,7 @@ export async function planLifecycleEvents(admin: Admin, now: Date, windowMs = LI
   const [appRes, allDocsRes, rentalPayRes] = await Promise.all([
     ids.length ? admin.from("applications").select("id,full_name,status,address,profile_screenshot_url,license_photo_url,income_proof_url,vehicle_size,pickup_date,expected_duration,gig_status,drive_type").in("id", ids) : Promise.resolve({ data: [] }),
     docs.length ? admin.from("documents").select("driver_id,category,review_status,is_current").in("driver_id", [...new Set(docs.map((d) => String(d.driver_id)))]) : Promise.resolve({ data: [] }),
-    payments.length ? admin.from("payments").select("id,rental_id,type,amount,late_fees,balance_due,due_date,status").in("rental_id", [...new Set(payments.map((p) => p.rental_id).filter(Boolean))]) : Promise.resolve({ data: [] }),
+    payments.length ? admin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", [...new Set(payments.map((p) => p.rental_id).filter(Boolean))]) : Promise.resolve({ data: [] }),
   ]);
   const apps = new Map(arr(appRes).map((a) => [String(a.id), a]));
   const docsBy = new Map<string, any[]>();
@@ -93,6 +96,21 @@ export async function planLifecycleEvents(admin: Admin, now: Date, windowMs = LI
   const payBy = new Map<string, any[]>();
   for (const p of arr(rentalPayRes)) if (p.rental_id) (payBy.get(p.rental_id) ?? payBy.set(p.rental_id, []).get(p.rental_id)!).push(p);
   const nameOf = (id: string | null | undefined) => (id ? apps.get(String(id))?.full_name ?? null : null);
+  const today = etToday(now);
+  const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+  const { rentalDeals } = await import("@/lib/deal-records.server");
+  const dailyPlans = await loadDailyRentPlans(admin);
+  const deals = rentalIds.size ? await rentalDeals(admin, [...rentalIds]) : [];
+  const balanceOf = (rentalId: string, rental: Record<string, unknown> | null) => {
+    const rows = payBy.get(rentalId) ?? [];
+    if (!rental) return summarizeBalance(rows, rental, now);
+    try {
+      const shared = renterBalance({ today, rental, payments: rows, dailyPlan: dailyPlans.get(rentalId) ?? null, deals });
+      return { ...summarizeBalance(rows, rental, now), total_owed: shared.total_owed, overdue_owed: shared.overdue_owed, late_fees_owed: shared.late_fees_owed, open_rows: shared.open_rows, payment_status: shared.payment_status };
+    } catch {
+      return summarizeBalance(rows, rental, now);
+    }
+  };
 
   const out: Planned[] = [];
   for (const d of docs) {
@@ -124,7 +142,7 @@ export async function planLifecycleEvents(admin: Admin, now: Date, windowMs = LI
     const base = {
       payment_id: p.id, rental_id: p.rental_id ?? null, lead_id: lead, name: nameOf(lead), type: p.type ?? null,
       amount: num(p.amount), late_fees: num(p.late_fees), due_date: p.due_date ?? null, autopay: rental ? rental.autopay_active === true : null,
-      balance: p.rental_id ? summarizeBalance(payBy.get(String(p.rental_id)) ?? [], rental, new Date()) : null,
+      balance: p.rental_id ? balanceOf(String(p.rental_id), rental) : null,
       admin_url: adminUrl(lead),
     };
     if (p.status === "paid") {

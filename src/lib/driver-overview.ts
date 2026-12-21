@@ -93,7 +93,7 @@ export function driverOverview(
   if (billing?.processing) status = "Processing";
   // Past Due only when the ledger says something was due before today (ET). A stored past_due
   // whose only unpaid item is due today reads Due Today (due-today.ts, Dolmar Dec 15 2026).
-  else if (billing?.pastDue ?? billing?.paymentStatus === "past_due") status = "Past Due";
+  else if (billing?.pastDue === true) status = "Past Due";
   else if (owedCents > 0) status = billing?.paymentStatus === "past_due" ? "Due Today" : "Due Now";
   const nextDate = rental?.next_due?.date ?? rental?.next_payment_due ?? null;
   const nextAmount = rental ? rental.next_due?.amount ?? rental.weekly_rate : null;

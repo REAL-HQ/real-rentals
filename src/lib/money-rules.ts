@@ -128,6 +128,17 @@ export function etYmdOf(date: Date): string | null {
   return date instanceof Date && !Number.isNaN(date.getTime()) ? etToday(date) : null;
 }
 
+/**
+ * Unix seconds at noon UTC on a YYYY-MM-DD calendar day. Noon keeps the same
+ * Eastern date; parsing the date as UTC midnight would land on the previous ET evening.
+ */
+export function calendarDayNoonUtcUnix(day: string | null | undefined): number | null {
+  const d = String(day ?? "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const ms = Date.parse(`${d}T12:00:00Z`);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+}
+
 /** Eastern calendar date of a date-only value or a timestamp; null when unreadable. */
 export function etDay(value: string | null | undefined): string | null {
   const v = String(value ?? "").trim();

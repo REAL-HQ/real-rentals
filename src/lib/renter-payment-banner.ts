@@ -83,7 +83,7 @@ export function renterPaymentBanner(
       dueLabel,
       amountLabel,
       phoneDisplay: phone,
-      text: `Payment past due since ${dueLabel} — call ${phone}`,
+      text: `Payment past due since ${dueLabel}. Call ${phone}`,
     };
   }
   return {

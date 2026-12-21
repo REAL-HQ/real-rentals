@@ -369,7 +369,7 @@ function RecentSends({ rows }: { rows: LogRow[] }) {
             <div className="min-w-0 flex-1">
               <div className="text-xs text-muted-foreground">
                 {r.channel.toUpperCase()} → {r.to_address}
-                {r.kind ? ` · ${r.kind}` : ""} · {fmtDateTime(r.created_at)}
+                {r.kind ? ` · ${formatStatusLabel(r.kind)}` : ""} · {fmtDateTime(r.created_at)}
               </div>
               <p className="truncate">{r.body}</p>
               {r.error ? <p className="text-xs text-[#D03020]">{r.error}</p> : null}

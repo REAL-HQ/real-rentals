@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { MapPin } from "lucide-react";
 import {
   ADMIN_ROLE_SUBSECTION,
@@ -175,6 +176,7 @@ function PhotoTile({
   const isVideo = mediaTypeOf(photo).startsWith("video");
   const isHeic = String(photo.mime_type ?? "").toLowerCase() === "image/heic";
   const alt = photo.caption ?? angleLabel(photo);
+  const [failed, setFailed] = useState(false);
 
   const open = () => {
     if (url && onPreview) onPreview(url);
@@ -192,9 +194,9 @@ function PhotoTile({
         >
           HEIC Photo
         </button>
-      ) : url ? (
+      ) : url && !failed ? (
         <button type="button" onClick={open} className="block w-full">
-          <img src={url} alt={alt} className="h-24 w-full object-cover" />
+          <img src={url} alt={alt} className="h-24 w-full object-cover" onError={() => setFailed(true)} />
         </button>
       ) : (
         <div className="h-24 w-full grid place-items-center text-[11px] text-[#9A9AA3]">Unavailable</div>

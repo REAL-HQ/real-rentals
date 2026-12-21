@@ -460,7 +460,6 @@ test("count-checked pages, failed reads, and the second application batch", asyn
       const api = { middleware: () => api, handler: (fn) => fn };
       return api;
     };
-    export const createMiddleware = () => ({ server: (fn) => fn });
     `,
   );
   writeFileSync(path.join(dir, "auth.mjs"), "export const requireSupabaseAuth = {};\n");

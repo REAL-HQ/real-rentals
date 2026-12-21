@@ -105,9 +105,9 @@ describe("driver document expiry", () => {
     assert.equal(panel.match(/documentListStatus\(docExpiry, [a-z]+\.id, docRowsById\)/g)?.length, 3);
     assert.match(panel, /tncTracked=\{docExpiry\?\.tncTracked === true\}/);
     assert.match(panel, /docFilter === "all"/);
-    assert.match(panel, /colSpan=\{DRIVER_DOC_EXPIRY_ENABLED === true && driversLoaded && canSeeSensitive \? 11 : 10\}/);
+    assert.match(panel, /colSpan=\{\(DRIVER_DOC_EXPIRY_ENABLED === true && driversLoaded && canSeeSensitive \? 9 : 8\)\}/);
     assert.doesNotMatch(ui, /uppercase|lowercase|capitalize/);
-    assert.doesNotMatch(read("src/components/admin/nav-config.ts"), /doc-expiry|Documents/);
+    assert.doesNotMatch(read("src/components/admin/nav-config.ts"), /doc-expiry|driver-doc-expiry/);
     assert.doesNotMatch(read("src/routes/admin.tsx"), /DriverDocExpiry|driver-doc-expiry/);
     assert.match(ui, /Expired/);
     assert.match(ui, /Expires In 30 Days/);
@@ -310,7 +310,7 @@ describe("driver document expiry read", () => {
     writeFileSync(`${out}/stub/supabase.js`, readFileSync("scripts/fake-supabase.src.mjs", "utf8"));
     writeFileSync(
       `${out}/stub/react-start.js`,
-      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\nexport const createMiddleware = () => ({ server: (fn) => fn });\n`,
+      `export const createServerOnlyFn = (fn) => fn; export const createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m; }; export const createServerFn = () => { const api = { middleware: () => api, handler: (fn) => fn }; return api; };\n`,
     );
     writeFileSync(`${out}/stub/auth-middleware.js`, `export const requireSupabaseAuth = {};`);
     const alias = [
