@@ -4,14 +4,26 @@
 // add-on invoice and credits go on as a credit note. Re-runs are idempotent
 // through invoice-item / credit-note metadata.
 //
+// Credits on a Stripe invoice are only the ones that still belong on THAT
+// invoice: deal stripe_sync is not not_needed, the credit's Eastern due /
+// through date is not before the invoice billing day, and the credit is not
+// already paid, allocated, or consumed on a finalized/paid invoice.
+//
 // Never voids a rent invoice. Never talks to live Stripe from tests: callers
 // pass a fake client.
+
+import { easternDateOf } from "@/lib/rent-reminders";
+import type { DealLine, DealRecord } from "@/lib/deal-schedule";
 
 type Admin = any;
 type StripeLike = any;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const cents = (dollars: number) => Math.round(dollars * 100);
+const ET = "America/New_York";
+const PAID_STATUSES = new Set(["paid", "refunded"]);
+const CONSUMED_INVOICE_STATUSES = new Set(["paid", "open", "uncollectible"]);
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export const LATE_FEE_ITEM_REASON = "late_fee_sync";
 export const CREDIT_ITEM_REASON = "renter_credit_sync";
@@ -309,16 +321,188 @@ export async function syncInvoiceAdjustments(
   return { invoiceId: String(invoice.id), status, lateFeeAdded, creditApplied, addonInvoiceId, skipped: null };
 }
 
-/** Credits still available for this renter (deal credit lines + open renter_credits). */
-export async function loadCreditDollars(admin: Admin, rentalId: string, applicationId: string | null): Promise<{ dollars: number; key: string }> {
+const day10 = (v: unknown): string | null => {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? ""));
+  return m ? m[1]! : null;
+};
+
+/** Eastern calendar day this Stripe invoice bills. Prefer created: period_start is the previous week on renewals. */
+export function invoiceBillingDay(invoice: any | null | undefined): string | null {
+  if (!invoice) return null;
+  if (invoice.created) {
+    const n = Number(invoice.created);
+    if (Number.isFinite(n) && n > 0) return easternDateOf(n);
+  }
+  if (invoice.period_start) {
+    const n = Number(invoice.period_start);
+    if (Number.isFinite(n) && n > 0) return new Intl.DateTimeFormat("en-CA", { timeZone: ET }).format(new Date(n * 1000));
+  }
+  if (invoice.due_date) {
+    const n = Number(invoice.due_date);
+    if (Number.isFinite(n) && n > 0) return easternDateOf(n);
+    return day10(invoice.due_date);
+  }
+  return null;
+}
+
+export type CreditSyncScope = {
+  /** Eastern YYYY-MM-DD of the Stripe invoice being adjusted. */
+  billingDay: string;
+  today?: string;
+  stripe?: StripeLike;
+  customerId?: string | null;
+  currentInvoiceId?: string | null;
+};
+
+function allocatedCents(deal: DealRecord, lineId: string): number {
+  return deal.allocations.filter((a) => a.lineId === lineId).reduce((t, a) => t + Math.max(0, a.amountCents), 0);
+}
+
+function paymentPaid(p: any): boolean {
+  return PAID_STATUSES.has(String(p?.status ?? "").trim().toLowerCase());
+}
+
+function rentPaidOn(payments: readonly any[], due: string | null): boolean {
+  if (!due) return false;
+  return payments.some((p) => String(p.type ?? "rent").toLowerCase() === "rent" && paymentPaid(p) && day10(p.due_date) === due);
+}
+
+function rentPaidInWindow(payments: readonly any[], from: string | null, through: string | null): boolean {
+  if (!from && !through) return false;
+  return payments.some((p) => {
+    if (String(p.type ?? "rent").toLowerCase() !== "rent" || !paymentPaid(p)) return false;
+    const due = day10(p.due_date);
+    if (!due) return false;
+    if (from && due < from) return false;
+    if (through && due > through) return false;
+    return true;
+  });
+}
+
+/** True when this deal credit must not be pushed onto the invoice for `billingDay`. */
+export function dealCreditBlocked(
+  deal: DealRecord,
+  line: DealLine,
+  payments: readonly any[],
+  billingDay: string,
+  consumedIds: ReadonlySet<string>,
+): boolean {
+  if (line.kind !== "credit" || !(line.amountCents && line.amountCents > 0)) return true;
+  if (deal.status !== "active") return true;
+  if (String(deal.stripeSync ?? "not_needed") === "not_needed") return true;
+  if (consumedIds.has(line.id)) return true;
+  if (allocatedCents(deal, line.id) >= (line.amountCents ?? 0)) return true;
+  const due = line.dueOn ?? line.targetDueDate;
+  if (due && YMD.test(billingDay) && due < billingDay) return true;
+  if (deal.effectiveThrough && YMD.test(billingDay) && deal.effectiveThrough < billingDay) return true;
+  if (line.targetPaymentId) {
+    const target = payments.find((p) => String(p.id) === line.targetPaymentId);
+    if (target && paymentPaid(target)) return true;
+  }
+  if (rentPaidOn(payments, line.dueOn) || rentPaidOn(payments, line.targetDueDate)) return true;
+  if (!line.dueOn && !line.targetDueDate && rentPaidInWindow(payments, deal.effectiveFrom, deal.effectiveThrough)) return true;
+  return false;
+}
+
+function creditIdsFromKey(key: unknown): string[] {
+  return String(key ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function loadConsumedCreditIds(
+  stripe: StripeLike | undefined,
+  customerId: string | null | undefined,
+  currentInvoiceId: string | null | undefined,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!stripe?.invoices?.list || !customerId) return out;
+  try {
+    const listed = await stripe.invoices.list({ customer: customerId, limit: 100 });
+    for (const inv of (listed?.data ?? []) as any[]) {
+      const status = String(inv?.status ?? "");
+      if (!CONSUMED_INVOICE_STATUSES.has(status)) continue;
+      if (currentInvoiceId && String(inv.id) === currentInvoiceId && status !== "paid") continue;
+      const lines = [...((inv.lines?.data ?? []) as any[])];
+      if (stripe.invoiceItems?.list && inv.id) {
+        try {
+          const items = await stripe.invoiceItems.list({ invoice: inv.id, limit: 100 });
+          lines.push(...((items?.data ?? []) as any[]));
+        } catch {
+          /* invoice may not list items */
+        }
+      }
+      for (const item of lines) {
+        const m = metaOf(item);
+        if (m.reason !== CREDIT_ITEM_REASON) continue;
+        for (const id of creditIdsFromKey(m.credit_key)) out.add(id);
+      }
+    }
+  } catch {
+    /* Stripe list is best-effort; period and paid guards still apply */
+  }
+  return out;
+}
+
+async function loadRentalPayments(admin: Admin, rentalId: string): Promise<any[]> {
+  try {
+    const res = await admin.from("payments").select("id,type,status,due_date,paid_date,amount,net_collected").eq("rental_id", rentalId).limit(1000);
+    return (res?.error ? [] : res?.data ?? []) as any[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A bounded deal whose Eastern through-date has passed, and whose period rent is
+ * paid, is history: mark it settled so later invoices cannot pick up its credits.
+ * Unpaid period charges stay active so the ledger still shows the deal amount.
+ */
+export async function settleExpiredPaidDeals(admin: Admin, rentalId: string, today: string): Promise<string[]> {
+  const settled: string[] = [];
+  if (!YMD.test(today)) return settled;
+  try {
+    const { loadActiveDeals } = await import("@/lib/deal-records.server");
+    const deals = await loadActiveDeals(admin, { rentalIds: [rentalId] });
+    if (!deals.length) return settled;
+    const payments = await loadRentalPayments(admin, rentalId);
+    for (const d of deals) {
+      if (!d.effectiveThrough || d.effectiveThrough >= today) continue;
+      const chargeDays = d.lines.filter((l) => l.dueOn && (l.kind === "prorate" || l.kind === "custom_charge" || l.kind === "installment")).map((l) => l.dueOn!);
+      const paid = chargeDays.length
+        ? chargeDays.every((day) => rentPaidOn(payments, day))
+        : rentPaidInWindow(payments, d.effectiveFrom, d.effectiveThrough);
+      if (!paid) continue;
+      const up = await admin.from("rental_deals").update({ status: "settled", settled_at: new Date().toISOString() }).eq("id", d.id).eq("status", "active").select("id");
+      if (!up?.error && (up?.data ?? []).length) settled.push(d.id);
+    }
+  } catch {
+    /* deal tables may be absent */
+  }
+  return settled;
+}
+
+/** Credits still available for this renter on this invoice (deal credit lines + open renter_credits). */
+export async function loadCreditDollars(
+  admin: Admin,
+  rentalId: string,
+  applicationId: string | null,
+  scope?: CreditSyncScope,
+): Promise<{ dollars: number; key: string }> {
   let dollars = 0;
   const keys: string[] = [];
+  const billingDay = scope?.billingDay && YMD.test(scope.billingDay) ? scope.billingDay : (scope?.today && YMD.test(scope.today) ? scope.today : "");
+  const consumed = await loadConsumedCreditIds(scope?.stripe, scope?.customerId, scope?.currentInvoiceId);
+  const payments = await loadRentalPayments(admin, rentalId);
   try {
     const { loadActiveDeals } = await import("@/lib/deal-records.server");
     const deals = await loadActiveDeals(admin, { rentalIds: [rentalId] });
     for (const d of deals) {
       for (const l of d.lines) {
         if (l.kind !== "credit" || !(l.amountCents && l.amountCents > 0)) continue;
+        if (billingDay && dealCreditBlocked(d, l, payments, billingDay, consumed)) continue;
+        if (!billingDay && (String(d.stripeSync ?? "not_needed") === "not_needed" || consumed.has(l.id) || allocatedCents(d, l.id) >= (l.amountCents ?? 0))) continue;
         dollars = r2(dollars + l.amountCents / 100);
         keys.push(l.id);
       }
@@ -328,9 +512,11 @@ export async function loadCreditDollars(admin: Admin, rentalId: string, applicat
   }
   if (applicationId) {
     try {
-      const res = await admin.from("renter_credits").select("id,amount,status,expires_at").eq("application_id", applicationId).eq("status", "available");
+      const res = await admin.from("renter_credits").select("id,amount,status,expires_at,applied_at,applied_to_payment_id,applied_to_rental_id").eq("application_id", applicationId).eq("status", "available");
       for (const c of (res?.error ? [] : res?.data ?? []) as any[]) {
         if (c.expires_at && Date.parse(String(c.expires_at)) <= Date.now()) continue;
+        if (c.applied_at || c.applied_to_payment_id || c.applied_to_rental_id) continue;
+        if (consumed.has(String(c.id))) continue;
         const n = Number(c.amount);
         if (n > 0) {
           dollars = r2(dollars + n);
@@ -351,7 +537,16 @@ export async function syncRentalInvoice(
   rental: { id: string; application_id?: string | null; stripe_customer_id?: string | null; stripe_subscription_id?: string | null },
   input: { today: string; dueDate: string; lateFeesOwed: number; invoice?: any | null },
 ): Promise<InvoiceSyncResult> {
-  const credit = await loadCreditDollars(admin, rental.id, rental.application_id ?? null);
+  const invoice = input.invoice ?? (rental.stripe_customer_id ? await findOpenInvoice(stripe, rental.stripe_customer_id, rental.stripe_subscription_id ?? null) : null);
+  const billingDay = invoiceBillingDay(invoice) ?? input.dueDate ?? input.today;
+  await settleExpiredPaidDeals(admin, rental.id, input.today);
+  const credit = await loadCreditDollars(admin, rental.id, rental.application_id ?? null, {
+    billingDay,
+    today: input.today,
+    stripe,
+    customerId: rental.stripe_customer_id ?? null,
+    currentInvoiceId: invoice?.id ? String(invoice.id) : null,
+  });
   return syncInvoiceAdjustments(stripe, {
     customerId: rental.stripe_customer_id ?? null,
     subscriptionId: rental.stripe_subscription_id ?? null,
@@ -361,6 +556,6 @@ export async function syncRentalInvoice(
     lateFeesOwed: input.lateFeesOwed,
     creditDollars: credit.dollars,
     creditKey: credit.key,
-    invoice: input.invoice ?? null,
+    invoice: invoice ?? null,
   });
 }
