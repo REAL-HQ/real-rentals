@@ -1390,7 +1390,7 @@ async function recordOneOff(
     const admin: any = getSupabase();
     await recordOneOffPayment(admin, stripe, input, { warn: (pi) => warnUnmatchedPayment(admin, pi, 'paid') });
   } catch (err) {
-    // checkout.session.completed retries (400) so a Payment Link is never lost.
+    // checkout.session.completed retries (500) so a Payment Link is never lost.
     // The intent/charge events also reach invoice and app payments, which
     // must keep returning 200 when this extra read fails; they only log.
     if (opts.retryOnError) throw err;
@@ -1565,8 +1565,9 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
 
 /**
  * One dispatch for a verified event. Tests pass a mocked database; the route
- * passes null and uses the service client. Throws become 400, matching the
- * route. A caught unmatched log stays 200.
+ * passes null and uses the service client. Processing throws become 500 so
+ * Stripe retries. Signature failures on the route stay 400. A caught unmatched
+ * log stays 200.
  */
 export async function postVerifiedPaymentWebhook(
   event: { type: string; data: { object: any } },
@@ -1585,7 +1586,9 @@ export async function postVerifiedPaymentWebhook(
     return Response.json({ received: true });
   } catch (e) {
     console.error('Webhook error:', e);
-    return new Response('Webhook error', { status: 400 });
+    // Processing failures are retryable. Stripe retries 5xx and drops 4xx, so a
+    // transient database error must not be acknowledged as a client error.
+    return new Response('Webhook error', { status: 500 });
   } finally {
     webhookAdmin = previous;
     webhookDeps = previousDeps;

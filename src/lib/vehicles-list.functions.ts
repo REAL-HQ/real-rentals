@@ -239,7 +239,7 @@ export const listVehicles = createServerFn({ method: "POST" })
             .from(VEHICLE_SWAPS_TABLE)
             .select("id,swap_number,status,rental_id,from_vehicle_id,to_vehicle_id")
             .in("status", [...OPEN_SWAP_STATUSES])
-            .or(`from_vehicle_id.in.(${ids.join(",")}),to_vehicle_id.in.(${ids.join(",")})`),
+            .or(`from_vehicle_id.in.(${ids.filter((id: string) => /^[0-9a-f-]{36}$/i.test(id)).join(",")}),to_vehicle_id.in.(${ids.filter((id: string) => /^[0-9a-f-]{36}$/i.test(id)).join(",")})`),
         ).catch(() => ({ data: null })),
       ]);
       swapNotices = vehicleSwapNotices(((openSwaps as { data: unknown } | null)?.data ?? []) as OpenSwapRow[]);

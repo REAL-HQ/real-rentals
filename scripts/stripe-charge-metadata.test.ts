@@ -101,7 +101,7 @@ describe("stripe charge metadata", () => {
     };
     walk(root);
     const create = /paymentLinks\.create|checkout\.sessions\.create|paymentIntents\.create|subscriptions\.create|invoices\.create\(/;
-    const marker = /buildChargeMetadata|chargeMetadataForRental|CARD_SETUP_NOT_A_CHARGE|withCheckoutChargeMetadata|withPaymentIntentMetadata|subscriptionChargeMetadata|invoiceChargeMetadata/;
+    const marker = /buildChargeMetadata|chargeMetadataForRental|CARD_SETUP_NOT_A_CHARGE|withCheckoutChargeMetadata|withPaymentIntentMetadata|subscriptionChargeMetadata|invoiceChargeMetadata|LATE_FEE_ADDON_REASON/;
     const creators = files.filter((path) => create.test(readFileSync(path, "utf8")));
     expect(creators.length).toBeGreaterThan(0);
     for (const path of creators) {

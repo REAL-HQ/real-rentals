@@ -19,6 +19,7 @@ export const getPricingSuggestions = createServerFn({ method: "POST" })
     const { etToday } = await import("@/lib/money-rules");
     const today = etToday();
     const win = performanceWindow(today, "last_90");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(win.from)) throw new Error("Invalid pricing window");
     const [veh, rentals, payments, plans] = await Promise.all([
       supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),
       supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date").neq("status", "cancelled").limit(5000),

@@ -134,7 +134,7 @@ function PaymentStatCard({
   const body = (
     <>
       <div className="text-[10px] font-semibold text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-[18px] font-semibold tabular-nums ${tone === "red" ? "text-[#D03020]" : ""}`}>{value}</div>
+      <div className={`mt-1 whitespace-nowrap text-[18px] font-semibold tabular-nums ${tone === "red" ? "text-[#D03020]" : ""}`}>{value}</div>
       {hint ? <div className="mt-0.5 truncate text-[11px] text-[#55555E]">{hint}</div> : null}
       {detail ? <div className="truncate text-[11px] text-muted-foreground">{detail}</div> : null}
     </>

@@ -111,7 +111,8 @@ describe("Overview wiring", () => {
     expect(overview).toContain("buildWeeklyBilledCollected");
     expect(overview).toMatch(/refreshKey=\{opsRefreshKey\}/);
     expect(payments).toContain("<StripeCollections");
-    expect(payments).toContain("Stripe Collections");
+    const stripeCollections = readFileSync("src/components/admin/StripeCollections.tsx", "utf8");
+    expect(stripeCollections).toContain("Stripe Collections");
     const cardCopy = readFileSync("src/lib/lead-card.ts", "utf8");
     expect(LEAD_FILTER_LABELS.follow_up_due).toBe("Follow-Up Due");
     expect(leads).toContain("ReadinessStatePill");

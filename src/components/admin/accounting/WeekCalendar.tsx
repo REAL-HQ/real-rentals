@@ -31,7 +31,7 @@ import { SortableColumnHeader } from "../SortableColumnHeader";
 import { LinkedVehicleCell } from "../VehicleCell";
 import { RenterAvatar } from "./RenterAvatar";
 import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
-import { CollectionProgressBar } from "../CollectionProgressBar";
+import { COLLECTION_FILL, CollectionProgressBar } from "../CollectionProgressBar";
 
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -310,7 +310,7 @@ export function WeekCalendarView({
               </span>
             </div>
             <div className="flex items-center gap-3 text-[11px] text-[#8A8A93]">
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#1F7F36]" /> Collected</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: COLLECTION_FILL }} data-testid="payments-collected-legend-dot" /> Collected</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#EAB308]" /> Upcoming</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#D70015]" /> Failed</span>
             </div>
@@ -507,7 +507,7 @@ function DayTile({
           return (
             <li key={item.key}>
               <button type="button" className="flex w-full items-center gap-1 text-left text-[11px]" title={money.exact} onClick={() => onOpenPayment?.(item.paymentId, item.rentalId)}>
-                <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#E8F8EC] text-[9px] text-[#1F7F36]">✓</span>
+                <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#E8F8EC] text-[9px]" style={{ color: COLLECTION_FILL }} data-testid="week-paid-check">✓</span>
                 <span className="min-w-0 flex-1 truncate">{person.name}</span>
                 <span className="tabular-nums text-[#1F7F36]">{money.compact}</span>
               </button>

@@ -10,7 +10,7 @@ import type { StaffTier } from "@/lib/roles";
 export type RecordOption = { id: string; label: string; sub: string; name: string; email: string | null; phone: string | null; applicationId: string | null };
 
 function like(q: string): string {
-  return `%${q.replace(/[%_,()]/g, " ").trim()}%`;
+  return `%${q.replace(/[%_,().:"'\\]/g, " ").trim()}%`;
 }
 
 /** Staff search for the Recipient step's record link. Up to 20 rows. */

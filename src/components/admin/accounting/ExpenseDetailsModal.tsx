@@ -221,7 +221,7 @@ export function ExpenseDetailsModal({
               ) : (
                 <>
                   <div className="mb-3">
-                    <p className="text-[24px] font-semibold tabular-nums text-[#111114]" data-testid="details-amount">{money(row.amount)}</p>
+                    <p className="whitespace-nowrap text-[24px] font-semibold tabular-nums text-[#111114]" data-testid="details-amount">{money(row.amount)}</p>
                     <p className="text-[13px] text-[#55555E]">{row.description}</p>
                   </div>
                   <dl>

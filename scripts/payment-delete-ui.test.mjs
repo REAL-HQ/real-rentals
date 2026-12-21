@@ -50,8 +50,8 @@ const changeFn = panel.slice(panel.indexOf("async function changeStatus"), panel
 
 test("Payments: Delete is replaced by Void (Entered In Error), which records a required reason in notes", () => {
   assert.doesNotMatch(panel, />\s*Delete\s*</);
-  assert.match(panel, /Void \(Entered In Error\)/);
-  assert.match(panel, /changeStatus\(p, driverName, "void"\)/);
+  assert.match(panel, />Void</);
+  assert.match(panel, /changeStatus\(detailPayment, driverMap\[detailPayment\.driver_id \?\? ""\]\?\.full_name \|\| "Renter", "void"\)/);
   assert.match(changeFn, /if \(!reason \|\| reason\.length < 3\) return/);
   assert.match(server, /reason: z\.string\(\)\.trim\(\)\.min\(3\)/, "the server refuses a change without a reason");
   assert.match(server, /notes: \[row\.notes, `\$\{label\}: \$\{data\.reason\}`\]/);
@@ -70,13 +70,15 @@ test("Payments: Void is offered only on unpaid, settled-nowhere statuses: never 
   for (const s of ["paid", "refunded", "waived", "void", "pending"]) assert.ok(!open.includes(s), s);
   for (const s of ["failed", "unpaid", "current", "past_due"]) assert.ok(open.includes(s), s);
   assert.match(rules, /case "void":\s*return isOpen\(from\) \? "manager" : null;/);
-  assert.match(panel, /\{canTake\(tier, "void", String\(p\.status\)\) && \(/);
+  assert.match(panel, /canTake\(tier, "void", String\(detailPayment\.status\)\)/);
 });
 
 test("Payments: before voiding, staff are told exactly how much is removed from what the driver owes", () => {
   assert.match(changeFn, /void: `Voiding removes \$\{money\} from what \$\{driverName\} owes\./);
   assert.ok(changeFn.indexOf("window.confirm(") < changeFn.indexOf("window.prompt(") && changeFn.indexOf("window.prompt(") < changeFn.indexOf("changePaymentStatus("), "confirm, then reason, then the server call");
-  assert.match(server, /\.\.\.\(action === "mark_paid" \? \{ paid_date: today, balance_due: 0, payment_method: data\.method \} : \{\}\)/, "only Mark as Paid rewrites the balance; a void never does");
+  const markPaid = readFileSync("src/lib/payment-mark-paid.server.ts", "utf8");
+  assert.match(markPaid, /balance_due: 0/, "only Mark as Paid rewrites the balance; a void never does");
+  assert.match(server, /const patch: Record<string, unknown> = \{\s*status: to,\s*notes:/, "void and waive leave the stored balance alone");
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

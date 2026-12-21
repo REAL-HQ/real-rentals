@@ -293,7 +293,7 @@ describe("backfill and reminder safety", () => {
   it("late fees and past-due reminders only read unpaid payment statuses", () => {
     const late = readFileSync("src/lib/late-fees.server.ts", "utf8");
     assert.match(late, /\.in\("status", \["failed", "overdue", "past_due", "unpaid", "late", "current"\]\)/);
-    assert.doesNotMatch(late, /"paid"/);
+    assert.doesNotMatch(late, /\.in\("status", \[[^\]]*"paid"/);
     const reminders = readFileSync("src/routes/api/public/cron/ops-reminders.ts", "utf8");
     assert.match(reminders, /UNPAID_STATUSES/);
     const paymentReminders = readFileSync("src/lib/rent-reminders.server.ts", "utf8");

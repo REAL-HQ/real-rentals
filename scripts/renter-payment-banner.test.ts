@@ -56,7 +56,7 @@ describe("past due", () => {
     const model = banner({ nextPaymentDue: "2026-10-19" });
     assert.ok(model);
     assert.equal(model.tone, "past_due");
-    assert.equal(model.text, "Payment past due since Oct 19, 2026 — call (888) 833-8280");
+    assert.equal(model.text, "Payment past due since Oct 19, 2026. Call (888) 833-8280");
     assert.equal(model.phoneDisplay, PHONE);
   });
 

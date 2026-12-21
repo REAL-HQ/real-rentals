@@ -22,7 +22,7 @@ for (const table of ["vehicles", "driver_screenings", "documents"]) {
 }
 assert.equal((ctx.match(/if \(!live \|\| !current\(\)\) return;/g) ?? []).length, 3, "each of the three reads ignores stale responses");
 assert.match(ctx, /if \(error\) return failed\(\);/, "read errors surface instead of silently keeping stale readiness");
-assert.match(ctx, /\[refreshDrivers, readVersions, activationRefresh\]/, "context re-reads when activationRefresh bumps");
+assert.match(ctx, /\[refreshDrivers, readVersions, activationRefresh, previewDrivers\]/, "context re-reads when activationRefresh bumps");
 
 // Other readiness inputs follow the same refresh.
 for (const dep of [

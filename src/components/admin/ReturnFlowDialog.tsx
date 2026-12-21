@@ -610,7 +610,7 @@ export function ReturnFlowDialog({
                     {extraCharges.map((c, i) => (
                       <div key={`${c.label}-${i}`} className="flex justify-between text-[12px]">
                         <span>
-                          {c.label} ({c.kind})
+                          {c.label} ({c.kind === "damage" ? "Damage" : c.kind === "cleaning" ? "Cleaning" : c.kind === "toll" ? "Toll" : "Other"})
                         </span>
                         <span className="tabular-nums">{moneyCents(c.cents)}</span>
                       </div>

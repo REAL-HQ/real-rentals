@@ -55,9 +55,11 @@ export function DocumentViewer({
   nav?: ViewerNav | null;
 }) {
   const [zoomIdx, setZoomIdx] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
     setZoomIdx(0);
+    setImageFailed(false);
   }, [doc?.url]);
 
   const onKey = useCallback(
@@ -218,7 +220,7 @@ export function DocumentViewer({
               </a>
             </p>
           </div>
-        ) : image ? (
+        ) : image && !imageFailed ? (
           <div className="min-h-full grid place-items-center">
             <img
               src={doc.url}
@@ -228,7 +230,15 @@ export function DocumentViewer({
                 maxWidth: zoom === 1 ? "min(100%, 900px)" : "none",
               }}
               className="rounded-lg shadow-2xl"
+              onError={() => setImageFailed(true)}
             />
+          </div>
+        ) : imageFailed ? (
+          <div className="h-full grid place-items-center text-center text-white/70 text-[13px]" data-testid="doc-image-fallback">
+            <div>
+              <FileText className="w-8 h-8 mx-auto mb-3 opacity-50" />
+              Preview Not Available
+            </div>
           </div>
         ) : (
           <div className="h-full grid place-items-center text-center text-white/70 text-[13px]">

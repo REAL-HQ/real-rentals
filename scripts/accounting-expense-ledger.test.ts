@@ -407,7 +407,7 @@ describe("readExpensePage", () => {
     expect(shownToll?.source_label).toBe("Toll Charge");
     expect(shownToll?.status_note).toBe(AGENCY_PAYMENT_NOTE);
     expect(shownToll?.editable).toBe(false);
-    expect(shownToll?.href).toBe("/admin?tab=charges");
+    expect(shownToll?.href).toBe("/admin?tab=accounting&view=payments&sub=charges");
     expect(shownToll?.vehicle_plate).toBe("TEST456");
     const stripe = page.rows.find((row) => row.source === "stripe");
     expect(stripe?.editable).toBe(false);

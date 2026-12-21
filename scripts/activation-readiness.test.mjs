@@ -36,10 +36,10 @@ const STUBS = {
   "@/integrations/supabase/auth-middleware": `export const requireSupabaseAuth = {};`,
   "@tanstack/react-start/server": `export const getRequest = () => ({ headers: new Map([["user-agent", "activation-test-agent"], ["x-forwarded-for", "203.0.113.7"]]) });`,
   "@/integrations/supabase/client.server": `export const supabaseAdmin = new Proxy({}, { get: (_t, k) => globalThis.__fake[k] });`,
-  "@/lib/audit.server": `export async function logAudit(actor, entry) { globalThis.__audit.push({ actor, entry }); }`,
+  "@/lib/audit.server": `export async function logAudit(actor, entry) { globalThis.__audit.push({ actor, entry }); } export async function requestNetworkMetadata() { return { ip: "203.0.113.7", user_agent: "activation-test-agent" }; }`,
   "@/lib/driver-account.server": `export async function provisionDriverAccount(_admin, args) { globalThis.__provisioned.push(args); return globalThis.__provision ?? { userId: "99999999-9999-4999-8999-999999999999", created: false, inviteUrl: null, conflict: false }; }`,
-  "@/lib/email.server": `export async function sendEmail(m) { globalThis.__sent.push(["email", m.to]); }`,
-  "@/lib/sms.server": `export async function sendSms(m) { globalThis.__sent.push(["sms", m.to]); }`,
+  "@/lib/email.server": `export async function sendEmail(m) { globalThis.__sent.push(["email", m.to]); } export async function sendApplicationResumeEmail(m) { globalThis.__sent.push(["email", m.to]); return { ok: true }; }`,
+  "@/lib/sms.server": `export async function sendSms(m) { globalThis.__sent.push(["sms", m.to]); } export function toE164(raw) { return raw ? String(raw) : null; } export function renderTemplate() { return ""; }`,
   "@/lib/renter-lifecycle-notices.server": `export async function enrollRenterLifecycleNotice() {}`,
 };
 const stubPlugin = {

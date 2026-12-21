@@ -38,7 +38,7 @@ export function ReimbursementDetails({ rows, index, onIndex, onClose }: { rows: 
                 <div className="truncate font-semibold">{r.renter_name}</div>
                 <div className="text-[13px] text-[#55555E]">{formatDateUs(r.paid_on)}</div>
               </div>
-              <div className="ml-auto text-[24px] font-semibold tabular-nums" data-testid="details-amount">{money(r.amount)}</div>
+              <div className="ml-auto whitespace-nowrap text-[24px] font-semibold tabular-nums" data-testid="details-amount">{money(r.amount)}</div>
             </div>
             <dl>
               <DetailRow label="Vehicle">{r.vehicle_id ? <LinkedVehicleCell vehicleId={r.vehicle_id} size="sm" fallback={{ label: r.vehicle_label }} /> : r.vehicle_label ?? "-"}</DetailRow>

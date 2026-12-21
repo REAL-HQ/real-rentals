@@ -1,7 +1,7 @@
 {
-  "base": "42c88b669b8d45502a5cbd22fffb6cbbea07b508",
-  "sourceSites": 69,
-  "callsiteFiles": 46,
+  "base": "current",
+  "sourceSites": 119,
+  "callsiteFiles": 71,
   "controls": [
     {
       "file": "src/components/admin/ActivityPanel.tsx",
@@ -60,6 +60,22 @@
       }
     },
     {
+      "file": "src/components/admin/AgreementsCard.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{resendWho}",
+        "onChange": "{(e) => setResendWho(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/ApplicantDocuments.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{d.category}",
+        "onChange": "{(e) => { const next = e.target.value as DocCategory; if (next !== d.category) void moveTo(d, next); }}"
+      }
+    },
+    {
       "file": "src/components/admin/AutomationsPanel.tsx",
       "ordinal": 1,
       "props": {
@@ -84,6 +100,38 @@
       }
     },
     {
+      "file": "src/components/admin/BackgroundReportsCard.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{provider}",
+        "onChange": "{(e) => chooseProvider(e.target.value as BackgroundProvider)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BackgroundReportsCard.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{reportType}",
+        "onChange": "{(e) => setReportType(e.target.value as BackgroundReportType)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BackgroundReportsCard.tsx",
+      "ordinal": 3,
+      "props": {
+        "value": "{license}",
+        "onChange": "{(e) => setLicense(e.target.value as LicenseStatus | \"\")}"
+      }
+    },
+    {
+      "file": "src/components/admin/BackgroundReportsCard.tsx",
+      "ordinal": 4,
+      "props": {
+        "value": "{criminal}",
+        "onChange": "{(e) => setCriminal(e.target.value as CriminalResult | \"\")}"
+      }
+    },
+    {
       "file": "src/components/admin/BillingControls.tsx",
       "ordinal": 1,
       "props": {
@@ -100,11 +148,74 @@
       }
     },
     {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{reasonCode}",
+        "onChange": "{(e) => setReasonCode(e.target.value as SwapReasonCode)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{damageWaiver}",
+        "onChange": "{(e) => setDamageWaiver(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 3,
+      "props": {
+        "value": "{schedule}",
+        "onChange": "{(e) => setSchedule(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 4,
+      "props": {
+        "value": "{method}",
+        "onChange": "{(e) => setMethod(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 5,
+      "props": {
+        "value": "{returnFuel}",
+        "onChange": "{(e) => setReturnFuel(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 6,
+      "props": {
+        "value": "{pickupFuel}",
+        "onChange": "{(e) => setPickupFuel(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 7,
+      "props": {
+        "value": "{outgoing}",
+        "onChange": "{(e) => setOutgoing(e.target.value as OutgoingStatus)}"
+      }
+    },
+    {
+      "file": "src/components/admin/BookingVehicleHistory.tsx",
+      "ordinal": 8,
+      "props": {
+        "value": "{kind}",
+        "onChange": "{(e) => setKind(e.target.value as (typeof SWAP_INSURANCE_DOC_KINDS)[number])}"
+      }
+    },
+    {
       "file": "src/components/admin/BulkReceiptUpload.tsx",
       "ordinal": 1,
       "props": {
         "value": "{it.kind}",
-        "disabled": "{it.state === \"done\" || it.state === \"uploading\"}",
         "onChange": "{(e) => update(it.key, { kind: e.target.value as Item[\"kind\"] })}"
       }
     },
@@ -125,12 +236,91 @@
       }
     },
     {
+      "file": "src/components/admin/ClaimsPanel.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{filter}",
+        "onChange": "{(e) => setFilter(e.target.value as never)}"
+      }
+    },
+    {
+      "file": "src/components/admin/ClaimsPanel.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{draft.rentalId}",
+        "onChange": "{(e) => setDraft({ ...draft, rentalId: e.target.value })}"
+      }
+    },
+    {
+      "file": "src/components/admin/ClaimsPanel.tsx",
+      "ordinal": 3,
+      "props": {
+        "value": "{draft.status}",
+        "onChange": "{(e) => setDraft({ ...draft, status: e.target.value as ClaimStatus })}"
+      }
+    },
+    {
       "file": "src/components/admin/CloseApplicationDialog.tsx",
       "ordinal": 1,
       "props": {
-        "required": true,
         "value": "{reason}",
         "onChange": "{(event) => setReason(event.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/CustomPaymentLinkDialog.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{picked}",
+        "onChange": "{(e) => setPicked(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{l.type}",
+        "onChange": "{(e) => setLine(i, { ...blank(), type: e.target.value as DealFormLine[\"type\"] })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{l.lateFee ?? \"\"}",
+        "onChange": "{(e) => setLine(i, { lateFee: e.target.value as DealFormLine[\"lateFee\"] })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 3,
+      "props": {
+        "value": "{l.target ?? \"\"}",
+        "onChange": "{(e) => setLine(i, { target: e.target.value })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 4,
+      "props": {
+        "value": "{l.chargeKind ?? \"other\"}",
+        "onChange": "{(e) => setLine(i, { chargeKind: e.target.value as DealFormLine[\"chargeKind\"] })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 5,
+      "props": {
+        "value": "{form.approvedBy}",
+        "onChange": "{(e) => setForm((f) => ({ ...f, approvedBy: e.target.value }))}"
+      }
+    },
+    {
+      "file": "src/components/admin/DocumentsComposers.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{companySigner}",
+        "onChange": "{(e) => { setCompanySigner(e.target.value === \"owner\" ? \"owner\" : \"default\"); setCompanySig(null); }}"
       }
     },
     {
@@ -146,7 +336,6 @@
       "ordinal": 1,
       "props": {
         "value": "{ISSUE_STATUSES.includes(row.status as IssueStatus) ? row.status : \"open\"}",
-        "disabled": "{busyId === row.id}",
         "onChange": "{(e) => changeStatus(row, e.target.value as IssueStatus)}"
       }
     },
@@ -159,16 +348,16 @@
       }
     },
     {
-      "file": "src/components/admin/ExpensesPanel.tsx",
+      "file": "src/components/admin/EditDriverProfileDialog.tsx",
       "ordinal": 1,
       "props": {
-        "value": "{period}",
-        "onChange": "{(e) => setPeriod(e.target.value)}"
+        "value": "{state}",
+        "onChange": "{(event) => setState(event.target.value)}"
       }
     },
     {
       "file": "src/components/admin/ExpensesPanel.tsx",
-      "ordinal": 2,
+      "ordinal": 1,
       "props": {
         "value": "{categoryFilter}",
         "onChange": "{(e) => setCategoryFilter(e.target.value)}"
@@ -176,10 +365,18 @@
     },
     {
       "file": "src/components/admin/ExpensesPanel.tsx",
-      "ordinal": 3,
+      "ordinal": 2,
       "props": {
         "value": "{category}",
         "onChange": "{(e) => setCategory(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/FixedCostsPanel.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{draft.frequency}",
+        "onChange": "{(e) => setDraft({ ...draft, frequency: e.target.value as FixedCostFrequency })}"
       }
     },
     {
@@ -211,7 +408,6 @@
       "ordinal": 2,
       "props": {
         "value": "{open.status}",
-        "disabled": "{busy}",
         "onChange": "{(event) => void changeStatus(open, event.target.value as IncidentStatus)}"
       }
     },
@@ -237,6 +433,22 @@
       "props": {
         "value": "{templateId}",
         "onChange": "{(e) => setTemplateId(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/InsuranceCostPrompt.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{open.frequency}",
+        "onChange": "{(e) => setOpen({ ...open, frequency: e.target.value as FixedCostFrequency })}"
+      }
+    },
+    {
+      "file": "src/components/admin/InsuranceDecision.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{decidedBy}",
+        "onChange": "{(e) => setDecidedBy(e.target.value === \"company\" ? \"company\" : \"renter\")}"
       }
     },
     {
@@ -272,6 +484,30 @@
       }
     },
     {
+      "file": "src/components/admin/ManageLateFeesDialog.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{reason}",
+        "onChange": "{(e) => setReason(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/ManageLateFeesDialog.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{dealRow.dueDate}",
+        "onChange": "{(e) => setDealWeek(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/ManageLateFeesDialog.tsx",
+      "ordinal": 3,
+      "props": {
+        "value": "{dealMode}",
+        "onChange": "{(e) => setDealMode(e.target.value as DealMode)}"
+      }
+    },
+    {
       "file": "src/components/admin/ManualPaymentsWorkspace.tsx",
       "ordinal": 1,
       "props": {
@@ -283,28 +519,9 @@
       "file": "src/components/admin/MessagesOverlay.tsx",
       "ordinal": 1,
       "props": {
-        "value": "{filter}",
-        "onChange": "{(e) => setFilter(e.target.value as Filter)}",
-        "style": "{{ colorScheme: \"light\" }}"
-      }
-    },
-    {
-      "file": "src/components/admin/MessagesOverlay.tsx",
-      "ordinal": 2,
-      "props": {
-        "value": "{chFilter}",
-        "onChange": "{(e) => setChFilter(e.target.value as typeof chFilter)}",
-        "style": "{{ colorScheme: \"light\" }}"
-      }
-    },
-    {
-      "file": "src/components/admin/MessagesOverlay.tsx",
-      "ordinal": 3,
-      "props": {
         "value": "{fromId ?? person.smsSenders[0].id}",
         "onChange": "{(e) => setFromId(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/OverviewPanel.tsx",
@@ -312,22 +529,6 @@
       "props": {
         "value": "{appSort}",
         "onChange": "{(e) => setAppSort(e.target.value as typeof appSort)}"
-      }
-    },
-    {
-      "file": "src/components/admin/OwnerExpenseEntryPanel.tsx",
-      "ordinal": 1,
-      "props": {
-        "value": "{category}",
-        "onChange": "{(event) => setCategory(event.target.value as ExpenseCategory)}"
-      }
-    },
-    {
-      "file": "src/components/admin/OwnerExpenseEntryPanel.tsx",
-      "ordinal": 2,
-      "props": {
-        "value": "{vendorId}",
-        "onChange": "{(event) => setVendorId(event.target.value)}"
       }
     },
     {
@@ -339,11 +540,19 @@
       }
     },
     {
-      "file": "src/components/admin/PartnerStatementPanel.tsx",
+      "file": "src/components/admin/PartnerSubmissions.tsx",
       "ordinal": 1,
       "props": {
-        "value": "{partnerId}",
-        "onChange": "{(event) => setPartnerId(event.target.value)}"
+        "value": "{f.method}",
+        "onChange": "{(e) => set(\"method\", e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/PhotoClassSelect.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{current}",
+        "onChange": "{(e) => { const next = e.target.value as PhotoClass; if (next !== current) onChange(next); }}"
       }
     },
     {
@@ -352,8 +561,7 @@
       "props": {
         "value": "{prep.payment?.schedule ?? \"\"}",
         "onChange": "{(e) => setPrep((p) => ({ ...p, payment: { schedule: (e.target.value || null) as any, method: p.payment?.method ?? null } }))}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/PrepareAgreementDialog.tsx",
@@ -361,8 +569,7 @@
       "props": {
         "value": "{prep.payment?.method ?? \"\"}",
         "onChange": "{(e) => setPrep((p) => ({ ...p, payment: { schedule: p.payment?.schedule ?? null, method: (e.target.value || null) as any } }))}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/QuickAddVehicle.tsx",
@@ -381,22 +588,36 @@
       }
     },
     {
+      "file": "src/components/admin/RefundReservationDialog.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{reason}",
+        "onChange": "{(e) => { setReason(e.target.value); setPolicyError(null); }}"
+      }
+    },
+    {
       "file": "src/components/admin/RentPaymentActions.tsx",
       "ordinal": 1,
       "props": {
         "value": "{method}",
         "onChange": "{(e) => setMethod(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/RentPaymentActions.tsx",
       "ordinal": 2,
       "props": {
-        "value": "{wholeWeek ? \"week\" : \"today\"}",
-        "onChange": "{(e) => setWholeWeek(e.target.value === \"week\")}"
-      },
-      "addedAfterIntegrationMerge": true
+        "value": "{mode}",
+        "onChange": "{(e) => setMode(e.target.value as FeeDealMode)}"
+      }
+    },
+    {
+      "file": "src/components/admin/RentalLengthSort.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{value}",
+        "onChange": "{(e) => { const next = e.target.value; if (isBookingsListMode(next)) onChange(next); }}"
+      }
     },
     {
       "file": "src/components/admin/RenterReimbursements.tsx",
@@ -404,8 +625,7 @@
       "props": {
         "value": "{rentalId}",
         "onChange": "{(e) => setRentalId(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/RenterReimbursements.tsx",
@@ -413,8 +633,7 @@
       "props": {
         "value": "{method}",
         "onChange": "{(e) => setMethod(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/RenterReimbursements.tsx",
@@ -422,8 +641,7 @@
       "props": {
         "value": "{reason}",
         "onChange": "{(e) => setReason(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/RenterVendorsPanel.tsx",
@@ -439,17 +657,7 @@
       "props": {
         "value": "{method}",
         "onChange": "{(e) => setMethod(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
-    },
-    {
-      "file": "src/components/admin/ReserveCarDialog.tsx",
-      "ordinal": 1,
-      "props": {
-        "value": "{personId}",
-        "onChange": "{(e) => setPersonId(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/ReturnFlowDialog.tsx",
@@ -457,8 +665,7 @@
       "props": {
         "value": "{fuelOrCharge}",
         "onChange": "{(e) => setFuelOrCharge(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/ReturnFlowDialog.tsx",
@@ -466,8 +673,7 @@
       "props": {
         "value": "{angle}",
         "onChange": "{(e) => setAngle(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/ReturnFlowDialog.tsx",
@@ -475,8 +681,7 @@
       "props": {
         "value": "{chargeKind}",
         "onChange": "{(e) => setChargeKind(e.target.value as FinalChargeDraft[\"kind\"])}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/ServiceAreaField.tsx",
@@ -524,15 +729,38 @@
       "props": {
         "value": "{targetKey}",
         "onChange": "{(e) => setTargetKey(e.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
-      "file": "src/components/admin/UnifiedFinancePanel.tsx",
+      "file": "src/components/admin/UpdatedAgreementDialog.tsx",
       "ordinal": 1,
       "props": {
-        "value": "{periodId}",
-        "onChange": "{(event) => setPeriodId(event.target.value)}"
+        "value": "{channel}",
+        "onChange": "{(e) => setChannel(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/UpdatedAgreementDialog.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{waiver}",
+        "onChange": "{(e) => setWaiver(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/UpdatedAgreementDialog.tsx",
+      "ordinal": 3,
+      "props": {
+        "value": "{schedule}",
+        "onChange": "{(e) => setSchedule(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/UpdatedAgreementDialog.tsx",
+      "ordinal": 4,
+      "props": {
+        "value": "{method}",
+        "onChange": "{(e) => setMethod(e.target.value)}"
       }
     },
     {
@@ -548,7 +776,6 @@
       "ordinal": 1,
       "props": {
         "value": "{kind}",
-        "disabled": "{!!batchId}",
         "onChange": "{(e) => setKind(e.target.value)}"
       }
     },
@@ -598,8 +825,7 @@
       "props": {
         "value": "{fromId ?? options!.smsSenders![0].id}",
         "onChange": "{(event) => setFromId(event.target.value)}"
-      },
-      "addedAfterIntegrationMerge": true
+      }
     },
     {
       "file": "src/components/admin/VendorsPanel.tsx",
@@ -630,8 +856,7 @@
       "ordinal": 1,
       "props": {
         "value": "{tagFilter}",
-        "onChange": "{(event) => setTagFilter(event.target.value)}",
-        "disabled": "{!tagsAvailable || availableTags.length === 0}"
+        "onChange": "{(event) => setTagFilter(event.target.value)}"
       }
     },
     {
@@ -648,6 +873,46 @@
       "props": {
         "value": "{marketId}",
         "onChange": "{(e) => setMarketId(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/accounting/EarningsScopeFilters.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{week}",
+        "onChange": "{(event) => onWeek(event.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/accounting/EarningsScopeFilters.tsx",
+      "ordinal": 2,
+      "props": {
+        "value": "{month == null ? \"all\" : String(month)}",
+        "onChange": "{(event) => { const value = event.target.value; onMonth(value === \"all\" || value === \"\" ? null : Number(value)); }}"
+      }
+    },
+    {
+      "file": "src/components/inbox/ChatInbox.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{value}",
+        "onChange": "{(e) => onChange(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/partner/OwnerTaxSummary.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{String(year)}",
+        "onChange": "{(e) => setYear(Number(e.target.value))}"
+      }
+    },
+    {
+      "file": "src/components/partner/PartnerVehicleFields.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{value}",
+        "onChange": "{(event) => onChange(event.target.value)}"
       }
     },
     {
@@ -673,35 +938,22 @@
         "value": "{value}",
         "onChange": "{(e) => onChange(e.target.value)}"
       }
+    },
+    {
+      "file": "src/components/site/RenewalForm.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{value.state}",
+        "onChange": "{(e) => set({ state: e.target.value })}"
+      }
+    },
+    {
+      "file": "src/routes/login.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{role}",
+        "onChange": "{(e) => { const selected = parseLoginRole(e.target.value); if (!selected) return; setRole(selected); setErr(null); try { rememberLoginRole(window.localStorage, selected); } catch { /* Storage is optional. */ } }}"
+      }
     }
-  ],
-  "removedAfterIntegrationMerge": {
-    "note": "Integration replaced these native selects with VehicleCombobox / the Radix Select before this PR merged; nothing left to migrate.",
-    "files": [
-      "src/components/admin/FleetServiceCenter.tsx",
-      "src/components/admin/VehicleProfileFields.tsx"
-    ]
-  },
-  "sourceSitesAfterIntegrationMerge": 83,
-  "callsiteFilesAfterIntegrationMerge": 52,
-  "removedWithReservationDepositRetirement": {
-    "note": "Nov 16 2026 (Dolmar, card t315s1710): the optional Reservation Deposit setting was retired, so the Reserve Car dialog no longer has its Deposit Required select.",
-    "controls": [
-      {
-        "file": "src/components/admin/ReserveCarDialog.tsx",
-        "ordinal": 2,
-        "aria-label": "Deposit Required"
-      }
-    ]
-  },
-  "replacedWithVehicleSwapEsign": {
-    "note": "Nov 20 2026 (Dolmar, e-signed vehicle swap): the M2 swap form and its Reason select were replaced by the e-sign Swap Vehicle form, whose AppSelects (Reason, Damage Waiver, Payment Schedule, Payment Method, Return Fuel, Pickup Fuel, Returned Car Goes To) are all aria-labelled.",
-    "controls": [
-      {
-        "file": "src/components/admin/BookingVehicleHistory.tsx",
-        "ordinal": 1,
-        "aria-label": "Reason"
-      }
-    ]
-  }
+  ]
 }

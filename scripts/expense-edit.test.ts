@@ -64,7 +64,7 @@ describe("Edit on ledger rows", () => {
     expect(panel).toContain("window.addEventListener(EXPENSES_CHANGED_EVENT, onChange)");
     expect(panel).toContain("[load, from, to, tick, enabled]");
     expect(ledgerUi).toContain("window.addEventListener(EXPENSES_CHANGED_EVENT");
-    expect(pnl).toContain("expensesTick]");
+    expect(pnl).toContain("expensesTick, refreshTick]");
   });
   test("no native selects in the expense form", () => {
     expect(panel).not.toMatch(/<select[\s>]/);

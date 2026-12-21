@@ -380,7 +380,8 @@ describe("agreement wording and docs", () => {
     expect(sql).toContain("'reservation_refunded'");
     expect(sql).toContain("renter_policy_status");
     expect(sql).toMatch(/Rollback/);
-    expect(readFileSync("src/components/admin/PaymentsPanel.tsx", "utf8")).toContain("Refund Reservation");
+    expect(readFileSync("src/components/admin/PaymentsPanel.tsx", "utf8")).toContain("RefundReservationDialog");
+    expect(readFileSync("src/components/admin/RefundReservationDialog.tsx", "utf8")).toContain("Refund Reservation Fee");
     expect(readFileSync("src/components/admin/NextStepCard.tsx", "utf8")).not.toContain("Refund Reservation");
     expect(readFileSync("src/components/admin/TermsConfirmedControl.tsx", "utf8")).not.toContain("refundReservation");
   });

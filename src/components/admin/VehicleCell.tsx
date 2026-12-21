@@ -134,7 +134,7 @@ export function VehicleCell({
             </DialogHeader>
             <div className="overflow-hidden rounded-lg bg-soft">
               {photoUrl ? (
-                <img src={photoUrl} alt={p.title} className="max-h-[70vh] w-full object-contain" />
+                <LightboxPhoto url={photoUrl} title={p.title} thumbnailPath={thumbnailPath} />
               ) : (
                 <VehicleStaffPhoto path={thumbnailPath} name={p.title} className="max-h-[70vh] w-full object-contain" />
               )}
@@ -216,4 +216,10 @@ export function LinkedVehicleCell({
 export function VehicleOrLabel({ vehicleId, label, ...rest }: { vehicleId?: string | null; label?: string | null } & Omit<React.ComponentProps<typeof LinkedVehicleCell>, "vehicleId" | "fallback">) {
   if (!vehicleId) return <span>{label || "—"}</span>;
   return <LinkedVehicleCell vehicleId={vehicleId} fallback={{ label }} {...rest} />;
+}
+
+function LightboxPhoto({ url, title, thumbnailPath }: { url: string; title: string; thumbnailPath?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <VehicleStaffPhoto path={thumbnailPath ?? null} name={title} className="max-h-[70vh] w-full object-contain" />;
+  return <img src={url} alt={title} className="max-h-[70vh] w-full object-contain" onError={() => setFailed(true)} />;
 }

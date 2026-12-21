@@ -293,7 +293,7 @@ describe("stored agreements are read as stored", () => {
     expect(recorder).toContain("opts.amendment) return");
     expect(recorder).not.toContain('from("agreements").update');
     const autopay = readFileSync("src/lib/rental-payments.functions.ts", "utf8");
-    expect(autopay).toContain("unit_amount: Math.round(Number(rental.weekly_rate) * 100)");
+    expect(autopay).toContain("unit_amount: Math.round(Number(daily ? dailyRate : rental.weekly_rate) * 100)");
     expect(autopay).not.toContain("ADDITIONAL_DRIVER_WEEKLY_CENTS");
   });
 });

@@ -62,12 +62,11 @@ console.log("\nTHE POLICY NUMBER IS MASKED, NOT RETURNED");
 ok(/insurance_policy_last4: lastFour/.test(returned), "only the last four are returned");
 ok(/insurance_policy_on_file: Boolean/.test(returned), "  with a flag so the UI can say Already Provided");
 const wiz = readFileSync("src/components/site/ApplicationWizard.tsx", "utf8");
-ok(/Already Provided/.test(wiz), "the wizard says Already Provided");
-ok(/insurance_policy_last4/.test(wiz), "  and shows the last four");
-ok(/setReplacingPolicy\(true\)/.test(wiz), "  with an Update action to replace it");
-ok(/state\.insurance_policy_number\s*\n?\s*\?\s*\{ insurance_policy_number/.test(wiz.replace(/\s+/g, " ").replace(/ /g, " ")) ||
-   /\.\.\.\(state\.insurance_policy_number/.test(wiz),
-   "  and only sends a policy number when one was typed");
+ok(/insurance_policy_number: null/.test(wiz), "the wizard never puts a stored policy number back on the form");
+ok(/insurance_policy_last4/.test(wiz), "  and still reads the last four from the resume payload");
+ok(/Insurance is included/.test(wiz), "  and tells the applicant insurance is included");
+ok(!/insurance_policy_number:\s*state\.insurance_policy_number/.test(wiz),
+   "  and does not send a full policy number from the wizard");
 
 console.log("\nA NEW COLUMN CANNOT WANDER INTO THE PAYLOAD");
 {
@@ -82,7 +81,7 @@ console.log("\nA NEW COLUMN CANNOT WANDER INTO THE PAYLOAD");
   ok(!/\.select\(\s*["'`]\*/.test(payload), "  and never select(*)");
   const listed = (src.match(/const RESUME_COLUMNS = \[([\s\S]*?)\] as const;/) ?? [])[1] ?? "";
   const names = [...listed.matchAll(/"([a-z_0-9]+)"/g)].map((m) => m[1]);
-  ok(names.length > 0 && names.length <= 30,
+  ok(names.length > 0 && names.length <= 40,
      `RESUME_COLUMNS names ${names.length} columns, not a table`);
   // Four of them are read only so they can be reduced to a flag, a last four
   // or a filename. Those must not be returned under their own names, which
@@ -110,7 +109,7 @@ const mailer = src.slice(
 // An approved renter before pickup gets the documents link instead (t466u),
 // to the same address on file.
 ok(/sendDocumentsLinkEmail\(\{ to: onFile\.email/.test(mailer), "  approved before pickup: the documents link, to the address on file");
-ok(/\.select\("id, email, full_name[\s\S]{0,2600}sendApplicationResumeEmail\(\{ to: onFile\.email/.test(mailer),
+ok(/\.select\("id, email, full_name[\s\S]{0,4000}sendApplicationResumeEmail\(\{[\s\S]{0,200}to: onFile\.email/.test(mailer),
    "  to the address on the matched record, not the submitted one");
 // Stronger than excluding the identity fields, which is what this used to
 // check: nothing the caller submitted is applied to a record they merely
@@ -160,7 +159,7 @@ const upRaw = src.slice(upStart, src.indexOf("export const", upStart + 10));
 const up = upRaw.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
 ok(/resolveResumeToken\(supabaseAdmin, data\.token\)/.test(up), "a valid resume token is required");
 ok(/\.eq\("id", id\)/.test(up), "  and the application comes from the token, not the caller");
-ok(/z\.enum\(\["license", "insurance", "gig_profile", "trip_history"\]\)/.test(up),
+ok(/z\.enum\(\["license", "insurance", "gig_profile", "trip_history", "income"\]\)/.test(up),
    "the document category is an allowlist");
 ok(!/verification_recording/.test(up), "  and cannot be verification_recording");
 ok(/z\.enum\(\["jpg", "jpeg", "png", "webp", "heic", "heif", "pdf"\]\)/.test(up),

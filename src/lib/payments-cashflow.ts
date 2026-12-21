@@ -16,8 +16,9 @@ import { isRecentFailure, type SummaryPayment } from "@/lib/payments-summary";
 import { formatRentalDuration, formatRentalDurationForRental } from "@/lib/rental-duration";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import type { PassThroughIndex } from "@/lib/pass-through";
-import type { DealRecord } from "@/lib/deal-schedule";
-import { snapshotWithDeals } from "@/lib/deal-resolver";
+import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
+import { expectedFromItems, snapshotWithDeals } from "@/lib/deal-resolver";
+import { scheduledItemsForRental } from "@/lib/week-calendar";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
@@ -44,6 +45,22 @@ export type PaymentsCashflowSummary = {
 };
 
 const money = (v: number) => Math.round(v * 100) / 100;
+
+function expectedForRental(args: {
+  today: string;
+  rental: LedgerRental;
+  payments: readonly LedgerPayment[];
+  from: string;
+  through: string;
+  dailyPlan: DailyRentPlan | null;
+  deals?: readonly DealRecord[] | null;
+}) {
+  const mine = args.payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id);
+  if (activeDeals(args.deals, args.rental.id).length) {
+    return expectedFromItems(scheduledItemsForRental({ today: args.today, from: args.from, through: args.through, rental: args.rental, payments: mine, dailyPlan: args.dailyPlan, deals: args.deals }).items);
+  }
+  return expectedInRange({ rental: args.rental, payments: mine, from: args.from, through: args.through, dailyPlan: args.dailyPlan });
+}
 
 function yearMonths(today: string): { key: string; from: string; through: string; label: string; monthIndex: number }[] {
   const year = today.slice(0, 4);
@@ -88,7 +105,7 @@ export function buildPaymentsCashflowSummary(input: {
   let upcoming = 0;
   for (const rental of ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active")) {
     const plan = input.dailyPlans?.get(rental.id) ?? null;
-    const expected = expectedInRange({ rental, payments: ledgerPayments.filter((p) => !p.rentalId || p.rentalId === rental.id), from: today, through: month.through, dailyPlan: plan });
+    const expected = expectedForRental({ today, rental, payments: ledgerPayments, from: today, through: month.through, dailyPlan: plan, deals: input.deals });
     upcoming += expected.total;
   }
   // Subtract anything already collected toward those upcoming dues so Upcoming is remaining due.
@@ -118,13 +135,7 @@ export function buildPaymentsCashflowSummary(input: {
     let overdueInMonth = 0;
     for (const rental of ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active")) {
       const plan = input.dailyPlans?.get(rental.id) ?? null;
-      const expected = expectedInRange({
-        rental,
-        payments: ledgerPayments.filter((p) => !p.rentalId || p.rentalId === rental.id),
-        from: slot.from,
-        through: slot.through,
-        dailyPlan: plan,
-      });
+      const expected = expectedForRental({ today, rental, payments: ledgerPayments, from: slot.from, through: slot.through, dailyPlan: plan, deals: input.deals });
       remaining += expected.total;
     }
     remaining = money(Math.max(0, remaining - collectedInMonth));

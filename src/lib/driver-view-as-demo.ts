@@ -207,6 +207,7 @@ export function buildDemoPortal(now: Date = new Date()): DemoPortal {
       payments: [0, 1, 2, 3].map((i) => ({
         id: `00000000-0000-4000-8000-0000000e${String(i).padStart(4, "0")}`,
         paid_date: demoDay(now, -4 - i * 7),
+        due_date: demoDay(now, -4 - i * 7),
         amount: weekly,
         type: "rent",
         status: "paid",

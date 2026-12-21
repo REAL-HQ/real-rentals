@@ -84,6 +84,9 @@ describe("compact badge formatting", () => {
     expect(calendar).toContain("bg-[#DCFCE7]");
     expect(calendar).toContain('color: "#A16207"');
     expect(calendar).toContain("bg-[#EAB308]");
+    expect(calendar).toContain("COLLECTION_FILL");
+    expect(calendar).toContain("payments-collected-legend-dot");
+    expect(calendar).not.toContain('rounded-full bg-[#1F7F36]" /> Collected');
     expect(calendar).toContain("bg-[#FEF9C3]");
     expect(calendar).not.toContain("#C93400");
     expect(calendar).not.toContain("#FFF4E5");

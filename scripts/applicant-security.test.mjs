@@ -73,7 +73,25 @@ console.log("\nNO APPLICANT INPUT IS SPLICED INTO A POSTGREST FILTER");
   // alphanumeric whitelist plus a DB uuid; safe-autofill.server.ts a column
   // name from the fixed AUTO_FIELDS list; photo-enhance.functions.ts a
   // server-computed ISO timestamp.
-  const ALLOWED = ["src/components/site/Nav.tsx", "src/lib/esign.server.ts", "src/routes/api/public/payments/webhook.ts", "src/lib/fleet-inbox.functions.ts", "src/lib/safe-autofill.server.ts", "src/lib/photo-enhance.functions.ts"];
+  const ALLOWED = [
+    "src/components/site/Nav.tsx",
+    "src/lib/esign.server.ts",
+    "src/routes/api/public/payments/webhook.ts",
+    "src/lib/fleet-inbox.functions.ts",
+    "src/lib/safe-autofill.server.ts",
+    "src/lib/photo-enhance.functions.ts",
+    // Server-built Eastern YYYY-MM-DD windows, never applicant input.
+    "src/lib/fleet-performance.functions.ts",
+    "src/lib/partner-portal.functions.ts",
+    "src/lib/pricing-suggestions.functions.ts",
+    // nextDue is addDaysIso of a server Eastern date.
+    "src/lib/pay-early.server.ts",
+    // Staff document search: like() strips PostgREST separators before the filter.
+    "src/lib/sent-documents.server.ts",
+    // Staff swap/list reads interpolate vehicle ids that already passed UUID checks or came from the database.
+    "src/lib/vehicle-swap.server.ts",
+    "src/lib/vehicles-list.functions.ts",
+  ];
   // Two lines in lead-priorities.functions.ts interpolate `today`. That value
   // is leadToday() in src/lib/lead-priorities.ts: an America/New_York
   // YYYY-MM-DD built from Intl.DateTimeFormat parts, not a request field.
@@ -81,9 +99,15 @@ console.log("\nNO APPLICANT INPUT IS SPLICED INTO A POSTGREST FILTER");
   // that file is still a finding.
   const leadSrc = readFileSync("src/lib/lead-priorities.functions.ts", "utf8");
   const leadPure = readFileSync("src/lib/lead-priorities.ts", "utf8");
+  const contactPure = readFileSync("src/lib/contact-status.ts", "utf8");
   ok(/const today = leadToday\(\)/.test(leadSrc), "lead priorities date is leadToday()");
-  ok(/export function leadToday/.test(leadPure) && /LEAD_TIME_ZONE = "America\/New_York"/.test(leadPure) && /timeZone: LEAD_TIME_ZONE/.test(leadPure),
-     "leadToday is the Eastern calendar date");
+  ok(
+    /export function leadToday/.test(leadPure) &&
+      /LEAD_TIME_ZONE = "America\/New_York"/.test(leadPure) &&
+      /contactToday/.test(leadPure) &&
+      /timeZone: "America\/New_York"/.test(contactPure),
+    "leadToday is the Eastern calendar date",
+  );
   // paymentSnapshot interpolates `id` only after /^pi_[A-Za-z0-9]+$/. The
   // handlers that call it throw unless STRIPE_RECONCILIATION_ENABLED === "true".
   const recon = readFileSync("src/lib/stripe-reconciliation.server.ts", "utf8");

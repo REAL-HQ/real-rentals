@@ -120,7 +120,7 @@ console.log("\nTHE VAULT CANNOT BE TRAPPED BEHIND A TAB AGAIN");
      "  and readiness is computed from what it fetched");
   ok(!/useServerFn\(adminListDriverDocuments\)/.test(docsCmp),
      "the tab no longer fetches its own copy");
-  ok(/docs: VaultDocument\[\]/.test(docsCmp), "  it renders what the drawer passes in");
+  ok(/docs: AdminVaultDocument\[\]/.test(docsCmp), "  it renders what the drawer passes in");
 
   // The specific trap: the fetch must not sit inside <TabsContent>, which
   // Radix unmounts while another tab is selected.
@@ -137,7 +137,7 @@ console.log("\nTHE VAULT CANNOT BE TRAPPED BEHIND A TAB AGAIN");
 
   // Neither surface may paint documents it has not finished loading.
   ok(/if \(loading\) \{/.test(docsCmp), "the tab shows a loading state rather than stale rows");
-  ok(/loading \?[\s\S]{0,120}Loading what they sent/.test(panel),
+  ok(/documentsReceived: !vaultLoading/.test(panel) && /loading=\{vaultLoading\}/.test(panel),
      "  and so does the Overview strip");
 
   // Switching applicants must not carry one person's vault onto the next.
@@ -153,13 +153,12 @@ console.log("\nTHE NEW SURFACES CANNOT LEAK A RESTRICTED DOCUMENT");
   // The strip reads the same payload the tab does, and that payload has
   // already had restricted rows removed IN THE QUERY for anyone below Owner
   // — not hidden client-side, where a network tab would still show them.
-  const strip = panel.slice(panel.indexOf("function DocumentsStrip"),
-                            panel.indexOf("const DRIVER_STATUSES"));
-  ok(!/verification_recording/.test(strip),
+  const strip = readFileSync("src/components/admin/ApplicantDocuments.tsx", "utf8");
+  ok(!/verification_recording/.test(strip.replace(/c\.key !== "verification_recording"/g, "")),
      "the Documents strip never names the restricted category");
-  ok(/keys: \["license_front", "license_back"\]/.test(strip),
+  ok(/"license_front"/.test(strip) && /"license_back"/.test(strip),
      "  it groups only applicant document categories");
-  ok(!/storage_path|storage_bucket/.test(strip),
+  ok(!/storage_path|storage_bucket/.test(panel.slice(panel.indexOf("<ApplicantDocuments"), panel.indexOf("<ApplicantDocuments") + 400)),
      "  and renders no storage path or bucket");
 
   ok(/if \(!owner\) q = q\.not\("category", "in", `\(\$\{RESTRICTED_CATEGORIES/.test(docsFn),

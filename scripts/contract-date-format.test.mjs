@@ -100,6 +100,7 @@ bundle("src/lib/agreements.functions.ts", "ag.mjs", true);
 // its date formatter and its prep module are Release A's.
 const RA = "14cbf81b";
 mkdirSync(`${OUT}/ra`, { recursive: true });
+writeFileSync(`${OUT}/stub-record-numbers.js`, `export * from "../src/lib/record-numbers.ts";\nexport const SWAP_ENABLED = false;\n`);
 for (const f of ["date-format.ts", "agreement-prep.ts", "agreements.functions.ts"])
   writeFileSync(`${OUT}/ra/${f}`, execFileSync("git", ["show", `${RA}:src/lib/${f}`], { encoding: "utf8" }));
 execFileSync("npx", [
@@ -109,7 +110,7 @@ execFileSync("npx", [
   "esbuild", `${OUT}/ra/agreements.functions.ts`, "--bundle", "--platform=node", "--format=esm",
   `--outfile=${OUT}/ra-ag.mjs`, "--alias:@=./src",
   `--alias:@/lib/date-format=./${OUT}/ra/date-format.ts`,
-  `--alias:@/lib/agreement-prep=./${OUT}/ra/agreement-prep.ts`,
+  `--alias:@/lib/record-numbers=./${OUT}/stub-record-numbers.js`,
   `--alias:@tanstack/react-start=./${OUT}/stub-start.js`,
   `--alias:@tanstack/react-start/server=./${OUT}/stub-start-server.js`,
   `--alias:@/integrations/supabase/auth-middleware=./${OUT}/stub-auth.js`,
@@ -162,6 +163,7 @@ function fakeDb(tables) {
       if (op === "update") { const hit = rows(); for (const r of hit) Object.assign(r, payload); return hit; }
       return rows();
     };
+    const missing = () => name === "license_dmv_checks" || name === "background_reports";
     const api = {
       select: () => api,
       insert: (v) => ((op = "insert"), (payload = v), api),
@@ -172,9 +174,9 @@ function fakeDb(tables) {
       is: (c, v) => (filters.push((r) => (r[c] ?? null) === v), api),
       order: () => api,
       limit: (n) => ((cap = n), api),
-      maybeSingle: async () => ({ data: result()[0] ?? null, error: null }),
-      single: async () => ({ data: result()[0] ?? null, error: null }),
-      then: (res, rej) => Promise.resolve({ data: result(), error: null }).then(res, rej),
+      maybeSingle: async () => missing() ? ({ data: null, error: { code: "42P01", message: "relation does not exist" } }) : ({ data: result()[0] ?? null, error: null }),
+      single: async () => missing() ? ({ data: null, error: { code: "42P01", message: "relation does not exist" } }) : ({ data: result()[0] ?? null, error: null }),
+      then: (res, rej) => Promise.resolve(missing() ? { data: null, error: { code: "42P01", message: "relation does not exist" } } : { data: result(), error: null }).then(res, rej),
     };
     return api;
   };

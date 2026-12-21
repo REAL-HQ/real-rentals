@@ -431,10 +431,10 @@ describe("payments webhook — one-off payments", () => {
     assert.match(paymentsFor(db)[0].notes, /matched by customer/);
   });
 
-  it("a Stripe read failure retries checkout (400) but not the charge/intent events (200)", async () => {
+  it("a Stripe read failure retries checkout (500) but not the charge/intent events (200)", async () => {
     const db = fakeDb({ rentals: [rental()], applications: [app()], payments: [], notifications: [] });
     const stripe = stripeStub({ fail: true });
-    assert.equal((await send("checkout.session.completed", session(), db, stripe)).status, 400);
+    assert.equal((await send("checkout.session.completed", session(), db, stripe)).status, 500);
     assert.equal((await send("charge.succeeded", charge(), db, stripe)).status, 200);
     assert.equal(paymentsFor(db).length, 0);
   });

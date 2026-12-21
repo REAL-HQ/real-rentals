@@ -52,6 +52,12 @@ import { VEHICLE_COMBOBOX_SELECT, formatVehicleLabel } from "@/lib/vehicle-label
 import { EXPENSES_CHANGED_EVENT, EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 import { STATUS_TEXT } from "@/lib/status-colors";
 
+function ExpenseReceiptThumb({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <Paperclip className="w-3.5 h-3.5" data-testid="expense-receipt-fallback" />;
+  return <img src={url} alt="" className="h-8 w-8 rounded border border-border object-cover" loading="lazy" onError={() => setFailed(true)} />;
+}
+
 // Expenses and per-vehicle P&L.
 //
 // Two views of the same money: the ledger (what was spent, on what, with the
@@ -562,7 +568,7 @@ export function Ledger({
                         className="inline-flex items-center gap-1.5 text-xs text-[#D03020] underline"
                       >
                         {isImageReceipt(r.receipt_mime, r.receipt_name) ? (
-                          <img src={r.receipt_url} alt="" className="h-8 w-8 rounded border border-border object-cover" loading="lazy" />
+                          <ExpenseReceiptThumb url={r.receipt_url} />
                         ) : (
                           <Paperclip className="w-3.5 h-3.5" />
                         )}

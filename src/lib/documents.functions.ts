@@ -305,6 +305,15 @@ export async function registerDocument(
       patch.category = args.category;
       patch.kind = args.category;
       if (args.label) patch.label = args.label;
+      // A trip screenshot once filed as gig_profile superseded the real gig
+      // profile. Repairing this row's category must put that file back,
+      // even when the gig profile was already visited earlier in the sync.
+      await admin
+        .from("documents")
+        .update({ is_current: true, superseded_by: null })
+        .eq("driver_id", args.applicationId)
+        .eq("superseded_by", seen.id)
+        .neq("category", args.category);
     }
     // Only a row demoted by a mis-filing is restored: the row that superseded
     // it is no longer in this category. A file staff archived (no superseder)
