@@ -994,11 +994,11 @@ type ReceiptArgs = {
 
 export async function sendPaymentReceiptEmail(args: ReceiptArgs): Promise<SendResult> {
   const name = (args.firstName || "").trim().split(" ")[0] || "there";
-  const method = args.last4 ? `${args.brand ?? "Card"} ····${args.last4}` : "card on file";
+  const method = args.last4 ? `${args.brand ?? "Card"} ····${args.last4}` : "your card";
   const label = args.reason.replace(/_/g, " ");
   const html = shell(`
       <h1 style="margin:12px 0 8px;font-size:22px;color:#111;line-height:1.3">Payment Received</h1>
-      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, we successfully charged your ${escapeHtml(method)} for <strong>${money(args.amount)}</strong> (${escapeHtml(label)}). Thanks — you're all set.</p>
+      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, we received ${money(args.amount)} from ${escapeHtml(method)} for <strong>${escapeHtml(label)}</strong>. Thanks, you're all set.</p>
       <table cellspacing="0" cellpadding="0" style="width:100%;border-top:1px solid #eee;margin-top:8px">
         <tr><td style="padding:8px 0;color:#666;font-size:13px">Amount</td><td style="padding:8px 0;font-size:14px;color:#111;text-align:right"><strong>${money(args.amount)}</strong></td></tr>
         <tr><td style="padding:8px 0;color:#666;font-size:13px">For</td><td style="padding:8px 0;font-size:14px;color:#111;text-align:right">${escapeHtml(label)}</td></tr>
@@ -1007,7 +1007,7 @@ export async function sendPaymentReceiptEmail(args: ReceiptArgs): Promise<SendRe
       <div style="margin-top:20px">
         <a href="${args.portalUrl || "https://drivereal.com/portal"}" style="display:inline-block;background:#111;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px">View Payment History</a>
       </div>`);
-  return sendEmail({ to: args.to, subject: `Payment Received — ${money(args.amount)}`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "payment_receipt" } });
+  return sendEmail({ to: args.to, subject: `Payment Received: ${money(args.amount)}`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "payment_receipt" } });
 }
 
 type FailedArgs = {
@@ -1321,11 +1321,11 @@ export async function sendServiceDigestEmail(args: ServiceDigestArgs): Promise<v
 
 export async function sendCardExpiringEmail(args: CardExpiringArgs): Promise<SendResult> {
   const name = (args.firstName || "").trim().split(" ")[0] || "there";
-  const method = args.last4 ? `${args.brand ?? "Card"} ····${args.last4}` : "card on file";
+  const method = args.last4 ? `${args.brand ?? "Card"} ····${args.last4}` : "your payment card";
   const mm = String(args.expMonth).padStart(2, "0");
   const html = shell(`
       <h1 style="margin:12px 0 8px;font-size:22px;color:#111;line-height:1.3">Your Card Is Expiring</h1>
-      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, your ${escapeHtml(method)} on file expires <strong>${mm}/${args.expYear}</strong>. Update it now so your weekly rent doesn't miss a beat.</p>
+      <p style="color:#444;font-size:15px;line-height:1.55;margin:0 0 16px">Hi ${escapeHtml(name)}, ${escapeHtml(method)} expires <strong>${mm}/${args.expYear}</strong>. Update it now so your weekly rent stays current.</p>
       <a href="${args.updateCardUrl || "https://drivereal.com/portal"}" style="display:inline-block;background:#D03020;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">Update Card</a>`);
   return sendEmail({ to: args.to, subject: `Your Card Ending in ${args.last4 ?? "••••"} Is Expiring`, html, replyTo: EMAIL_REPLY_TO, track: { workflow: "card_expiring" } });
 }

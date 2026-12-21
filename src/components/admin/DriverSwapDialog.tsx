@@ -10,10 +10,12 @@ export function DriverSwapDialog({
   rentalId,
   driverName,
   onClose,
+  onChanged,
 }: {
   rentalId: string;
   driverName?: string | null;
   onClose: () => void;
+  onChanged?: () => void;
 }) {
   return (
     <div
@@ -36,7 +38,7 @@ export function DriverSwapDialog({
           </button>
         </header>
         <div className="px-5 pb-5">
-          <SwapVehiclePanel rentalId={rentalId} autoOpen onChanged={() => {}} onClosed={onClose} />
+          <SwapVehiclePanel rentalId={rentalId} autoOpen onChanged={() => onChanged?.()} onClosed={onClose} />
         </div>
       </div>
     </div>

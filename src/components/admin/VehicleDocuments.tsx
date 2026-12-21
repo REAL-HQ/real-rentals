@@ -16,6 +16,7 @@ import {
   type VehicleDoc,
 } from "@/lib/vehicle-docs.functions";
 import { fmtDate } from "@/lib/date-format";
+import { calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
 
 // Per-vehicle paperwork.
 //
@@ -250,9 +251,9 @@ export function VehicleDocuments({
 
 /** Whole days from today to an ISO date, negative once it has passed. */
 function daysUntil(date: string): number {
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return Math.round((new Date(`${date.slice(0, 10)}T00:00:00`).getTime() - t.getTime()) / 86400_000);
+  const day = etDay(date);
+  if (!day) return 0;
+  return calendarDaysBetween(etToday(), day);
 }
 
 function DocRow({

@@ -1,5 +1,5 @@
 import { useAdminSearchState } from "@/lib/use-admin-search-state";
-import { enumDisplayLabel } from "@/lib/ui-display-labels";
+import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { rowOpenProps, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useMemo, useState } from "react";
@@ -875,7 +875,7 @@ export function ConditionUploader({
                   />
                 )}
                 <div className="px-2 py-1.5 text-[11px] text-muted-foreground truncate">
-                  {(m.angle ?? "photo").replace(/_/g, " ")} · {roleLabel(m.captured_by_role)}
+                  {formatStatusLabel(m.angle ?? "photo")} · {roleLabel(m.captured_by_role)}
                 </div>
                 <div className="px-2 pb-1.5 text-[10px] text-muted-foreground truncate">
                   {fmtDateTime(when)}

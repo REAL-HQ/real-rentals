@@ -1334,6 +1334,7 @@ setDocCounts(requiredDocCounts(rows));
           setDrivers((a) => a.map((x) => (x.id === open.id ? { ...x, status: "active" } : x)));
           refreshActiveRenters();
         }}
+        onRentalChanged={() => refreshActiveRenters()}
         onDelete={() => remove(open.id)}
         onScreeningChange={(s) => setScreenings((prev) => ({ ...prev, [open.id]: s }))}
         onSharedReadinessRefresh={refreshOnboarding}
@@ -2036,6 +2037,7 @@ function DriverDetail({
   canIssueCardLink,
   hasActiveRental,
   onRentalStarted,
+  onRentalChanged,
   onCloseApplication,
   blacklistEntry,
   onBlacklistChanged,
@@ -2059,6 +2061,7 @@ function DriverDetail({
   /** True only when a rentals row with status 'active' exists for this driver. */
   hasActiveRental: boolean;
   onRentalStarted?: () => void;
+  onRentalChanged?: () => void;
   onCloseApplication?: (reason: ClosureReason, notes: string | null) => Promise<boolean>;
   /** Active Renter Blacklist entry, or null. */
   blacklistEntry?: BlacklistEntry | null;
@@ -2595,6 +2598,11 @@ function DriverDetail({
   const [depositRentalId, setDepositRentalId] = useState<string | null>(null);
   const [activeRentalId, setActiveRentalId] = useState<string | null>(null);
   const [rentalStatus, setRentalStatus] = useState<string | null>(null);
+  const [rentalLookupNonce, setRentalLookupNonce] = useState(0);
+  const refreshRentalUi = () => {
+    setRentalLookupNonce((n) => n + 1);
+    onRentalChanged?.();
+  };
   const [rentalLookupLoading, setRentalLookupLoading] = useState(true);
   const [rentalLookupFailed, setRentalLookupFailed] = useState(false);
 
@@ -2621,7 +2629,7 @@ function DriverDetail({
     return () => {
       cancelled = true;
     };
-  }, [driver.id, driver.status]);
+  }, [driver.id, driver.status, rentalLookupNonce]);
 
   async function doEndRental() {
     if (!activeRentalId) return;
@@ -2643,6 +2651,7 @@ function DriverDetail({
       if (res && res.ok === false) { toast.error(res.error ?? "Could not end the rental"); return; }
       toast.success("Rental ended — settle the deposit next");
       setDepositRentalId(activeRentalId);
+      refreshRentalUi();
       // The installed end_rental_tx also closes the application. The proposed
       // SQL leaves the application status alone; until it is installed the
       // flag stays false and this screen matches the database.
@@ -2944,7 +2953,7 @@ function DriverDetail({
                 <ReturnFlowDialog
                   rentalId={activeRentalId}
                   onClose={() => setReturnFlowOpen(false)}
-                  onCompleted={() => setReturnFlowOpen(false)}
+                  onCompleted={() => { setReturnFlowOpen(false); refreshRentalUi(); }}
                 />
               ) : null}
             </>
@@ -3489,7 +3498,7 @@ function DriverDetail({
                           fallback={{ year: veh.year, make: veh.make, model: veh.model, plate: veh.license_plate, vin: veh.vin, unitNumber: veh.unit_number }}
                         />
                         <div className="text-[11px] text-[#55555E] mt-1">
-                          {[veh.trim, veh.body_type, veh.fuel_type, veh.status].filter(Boolean).join(" · ")}
+                          {[veh.trim, veh.body_type, veh.fuel_type, veh.status].filter(Boolean).map((part) => formatStatusLabel(String(part))).join(" · ")}
                         </div>
                       </div>
                     ) : (
@@ -3633,7 +3642,12 @@ function DriverDetail({
       /> : null}
 
       {swapOpen && canSwap && activeRentalId ? (
-        <DriverSwapDialog rentalId={activeRentalId} driverName={driver.full_name ? displayPersonName(driver.full_name) : null} onClose={() => setSwapOpen(false)} />
+        <DriverSwapDialog rentalId={activeRentalId} driverName={driver.full_name ? displayPersonName(driver.full_name) : null} onClose={() => setSwapOpen(false)} onChanged={() => {
+          refreshRentalUi();
+          void supabase.from("applications").select("vehicle_id").eq("id", driver.id).maybeSingle().then(({ data }) => {
+            if (data) onSaved({ vehicle_id: (data.vehicle_id as string | null) ?? null });
+          });
+        }} />
       ) : null}
 
       {depositRentalId ? (

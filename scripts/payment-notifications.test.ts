@@ -25,6 +25,8 @@ describe("follow-up cadence", () => {
   });
   it("date math is calendar-day based", () => {
     expect(daysBetween("2026-11-01", new Date("2026-11-04T23:00:00Z"))).toBe(3);
+    // 8:30 PM ET on Dec 6 is already Dec 7 UTC; lateness stays on the Eastern day.
+    expect(daysBetween("2026-12-04", new Date("2026-12-07T01:30:00Z"))).toBe(2);
     expect(addDays(new Date("2026-11-05T12:00:00Z"), 1)).toBe("2026-11-06");
   });
 });

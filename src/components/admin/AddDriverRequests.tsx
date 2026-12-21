@@ -23,6 +23,7 @@ import {
 import { billingConfirmation } from "@/lib/add-driver-billing";
 import { formatAddress } from "@/lib/driver-addresses";
 import { fmtDate } from "@/lib/date-format";
+import { formatStatusLabel } from "@/lib/ui-display-labels";
 import { rowNav } from "@/lib/row-click";
 import {
   Field,
@@ -233,7 +234,7 @@ function RequestRow({
         <div>Years Licensed {row.yearsLicensed ?? "—"}</div>
         <div className="sm:col-span-2">Address {formatAddress(row.address)}</div>
         <div>
-          Payment {row.paymentStatus ? row.paymentStatus.replace(/_/g, " ") : "Not Started"}
+          Payment {row.paymentStatus ? formatStatusLabel(row.paymentStatus) : "Not Started"}
           {row.paidAt ? ` · ${fmtDate(row.paidAt)}` : ""}
         </div>
         {row.status === "approved" ? (

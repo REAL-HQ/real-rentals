@@ -17,7 +17,7 @@ import {
   type FleetCarInput, type FleetShot, type StudioFailure, type StudioLabelCounts,
 } from "@/lib/photo-studio-fleet";
 
-import { etToday } from "@/lib/money-rules";
+import { etDayStartIso, etToday, monthRange } from "@/lib/money-rules";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 const today = () => etToday();
@@ -25,9 +25,9 @@ const today = () => etToday();
 async function budget(sb: any) {
   const { data } = await sb.from("app_settings").select("value").eq("key", PHOTO_STUDIO_KEY).maybeSingle();
   const settings = readStudioSettings(data?.value ?? null);
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-  const dayStart = `${today()}T00:00:00.000Z`;
+  const day = today();
+  const monthStart = etDayStartIso(monthRange(day).from);
+  const dayStart = etDayStartIso(day);
   const { data: spend } = await sb.from("photo_studio_spend").select("cost_cents,created_at,outcome").gte("created_at", monthStart);
   let monthCents = 0, todayImages = 0;
   for (const r of (spend ?? []) as any[]) {

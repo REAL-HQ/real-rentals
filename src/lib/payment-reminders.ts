@@ -20,7 +20,9 @@ export const TEAM_INBOX = "team@drivereal.com";
 
 export function daysBetween(fromIso: string, to: Date): number {
   const a = Date.UTC(+fromIso.slice(0, 4), +fromIso.slice(5, 7) - 1, +fromIso.slice(8, 10));
-  const b = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
+  // End date is the Eastern calendar day. UTC date parts run a day ahead after 7–8 PM ET.
+  const et = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(to);
+  const b = Date.UTC(+et.slice(0, 4), +et.slice(5, 7) - 1, +et.slice(8, 10));
   return Math.round((b - a) / 86400000);
 }
 

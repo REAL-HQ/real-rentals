@@ -43,6 +43,10 @@ export function CustomPaymentLinkDialog({
     if (!open) return;
     setUrl(null);
     setPicked(rentalId ?? "");
+    setAmount("");
+    setChecked({});
+    setRows([]);
+    setBusy(false);
     if (!rentalId) {
       listRentals({}).then((r) => setRentals(r)).catch(() => setRentals([]));
     }

@@ -510,16 +510,16 @@ export function OwnerPnlReport({
                             after={<CurrentRenter renter={row.periodRenter} />}
                           />
                         </td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>{money(row.revenueCents)}</td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
-                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row, fixedSpan)} /></td> : null}
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
-                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} /></td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-weekly-rate" title={weeklyRateNote({ weeklyRate: row.weeklyRate ?? null, weeklyRateSource: row.weeklyRateSource ?? null, weeklyRateCount: row.weeklyRateCount ?? 0 })}>{row.weeklyRate == null ? "-" : money(Math.round(row.weeklyRate * 100))}</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>{money(row.revenueCents)}</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-expenses"><BreakdownCell title="Expenses" amount={money(row.expenseCents)} breakdown={expenseBreakdown(row)} /></td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-fixed"><BreakdownCell title="Fixed Costs" amount={money(row.fixedCents ?? 0)} breakdown={fixedCostBreakdown(row, fixedSpan)} /></td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} /></td> : null}
                         {showReserve ? (
-                          <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
+                          <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
                           </td>
                         ) : null}
@@ -529,15 +529,15 @@ export function OwnerPnlReport({
                     {archivedRow ? (
                       <tr className="border-t border-[#EDEDF0]" data-testid="pnl-archived-row">
                         <td className={`${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 text-left`}><ArchivedLabel row={archivedRow} /></td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-archived-revenue">{money(archivedRow.metrics.revenueCents)}</td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-archived-expenses">{money(archivedRow.metrics.vehicleExpenseCents)}</td>
-                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`}>{money(archivedRow.metrics.fixedCents)}</td> : null}
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
-                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} /> : null}
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-archived-net"><ActualNetCell cents={archivedRow.metrics.actualNetCents} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-archived-projected"><SpecialProjected metrics={archivedRow.metrics} /></td> : null}
-                        {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-archived-revenue">{money(archivedRow.metrics.revenueCents)}</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-archived-expenses">{money(archivedRow.metrics.vehicleExpenseCents)}</td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>{money(archivedRow.metrics.fixedCents)}</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} /> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-archived-net"><ActualNetCell cents={archivedRow.metrics.actualNetCents} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-archived-projected"><SpecialProjected metrics={archivedRow.metrics} /></td> : null}
+                        {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td> : null}
                       </tr>
                     ) : null}
                     {/* Costs not split by car: Stripe fees, tolls and tickets, Spare Trackers. Shown for All Vehicles only. */}
@@ -546,15 +546,15 @@ export function OwnerPnlReport({
                         <td className={`${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 text-left`}>
                           <span className="inline-flex items-center gap-1 font-medium">Company Costs <HelpTip label="Company Costs" help={COMPANY_COSTS_HELP} /></span>
                         </td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-company-expenses"><BreakdownCell title="Company Costs" amount={money(companyRow.metrics.companyCents)} breakdown={companyBreakdown(companyRow)} /></td>
-                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
-                        <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td>
-                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} /> : null}
-                        <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-company-net"><ActualNetCell cents={companyRow.metrics.actualNetCents} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare Trackers for months not started yet" /></td> : null}
-                        {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`}>-</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-company-expenses"><BreakdownCell title="Company Costs" amount={money(companyRow.metrics.companyCents)} breakdown={companyBreakdown(companyRow)} /></td>
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
+                        {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} /> : null}
+                        <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-company-net"><ActualNetCell cents={companyRow.metrics.actualNetCents} /></td>
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare Trackers for months not started yet" /></td> : null}
+                        {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td> : null}
                       </tr>
                     ) : null}
                   </tbody>
@@ -562,7 +562,7 @@ export function OwnerPnlReport({
                   <tfoot data-testid="pnl-car-total">
                     <tr className="pnl-total-row border-t border-[#D6D6DB] font-semibold">
                       <td className={`${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 text-left`} data-testid="pnl-total-label">Total</td>
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-weekly-rate" title="The average weekly rate of the cars shown that have one. A sum of weekly rates would not be a figure for this period.">
+                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-weekly-rate" title="The average weekly rate of the cars shown that have one. A sum of weekly rates would not be a figure for this period.">
                         {totals.weeklyRateAvgCents === null ? "-" : (
                           <span className="inline-flex flex-col items-center leading-tight">
                             <span>{money(totals.weeklyRateAvgCents)}</span>
@@ -570,15 +570,15 @@ export function OwnerPnlReport({
                           </span>
                         )}
                       </td>
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-revenue">{money(totalMetrics.revenueCents)}</td>
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-expenses" title={totalMetrics.companyCents ? `Vehicle expenses ${money(totalMetrics.vehicleExpenseCents)} plus Company Costs ${money(totalMetrics.companyCents)}. With Fixed Costs this is the Expenses card: ${money(totalMetrics.expensesCents)}.` : undefined}>{money(totalMetrics.vehicleExpenseCents + totalMetrics.companyCents)}</td>
-                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fixed">{money(totalMetrics.fixedCents)}</td> : null}
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-fees">-</td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-revenue">{money(totalMetrics.revenueCents)}</td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-expenses" title={totalMetrics.companyCents ? `Vehicle expenses ${money(totalMetrics.vehicleExpenseCents)} plus Company Costs ${money(totalMetrics.companyCents)}. With Fixed Costs this is the Expenses card: ${money(totalMetrics.expensesCents)}.` : undefined}>{money(totalMetrics.vehicleExpenseCents + totalMetrics.companyCents)}</td>
+                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-fixed">{money(totalMetrics.fixedCents)}</td> : null}
+                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-fees">-</td>
                       {/* A fleet payback would need every car's purchase price; several have none, so it is left blank. */}
-                      {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-payback" /> : null}
-                      <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("green")} data-band="green" data-testid="pnl-total-net"><ActualNetCell cents={totalMetrics.actualNetCents} period={period} /></td>
-                      {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-total-projected"><ProjectedNetCell projected={totalProjected} period={period} fleet metrics={totalMetrics} /></td> : null}
-                      {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums`} data-testid="pnl-total-reserve"><span style={{ color: totals.reserveBalanceCents > 0 ? STATUS_TEXT.green : undefined }}>{money(totals.reserveBalanceCents)}</span></td> : null}
+                      {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-payback" /> : null}
+                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-total-net"><ActualNetCell cents={totalMetrics.actualNetCents} period={period} /></td>
+                      {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-total-projected"><ProjectedNetCell projected={totalProjected} period={period} fleet metrics={totalMetrics} /></td> : null}
+                      {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-reserve"><span style={{ color: totals.reserveBalanceCents > 0 ? STATUS_TEXT.green : undefined }}>{money(totals.reserveBalanceCents)}</span></td> : null}
                     </tr>
                   </tfoot>
                 </table>

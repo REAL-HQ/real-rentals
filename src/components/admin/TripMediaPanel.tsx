@@ -17,6 +17,7 @@ import { deleteConditionMedia } from "@/lib/inspections.functions";
 import { CONDITION_SECTIONS, ROLE_SUBSECTION, groupConditionPhotos } from "@/lib/condition-photos";
 import { TRIP_MEDIA_ACCEPT, TRIP_MEDIA_MAX_BYTES } from "@/lib/trip-media";
 import { MicroLabel } from "./ui";
+import { formatStatusLabel } from "@/lib/ui-display-labels";
 import { InternalNoteEditor } from "./InternalNoteEditor";
 
 type Media = Awaited<ReturnType<typeof listTripMedia>>[number];
@@ -167,7 +168,7 @@ export function TripMediaPanel({ applicationId }: { applicationId: string }) {
             {(targets ?? []).map((t) => (
               <option key={t.key} value={t.key}>
                 {t.label} · {t.vehicleLabel}
-                {t.status ? ` · ${t.status}` : ""}
+                {t.status ? ` · ${formatStatusLabel(t.status)}` : ""}
               </option>
             ))}
           </AppSelect>

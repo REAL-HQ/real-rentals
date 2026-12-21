@@ -16,6 +16,7 @@
  * background-check values are reported exactly as recorded.
  */
 import { REQUIRED_VAULT_CATEGORIES, requirementCategory } from "@/lib/required-docs";
+import { calendarDaysBetween, etToday } from "@/lib/money-rules";
 import { MIN_RENTER_AGE, UNDER_MIN_AGE_LABEL } from "@/lib/renter-age";
 import {
   addressFromApplication,
@@ -181,17 +182,17 @@ function ageOn(dob: unknown, now: Date): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dob ?? ""));
   if (!m) return null;
   const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-  let age = now.getUTCFullYear() - y;
-  if (now.getUTCMonth() + 1 < mo || (now.getUTCMonth() + 1 === mo && now.getUTCDate() < d)) age--;
+  const today = etToday(now);
+  const ty = Number(today.slice(0, 4)), tmo = Number(today.slice(5, 7)), td = Number(today.slice(8, 10));
+  let age = ty - y;
+  if (tmo < mo || (tmo === mo && td < d)) age--;
   return age >= 0 && age < 120 ? age : null;
 }
 
 function daysUntil(date: unknown, now: Date): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date ?? ""));
   if (!m) return null;
-  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return Math.round((t - today) / 86400000);
+  return calendarDaysBetween(etToday(now), `${m[1]}-${m[2]}-${m[3]}`);
 }
 
 function numberOrNull(v: unknown): number | null {

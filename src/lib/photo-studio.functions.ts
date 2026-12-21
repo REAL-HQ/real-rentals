@@ -12,7 +12,7 @@ import {
   type Original, type PhotoClass, type ShotSlot,
 } from "@/lib/photo-studio";
 import { retireLiveMarketingShots } from "@/lib/photo-studio-save";
-import { etToday } from "@/lib/money-rules";
+import { etDayStartIso, etToday, monthRange } from "@/lib/money-rules";
 
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 const today = () => etToday();
@@ -23,9 +23,9 @@ async function loadSettings(sb: any) {
 }
 
 async function usage(sb: any) {
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-  const dayStart = `${today()}T00:00:00.000Z`;
+  const day = today();
+  const monthStart = etDayStartIso(monthRange(day).from);
+  const dayStart = etDayStartIso(day);
   const { data } = await sb.from("photo_studio_spend").select("cost_cents,created_at,outcome").gte("created_at", monthStart);
   let monthCents = 0, todayImages = 0;
   for (const r of (data ?? []) as any[]) {

@@ -147,9 +147,9 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
                     {show("category") && <td className={`${TD} whitespace-nowrap`}>{row.categoryLabel}</td>}
                     {show("source") && <td className={`${TD} whitespace-nowrap`}>{row.sourceLabel}</td>}
                     {show("reference") && <td className={`${TD} max-w-[12rem] truncate font-mono text-[12px] text-[#55555E]`} title={row.reference}>{row.reference}</td>}
-                    {show("amount") && <td className={`${TD} text-right font-medium tabular-nums`}>{moneyCents(row.amountCents)}</td>}
-                    {show("fees") && <td className={`${TD} text-right tabular-nums text-[#55555E]`}>{moneyCents(row.feesCents)}</td>}
-                    {show("net") && <td className={`${TD} text-right tabular-nums`}>{moneyCents(row.netCents)}</td>}
+                    {show("amount") && <td className={`${TD} min-w-[8.5rem] text-right font-medium tabular-nums whitespace-nowrap`}>{moneyCents(row.amountCents)}</td>}
+                    {show("fees") && <td className={`${TD} min-w-[8.5rem] text-right tabular-nums whitespace-nowrap text-[#55555E]`}>{moneyCents(row.feesCents)}</td>}
+                    {show("net") && <td className={`${TD} min-w-[8.5rem] text-right tabular-nums whitespace-nowrap`}>{moneyCents(row.netCents)}</td>}
                     {show("status") && <td className={TD}><span className="rounded-full px-2 py-0.5 text-[12px] font-medium" style={STATUS_TONE[row.status]}>{row.statusLabel}</span>{row.refundedCents ? <span className="block text-[11px] text-[#55555E]">Refunded {moneyCents(row.refundedCents)}</span> : null}</td>}
                   </tr>
                 ))}
@@ -157,9 +157,9 @@ export function RevenueLedger({ params, columns, refreshKey, onSort, onPage, onC
               <tfoot>
                 <tr className="border-t border-[#EDEDF0] bg-[#FAFAFB] text-[13px]">
                   <td className={`${TD} font-medium`} colSpan={Math.max(1, cols.findIndex((c) => c.id === "amount"))}>Counted Total</td>
-                  {show("amount") && <td className={`${TD} text-right font-semibold tabular-nums`} data-testid="revenue-counted-total">{moneyCents(page.totals.countedCents)}</td>}
-                  {show("fees") && <td className={`${TD} text-right tabular-nums`}>{moneyCents(page.totals.feesCents)}</td>}
-                  {show("net") && <td className={`${TD} text-right tabular-nums`}>{moneyCents(page.totals.netCents)}</td>}
+                  {show("amount") && <td className={`${TD} min-w-[8.5rem] text-right font-semibold tabular-nums whitespace-nowrap`} data-testid="revenue-counted-total">{moneyCents(page.totals.countedCents)}</td>}
+                  {show("fees") && <td className={`${TD} min-w-[8.5rem] text-right tabular-nums whitespace-nowrap`}>{moneyCents(page.totals.feesCents)}</td>}
+                  {show("net") && <td className={`${TD} min-w-[8.5rem] text-right tabular-nums whitespace-nowrap`}>{moneyCents(page.totals.netCents)}</td>}
                   {show("status") && <td className={TD} />}
                 </tr>
               </tfoot>

@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireStaff, requireManager } from "@/lib/roles.server";
 import { logAudit } from "@/lib/audit";
+import { addDays, calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
 
 // Per-vehicle paperwork: registration card, insurance card, title, purchase
 // documents.
@@ -73,8 +74,7 @@ export const listVehicleDocs = createServerFn({ method: "POST" })
       .eq("is_current", true)
       .order("created_at", { ascending: false });
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = etToday();
 
     const out: VehicleDoc[] = [];
     const { isFinanceKind } = await import("@/lib/vehicle-doc-presence");
@@ -93,8 +93,8 @@ export const listVehicleDocs = createServerFn({ method: "POST" })
         // Never sent to the browser; files are streamed via getFleetDocumentFile.
         storage_path: "",
         expires_at: r.expires_at,
-        days_until_expiry: r.expires_at
-          ? Math.round((new Date(r.expires_at).getTime() - today.getTime()) / 86400_000)
+        days_until_expiry: r.expires_at && etDay(r.expires_at)
+          ? calendarDaysBetween(today, etDay(r.expires_at)!)
           : null,
         // Notes on priced evidence can carry amounts; Coordinators get none (the original is Manager-only too).
         notes: titleRestricted || (!isManager && r.evidence_class && r.evidence_class !== "operational") ? null : r.notes,
@@ -325,15 +325,13 @@ export const listExpiring = createServerFn({ method: "POST" })
   });
 
 /**
- * Shared read for listExpiring and Today's Ops. The day boundary is this
- * server's local midnight, and dates that have already lapsed are included.
+ * Shared read for listExpiring and Today's Ops. Days are Eastern calendar
+ * days, and dates that have already lapsed are included.
  * Callers enforce their own role check before calling this.
  */
 export async function loadExpiringItems(supabaseAdmin: any, withinDays: number): Promise<ExpiringItem[]> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const horizon = new Date(today.getTime() + withinDays * 86400_000);
-    const horizonStr = horizon.toISOString().slice(0, 10);
+    const todayStr = etToday();
+    const horizonStr = addDays(todayStr, withinDays);
 
     const { data: vehicles } = await supabaseAdmin
       .from("vehicles")
@@ -342,8 +340,9 @@ export async function loadExpiringItems(supabaseAdmin: any, withinDays: number):
     const out: ExpiringItem[] = [];
     const push = (v: any, what: string, date: string | null) => {
       if (!date) return;
-      if (date > horizonStr) return;
-      const days = Math.round((new Date(date).getTime() - today.getTime()) / 86400_000);
+      const day = etDay(date);
+      if (!day || day > horizonStr) return;
+      const days = calendarDaysBetween(todayStr, day);
       out.push({
         vehicle_id: v.id,
         label: `${v.year ?? ""} ${v.make ?? ""} ${v.model ?? ""}`.trim() +

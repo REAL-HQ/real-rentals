@@ -375,6 +375,10 @@ export function templateProblem(mode: PayerMode, stage: RentReminderStage, t: St
   const literal = `${t.sms}\n${t.subject}\n${t.email}`.replace(/\{\{[a-z_]+\}\}/g, "");
   if (/late\s*fee/i.test(literal)) return "Use {{late_fee_line}} For Late Fees";
   if (/\{\{(late_fee|late_fee_per_day)\}\}/.test(`${t.sms}${t.subject}${t.email}`)) return "Use {{late_fee_line}} For Late Fees";
+  if (/\b(autopay|auto-pay|automatic(ally)?|card on file)\b/i.test(`${t.sms}\n${t.subject}\n${t.email}`)) {
+    return "Renter Reminders May Not Mention Autopay, Automatic Charges, Or A Card On File";
+  }
+  if (`${t.sms}\n${t.subject}\n${t.email}`.includes("—")) return "Renter Reminders May Not Use Em Dashes";
   if (mode === "stripe") {
     const all = `${t.sms}\n${t.subject}\n${t.email}`;
     if (all.includes("{{payment_instructions}}")) return "Stripe Renters Only Get Their Own Invoice Link";
