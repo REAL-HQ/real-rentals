@@ -1,3 +1,111 @@
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: Twitterbot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: facebookexternalhit
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /portal
+Disallow: /owner$
+Disallow: /partner
+Disallow: /thank-you
+Disallow: /card/
+
 User-agent: *
 Allow: /
 Disallow: /admin
