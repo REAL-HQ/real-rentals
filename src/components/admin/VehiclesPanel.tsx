@@ -728,7 +728,7 @@ function FleetVehicles({
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sortedVehicles.header("vehicle")} />
                 <SortableColumnHeader label="Color" className="px-3 py-2 font-medium" {...sortedVehicles.header("color")} />
-                <SortableColumnHeader label="Type" className="px-3 py-2 font-medium whitespace-nowrap" {...sortedVehicles.header("type")} />
+                <SortableColumnHeader label="Type" className="px-3 py-2 font-medium" {...sortedVehicles.header("type")} />
                 <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
                 <SortableColumnHeader label="Availability" className="px-3 py-2 font-medium" {...sortedVehicles.header("availability")} />
                 <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...sortedVehicles.header("rate")} />
