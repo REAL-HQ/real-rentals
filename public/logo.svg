@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="REAL RENTALS">
+  <rect width="160" height="160" fill="#E61919"/>
+  <rect x="12" y="12" width="136" height="136" fill="none" stroke="#ffffff" stroke-width="4"/>
+  <text x="80" y="78" text-anchor="middle" font-family="Poppins, Arial, sans-serif" font-size="42" font-weight="900" fill="#ffffff">REAL</text>
+  <text x="80" y="108" text-anchor="middle" font-family="Poppins, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="4" fill="#ffffff">RENTALS</text>
+</svg>

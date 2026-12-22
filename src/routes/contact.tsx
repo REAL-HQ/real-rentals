@@ -11,9 +11,9 @@ import { Phone, Mail, MapPin } from "lucide-react";
 export const Route = createFileRoute("/contact")({
   head: () => ({
     meta: [
-      { title: "Contact — REAL RENTALS" },
+      { title: "Contact | REAL RENTALS" },
       { name: "description", content: "Get in touch about renting, applying, or adding your vehicle to REAL RENTALS." },
-      { property: "og:title", content: "Contact — REAL RENTALS" },
+      { property: "og:title", content: "Contact | REAL RENTALS" },
       { property: "og:description", content: "We're here to help." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

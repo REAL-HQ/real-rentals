@@ -96,7 +96,9 @@ describe("owner FAQ", () => {
     expect(byQ["Is insurance included for my vehicle?"]).not.toContain("management agreement");
 
     expect(byQ["Do You Accept My Vehicle?"]).toContain("you pay for a mechanic inspection");
-    expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and GPS tracking installation and removal");
+    expect(byQ["What Up-Front Costs Do I Pay?"]).toContain("a vehicle inspection, and fleet equipment setup and removal");
+    expect(byQ["What Up-Front Costs Do I Pay?"]).not.toMatch(/GPS/i);
+    expect(byQ["What Does Fully Managed Include?"]).not.toMatch(/GPS/i);
     expect(byQ["What Does Fully Managed Include?"]).toContain("You keep ownership and collect monthly payments.");
     expect(byQ["Do I need to live in Tampa?"]).toContain("Most of our owners are not local");
     expect(byQ["Where Are Vehicles Managed?"]).toContain("Most of our owners are not local");

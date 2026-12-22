@@ -100,10 +100,10 @@ export const Route = createFileRoute("/apply")({
   },
   head: () => ({
     meta: [
-      { title: "Apply — REAL RENTALS" },
-      { name: "description", content: "Complete your driver application — quick, no payment required." },
-      { property: "og:title", content: "Apply — REAL RENTALS" },
-      { property: "og:description", content: "Complete your driver application — quick, no payment required." },
+      { title: "Apply | REAL RENTALS" },
+      { name: "description", content: "Complete your driver application. Quick, no payment required." },
+      { property: "og:title", content: "Apply | REAL RENTALS" },
+      { property: "og:description", content: "Complete your driver application. Quick, no payment required." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

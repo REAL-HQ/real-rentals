@@ -31,6 +31,16 @@ import { StickyCallBar } from "@/components/site/StickyCallBar";
 import { CityHeroLeadForm } from "@/components/site/CityHeroLeadForm";
 import { MIN_AGE_FAQ, MIN_RENTER_AGE } from "@/lib/renter-age";
 import { ADDITIONAL_DRIVER_FAQ_ANSWER, ADDITIONAL_DRIVER_FAQ_QUESTION, ADDITIONAL_DRIVER_INSURANCE_LINE, ADDITIONAL_DRIVER_SHARE_LINE } from "@/lib/additional-driver-copy";
+import {
+  OPENING_HOURS,
+  ORG_ID,
+  PUBLIC_PHONE_E164,
+  SITE_URL,
+  TAMPA_AREA_SERVED,
+  organizationNode,
+  postalAddress,
+  weeklyOffer,
+} from "@/lib/public-seo";
 import sedanImage from "@/assets/cars/sedan.jpg";
 const sedanImg = { url: sedanImage };
 import suvImage from "@/assets/cars/suv.jpg";
@@ -114,6 +124,10 @@ export const Route = createFileRoute("/$slug")({
       asString(content.seo_description) ??
       `Get a rideshare or delivery rental quote in ${title}${state}. Insurance included, unlimited miles, maintenance handled, no deposit, and fast approvals.`;
     const url = `https://drivereal.com/${params.slug}`;
+    const cityLabel = loaderData.market?.state ? `${title}, ${loaderData.market.state}` : title;
+    const faqs = cityFaqItems(cityLabel, content);
+    const isTampa = params.slug === "tampa";
+    const region = loaderData.market?.state ?? "FL";
     return {
       meta: [
         { title: seoTitle },
@@ -125,6 +139,46 @@ export const Route = createFileRoute("/$slug")({
         { name: "twitter:card", content: "summary_large_image" },
       ],
       links: [{ rel: "canonical", href: url }],
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify({
+            "@context": "https://schema.org",
+            "@graph": [
+              organizationNode(),
+              {
+                "@type": "AutoRental",
+                "@id": `${SITE_URL}/${params.slug}#autorental`,
+                name: `REAL RENTALS ${title}`,
+                url,
+                telephone: PUBLIC_PHONE_E164,
+                parentOrganization: { "@id": ORG_ID },
+                areaServed: isTampa
+                  ? TAMPA_AREA_SERVED
+                  : [{ "@type": "City", name: title }, { "@type": "AdministrativeArea", name: `${title}${state}` }],
+                address: postalAddress(title, region),
+                openingHoursSpecification: OPENING_HOURS,
+                makesOffer: weeklyOffer(),
+              },
+              {
+                "@type": "FAQPage",
+                mainEntity: faqs.map((item) => ({
+                  "@type": "Question",
+                  name: item.q,
+                  acceptedAnswer: { "@type": "Answer", text: item.a },
+                })),
+              },
+              {
+                "@type": "BreadcrumbList",
+                itemListElement: [
+                  { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+                  { "@type": "ListItem", position: 2, name: title, item: url },
+                ],
+              },
+            ],
+          }),
+        },
+      ],
     };
   },
   notFoundComponent: () => (
@@ -197,7 +251,7 @@ function CityPage() {
         </div>
         <GigLogoMarquee items={gigItems} />
         <div className="container-real text-center">
-          <p className="mt-5 text-xs leading-relaxed text-muted-foreground whitespace-nowrap">
+          <p className="mt-5 text-xs leading-relaxed text-muted-foreground md:whitespace-nowrap">
             {asString(gigConfig.disclaimer) ?? "REAL RENTALS is not affiliated with Uber, Lyft, DoorDash, Instacart, or Amazon Flex. Platform eligibility may vary by location and platform rules."}
           </p>
         </div>
@@ -414,19 +468,23 @@ function ServiceAreaSection({ cityLabel, city }: { cityLabel: string; city: stri
 
 type FaqItem = { q: string; a: string };
 
-function CityFAQSection({ cityLabel, content }: { cityLabel: string; content: ContentMap }) {
+function cityFaqItems(cityLabel: string, content: ContentMap): FaqItem[] {
   const defaults: FaqItem[] = [
     { q: "Do I need good credit to qualify?", a: "No. We don't run a credit check. Approval is based on your driving record and gig-platform eligibility." },
     MIN_AGE_FAQ,
     { q: "How fast can I be on the road?", a: "Most drivers are approved the same day and picking up a vehicle within 24 to 48 hours." },
     { q: "Is insurance included?", a: "Yes. Insurance is included, with the policy in your name. One less bill to worry about." },
     { q: ADDITIONAL_DRIVER_FAQ_QUESTION, a: ADDITIONAL_DRIVER_FAQ_ANSWER },
-    { q: "Are miles unlimited?", a: "Yes. Drive as many miles as you need. There are no per-mile fees." },
+    { q: "Are miles unlimited?", a: "Yes. Unlimited miles. Drive as many miles as you need. There are no per-mile fees." },
     { q: "What if the car needs maintenance?", a: "Routine maintenance is included. If something comes up, we handle it so you can keep earning." },
     { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at the actual amount plus $4.95 per day a toll road is used, capped at $35 per 30-day period. You can avoid the toll fee by using your own SunPass or toll transponder. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
     { q: `Do you operate in ${cityLabel}?`, a: `Yes. We support gig drivers throughout the ${cityLabel} metro area. Call us to confirm pickup near you.` },
   ];
-  const items = arrayOfObjects<FaqItem>(content.faq, defaults);
+  return arrayOfObjects<FaqItem>(content.faq, defaults);
+}
+
+function CityFAQSection({ cityLabel, content }: { cityLabel: string; content: ContentMap }) {
+  const items = cityFaqItems(cityLabel, content);
   return (
     <section className="bg-white py-14 md:py-20">
       <div className="container-real max-w-3xl">
@@ -458,9 +516,7 @@ function FaqRow({ item, defaultOpen = false }: { item: FaqItem; defaultOpen?: bo
         <span className="text-base font-semibold text-foreground">{item.q}</span>
         <ChevronDown className={`h-5 w-5 shrink-0 text-real-red transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={2} />
       </button>
-      {open && (
-        <div className="px-5 pb-5 text-sm leading-relaxed text-muted-foreground">{item.a}</div>
-      )}
+      <div hidden={!open} className="px-5 pb-5 text-sm leading-relaxed text-muted-foreground">{item.a}</div>
     </div>
   );
 }

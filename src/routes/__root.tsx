@@ -90,37 +90,34 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // notched phone — without it the sticky Continue bar sits under the
       // home indicator.
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
-      { title: "Car Rentals For Uber, Lyft & Gig Apps | Insurance Included" },
+      { title: "Weekly Car Rentals for Uber, Lyft & DoorDash in Tampa, FL | REAL RENTALS" },
       {
         name: "description",
         content:
-          "Rent. Drive. Earn. Rent A Vehicle For Uber, Lyft, DoorDash & Every Gig App. Insurance Included. No Deposit. Unlimited Miles. Maintenance Included. Fast Approval.",
+          "Weekly car rentals for Uber, Lyft, DoorDash and gig drivers in Tampa, FL. Insurance included, unlimited miles, maintenance included, no deposit, and fast approval.",
       },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Car Rentals For Uber, Lyft & Gig Apps | Insurance Included" },
+      { name: "author", content: "REAL RENTALS" },
+      { property: "og:title", content: "Weekly Car Rentals for Uber, Lyft & DoorDash in Tampa, FL | REAL RENTALS" },
       {
         property: "og:description",
         content:
-          "Rent. Drive. Earn. Rent A Vehicle For Uber, Lyft, DoorDash & Every Gig App. Insurance Included. No Deposit. Unlimited Miles. Maintenance Included. Fast Approval.",
+          "Weekly car rentals for Uber, Lyft, DoorDash and gig drivers in Tampa, FL. Insurance included, unlimited miles, maintenance included, no deposit, and fast approval.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
-      { name: "twitter:title", content: "Car Rentals For Uber, Lyft & Gig Apps | Insurance Included" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Weekly Car Rentals for Uber, Lyft & DoorDash in Tampa, FL | REAL RENTALS" },
       {
         name: "twitter:description",
         content:
-          "Rent. Drive. Earn. Rent A Vehicle For Uber, Lyft, DoorDash & Every Gig App. Insurance Included. No Deposit. Unlimited Miles. Maintenance Included. Fast Approval.",
+          "Weekly car rentals for Uber, Lyft, DoorDash and gig drivers in Tampa, FL. Insurance included, unlimited miles, maintenance included, no deposit, and fast approval.",
       },
       {
         property: "og:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/928465c5-65fb-47c9-9b3c-dc72dfccc873/id-preview-1666aeab--8cf1f99e-71ad-4a93-a47c-bfbe833616d6.lovable.app-1783916889174.png",
+        content: "https://drivereal.com/og-image.png",
       },
       {
         name: "twitter:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/928465c5-65fb-47c9-9b3c-dc72dfccc873/id-preview-1666aeab--8cf1f99e-71ad-4a93-a47c-bfbe833616d6.lovable.app-1783916889174.png",
+        content: "https://drivereal.com/og-image.png",
       },
     ],
     links: [
