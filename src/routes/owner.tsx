@@ -543,6 +543,7 @@ const STATUS_STYLE: Record<string, string> = {
   preparing: "bg-[rgba(255,204,51,0.20)] text-[#946800]",
   in_service: "bg-muted text-muted-foreground",
   inactive: "bg-muted text-muted-foreground",
+  retired: "bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]",
 };
 
 function VehiclesTab({ data, onAdd }: { data: PartnerPortalData; onAdd: () => void }) {

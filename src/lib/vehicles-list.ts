@@ -1,5 +1,5 @@
 // Browser-safe shapes and helpers for the Vehicles list (List 1).
-import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
+import { isPublicHiddenVehicleStatus, isRetiredVehicleStatus } from "@/lib/fleet-summary";
 import { isRentalReady, rentalReadyItems } from "@/lib/vehicle-readiness";
 
 export const VEHICLE_LIST_PAGE_SIZE = 50;
@@ -30,6 +30,7 @@ export type VehicleListRow = {
   license_plate: string | null;
   vin: string | null;
   status: string | null;
+  archived_at?: string | null;
   body_type: string | null;
   weekly_rate: number | null;
   partner_id: string | null;
@@ -53,8 +54,9 @@ export type VehicleListRow = {
  * and public.vehicle_listing_ready_missing enforce. Listed vs Listing Ready is
  * whether that car is also in the public catalog (vehicles_public: archived_at
  * empty and status outside retired, archived, sold, and for sale). Unlisted is
- * the existing archive (vehicles.status = archived), not a new column. A band
- * never changes status and never gates a rental.
+ * the archive band: vehicles.status = archived, and retired cars use the same
+ * Unlisted pill so the row matches the Fleet Readiness count. Relist still
+ * accepts only status archived. A band never changes status and never gates a rental.
  */
 export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "rental_ready", "not_ready"] as const;
 export type ReadinessBand = (typeof READINESS_BANDS)[number];
@@ -96,6 +98,25 @@ export function isUnlistedVehicle(v: Record<string, unknown>): boolean {
   return vehicleStatusKey(v.status) === "archived";
 }
 
+/** Retired cars stay off the working list, including when archived_at is also set. */
+export function isRetiredVehicle(v: { status?: unknown }): boolean {
+  return isRetiredVehicleStatus(v.status == null ? null : String(v.status));
+}
+
+/**
+ * Display status for list badges. Retired is checked first so a scrap car
+ * with archived_at set still reads Retired, never Unlisted or Archived.
+ */
+export function vehicleListDisplayStatus(v: { status?: unknown; archived_at?: unknown; on_rent?: boolean }): string {
+  if (v.on_rent) return "on_rent";
+  const status = vehicleStatusKey(v.status);
+  if (status === "retired") return "retired";
+  if (status === "archived") return "archived";
+  const archivedAt = v.archived_at;
+  if (archivedAt != null && String(archivedAt).trim() !== "") return "archived";
+  return status;
+}
+
 /**
  * Membership of public.vehicles_public. A null status is excluded there,
  * because NOT IN does not match null.
@@ -113,7 +134,9 @@ export function readinessBand(
   v: Record<string, unknown>,
   hasPublishedPhoto: boolean,
 ): ReadinessBand {
-  if (isUnlistedVehicle(v)) return "unlisted";
+  // Retired wins over archived_at and listing readiness so the row pill matches
+  // the Fleet Readiness Unlisted count. Availability still reads Retired.
+  if (isRetiredVehicle(v) || isUnlistedVehicle(v)) return "unlisted";
   if (!isRentalReady(v)) return "not_ready";
   if (!hasPublishedPhoto) return "rental_ready";
   return isPubliclyListedVehicle(v) ? "listed" : "listing_ready";
@@ -121,7 +144,7 @@ export function readinessBand(
 
 /** The missing pieces, in the order the profile checklist lists them. */
 export function readinessGaps(v: Record<string, unknown>, hasPublishedPhoto: boolean): string[] {
-  if (isUnlistedVehicle(v)) return [];
+  if (isRetiredVehicle(v) || isUnlistedVehicle(v)) return [];
   const gaps = rentalReadyItems(v)
     .filter((i) => !i.done)
     .map((i) => i.label);
@@ -190,8 +213,11 @@ export function buildVehicleSearchOr(raw: string): string | null {
 }
 
 /** Availability shown in the list: running rental first, then operational status. */
-export function availabilityLabel(row: Pick<VehicleListRow, "on_rent" | "status">): string {
+export function availabilityLabel(row: Pick<VehicleListRow, "on_rent" | "status"> & { archived_at?: string | null }): string {
   if (row.on_rent) return "Rented";
+  const display = vehicleListDisplayStatus(row);
+  if (display === "retired") return "Retired";
+  if (display === "archived") return "Unlisted";
   if (row.status === "onboarding") return "Needs Setup";
   if (row.status === "for_sale") return "For Sale";
   if (row.status === "pending_reservation") return "Pending Reservation";
@@ -206,6 +232,7 @@ export function availabilityLabel(row: Pick<VehicleListRow, "on_rent" | "status"
 export function idleVehicleLabel(status: string | null | undefined): string {
   const s = String(status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (!s) return "Available";
+  if (s === "retired") return "Retired";
   if (s === "archived") return "Unlisted";
   return availabilityLabel({ on_rent: false, status: s });
 }
@@ -214,20 +241,21 @@ export function idleVehicleLabel(status: string | null | undefined): string {
 export const ON_RENT_STATUS_FILTER = "on_rent";
 
 export type VehicleFleetStats = {
-  /** Whole table, archived rows included (same scope as fleetTotal). The page shows total − archived. */
+  /** Whole table, archived and retired rows included (same scope as fleetTotal). The page shows total − archived − retired. */
   total: number;
   archived: number;
-  /** Unarchived vehicles with an active rental. */
+  retired: number;
+  /** Working-fleet vehicles with an active rental. */
   rented: number;
-  /** Unarchived, not on a rental, status available. */
+  /** Working fleet, not on a rental, status available. */
   available: number;
-  /** Unarchived, not on a rental, status maintenance. */
+  /** Working fleet, not on a rental, status maintenance. */
   maintenance: number;
-  /** Unarchived, not on a rental, any other status. */
+  /** Working fleet, not on a rental, any other status. */
   other: number;
   /**
-   * Rented ÷ unarchived, rounded. Archived vehicles are excluded from the
-   * denominator. Null when every vehicle is archived or the unarchived count is 0.
+   * Rented ÷ working fleet, rounded. Archived and retired vehicles are excluded
+   * from the denominator. Null when every vehicle is archived/retired or the working count is 0.
    */
   utilizationPct: number | null;
 };
@@ -235,10 +263,10 @@ export type VehicleFleetStats = {
 /**
  * Inventory counts for the Vehicles page cards.
  *
- * The page shows total − archived as "N Vehicles Total" (Unlisted cars are
- * not counted). Rented follows the
+ * The page shows total − archived − retired as "N Vehicles Total" (Unlisted
+ * and Retired cars are not counted). Rented follows the
  * list's Availability column (an active rental beats stored status).
- * Utilization is rented / (total − archived).
+ * Utilization is rented / (total − archived − retired).
  */
 export function summarizeVehicleFleetStats(
   vehicles: { id?: string | null; status?: string | null }[],
@@ -246,12 +274,17 @@ export function summarizeVehicleFleetStats(
   total = vehicles.length,
 ): VehicleFleetStats {
   let archived = 0;
+  let retired = 0;
   let rented = 0;
   let available = 0;
   let maintenance = 0;
   let other = 0;
   for (const vehicle of vehicles) {
     const status = (vehicle.status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (status === "retired") {
+      retired += 1;
+      continue;
+    }
     if (status === "archived") {
       archived += 1;
       continue;
@@ -265,14 +298,15 @@ export function summarizeVehicleFleetStats(
     else if (status === "maintenance") maintenance += 1;
     else other += 1;
   }
-  const unarchived = Math.max(0, total - archived);
+  const working = Math.max(0, total - archived - retired);
   return {
     total,
     archived,
+    retired,
     rented,
     available,
     maintenance,
     other,
-    utilizationPct: unarchived > 0 ? Math.round((rented / unarchived) * 100) : null,
+    utilizationPct: working > 0 ? Math.round((rented / working) * 100) : null,
   };
 }

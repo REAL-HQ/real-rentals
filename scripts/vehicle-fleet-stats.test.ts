@@ -33,6 +33,7 @@ describe("summarizeVehicleFleetStats", () => {
     expect(stats).toEqual({
       total: 11,
       archived: 0,
+      retired: 0,
       rented: 5,
       available: 5,
       maintenance: 1,
@@ -73,6 +74,20 @@ describe("summarizeVehicleFleetStats", () => {
     expect(stats.utilizationPct).toBeNull();
   });
 
+  it("excludes retired cars from working counts and utilization, even with archived_at", () => {
+    const stats = summarizeVehicleFleetStats(
+      [row("a", "rented"), row("b", "available"), row("c", "retired")],
+      new Set(["a"]),
+      3,
+    );
+    expect(stats.total).toBe(3);
+    expect(stats.retired).toBe(1);
+    expect(stats.archived).toBe(0);
+    expect(stats.rented).toBe(1);
+    expect(stats.available).toBe(1);
+    expect(stats.utilizationPct).toBe(50);
+  });
+
   it("uses the exact table count when it is passed in", () => {
     const stats = summarizeVehicleFleetStats([row("a", "available")], new Set(), 11);
     expect(stats.total).toBe(11);
@@ -100,9 +115,9 @@ describe("Vehicles and Drivers wiring", () => {
     expect(vehiclesPanel).toContain('label="Rented"\n          value={statValue(stats?.rented)}\n          hint="Active rentals"\n          tone="green"');
     expect(vehiclesPanel).toContain('label="Maintenance"');
     expect(vehiclesPanel).toContain('label="Utilization"');
-    expect(vehiclesPanel).toContain("Excludes unlisted");
+    expect(vehiclesPanel).toContain("Excludes unlisted and retired");
     expect(vehiclesPanel).not.toContain("Including archived");
-    expect(vehiclesPanel).toContain("Of unarchived");
+    expect(vehiclesPanel).toContain("Of active fleet");
     expect(vehiclesPanel).toContain('onClick={() => setList({ status: "all" })}');
     expect(vehiclesPanel).toContain("setList({ status: ON_RENT_STATUS_FILTER })");
     expect(vehiclesPanel).toContain('setList({ status: "available" })');

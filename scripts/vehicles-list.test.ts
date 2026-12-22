@@ -9,7 +9,8 @@ describe("fleet readiness bands", () => {
     expect(readinessBand({ ...READY, status: "onboarding" }, true)).toBe("listed");
     expect(readinessBand({ ...READY, status: "reserved" }, true)).toBe("listed");
     expect(readinessBand({ ...READY, status: "for_sale" }, true)).toBe("listing_ready");
-    expect(readinessBand({ ...READY, status: "retired" }, true)).toBe("listing_ready");
+    expect(readinessBand({ ...READY, status: "retired" }, true)).toBe("unlisted");
+    expect(readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("unlisted");
     expect(readinessBand({ ...READY, status: "available", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("listing_ready");
     expect(readinessBand({ ...READY, status: "sold", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("listing_ready");
     expect(readinessBand(READY, true)).toBe("listing_ready");
@@ -29,6 +30,7 @@ describe("fleet readiness bands", () => {
     expect(readinessGaps({ ...READY, status: "for_sale" }, true)).toEqual(["Public Listing"]);
     expect(readinessGaps({ ...READY, status: "available" }, true)).toEqual([]);
     expect(readinessGaps({ ...READY, status: "archived" }, true)).toEqual([]);
+    expect(readinessGaps({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toEqual([]);
   });
 });
 

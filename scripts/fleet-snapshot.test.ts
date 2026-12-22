@@ -116,6 +116,7 @@ describe("fleet snapshot categories", () => {
     const page = summarizeVehicleFleetStats(rows, new Set());
     expect(page.total).toBe(rows.length);
     expect(page.archived).toBe(1);
+    expect(page.retired).toBe(1);
     expect(page.total).toBeGreaterThan(snapshot.total);
   });
 

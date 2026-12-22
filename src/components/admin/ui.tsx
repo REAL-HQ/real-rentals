@@ -305,6 +305,7 @@ function toneForImpl(status?: string | null): Tone {
       "overdue",
       "cancelled",
       "canceled",
+      "retired",
     ].some((k) => s.includes(k))
   )
     return "red";

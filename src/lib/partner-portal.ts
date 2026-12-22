@@ -102,7 +102,7 @@ export function isPayoutReceiptPathFor(partnerId: string, path: string): boolean
 
 // ------------------------------------------------------------ portal views
 
-export type PartnerVehicleStatus = "rented" | "listed" | "preparing" | "in_service" | "inactive";
+export type PartnerVehicleStatus = "rented" | "listed" | "preparing" | "in_service" | "inactive" | "retired";
 
 export const PARTNER_STATUS_LABELS: Record<PartnerVehicleStatus, string> = {
   rented: "Rented",
@@ -110,15 +110,17 @@ export const PARTNER_STATUS_LABELS: Record<PartnerVehicleStatus, string> = {
   preparing: "Getting Ready To List",
   in_service: "In Service",
   inactive: "Not In Program",
+  retired: "Retired",
 };
 
 export function partnerVehicleStatus(status: string | null | undefined, hasActiveRental: boolean): PartnerVehicleStatus {
   if (hasActiveRental) return "rented";
-  const s = String(status ?? "").toLowerCase();
+  const s = String(status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (s === "retired") return "retired";
   if (s === "rented") return "rented";
   if (s === "available" || s === "reserved") return "listed";
   if (s === "maintenance") return "in_service";
-  if (s === "archived" || s === "sold" || s === "retired") return "inactive";
+  if (s === "archived" || s === "sold") return "inactive";
   return "preparing";
 }
 
