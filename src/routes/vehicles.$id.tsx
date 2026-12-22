@@ -12,9 +12,9 @@ export const Route = createFileRoute("/vehicles/$id")({
   },
   head: () => ({
     meta: [
-      { title: "Vehicle Details — REAL RENTALS" },
+      { title: "Vehicle Details | REAL RENTALS" },
       { name: "description", content: PAGE_DESCRIPTION },
-      { property: "og:title", content: "Vehicle Details — REAL RENTALS" },
+      { property: "og:title", content: "Vehicle Details | REAL RENTALS" },
       { property: "og:description", content: PAGE_DESCRIPTION },
       { name: "twitter:card", content: "summary_large_image" },
     ],

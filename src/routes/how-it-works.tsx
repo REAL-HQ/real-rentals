@@ -8,9 +8,9 @@ import { Check, X, FileText, ClipboardCheck, KeyRound, Zap, ArrowRight, Shield, 
 export const Route = createFileRoute("/how-it-works")({
   head: () => ({
     meta: [
-      { title: "How It Works — REAL RENTALS" },
-      { name: "description", content: "Book, get approved, pick up your car, and start earning — usually within 48 hours. Insurance is included." },
-      { property: "og:title", content: "How It Works — REAL RENTALS" },
+      { title: "How It Works | REAL RENTALS" },
+      { name: "description", content: "Book, get approved, pick up your car, and start earning, usually within 48 hours. Insurance is included." },
+      { property: "og:title", content: "How It Works | REAL RENTALS" },
       { property: "og:description", content: "From application to first ride in 48 hours." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

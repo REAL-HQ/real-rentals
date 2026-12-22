@@ -19,7 +19,7 @@ export const Route = createFileRoute("/owners")({
       { title: "Owner Program | REAL RENTALS" },
       { name: "description", content: "You own the car, we run everything. Place your idle vehicle in the Real Rentals fleet and earn monthly payouts. Fully managed. You keep the title." },
       { property: "og:title", content: "You Own The Car. We Run Everything." },
-      { property: "og:description", content: "Real Rentals Owner Program. We screen drivers, GPS-track every car, and handle maintenance and recovery. You keep the title." },
+      { property: "og:description", content: "Real Rentals Owner Program. We screen drivers, oversee the fleet, and handle maintenance. You keep the title." },
       { property: "og:url", content: "https://drivereal.com/owners" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -33,7 +33,7 @@ const BENEFITS = [
   { I: Banknote, t: "Monthly Payouts", d: "After expenses, rent is split 50/50. Our half is our management fee." },
   { I: ShieldCheck, t: "We Screen Drivers", d: "Background, MVR, identity, and platform checks on every renter." },
   { I: Umbrella, t: "Insurance Included", d: "Every vehicle in our program is covered by insurance we include and set up." },
-  { I: MapPin, t: "GPS & Recovery", d: "Every car is GPS-tracked, with recovery and asset protection included." },
+  { I: MapPin, t: "Fleet Oversight", d: "We oversee every vehicle in the program, with recovery and asset protection included." },
   { I: Wrench, t: "Full-Service Ops", d: "Maintenance, registration help, claims, and collections, all handled." },
 ];
 
@@ -41,7 +41,7 @@ const TRUST = [
   { Icon: KeySquare, label: "You Keep The Title" },
   { Icon: ShieldCheck, label: "Insurance Setup" },
   { Icon: Cog, label: "Fully Managed" },
-  { Icon: Satellite, label: "GPS Tracked" },
+  { Icon: Satellite, label: "Fleet Oversight" },
   { Icon: FileText, label: "Monthly Statements" },
 ];
 
@@ -146,7 +146,7 @@ function Owners() {
           <p className="mt-6 text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
             Already have a vehicle sitting idle? Place it in the Real Rentals
             fleet and earn a monthly revenue split. You keep the title. We find and
-            screen the drivers, collect rent, track every car by GPS, and handle
+            screen the drivers, collect rent, oversee every vehicle, and handle
             maintenance and recovery.
           </p>
           <div className="mt-8 flex justify-center">

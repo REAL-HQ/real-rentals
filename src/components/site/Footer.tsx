@@ -82,7 +82,7 @@ export function Footer() {
                 <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 team@drivereal.com
               </a>
-              <div className={footLine}>Tampa, Florida</div>
+              <a href="/tampa" className={footLink}>Tampa, Florida</a>
               <div className={footLine}>Mon–Fri, 9am – 5pm</div>
             </div>
           </div>
