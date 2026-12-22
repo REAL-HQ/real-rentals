@@ -47,6 +47,7 @@ import { SectionCard, MicroLabel, StatusPill, EmptyState } from "./ui";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { Row, TwoCol, Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
+import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { VehicleEditDrawer } from "./VehicleEditDrawer";
 import { ShareVehicleDialog } from "./ShareVehicleDialog";
 import { VehicleEditorDrawer } from "./VehicleEditorDrawer";
@@ -539,7 +540,7 @@ function Overview({
               <Row label="Year" value={v.year} />
               <Row label="Make" value={v.make} />
               <Row label="Model" value={v.model} />
-              <Row label="Body Type" value={titleCase(v.body_type)} />
+              <Row label="Body Type" value={bodyTypeLabel(v.body_type)} />
             </div>
             <div>
               <Row label="VIN" value={v.vin} mono />

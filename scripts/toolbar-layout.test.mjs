@@ -68,7 +68,7 @@ try {
    }
    if (variant === "default" && [1024,1280].includes(width)) {
      await page.locator('[data-toolbar-search] input').focus();
-     for (const name of ["Status", "Body Type", "Partner", "Sort"]) {
+     for (const name of ["Status", "Type", "Partner", "Sort"]) {
        await page.keyboard.press("Tab");
        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), name, `${label}: keyboard follows visual filter order`);
      }
@@ -94,9 +94,9 @@ try {
   const popup = page.getByRole('listbox');
   await popup.waitFor();
   assert.equal(await popup.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)', 'actual open popup is white');
-  assert.equal(await popup.evaluate(el=>getComputedStyle(el).zIndex),'70','popup above z-60 drawer');
+  assert.equal(await popup.evaluate(el=>getComputedStyle(el).zIndex),'210','popup above z-60 drawer');
   const labels = await popup.getByRole('option').allTextContents();
-  assert.deepEqual(labels.map(x=>x.trim()), ['—','Sedan','SUV','Minivan (XL)','Truck','Van','Minivan','Coupe','Hatchback','Wagon','Convertible','Other']);
+  assert.deepEqual(labels.map(x=>x.trim()), ['—','Sedan','SUV','XL','Minivan','Cargo Van','Van','Truck','Coupe','Hatchback','Wagon','Convertible','Other']);
   await page.getByRole('option',{name:'SUV',exact:true}).click();
   assert.equal(await page.getByLabel('Stored value').textContent(),'suv','visible SUV keeps stored lowercase enum');
   await trigger.focus(); await page.keyboard.press('ArrowDown');
