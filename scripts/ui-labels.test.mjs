@@ -56,7 +56,7 @@ const kpiSentenceCase=[
   [kpiSources.overview,'no prior revenue to compare'],
   [kpiSources.payments,'No one is late'],
   [kpiSources.payments,'Nothing due in the next 7 days'],
-  [kpiSources.payments,' expected'],
+  [kpiSources.payments,'} expected'],
   [kpiSources.payments,' renter${'],
   [kpiSources.payments,' renters'],
   [kpiSources.maintenance,'Maintenance reminders did not load'],
