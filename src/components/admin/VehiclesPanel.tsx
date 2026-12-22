@@ -176,13 +176,15 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
     : archived
     ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
     : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
-  return menu && !retired ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
+  return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
 }
 
-/** Unlist / Relist from a pill. Reuses the existing Unlist dialog and relist(). */
+/** Unlist / Relist / Return To Fleet from a pill. Reuses the existing Unlist dialog and restoreVehicle. */
 type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean };
 function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu: ListingMenu; name: string; children: ReactNode }) {
-  const archived = v.status === "archived";
+  const display = vehicleListDisplayStatus(v);
+  const retired = display === "retired";
+  const archived = !retired && (display === "archived" || v.status === "archived");
   return (
     <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <DropdownMenu>
@@ -193,7 +195,9 @@ function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu:
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="bg-white text-foreground" onClick={(e) => e.stopPropagation()}>
-          {archived
+          {retired
+            ? <DropdownMenuItem onSelect={() => menu.onRelist()}>Return To Fleet</DropdownMenuItem>
+            : archived
             ? <DropdownMenuItem onSelect={() => menu.onRelist()}>Relist</DropdownMenuItem>
             : <DropdownMenuItem onSelect={() => menu.onUnlist()}>Unlisted</DropdownMenuItem>}
         </DropdownMenuContent>
@@ -260,7 +264,7 @@ function ReadinessPill({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
       title={retired ? "Retired from the working fleet." : gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
     />
   );
-  return menu && !retired ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
+  return menu ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
 }
 
 function Rate({ v }: { v: VehicleListRow }) {
@@ -277,6 +281,8 @@ type VehiclesPanelProps = {
   canSeeMaintenanceDue?: boolean;
   /** Archive and restore are Manager and Admin. Coordinators see why the button is unavailable. */
   canManageListing?: boolean;
+  /** Whole-table vehicle count for the page title, including archived and retired. */
+  onFleetTotal?: (total: number | null) => void;
 };
 
 export function VehiclesPanel(props: VehiclesPanelProps = {}) {
@@ -295,6 +301,7 @@ function FleetVehicles({
   listState = {},
   canSeeMaintenanceDue = false,
   canManageListing = false,
+  onFleetTotal,
   reminders = {},
   remindersFailed = false,
 }: VehiclesPanelProps & {
@@ -375,10 +382,12 @@ function FleetVehicles({
     queryKey: ["admin-vehicles-list", params],
     queryFn: () => fetchList({ data: params }),
     placeholderData: keepPreviousData,
-    enabled: view !== "due",
   });
   const result = listQuery.data;
   const rows = result?.rows ?? [];
+  useEffect(() => {
+    if (result?.fleetTotal != null) onFleetTotal?.(result.fleetTotal);
+  }, [onFleetTotal, result?.fleetTotal]);
   const sortedVehicles = useTableSort(rows, {
     vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
     color: { kind: "text", get: (v) => v.color },
@@ -417,8 +426,11 @@ function FleetVehicles({
         return;
       }
       const missing = result.missing?.length ? ` Still missing: ${result.missing.join(", ")}.` : "";
-      toast.success("Relisted", {
-        description: `Back on the public site, with status Needs Setup until someone makes it Available.${missing}`,
+      const retired = v.status === "retired";
+      toast.success(retired ? "Returned To Fleet" : "Relisted", {
+        description: retired
+          ? `Status is Needs Setup until someone makes it Available.${missing}`
+          : `Back on the public site, with status Needs Setup until someone makes it Available.${missing}`,
       });
       load();
     } catch (e: unknown) {

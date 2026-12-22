@@ -63,7 +63,8 @@ async function fleetOptions(supabaseAdmin: FleetClient) {
   }
   const total = facets.count ?? rows.length;
   // Exact table count is independent of filters and the capped facet rows.
-  // Includes archived records; the UI subtracts archived (Unlisted) cars from the shown total.
+  // Includes archived, retired, and unlisted records. The page title uses this
+  // overall count; the working-fleet cards subtract Unlisted and Retired.
   return {
     statuses: [...statuses].sort(),
     bodyTypes: [...bodies].sort(),
@@ -105,12 +106,12 @@ export const listVehicles = createServerFn({ method: "POST" })
 
     /**
      * The same scope for every query below: filters, minus readiness itself.
-     * Archived cars leave the normal fleet view. Retired cars stay visible
-     * with their own badge. The Unlisted chip still counts archived and
-     * retired rows, and selecting that chip asks for them with "include".
+     * Archived and Retired cars leave the normal fleet view. The Unlisted
+     * chip still counts both, and selecting that chip — or Status Unlisted /
+     * Retired — asks for them with "include" or an explicit status.
      */
-    const scoped = <T>(q: T, archived: "hide" | "only" | "include" = "hide"): T => {
-      // The client's builder type is not exported; these four methods are all
+    const scoped = <T>(q: T, visibility: "hide" | "only-inactive" | "include" = "hide"): T => {
+      // The client's builder type is not exported; these methods are all
       // this chains, so the shape is declared rather than widened to `any`.
       type Filters = {
         eq: (c: string, v: unknown) => Filters;
@@ -125,8 +126,8 @@ export const listVehicles = createServerFn({ method: "POST" })
         x = onRentIds.length ? x.in("id", onRentIds) : x.in("id", ["__none__"]);
         x = x.neq("status", "archived").neq("status", "retired");
       } else if (data.status !== "all") x = x.eq("status", data.status);
-      else if (archived === "only") x = x.eq("status", "archived");
-      else if (archived === "hide") x = x.neq("status", "archived");
+      else if (visibility === "only-inactive") x = x.in("status", ["archived", "retired"]);
+      else if (visibility === "hide") x = x.neq("status", "archived").neq("status", "retired");
       if (data.body !== "all") x = x.eq("body_type", data.body);
       if (data.partner === "__none__") x = x.is("partner_id", null);
       else if (data.partner !== "all") x = x.eq("partner_id", data.partner);
@@ -138,15 +139,14 @@ export const listVehicles = createServerFn({ method: "POST" })
     // Readiness over the whole filtered scope, so the chips count the fleet
     // and not the page, and so the filter can page correctly: the matching ids
     // go into the page query BEFORE range().
-    const [sweep, archivedSweep, publishedMedia] = await Promise.all([
+    const [sweep, inactiveSweep, publishedMedia] = await Promise.all([
       scoped(supabaseAdmin.from("vehicles").select(READINESS_COLUMNS)).limit(
         READINESS_SWEEP_MAX + 1,
       ),
-      // Status All hides archived rows from the list. Retired stays on the
-      // working view with a Retired badge. The Unlisted count still has to
-      // see archived rows, or the chip would always read 0.
+      // Status All hides archived and retired rows from the list. The Unlisted
+      // count still has to see those rows, or the chip would always read 0.
       data.status === "all"
-        ? scoped(supabaseAdmin.from("vehicles").select(READINESS_COLUMNS), "only").limit(
+        ? scoped(supabaseAdmin.from("vehicles").select(READINESS_COLUMNS), "only-inactive").limit(
             READINESS_SWEEP_MAX + 1,
           )
         : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
@@ -158,8 +158,8 @@ export const listVehicles = createServerFn({ method: "POST" })
       (publishedMedia.data ?? []).map((m: { vehicle_id: string }) => m.vehicle_id),
     );
     const sweepRows = (sweep.data ?? []) as Array<Record<string, unknown>>;
-    const archivedRows = ((archivedSweep as { data?: Array<Record<string, unknown>> }).data ?? []) as Array<Record<string, unknown>>;
-    const readinessPartial = sweepRows.length > READINESS_SWEEP_MAX || archivedRows.length > READINESS_SWEEP_MAX;
+    const inactiveRows = ((inactiveSweep as { data?: Array<Record<string, unknown>> }).data ?? []) as Array<Record<string, unknown>>;
+    const readinessPartial = sweepRows.length > READINESS_SWEEP_MAX || inactiveRows.length > READINESS_SWEEP_MAX;
     const bandOf = new Map<string, ReadinessBand>();
     const readinessCounts: ReadinessCounts = emptyReadinessCounts();
     const grade = (rows: Array<Record<string, unknown>>) => {
@@ -171,12 +171,13 @@ export const listVehicles = createServerFn({ method: "POST" })
       }
     };
     grade(sweepRows);
-    if (data.status === "all") grade(archivedRows);
+    if (data.status === "all") grade(inactiveRows);
 
-    // Selecting Unlisted from the normal view has to bring archived rows back.
-    // Hiding them and then filtering to their ids would return nothing.
-    const pageArchived = ready === "unlisted" && data.status === "all" ? "include" : "hide";
-    let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }), pageArchived);
+    // Selecting Unlisted from the normal view has to bring archived and
+    // retired rows back. Hiding them and then filtering to their ids would
+    // return nothing.
+    const pageVisibility = ready === "unlisted" && data.status === "all" ? "include" : "hide";
+    let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }), pageVisibility);
     if (ready !== "all") {
       const matching = [...bandOf].filter(([, b]) => b === ready).map(([id]) => id);
       // An empty `in` list is not a filter PostgREST will take, and the answer

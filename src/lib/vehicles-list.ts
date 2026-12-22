@@ -56,8 +56,10 @@ export type VehicleListRow = {
  * whether that car is also in the public catalog (vehicles_public: archived_at
  * empty and status outside retired, archived, sold, and for sale). Unlisted is
  * the archive band: vehicles.status = archived, and retired cars use the same
- * Unlisted pill so the row matches the Fleet Readiness count. Relist still
- * accepts only status archived. A band never changes status and never gates a rental.
+ * Unlisted pill so the row matches the Fleet Readiness count. Relist restores
+ * archived cars; Return To Fleet restores retired cars. A band never changes
+ * status and never gates a rental. Needs Setup is the not_ready band for a
+ * working-fleet car that is missing rental details — never Unlisted.
  */
 export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "rental_ready", "not_ready"] as const;
 export type ReadinessBand = (typeof READINESS_BANDS)[number];
@@ -93,7 +95,7 @@ export function vehicleStatusKey(status: unknown): string {
 /**
  * Deliberate archive. archiveVehicle writes status archived, archived_at, and
  * a reason together. Sold and Retired also stamp archived_at, and they are
- * not this band: Relist only accepts status archived.
+ * not this band: Relist restores archived cars; Return To Fleet restores retired.
  */
 export function isUnlistedVehicle(v: Record<string, unknown>): boolean {
   return vehicleStatusKey(v.status) === "archived";
@@ -102,6 +104,21 @@ export function isUnlistedVehicle(v: Record<string, unknown>): boolean {
 /** Retired cars stay off the working list, including when archived_at is also set. */
 export function isRetiredVehicle(v: { status?: unknown }): boolean {
   return isRetiredVehicleStatus(v.status == null ? null : String(v.status));
+}
+
+/**
+ * Default Vehicles page (Status: All, and no Unlisted readiness chip) hides
+ * Unlisted (status archived) and Retired cars. Needs Setup / onboarding cars
+ * stay visible: missing VIN, plate, or rate is not_ready, not Unlisted.
+ */
+export function isHiddenFromDefaultVehiclesView(v: { status?: unknown }): boolean {
+  return isRetiredVehicle(v) || isUnlistedVehicle(v as Record<string, unknown>);
+}
+
+/** Explicit Status or Unlisted-chip filters that bring hidden cars back. */
+export function vehiclesListShowsInactive(status: string, ready: string): boolean {
+  if (status === "archived" || status === "retired") return true;
+  return status === "all" && ready === "unlisted";
 }
 
 /**
@@ -166,8 +183,13 @@ export function vehicleRowNumber(page: number, pageSize: number, index: number) 
   return (page - 1) * pageSize + index + 1;
 }
 
+/** Page title count: every vehicles row, including archived, retired, and unlisted. */
+export function vehiclesPageTitle(total: number | null | undefined): string {
+  return total == null ? "Vehicles" : `Vehicles (${total})`;
+}
+
 export type VehicleListResult = {
-  /** Exact whole-table count, archived rows included; the UI subtracts archived (Unlisted) cars before showing a total. Null if unavailable. */
+  /** Exact whole-table count, including archived, retired, and unlisted rows. Independent of list filters. Null if unavailable. */
   fleetTotal?: number | null;
   /** Fleet-wide inventory snapshot for the Vehicles stat cards; independent of list filters. */
   fleetStats?: VehicleFleetStats;

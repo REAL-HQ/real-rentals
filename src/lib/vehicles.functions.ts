@@ -460,7 +460,7 @@ export const archiveVehicle = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Restore always returns to Onboarding; a human makes it Available later. */
+/** Restore always returns to Onboarding; a human makes it Available later. Archived and Retired cars both come back this way. */
 export const restoreVehicle = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
@@ -475,7 +475,10 @@ export const restoreVehicle = createServerFn({ method: "POST" })
         .eq("id", data.id)
         .maybeSingle();
       if (!before) return { ok: false, error: "Vehicle not found." };
-      if ((before as any).status !== "archived") return { ok: false, error: "This vehicle is not archived." };
+      const fromStatus = String((before as any).status ?? "");
+      if (fromStatus !== "archived" && fromStatus !== "retired") {
+        return { ok: false, error: "This vehicle is not unlisted or retired." };
+      }
 
       const { data: last } = await supabaseAdmin
         .from("audit_log")
@@ -492,7 +495,7 @@ export const restoreVehicle = createServerFn({ method: "POST" })
         .from("vehicles")
         .update({ status: "onboarding", archived_at: null, archive_reason: null } as any)
         .eq("id", data.id)
-        .eq("status", "archived")
+        .eq("status", fromStatus)
         .select("id");
       if (error) return { ok: false, error: error.message };
       if (!rows?.length) return { ok: false, error: "This vehicle was already restored." };
@@ -503,7 +506,7 @@ export const restoreVehicle = createServerFn({ method: "POST" })
         entityType: "vehicle",
         entityId: data.id,
         metadata: {
-          from_status: "archived",
+          from_status: fromStatus,
           to_status: "onboarding",
           previous_status: previousStatus,
           archive_reason: (before as any).archive_reason ?? null,
