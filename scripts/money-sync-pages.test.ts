@@ -133,7 +133,7 @@ describe("labels", () => {
     const html = renderToStaticMarkup(createElement(KpiRowForTest, { overdueCents: 50000, collectionsCents: 60000 }));
     expect(html).not.toContain('data-testid="earnings-hub-repo-balance"');
     expect(html).not.toContain("Repo Balance");
-    expect(html).toContain("$500.00 overdue");
+    expect(html).toContain("$500.00 Overdue");
     // The detail slot under the cards is one line again, not the two-line Repo Balance slot.
     expect(html).not.toContain("h-8");
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
@@ -145,6 +145,6 @@ describe("labels", () => {
   test("with no repo balance the card looks the same", () => {
     const html = renderToStaticMarkup(createElement(KpiRowForTest, { overdueCents: 110000, collectionsCents: 0 }));
     expect(html).not.toContain("earnings-hub-repo-balance");
-    expect(html).toContain("$1,100.00 overdue");
+    expect(html).toContain("$1,100.00 Overdue");
   });
 });

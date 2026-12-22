@@ -590,8 +590,8 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           title={overdueAmt > 0 ? `${usd(overdueAmt)} Due` : "All Current"}
           hint={
             overdueAmt > 0
-              ? `${overdueRenters || overdueCount} ${overdueRenters === 1 ? "renter" : "renters"} past due`
-              : "$0 outstanding"
+              ? `${overdueRenters || overdueCount} ${overdueRenters === 1 ? "Renter" : "Renters"} Past Due`
+              : "$0 Outstanding"
           }
           href="/admin"
           search={{ tab: "accounting", view: "payments", filter: "overdue" }}
@@ -620,11 +620,11 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           }
           hint={
             [
-              svc.overdue > 0 && svc.due > 0 ? `${svc.due} due` : null,
-              svc.open > 0 && (svc.overdue > 0 || svc.due > 0) ? `${svc.open} open` : null,
-              svc.conflict > 0 && (svc.overdue > 0 || svc.due > 0) ? `${svc.conflict} mileage to review` : null,
-              svc.dueSoon > 0 && serviceAttention > 0 ? `${svc.dueSoon} due soon` : null,
-            ].filter(Boolean).join(" · ") || (serviceAttention + svc.dueSoon === 0 ? "0 due" : "View Service")
+              svc.overdue > 0 && svc.due > 0 ? `${svc.due} Due` : null,
+              svc.open > 0 && (svc.overdue > 0 || svc.due > 0) ? `${svc.open} Open` : null,
+              svc.conflict > 0 && (svc.overdue > 0 || svc.due > 0) ? `${svc.conflict} Mileage To Review` : null,
+              svc.dueSoon > 0 && serviceAttention > 0 ? `${svc.dueSoon} Due Soon` : null,
+            ].filter(Boolean).join(" · ") || (serviceAttention + svc.dueSoon === 0 ? "0 Due" : "View Service")
           }
           href="/admin"
           search={{ tab: "maintenance" }}
@@ -1249,12 +1249,12 @@ export function RevenueCard({
               {delta >= 0 ? "+" : ""}
               {delta}%
             </span>
-            <span className="text-[#9A9AA3]"> vs prior</span>
+            <span className="text-[#9A9AA3]"> Vs Prior</span>
           </>
         ) : (
           <>
             <span className="mx-1 text-[#C7C7CC]">·</span>
-            <span className="text-[#9A9AA3]">no prior revenue to compare</span>
+            <span className="text-[#9A9AA3]">No Prior Revenue To Compare</span>
           </>
         )}
       </div>

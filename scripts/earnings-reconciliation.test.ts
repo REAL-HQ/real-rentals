@@ -542,7 +542,7 @@ describe("the five summary cards (Overdue is a line under Upcoming, Dec 9 2026)"
       // Overdue: the orange line under Upcoming, the same figure the old card printed; hidden at $0.
       const upcoming = parts[3]!.markup;
       if (period.overdueCents !== 0) {
-        expect(upcoming).toContain(`>${usd(period.overdueCents)} overdue<`);
+        expect(upcoming).toContain(`>${usd(period.overdueCents)} Overdue<`);
         expect(usd(period.overdueCents)).toBe(usd(totals.overdueCents));
         expect(usd(period.overdueCents)).toBe(usd(overlay.overdueCents));
       } else {
@@ -559,7 +559,7 @@ describe("the five summary cards (Overdue is a line under Upcoming, Dec 9 2026)"
     expect(dec.parts.map((part) => part.label)).toEqual(KPI_CARDS.map((card) => card.label));
     expect(dec.parts.map((part) => part.testId)).toEqual([...IDS]);
     for (const part of dec.parts) {
-      const overdueLine = part.testId === "earnings-kpi-projected" ? ` ${usd(dec.period.overdueCents)} overdue ?` : "";
+      const overdueLine = part.testId === "earnings-kpi-projected" ? ` ${usd(dec.period.overdueCents)} Overdue ?` : "";
       expect(part.text).toBe(`${part.label} ? ${part.number[2]}${overdueLine}`);
     }
     // Actual Net sits in the middle: two cards on each side.
@@ -703,7 +703,7 @@ describe("the five summary cards (Overdue is a line under Upcoming, Dec 9 2026)"
       period: { upcomingCents: none.period.upcomingCents, overdueCents: 0, known: true },
     }));
     expect(html).not.toContain("earnings-hub-overdue");
-    expect(html).not.toContain(" overdue<");
+    expect(html).not.toContain(" Overdue<");
     // The row keeps five cards and no empty line slots.
     expect(html).not.toContain("data-kpi-detail-slot");
   });

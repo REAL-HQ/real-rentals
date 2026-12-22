@@ -58,7 +58,7 @@ describe("cards: label, (?) and the main number only", () => {
         kpis={KPIS} kpisLoading={false} reserve={RESERVE} onHistory={() => {}} onPayments={() => {}}
       />,
     );
-    expect(cardText(withOverdue, "earnings-kpi-projected")).toBe("Upcoming ? $7,750.00 $950.00 overdue ?");
+    expect(cardText(withOverdue, "earnings-kpi-projected")).toBe("Upcoming ? $7,750.00 $950.00 Overdue ?");
     expect(cardText(withOverdue, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
   });
 });

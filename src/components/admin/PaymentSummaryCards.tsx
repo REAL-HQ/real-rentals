@@ -72,8 +72,8 @@ export function PaymentSummaryCards({
             waiting
               ? waitHint
               : overdue.renters === 0
-              ? "No one is late"
-              : `${overdue.renters} renter${overdue.renters === 1 ? "" : "s"} late${overdue.oldestDaysLate != null ? ` · Oldest ${overdue.oldestDaysLate} day${overdue.oldestDaysLate === 1 ? "" : "s"}` : ""}`
+              ? "No One Is Late"
+              : `${overdue.renters} Renter${overdue.renters === 1 ? "" : "s"} Late${overdue.oldestDaysLate != null ? ` · Oldest ${overdue.oldestDaysLate} Day${overdue.oldestDaysLate === 1 ? "" : "s"}` : ""}`
           }
           active={overdueActive}
           onClick={onOverdue}
@@ -82,7 +82,7 @@ export function PaymentSummaryCards({
           testId="payment-card-due-week"
           label="Due This Week"
           value={waiting ? waitValue : usd(dueThisWeek.total)}
-          hint={waiting ? waitHint : dueThisWeek.count === 0 ? "Nothing due in the next 7 days" : dueParts.join(" · ")}
+          hint={waiting ? waitHint : dueThisWeek.count === 0 ? "Nothing Due In The Next 7 Days" : dueParts.join(" · ")}
           detail={waiting || dueThisWeek.count === 0 ? undefined : `Autopay ${usd(dueThisWeek.autopay)} · Link/Manual ${usd(dueThisWeek.manual)}`}
           title={waiting ? undefined : dueTitle || undefined}
         />
@@ -90,7 +90,7 @@ export function PaymentSummaryCards({
           testId="payment-card-collected-week"
           label="Collected This Week"
           value={waiting ? waitValue : usd(collectedThisWeek.collected)}
-          hint={waiting ? waitHint : `Of ${usd(collectedThisWeek.expected)} expected${pct != null ? ` (${pct}%)` : ""} · Since ${fmtDate(collectedThisWeek.weekStart)}`}
+          hint={waiting ? waitHint : `Of ${usd(collectedThisWeek.expected)} Expected${pct != null ? ` (${pct}%)` : ""} · Since ${fmtDate(collectedThisWeek.weekStart)}`}
           detail={!waiting && expectedParts.length ? `Expected ${expectedParts.join(" · ")}` : undefined}
           title="Money in since Sunday (every type but deposits; Reservation Fees count as rent) against this week's scheduled rent plus fees, tolls and other charges due this week."
         />
@@ -98,7 +98,7 @@ export function PaymentSummaryCards({
           testId="payment-card-collections"
           label="Collections"
           value={inCollections ? usd(inCollections.total) : "—"}
-          hint={inCollections ? `${inCollections.renters} renter${inCollections.renters === 1 ? "" : "s"} · Not In Outstanding` : "Managers And Admins"}
+          hint={inCollections ? `${inCollections.renters} Renter${inCollections.renters === 1 ? "" : "s"} · Not In Outstanding` : "Managers & Admins"}
           active={collectionsActive}
           onClick={onCollections}
         />
