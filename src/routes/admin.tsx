@@ -41,6 +41,7 @@ import {
   navGroupLabel,
   type TabDef,
 } from "@/components/admin/nav-config";
+import { vehiclesPageTitle } from "@/lib/vehicles-list";
 import {
   PageHeader,
   SegmentedTabs,
@@ -550,6 +551,8 @@ function Admin() {
   const [notifsFailed, setNotifsFailed] = useState(false);
   const [tier, setTier] = useState<StaffTier | null>(null);
   const [reservationDepositEnabled, setReservationDepositEnabled] = useState(false);
+  const [vehiclesFleetTotal, setVehiclesFleetTotal] = useState<number | null>(null);
+  const onVehiclesFleetTotal = useCallback((total: number | null) => setVehiclesFleetTotal(total), []);
   const loadReservationDepositSettings = useServerFn(getReservationDepositSettings);
   useEffect(() => {
     if (!tier) return;
@@ -1230,7 +1233,7 @@ function Admin() {
             {shellTitle ? (
               <PageHeader
                 className="mb-3"
-                title={workspace.label}
+                title={tab === "vehicles" ? vehiclesPageTitle(vehiclesFleetTotal) : workspace.label}
                 description={workspace.description ? (workspace.description) : undefined}
                 actions={headerActions}
               />
@@ -1250,7 +1253,7 @@ function Admin() {
             )}
             {tab === "dnc" && <DncPanel canRemove={tierAllows(tier, "manager")} />}
             {tab === "add_drivers" && tierAllows(tier, "manager") && <AddDriverRequestsPanel />}
-            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} canManageListing={tierAllows(tier, "manager")} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
+            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} canManageListing={tierAllows(tier, "manager")} onFleetTotal={onVehiclesFleetTotal} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
             {tab === "bookings" && (
               <BookingsWorkspace
                 openId={urlRecordId}

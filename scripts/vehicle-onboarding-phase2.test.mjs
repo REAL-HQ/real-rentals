@@ -44,6 +44,7 @@ const V1 = "dddddddd-0000-4000-8000-000000000001";
 const V2 = "dddddddd-0000-4000-8000-000000000002";
 const V3 = "dddddddd-0000-4000-8000-000000000003";
 const V4 = "dddddddd-0000-4000-8000-000000000004";
+const V5 = "dddddddd-0000-4000-8000-000000000005";
 const BATCH = "eeeeeeee-0000-4000-8000-00000000000b";
 const MEDIA = "eeeeeeee-0000-4000-8000-00000000000d";
 
@@ -659,6 +660,8 @@ function seedFleet() {
       { id: V3, unit_number: "SYN-3", year: 2019, make: "Honda", model: "Civic", vin: "1HGCM82633A004354", weekly_rate: null, status: "onboarding", body_type: "sedan", photos: [], partner_id: null, archived_at: null },
       // archived, and not ready — must not be counted in the normal view
       { id: V4, unit_number: "SYN-4", year: 2011, make: "Kia", model: "Rio", vin: null, weekly_rate: null, status: "archived", body_type: "sedan", photos: [], partner_id: null, archived_at: new Date().toISOString() },
+      // retired scrap car — Unlisted readiness, Retired availability, hidden by default
+      { id: V5, unit_number: "SYN-5", year: 2010, make: "Ford", model: "Focus", vin: VIN, weekly_rate: 300, status: "retired", body_type: "sedan", photos: [], partner_id: null, archived_at: new Date().toISOString() },
     ],
     vehicle_media: [
       { id: "m1", vehicle_id: V1, published: true, kind: "original", storage_path: `${V1}/a.jpg`, storage_bucket: "vehicle-photos" },
@@ -677,12 +680,14 @@ seedFleet();
 let res3 = await listing();
 ok(res3.readinessCounts.listed === 1, `1 Listed (got ${res3.readinessCounts.listed})`);
 ok(res3.readinessCounts.listing_ready === 0, `0 Listing Ready while every published car is on the site (got ${res3.readinessCounts.listing_ready})`);
-ok(res3.readinessCounts.unlisted === 1, `1 Unlisted, the archived car (got ${res3.readinessCounts.unlisted})`);
+ok(res3.readinessCounts.unlisted === 2, `2 Unlisted, the archived and retired cars (got ${res3.readinessCounts.unlisted})`);
 ok(res3.readinessCounts.rental_ready === 1, `1 Rental Ready (got ${res3.readinessCounts.rental_ready})`);
 ok(res3.readinessCounts.not_ready === 1, `1 Needs Setup (got ${res3.readinessCounts.not_ready})`);
-ok(res3.rows.length === 3, "the archived car is out of the normal view");
+ok(res3.rows.length === 3, "the archived and retired cars are out of the normal view");
+ok(res3.rows.some((v) => v.id === V3 && v.readiness === "not_ready"), "Needs Setup stays in the default view");
 ok(res3.rows.every((v) => v.readiness !== "unlisted"), "and is not graded into the visible rows");
-ok(res3.fleetTotal === 4, "the explicit whole-fleet total includes the archived car");
+ok(res3.fleetTotal === 5, "the explicit whole-fleet total includes the archived and retired cars");
+ok(L.vehiclesPageTitle(res3.fleetTotal) === "Vehicles (5)", "the page title uses that overall total");
 ok(!Object.values(res3.readinessCounts).some((n) => n > 3), "  no band counts the same car twice");
 
 console.log("\nan unapproved photo does not make a car listing ready");
@@ -697,7 +702,7 @@ seedFleet();
 const p1 = await listing({ pageSize: 1, page: 1 });
 const p2 = await listing({ pageSize: 1, page: 2 });
 ok(p1.rows.length === 1 && p2.rows.length === 1, "one row per page");
-ok(p1.fleetTotal === 4 && p2.fleetTotal === 4, "fleet total is independent of pagination");
+ok(p1.fleetTotal === 5 && p2.fleetTotal === 5, "fleet total is independent of pagination");
 ok(L.vehicleRowNumber(p1.page, p1.pageSize, 0) === 1 && L.vehicleRowNumber(p2.page, p2.pageSize, 0) === 2, "row numbers continue across returned pages");
 ok(L.vehicleRowNumber(2, 50, 0) === 51 && L.vehicleRowNumber(2, 50, 49) === 100, "standard page offsets are 51–100, not unit identifiers");
 ok(p1.total === 3 && p2.total === 3, `the total is the fleet, not the page (${p1.total})`);
@@ -712,15 +717,21 @@ seedFleet();
 for (const band of ["listed", "rental_ready", "not_ready"]) {
   const f = await listing({ ready: band });
   ok(f.rows.length === 1 && f.rows[0].readiness === band, `${band}: one matching car`);
-  ok(f.fleetTotal === 4, "  readiness filters do not hide the fleet total");
+  ok(f.fleetTotal === 5, "  readiness filters do not hide the fleet total");
   ok(f.total === 1, `  and a total of 1, so the pager agrees (${f.total})`);
   ok(JSON.stringify(f.readinessCounts) === JSON.stringify(res3.readinessCounts),
     `  while the chips still count the whole fleet`);
 }
 const unlisted = await listing({ ready: "unlisted" });
-ok(unlisted.rows.length === 1 && unlisted.rows[0].id === V4 && unlisted.rows[0].readiness === "unlisted",
-  "Unlisted is the archived car, and the chip can find it");
-ok(unlisted.total === 1 && unlisted.readinessCounts.unlisted === 1, "the pager and the chip agree");
+ok(unlisted.rows.length === 2 && unlisted.rows.every((v) => v.readiness === "unlisted"),
+  "Unlisted is the archived and retired cars, and the chip can find them");
+ok(unlisted.rows.some((v) => v.id === V4) && unlisted.rows.some((v) => v.id === V5),
+  "  both the archived car and the retired car come back");
+ok(unlisted.total === 2 && unlisted.readinessCounts.unlisted === 2, "the pager and the chip agree");
+const retiredOnly = await listing({ status: "retired" });
+ok(retiredOnly.rows.length === 1 && retiredOnly.rows[0].id === V5, "Status Retired still shows the retired car");
+const archivedOnly = await listing({ status: "archived" });
+ok(archivedOnly.rows.length === 1 && archivedOnly.rows[0].id === V4, "Status Unlisted still shows the archived car");
 seedFleet();
 S.tables.vehicles[0].status = "for_sale";
 const hidden = await listing();
@@ -732,7 +743,7 @@ seedFleet();
 S.tables.vehicles = S.tables.vehicles.filter((v) => v.id !== V1);
 let empty = await listing({ ready: "listed" });
 ok(empty.rows.length === 0 && empty.total === 0, "no rows, and no claim of any");
-ok(empty.fleetTotal === 3, "empty readiness results still return the full fleet total");
+ok(empty.fleetTotal === 4, "empty readiness results still return the full fleet total");
 ok(empty.readinessCounts.listed === 0, "  the count agrees");
 ok(Array.isArray(empty.statuses) && empty.statuses.length > 0, "  and the other filters still work");
 
@@ -747,7 +758,8 @@ console.log("\nfleet totals and ordinals survive search, archive and sort");
 seedFleet();
 for (const over of [{ q: "Toyota" }, { status: "archived" }, { body: "truck" }, { partner: V1 }, { sort: "newest", pageSize: 1, page: 2 }]) {
   const f = await listing(over);
-  ok(f.fleetTotal === 4, `whole-table total is unchanged for ${JSON.stringify(over)}`);
+  ok(f.fleetTotal === 5, `whole-table total is unchanged for ${JSON.stringify(over)}`);
+  ok(L.vehiclesPageTitle(f.fleetTotal) === "Vehicles (5)", "  and the page title count does not follow the filter");
   if (f.rows.length) ok(L.vehicleRowNumber(f.page, f.pageSize, 0) === (f.page - 1) * f.pageSize + 1, "ordinal follows returned sort/filter position");
 }
 seedFleet();

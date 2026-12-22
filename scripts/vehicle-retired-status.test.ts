@@ -90,4 +90,13 @@ describe("Retired vehicle status", () => {
     expect(read("src/components/admin/VehicleProfile.tsx")).toContain("VEHICLE_STATUSES.map");
     expect(read("src/components/admin/VehicleEditorDrawer.tsx")).toContain("VEHICLE_STATUSES.map");
   });
+
+  test("default Vehicles view hides Retired, and the Status filter can still show it", () => {
+    const list = read("src/lib/vehicles-list.functions.ts");
+    expect(list).toContain('.neq("status", "archived").neq("status", "retired")');
+    expect(list).toContain('x.in("status", ["archived", "retired"])');
+    expect(list).toContain('ready === "unlisted" && data.status === "all" ? "include" : "hide"');
+    expect(read("src/components/admin/VehiclesPanel.tsx")).toContain('name="Availability"');
+    expect(read("src/lib/vehicles.functions.ts")).toContain('fromStatus !== "archived" && fromStatus !== "retired"');
+  });
 });
