@@ -543,7 +543,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Total"
           value={statValue(unlistedExcludedTotal)}
-          hint="Excludes unlisted and retired"
+          hint="Excludes Unlisted And Retired"
           tone="blue"
           icon={Car}
           active={statusFilter === "all"}
@@ -552,7 +552,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Rented"
           value={statValue(stats?.rented)}
-          hint="Active rentals"
+          hint="Active Rentals"
           tone="green"
           icon={CheckCircle2}
           active={statusFilter === ON_RENT_STATUS_FILTER}
@@ -577,7 +577,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Utilization"
           value={stats?.utilizationPct == null ? "—" : `${stats.utilizationPct}%`}
-          hint="Of active fleet"
+          hint="Of Active Fleet"
           tone="blue"
           icon={Gauge}
         />

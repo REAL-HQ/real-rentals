@@ -103,11 +103,11 @@ function MaintenanceDueTileLive() {
         ? `${dueSoon} Due Soon`
         : "All Clear";
   const hint = failed
-    ? "Maintenance reminders did not load"
+    ? "Maintenance Reminders Did Not Load"
     : overdue > 0 && dueSoon > 0
-      ? `${dueSoon} due soon`
+      ? `${dueSoon} Due Soon`
       : overdue + dueSoon === 0
-        ? "0 due"
+        ? "0 Due"
         : "View Vehicles";
   return (
     <Link

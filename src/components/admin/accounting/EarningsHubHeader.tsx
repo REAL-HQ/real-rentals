@@ -728,7 +728,7 @@ const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
  * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
  */
 function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
-  const text = `${formatEarnings(cents, true)} overdue`;
+  const text = `${formatEarnings(cents, true)} Overdue`;
   const style: CSSProperties = { color: KPI_CARD_TONES.red.value };
   return (
     <div className="min-w-0" data-testid="earnings-hub-overdue-block">
