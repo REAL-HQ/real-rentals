@@ -21,8 +21,9 @@ const kpiSources={
   earnings:readFileSync('src/components/admin/accounting/EarningsHubHeader.tsx','utf8'),
   service:readFileSync('src/components/admin/VehicleService.tsx','utf8'),
 };
-for(const hint of ['Excludes Unlisted And Retired','Active Rentals','Of Active Fleet'])ok(kpiSources.vehicles.includes(`hint="${hint}"`)&&kpiSubtextTitleCase(hint),`Vehicles KPI subtext is Title Case: ${hint}`);
-ok(!kpiSources.vehicles.includes('Excludes unlisted and retired')&&!kpiSources.vehicles.includes('Active rentals')&&!kpiSources.vehicles.includes('Of active fleet'),'Vehicles KPI subtexts are no longer sentence case');
+for(const hint of ['Excludes Unlisted & Retired','Active Rentals','Of Active Fleet'])ok(kpiSources.vehicles.includes(`hint="${hint}"`)&&kpiSubtextTitleCase(hint),`Vehicles KPI subtext is Title Case: ${hint}`);
+ok(!kpiSources.vehicles.includes('Excludes unlisted and retired')&&!kpiSources.vehicles.includes('Excludes Unlisted And Retired')&&!kpiSources.vehicles.includes('Active rentals')&&!kpiSources.vehicles.includes('Of active fleet'),'Vehicles KPI subtexts are no longer sentence case or And');
+ok(kpiSources.payments.includes('"Managers & Admins"')&&!kpiSources.payments.includes('Managers And Admins')&&kpiSubtextTitleCase('Managers & Admins'),'Payments Collections KPI subtext uses &');
 ok(kpiSources.vehicles.includes('label="Available"\n          value={statValue(stats?.available)}\n          tone="neutral"')&&kpiSources.vehicles.includes('label="Maintenance"\n          value={statValue(stats?.maintenance)}\n          tone="red"'),'Available and Maintenance KPI cards have no subtext');
 const kpiTitleCasePins=[
   [kpiSources.overview,'Past Due','Overview Collections KPI subtext'],
@@ -64,5 +65,5 @@ const kpiSentenceCase=[
   [kpiSources.earnings,'} overdue`'],
 ];
 for(const [src,bad] of kpiSentenceCase)ok(!src.includes(bad),`KPI source no longer contains sentence-case subtext "${bad}"`);
-ok(kpiSubtextTitleCase('3 Vehicles')&&kpiSubtextTitleCase('$1,200 Due')&&kpiSubtextTitleCase('Of $1,200 Expected (80%) · Since Dec 1')&&kpiSubtextTitleCase('2 Renters Late · Oldest 4 Days'),'numeric and money KPI subtexts keep their values');
+ok(kpiSubtextTitleCase('3 Vehicles')&&kpiSubtextTitleCase('$1,200 Due')&&kpiSubtextTitleCase('Of $1,200 Expected (80%) · Since Dec 1')&&kpiSubtextTitleCase('2 Renters Late · Oldest 4 Days')&&kpiSubtextTitleCase('Excludes Unlisted & Retired'),'numeric and money KPI subtexts keep their values');
 console.log(checks+' UI-label inventory and contract checks passed');

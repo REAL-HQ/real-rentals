@@ -115,7 +115,7 @@ describe("Vehicles and Drivers wiring", () => {
     expect(vehiclesPanel).toContain('label="Rented"\n          value={statValue(stats?.rented)}\n          hint="Active Rentals"\n          tone="green"');
     expect(vehiclesPanel).toContain('label="Maintenance"');
     expect(vehiclesPanel).toContain('label="Utilization"');
-    expect(vehiclesPanel).toContain("Excludes Unlisted And Retired");
+    expect(vehiclesPanel).toContain("Excludes Unlisted & Retired");
     expect(vehiclesPanel).not.toContain("Including archived");
     expect(vehiclesPanel).toContain("Of Active Fleet");
     expect(vehiclesPanel).toContain('onClick={() => setList({ status: "all" })}');

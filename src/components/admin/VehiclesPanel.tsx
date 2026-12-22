@@ -543,7 +543,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Total"
           value={statValue(unlistedExcludedTotal)}
-          hint="Excludes Unlisted And Retired"
+          hint="Excludes Unlisted & Retired"
           tone="blue"
           icon={Car}
           active={statusFilter === "all"}
