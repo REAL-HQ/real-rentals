@@ -8,6 +8,8 @@ import { VEHICLE_STATUSES } from "../src/lib/vehicles.functions";
 import {
   availabilityLabel,
   idleVehicleLabel,
+  readinessBand,
+  readinessGaps,
   summarizeVehicleFleetStats,
   vehicleListDisplayStatus,
 } from "../src/lib/vehicles-list";
@@ -30,7 +32,7 @@ describe("Retired vehicle status", () => {
     expect(isRetiredVehicleStatus("Retired")).toBe(true);
   });
 
-  test("retired wins over archived_at so the badge never reads Unlisted", () => {
+  test("retired wins over archived_at so Availability never reads Unlisted", () => {
     expect(vehicleListDisplayStatus({ status: "retired", archived_at: "2026-01-01T00:00:00Z" })).toBe("retired");
     expect(vehicleListDisplayStatus({ status: "archived", archived_at: "2026-01-01T00:00:00Z" })).toBe("archived");
     expect(availabilityLabel({ on_rent: false, status: "retired", archived_at: "2026-01-01T00:00:00Z" })).toBe("Retired");
@@ -38,6 +40,13 @@ describe("Retired vehicle status", () => {
     expect(panel).toContain('status="retired" label="Retired"');
     expect(panel).toContain("vehicleListDisplayStatus");
     expect(panel.indexOf('display === "retired"')).toBeLessThan(panel.indexOf('display === "archived"'));
+  });
+
+  test("Readiness shows Unlisted for a retired car, matching the Fleet Readiness count", () => {
+    const ready = { year: 2013, make: "Ford", model: "Fusion", vin: "3FA6P0HRXDR153036", weekly_rate: 325, status: "retired", archived_at: "2026-01-15T00:00:00Z" };
+    expect(readinessBand(ready, true)).toBe("unlisted");
+    expect(readinessGaps(ready, true)).toEqual([]);
+    expect(read("src/components/admin/VehicleProfile.tsx")).toContain("readinessBand(v,");
   });
 
   test("uses a red badge", () => {

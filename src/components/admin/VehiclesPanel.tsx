@@ -249,16 +249,17 @@ const READINESS_DOT: Record<ReadinessBand, string> = {
 
 function ReadinessPill({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
   const gaps = v.readinessGaps ?? [];
+  const retired = vehicleListDisplayStatus(v) === "retired";
   const pill = (
     <VehicleStatusBadge
       variant={READINESS_BADGE[v.readiness]}
       status={v.readiness}
       label={READINESS_LABEL[v.readiness]}
       data-readiness={v.readiness}
-      title={gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
+      title={retired ? "Retired from the working fleet." : gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
     />
   );
-  return menu ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
+  return menu && !retired ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
 }
 
 function Rate({ v }: { v: VehicleListRow }) {

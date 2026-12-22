@@ -54,8 +54,9 @@ export type VehicleListRow = {
  * and public.vehicle_listing_ready_missing enforce. Listed vs Listing Ready is
  * whether that car is also in the public catalog (vehicles_public: archived_at
  * empty and status outside retired, archived, sold, and for sale). Unlisted is
- * the existing archive (vehicles.status = archived), not a new column. A band
- * never changes status and never gates a rental.
+ * the archive band: vehicles.status = archived, and retired cars use the same
+ * Unlisted pill so the row matches the Fleet Readiness count. Relist still
+ * accepts only status archived. A band never changes status and never gates a rental.
  */
 export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "rental_ready", "not_ready"] as const;
 export type ReadinessBand = (typeof READINESS_BANDS)[number];
@@ -133,7 +134,9 @@ export function readinessBand(
   v: Record<string, unknown>,
   hasPublishedPhoto: boolean,
 ): ReadinessBand {
-  if (isUnlistedVehicle(v)) return "unlisted";
+  // Retired wins over archived_at and listing readiness so the row pill matches
+  // the Fleet Readiness Unlisted count. Availability still reads Retired.
+  if (isRetiredVehicle(v) || isUnlistedVehicle(v)) return "unlisted";
   if (!isRentalReady(v)) return "not_ready";
   if (!hasPublishedPhoto) return "rental_ready";
   return isPubliclyListedVehicle(v) ? "listed" : "listing_ready";
@@ -141,7 +144,7 @@ export function readinessBand(
 
 /** The missing pieces, in the order the profile checklist lists them. */
 export function readinessGaps(v: Record<string, unknown>, hasPublishedPhoto: boolean): string[] {
-  if (isUnlistedVehicle(v)) return [];
+  if (isRetiredVehicle(v) || isUnlistedVehicle(v)) return [];
   const gaps = rentalReadyItems(v)
     .filter((i) => !i.done)
     .map((i) => i.label);

@@ -10,7 +10,6 @@ import {
   readinessGaps,
   VEHICLE_LIST_PAGE_SIZE,
   vehicleSortOrders,
-  vehicleStatusKey,
   ON_RENT_STATUS_FILTER,
   summarizeVehicleFleetStats,
   type ReadinessBand,
@@ -168,10 +167,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         const id = String(r.id);
         const band = readinessBand(r, publishedFor.has(id));
         bandOf.set(id, band);
-        // Retired cars sit with Unlisted on the inactive chip, but keep their
-        // own readiness band so the pill never reads Unlisted.
-        if (vehicleStatusKey(r.status) === "retired") readinessCounts.unlisted += 1;
-        else readinessCounts[band] += 1;
+        readinessCounts[band] += 1;
       }
     };
     grade(sweepRows);
@@ -182,12 +178,7 @@ export const listVehicles = createServerFn({ method: "POST" })
     const pageArchived = ready === "unlisted" && data.status === "all" ? "include" : "hide";
     let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }), pageArchived);
     if (ready !== "all") {
-      const matching = [...bandOf].filter(([id, b]) => {
-        if (b === ready) return true;
-        if (ready !== "unlisted") return false;
-        const row = [...sweepRows, ...archivedRows].find((r) => String(r.id) === id);
-        return row ? vehicleStatusKey(row.status) === "retired" : false;
-      }).map(([id]) => id);
+      const matching = [...bandOf].filter(([, b]) => b === ready).map(([id]) => id);
       // An empty `in` list is not a filter PostgREST will take, and the answer
       // is known anyway.
       if (!matching.length) {

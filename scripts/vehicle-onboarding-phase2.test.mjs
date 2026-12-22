@@ -631,6 +631,7 @@ ok(L.readinessBand({ ...READY, status: "available", archived_at: null }, true) =
 ok(L.readinessBand({ ...READY, status: "for_sale" }, true) === "listing_ready", "For Sale meets the listing rules and stays off the public site");
 ok(L.readinessBand({ ...READY, status: "archived", archived_at: "2026-01-01T00:00:00Z" }, true) === "unlisted", "an archived car is Unlisted even with a published photo");
 ok(L.readinessBand({ ...READY, status: "sold", archived_at: "2026-01-01T00:00:00Z" }, true) === "listing_ready", "Sold is hidden by archived_at and is not the Unlisted archive");
+ok(L.readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true) === "unlisted", "a retired car reads Unlisted even when archived_at is set");
 ok(L.readinessBand({ ...READY, status: "onboarding" }, true) === "listed", "Needs Setup status is still on the public catalog");
 ok(L.readinessBand(READY, false) === "rental_ready", "ready without one is Rental Ready");
 ok(L.readinessBand({ ...READY, weekly_rate: 0 }, true) === "not_ready", "$0 is not a rate, photo or no photo");
