@@ -11,6 +11,7 @@ import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
 import {
   availabilityLabel,
+  vehicleListDisplayStatus,
   vehicleRowNumber,
   isReadinessFilter,
   READINESS_BANDS,
@@ -166,11 +167,15 @@ function VehicleListCell({
 }
 
 function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
-  const archived = !v.on_rent && v.status === "archived";
-  const pill = archived
+  const display = vehicleListDisplayStatus(v);
+  const retired = display === "retired";
+  const archived = !retired && display === "archived";
+  const pill = retired
+    ? <VehicleStatusBadge status="retired" label="Retired" />
+    : archived
     ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
     : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
-  return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
+  return menu && !retired ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
 }
 
 /** Unlist / Relist from a pill. Reuses the existing Unlist dialog and relist(). */
@@ -500,7 +505,7 @@ function FleetVehicles({
                 <VehicleListingActions
                   layout="row"
                   unlisted={v.status === "archived"}
-                  canManage={canManageListing}
+                  canManage={canManageListing && v.status !== "retired"}
                   busy={relistingId === v.id}
                   onUnlist={() => setLifecycle({ v, mode: "archive" })}
                   onRelist={() => void relist(v)}
@@ -520,10 +525,11 @@ function FleetVehicles({
 
   const stats = result?.fleetStats ?? null;
   const statValue = (n: number | null | undefined) => (n == null ? "—" : String(n));
-  // Unlisted (status archived) cars are not part of the vehicle count.
+  // Unlisted (status archived) and Retired cars are not part of the vehicle count.
   const archivedCount = stats?.archived ?? 0;
+  const retiredCount = stats?.retired ?? 0;
   const wholeTable = stats?.total ?? result?.fleetTotal;
-  const unlistedExcludedTotal = wholeTable == null ? null : Math.max(0, wholeTable - archivedCount);
+  const unlistedExcludedTotal = wholeTable == null ? null : Math.max(0, wholeTable - archivedCount - retiredCount);
 
   return (
     <div className="min-w-0">
@@ -532,7 +538,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Total"
           value={statValue(unlistedExcludedTotal)}
-          hint="Excludes unlisted"
+          hint="Excludes unlisted and retired"
           tone="blue"
           icon={Car}
           active={statusFilter === "all"}
@@ -566,7 +572,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Utilization"
           value={stats?.utilizationPct == null ? "—" : `${stats.utilizationPct}%`}
-          hint="Of unarchived"
+          hint="Of active fleet"
           tone="blue"
           icon={Gauge}
         />
@@ -589,7 +595,7 @@ function FleetVehicles({
             <SelectContent>
               <SelectItem value="all">Status: All</SelectItem>
               <SelectItem value={ON_RENT_STATUS_FILTER}>Rented</SelectItem>
-              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={s === "archived" ? "Unlisted" : availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
+              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={s === "archived" ? "Unlisted" : s === "retired" ? "Retired" : availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={bodyFilter} onValueChange={(v) => setList({ body: v })}>
@@ -650,7 +656,7 @@ function FleetVehicles({
             </span>
             {view !== "due" && (
               <p className="shrink-0 text-xs text-muted-foreground" data-testid="vehicle-count">
-                {unlistedExcludedTotal != null ? `${unlistedExcludedTotal} Vehicles Total${archivedCount > 0 ? ` · ${archivedCount} Unlisted` : ""}` : listQuery.isPending ? "Loading Vehicle Total…" : "Vehicle Total Unavailable"}
+                {unlistedExcludedTotal != null ? `${unlistedExcludedTotal} Vehicles Total${archivedCount > 0 ? ` · ${archivedCount} Unlisted` : ""}${retiredCount > 0 ? ` · ${retiredCount} Retired` : ""}` : listQuery.isPending ? "Loading Vehicle Total…" : "Vehicle Total Unavailable"}
                 {result && hasActiveFilters && !listQuery.isPlaceholderData && <span> · {total} Matching</span>}
               </p>
             )}
@@ -752,7 +758,7 @@ function FleetVehicles({
                     <VehicleListingActions
                       layout="row"
                       unlisted={v.status === "archived"}
-                      canManage={canManageListing}
+                      canManage={canManageListing && v.status !== "retired"}
                       busy={relistingId === v.id}
                       onUnlist={() => setLifecycle({ v, mode: "archive" })}
                       onRelist={() => void relist(v)}

@@ -137,7 +137,7 @@ export function MaintenancePanel({
     ]);
     if (m.error) toast.error(m.error.message);
     setRows((m.data as any) ?? []);
-    setVehicles((v.data as any) ?? []);
+    setVehicles(((v.data as any) ?? []).filter((row: { status?: string | null }) => String(row.status ?? "").toLowerCase() !== "retired" && String(row.status ?? "").toLowerCase() !== "archived"));
     setLoading(false);
   }
   useEffect(() => {

@@ -66,6 +66,8 @@ describe("Performance leaves archived cars out", () => {
     expect(isPerformanceVehicle({ status: "rented", archived_at: "2026-12-07T12:00:00Z" })).toBe(false);
     expect(isPerformanceVehicle({ status: "archived", archived_at: null })).toBe(false);
     expect(isPerformanceVehicle({ status: "sold" })).toBe(false);
+    expect(isPerformanceVehicle({ status: "retired" })).toBe(false);
+    expect(isPerformanceVehicle({ status: "retired", archived_at: "2026-12-07T12:00:00Z" })).toBe(false);
   });
 
   test("dropping an idle archived car raises fleet utilization", () => {

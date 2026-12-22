@@ -258,7 +258,7 @@ export function VehicleProfile({
                 <VehicleListingActions
                   layout="title"
                   unlisted={String(v.status ?? "") === "archived"}
-                  canManage={canManageListing}
+                  canManage={canManageListing && String(v.status ?? "") !== "retired"}
                   busy={relisting}
                   onUnlist={() => setUnlisting(true)}
                   onRelist={() => {
