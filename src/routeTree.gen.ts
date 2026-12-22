@@ -19,6 +19,7 @@ import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as InvestorFaqRouteImport } from './routes/investor-faq'
 import { Route as InvestorsRouteImport } from './routes/investors'
 import { Route as InviteRouteImport } from './routes/invite'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as OwnersRouteImport } from './routes/owners'
@@ -154,6 +155,11 @@ const InvestorsRoute = InvestorsRouteImport.update({
 const InviteRoute = InviteRouteImport.update({
   id: '/invite',
   path: '/invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -644,6 +650,7 @@ export interface FileRoutesByFullPath {
   '/investor-faq': typeof InvestorFaqRoute
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
@@ -742,6 +749,7 @@ export interface FileRoutesByTo {
   '/investor-faq': typeof InvestorFaqRoute
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
@@ -841,6 +849,7 @@ export interface FileRoutesById {
   '/investor-faq': typeof InvestorFaqRoute
   '/investors': typeof InvestorsRoute
   '/invite': typeof InviteRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/owner': typeof OwnerRoute
   '/owners': typeof OwnersRoute
@@ -941,6 +950,7 @@ export interface FileRouteTypes {
     | '/investor-faq'
     | '/investors'
     | '/invite'
+    | '/llms.txt'
     | '/login'
     | '/owner'
     | '/owners'
@@ -1039,6 +1049,7 @@ export interface FileRouteTypes {
     | '/investor-faq'
     | '/investors'
     | '/invite'
+    | '/llms.txt'
     | '/login'
     | '/owner'
     | '/owners'
@@ -1137,6 +1148,7 @@ export interface FileRouteTypes {
     | '/investor-faq'
     | '/investors'
     | '/invite'
+    | '/llms.txt'
     | '/login'
     | '/owner'
     | '/owners'
@@ -1236,6 +1248,7 @@ export interface RootRouteChildren {
   InvestorFaqRoute: typeof InvestorFaqRoute
   InvestorsRoute: typeof InvestorsRoute
   InviteRoute: typeof InviteRoute
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
   LoginRoute: typeof LoginRoute
   OwnerRoute: typeof OwnerRoute
   OwnersRoute: typeof OwnersRoute
@@ -1394,6 +1407,13 @@ declare module '@tanstack/react-router' {
       path: '/invite'
       fullPath: '/invite'
       preLoaderRoute: typeof InviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -2012,6 +2032,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvestorFaqRoute: InvestorFaqRoute,
   InvestorsRoute: InvestorsRoute,
   InviteRoute: InviteRoute,
+  LlmsDottxtRoute: LlmsDottxtRoute,
   LoginRoute: LoginRoute,
   OwnerRoute: OwnerRoute,
   OwnersRoute: OwnersRoute,

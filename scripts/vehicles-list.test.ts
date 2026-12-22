@@ -9,7 +9,8 @@ describe("fleet readiness bands", () => {
     expect(readinessBand({ ...READY, status: "onboarding" }, true)).toBe("listed");
     expect(readinessBand({ ...READY, status: "reserved" }, true)).toBe("listed");
     expect(readinessBand({ ...READY, status: "for_sale" }, true)).toBe("listing_ready");
-    expect(readinessBand({ ...READY, status: "retired" }, true)).toBe("listing_ready");
+    expect(readinessBand({ ...READY, status: "retired" }, true)).toBe("unlisted");
+    expect(readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("unlisted");
     expect(readinessBand({ ...READY, status: "available", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("listing_ready");
     expect(readinessBand({ ...READY, status: "sold", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("listing_ready");
     expect(readinessBand(READY, true)).toBe("listing_ready");
@@ -29,6 +30,7 @@ describe("fleet readiness bands", () => {
     expect(readinessGaps({ ...READY, status: "for_sale" }, true)).toEqual(["Public Listing"]);
     expect(readinessGaps({ ...READY, status: "available" }, true)).toEqual([]);
     expect(readinessGaps({ ...READY, status: "archived" }, true)).toEqual([]);
+    expect(readinessGaps({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toEqual([]);
   });
 });
 
@@ -44,6 +46,13 @@ describe("vehicles list helpers", () => {
     expect(VEHICLE_SORTS).toContain("color");
     expect(vehicleSortOrders("color")).toEqual([
       { column: "color", options: { ascending: true, nullsFirst: false } },
+      { column: "id", options: { ascending: true } },
+    ]);
+  });
+  it("supports Type sorting by stored body_type, with missing types last and stable ties", () => {
+    expect(VEHICLE_SORTS).toContain("type");
+    expect(vehicleSortOrders("type")).toEqual([
+      { column: "body_type", options: { ascending: true, nullsFirst: false } },
       { column: "id", options: { ascending: true } },
     ]);
   });

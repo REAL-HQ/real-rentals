@@ -143,6 +143,21 @@ export const Route = createFileRoute("/fleet/")({
     if (s.sort === "price_desc" || s.sort === "newest") extra.sort = s.sort;
     return { ...base, ...extra };
   },
+  loader: async () => {
+    try {
+      const { data, error } = await supabase
+        .from("vehicles_public")
+        .select("*")
+        .neq("status", "retired")
+        .neq("status", "for_sale")
+        .order("weekly_rate", { ascending: true });
+      if (error) return { vehicles: [] as Tables<"vehicles_public">[] };
+      return { vehicles: (data || []) as Tables<"vehicles_public">[] };
+    } catch {
+      // Unreachable backend. The catalog fallback still has something to show.
+      return { vehicles: [] as Tables<"vehicles_public">[] };
+    }
+  },
   head: () => ({
     meta: [
       { title: "The Vehicles | REAL RENTALS" },
@@ -173,7 +188,8 @@ function FleetPage() {
   const { type } = search;
   const navigate = useNavigate();
   const fleetFilters = readFleetSearch(search);
-  const [vehicles, setVehicles] = useState<Tables<"vehicles_public">[]>([]);
+  const loaderData = Route.useLoaderData();
+  const [vehicles, setVehicles] = useState<Tables<"vehicles_public">[]>(loaderData.vehicles);
   const [filterRows, setFilterRows] = useState<ApplyFleetFilters | null>(null);
   const [make, setMake] = useState("all");
   const [categories, setCategories] = useState<Record<string, boolean>>(() =>
@@ -181,7 +197,9 @@ function FleetPage() {
   );
   const [onlyAvail, setOnlyAvail] = useState(true);
   const [availableOnly, setAvailableOnly] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // Loader data is already in the first HTML response, so crawlers never see
+  // "Loading..." or a false "Showing 0 Available Vehicles" while inventory loads.
+  const [loaded, setLoaded] = useState(true);
 
   useEffect(() => {
     if (FLEET_FILTERS_ENABLED === true) return;

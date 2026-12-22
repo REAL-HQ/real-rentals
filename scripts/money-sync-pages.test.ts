@@ -124,7 +124,7 @@ describe("labels", () => {
     expect(src).not.toContain("badge={overdueAmt > 0 ? overdueCount : undefined}");
   });
 
-  test("Earnings still computes the Repo Balance but no longer shows it on the Upcoming Revenue card (Dolmar, Dec 15 2026)", () => {
+  test("Earnings still computes the Repo Balance but no longer shows it on the Upcoming card (Dolmar, Dec 15 2026)", () => {
     // Still accounted for: the closed/repo balance is computed and still adds up to the past-due total.
     expect(scopedClosedOverdueCents(outlook, scope())).toBe(60000);
     expect(scopedOutlook(outlook, scope())!.overdueCents + scopedClosedOverdueCents(outlook, scope())).toBe(Math.round(snapshot.overdue.total * 100));

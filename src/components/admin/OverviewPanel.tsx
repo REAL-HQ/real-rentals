@@ -26,7 +26,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { BilledCollectedChart } from "./BilledCollectedChart";
 import { SectionCard, MicroLabel, StatusPill, ReadinessStatePill } from "./ui";
-import { KPI_CARD_TONES, type KpiCardTone } from "./KpiCard";
+import { KPI_CARD_SHELL_CLASS, KPI_CARD_TITLE_ROW_CLASS, KPI_CARD_TONES, type KpiCardTone } from "./KpiCard";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { compareReadiness, type ReadinessResult } from "@/lib/readiness";
 import {
@@ -1060,11 +1060,11 @@ function ActionCard({
 
   return (
     <div
-      className="group relative min-w-0 overflow-hidden rounded-xl border px-4 py-3.5"
+      className={`group relative ${KPI_CARD_SHELL_CLASS}`}
       style={{ backgroundColor: palette.bg, borderColor: palette.border }}
       data-tone={tone}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className={KPI_CARD_TITLE_ROW_CLASS}>
         <div className="text-[13px] font-semibold" style={{ color: palette.title }}>{eyebrow}</div>
         <div className="flex shrink-0 items-center gap-1">
           <Button asChild variant={control === "add" ? "default" : "link"} size={control === "add" ? "icon" : "sm"} className={control === "add" ? "h-7 w-7 rounded-full" : "h-7 px-1 text-[11px]"} style={{ color: palette.title }}>
@@ -1187,11 +1187,11 @@ export function RevenueCard({
       aria-label="Revenue — Open Payments"
       onClick={goPayments}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goPayments(); } }}
-      className="relative min-w-0 cursor-pointer overflow-hidden rounded-xl border px-4 py-3.5"
+      className={`relative cursor-pointer ${KPI_CARD_SHELL_CLASS}`}
       style={{ backgroundColor: KPI_CARD_TONES.green.bg, borderColor: KPI_CARD_TONES.green.border }}
       data-tone="green"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className={KPI_CARD_TITLE_ROW_CLASS}>
         <div className="text-[13px] font-semibold" style={{ color: KPI_CARD_TONES.green.title }}>Revenue</div>
         <div className="flex min-w-0 items-center gap-1">
         <Button
@@ -1365,7 +1365,7 @@ export function RevenueCard({
 function OpStat({ label, value, tone }: { label: string; value: string; tone?: "red" }) {
   const palette = tone === "red" ? KPI_CARD_TONES.red : label === "Available Now" || label === "Active Rentals" ? KPI_CARD_TONES.green : KPI_CARD_TONES.blue;
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border px-2 py-2.5 sm:px-3 lg:min-w-[auto] lg:px-3" style={{ backgroundColor: palette.bg, borderColor: palette.border }}>
+    <div className={KPI_CARD_SHELL_CLASS} style={{ backgroundColor: palette.bg, borderColor: palette.border }}>
       <div className="text-[9px] font-semibold leading-tight tracking-normal sm:text-[10px] lg:text-[10px] lg:leading-normal" style={{ color: palette.title }}>
         {label}
       </div>

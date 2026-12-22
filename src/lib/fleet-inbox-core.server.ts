@@ -17,7 +17,7 @@ documentClass: one of ${DOC_CLASSES.join(", ")}. Use "unknown" if not confident.
 A vehicle RENTAL agreement between the rental company and a renter (renter name, weekly rate, rental start/end) is "rental_agreement", never "purchase_agreement"; purchase_agreement is only for buying or selling a vehicle.
 Field names (only these): vin, year, make, model, trim, color, body_type, license_plate, plate_state, unit_number, title_number, title_status, registration_number, registration_state, registration_expires_on, insurance_carrier, insurance_policy_number, insurance_effective_on, insurance_expires_on, named_insured, approved_drivers, current_odometer, service_date, vendor, invoice_number, service_description, parts_total, labor_total, tax_total, total, legal_owner, lienholder, purchase_price, purchase_date, payoff_amount, loan_reference, monthly_payment.
 approved_drivers: the people an insurance card lists as approved or listed drivers, as printed, separated by "; " (omit if none are printed).
-body_type: sedan, suv, minivan, truck, van, coupe, hatchback, wagon, convertible, other. Dates YYYY-MM-DD. Money and mileage digits only (decimal point allowed for money).
+body_type: sedan, suv, xl, minivan, cargo_van, van, truck, coupe, hatchback, wagon, convertible, other. Dates YYYY-MM-DD. Money and mileage digits only (decimal point allowed for money).
 confidence: high (clear), medium (legible but imperfect), low (unclear).
 For service/repair/maintenance receipts: current_odometer is the mileage printed on the invoice; also list each service line on that vehicle's entry as "serviceItems":[{"description":"as printed","amount":"digits or omit"}]. Never invent a line, amount, mileage, date, vendor or invoice number.
 

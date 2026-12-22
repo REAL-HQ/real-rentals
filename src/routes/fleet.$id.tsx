@@ -13,6 +13,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { VehicleSpecGrid, fuelKind } from "@/components/site/VehicleSpecGrid";
 import { PUBLIC_AVAILABILITY_ENABLED, publicAvailability } from "@/lib/public-availability";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
+import { ORG_ID, weeklyOffer } from "@/lib/public-seo";
 
 const INCLUDED = [
   { lead: "No Deposit.", rest: "" },
@@ -38,19 +39,23 @@ export function wrapPhotoIndex(index: number, count: number, delta: number): num
 
 export const Route = createFileRoute("/fleet/$id")({
   loader: async ({ params }) => {
-    const { data } = await supabase
-      .from("vehicles_public")
-      .select("id, make, model, weekly_rate, status")
-      .eq("id", params.id)
-      .maybeSingle();
-    if (!data || isPublicHiddenVehicleStatus(data.status)) throw notFound();
-    return { vehicle: data };
+    try {
+      const { data, error } = await supabase
+        .from("vehicles_public")
+        .select("*")
+        .eq("id", params.id)
+        .maybeSingle();
+      if (error || !data || isPublicHiddenVehicleStatus(data.status)) throw notFound();
+      return { vehicle: data as Tables<"vehicles_public"> };
+    } catch {
+      throw notFound();
+    }
   },
   head: ({ params, loaderData }) => {
     if (!loaderData) {
       return {
         meta: [
-          { title: "Vehicle Not Available — REAL RENTALS" },
+          { title: "Vehicle Not Available | REAL RENTALS" },
           { name: "description", content: "This vehicle is no longer listed." },
           { name: "robots", content: "noindex, nofollow" },
         ],
@@ -60,7 +65,7 @@ export const Route = createFileRoute("/fleet/$id")({
     const name = v ? `${v.make ?? ""} ${v.model ?? ""}`.trim() : "";
     const title = name
       ? `Rent A ${name} For Uber, Lyft & Delivery | REAL RENTALS`
-      : "Vehicle Details — REAL RENTALS";
+      : "Vehicle Details | REAL RENTALS";
     const description = name
       ? `Rent a ${name} for rideshare and delivery${v?.weekly_rate ? ` from $${v.weekly_rate}/week` : ""}. Insurance included, unlimited miles, maintenance included, no deposit.`
       : "View specs, pricing, and what's included with this rideshare-ready vehicle.";
@@ -92,9 +97,8 @@ export const Route = createFileRoute("/fleet/$id")({
           ...(v?.weekly_rate
             ? {
                 offers: {
-                  "@type": "Offer",
+                  ...weeklyOffer(v.weekly_rate),
                   price: String(v.weekly_rate),
-                  priceCurrency: "USD",
                   // InStock is a claim about one real unit, so it is made only
                   // when the back office says that unit is actually available.
                   // A rented, down, or retired vehicle advertises its price
@@ -103,6 +107,7 @@ export const Route = createFileRoute("/fleet/$id")({
                     ? { availability: "https://schema.org/InStock" }
                     : {}),
                   url,
+                  seller: { "@id": ORG_ID },
                 },
               }
             : {}),
@@ -143,14 +148,13 @@ function VehicleNotFound() {
 
 function VehicleDetail() {
   const { id } = useParams({ from: "/fleet/$id" });
-  const [v, setV] = useState<Tables<"vehicles_public"> | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "missing">("loading");
+  const loaderVehicle = Route.useLoaderData().vehicle;
+  const [v, setV] = useState<Tables<"vehicles_public"> | null>(loaderVehicle);
+  const [status, setStatus] = useState<"loading" | "ready" | "missing">(loaderVehicle ? "ready" : "missing");
   const [term, setTerm] = useState<"weekly" | "monthly">("weekly");
 
   useEffect(() => {
     let active = true;
-    setStatus("loading");
-    setV(null);
     supabase
       .from("vehicles_public")
       .select("*")
@@ -160,6 +164,7 @@ function VehicleDetail() {
         if (!active) return;
         if (error || !data || isPublicHiddenVehicleStatus(data.status)) {
           setStatus("missing");
+          setV(null);
           return;
         }
         setV(data);
@@ -170,7 +175,7 @@ function VehicleDetail() {
     };
   }, [id]);
 
-  if (status === "loading") {
+  if (status === "loading" && !v) {
     return (
       <SiteLayout>
         <div className="container-real py-32 text-center text-muted-foreground">Loading…</div>

@@ -22,6 +22,7 @@ import { REQUIRED_DOC_TYPES } from "@/components/admin/types";
 import { Button } from "@/components/ui/button";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
 import { STATUS_COLORS, STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+import { KPI_CARD_SHELL_CLASS, KPI_CARD_TITLE_ROW_CLASS } from "@/components/admin/KpiCard";
 
 // ---- Design tokens (shared across admin) --------------------------------
 // Canvas #FAFAFB · Card #FFFFFF · Border #EDEDF0 · Ink #111114 · Sub #55555E
@@ -304,6 +305,7 @@ function toneForImpl(status?: string | null): Tone {
       "overdue",
       "cancelled",
       "canceled",
+      "retired",
     ].some((k) => s.includes(k))
   )
     return "red";
@@ -422,10 +424,10 @@ export function MetricCard({
     : { bg: "#EFF6FF", border: "#BFDBFE", title: "#1E40AF", value: "#1D4ED8", iconBg: "#DBEAFE" };
   return (
     <div
-      className="overflow-hidden rounded-xl border px-4 py-3.5"
+      className={KPI_CARD_SHELL_CLASS}
       style={{ backgroundColor: palette.bg, borderColor: palette.border }}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className={KPI_CARD_TITLE_ROW_CLASS}>
         <div className="text-[13px] font-semibold" style={{ color: palette.title }}>{label}</div>
         <div className="flex items-center gap-1">
           {hasDelta && (

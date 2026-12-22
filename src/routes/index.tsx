@@ -13,6 +13,7 @@ import { GigLogoMarquee } from "@/components/site/GigLogoMarquee";
 import { HeroQuoteBar } from "@/components/site/HeroQuoteBar";
 import { StickyCallBar } from "@/components/site/StickyCallBar";
 import { DEFAULT_BUSINESS_PHONE } from "@/lib/company";
+import { LOGO_URL, OPENING_HOURS, ORG_ID, organizationNode, postalAddress, weeklyOffer } from "@/lib/public-seo";
 import fleetPartnerBg from "@/assets/fleet-partner.jpg";
 import { APPLICATION_RESUME_ENABLED } from "@/lib/application-resume-flag";
 import { MIN_AGE_FAQ, MIN_RENTER_AGE } from "@/lib/renter-age";
@@ -24,7 +25,7 @@ const FAQS = [
   { q: "Is a security deposit required?", a: "No. We do not collect a security deposit. We do keep a payment card on file for tolls, citations, damage, cleaning, and unpaid rent per your rental agreement." },
   { q: "Is insurance included?", a: "Yes. Insurance is included, with the policy in your name. One less bill to worry about." },
   { q: ADDITIONAL_DRIVER_FAQ_QUESTION, a: ADDITIONAL_DRIVER_FAQ_ANSWER },
-  { q: "What is included in the weekly payment?", a: "Routine maintenance, a high-mileage allowance, and 24/7 driver support. Insurance is included, with the policy in your name. One less bill to worry about. Gas and tolls are on you." },
+  { q: "What is included in the weekly payment?", a: "Routine maintenance, unlimited miles, and 24/7 driver support. Insurance is included, with the policy in your name. One less bill to worry about. Gas and tolls are on you." },
   { q: "Can I drive for Uber, Lyft, and delivery apps?", a: "Most vehicles qualify for Uber and Lyft on the same car. DoorDash, Instacart, Uber Eats, and Amazon Flex are permitted. Some vehicles are delivery-focused, so each listing shows what it's approved for." },
   { q: "How quickly can I get approved?", a: "Most applications are reviewed the same day, with same-day pickup available." },
 ];
@@ -33,14 +34,23 @@ const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@graph": [
     {
-      "@type": "Organization",
-      "@id": "https://drivereal.com/#organization",
+      ...organizationNode(),
+      telephone: DEFAULT_BUSINESS_PHONE,
+      logo: LOGO_URL,
+    },
+    {
+      "@type": "AutoRental",
+      "@id": "https://drivereal.com/#autorental",
       name: "REAL RENTALS",
       url: "https://drivereal.com",
-      email: "team@drivereal.com",
+      image: LOGO_URL,
       telephone: DEFAULT_BUSINESS_PHONE,
-      description:
-        "Rideshare and delivery vehicle rentals for Uber, Lyft, DoorDash and gig drivers. Insurance included, unlimited miles, no deposit, maintenance included.",
+      email: "team@drivereal.com",
+      parentOrganization: { "@id": ORG_ID },
+      areaServed: { "@type": "AdministrativeArea", name: "Tampa Bay, FL" },
+      address: postalAddress("Tampa", "FL"),
+      openingHoursSpecification: OPENING_HOURS,
+      makesOffer: weeklyOffer(350),
     },
     {
       "@type": "WebSite",
@@ -94,10 +104,10 @@ function ContinueApplicationSlot() {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Car Rentals For Uber, Lyft & Gig Apps | Insurance Included" },
-      { name: "description", content: "Rent. Drive. Earn. Rent A Vehicle For Uber, Lyft, DoorDash & Every Gig App. Insurance Included. No Deposit. Unlimited Miles. Maintenance Included. Fast Approval." },
-      { property: "og:title", content: "Car Rentals For Uber, Lyft & Gig Apps | Insurance Included" },
-      { property: "og:description", content: "Rent. Drive. Earn. Rent A Vehicle For Uber, Lyft, DoorDash & Every Gig App. Insurance Included. No Deposit. Unlimited Miles. Maintenance Included. Fast Approval." },
+      { title: "Weekly Car Rentals for Uber, Lyft & DoorDash in Tampa, FL | REAL RENTALS" },
+      { name: "description", content: "Weekly car rentals for Uber, Lyft, DoorDash and gig drivers in Tampa, FL. Insurance included, unlimited miles, maintenance included, no deposit, and fast approval." },
+      { property: "og:title", content: "Weekly Car Rentals for Uber, Lyft & DoorDash in Tampa, FL | REAL RENTALS" },
+      { property: "og:description", content: "Weekly car rentals for Uber, Lyft, DoorDash and gig drivers in Tampa, FL. Insurance included, unlimited miles, maintenance included, no deposit, and fast approval." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -159,9 +169,17 @@ function Index() {
         headline="Start Driving. Start Earning. This Week."
         subhead={
           <>
-            Rent a vehicle for Uber, Lyft, DoorDash and delivery work.
+            {/* ~934px at md:text-xl. max-w-3xl (768px) wrapped "Tampa Bay area."
+                onto a second line; xl:whitespace-nowrap keeps this sentence on
+                one row from 1280px up, and it still wraps on narrower screens. */}
+            <span className="xl:whitespace-nowrap">
+              Weekly car rentals for Uber, Lyft, DoorDash and delivery work in{" "}
+              <a href="/tampa" className="underline underline-offset-4 hover:text-white">Tampa, FL</a> and the Tampa Bay area.
+            </span>
             <br />
+            <span className="xl:whitespace-nowrap">
               Unlimited miles. Insurance included. Maintenance included. No deposit. Fast approval.
+            </span>
           </>
         }
       />
@@ -263,10 +281,10 @@ function Index() {
             {[
               { I: Wallet, t: "No Deposit", d: "$0 security deposit. We keep a payment card on file for tolls, citations, damage, cleaning, and unpaid rent per your rental agreement." },
               { I: Shield, t: "Insurance Included", d: ADDITIONAL_DRIVER_INSURANCE_LINE },
-              { I: InfinityIcon, t: "Unlimited Miles", d: "Drive as much as gig work demands — your unlimited mileage terms are spelled out in your rental agreement." },
+              { I: InfinityIcon, t: "Unlimited Miles", d: "Drive as much as gig work demands. Your unlimited miles terms are spelled out in your rental agreement." },
               { I: Wrench, t: "Maintenance Handled", d: "Routine maintenance is on us. You drive, we keep it running." },
               { I: Briefcase, t: "Built For Gig Work", d: "Uber, Lyft, DoorDash, Instacart, Amazon Flex and more." },
-              { I: CalendarDays, t: "Flexible Payments", d: "Choose a weekly or monthly payment schedule that fits your driving goals." },
+              { I: CalendarDays, t: "Weekly Payments", d: "Pay weekly rent on a schedule that fits your driving goals." },
             ].map((b, i) => (
               <FadeUp key={b.t} delay={i * 60}>
                 <div className="rounded-2xl bg-white p-7 h-full border border-border">
@@ -315,7 +333,7 @@ function Index() {
                     { I: Shield, t: "Insurance Setup" },
                     { I: ScanSearch, t: "Screening" },
                     { I: DollarSign, t: "Collections" },
-                    { I: MapPin, t: "GPS Tracking" },
+                    { I: MapPin, t: "Fleet Oversight" },
                     { I: Briefcase, t: "Fleet Management" },
                     { I: LifeBuoy, t: "Vehicle Support" },
                   ].map((x) => (

@@ -15,10 +15,27 @@ export const DEFAULT_FIELD_LABELS: Record<DefaultField, string> = {
   deposit: "Deposit",
 };
 
+/** Canonical stored body_type values, in staff picker order. */
+export const BODY_TYPES = [
+  "sedan",
+  "suv",
+  "xl",
+  "minivan",
+  "cargo_van",
+  "van",
+  "truck",
+  "coupe",
+  "hatchback",
+  "wagon",
+  "convertible",
+  "other",
+] as const;
+export type BodyType = (typeof BODY_TYPES)[number];
+
 /** Display labels for the canonical body_type values (stored value unchanged). */
 export const BODY_TYPE_LABELS: Record<string, string> = {
-  sedan: "Sedan", suv: "SUV", xl: "Minivan (XL)", minivan: "Minivan", truck: "Truck", van: "Van",
-  coupe: "Coupe", hatchback: "Hatchback", wagon: "Wagon", convertible: "Convertible", other: "Other",
+  sedan: "Sedan", suv: "SUV", xl: "XL", minivan: "Minivan", cargo_van: "Cargo Van", van: "Van",
+  truck: "Truck", coupe: "Coupe", hatchback: "Hatchback", wagon: "Wagon", convertible: "Convertible", other: "Other",
 };
 export const bodyTypeLabel = (t: string | null | undefined) => (t ? BODY_TYPE_LABELS[t] ?? t : "—");
 

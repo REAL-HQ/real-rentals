@@ -74,7 +74,7 @@ export function HeroQuoteBar({
         <h1 className="mt-4 text-[40px] md:text-[72px] leading-[1.02] font-semibold text-white drop-shadow-[0_2px_24px_rgba(0,0,0,0.6)]">
           {headline}
         </h1>
-        <p className="mt-5 text-base md:text-xl text-white/85 max-w-3xl mx-auto leading-relaxed whitespace-pre-wrap">
+        <p className="mt-5 max-w-5xl mx-auto text-base leading-relaxed text-white/85 whitespace-pre-wrap md:text-xl">
           {subhead}
         </p>
       </FadeUp>
@@ -100,7 +100,7 @@ export function HeroQuoteBar({
             </button>
           </div>
           <p className="mt-4 text-center text-xs md:text-sm text-muted-foreground">
-            Quick quote — unlimited miles, insurance included, maintenance included, no deposit. We'll confirm your car on a fast call.
+            Quick quote. Unlimited miles, insurance included, maintenance included, no deposit. We'll confirm your car on a fast call.
           </p>
           <p className="mt-2 text-center text-xs text-muted-foreground">
             Questions? Call{" "}

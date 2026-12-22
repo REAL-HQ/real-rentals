@@ -30,7 +30,7 @@ import { earningsYearChoices } from "../src/lib/earnings-page-scope";
 import { formatReconciliation, reconcileScope, SHARED_METRICS } from "./earnings-reconciliation-lib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { actualNetHelp, EarningsHubView, KPI_CARDS, KPI_CENTER_CARD_CLASS, KPI_NUMBER_SIZE, KPI_ROW_CONTAINER_CLASS, KPI_ROW_GRID_CLASS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
+import { actualNetHelp, EarningsHubView, KPI_CARDS, KPI_CENTER_CARD_CLASS, KPI_NUMBER_SIZE, KPI_ROW_CONTAINER_CLASS, KPI_ROW_GRID_CLASS, KPI_TITLE_ROW_CLASS, kpiNumberColor, kpisFromStatement, type EarningsKpis, type KpiTone } from "../src/components/admin/accounting/EarningsHubHeader";
 import { reserveFor } from "../src/lib/reserve-balance";
 import { STATUS_COLORS, STATUS_ON_FILL, STATUS_TEXT } from "../src/lib/status-colors";
 
@@ -494,7 +494,7 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
  * 18.85:1) and only its top bar is yellow. The filled Actual Net card carries dark text: 10.25:1 on
  * green, 5.31:1 on red.
  */
-describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 9 2026)", () => {
+describe("the five summary cards (Overdue is a line under Upcoming, Dec 9 2026)", () => {
   const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
   const lum = (hex: string) => {
     const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
@@ -515,7 +515,7 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
       reserve: pageView.reserveBalance ? { since: pageView.reserveBalance.since, row: reserveFor(pageView.reserveBalance, vehicleId) } : null,
     }));
     const row = html.slice(html.indexOf('data-testid="earnings-kpis"'), html.lastIndexOf("<div", html.indexOf('data-testid="earnings-hub-footer"')));
-    const parts = row.split(/(?=<div class="(?:min-w-0 overflow-hidden rounded-xl border px-4 py-3.5|relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border))/).slice(1).map((markup) => ({
+    const parts = row.split(/(?=<div class="(?:min-w-0 rounded-xl border p-5|relative flex flex-col min-w-0 rounded-xl border p-5))/).slice(1).map((markup) => ({
       markup,
       testId: /data-testid="([^"]+)"/.exec(markup)![1]!,
       tone: /data-tone="([^"]+)"/.exec(markup)![1]! as KpiTone,
@@ -539,7 +539,7 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
       expect(shown).toEqual(keys.map((key) => usd(totals[key])));
       expect(shown).toEqual(keys.map((key) => usd(overlay[key])));
       expect(shown).toEqual(keys.map((key) => usd(period[key])));
-      // Overdue: the orange line under Upcoming Revenue, the same figure the old card printed; hidden at $0.
+      // Overdue: the orange line under Upcoming, the same figure the old card printed; hidden at $0.
       const upcoming = parts[3]!.markup;
       if (period.overdueCents !== 0) {
         expect(upcoming).toContain(`>${usd(period.overdueCents)} overdue<`);
@@ -554,8 +554,8 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
   }
 
   const dec = cards(SCOPES[0]!, null);
-  test("exactly five cards, in order, with these labels, each showing its label, the ? and one number (plus the Overdue line on Upcoming Revenue)", () => {
-    expect(KPI_CARDS.map((card) => card.label)).toEqual(["Revenue", "Expenses", "Actual Net (So Far)", "Upcoming Revenue", "Projected Net"]);
+  test("exactly five cards, in order, with these labels, each showing its label, the ? and one number (plus the Overdue line on Upcoming)", () => {
+    expect(KPI_CARDS.map((card) => card.label)).toEqual(["Revenue", "Expenses", "Actual Net (So Far)", "Upcoming", "Projected Net"]);
     expect(dec.parts.map((part) => part.label)).toEqual(KPI_CARDS.map((card) => card.label));
     expect(dec.parts.map((part) => part.testId)).toEqual([...IDS]);
     for (const part of dec.parts) {
@@ -565,6 +565,28 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     // Actual Net sits in the middle: two cards on each side.
     expect(dec.parts.findIndex((part) => part.testId === "earnings-kpi-profit")).toBe(2);
     expect(dec.html).toContain(`class="${KPI_ROW_CONTAINER_CLASS}" data-testid="earnings-kpis-container"><div class="${KPI_ROW_GRID_CLASS}" data-testid="earnings-kpis">`);
+  });
+
+  test("all five card titles share one title-row height and the dollar figures sit the same distance under them", () => {
+    expect(KPI_TITLE_ROW_CLASS.split(" ")).toEqual(["flex", "h-7", "items-center"]);
+    const source = readFileSync("src/components/admin/accounting/EarningsHubHeader.tsx", "utf8");
+    const shared = readFileSync("src/components/admin/KpiCard.tsx", "utf8");
+    expect(source).toContain("KPI_TITLE_ROW_CLASS");
+    expect(source).toContain('className={`${KPI_TITLE_ROW_CLASS} gap-1 @[1120px]:gap-1.5 text-[13px] font-semibold`}');
+    expect(source).not.toContain("items-start gap-1");
+    expect(shared).toContain('className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"');
+    expect(shared).toContain("KPI_CARD_TITLE_ROW_CLASS");
+    expect(shared).toContain("p-5");
+    expect(shared).not.toContain("overflow-hidden");
+    for (const part of dec.parts) {
+      expect(part.markup).toContain("h-7");
+      expect(part.markup).toContain("items-center");
+      expect(part.markup).toContain("mt-1.5 whitespace-nowrap font-bold leading-8 tabular-nums");
+      expect(part.markup).toContain("p-5");
+      expect(part.markup).not.toContain("overflow-hidden");
+    }
+    expect(dec.parts[2]!.markup).toContain(KPI_TITLE_ROW_CLASS);
+    expect(dec.parts[2]!.markup).not.toContain("justify-between");
   });
 
   test("the five-card row sizes from its own width (a container query), never from the window", () => {
@@ -629,15 +651,15 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(negative.number[2]).toBe("-$0.01");
   });
 
-  test("Revenue, Expenses, Upcoming Revenue and Projected Net use pastel fills; Actual Net stays the solid hero card", () => {
+  test("Revenue, Expenses, Upcoming and Projected Net use pastel fills; Actual Net stays the solid hero card", () => {
     const expected: Record<string, { bg: string; value: string }> = {
       Revenue: { bg: "#DCFCE7", value: "#15803D" },
       Expenses: { bg: "#FEE2E2", value: "#DC2626" },
-      "Upcoming Revenue": { bg: "#FEF9C3", value: "#A16207" },
+      Upcoming: { bg: "#FEF9C3", value: "#A16207" },
       "Projected Net": { bg: "#EFF6FF", value: "#1D4ED8" },
     };
     for (const part of dec.parts.filter((p) => !p.filled)) {
-      expect(part.markup).toMatch(/^<div class="min-w-0 overflow-hidden rounded-xl border px-4 py-3.5/);
+      expect(part.markup).toMatch(/^<div class="min-w-0 rounded-xl border p-5/);
       expect(part.background).toBe(expected[part.label]!.bg);
       expect(part.bar).toBeNull();
       expect(part.number[1]).toBe(expected[part.label]!.value);
@@ -660,7 +682,7 @@ describe("the five summary cards (Overdue is a line under Upcoming Revenue, Dec 
     expect(Number(contrast(STATUS_COLORS.red, STATUS_ON_FILL).toFixed(2))).toBe(5.31);
   });
 
-  test("Overdue (the line under Upcoming Revenue) still opens Payments on the Overdue filter", () => {
+  test("Overdue (the line under Upcoming) still opens Payments on the Overdue filter", () => {
     const upcoming = dec.parts[3]!;
     expect(dec.period.overdueCents).toBeGreaterThan(0);
     expect(upcoming.testId).toBe("earnings-kpi-projected");

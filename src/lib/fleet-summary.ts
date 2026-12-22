@@ -8,8 +8,8 @@ import { STATUS_COLORS } from "@/lib/status-colors";
  * Total is the working fleet. Archived, sold, and retired rows, and any row
  * with archived_at set, stay out of it. For Sale stays in the total, in its
  * own slice, and out of Available. The Vehicles page total also excludes
- * Unlisted (archived) cars; it still counts sold and retired rows, so the two
- * totals match when no car is sold or retired. Every car inside this total is in exactly
+ * Unlisted (archived) and Retired cars; it still counts sold rows, so the two
+ * totals match when no car is sold. Every car inside this total is in exactly
  * one slice: Rented, Reserved, Pending Reservation, Available, Maintenance,
  * Needs Setup, Unavailable, For Sale, or Other.
  *
@@ -40,6 +40,11 @@ export const PUBLIC_HIDDEN_VEHICLE_STATUSES = ["retired", "archived", "sold", "f
 
 export function isForSaleVehicleStatus(status: string | null | undefined): boolean {
   return String(status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_") === FOR_SALE_VEHICLE_STATUS;
+}
+
+/** Scrap / parts cars. Retired wins over archived_at when a row has both. */
+export function isRetiredVehicleStatus(status: string | null | undefined): boolean {
+  return String(status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_") === "retired";
 }
 
 export function isPublicHiddenVehicleStatus(status: string | null | undefined): boolean {

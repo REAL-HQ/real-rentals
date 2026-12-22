@@ -21,13 +21,14 @@ export type PerformancePeriod = (typeof PERFORMANCE_PERIODS)[number]["id"];
 export const RENTED_STATUSES: ReadonlySet<string> = new Set(["active", "closed", "returned", "completed"]);
 
 /**
- * Cars that belong in Performance (table, fleet cards, Pricing and the Owner view): not sold and
- * not archived. Archived cars are leaving the fleet, so counting their idle days would drag
- * fleet utilization down.
+ * Cars that belong in Performance (table, fleet cards, Pricing and the Owner view): not sold,
+ * archived, or retired. Archived and retired cars are leaving the fleet, so counting their idle
+ * days would drag fleet utilization down. Retired wins even when archived_at is also set.
  */
 export function isPerformanceVehicle(v: { status?: unknown; archived_at?: unknown }): boolean {
+  const status = String(v.status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (status === "retired") return false;
   if (v.archived_at) return false;
-  const status = String(v.status ?? "");
   return status !== "sold" && status !== "archived";
 }
 

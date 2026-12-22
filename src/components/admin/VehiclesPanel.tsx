@@ -11,6 +11,7 @@ import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
 import {
   availabilityLabel,
+  vehicleListDisplayStatus,
   vehicleRowNumber,
   isReadinessFilter,
   READINESS_BANDS,
@@ -38,6 +39,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { VehicleListingActions } from "./VehicleListingActions";
 import { restoreVehicle } from "@/lib/vehicles.functions";
 import { displayVehicleWord } from "@/lib/display-normalize";
+import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { EmptyState } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
@@ -166,11 +168,15 @@ function VehicleListCell({
 }
 
 function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
-  const archived = !v.on_rent && v.status === "archived";
-  const pill = archived
+  const display = vehicleListDisplayStatus(v);
+  const retired = display === "retired";
+  const archived = !retired && display === "archived";
+  const pill = retired
+    ? <VehicleStatusBadge status="retired" label="Retired" />
+    : archived
     ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
     : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
-  return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
+  return menu && !retired ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
 }
 
 /** Unlist / Relist from a pill. Reuses the existing Unlist dialog and relist(). */
@@ -244,16 +250,17 @@ const READINESS_DOT: Record<ReadinessBand, string> = {
 
 function ReadinessPill({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
   const gaps = v.readinessGaps ?? [];
+  const retired = vehicleListDisplayStatus(v) === "retired";
   const pill = (
     <VehicleStatusBadge
       variant={READINESS_BADGE[v.readiness]}
       status={v.readiness}
       label={READINESS_LABEL[v.readiness]}
       data-readiness={v.readiness}
-      title={gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
+      title={retired ? "Retired from the working fleet." : gaps.length ? `Missing: ${gaps.join(", ")}` : READINESS_HINT[v.readiness]}
     />
   );
-  return menu ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
+  return menu && !retired ? <ListingPillMenu v={v} menu={menu} name="Readiness">{pill}</ListingPillMenu> : pill;
 }
 
 function Rate({ v }: { v: VehicleListRow }) {
@@ -375,6 +382,7 @@ function FleetVehicles({
   const sortedVehicles = useTableSort(rows, {
     vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
     color: { kind: "text", get: (v) => v.color },
+    type: { kind: "text", get: (v) => (v.body_type ? bodyTypeLabel(v.body_type) : null) },
     readiness: { kind: "status", get: (v) => READINESS_LABEL[v.readiness] },
     availability: { kind: "status", get: (v) => availabilityLabel(v) },
     rate: { kind: "number", get: (v) => v.weekly_rate, firstDir: "desc" },
@@ -474,6 +482,8 @@ function FleetVehicles({
                 <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
               )}
               <dl className="mt-2.5 grid grid-cols-[44px_1fr] items-center gap-y-0.5 text-[13px] leading-6">
+                <dt className="text-muted-foreground">Type</dt>
+                <dd className="truncate">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</dd>
                 <dt className="text-muted-foreground">Color</dt>
                 <dd className="truncate">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</dd>
                 {view !== "list" ? <>
@@ -500,7 +510,7 @@ function FleetVehicles({
                 <VehicleListingActions
                   layout="row"
                   unlisted={v.status === "archived"}
-                  canManage={canManageListing}
+                  canManage={canManageListing && v.status !== "retired"}
                   busy={relistingId === v.id}
                   onUnlist={() => setLifecycle({ v, mode: "archive" })}
                   onRelist={() => void relist(v)}
@@ -520,10 +530,11 @@ function FleetVehicles({
 
   const stats = result?.fleetStats ?? null;
   const statValue = (n: number | null | undefined) => (n == null ? "—" : String(n));
-  // Unlisted (status archived) cars are not part of the vehicle count.
+  // Unlisted (status archived) and Retired cars are not part of the vehicle count.
   const archivedCount = stats?.archived ?? 0;
+  const retiredCount = stats?.retired ?? 0;
   const wholeTable = stats?.total ?? result?.fleetTotal;
-  const unlistedExcludedTotal = wholeTable == null ? null : Math.max(0, wholeTable - archivedCount);
+  const unlistedExcludedTotal = wholeTable == null ? null : Math.max(0, wholeTable - archivedCount - retiredCount);
 
   return (
     <div className="min-w-0">
@@ -532,7 +543,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Total"
           value={statValue(unlistedExcludedTotal)}
-          hint="Excludes unlisted"
+          hint="Excludes unlisted and retired"
           tone="blue"
           icon={Car}
           active={statusFilter === "all"}
@@ -566,7 +577,7 @@ function FleetVehicles({
         <VehicleStatCard
           label="Utilization"
           value={stats?.utilizationPct == null ? "—" : `${stats.utilizationPct}%`}
-          hint="Of unarchived"
+          hint="Of active fleet"
           tone="blue"
           icon={Gauge}
         />
@@ -589,14 +600,14 @@ function FleetVehicles({
             <SelectContent>
               <SelectItem value="all">Status: All</SelectItem>
               <SelectItem value={ON_RENT_STATUS_FILTER}>Rented</SelectItem>
-              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={s === "archived" ? "Unlisted" : availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
+              {(result?.statuses ?? []).filter((status) => status !== "rented").map((s) => <SelectItem key={s} value={s}><VehicleStatusBadge status={s} label={s === "archived" ? "Unlisted" : s === "retired" ? "Retired" : availabilityLabel({ on_rent: false, status: s })} /></SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={bodyFilter} onValueChange={(v) => setList({ body: v })}>
-            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Body Type"><SelectValue placeholder="Body Type" /></SelectTrigger>
+            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Type"><SelectValue placeholder="Type" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Body: All</SelectItem>
-              {(result?.bodyTypes ?? []).map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+              <SelectItem value="all">Type: All</SelectItem>
+              {(result?.bodyTypes ?? []).map((b) => <SelectItem key={b} value={b}>{bodyTypeLabel(b)}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={partnerFilter} onValueChange={(v) => setList({ partner: v })}>
@@ -614,6 +625,7 @@ function FleetVehicles({
               <SelectItem value="make">Sort: Make</SelectItem>
               <SelectItem value="year">Sort: Year</SelectItem>
               <SelectItem value="color">Sort: Color</SelectItem>
+              <SelectItem value="type">Sort: Type</SelectItem>
               <SelectItem value="rate">Sort: Rate</SelectItem>
               <SelectItem value="newest">Sort: Newest</SelectItem>
             </SelectContent>
@@ -650,7 +662,7 @@ function FleetVehicles({
             </span>
             {view !== "due" && (
               <p className="shrink-0 text-xs text-muted-foreground" data-testid="vehicle-count">
-                {unlistedExcludedTotal != null ? `${unlistedExcludedTotal} Vehicles Total${archivedCount > 0 ? ` · ${archivedCount} Unlisted` : ""}` : listQuery.isPending ? "Loading Vehicle Total…" : "Vehicle Total Unavailable"}
+                {unlistedExcludedTotal != null ? `${unlistedExcludedTotal} Vehicles Total${archivedCount > 0 ? ` · ${archivedCount} Unlisted` : ""}${retiredCount > 0 ? ` · ${retiredCount} Retired` : ""}` : listQuery.isPending ? "Loading Vehicle Total…" : "Vehicle Total Unavailable"}
                 {result && hasActiveFilters && !listQuery.isPlaceholderData && <span> · {total} Matching</span>}
               </p>
             )}
@@ -723,6 +735,7 @@ function FleetVehicles({
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sortedVehicles.header("vehicle")} />
                 <SortableColumnHeader label="Color" className="px-3 py-2 font-medium" {...sortedVehicles.header("color")} />
+                <SortableColumnHeader label="Type" className="px-3 py-2 font-medium" {...sortedVehicles.header("type")} />
                 <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
                 <SortableColumnHeader label="Availability" className="px-3 py-2 font-medium" {...sortedVehicles.header("availability")} />
                 <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...sortedVehicles.header("rate")} />
@@ -745,6 +758,7 @@ function FleetVehicles({
                     </div>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>
@@ -752,7 +766,7 @@ function FleetVehicles({
                     <VehicleListingActions
                       layout="row"
                       unlisted={v.status === "archived"}
-                      canManage={canManageListing}
+                      canManage={canManageListing && v.status !== "retired"}
                       busy={relistingId === v.id}
                       onUnlist={() => setLifecycle({ v, mode: "archive" })}
                       onRelist={() => void relist(v)}

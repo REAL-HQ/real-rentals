@@ -36,17 +36,17 @@ describe("cards: label, (?) and the main number only", () => {
     expect(cardText(html, "earnings-kpi-profit")).toBe("Actual Net (So Far) ? $8,000.00");
     expect(html).not.toContain("earnings-kpi-reserves");
     expect(cardText(html, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
-    expect(cardText(html, "earnings-kpi-projected")).toBe("Upcoming Revenue ? -");
-    // Dec 9 2026: no Overdue card. Its figure is a line under Upcoming Revenue, hidden while unknown.
+    expect(cardText(html, "earnings-kpi-projected")).toBe("Upcoming ? -");
+    // Dec 9 2026: no Overdue card. Its figure is a line under Upcoming, hidden while unknown.
     expect(html).not.toContain("earnings-hub-overdue");
   });
   test("a failure state is the main value itself, with no caption under it", () => {
     const failed = render(null, RESERVE, true);
     expect(cardText(failed, "earnings-kpi-revenue")).toBe("Revenue ? Unavailable");
-    expect(cardText(failed, "earnings-kpi-projected")).toBe("Upcoming Revenue ? Unavailable");
+    expect(cardText(failed, "earnings-kpi-projected")).toBe("Upcoming ? Unavailable");
     expect(cardText(failed, "earnings-kpi-projected-net")).toBe("Projected Net ? Unavailable");
   });
-  test("the one line under a number is Overdue, on Upcoming Revenue only (Dolmar, Dec 9 2026)", () => {
+  test("the one line under a number is Overdue, on Upcoming only (Dolmar, Dec 9 2026)", () => {
     const src = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     const row = src.slice(src.indexOf("function KpiRow("), src.indexOf("function KpiCard("));
     expect(row.match(/detail=\{/g)).toHaveLength(1);
@@ -58,7 +58,7 @@ describe("cards: label, (?) and the main number only", () => {
         kpis={KPIS} kpisLoading={false} reserve={RESERVE} onHistory={() => {}} onPayments={() => {}}
       />,
     );
-    expect(cardText(withOverdue, "earnings-kpi-projected")).toBe("Upcoming Revenue ? $7,750.00 $950.00 overdue ?");
+    expect(cardText(withOverdue, "earnings-kpi-projected")).toBe("Upcoming ? $7,750.00 $950.00 overdue ?");
     expect(cardText(withOverdue, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
   });
 });

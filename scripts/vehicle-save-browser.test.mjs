@@ -13,12 +13,15 @@ const source=readFileSync('src/components/admin/VehicleProfile.tsx','utf8');
 const sf=ts.createSourceFile('profile.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const server=readFileSync('src/lib/vehicles.functions.ts','utf8');
 const ss=ts.createSourceFile('server.ts',server,ts.ScriptTarget.Latest,true);
+const defaults=readFileSync('src/lib/vehicle-defaults.ts','utf8');
+const ds=ts.createSourceFile('defaults.ts',defaults,ts.ScriptTarget.Latest,true);
 function declaration(tree,name){ for(const n of tree.statements){if(ts.isFunctionDeclaration(n)&&n.name?.text===name) return n.getText(tree);if(ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>d.name.getText(tree)===name)) return n.getText(tree).replace(/^export /,'');}throw Error(`Missing real declaration ${name}`); }
 const extracted=['SECTION_META','titleCase','SectionDrawer'].map(n=>declaration(sf,n)).join('\n');
-const enums=['VEHICLE_STATUSES','BODY_TYPES'].map(n=>declaration(ss,n)).join('\n');
+const enums=[declaration(ss,'VEHICLE_STATUSES'),declaration(ds,'BODY_TYPES')].join('\n');
 const code=`import React,{useState,useEffect,useRef} from 'react';import{createRoot}from'react-dom/client';
 import{Car,ShieldCheck,ScrollText,Satellite,KeyRound,Wrench}from'lucide-react';
 import{Text,Area,NumberField,DateInput,Choice}from'./src/components/admin/VehicleProfileFields';
+import{VehicleBodyTypeSelect}from'./src/components/admin/VehicleBodyTypeSelect';
 import{VehicleEditDrawer}from'./src/components/admin/VehicleEditDrawer';import{MicroLabel}from'./src/components/admin/ui';import{usStateOptions}from'./src/lib/us-states';
 const useUnsavedGuard=()=>{};const confirmLeaveIfUnsaved=()=>true;const toast={success(){},info(){},error(){}};const updateVehicleSection={};const useServerFn=()=>globalThis.__fixtureSave;
 ${enums}\n${extracted}

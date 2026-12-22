@@ -16,7 +16,7 @@ const faqs = [
   { q: ADDITIONAL_DRIVER_FAQ_QUESTION, a: ADDITIONAL_DRIVER_FAQ_ANSWER },
   { q: "Who pays for tolls and tickets?", a: "You do. Any tolls, tickets, or citations during your rental are your responsibility. Tolls are billed at the actual amount plus $4.95 per day a toll road is used, capped at $35 per 30-day period. You can avoid the toll fee by using your own SunPass or toll transponder. Tickets, citations, camera fines, and mailed notices carry an admin fee. Unpaid items are transferred to the driver on record per your rental agreement." },
   { q: "What happens if my vehicle needs repairs?", a: "Contact support, schedule a swap or service appointment, and we'll get you back on the road quickly. Most routine work is covered." },
-  { q: "How do fleet owners earn money?", a: "Vehicle owners place vehicles into the Real Rentals fleet and earn passive monthly income. After expenses, rent collected is split 50/50, and our half is our management fee. We handle driver acquisition, screening, collections, GPS tracking, and maintenance." },
+  { q: "How do fleet owners earn money?", a: "Vehicle owners place vehicles into the Real Rentals fleet and earn passive monthly income. After expenses, rent collected is split 50/50, and our half is our management fee. We handle driver acquisition, screening, collections, fleet oversight, and maintenance." },
   { q: "How do I pay weekly rent?", a: "Rent is due weekly. You can pay through your payment link or your renter portal." },
   { q: "Can I take the car out of state?", a: "Limited out-of-state driving is allowed with prior approval. Unauthorized travel triggers a fee." },
 ];
