@@ -169,10 +169,17 @@ function Index() {
         headline="Start Driving. Start Earning. This Week."
         subhead={
           <>
-            Weekly car rentals for Uber, Lyft, DoorDash and delivery work in{" "}
-            <a href="/tampa" className="underline underline-offset-4 hover:text-white">Tampa, FL</a> and the Tampa Bay area.
+            {/* ~934px at md:text-xl. max-w-3xl (768px) wrapped "Tampa Bay area."
+                onto a second line; xl:whitespace-nowrap keeps this sentence on
+                one row from 1280px up, and it still wraps on narrower screens. */}
+            <span className="xl:whitespace-nowrap">
+              Weekly car rentals for Uber, Lyft, DoorDash and delivery work in{" "}
+              <a href="/tampa" className="underline underline-offset-4 hover:text-white">Tampa, FL</a> and the Tampa Bay area.
+            </span>
             <br />
+            <span className="xl:whitespace-nowrap">
               Unlimited miles. Insurance included. Maintenance included. No deposit. Fast approval.
+            </span>
           </>
         }
       />
