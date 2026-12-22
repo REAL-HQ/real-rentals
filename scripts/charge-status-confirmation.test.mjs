@@ -196,8 +196,12 @@ try {
   });
 
   await test("one week's rent, one row: Charge Card refuses rent while this week's rent (by rental or by driver) is still owed; an older unpaid week, other reasons and retries of the row itself are not blocked", async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    // Charge Card uses Eastern today (etToday), so this week's window is Eastern too.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    const daysAgo = (n) => {
+      const [y, m, d] = today.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+    };
     let db = install(() => ({ id: "pi_ok", status: "succeeded" }));
     db.tables.payments.push({ id: OPEN_RENT, rental_id: RENTAL, driver_id: "app-1", type: "rent", status: "failed", amount: 325, balance_due: 325, attempt_count: 1, due_date: today });
     const res = await charge(payments);

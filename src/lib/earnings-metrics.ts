@@ -422,7 +422,7 @@ export type EarningsStatement = {
   totals: EarningsMetrics;
   /** All-time Reserve balance: the card's figure, and the sum of the rows' balances. Null when unknown. */
   reserve: { cardCents: number; rowsCents: number } | null;
-  /** The cars behind Actual Net, Upcoming Revenue and Projected Net. */
+  /** The cars behind Actual Net, Upcoming and Projected Net. */
   carCounts: CarCounts;
 };
 

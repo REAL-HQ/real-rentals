@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { STATUS_CARD, STATUS_ON_FILL } from "@/lib/status-colors";
-import { KpiCard as SharedKpiCard, KPI_CARD_TONES, type KpiCardTone } from "../KpiCard";
+import { KpiCard as SharedKpiCard, KPI_CARD_SHELL_CLASS, KPI_CARD_TONES, type KpiCardTone } from "../KpiCard";
 import { ArrowRight, CalendarClock, Receipt, TrendingUp } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { listExpensePage } from "@/lib/accounting-expenses.functions";
@@ -55,7 +55,7 @@ export type EarningsKpis = {
   actualCars?: number | null;
   /** Actual cars plus cars with Upcoming or Overdue rent in the period (Projected Net). */
   projectedCars?: number | null;
-  /** Cars with Upcoming or Overdue rent in the period (Upcoming Revenue). Null while the outlook is unknown. */
+  /** Cars with Upcoming or Overdue rent in the period (Upcoming). Null while the outlook is unknown. */
   upcomingCars?: number | null;
 };
 
@@ -433,13 +433,13 @@ export function netProfitHelp(periodWord: string, reserveCents: number | null | 
 
 /**
  * The five cards, in order (Dolmar, Dec 9 2026): two each side of Actual Net, which is centered and
- * keeps the vibrant solid hero fill. Overdue is no longer a card; it is the red line under Upcoming Revenue.
+ * keeps the vibrant solid hero fill. Overdue is no longer a card; it is the red line under Upcoming.
  */
 export const KPI_CARDS = [
   { id: "revenue", label: "Revenue", tone: "green" },
   { id: "expenses", label: "Expenses", tone: "red" },
   { id: "profit", label: "Actual Net (So Far)", tone: "green" },
-  { id: "projected", label: "Upcoming Revenue", tone: "yellow" },
+  { id: "projected", label: "Upcoming", tone: "yellow" },
   { id: "projected-net", label: "Projected Net", tone: "blue" },
 ] as const;
 export type KpiTone = "green" | "red" | "yellow" | "orange" | "blue";
@@ -478,11 +478,11 @@ export function reservesCardHelp(sinceLabel: string, row: ReserveCarBalance | nu
  * Measured at a 1024px window (Chromium, zoom 0.9): layout width 1024 / 0.9 = 1138 CSS px, minus the
  * shell: 220 rail (shellChrome.rail w-[220px]) + 32 + 32 page gutter (shellSpace.gutter md:px-8)
  * + 28 + 28 card padding (earnings-hub sm:p-7) + 2 card border = 342, leaving 796 CSS px for the row.
- * Five cards since Dec 9 2026 (Overdue moved under Upcoming Revenue). Five columns need 640:
+ * Five cards since Dec 9 2026 (Overdue moved under Upcoming). Five columns need 640:
  * (640 - 4 x 8 gap) / 5 = 121.6 per card, less 24 padding = 97 for the number, and "$11,344.23" in
  * 18px bold tabular figures is about 92 wide. So one row of five equal columns from 640, with Actual
  * Net in the middle. Below that (a phone or a narrow pane) two columns: Revenue and Expenses, then
- * Actual Net across the full width (KPI_CENTER_CARD_CLASS), then Upcoming Revenue and Projected Net,
+ * Actual Net across the full width (KPI_CENTER_CARD_CLASS), then Upcoming and Projected Net,
  * so the narrow layout stays symmetric too. No viewport breakpoint belongs on this grid.
  */
 export const KPI_ROW_CONTAINER_CLASS = "@container mt-6";
@@ -497,6 +497,8 @@ export const KPI_CENTER_CARD_CLASS = "col-span-2 @[640px]:col-span-1";
  */
 // Tailwind needs the whole class spelled out where it is used: "@[1120px]:block" and "@[1120px]:hidden" below.
 export const KPI_NUMBER_SIZE = "clamp(18px, 2cqi, 24px)";
+/** Title row height on every Earnings Overview KPI card: the 28px icon on the pastel cards, so all five titles share one baseline. */
+export const KPI_TITLE_ROW_CLASS = "flex h-7 items-center";
 
 /** Repo Balance line under Overdue (Dec 14 2026): closed and repo balances that Overview and Payments still count as past due. */
 export const REPO_BALANCE_LINE_HELP = "Past due on closed or repo rentals, not in Projected Net.";
@@ -553,7 +555,7 @@ function KpiRow({
   const afterReserve = !loading && kpis?.reserveCents && kpis.profitCents != null ? netAfterReserve(kpis.profitCents, kpis.reserveCents) : null;
   const projectedNet = owed && !loading ? kpis?.projectedNetCents ?? null : null;
   const net = loading ? null : scoped.netCents;
-  // The Overdue line under Upcoming Revenue: only when something is overdue (hidden at $0, while loading, or when the read failed).
+  // The Overdue line under Upcoming: only when something is overdue (hidden at $0, while loading, or when the read failed).
   // Repo Balance is still computed and passed in (collectionsCents) but is not shown on this card (Dolmar, Dec 15 2026).
   const showOverdue = overdue != null && overdue !== 0;
   const detailLines = 1;
@@ -587,7 +589,7 @@ function KpiRow({
       <KpiCard
         id="projected"
         count={kpis?.upcomingCars != null && owed ? { n: kpis.upcomingCars, help: UPCOMING_CARS_HELP } : null}
-        label="Upcoming Revenue"
+        label="Upcoming"
         tone="yellow"
         help={upcomingHelp}
         value={money(projected, outlookFailed && projected == null)}
@@ -629,7 +631,7 @@ function KpiCard({
   count?: { n: number; help: string } | null;
   /** Extra grid classes (Actual Net spans the two-column layout). */
   className?: string;
-  /** A small line under the number (the Overdue line on Upcoming Revenue). */
+  /** A small line under the number (the Overdue line on Upcoming). */
   detail?: ReactNode;
   /** Keep a detail line's height even when this card has none, so the numbers in the row stay level. */
   detailSlot?: boolean | number;
@@ -650,20 +652,20 @@ function KpiCard({
     const numberStyle: CSSProperties = { color: fill.fg, fontSize: KPI_NUMBER_SIZE };
     return (
       <div
-        className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-3.5 @[1120px]:px-3${className ? ` ${className}` : ""}`}
+        className={`relative flex flex-col ${KPI_CARD_SHELL_CLASS}${className ? ` ${className}` : ""}`}
         style={{ background: fill.bg, borderColor: fill.bg, color: fill.fg }}
         data-filled="true"
         data-tone={tone}
         data-testid={testId ?? `earnings-kpi-${id}`}
       >
-        <div className="flex items-start gap-1 @[1120px]:gap-1.5 text-[12px] font-medium leading-4">
+        <div className={`${KPI_TITLE_ROW_CLASS} gap-1 @[1120px]:gap-1.5 text-[13px] font-semibold`}>
           <span className="min-w-0">{label}</span>
           <HelpTip label={label} help={help} color={fill.fg} />
           {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled /></span> : null}
         </div>
         <div className="min-w-0">
         {loading ? (
-          <div className="mt-2 h-7 w-24 animate-pulse rounded-md bg-current opacity-25" aria-busy="true" />
+          <div className="mt-1.5 h-7 w-24 animate-pulse rounded-md bg-current opacity-25" aria-busy="true" />
         ) : onOpen ? (
           <button type="button" onClick={onOpen} style={numberStyle} className="mt-1.5 whitespace-nowrap text-left font-bold leading-8 tabular-nums underline decoration-[#D6D6DB] underline-offset-4 hover:decoration-[#111114]" aria-label={`Open ${label} On Payments`}>{value}</button>
         ) : (
@@ -689,7 +691,7 @@ function KpiCard({
       titleExtra={
         <>
           <HelpTip label={label} help={help} color={palette.title} />
-          {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled={false} /></span> : null}
+          {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled={false} tone={cardTone} /></span> : null}
         </>
       }
       icon={Icon}
@@ -707,7 +709,7 @@ function KpiCard({
           {detail ?? (detailSlot ? <div aria-hidden="true" className={detailSlot === 2 ? KPI_DETAIL_SLOT_TWO_CLASS : KPI_DETAIL_LINE_CLASS} data-kpi-detail-slot="true" /> : null)}
           {countSlot ? (
             <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
-              {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled={false} plain /></span> : null}
+              {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled={false} tone={cardTone} plain /></span> : null}
             </div>
           ) : null}
         </>
@@ -722,7 +724,7 @@ const KPI_DETAIL_LINE_CLASS = "mt-0.5 flex h-4 items-center gap-1 text-[12px] fo
 const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
 
 /**
- * Overdue, under the Upcoming Revenue number (Dolmar, Dec 9 2026). It replaces the Overdue card:
+ * Overdue, under the Upcoming number (Dolmar, Dec 9 2026). It replaces the Overdue card:
  * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
  */
 function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
@@ -742,12 +744,17 @@ function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onO
   );
 }
 
-/** "7 Cars": a small muted count. Tap or hover says what it counts. On the filled card it is dark on a light tint. */
-function CarCount({ n, help, filled, plain = false }: { n: number; help: string; filled: boolean; plain?: boolean }) {
+/** "7 Cars": a small count. Tap or hover says what it counts. On the filled card it is dark on a light tint; on a pastel card it uses that card's own tint, text and border. */
+function CarCount({ n, help, filled, tone, plain = false }: { n: number; help: string; filled: boolean; tone?: KpiCardTone; plain?: boolean }) {
   const [open, setOpen] = useState(false);
   const label = carsLabel(n);
-  const pill = filled ? { background: "rgba(17,17,20,0.12)", color: STATUS_ON_FILL } : { background: "#F4F4F6", color: "#55555E" };
-  const text = filled ? { color: STATUS_ON_FILL, opacity: 0.75 } : { color: "#55555E" };
+  const palette = tone ? KPI_CARD_TONES[tone] : null;
+  const pill = filled
+    ? { background: "rgba(17,17,20,0.12)", color: STATUS_ON_FILL }
+    : palette
+      ? { background: palette.iconBg, color: palette.title, borderColor: palette.border }
+      : { background: "#F4F4F6", color: "#55555E" };
+  const text = filled ? { color: STATUS_ON_FILL, opacity: 0.75 } : palette ? { color: palette.title } : { color: "#55555E" };
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip open={open} onOpenChange={setOpen}>
@@ -757,7 +764,7 @@ function CarCount({ n, help, filled, plain = false }: { n: number; help: string;
             onClick={() => setOpen((v) => !v)}
             aria-label={label}
             style={plain ? text : pill}
-            className={plain ? "whitespace-nowrap text-[12px] font-semibold leading-4 tabular-nums" : "inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-none tabular-nums"}
+            className={plain ? "whitespace-nowrap text-[12px] font-semibold leading-4 tabular-nums" : `inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-none tabular-nums${filled || !palette ? "" : " border"}`}
             data-testid="earnings-kpi-cars"
           >
             {label}
