@@ -13,6 +13,10 @@ export const KPI_CARD_TONES: Record<KpiCardTone, { bg: string; border: string; t
 };
 
 export const KPI_CARD_VALUE_CLASS = "mt-1.5 text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap sm:text-[26px]";
+/** Shared shell: 20px padding on every side so titles and 28px icons sit clear of the rounded edge. */
+export const KPI_CARD_SHELL_CLASS = "min-w-0 rounded-xl border p-5 text-left";
+/** Title row height matches the 28px icon, so every card in a row shares one baseline. */
+export const KPI_CARD_TITLE_ROW_CLASS = "flex h-7 items-center justify-between gap-2";
 
 /**
  * Shared admin KPI / summary metric card. Title and icon share the first row,
@@ -72,7 +76,7 @@ export function KpiCard({
   };
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2">
+      <div className={KPI_CARD_TITLE_ROW_CLASS}>
         <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold" style={{ color: labelColor }}>
           <span className="min-w-0">{title}</span>
           {titleExtra}
@@ -101,7 +105,7 @@ export function KpiCard({
       {footer}
     </>
   );
-  const cls = `min-w-0 overflow-hidden rounded-xl border px-4 py-3.5 text-left ${onClick ? "cursor-pointer" : ""} ${className}`.trim();
+  const cls = `${KPI_CARD_SHELL_CLASS} ${onClick ? "cursor-pointer" : ""} ${className}`.trim();
   if (!onClick) {
     return (
       <div className={cls} style={style} data-testid={testId} data-tone={tone} title={titleAttr}>

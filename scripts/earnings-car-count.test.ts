@@ -1,5 +1,5 @@
 /**
- * Earnings cards: the cars behind Actual Net, Upcoming Revenue and Projected Net (Dolmar, Dec 13 2026).
+ * Earnings cards: the cars behind Actual Net, Upcoming and Projected Net (Dolmar, Dec 13 2026).
  *   Actual    cars out on a rental on any day of the period through today.
  *   Upcoming  cars with Upcoming or Overdue rent in the period (active rentals only, the outlook's own rule).
  *   Projected Actual plus Upcoming, each car once.
@@ -12,6 +12,7 @@ import { rentedInRange } from "../src/lib/owner-pnl-range";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EarningsHubView, ACTUAL_CARS_HELP, PROJECTED_CARS_HELP, UPCOMING_CARS_HELP, carsLabel, kpisFromStatement } from "../src/components/admin/accounting/EarningsHubHeader";
+import { KPI_CARD_TONES } from "../src/components/admin/KpiCard";
 import { buildEarningsHub } from "../src/lib/earnings-hub";
 import { earningsMetrics, ZERO_PARTS } from "../src/lib/earnings-metrics";
 import type { OwnerRentalLink } from "../src/lib/owner-pnl";
@@ -142,9 +143,9 @@ describe("The pills on the cards", () => {
   }));
   const kpis = { revenueCents: 366923, expensesCents: 200219, profitCents: 166704, refundsCents: 0, projectedNetCents: 916704, actualCars: 7, upcomingCars: 7, projectedCars: 8 };
   // One card's markup: the pieces between the card roots, picked by its own data-testid.
-  const card = (out: string, id: string) => out.split('<div class="relative flex min-w-0 flex-col').find((part) => part.includes('data-testid="earnings-kpi-' + id + '"'))!;
+  const card = (out: string, id: string) => out.split('<div class="relative flex flex-col min-w-0').find((part) => part.includes('data-testid="earnings-kpi-' + id + '"'))!;
 
-  test("Actual Net, Upcoming Revenue and Projected Net each carry a pill in the title row; Revenue and Expenses do not", () => {
+  test("Actual Net, Upcoming and Projected Net each carry a pill in the title row; Revenue and Expenses do not", () => {
     const out = html(kpis);
     expect(card(out, "profit")).toContain('data-testid="earnings-kpi-cars-title"');
     expect(card(out, "projected")).toContain('data-testid="earnings-kpi-cars-title"');
@@ -153,6 +154,24 @@ describe("The pills on the cards", () => {
     expect(card(out, "expenses")).not.toContain("earnings-kpi-cars");
     expect(card(out, "profit")).toContain(">7 Cars<");
     expect(card(out, "projected-net")).toContain(">8 Cars<");
+  });
+  test("Upcoming and Projected Net car pills use each card's own tint, darker text and border", () => {
+    const out = html(kpis);
+    const slice = (id: string, next?: string) => {
+      const start = out.indexOf(`data-testid="earnings-kpi-${id}"`);
+      const end = next ? out.indexOf(`data-testid="earnings-kpi-${next}"`) : out.length;
+      return out.slice(start, end);
+    };
+    const upcoming = slice("projected", "projected-net");
+    const projected = slice("projected-net");
+    expect(upcoming).toContain(`background:${KPI_CARD_TONES.yellow.iconBg}`);
+    expect(upcoming).toContain(`color:${KPI_CARD_TONES.yellow.title}`);
+    expect(upcoming).toContain(`border-color:${KPI_CARD_TONES.yellow.border}`);
+    expect(projected).toContain(`background:${KPI_CARD_TONES.blue.iconBg}`);
+    expect(projected).toContain(`color:${KPI_CARD_TONES.blue.title}`);
+    expect(projected).toContain(`border-color:${KPI_CARD_TONES.blue.border}`);
+    expect(upcoming).not.toContain("background:#F4F4F6");
+    expect(projected).not.toContain("background:#F4F4F6");
   });
   test("the pill is hidden until the row is wide, and the count moves under the number when it is narrow", () => {
     const c = card(html(kpis), "profit");

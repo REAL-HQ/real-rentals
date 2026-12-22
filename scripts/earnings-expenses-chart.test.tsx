@@ -449,7 +449,7 @@ describe("filled summary cards", () => {
     }
   });
 
-  test("Revenue, Expenses, Upcoming Revenue and Projected Net use the shared pastel KPI cards", () => {
+  test("Revenue, Expenses, Upcoming and Projected Net use the shared pastel KPI cards", () => {
     const fills: Record<string, string> = {
       "earnings-kpi-revenue": "background-color:#DCFCE7",
       "earnings-kpi-expenses": "background-color:#FEE2E2",

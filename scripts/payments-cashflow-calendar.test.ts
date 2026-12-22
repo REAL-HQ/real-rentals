@@ -98,8 +98,10 @@ describe("compact badge formatting", () => {
     expect(cashflowCard).toContain('tone: "yellow"');
     expect(kpiCard).toContain("#FEF9C3");
     expect(kpiCard).toContain("#A16207");
-    expect(kpiCard).toContain("flex items-center justify-between");
-    expect(kpiCard).toContain("rounded-xl border px-4 py-3.5");
+    expect(kpiCard).toContain("KPI_CARD_TITLE_ROW_CLASS");
+    expect(kpiCard).toContain("rounded-xl border p-5");
+    expect(kpiCard).not.toContain("overflow-hidden");
+    expect(kpiCard).not.toContain("px-4 py-3.5");
     expect(kpiCard).not.toContain("border-t-[3px]");
     expect(kpiCard).not.toContain("#C93400");
     expect(kpiCard).not.toContain("#FFF4E5");

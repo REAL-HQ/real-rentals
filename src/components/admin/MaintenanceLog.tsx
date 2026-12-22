@@ -10,6 +10,7 @@ import { fmtDate } from "@/lib/date-format";
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { SectionCard } from "./ui";
 import { DANGER_BADGE } from "@/lib/badge-tone";
+import { KPI_CARD_SHELL_CLASS, KPI_CARD_TITLE_ROW_CLASS } from "./KpiCard";
 
 const BADGE_CLASS: Record<LogAttention, string> = {
   overdue: DANGER_BADGE,
@@ -113,14 +114,14 @@ function MaintenanceDueTileLive() {
       to="/admin"
       search={{ tab: "vehicles" }}
       data-testid="maintenance-due-tile"
-      className="group relative overflow-hidden rounded-xl border px-4 py-3.5"
+      className={`group relative ${KPI_CARD_SHELL_CLASS}`}
       style={{
         backgroundColor: overdue > 0 ? "#FEE2E2" : dueSoon > 0 ? "#FEF9C3" : "#DCFCE7",
         borderColor: overdue > 0 ? "#FCA5A5" : dueSoon > 0 ? "#FDE047" : "#86EFAC",
         color: overdue > 0 ? "#991B1B" : dueSoon > 0 ? "#854D0E" : "#166534",
       }}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className={KPI_CARD_TITLE_ROW_CLASS}>
         <div className="text-[13px] font-semibold">Maintenance Due</div>
         <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: overdue > 0 ? "#FECACA" : dueSoon > 0 ? "#FEF08A" : "#BBF7D0", color: overdue > 0 ? "#DC2626" : dueSoon > 0 ? "#A16207" : "#15803D" }}>
           <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />

@@ -1117,7 +1117,7 @@ function Stat({
         ? "border-[#F3C9C4] bg-[#FDF2F1] text-[#8A1C10]"
         : "border-[#EDEDF0] bg-[#FAFAFB] text-[#55555E]";
   return (
-    <div className={`rounded-xl border p-3 ${cls}`}>
+    <div className={`rounded-xl border p-5 ${cls}`}>
       <div className="text-lg font-semibold tabular-nums">{value}</div>
       <div className="text-[11px]">{label}</div>
     </div>
