@@ -10,6 +10,9 @@ import { normalizeDisplayText } from "@/lib/display-normalize";
 import { isUsStateCode } from "@/lib/us-states";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
+import { BODY_TYPES } from "@/lib/vehicle-defaults";
+
+export { BODY_TYPES };
 
 async function loadVehicleDocPresence(sb: any, vehicleId: string, includeFinance: boolean) {
   const m = await import("@/lib/vehicle-doc-presence.server");
@@ -28,20 +31,6 @@ export const OWNERSHIP_TYPES = [
   { value: "financed", label: "Financed" },
   { value: "leased", label: "Leased" },
   { value: "partner", label: "Owner Vehicle" },
-] as const;
-
-export const BODY_TYPES = [
-  "sedan",
-  "suv",
-  "xl",
-  "truck",
-  "van",
-  "minivan",
-  "coupe",
-  "hatchback",
-  "wagon",
-  "convertible",
-  "other",
 ] as const;
 
 export const VEHICLE_STATUSES = [
@@ -140,6 +129,7 @@ export function bodyClassToBodyType(bodyClass: string | undefined): string | nul
   if (!s) return null;
   if (s.includes("pickup")) return "truck";
   if (s.includes("minivan")) return "minivan";
+  if (s.includes("cargo") && s.includes("van")) return "cargo_van";
   if (s.includes("van")) return "van";
   if (s.includes("sport utility") || s.includes("suv") || s.includes("crossover")) return "suv";
   if (s.includes("hatchback")) return "hatchback";

@@ -9,6 +9,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireStaff } from "@/lib/roles.server";
 import { normalizeBodyType } from "@/lib/safe-autofill";
+import { BODY_TYPES } from "@/lib/vehicle-defaults";
 import { tierAllows } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import {
@@ -373,7 +374,7 @@ function withBodyType(fields: Record<string, ExtractedField>, model: string | nu
 function coerce(field: string, v: string): unknown {
   if (field === "year" || field === "current_odometer") { const n = parseInt(v.replace(/[^0-9]/g, ""), 10); return Number.isFinite(n) ? n : null; }
   if (DATE_FIELDS.has(field)) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
-  if (field === "body_type") { const b = v.toLowerCase(); return ["sedan","suv","xl","truck","van","minivan","coupe","hatchback","wagon","convertible","other"].includes(b) ? b : null; }
+  if (field === "body_type") { const b = v.toLowerCase().replace(/[\s-]+/g, "_"); return (BODY_TYPES as readonly string[]).includes(b) ? b : null; }
   // A colour code the table does not know ("DKB", "LTG") would be re-cased into
   // "Dkb" and stored as if it were a colour. Refuse it; the caller shows it for
   // verification instead of inventing a colour nobody wrote down.

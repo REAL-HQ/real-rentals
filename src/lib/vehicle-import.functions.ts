@@ -185,7 +185,7 @@ function assess(
   if (raw.color) values.color = raw.color.trim();
 
   if (raw.body_type) {
-    const b = raw.body_type.trim().toLowerCase();
+    const b = raw.body_type.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if ((BODY_TYPES as readonly string[]).includes(b)) values.body_type = b;
     else warnings.push(`Body type "${raw.body_type}" is not one we recognise — left blank.`);
   }

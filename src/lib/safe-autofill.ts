@@ -43,6 +43,8 @@ const BODY_WORDS: Record<string, string> = {
   COUPE: "coupe", CP: "coupe",
   PICKUP: "truck", PK: "truck", TRUCK: "truck",
   MINIVAN: "minivan", VAN: "van", VN: "van",
+  "CARGO VAN": "cargo_van", CARGOVAN: "cargo_van", CVAN: "cargo_van",
+  XL: "xl",
 };
 export function normalizeBodyType(raw: string, model: string | null | undefined): string | null {
   const s = raw.trim().toUpperCase().replace(/\s+/g, " ");

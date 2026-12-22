@@ -47,6 +47,13 @@ describe("vehicles list helpers", () => {
       { column: "id", options: { ascending: true } },
     ]);
   });
+  it("supports Type sorting by stored body_type, with missing types last and stable ties", () => {
+    expect(VEHICLE_SORTS).toContain("type");
+    expect(vehicleSortOrders("type")).toEqual([
+      { column: "body_type", options: { ascending: true, nullsFirst: false } },
+      { column: "id", options: { ascending: true } },
+    ]);
+  });
   it("preserves existing sorts and falls back to Unit for unknown choices", () => {
     for (const [sort, columns, ascending] of [
       ["unit", ["unit_number", "id"], true],

@@ -1,7 +1,7 @@
 {
   "base": "current",
-  "sourceSites": 119,
-  "callsiteFiles": 71,
+  "sourceSites": 120,
+  "callsiteFiles": 72,
   "controls": [
     {
       "file": "src/components/admin/ActivityPanel.tsx",
@@ -761,6 +761,14 @@
       "props": {
         "value": "{method}",
         "onChange": "{(e) => setMethod(e.target.value)}"
+      }
+    },
+    {
+      "file": "src/components/admin/VehicleBodyTypeSelect.tsx",
+      "ordinal": 1,
+      "props": {
+        "value": "{value}",
+        "onChange": "{(e) => onChange(e.target.value)}"
       }
     },
     {

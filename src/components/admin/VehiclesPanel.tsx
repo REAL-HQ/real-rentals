@@ -38,6 +38,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { VehicleListingActions } from "./VehicleListingActions";
 import { restoreVehicle } from "@/lib/vehicles.functions";
 import { displayVehicleWord } from "@/lib/display-normalize";
+import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { EmptyState } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
@@ -375,6 +376,7 @@ function FleetVehicles({
   const sortedVehicles = useTableSort(rows, {
     vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
     color: { kind: "text", get: (v) => v.color },
+    type: { kind: "text", get: (v) => (v.body_type ? bodyTypeLabel(v.body_type) : null) },
     readiness: { kind: "status", get: (v) => READINESS_LABEL[v.readiness] },
     availability: { kind: "status", get: (v) => availabilityLabel(v) },
     rate: { kind: "number", get: (v) => v.weekly_rate, firstDir: "desc" },
@@ -474,6 +476,8 @@ function FleetVehicles({
                 <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
               )}
               <dl className="mt-2.5 grid grid-cols-[44px_1fr] items-center gap-y-0.5 text-[13px] leading-6">
+                <dt className="text-muted-foreground">Type</dt>
+                <dd className="truncate">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</dd>
                 <dt className="text-muted-foreground">Color</dt>
                 <dd className="truncate">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</dd>
                 {view !== "list" ? <>
@@ -593,10 +597,10 @@ function FleetVehicles({
             </SelectContent>
           </Select>
           <Select value={bodyFilter} onValueChange={(v) => setList({ body: v })}>
-            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Body Type"><SelectValue placeholder="Body Type" /></SelectTrigger>
+            <SelectTrigger className={VEHICLE_TOOLBAR.select} aria-label="Type"><SelectValue placeholder="Type" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Body: All</SelectItem>
-              {(result?.bodyTypes ?? []).map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+              <SelectItem value="all">Type: All</SelectItem>
+              {(result?.bodyTypes ?? []).map((b) => <SelectItem key={b} value={b}>{bodyTypeLabel(b)}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={partnerFilter} onValueChange={(v) => setList({ partner: v })}>
@@ -614,6 +618,7 @@ function FleetVehicles({
               <SelectItem value="make">Sort: Make</SelectItem>
               <SelectItem value="year">Sort: Year</SelectItem>
               <SelectItem value="color">Sort: Color</SelectItem>
+              <SelectItem value="type">Sort: Type</SelectItem>
               <SelectItem value="rate">Sort: Rate</SelectItem>
               <SelectItem value="newest">Sort: Newest</SelectItem>
             </SelectContent>
@@ -723,6 +728,7 @@ function FleetVehicles({
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sortedVehicles.header("vehicle")} />
                 <SortableColumnHeader label="Color" className="px-3 py-2 font-medium" {...sortedVehicles.header("color")} />
+                <SortableColumnHeader label="Type" className="px-3 py-2 font-medium whitespace-nowrap" {...sortedVehicles.header("type")} />
                 <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
                 <SortableColumnHeader label="Availability" className="px-3 py-2 font-medium" {...sortedVehicles.header("availability")} />
                 <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...sortedVehicles.header("rate")} />
@@ -745,6 +751,7 @@ function FleetVehicles({
                     </div>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>
