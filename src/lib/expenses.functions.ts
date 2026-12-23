@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
 import { reimbursementExpenses, type ReimbursementMoneyRow } from "@/lib/renter-reimbursements";
 import { logAudit, diffFields } from "@/lib/audit";
+import { isVehiclePurchaseExpense } from "@/lib/vehicle-purchase-expense";
 
 // Vehicle expenses, receipts and per-vehicle P&L.
 //
@@ -321,6 +322,8 @@ export type VehiclePL = {
   net: number;
   days_on_rent: number;
   utilization: number | null;
+  /** Purchase-category expenses in the same window, dollars. Overview leaves these out of Expenses. */
+  purchase?: number;
 };
 
 /** Overview tiles use these totals. A failed read leaves the RPC figures, which omit reimbursements. */
@@ -369,6 +372,27 @@ async function addReimbursementExpenses(db: any, rows: VehiclePL[], from: string
     });
   }
   return next;
+}
+
+/** Purchase-category expenses in the window, tagged on each vehicle_pl row. Expenses stay as vehicle_pl counted them. */
+async function addPurchaseExpenses(db: any, rows: VehiclePL[], from: string | null, to: string | null): Promise<VehiclePL[]> {
+  const byCar = new Map<string, number>();
+  for (let start = 0; start < 20_000; start += 1000) {
+    let query = db.from("vehicle_expenses").select("vehicle_id,category,amount,incurred_on").order("id", { ascending: true }).range(start, start + 999);
+    if (from) query = query.gte("incurred_on", from);
+    if (to) query = query.lte("incurred_on", to);
+    const { data, error } = await query;
+    if (error) {
+      console.error("[expenses] purchase read failed", error.message);
+      return rows;
+    }
+    for (const row of (data ?? []) as { vehicle_id: string | null; category: string | null; amount: string | number | null }[]) {
+      if (!row.vehicle_id || !isVehiclePurchaseExpense(row.category)) continue;
+      byCar.set(row.vehicle_id, (byCar.get(row.vehicle_id) ?? 0) + Number(row.amount ?? 0));
+    }
+    if (!data || data.length < 1000) break;
+  }
+  return rows.map((row) => ({ ...row, purchase: byCar.get(row.vehicle_id) ?? 0 }));
 }
 
 /** Maintenance records that have a linked vehicle_expense. Null when the read fails (the caller keeps vehicle_pl as is). */
@@ -442,7 +466,8 @@ export const getVehiclePL = createServerFn({ method: "POST" })
     // vehicle_pl counts a maintenance record AND its linked expense; take the
     // linked records back out of Maintenance (display only, read only, t873u).
     const deduped = (await readLinkedMaintenance(supabaseAdmin, (r) => dedupeLinkedMaintenance(raw, r, data.from ?? null, data.to ?? null).rows)) ?? raw;
-    const out = await addReimbursementExpenses(supabaseAdmin, deduped, data.from ?? null, data.to ?? null);
+    const withPurchases = await addPurchaseExpenses(supabaseAdmin, deduped, data.from ?? null, data.to ?? null);
+    const out = await addReimbursementExpenses(supabaseAdmin, withPurchases, data.from ?? null, data.to ?? null);
 
     const totals = out.reduce(
       (acc, r) => ({

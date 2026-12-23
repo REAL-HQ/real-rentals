@@ -633,7 +633,7 @@ describe("Fixed Costs on the Owner P&L", () => {
     expect(panel).toContain('data-testid="pnl-statement"');
     expect(panel).not.toContain("Revenue Vs Expenses");
     // t918u: the range is one compact line on the Accounting summary line, built by compactRange.
-    expect(readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8")).toContain("compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)");
+    expect(readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8")).toContain("compactRange(earningsView.from, earningsView.through, earningsView.compareFrom, earningsView.compareThrough, dayNow)");
     // t870u: no all-time figures under another period, so the All-Time Fixed Costs card is gone.
     expect(panel).not.toContain("All-Time Fixed Costs");
     expect(panel).not.toContain("{view.from} –");

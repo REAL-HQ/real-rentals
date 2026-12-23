@@ -67,6 +67,8 @@ import { revenueSpanOf } from "@/lib/week-calendar";
 import { WeekCalendarPanel } from "./WeekCalendar";
 import { FleetPerformancePanel } from "./FleetPerformancePanel";
 import { PricingPanel } from "./PricingPanel";
+import { VehicleRoiPanel } from "./VehicleRoiPanel";
+import { withoutVehiclePurchaseExpenses } from "@/lib/earnings-operating";
 import { PaymentsPanel } from "../PaymentsPanel";
 import { ChargesPanel } from "../ChargesPanel";
 import { supabase } from "@/integrations/supabase/client";
@@ -223,19 +225,21 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   const outlookLive = useEarningsOutlook(ownerOverview, day, moneyTick);
   const shownPair = useShownPair({ key: ownerRead.key, pnl: ownerRead.view, outlook: outlookLive.data }, ownerRead.refreshing || outlookLive.refreshing);
   const owner = { ...ownerRead, view: shownPair.pnl };
+  // Overview operating figures leave vehicle purchase costs out. Expenses cards keep the raw P&L.
+  const earningsView = ownerOverview && owner.view ? withoutVehiclePurchaseExpenses(owner.view) : owner.view;
   const outlookRead = { ...outlookLive, data: shownPair.outlook };
   // By Vehicle follows the page's one filter bar: it shows the page read, for the page period and vehicle.
   const carPeriodOn = ownerOverview && state.report === "by_car";
   // The goal just saved shows at once; the re-read below then brings the same value back from the server.
   const [savedGoal, setSavedGoal] = useState<number | null>(null);
-  const netGoal = savedGoal ?? owner.view?.fixed?.netGoal ?? NET_GOAL_PER_CAR;
+  const netGoal = savedGoal ?? earningsView?.fixed?.netGoal ?? NET_GOAL_PER_CAR;
   const onGoalSaved = (goal: number) => {
     setSavedGoal(goal);
     // The goal also feeds the reserve rule, so every open money read refreshes.
     notifyExpensesChanged();
   };
   const carPeriod: CarPeriodControl | undefined = carPeriodOn ? {
-    view: ownerFuture ? null : owner.view,
+    view: ownerFuture ? null : earningsView,
     loading: owner.loading,
     problem: owner.problem ?? (owner.response?.status === "unavailable" ? owner.response.reason : null),
     // The page read is already narrowed to the selected vehicle.
@@ -245,7 +249,21 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     today: day,
     fleetGoalCents: savedGoal == null ? null : Math.round(savedGoal * 100),
   } : undefined;
-  const vpl = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
+  const vplRead = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
+  // Manager Overview leaves purchase costs out of Expenses and Profit. The Expenses tab keeps them.
+  const vpl = source === "vehicle_pl" && state.view === "overview"
+    ? {
+      ...vplRead,
+      rows: vplRead.rows.map((row) => {
+        const purchase = row.purchase ?? 0;
+        return purchase ? { ...row, expenses: row.expenses - purchase, net: row.net + purchase } : row;
+      }),
+      totals: (() => {
+        const purchase = vplRead.rows.reduce((sum, row) => sum + (row.purchase ?? 0), 0);
+        return purchase ? { ...vplRead.totals, expenses: vplRead.totals.expenses - purchase, net: vplRead.totals.net + purchase } : vplRead.totals;
+      })(),
+    }
+    : vplRead;
   const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
   const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
   // ---- list results, for the summary line and Previous / Next
@@ -398,8 +416,8 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   // On Overview the figure is already scoped: $0 with a filter on. Elsewhere it is the ledger's own total, as before.
   const sharedTolls = !tollsNow ? undefined : ownerOverview ? scopeTollCents(earningsScope, tollsNow.cents) : tollsNow.cents;
   const statement = useMemo(
-    () => (ownerOverview && !ownerFuture && owner.view && tollsNow ? buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
-    [ownerOverview, ownerFuture, owner.view, tollsNow, sharedTolls, outlookRead.data, earningsScope],
+    () => (ownerOverview && !ownerFuture && earningsView && tollsNow ? buildEarningsStatement({ view: earningsView, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
+    [ownerOverview, ownerFuture, earningsView, tollsNow, sharedTolls, outlookRead.data, earningsScope],
   );
   const breakdownTolls = useMemo(
     () => (tollsNow && scopeTollCents(earningsScope, tollsNow.cents) !== 0 ? { byDay: tollsNow.byDay, byMonth: tollsNow.byMonth } : null),
@@ -436,7 +454,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
         if (!shown || shown.pill !== state.report) return toast.error("Nothing To Export.");
         return downloadText(`earnings-${pillExportName(shown.pill, grain)}-${stamp}.csv`, toCsv(shown.rows));
       }
-      if (state.view === "overview" && owner.view) return downloadCsv(owner.view, sharedTolls);
+      if (state.view === "overview" && earningsView) return downloadCsv(earningsView, sharedTolls);
       const out = await listRows();
       if (!out) return toast.error("Could Not Export.");
       downloadText(out.name, toCsv(out.rows));
@@ -468,8 +486,8 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   const fixedView = state.view === "expenses" && state.sub === "fixed";
   // One compact muted line under the cards (Dolmar t918u): the cards show only label and amount (t1160u) and the
   // toolbar holds the period, so the line drops the period and keeps the P&L range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30"), list filters and the count.
-  const rangeLine = state.view === "overview" && source === "owner_pnl" && owner.view
-    ? compactRange(owner.view.from, owner.view.through, owner.view.compareFrom, owner.view.compareThrough, dayNow)
+  const rangeLine = state.view === "overview" && source === "owner_pnl" && earningsView
+    ? compactRange(earningsView.from, earningsView.through, earningsView.compareFrom, earningsView.compareThrough, dayNow)
     : "";
   const filtersLine = filterSummary(filters, keys.filter((key) => key !== "period"), summaryLabels);
   // By Vehicle shows no range line and no count (Dolmar, Dec 8 2026): its Vehicle, Month and Year are in the toolbar.
@@ -485,12 +503,12 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       ? (ledgerPage ? recordCount(ledgerPage.total, "Expense", "Expenses") : undefined)
       : state.sub === "reimbursements"
         ? (reimbursements ? recordCount(reimbursements.length, "Reimbursement", "Reimbursements") : undefined)
-        : state.view === "overview" && owner.view
+        : state.view === "overview" && earningsView
           ? (state.report === "by_car" ? undefined
-            : state.report === "by_category" ? recordCount(searchRows(owner.view.current.expenses, q, (r) => r.label).length, "Category", "Categories")
-            : state.report === "by_month" ? recordCount(breakdownRows(owner.view, grain, breakdownTolls).length, ...breakdownNoun(grain))
-            : state.report === "by_source" ? recordCount(searchRows(owner.view.current.sources, q, (r) => r.label).filter((r) => r.cents !== 0).length, "Source", "Sources")
-            : state.report === "by_renter" ? recordCount(searchRows(owner.view.renters, q, (r) => r.name).filter((r) => r.revenueCents !== 0).length, "Renter", "Renters")
+            : state.report === "by_category" ? recordCount(searchRows(earningsView.current.expenses, q, (r) => r.label).length, "Category", "Categories")
+            : state.report === "by_month" ? recordCount(breakdownRows(earningsView, grain, breakdownTolls).length, ...breakdownNoun(grain))
+            : state.report === "by_source" ? recordCount(searchRows(earningsView.current.sources, q, (r) => r.label).filter((r) => r.cents !== 0).length, "Source", "Sources")
+            : state.report === "by_renter" ? recordCount(searchRows(earningsView.renters, q, (r) => r.name).filter((r) => r.revenueCents !== 0).length, "Renter", "Renters")
             : undefined)
           : state.view === "overview" && source === "vehicle_pl" && !vpl.loading ? recordCount(plRows.length, "Vehicle", "Vehicles") : undefined;
   // ---- cards follow the list: the filtered list's own total replaces the side it covers
@@ -583,7 +601,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
             vehicleId={pageScope.vehicleId}
             month={pageScope.month}
             year={pageScope.year}
-            years={earningsYearChoices(owner.view?.activityYears, pageScope.year, day)}
+            years={earningsYearChoices(earningsView?.activityYears, pageScope.year, day)}
             week={pageScope.week ?? null}
             weeks={weekChoices}
             onMode={(mode) => setPageScope(withPageMode(pageScope, mode, day))}
@@ -610,14 +628,14 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       {ownerOverview && (
         <EarningsHubHeader
           day={day}
-          kpis={!ownerFuture && owner.view && statement?.period
-            ? kpisFromStatement(statement.period, { refundsCents: owner.view.current.refundsCents, reserveCents: ownerKpis(owner.view).reserveCents, cars: statement.carCounts })
+          kpis={!ownerFuture && earningsView && statement?.period
+            ? kpisFromStatement(statement.period, { refundsCents: earningsView.current.refundsCents, reserveCents: ownerKpis(earningsView).reserveCents, cars: statement.carCounts })
             : null}
           period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
           collectionsCents={outlookRead.data ? scopedClosedOverdueCents(outlookRead.data, earningsScope) : 0}
-          activityYears={owner.view?.activityYears}
+          activityYears={earningsView?.activityYears}
           goal={<NetGoalButton goal={netGoal} onSaved={onGoalSaved} />}
-          kpisLoading={!ownerFuture && owner.loading && !owner.view}
+          kpisLoading={!ownerFuture && owner.loading && !earningsView}
           year={pageScope.year}
           month={pageScope.month}
           week={pageScope.week ?? null}
@@ -639,6 +657,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       {/* Performance (plan step 8) has its own period switch and fleet cards, so the P&L toolbar, cards and summary stay off there. */}
       {state.view === "performance" && <FleetPerformancePanel refreshKey={refreshKey} />}
       {state.view === "pricing" && <PricingPanel refreshKey={refreshKey} />}
+      {state.view === "vehicle_roi" && <VehicleRoiPanel refreshKey={refreshKey} />}
       {state.view === "payments" && (
         <PaymentsWorkspace
           sub={search.sub === "charges" || search.sub === "deposits" ? search.sub : "ledger"}
@@ -662,7 +681,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
           <button type="button" className="font-medium text-[#111114] underline decoration-[#A3A3AB] underline-offset-4" onClick={() => go({ view: "payments", sub: undefined })}>Ledger</button>
         </p>
       )}
-      {state.view !== "performance" && state.view !== "pricing" && !paymentsOps && (<>
+      {state.view !== "performance" && state.view !== "pricing" && state.view !== "vehicle_roi" && !paymentsOps && (<>
       <AccountingToolbar
         wrapRight={carPeriodOn}
         oneLine={ownerOverview}
@@ -701,7 +720,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
 
       {state.view === "overview" && source === "owner_pnl" && (
         ownerFuture ? <p className="text-sm text-[#55555E]" data-testid="pnl-future-period">This Period Has Not Started Yet</p>
-          : owner.view ? <OwnerPnlReport view={owner.view} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onExportRows={(pill, rows) => { pillRowsOnScreen.current = { pill, rows }; }} />
+          : earningsView ? <OwnerPnlReport view={earningsView} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onExportRows={(pill, rows) => { pillRowsOnScreen.current = { pill, rows }; }} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>

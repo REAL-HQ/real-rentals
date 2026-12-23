@@ -5,7 +5,7 @@
  * Stripe, no React. Amounts are whole cents.
  *
  *   Revenue (Collected)   verified Stripe charges + recorded payments, refunds taken off
- *   Expenses              vehicle expenses + fixed costs + company costs
+ *   Expenses              vehicle expenses (purchase costs left out) + fixed costs + company costs
  *                         (Stripe fees, tolls and tickets, overhead not split by car)
  *   Actual Net            Revenue - Expenses
  *   Projected Revenue     Revenue + Upcoming + Overdue
