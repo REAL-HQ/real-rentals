@@ -1,7 +1,7 @@
 import { LinkedVehicleCell } from "./VehicleCell";
 import { AppSelect } from "@/components/ui/app-select";
 import { paymentOverlap } from "@/lib/payment-overlap";
-import { createRevenueBoundary, paymentRevenue, type RevenueSession } from "@/lib/revenue-state";
+import { createRevenueBoundary, type RevenueSession } from "@/lib/revenue-state";
 import { tierFromRoles, tierAllows, type StaffTier } from "@/lib/roles";
 import { OVERVIEW_TODAY_ENABLED } from "@/lib/overview-today-flag";
 import LeadPriorities from "./LeadPriorities";
@@ -77,21 +77,17 @@ import {
 } from "@/lib/date-range";
 import { fmtDate } from "@/lib/date-format";
 import type React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getStripeCollections } from "@/lib/stripe-collections.functions";
+import { useQueryClient } from "@tanstack/react-query";
 import { getProjectedRevenueSummary } from "@/lib/projected-revenue.functions";
 import type { ProjectedRevenueSummary } from "@/lib/projected-revenue";
 import { centsToDollars } from "@/lib/projected-revenue";
-import { readWithRetry, recordedRevenueTotal, revenueCardDisplay, revenueCarCount } from "@/lib/revenue-card";
-import { CarCountPill } from "./CarCountPill";
+import { readWithRetry, recordedRevenueTotal, revenueCardDisplay } from "@/lib/revenue-card";
 import { passThroughByPayment, TOLL_LINK_COLUMNS, tollLinkFromRow } from "@/lib/pass-through";
-import { earningsInRange, rangeBucketLine, stripeCheck, STRIPE_CHECK_BADGE, type RangeEarnings } from "@/lib/earnings-range";
-import { formatEarnings } from "@/lib/earnings-hub";
+import { earningsInRange } from "@/lib/earnings-range";
 import { usdCents } from "@/lib/usd-cents";
 import { useNavigate } from "@tanstack/react-router";
 import { DocumentsExpiringChip } from "./DocumentsExpiring";
 import { DealMismatchBanner } from "./DealMismatchBanner";
-import { stripeCollectionsQuery } from "@/lib/stripe-collections-query";
 import { COLLECTIONS_WATCH_STATUSES } from "@/lib/collections-watch";
 import { Button } from "@/components/ui/button";
 import { Tooltip as ControlTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -213,14 +209,10 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const [rangeKey, setRangeKey] = useState<RangeKey>("last_7");
   const [customRange, setCustomRange] = useState<Partial<DayRange>>({});
   const [revenue, setRevenue] = useState<number | null>(null);
-  // One Number (plan step 4): the hub buckets and the Stripe-linked part of the shown figure.
-  const [revenueSplit, setRevenueSplit] = useState<RangeEarnings | null>(null);
-  const [revenueCars, setRevenueCars] = useState<number | null>(null);
   const [priorRevenue, setPriorRevenue] = useState<number | null>(null);
   const [revenueLoading, setRevenueLoading] = useState(true);
   const [revenueFailed, setRevenueFailed] = useState(false);
   const [revenueRetryKey, setRevenueRetryKey] = useState(0);
-  const [internalNonStripe, setInternalNonStripe] = useState<number | null>(null);
   const [overlapOwed, setOverlapOwed] = useState<number | null>(null);
   const [appSort, setAppSort] = useState<"newest" | "oldest" | "readiness" | "attention">("newest");
   const [nextReturn, setNextReturn] = useState<string | null>(null);
@@ -425,7 +417,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
   const compare = useMemo(() => priorRange(range), [range]);
 
   useEffect(() => {
-    if(!canSeeCollections) {setRevenue(null);setPriorRevenue(null);setInternalNonStripe(null);setOverlapOwed(null);setRevenueFailed(false);setRevenueLoading(false);return;}
+    if(!canSeeCollections) {setRevenue(null);setPriorRevenue(null);setOverlapOwed(null);setRevenueFailed(false);setRevenueLoading(false);return;}
     let live = true;
     setRevenueLoading(true);
     setRevenueFailed(false);
@@ -454,24 +446,18 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       const tollLinks = (tolls.data as Record<string, unknown>[]).map(tollLinkFromRow);
       const passThrough = passThroughByPayment(tollLinks, (cur.data ?? []) as { id?: string | null; notes?: string | null }[]);
       // Display floor: tolerant sum of recorded payments ($0 when none).
-      // Consolidation inputs stay strict (paymentRevenue fails closed) so a
-      // doubtful read can never be presented as Stripe-verified.
-      const strict = paymentRevenue(cur);
       // One Number (plan step 4): the Earnings hub's range math (earnings-range.ts), the same
       // collectedOn rule as Payments > Collected and the hub. recordedRevenueTotal only flags a failed read.
       const split = recordedRevenueTotal(cur) === null ? null : earningsInRange((cur.data ?? []) as never, range.from, range.to, passThrough);
       const shownTotal = split ? split.totalCents / 100 : null;
       setRevenue(shownTotal);
-      setRevenueSplit(split);
-      setRevenueCars(split ? revenueCarCount((cur.data ?? []) as never, range.from, range.to) : null);
       setRevenueFailed(shownTotal === null);
-      setInternalNonStripe(strict?.nonStripe ?? null);
       setOverlapOwed(paymentOverlap(cur));
       setPriorRevenue(recordedRevenueTotal(prev) === null ? null : earningsInRange((prev.data ?? []) as never, compare.from, compare.to, passThroughByPayment(tollLinks, (prev.data ?? []) as { id?: string | null; notes?: string | null }[])).totalCents / 100);
       setRevenueLoading(false);
     })().catch(()=>{
       if(!live)return;
-      setRevenue(null);setRevenueSplit(null);setRevenueFailed(true);setInternalNonStripe(null);setOverlapOwed(null);setPriorRevenue(null);setRevenueLoading(false);
+      setRevenue(null);setRevenueFailed(true);setOverlapOwed(null);setPriorRevenue(null);setRevenueLoading(false);
     });
     return () => {
       live = false;
@@ -564,8 +550,6 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <RevenueCard
           amount={revenue}
-          split={revenueSplit}
-          cars={revenueCars}
           delta={revenueDelta}
           loading={revenueLoading}
           failed={revenueFailed}
@@ -576,7 +560,6 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           onRangeKey={setRangeKey}
           custom={customRange}
           onCustom={setCustomRange}
-          consolidated={canSeeCollections ? { internalNonStripe } : null}
           overlapOwed={overlapOwed}
           projected={projected}
           projectedLoading={projectedLoading}
@@ -700,7 +683,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
           title="Fleet Snapshot"
           subtitle={
             fleetMismatches.length
-              ? `Utilization From Active Rentals · ${fleetMismatches.length} status ${fleetMismatches.length === 1 ? "mismatch" : "mismatches"}`
+              ? `Utilization From Active Rentals · ${fleetMismatches.length} Status ${fleetMismatches.length === 1 ? "Mismatch" : "Mismatches"}`
               : "Utilization From Active Rentals"
           }
           right={
@@ -749,7 +732,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 lg:flex-nowrap lg:gap-x-0 lg:gap-y-0">
                   <MicroLabel className="min-w-0 lg:min-w-[auto]">Utilization {utilPct === null ? "—" : `${utilPct}%`} (Of Rentable)</MicroLabel>
                   <span className="shrink-0 text-[11px] text-[#9A9AA3] tabular-nums lg:shrink">
-                    {rented} of {rentable} rentable
+                    {rented} Of {rentable} Rentable
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-[#EDEDF0] overflow-hidden">
@@ -780,7 +763,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
               </Link>
               {fleetMismatches.length > 0 && (
                 <span className="text-[11px] text-[#946800]">
-                  {fleetMismatches.length} vehicle {fleetMismatches.length === 1 ? "status does" : "statuses do"} not match active rentals
+                  {fleetMismatches.length} Vehicle {fleetMismatches.length === 1 ? "Status Does" : "Statuses Do"} Not Match Active Rentals
                 </span>
               )}
             </div>
@@ -807,7 +790,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                   pendingApps !== null && pendingApps > 0 ? `${pendingApps} Incomplete` : null,
                 ]
                   .filter(Boolean)
-                  .join(" · ") || "Newest first"
+                  .join(" · ") || "Newest First"
           }
           padded={false}
           right={
@@ -915,7 +898,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                   No Payment Activity Yet
                 </div>
                 <p className="mt-1 text-[12px] text-[#9A9AA3] max-w-[380px] mx-auto leading-relaxed">
-                  Revenue and collections will appear here after your first rental begins.
+                  Revenue And Collections Will Appear Here After Your First Rental Begins.
                 </p>
               </div>
             </SectionCard>
@@ -958,7 +941,7 @@ function OverviewContent({ canSeeCollections = false, tier = null }: { canSeeCol
                   style={{ color: overdueAmt > 0 ? STATUS_TEXT.red : "#9A9AA3" }}
                 >
                   Past Due <span className="tabular-nums font-medium">{usd(overdueAmt)}</span>
-                  {lateFees > 0 ? <span className="tabular-nums">, incl. {usd(lateFees)} Late Fees</span> : null}
+                  {lateFees > 0 ? <span className="tabular-nums">, Incl. {usd(lateFees)} Late Fees</span> : null}
                 </span>
               </div>
             }
@@ -1079,11 +1062,11 @@ function ActionCard({
         </div>
       </div>
       <Link to={href} search={search} className="block">
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
-        <div className="text-2xl font-bold tabular-nums tracking-tight sm:text-[26px]" style={{ color: palette.value }}>{title}</div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="min-w-0 text-2xl font-bold tabular-nums tracking-tight leading-none sm:text-[26px]" style={{ color: palette.value }}>{title}</div>
         {badge != null && (
           <span
-            className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-semibold ${badgeBg}`}
+            className={`inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold leading-none ${badgeBg}`}
           >
             {badge}
           </span>
@@ -1105,8 +1088,6 @@ function ActionCard({
  */
 export function RevenueCard({
   amount,
-  split = null,
-  cars = null,
   delta,
   loading,
   failed = false,
@@ -1117,7 +1098,6 @@ export function RevenueCard({
   onRangeKey,
   custom,
   onCustom,
-  consolidated,
   overlapOwed,
   projected,
   projectedLoading,
@@ -1125,9 +1105,6 @@ export function RevenueCard({
   onExpand,
 }: {
   amount: number | null;
-  split?: RangeEarnings | null;
-  /** Cars with money counted in this range. Null hides the pill. */
-  cars?: number | null;
   delta: number | null;
   loading: boolean;
   failed?: boolean;
@@ -1138,7 +1115,6 @@ export function RevenueCard({
   onRangeKey: (k: RangeKey) => void;
   custom: Partial<DayRange>;
   onCustom: (c: Partial<DayRange>) => void;
-  consolidated?: { internalNonStripe: number | null } | null;
   overlapOwed?: number | null;
   projected?: ProjectedRevenueSummary | null;
   projectedLoading?: boolean;
@@ -1147,36 +1123,11 @@ export function RevenueCard({
 }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  // Owner/Manager only (Coordinators never mount the request; server re-checks).
-  // Shares the Collections section's cache entry — no duplicate provider request.
-  const loadCollections = useServerFn(getStripeCollections);
-  const sq = useQuery(stripeCollectionsQuery(loadCollections, "live", range.from, range.to, Boolean(consolidated)));
   // One Number (plan step 4): the card always shows the shared figure, the same as the
-  // Earnings hub and Payments. Stripe's net (after fees) no longer replaces it; Stripe
-  // checks it instead: the recorded money that went through Stripe should equal what
-  // Stripe collected before fees.
+  // Earnings hub and Payments.
   const shown = revenueCardDisplay({ consolidated: null, recorded: loading ? null : amount, recordedFailed: !loading && failed });
-  const check = consolidated && !sq.isError && sq.data ? stripeCheck(split?.stripeLinkedCents ?? null, sq.data) : { status: "unverified" as const };
-  const bucketLine = split && split.totalCents ? rangeBucketLine(split.buckets, (c) => formatEarnings(c)) : "";
   const shownLoading = shown.amount === null && !failed;
   const shownAmount = shown.amount;
-  const coverage = shown.source === "recorded" ? STRIPE_CHECK_BADGE[check.status] : shown.badge;
-  const stripeNote = !consolidated
-    ? ""
-    : sq.isFetching && !sq.data
-      ? " Stripe is still being verified."
-      : sq.isError
-        ? " Stripe could not be verified just now."
-        : "";
-  const coverageHint = shown.source === "recorded"
-    ? check.status === "match"
-      ? "Money received in this period, the same figure as Earnings and Payments. The Stripe part matches what Stripe collected before fees."
-      : check.status === "differs"
-        ? `Money received in this period, the same figure as Earnings and Payments. The Stripe part differs from Stripe by ${formatEarnings(Math.abs(check.diffCents), true)} (Stripe collected ${formatEarnings(check.stripeCents, true)} before fees). Review in Collections.`
-        : "Money received in this period, the same figure as Earnings and Payments." + stripeNote
-      : failed
-        ? "The payments for this period could not be read. Click Retry to try again."
-        : "Loading recorded payments for this period.";
   const goPayments = () => !open && navigate({ to: "/admin", search: { tab: "accounting", view: "payments" } });
   const label = RANGE_LABELS.find((r) => r.key === rangeKey)?.label ?? "Range";
 
@@ -1211,18 +1162,7 @@ export function RevenueCard({
         </div>
       </div>
 
-      <div className="mt-1.5 flex items-center gap-2 text-[10px] font-semibold" style={{ color: KPI_CARD_TONES.green.title }}>
-        <span
-          title={coverageHint}
-          aria-label={`${coverage}: ${coverageHint}`}
-          className="normal-case tracking-normal rounded border px-1 py-px text-[10px] font-medium"
-          style={{ borderColor: KPI_CARD_TONES.green.border, color: KPI_CARD_TONES.green.title }}
-        >
-          {coverage}
-        </span>
-        {cars != null && shownAmount != null ? <span className="ml-auto"><CarCountPill n={cars} help="Cars that brought in revenue this period." testId="revenue-cars" /></span> : null}
-      </div>
-      <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums leading-none sm:text-[26px]" style={{ color: KPI_CARD_TONES.green.value }}>
+      <div className="mt-1.5 whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums leading-none sm:text-[26px]" style={{ color: KPI_CARD_TONES.green.value }}>
         {shownAmount != null ? usd(shownAmount) : shownLoading ? <span className="text-[#C7C7CC]">—</span> : (
           <button
             type="button"
@@ -1234,7 +1174,6 @@ export function RevenueCard({
           </button>
         )}
       </div>
-      {bucketLine ? <div className="mt-1 truncate text-xs" style={{ color: KPI_CARD_TONES.green.title }} data-testid="revenue-buckets">{bucketLine}</div> : null}
       {overlapOwed != null && overlapOwed > 0 && (
         <div className="mt-1 text-xs" style={{ color: KPI_CARD_TONES.yellow.value }}>
           Possible Double Collection / Refund Owed · {usd(overlapOwed)}
@@ -1245,11 +1184,11 @@ export function RevenueCard({
         {delta != null ? (
           <>
             <span className="mx-1 text-[#C7C7CC]">·</span>
-            <span className="font-medium" style={{ color: delta >= 0 ? STATUS_TEXT.green : STATUS_TEXT.red }}>
+            <span className="font-medium" style={{ color: delta >= 0 ? KPI_CARD_TONES.green.value : STATUS_TEXT.red }}>
               {delta >= 0 ? "+" : ""}
               {delta}%
             </span>
-            <span className="text-[#9A9AA3]"> Vs Prior</span>
+            <span className="font-medium" style={{ color: KPI_CARD_TONES.green.value }}> Vs Prior</span>
           </>
         ) : (
           <>

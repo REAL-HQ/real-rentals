@@ -67,11 +67,11 @@ export function leadTiming(
     out.push(age ? `Due ${fmtDate(due)} (${age})` : `Due ${fmtDate(due)}`);
   } else {
     const applied = lead.created_at ? relDays(lead.created_at) : null;
-    out.push(applied ? `Applied ${applied}` : "Applied date unknown");
+    out.push(applied ? `Applied ${applied}` : "Applied Date Unknown");
   }
   const contacted = lead.contact_status_at ? relDays(lead.contact_status_at) : null;
-  if (contacted) out.push(`Last contact ${contacted}`);
-  else if (lead.bucket !== "new") out.push("No contact logged");
+  if (contacted) out.push(`Last Contact ${contacted}`);
+  else if (lead.bucket !== "new") out.push("No Contact Logged");
   return out;
 }
 

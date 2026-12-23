@@ -147,7 +147,7 @@ console.log("\n================= a Manager, with applications refused in the bro
   ok(!/Could Not Load Applications/.test(body), "the list does not claim it failed");
   ok(await page.locator('option[value="readiness"]').count() > 0, "the Readiness sort is offered");
   ok(/Lead Priorities/.test(body), "Lead Priorities renders on Overview");
-  ok(/Who needs attention/.test(body), "  with its heading intact");
+  ok(/Who Needs Attention/.test(body), "  with its heading intact");
   ok(restReads.filter((t) => t === "applications").length === 0,
     "the browser made NO direct applications request at all");
   ok(errors.length === 0, `no page errors${errors.length ? ": " + errors[0] : ""}`);

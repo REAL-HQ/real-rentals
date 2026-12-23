@@ -33,6 +33,9 @@ const kpiTitleCasePins=[
   [kpiSources.overview,'0 Due','Overview Service empty KPI subtext'],
   [kpiSources.overview,'Vs Prior','Overview Revenue KPI subtext'],
   [kpiSources.overview,'No Prior Revenue To Compare','Overview Revenue empty KPI subtext'],
+  [kpiSources.overview,'Renter','Overview Collections singular KPI subtext'],
+  [kpiSources.overview,'Renters','Overview Collections plural KPI subtext'],
+  [kpiSources.overview,'Newest First','Overview Recent Applications KPI subtext'],
   [kpiSources.payments,'No One Is Late','Payments Overdue KPI subtext'],
   [kpiSources.payments,'Nothing Due In The Next 7 Days','Payments Due This Week KPI subtext'],
   [kpiSources.payments,'Expected','Payments Collected KPI subtext'],
@@ -55,6 +58,9 @@ const kpiSentenceCase=[
   [kpiSources.overview,'"0 due"'],
   [kpiSources.overview,' vs prior'],
   [kpiSources.overview,'no prior revenue to compare'],
+  [kpiSources.overview,'renters past due'],
+  [kpiSources.overview,'renter past due'],
+  [kpiSources.overview,'Newest first'],
   [kpiSources.payments,'No one is late'],
   [kpiSources.payments,'Nothing due in the next 7 days'],
   [kpiSources.payments,'} expected'],
@@ -66,4 +72,9 @@ const kpiSentenceCase=[
 ];
 for(const [src,bad] of kpiSentenceCase)ok(!src.includes(bad),`KPI source no longer contains sentence-case subtext "${bad}"`);
 ok(kpiSubtextTitleCase('3 Vehicles')&&kpiSubtextTitleCase('$1,200 Due')&&kpiSubtextTitleCase('Of $1,200 Expected (80%) · Since Dec 1')&&kpiSubtextTitleCase('2 Renters Late · Oldest 4 Days')&&kpiSubtextTitleCase('Excludes Unlisted & Retired'),'numeric and money KPI subtexts keep their values');
+const overviewRevenue=kpiSources.overview.slice(kpiSources.overview.indexOf('function RevenueCard('),kpiSources.overview.indexOf('function RevenueCard(')+4500);
+ok(overviewRevenue.includes('Vs Prior')&&overviewRevenue.includes('KPI_CARD_TONES.green.value')&&!overviewRevenue.includes('text-[#9A9AA3]"> Vs Prior'),'Overview Revenue Vs Prior uses the card green tone');
+ok(!overviewRevenue.includes('revenue-cars')&&!overviewRevenue.includes('revenue-buckets')&&!overviewRevenue.includes('STRIPE_CHECK_BADGE')&&!overviewRevenue.includes('CarCountPill'),'Overview Revenue card omits Recorded, car-count, and rent breakdown chrome');
+ok(kpiSources.overview.includes('flex items-center gap-2')&&kpiSources.overview.includes('shrink-0 items-center justify-center rounded-full')&&kpiSources.overview.includes('leading-none'),'Overview KPI count badges sit on the same centered row as the value');
+ok(kpiSources.overview.includes('"Renter" : "Renters"} Past Due')&&kpiSources.overview.includes('"$0 Outstanding"'),'Overview Collections KPI subtexts stay Title Case');
 console.log(checks+' UI-label inventory and contract checks passed');
