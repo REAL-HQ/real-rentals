@@ -168,6 +168,7 @@ export function SwapVehiclePanel({
   const [opt, setOpt] = useState<Options | null>(null);
   const [open, setOpen] = useState(autoOpen);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [tick, setTick] = useState(0);
   const reload = () => {
     setTick((t) => t + 1);
@@ -176,14 +177,21 @@ export function SwapVehiclePanel({
 
   useEffect(() => {
     let live = true;
+    setLoadFailed(false);
     void options({ data: { rentalId } })
-      .then((r) => { if (live) { setOpt(r); setError(r.ok ? null : String(r.error ?? "Swap is not available for this rental.")); } })
-      .catch(() => { if (live) { setOpt(null); setError(null); } });
+      .then((r) => { if (live) { setOpt(r); setError(r.ok ? null : String(r.error ?? "Swap is not available for this rental.")); setLoadFailed(false); } })
+      .catch(() => { if (live) { setOpt(null); setError(null); setLoadFailed(true); } });
     return () => { live = false; };
   }, [options, rentalId, tick]);
 
+  const loading = opt === null && !loadFailed;
   const enabled = opt?.ok === true && opt.enabled === true;
   const openSwap = enabled ? (opt?.openSwap as { id: string; status: SwapStatus; swap_number: number; to_vehicle_id: string } | null) : null;
+  const offText = loadFailed
+    ? "Vehicle Swap could not be checked."
+    : opt?.ok === false && error
+      ? error
+      : SWAP_OFF_MESSAGE;
 
   return (
     <div className="mt-3">
@@ -194,7 +202,7 @@ export function SwapVehiclePanel({
             disabled={!enabled}
             aria-disabled={!enabled}
             onClick={() => { if (enabled) setOpen(true); }}
-            title={enabled ? "Swap Vehicle" : SWAP_OFF_MESSAGE}
+            title={enabled ? "Swap Vehicle" : loading ? "Checking Vehicle Swap" : offText}
             data-testid="swap-button"
             className="inline-flex items-center gap-1.5 rounded-md border border-[#EDEDF0] bg-white px-2.5 py-1 text-[12px] text-[#55555E] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -202,7 +210,8 @@ export function SwapVehiclePanel({
           </button>
         </div>
       )}
-      {!enabled && <p className="mt-1 text-[11px] text-[#9A9AA3]">{opt?.ok === false && error ? error : SWAP_OFF_MESSAGE}</p>}
+      {loading && <p className="mt-1 text-[11px] text-[#9A9AA3]">Checking Vehicle Swap…</p>}
+      {!loading && !enabled && <p className="mt-1 text-[11px] text-[#9A9AA3]">{offText}</p>}
       {enabled && openSwap && <OpenSwapCard swap={openSwap} rentalId={rentalId} onDone={reload} />}
       {enabled && !openSwap && open && opt && (
         <SwapForm rentalId={rentalId} opt={opt} onClose={() => { setOpen(false); onClosed?.(); }} onSent={() => { setOpen(false); reload(); }} />

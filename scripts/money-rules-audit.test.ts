@@ -14,7 +14,7 @@ import {
 } from "../src/lib/rental-ledger";
 import { buildWeeklyBilledCollected } from "../src/lib/overview-weekly-revenue";
 import { buildEarningsOutlook, outlookForYear } from "../src/lib/earnings-outlook";
-import { buildOwnerPnlMonth, paymentVehicleId } from "../src/lib/owner-pnl";
+import { buildOwnerPnlMonth, decideCharge, paymentVehicleId } from "../src/lib/owner-pnl";
 import { earningsBucket, isOneDayRentFee } from "../src/lib/earnings-hub";
 import { portalAmountDueCents } from "../src/lib/driver-overview";
 import { leadBucket, leadFilterBuckets, leadTileCounts, leadTileRows, type LeadRow } from "../src/lib/lead-priorities";
@@ -146,6 +146,14 @@ describe("owner payouts", () => {
     expect(paymentVehicleId({ ...base, vehicleId: "old-car", paidDate: "2026-10-01" }, [rental], swaps)).toBe("old-car");
     expect(paymentVehicleId({ ...base, vehicleId: null, paidDate: "2026-10-01" }, [rental], swaps)).toBe("old-car");
     expect(paymentVehicleId({ ...base, vehicleId: null, paidDate: "2026-12-01" }, [rental], swaps)).toBe("new-car");
+  });
+
+  test("a swap does not unattribute a charge whose payment still names the old car", () => {
+    const rental = { id: "r", vehicleId: "new-car", customerId: "cus", subscriptionId: "sub" };
+    const swaps = [{ rentalId: "r", fromVehicleId: "old-car", toVehicleId: "new-car", completedAt: "2026-11-15T15:00:00Z" }];
+    const payment = { id: "p", vehicleId: "old-car", rentalId: "r", type: "rent", paymentIntentId: "pi_old", invoiceId: null, subscriptionId: "sub" };
+    const charge = { id: "ch", customerId: "cus", paymentIntentId: "pi_old", invoiceId: null, subscriptionId: "sub", amountCents: 35000, currency: "usd", succeeded: true, created: Date.parse("2026-11-10T15:00:00Z") / 1000 };
+    expect(decideCharge(charge, [payment], [rental], swaps)).toEqual({ kind: "vehicle", vehicleId: "old-car" });
   });
 });
 

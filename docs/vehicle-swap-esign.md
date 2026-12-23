@@ -161,12 +161,14 @@ The swap is on only when **both** of these are true. The server checks them
 before every read-for-write and every write:
 
 - the migration is installed: the table answers and the function exists (a
-  side-effect-free probe), and
+  side-effect-free probe with a full argument list; the function refuses the
+  probe on its first status check), and
 - `app_settings` key `vehicle_swap` is exactly `{"enabled": true}`.
 
 If either is missing, the button is disabled and shows "Vehicle Swap is off…",
 and every server function refuses with nothing written. Any error reading the
-gate counts as off.
+gate counts as off. While the check is still loading, the panel says
+"Checking Vehicle Swap…" rather than treating the feature as off.
 
 ## How To Turn It On (Needs Dolmar's OK For Each Step)
 

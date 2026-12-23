@@ -64,6 +64,10 @@ describe("Actual cars: out on a rental in the period", () => {
   });
   test("an open-ended active rental counts through today", () => {
     expect(rentedInRange([link("r1", "A", { startDate: "2026-12-13" })], "A", FROM, TODAY)).toBe(true);
+    const swapped = [link("r-swap", "B", { startDate: "2026-12-01" })];
+    const swaps = [{ rentalId: "r-swap", fromVehicleId: "A", toVehicleId: "B", completedAt: "2026-12-10T15:00:00Z" }];
+    expect(rentedInRange(swapped, "A", FROM, TODAY, null, swaps)).toBe(true);
+    expect(rentedInRange(swapped, "B", FROM, TODAY, null, swaps)).toBe(true);
   });
   test("Renter filter: only that renter's rentals count", () => {
     const rentals = [link("r1", "A", { driverId: "d1" }), link("r2", "B", { driverId: "d2" })];

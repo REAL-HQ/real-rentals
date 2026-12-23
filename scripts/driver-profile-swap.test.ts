@@ -56,6 +56,8 @@ describe("driver profile wiring", () => {
   test("the feature flag still gates the form", () => {
     expect(h).toContain("const enabled = opt?.ok === true && opt.enabled === true;");
     expect(h).toContain("{enabled && !openSwap && open && opt && (");
+    expect(h).toContain("Checking Vehicle Swap");
+    expect(h).not.toContain("{!enabled && <p");
   });
   test("send hint is shown and the dialog is titled in Title Case", () => {
     expect(h).toContain('data-testid="swap-send-hint"');
