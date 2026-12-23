@@ -69,6 +69,8 @@ export type ExpensePage = {
   feesCents: number | null;
   /** Manual rows included above, cents. Null when that scan was cut off. */
   manualCents: number | null;
+  /** Purchase and Onboarding rows in totalAmount, cents. Null when totalAmount is null. */
+  investedCents: number | null;
   feesKnown: boolean;
   vendors: { id: string; name: string }[];
 };
@@ -291,6 +293,7 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
     tollsByDay: assembled.tollsByDay ?? null,
     feesCents: assembled.feesCents,
     manualCents: assembled.manualCents,
+    investedCents: assembled.investedCents,
     feesKnown: assembled.feesKnown,
     vendors: vendorOptions,
   };

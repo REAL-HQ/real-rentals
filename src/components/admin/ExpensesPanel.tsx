@@ -408,7 +408,7 @@ export function Ledger({
   const ledgerSort = useTableSort(rows, {
     date: { kind: "date", get: (r) => r.incurred_on },
     vehicle: { kind: "text", get: (r) => vehicleSortText({ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }) },
-    category: { kind: "text", get: (r) => EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category },
+    category: { kind: "text", get: (r) => EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? categoryLabel(r.category) },
     description: { kind: "text", get: (r) => r.description },
     amount: { kind: "number", firstDir: "desc", get: (r) => r.amount },
   });
@@ -548,7 +548,7 @@ export function Ledger({
                   </td>
                   <td className="px-4 py-3"><LinkedVehicleCell vehicleId={r.vehicle_id} fallback={{ label: r.vehicle_label, plate: r.vehicle_plate, vin: r.vehicle_vin }} /></td>
                   <td className="px-4 py-3 max-lg:whitespace-nowrap">
-                    {EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category}
+                    {EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? categoryLabel(r.category)}
                   </td>
                   <td className="px-4 py-3">
                     {r.description}
@@ -615,7 +615,7 @@ export function gapPeriod(id: string): "this_month" | "last_3" | "last_12" | "al
 }
 
 function categoryLabel(value: string): string {
-  return EXPENSE_CATEGORIES.find((item) => item.value === value)?.label ?? formatStatusLabel(value);
+  return EXPENSE_CATEGORIES.find((item) => item.value === value)?.label ?? formatStatusLabel(value.replace(/_/g, " "));
 }
 
 // ------------------------------------------------------------------ form

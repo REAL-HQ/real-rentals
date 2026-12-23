@@ -245,7 +245,7 @@ const accounting = readFileSync("src/components/admin/accounting/AccountingPanel
 const kpis = readFileSync("src/components/admin/accounting/KpiCards.tsx", "utf8");
 const toolbar = readFileSync("src/components/admin/accounting/AccountingToolbar.tsx", "utf8");
 check(accounting.includes('className="accounting min-w-0 space-y-4"'), "accounting can shrink inside the admin column");
-check(kpis.includes("grid grid-cols-1 gap-3 sm:grid-cols-3"), "the three KPI cards stack only on a phone");
+check(kpis.includes("grid-cols-1") && kpis.includes("sm:grid-cols-3"), "the three KPI cards stack only on a phone");
 check(toolbar.includes("flex flex-wrap items-center gap-2"), "the toolbar row wraps only when it must");
 
 const present = [

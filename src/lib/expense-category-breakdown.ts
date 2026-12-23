@@ -1,4 +1,6 @@
 /** Display grouping for Earnings > Expenses. Pure: same net as the ledger Total. */
+import { expenseCategoryLabel } from "./expense-category-label";
+import { isVehicleCapitalExpense } from "./vehicle-purchase-expense";
 
 export type ExpenseCategorySlice = {
   key: string;
@@ -51,13 +53,14 @@ export function expenseNetAmount(row: ExpenseCategoryRow): number {
   return Math.max(0, cents) / 100;
 }
 
-export function expensesByCategory(rows: readonly ExpenseCategoryRow[]): { total: number; slices: ExpenseCategorySlice[] } {
+export function expensesByCategory(rows: readonly ExpenseCategoryRow[], scope: "operating" | "all" = "all"): { total: number; slices: ExpenseCategorySlice[] } {
   const totals = new Map<string, { label: string; amount: number }>();
   for (const row of rows) {
     const amount = expenseNetAmount(row);
     if (amount <= 0) continue;
     const key = row.category || "other";
-    const label = (row.category_label || key).trim() || "Other";
+    if (scope === "operating" && isVehicleCapitalExpense(key)) continue;
+    const label = expenseCategoryLabel(key);
     const prev = totals.get(key);
     totals.set(key, { label: prev?.label ?? label, amount: (prev?.amount ?? 0) + amount });
   }

@@ -284,6 +284,8 @@ export type FixedCostVehicle = {
   vin: string | null;
   status: string | null;
   archived_at: string | null;
+  /** vehicles.created_at. Overview prorates a mid-month addition from this day. */
+  created_at?: string | null;
   /** Listed weekly rate, used for expected revenue when nobody is renting the car. */
   weekly_rate?: number | null;
   /** The car's set monthly price (Vehicles > Pricing). When set, it is the car's monthly Rent. */
@@ -385,6 +387,10 @@ export type FixedCostCar = {
   total: number;
   /** False when any part is a Missing Cost. */
   complete: boolean;
+  /** vehicles.status. Overview leaves onboarding cars out of monthly fixed costs. */
+  status?: string | null;
+  /** vehicles.created_at. Overview prorates a mid-month addition from this day. */
+  createdAt?: string | null;
 };
 
 export type FixedCostsReport = {
@@ -848,6 +854,8 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
       goalOverride,
       total: round2(parts.reduce<number>((sum, p) => sum + (p ?? 0), 0) + renterPolicy + reserve),
       complete: parts.every((p) => p != null),
+      status: v.status ?? null,
+      createdAt: v.created_at ?? null,
     };
   });
 }

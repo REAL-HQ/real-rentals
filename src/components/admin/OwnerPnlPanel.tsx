@@ -26,6 +26,7 @@ import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { partialMonthGoalReason } from "@/lib/partial-month-goal";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
+import { isOnboardingVehicle, overviewMonthShare, vehicleCreatedDay } from "@/lib/overview-car-share";
 import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
 import { breakdownRows, type BreakdownRow } from "@/lib/earnings-breakdown";
 import type { TableRows } from "./accounting/TableBits";
@@ -225,12 +226,17 @@ export type ScaledProjected = ProjectedCarNet & { monthlyNetCents: number | null
  * goal (its override, else the fleet goal) times the same factor (by-vehicle-period projectionFactor).
  * A period with nothing to count for the car has no figure.
  */
-export function scaleCarProjection(row: Pick<PnlCarRow, "projected" | "firstRentalDate">, input: { period: VehiclePeriodInfo | null | undefined; since?: string | null | undefined; today?: string | undefined; fleetGoalCents?: number | null | undefined }): ScaledProjected | undefined {
-  if (!row.projected) return undefined;
+export function scaleCarProjection(row: Pick<PnlCarRow, "projected" | "firstRentalDate" | "createdAt" | "vehicleStatus">, input: { period: VehiclePeriodInfo | null | undefined; since?: string | null | undefined; today?: string | undefined; fleetGoalCents?: number | null | undefined }): ScaledProjected | undefined {
+  if (!row.projected || isOnboardingVehicle(row.vehicleStatus)) return undefined;
   const monthly = !row.projected.goalOverridden && input.fleetGoalCents != null ? { ...row.projected, goalCents: input.fleetGoalCents } : row.projected;
-  const factor = input.period ? projectionFactor(input.period, { firstRentalDate: row.firstRentalDate, since: input.since }, input.today ?? "") : 1;
-  const scaled = scaleProjected(monthly, factor);
-  return factor > 0 ? scaled : { ...scaled, netCents: null };
+  const created = vehicleCreatedDay(row.createdAt);
+  const first = [row.firstRentalDate, created].filter((d): d is string => !!d).sort().pop() ?? row.firstRentalDate;
+  const factor = input.period ? projectionFactor(input.period, { firstRentalDate: first, since: input.since }, input.today ?? "") : 1;
+  const monthShare = input.period && (input.period.kind === "month" || input.period.kind === "day" || input.period.kind === "week") && input.period.from
+    ? overviewMonthShare({ month: input.period.from.slice(0, 7), createdAt: row.createdAt, status: row.vehicleStatus })
+    : 1;
+  const scaled = scaleProjected(monthly, factor * monthShare);
+  return factor * monthShare > 0 ? scaled : { ...scaled, netCents: null };
 }
 
 /**

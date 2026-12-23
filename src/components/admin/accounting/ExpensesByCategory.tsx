@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SegmentPills } from "./AccountingToolbar";
 import { useServerFn } from "@tanstack/react-start";
 import { listExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import { donutTotalFontPx, expensesByCategory, type ExpenseCategorySlice } from "@/lib/expense-category-breakdown";
@@ -108,14 +109,19 @@ export function ExpensesByCategory({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read, filterKey, refreshKey, tick, previewRows]);
 
-  const { total, slices } = expensesByCategory(rows);
+  const [scope, setScope] = useState<"operating" | "all">("operating");
+  const { total, slices } = expensesByCategory(rows, scope);
   if (loading) return <p className="text-sm text-[#55555E]" data-testid="expenses-category-loading">Loading</p>;
-  if (!slices.length) return null;
+  if (!rows.length) return null;
 
   return (
     <section className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-4 sm:px-5" data-testid="expenses-by-category">
-      <h2 className="text-[15px] font-semibold text-[#111114]">Expenses By Category</h2>
-      <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-center">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold text-[#111114]">Expenses By Category</h2>
+        <SegmentPills label="Category Scope" testId="expenses-category-scope" items={[{ id: "operating", label: "Operating" }, { id: "all", label: "All" }] as const} value={scope} onChange={setScope} />
+      </div>
+      {!slices.length ? <p className="mt-4 text-sm text-[#55555E]">No Operating Costs</p> : null}
+      {slices.length ? <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-center">
         <Donut total={total} slices={slices} />
         <ul className="min-w-0 flex-1 space-y-2.5" data-testid="expenses-category-bars">
           {slices.map((slice) => (
@@ -132,7 +138,7 @@ export function ExpensesByCategory({
             </li>
           ))}
         </ul>
-      </div>
+      </div> : null}
     </section>
   );
 }

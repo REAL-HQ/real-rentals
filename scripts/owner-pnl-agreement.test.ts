@@ -126,7 +126,7 @@ describe("owner p&l and the payment-ledger month", () => {
       expensesComplete: true,
     });
     expect(owner?.current.expenses).toEqual([
-      { category: "insurance", label: "Insurance Premium", cents: 1000 },
+      { category: "insurance", label: "Insurance", cents: 1000 },
       { category: "repair", label: "Repair", cents: 10050 },
     ]);
     expect(owner?.current.coverage).toBe("complete");

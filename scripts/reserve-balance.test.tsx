@@ -76,8 +76,8 @@ describe("reserve balance rules", () => {
     for (const category of ["maintenance", "repair", "tires", "towing", "cleaning", "registration", "insurance", "gps", "fuel", "parking", "tolls", "other", "reimbursement", null]) {
       expect(countsAgainstReserve({ category, service: false })).toBe(true);
     }
-    expect([...RESERVE_EXCLUDED_CATEGORIES]).toEqual(["finance", "purchase"]);
-    for (const category of ["finance", "purchase", " Purchase "]) expect(countsAgainstReserve({ category, service: false })).toBe(false);
+    expect([...RESERVE_EXCLUDED_CATEGORIES]).toEqual(["finance", "purchase", "onboarding"]);
+    for (const category of ["finance", "purchase", " Purchase ", "onboarding"]) expect(countsAgainstReserve({ category, service: false })).toBe(false);
     expect(countsAgainstReserve({ category: "oil_change", service: true })).toBe(true);
     const out = build([cost("a", "2026-11-30", 80, "insurance"), cost("a", "2026-11-30", 60, "registration"), cost("a", "2026-11-30", 40, "tires"), cost("a", "2026-11-30", 18.18, "reimbursement"), cost("a", "2026-11-30", 50, "finance"), cost("a", "2026-11-30", 90, "purchase")]);
     expect(out.byCar.a.spentCents).toBe(19_818);
@@ -170,7 +170,7 @@ describe("reserve balance on the Owner P&L view", () => {
     // The By Vehicle Expenses lines still add up to the cell, reimbursement included.
     const v2 = v.cars.find((car) => car.id === "v2")!;
     expect(v2.expenseCents).toBe(1_818);
-    expect(v2.expenseParts).toEqual([{ category: "reimbursement", label: "Renter Reimbursements", cents: 1_818 }]);
+    expect(v2.expenseParts).toEqual([{ category: "reimbursement", label: "Reimbursement", cents: 1_818 }]);
   });
 
   test("all-time: the period and the vehicle filter do not change it, and Net is untouched", () => {

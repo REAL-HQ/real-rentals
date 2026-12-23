@@ -227,7 +227,7 @@ export function ExpenseDetailsModal({
                   <dl>
                     <DetailRow label="Vehicle"><LinkedVehicleCell vehicleId={row.vehicle_id} size="sm" fallback={{ label: row.vehicle_label ?? null, plate: row.vehicle_plate, vin: row.vehicle_vin }} /></DetailRow>
                     <DetailRow label="Date">{formatDateUs(row.incurred_on)}</DetailRow>
-                    <DetailRow label="Category">{row.category_label || expenseCategoryLabel(row.category)}</DetailRow>
+                    <DetailRow label="Category">{expenseCategoryLabel(row.category)}</DetailRow>
                     <DetailRow label="Source">{row.source_label || "Manual"}</DetailRow>
                     {row.status_note ? <DetailRow label="Status">{row.status_note}</DetailRow> : null}
                     <DetailRow label="Vendor">{vendorName ?? "-"}</DetailRow>

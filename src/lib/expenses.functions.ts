@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
 import { reimbursementExpenses, type ReimbursementMoneyRow } from "@/lib/renter-reimbursements";
 import { logAudit, diffFields } from "@/lib/audit";
-import { isVehiclePurchaseExpense } from "@/lib/vehicle-purchase-expense";
+import { isVehicleCapitalExpense } from "@/lib/vehicle-purchase-expense";
 
 // Vehicle expenses, receipts and per-vehicle P&L.
 //
@@ -15,19 +15,20 @@ import { isVehiclePurchaseExpense } from "@/lib/vehicle-purchase-expense";
 // the service role and therefore bypass RLS.
 
 export const EXPENSE_CATEGORIES = [
-  { value: "registration", label: "Registration & tags" },
-  { value: "insurance", label: "Insurance premium" },
-  { value: "maintenance", label: "Routine maintenance" },
+  { value: "registration", label: "Registration" },
+  { value: "insurance", label: "Insurance" },
+  { value: "maintenance", label: "Maintenance" },
   { value: "repair", label: "Repair" },
   { value: "tires", label: "Tires" },
   { value: "fuel", label: "Fuel" },
-  { value: "cleaning", label: "Cleaning & detailing" },
+  { value: "cleaning", label: "Cleaning" },
   { value: "towing", label: "Towing" },
-  { value: "parking", label: "Parking & storage" },
-  { value: "tolls", label: "Tolls (absorbed)" },
-  { value: "finance", label: "Finance / lease payment" },
+  { value: "parking", label: "Parking" },
+  { value: "tolls", label: "Tolls" },
+  { value: "finance", label: "Finance" },
   { value: "purchase", label: "Purchase" },
-  { value: "gps", label: "GPS & telematics" },
+  { value: "onboarding", label: "Onboarding" },
+  { value: "gps", label: "GPS" },
   { value: "reimbursement", label: "Reimbursement" },
   { value: "other", label: "Other" },
 ] as const;
@@ -374,7 +375,7 @@ async function addReimbursementExpenses(db: any, rows: VehiclePL[], from: string
   return next;
 }
 
-/** Purchase-category expenses in the window, tagged on each vehicle_pl row. Expenses stay as vehicle_pl counted them. */
+/** Purchase and onboarding expenses in the window, tagged on each vehicle_pl row. Expenses stay as vehicle_pl counted them. */
 async function addPurchaseExpenses(db: any, rows: VehiclePL[], from: string | null, to: string | null): Promise<VehiclePL[]> {
   const byCar = new Map<string, number>();
   for (let start = 0; start < 20_000; start += 1000) {
@@ -387,7 +388,7 @@ async function addPurchaseExpenses(db: any, rows: VehiclePL[], from: string | nu
       return rows;
     }
     for (const row of (data ?? []) as { vehicle_id: string | null; category: string | null; amount: string | number | null }[]) {
-      if (!row.vehicle_id || !isVehiclePurchaseExpense(row.category)) continue;
+      if (!row.vehicle_id || !isVehicleCapitalExpense(row.category)) continue;
       byCar.set(row.vehicle_id, (byCar.get(row.vehicle_id) ?? 0) + Number(row.amount ?? 0));
     }
     if (!data || data.length < 1000) break;

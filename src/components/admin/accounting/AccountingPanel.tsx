@@ -33,7 +33,8 @@ import {
   resetFilters,
   type AccountingFilters,
 } from "@/lib/accounting-filters";
-import { cardTotalsThrough, periodRangeLine, managerKpis, ownerKpis, withLedgerTolls } from "@/lib/accounting-kpis";
+import { cardTotalsThrough, periodRangeLine, managerKpis, ownerKpis, withLedgerTolls, withOperatingSplit } from "@/lib/accounting-kpis";
+import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
 import { LEDGER_EXTRA_CATEGORIES, LEDGER_SOURCE_OPTIONS } from "@/lib/accounting-expense-ledger";
 import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type ListTotals } from "@/lib/accounting-kpi-scope";
 import { EXPENSES_CHANGED_EVENT, notifyExpensesChanged } from "@/lib/expenses-changed-event";
@@ -68,6 +69,7 @@ import { WeekCalendarPanel } from "./WeekCalendar";
 import { FleetPerformancePanel } from "./FleetPerformancePanel";
 import { PricingPanel } from "./PricingPanel";
 import { VehicleRoiPanel } from "./VehicleRoiPanel";
+import { MonthlyFixedCard } from "./MonthlyFixedCard";
 import { withoutVehiclePurchaseExpenses } from "@/lib/earnings-operating";
 import { PaymentsPanel } from "../PaymentsPanel";
 import { ChargesPanel } from "../ChargesPanel";
@@ -529,9 +531,18 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   // only, and only from the list read for the filters on screen. Fees are
   // already in the card. A filtered list total already includes both, so
   // neither is added a second time. Fixed stays off the list.
-  const cardKpis = scoped && scoped.basis === "owner_pnl" && !scoped.listScope
+  const cardKpisRaw = scoped && scoped.basis === "owner_pnl" && !scoped.listScope
     ? withLedgerTolls(scoped, sharedTolls)
     : scoped;
+  const expensesLedger = state.view === "expenses" && (state.sub ?? "ledger") === "ledger";
+  const investedCents = expensesLedger
+    ? (listOnly && ledgerTotal?.page?.investedCents != null
+      ? ledgerTotal.page.investedCents
+      : source === "owner_pnl" && owner.view
+        ? capitalCentsFromExpenseGroups(owner.view.current.expenses)
+        : Math.round(vpl.rows.reduce((sum, row) => sum + (row.purchase ?? 0), 0) * 100))
+    : 0;
+  const cardKpis = expensesLedger && cardKpisRaw ? withOperatingSplit(cardKpisRaw, investedCents) : cardKpisRaw;
   const tollsPending = source === "owner_pnl" && !ownerFuture && !listOnly && !tollsNow;
   const cardStatus = kpiCardStatus({
     // The cards wait for the toll and ticket read too, so they never show the P&L without it and then jump (Dec 15 2026).
@@ -714,7 +725,18 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       {/* Cards under the toolbar (Dolmar, Nov 30 2026): tabs, Search and Filters drive everything below them. */}
       {/* Fixed is projected monthly costs only, not actuals (Dolmar t910u, Dec 1 2026): no Revenue, Expenses, Profit cards there. */}
       {/* Owner Overview keeps one KPI row in the hub. The three cards stay on the other views. */}
-      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && <KpiCards kpis={cardStatus === "ready" ? cardKpis : null} status={cardStatus} filtered={cardFilterLabels} onClear={clearFilters} onRetry={source === "owner_pnl" ? owner.retry : vpl.retry} />}
+      {!fixedView && !(state.view === "overview" && source === "owner_pnl") && (
+        <KpiCards
+          kpis={cardStatus === "ready" ? cardKpis : null}
+          status={cardStatus}
+          filtered={cardFilterLabels}
+          onClear={clearFilters}
+          onRetry={source === "owner_pnl" ? owner.retry : vpl.retry}
+          splitCapital={expensesLedger}
+          trailing={expensesLedger && tierAllows(tier, "owner") ? <MonthlyFixedCard refreshKey={refreshKey} embedded /> : null}
+        />
+      )}
+      {expensesLedger && tierAllows(tier, "owner") ? <MonthlyFixedCard refreshKey={refreshKey} billsOnly /> : null}
       <SummaryLine left={summaryLeft} right={count} note={scopeNote} />
       </>)}
 

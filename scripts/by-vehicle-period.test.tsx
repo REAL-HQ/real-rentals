@@ -244,12 +244,12 @@ describe("cell breakdowns add up to the cell", () => {
       }
     }
     const lines = expenseBreakdown(car(views.month, "v1"))!.lines;
-    expect(lines).toEqual([{ label: "Tires", cents: 15000 }, { label: "Registration And Tags", cents: 4550 }, { label: "Routine Maintenance", cents: 4000 }]);
+    expect(lines).toEqual([{ label: "Tires", cents: 15000 }, { label: "Registration", cents: 4550 }, { label: "Maintenance", cents: 4000 }]);
     expect(car(views.month, "v1").expenseCents).toBe(23550);
     // Week Dec 6 to Dec 8: registration and the second tire only. Day Dec 8: nothing.
-    expect(expenseBreakdown(car(views.week, "v1"))!.lines).toEqual([{ label: "Registration And Tags", cents: 4550 }, { label: "Tires", cents: 3000 }]);
+    expect(expenseBreakdown(car(views.week, "v1"))!.lines).toEqual([{ label: "Registration", cents: 4550 }, { label: "Tires", cents: 3000 }]);
     expect(expenseBreakdown(car(views.day, "v1"))).toBeNull();
-    expect(expenseBreakdown(car(views.nov, "v2"))!.lines).toEqual([{ label: "Cleaning And Detailing", cents: 2500 }]);
+    expect(expenseBreakdown(car(views.nov, "v2"))!.lines).toEqual([{ label: "Cleaning", cents: 2500 }]);
   });
 
   test("the period drives Revenue, Expenses, Fixed Costs and Net; Reserve and Net / Mo stay the same", () => {

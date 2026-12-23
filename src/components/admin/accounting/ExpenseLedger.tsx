@@ -233,7 +233,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     {show("category") && (
                       <td className={`${TD} text-center whitespace-nowrap`}>
                         <div className="flex justify-center">
-                          <span className="inline-flex items-center rounded-full bg-[#F4F4F6] px-2 py-0.5 text-[12px] font-medium text-[#3F3F46]">{r.category_label || expenseCategoryLabel(r.category)}</span>
+                          <span className="inline-flex items-center rounded-full bg-[#F4F4F6] px-2 py-0.5 text-[12px] font-medium text-[#3F3F46]">{expenseCategoryLabel(r.category)}</span>
                         </div>
                       </td>
                     )}
@@ -323,7 +323,7 @@ export async function ledgerRows(read: (args: { data: ReturnType<typeof ledgerRe
       const cents = Math.round(r.amount * 100) - (r.repaid_cents ?? 0);
       if (r.upcoming) upcoming += cents;
       else total += cents;
-      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", r.category_label || expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.upcoming ? r.description + " (Upcoming)" : r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
+      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.upcoming ? r.description + " (Upcoming)" : r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
     }
     if (page >= res.pages) break;
   }

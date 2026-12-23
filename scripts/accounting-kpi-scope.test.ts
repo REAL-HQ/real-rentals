@@ -125,7 +125,8 @@ describe("layout and header guards", () => {
     expect(cards).toContain("<KpiCard");
     expect(cards).toContain("items-stretch");
     expect(cards).not.toContain("accounting-kpi-detail-");
-    for (const line of ["Reserve Set-Aside", "Net After Reserve", "Operating ", "Filtered Profit", "Actuals Through"]) expect(cards).not.toContain(line);
+    for (const line of ["Reserve Set-Aside", "Net After Reserve", "Filtered Profit", "Actuals Through"]) expect(cards).not.toContain(line);
+    expect(cards).toContain('label: "Operating"');
     expect(cards).toContain("EXPENSES_HELP");
   });
   test("no sticky-header table sits inside an overflow hidden or auto card", () => {
