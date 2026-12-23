@@ -5,7 +5,7 @@ import { formatEarnings } from "@/lib/earnings-hub";
 import { vehicleSortText } from "@/lib/admin-table-sort";
 import { useTableSort } from "@/lib/use-table-sort";
 import { getVehicleRoi } from "@/lib/vehicle-roi.functions";
-import { paybackLabel, type VehicleRoiReport, type VehicleRoiRow } from "@/lib/vehicle-roi";
+import { paybackLabel, type VehicleRoiReport, type VehicleRoiRow, type VehicleRoiSpecialRow } from "@/lib/vehicle-roi";
 import { useActiveVehicleRenters, type VehicleRenterInfo } from "@/lib/use-active-vehicle-renters";
 import { KpiCard } from "../KpiCard";
 import { SortableColumnHeader } from "../SortableColumnHeader";
@@ -14,6 +14,28 @@ import { VehicleRenterCell } from "../VehicleRenterCell";
 const money = (cents: number) => formatEarnings(cents, true);
 
 type RoiPreview = VehicleRoiReport;
+
+function RoiMoneyCells({ row }: { row: Pick<VehicleRoiRow, "purchaseCostCents" | "lifetimeRevenueCents" | "operatingCostsCents" | "operatingNetCents" | "netAfterPurchaseCents" | "payback"> }) {
+  return (
+    <>
+      <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]" data-testid="vehicle-roi-purchase">{money(row.purchaseCostCents)}</td>
+      <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]">{money(row.lifetimeRevenueCents)}</td>
+      <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]">{money(row.operatingCostsCents)}</td>
+      <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]">{money(row.operatingNetCents)}</td>
+      <td className={`px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem] ${row.netAfterPurchaseCents < 0 ? "text-[#DC2626]" : ""}`}>{money(row.netAfterPurchaseCents)}</td>
+      <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap">{paybackLabel(row.payback)}</td>
+    </>
+  );
+}
+
+function SpecialRoiRow({ row, testId }: { row: VehicleRoiSpecialRow; testId: string }) {
+  return (
+    <tr className="border-t border-[#EDEDF0]" data-testid={testId}>
+      <td className="px-3 py-3 font-medium">{row.label}</td>
+      <RoiMoneyCells row={row} />
+    </tr>
+  );
+}
 
 export function VehicleRoiPanel({ refreshKey = 0, preview, previewRenters }: {
   refreshKey?: number;
@@ -45,6 +67,7 @@ export function VehicleRoiPanel({ refreshKey = 0, preview, previewRenters }: {
   const paybackHint = totals?.purchaseCostCents
     ? `${Math.round((totals.operatingNetCents / totals.purchaseCostCents) * 1000) / 10}% Payback`
     : undefined;
+  const investedHint = totals ? "Purchase & Onboarding" : undefined;
 
   return (
     <section className="space-y-3" data-testid="vehicle-roi">
@@ -54,22 +77,22 @@ export function VehicleRoiPanel({ refreshKey = 0, preview, previewRenters }: {
       {report && totals ? (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="vehicle-roi-cards">
-            <KpiCard title="Total Invested" value={money(totals.purchaseCostCents)} icon={Landmark} tone="blue" testId="vehicle-roi-invested" />
+            <KpiCard title="Total Invested" value={money(totals.purchaseCostCents)} hint={investedHint} icon={Landmark} tone="blue" testId="vehicle-roi-invested" />
             <KpiCard title="Lifetime Revenue" value={money(totals.lifetimeRevenueCents)} icon={Wallet} tone="green" testId="vehicle-roi-revenue" />
             <KpiCard title="Operating Net" value={money(totals.operatingNetCents)} icon={TrendingUp} tone="green" testId="vehicle-roi-operating" />
-            <KpiCard title="Net After Purchase" value={money(totals.netAfterPurchaseCents)} hint={paybackHint === "-" ? undefined : `${paybackHint} Payback`} icon={PiggyBank} tone={netTone} testId="vehicle-roi-net" />
+            <KpiCard title="Net After Investment" value={money(totals.netAfterPurchaseCents)} hint={paybackHint === "-" ? undefined : `${paybackHint} Payback`} icon={PiggyBank} tone={netTone} testId="vehicle-roi-net" />
           </div>
-          {rows.length === 0 ? <p className="rounded-xl border border-border bg-white p-6 text-center text-sm text-[#55555E]">No Vehicles Yet</p> : (
+          {rows.length === 0 && !report.archived && !report.company ? <p className="rounded-xl border border-border bg-white p-6 text-center text-sm text-[#55555E]">No Vehicles Yet</p> : (
             <div className="overflow-x-auto rounded-xl border border-border bg-white">
               <table className="w-full min-w-[1080px] text-[13px]">
                 <thead>
                   <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
                     <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sorted.header("vehicle")} />
-                    <SortableColumnHeader label="Purchase Cost" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("purchaseCostCents")} />
+                    <SortableColumnHeader label="Invested" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("purchaseCostCents")} />
                     <SortableColumnHeader label="Lifetime Revenue" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("lifetimeRevenueCents")} />
                     <SortableColumnHeader label="Operating Costs" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("operatingCostsCents")} />
                     <SortableColumnHeader label="Operating Net" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("operatingNetCents")} />
-                    <SortableColumnHeader label="Net After Purchase" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("netAfterPurchaseCents")} />
+                    <SortableColumnHeader label="Net After Investment" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("netAfterPurchaseCents")} />
                     <SortableColumnHeader label="Payback" align="center" className="px-3 py-2 text-center font-medium" {...sorted.header("payback")} />
                   </tr>
                 </thead>
@@ -88,15 +111,12 @@ export function VehicleRoiPanel({ refreshKey = 0, preview, previewRenters }: {
                             duration={renter?.duration ?? null}
                           />
                         </td>
-                        <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]" data-testid="vehicle-roi-purchase">{money(r.purchaseCostCents)}</td>
-                        <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]">{money(r.lifetimeRevenueCents)}</td>
-                        <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]">{money(r.operatingCostsCents)}</td>
-                        <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem]">{money(r.operatingNetCents)}</td>
-                        <td className={`px-3 py-2 text-center tabular-nums whitespace-nowrap min-w-[8.5rem] ${r.netAfterPurchaseCents < 0 ? "text-[#DC2626]" : ""}`}>{money(r.netAfterPurchaseCents)}</td>
-                        <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap">{paybackLabel(r.payback)}</td>
+                        <RoiMoneyCells row={r} />
                       </tr>
                     );
                   })}
+                  {report.archived ? <SpecialRoiRow row={report.archived} testId="vehicle-roi-archived" /> : null}
+                  {report.company ? <SpecialRoiRow row={report.company} testId="vehicle-roi-company" /> : null}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-border font-semibold" data-testid="vehicle-roi-total">

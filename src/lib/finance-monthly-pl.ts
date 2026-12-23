@@ -59,6 +59,7 @@ const EXPENSE_LABELS: Record<string, string> = {
   tolls: "Tolls Absorbed",
   finance: "Finance And Lease",
   purchase: "Purchase",
+  onboarding: "Onboarding",
   gps: "GPS And Telematics",
   reimbursement: "Reimbursement",
   other: "Other",

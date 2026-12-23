@@ -19,7 +19,7 @@ export const ACCOUNTING_VIEWS = [
   // Payments `sub=collected`.
   { id: "payments", label: "Payments" },
   { id: "expenses", label: "Expenses" },
-  // Vehicle ROI (Dolmar, Dec 23 2026): purchase cost against lifetime operating earnings.
+  // Vehicle ROI (Dolmar, Dec 23 2026): invested cost (Purchase + Onboarding) against lifetime operating earnings.
   { id: "vehicle_roi", label: "Vehicle ROI" },
   // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
   { id: "performance", label: "Performance" },

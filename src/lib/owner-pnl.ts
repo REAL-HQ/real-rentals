@@ -88,6 +88,8 @@ export type OwnerVehicleRef = {
   vin?: string | null;
   /** vehicles.status (available, maintenance, rented, ...). The same field the Vehicles page labels. */
   status?: string | null;
+  /** vehicles.created_at. Earnings Overview prorates a mid-month addition from this day. */
+  createdAt?: string | null;
 };
 export type OwnerIncomeSource = "stripe" | "cash_app" | "zelle" | "venmo" | "wire" | "cash" | "other";
 export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: string }[] = [
@@ -261,6 +263,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   tolls: "Tolls Absorbed",
   finance: "Finance And Lease",
   purchase: "Purchase",
+  onboarding: "Onboarding",
   gps: "GPS And Telematics",
   other: "Other",
   reimbursement: "Renter Reimbursements",

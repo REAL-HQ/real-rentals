@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { OWNER_PNL_ENABLED } from "@/lib/owner-pnl-flag";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
-import { isVehiclePurchaseExpense } from "@/lib/vehicle-purchase-expense";
+import { isCapitalOrOnboardingExpense } from "@/lib/vehicle-purchase-expense";
 import { buildManagerVehicleRoi, buildVehicleRoi, type VehicleRoiReport } from "@/lib/vehicle-roi";
 import { etToday } from "@/lib/money-rules";
 
@@ -13,7 +13,7 @@ export type VehicleRoiResponse =
 /**
  * Earnings > Vehicle ROI. Manager+, read only. Owners use the all-time Owner
  * P&L so Lifetime Revenue matches Overview All Time. Managers use vehicle_pl
- * plus purchase expenses. Purchase rows stay in this report.
+ * plus purchase and onboarding expenses. Those investment rows stay in this report.
  */
 export const getVehicleRoi = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -60,10 +60,10 @@ export const getVehicleRoi = createServerFn({ method: "POST" })
       supabaseAdmin.from("vehicle_expenses").select("vehicle_id,category,amount"),
     ]);
     if (plError) return { status: "unavailable", reason: "Vehicle ROI Could Not Be Loaded.", report: null };
-    if (expenses.error) return { status: "unavailable", reason: "Purchase Costs Could Not Be Loaded.", report: null };
+    if (expenses.error) return { status: "unavailable", reason: "Invested Costs Could Not Be Loaded.", report: null };
     const purchaseByCar = new Map<string, number>();
     for (const row of expenses.data ?? []) {
-      if (!isVehiclePurchaseExpense(row.category) || !row.vehicle_id) continue;
+      if (!isCapitalOrOnboardingExpense(row.category) || !row.vehicle_id) continue;
       const cents = decimalSourceCents(row.amount);
       if (cents == null) continue;
       purchaseByCar.set(row.vehicle_id, (purchaseByCar.get(row.vehicle_id) ?? 0) + cents);
