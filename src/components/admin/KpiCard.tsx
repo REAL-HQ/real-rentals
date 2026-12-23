@@ -13,8 +13,8 @@ export const KPI_CARD_TONES: Record<KpiCardTone, { bg: string; border: string; t
 };
 
 export const KPI_CARD_VALUE_CLASS = "mt-1.5 text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap sm:text-[26px]";
-/** Shared shell: 20px padding on every side so titles and 28px icons sit clear of the rounded edge. */
-export const KPI_CARD_SHELL_CLASS = "min-w-0 rounded-xl border p-5 text-left";
+/** Shared shell: 20px padding on every side so titles and 28px icons sit clear of the rounded edge. Flex column + justify-start keeps title and value on the same vertical offset whether or not a card has subtext. Grid-stretched buttons otherwise center their content. */
+export const KPI_CARD_SHELL_CLASS = "min-w-0 rounded-xl border p-5 text-left flex flex-col items-stretch justify-start";
 /** Title row height matches the 28px icon, so every card in a row shares one baseline. */
 export const KPI_CARD_TITLE_ROW_CLASS = "flex h-7 items-center justify-between gap-2";
 

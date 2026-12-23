@@ -127,6 +127,15 @@ describe("Vehicles and Drivers wiring", () => {
     expect(util).not.toContain("onClick");
   });
 
+  it("top-aligns shared KPI cards so missing subtext does not drop titles and values", () => {
+    const kpiCard = readFileSync("src/components/admin/KpiCard.tsx", "utf8");
+    expect(kpiCard).toContain('export const KPI_CARD_SHELL_CLASS = "min-w-0 rounded-xl border p-5 text-left flex flex-col items-stretch justify-start"');
+    expect(kpiCard).toContain("justify-start");
+    expect(kpiCard).toContain("items-stretch");
+    expect(kpiCard).not.toMatch(/KPI_CARD_SHELL_CLASS = "[^"]*justify-center/);
+    expect(vehiclesPanel).toContain("<KpiCard");
+  });
+
   it("filters Rented by live occupancy and returns fleet-wide stats", () => {
     expect(vehiclesFn).toContain("ON_RENT_STATUS_FILTER");
     expect(vehiclesFn).toContain("summarizeVehicleFleetStats");
