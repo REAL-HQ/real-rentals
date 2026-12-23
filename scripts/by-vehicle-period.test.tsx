@@ -118,7 +118,7 @@ describe("By Vehicle filters: Vehicle, Month, Year", () => {
     expect(shared).not.toMatch(/<select\b/);
     // The table shows the page read: there is no second read for a table period.
     expect(accounting).not.toContain("carRead");
-    expect(accounting).toContain("view: ownerFuture ? null : owner.view,");
+    expect(accounting).toContain("view: ownerFuture ? null : earningsView,");
   });
 });
 

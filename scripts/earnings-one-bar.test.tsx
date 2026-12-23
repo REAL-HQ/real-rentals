@@ -92,13 +92,13 @@ describe("one pinned filter bar drives the whole page", () => {
     expect(panel).toMatch(/pageWindow\?\.preset === "custom" \? \{ period: "custom" as const, from: pageWindow\.from, through: pageWindow\.through \}/);
     // The cards and the report below use the page read; so does the By Vehicle table (no table read of its own).
     // One statement (lib/earnings-metrics.ts) feeds the cards and the table.
-    expect(panel).toContain("buildEarningsStatement({ view: owner.view, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope })");
-    expect(panel).toContain("kpisFromStatement(statement.period, { refundsCents: owner.view.current.refundsCents, reserveCents: ownerKpis(owner.view).reserveCents, cars: statement.carCounts })");
+    expect(panel).toContain("buildEarningsStatement({ view: earningsView, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope })");
+    expect(panel).toContain("kpisFromStatement(statement.period, { refundsCents: earningsView.current.refundsCents, reserveCents: ownerKpis(earningsView).reserveCents, cars: statement.carCounts })");
     const header = readFileSync(new URL("../src/components/admin/accounting/EarningsHubHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("revenueCents: period.revenueCents,");
     expect(header).toContain("profitCents: period.actualNetCents,");
     expect(panel).toContain("{...(statement ? { statement, earningsScope, breakdownTolls } : {})}");
-    expect(panel).toContain("view: ownerFuture ? null : owner.view,");
+    expect(panel).toContain("view: ownerFuture ? null : earningsView,");
     expect(panel).toContain("period: pagePeriod,");
     expect(panel).not.toContain("carRead");
     expect(panel).not.toContain("useState<EarningsHubScope>");

@@ -19,6 +19,8 @@ export const ACCOUNTING_VIEWS = [
   // Payments `sub=collected`.
   { id: "payments", label: "Payments" },
   { id: "expenses", label: "Expenses" },
+  // Vehicle ROI (Dolmar, Dec 23 2026): purchase cost against lifetime operating earnings.
+  { id: "vehicle_roi", label: "Vehicle ROI" },
   // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
   { id: "performance", label: "Performance" },
   // Pricing suggestions (Dolmar t993u, Dec 4 2026): read only, Owner tier staff.
@@ -57,7 +59,7 @@ export const DEFAULT_REPORT_VIEW: ReportView = "by_car";
  * Coordinators see nothing.
  */
 export const ACCOUNTING_MIN_TIER: StaffTier = "manager";
-export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", payments: "manager", expenses: "manager", performance: "manager", pricing: "owner" };
+export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", payments: "manager", expenses: "manager", vehicle_roi: "manager", performance: "manager", pricing: "owner" };
 export const SUBTAB_MIN_TIER: Record<ExpenseSubtab, StaffTier> = { ledger: "manager", fixed: "owner", reimbursements: "manager" };
 
 /**

@@ -25,7 +25,7 @@ describe("sidebar", () => {
   });
   test("managers and owners still reach Payments through Earnings", () => {
     expect(accountingViewsFor("manager").map((view) => view.id)).toContain("payments");
-    expect(accountingViewsFor("owner").map((view) => view.id)).toEqual(["overview", "payments", "expenses", "performance", "pricing"]);
+    expect(accountingViewsFor("owner").map((view) => view.id)).toEqual(["overview", "payments", "expenses", "vehicle_roi", "performance", "pricing"]);
     expect(visibleTabs("coordinator").some((tab) => tab.id === "payments")).toBe(false);
     expect(resolveAdminTab({ urlTab: "payments", tier: "manager", navTabs: visibleTabs("manager") })).toBe("accounting");
     expect(resolveAdminTab({ urlTab: "payments", tier: "coordinator", navTabs: visibleTabs("coordinator") })).toBe("overview");
@@ -34,7 +34,7 @@ describe("sidebar", () => {
 
 describe("earnings tabs", () => {
   test("Payments replaces Revenue", () => {
-    expect(accountingViewsFor("owner").map((view) => view.label)).toEqual(["Overview", "Payments", "Expenses", "Performance", "Pricing"]);
+    expect(accountingViewsFor("owner").map((view) => view.label)).toEqual(["Overview", "Payments", "Expenses", "Vehicle ROI", "Performance", "Pricing"]);
     expect(resolveAccountingState({ view: "payments" }, "owner").view).toBe("payments");
     expect(resolveAccountingState({ view: "revenue" }, "owner").view).toBe("payments");
     expect(hub).toContain("View Payments");

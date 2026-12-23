@@ -99,7 +99,7 @@ export function accountingFilterSearch(f: AccountingFilters): Omit<AccountingFil
 export function filtersFor(state: { view: AccountingState["view"]; sub: string | null }, source: "owner_pnl" | "vehicle_pl" | null): AccountingFilterKey[] {
   if (state.view === "overview") return source === "owner_pnl" ? ["period", "vehicle", "renter", "source", "category"] : ["period"];
   if (state.view === "payments") return state.sub === "collected" ? ["period", "vehicle", "renter", "source", "status"] : [];
-  if (state.view === "performance" || state.view === "pricing") return [];
+  if (state.view === "performance" || state.view === "pricing" || state.view === "vehicle_roi") return [];
   if (state.sub === "fixed") return [];
   if (state.sub === "reimbursements") return ["period", "vehicle", "renter", "source"];
   return ["period", "vehicle", "category", "source", "vendor", "status"];

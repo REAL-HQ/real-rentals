@@ -29,6 +29,7 @@ import { aheadForMonth, companyCostsOn, fleetMonthlyFixedCents, metricsScope, mo
 import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope";
 import { buildWeeklyHub, chartWeekSpan, chartWeekStarts, earningsWeekTitle, weekStartOf } from "@/lib/earnings-week";
 import { weekChartFigures } from "@/lib/earnings-week-chart";
+import { withoutVehiclePurchaseExpenses } from "@/lib/earnings-operating";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 import { EarningsChart } from "./EarningsChart";
@@ -156,7 +157,7 @@ export function EarningsHubHeader({
   }, !!span);
   const outlookLive = useEarningsOutlook(!!span, day, moneyTick);
   const shownPair = useShownPair({ key: pnlRead.key, pnl: pnlRead.view, outlook: outlookLive.data }, pnlRead.refreshing || outlookLive.refreshing);
-  const read = { ...pnlRead, view: shownPair.pnl };
+  const read = { ...pnlRead, view: shownPair.pnl ? withoutVehiclePurchaseExpenses(shownPair.pnl) : shownPair.pnl };
   const outlookRead = { ...outlookLive, data: shownPair.outlook };
   // The years on the chart: the selected year, or under All Years every year from the first one with data.
   const chartYears = useMemo<number[]>(() => {
