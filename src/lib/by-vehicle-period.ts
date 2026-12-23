@@ -227,13 +227,19 @@ export function monthShare(from: string, through: string): number {
  *         the end of the year), so the goal covers the same days as the Projected Net it is compared with.
  * A car that was never rented counts from `since`. 0 when nothing of the period is counted.
  */
-export function projectionFactor(period: Pick<VehicleTablePeriod, "kind" | "from" | "end">, car: { firstRentalDate?: string | null | undefined; since?: string | null | undefined }, today: string): number {
+export function projectionFactor(period: Pick<VehicleTablePeriod, "kind" | "from" | "end">, car: { firstRentalDate?: string | null | undefined; since?: string | null | undefined; createdAt?: string | null | undefined; vehicleStatus?: string | null | undefined }, today: string): number {
+  if ((car.vehicleStatus ?? "").trim().toLowerCase() === "onboarding") return 0;
   const since = validDay(car.since) ? car.since : null;
   const first = validDay(car.firstRentalDate) ? car.firstRentalDate : null;
-  const carStart = [since, first].filter((d): d is string => !!d).sort().pop() ?? null;
+  const createdRaw = typeof car.createdAt === "string" ? car.createdAt.slice(0, 10) : null;
+  const createdDay = validDay(createdRaw) ? createdRaw : null;
+  const carStart = [since, first, createdDay].filter((d): d is string => !!d).sort().pop() ?? null;
   if (period.kind === "all") return carStart && validDay(today) ? monthShare(carStart, `${today.slice(0, 4)}-12-31`) : 0;
   if (!period.from || !period.end) return 0;
-  if (period.kind !== "year") return monthShare(period.from, period.end);
+  if (period.kind !== "year") {
+    const start = createdDay && createdDay > period.from ? createdDay : period.from;
+    return start > period.end ? 0 : monthShare(start, period.end);
+  }
   const start = carStart && carStart > period.from ? carStart : period.from;
   return monthShare(start, period.end);
 }

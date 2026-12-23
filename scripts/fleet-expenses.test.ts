@@ -185,8 +185,8 @@ describe("rules", () => {
     const fn = readFileSync("src/lib/expenses.functions.ts", "utf8");
     const ui = [...fn.matchAll(/\{ value: "([a-z]+)", label:/g)].map((m) => m[1]);
     expect([...rules.FLEET_EXPENSE_CATEGORIES]).toEqual(ui);
-    // The latest migration that sets the check (Reimbursement added Dec 9 2026). The database order is not the menu order.
-    const mig = readFileSync("drizzle/migrations/0031_add_vehicle_expenses_reimbursement_category.sql", "utf8");
+    // The latest migration that sets the check (Onboarding added Dec 23 2026). The database order is not the menu order.
+    const mig = readFileSync("supabase/migrations/20261223120000_vehicle_expenses_onboarding_category.sql", "utf8");
     const check = /category IN \(([\s\S]*?)\)\);/.exec(mig)![1];
     expect([...check.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()).toEqual([...ui].sort());
   });

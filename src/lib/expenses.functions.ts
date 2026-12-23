@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireManager } from "@/lib/roles.server";
 import { reimbursementExpenses, type ReimbursementMoneyRow } from "@/lib/renter-reimbursements";
 import { logAudit, diffFields } from "@/lib/audit";
-import { isVehiclePurchaseExpense } from "@/lib/vehicle-purchase-expense";
+import { isCapitalOrOnboardingExpense } from "@/lib/vehicle-purchase-expense";
 
 // Vehicle expenses, receipts and per-vehicle P&L.
 //
@@ -27,6 +27,7 @@ export const EXPENSE_CATEGORIES = [
   { value: "tolls", label: "Tolls (absorbed)" },
   { value: "finance", label: "Finance / lease payment" },
   { value: "purchase", label: "Purchase" },
+  { value: "onboarding", label: "Onboarding" },
   { value: "gps", label: "GPS & telematics" },
   { value: "reimbursement", label: "Reimbursement" },
   { value: "other", label: "Other" },
@@ -322,7 +323,7 @@ export type VehiclePL = {
   net: number;
   days_on_rent: number;
   utilization: number | null;
-  /** Purchase-category expenses in the same window, dollars. Overview leaves these out of Expenses. */
+  /** Purchase and Onboarding expenses in the same window, dollars. Overview leaves these out of Expenses. */
   purchase?: number;
 };
 
@@ -374,7 +375,7 @@ async function addReimbursementExpenses(db: any, rows: VehiclePL[], from: string
   return next;
 }
 
-/** Purchase-category expenses in the window, tagged on each vehicle_pl row. Expenses stay as vehicle_pl counted them. */
+/** Purchase and Onboarding expenses in the window, tagged on each vehicle_pl row. Expenses stay as vehicle_pl counted them. */
 async function addPurchaseExpenses(db: any, rows: VehiclePL[], from: string | null, to: string | null): Promise<VehiclePL[]> {
   const byCar = new Map<string, number>();
   for (let start = 0; start < 20_000; start += 1000) {
@@ -387,7 +388,7 @@ async function addPurchaseExpenses(db: any, rows: VehiclePL[], from: string | nu
       return rows;
     }
     for (const row of (data ?? []) as { vehicle_id: string | null; category: string | null; amount: string | number | null }[]) {
-      if (!row.vehicle_id || !isVehiclePurchaseExpense(row.category)) continue;
+      if (!row.vehicle_id || !isCapitalOrOnboardingExpense(row.category)) continue;
       byCar.set(row.vehicle_id, (byCar.get(row.vehicle_id) ?? 0) + Number(row.amount ?? 0));
     }
     if (!data || data.length < 1000) break;

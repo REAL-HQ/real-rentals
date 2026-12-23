@@ -214,7 +214,7 @@ const EXPENSE_LABELS: Record<string, string> = {
 };
 
 /** Categories that are the company's own costs and never charged against a partner. */
-export const NON_PARTNER_EXPENSE_CATEGORIES = new Set(["finance", "purchase"]);
+export const NON_PARTNER_EXPENSE_CATEGORIES = new Set(["finance", "purchase", "onboarding"]);
 
 /**
  * A partner sees date, category label and amount. Vendor, description,

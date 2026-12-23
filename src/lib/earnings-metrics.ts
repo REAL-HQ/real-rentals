@@ -5,7 +5,7 @@
  * Stripe, no React. Amounts are whole cents.
  *
  *   Revenue (Collected)   verified Stripe charges + recorded payments, refunds taken off
- *   Expenses              vehicle expenses (purchase costs left out) + fixed costs + company costs
+ *   Expenses              vehicle expenses (purchase and onboarding costs left out) + fixed costs + company costs
  *                         (Stripe fees, tolls and tickets, overhead not split by car)
  *   Actual Net            Revenue - Expenses
  *   Projected Revenue     Revenue + Upcoming + Overdue
@@ -13,8 +13,10 @@
  *                         - toll and ticket bills a renter still owes us (pass-through, below)
  *
  * Fixed costs (GPS, insurance, Spare Trackers) are flat monthly fees: each counts IN FULL from the
- * 1st of its month, never by the day (Dolmar, Dec 8 2026). So the month now running already holds
- * all of its fixed costs and has none ahead; only a month wholly in the future has them ahead.
+ * 1st of its month, never by the day (Dolmar, Dec 8 2026), except a car added mid-month, whose first
+ * month is prorated from created_at (Dolmar, Dec 23 2026). Onboarding-status cars take no monthly
+ * fixed costs. So the month now running already holds its fixed costs and has none ahead; only a
+ * month wholly in the future has them ahead.
  *   Projected Net         Projected Revenue - Projected Expenses
  *
  * A finished period has nothing upcoming, nothing overdue and no fixed costs ahead, so its
@@ -207,9 +209,10 @@ export function remainingFixedCents(monthlyCents: number, scope: Pick<MetricsSco
   return total;
 }
 
-/** A fleet car's configured monthly fixed costs (GPS + commercial insurance + renter insurance), cents. 0 for a car out of the fleet. */
-export function carMonthlyFixedCents(car: Pick<PnlCarRow, "fixedMonthly" | "inFleet">): number {
+/** A fleet car's configured monthly fixed costs (GPS + commercial insurance + renter insurance), cents. 0 for a car out of the fleet or still Onboarding. */
+export function carMonthlyFixedCents(car: Pick<PnlCarRow, "fixedMonthly" | "inFleet" | "vehicleStatus">): number {
   if (car.inFleet === false || !car.fixedMonthly) return 0;
+  if ((car.vehicleStatus ?? "").trim().toLowerCase() === "onboarding") return 0;
   return car.fixedMonthly.gpsCents + car.fixedMonthly.commercialCents + car.fixedMonthly.renterCents;
 }
 
@@ -461,7 +464,9 @@ export function buildEarningsStatement(input: { view: StatementView; tollsCents:
   const gone: { car: PnlCarRow; parts: MetricParts }[] = [];
   for (const car of view.cars) {
     const p = carParts(car, scoped, scope, fixedOn);
-    if (car.inFleet === false) { if (hasActivity(p)) gone.push({ car, parts: p }); } else cars.push({ kind: "car", car, parts: p, metrics: earningsMetrics(p) });
+    if ((car.vehicleStatus ?? "").trim().toLowerCase() === "onboarding") { if (hasActivity(p)) cars.push({ kind: "car", car, parts: p, metrics: earningsMetrics(p) }); }
+    else if (car.inFleet === false) { if (hasActivity(p)) gone.push({ car, parts: p }); }
+    else cars.push({ kind: "car", car, parts: p, metrics: earningsMetrics(p) });
   }
   const archivedParts = gone.reduce((sum, row) => addParts(sum, row.parts), ZERO_PARTS);
   const archived: ArchivedMetricsRow | null = gone.length

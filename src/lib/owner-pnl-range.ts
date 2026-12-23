@@ -15,7 +15,8 @@ import { periodRentersByCar, type PeriodRenter } from "@/lib/by-vehicle-renter";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
-import { purchaseCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
+import { capitalOrOnboardingCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
+import { isOnboardingVehicleStatus, vehicleCreatedDay } from "@/lib/overview-vehicle-costs";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
 import { NOT_RENTED_STATUSES, RENTED_STATUSES, firstRentedDayInRange } from "@/lib/partial-month-goal";
 import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-through";
@@ -148,10 +149,13 @@ export type PnlCarRow = {
   periodRenter?: PeriodRenter | null;
   /** vehicles.status today (maintenance, available, ...). Labels the line under the plate when nobody has the car. */
   vehicleStatus?: string | null;
+  /** Eastern day of vehicles.created_at. Scales Overview fixed costs and the $1,000 goal in the first month. */
+  createdAt?: string | null;
   /**
    * True while the car is still in the fleet: vehicles.archived_at is empty and vehicles.status is
    * not sold, retired, totaled or archived (fixed-costs isInFleet). By Vehicle lists every such car,
    * even with nothing in the period, and hides the others. Set when Fixed Costs are on.
+   * Onboarding-status cars stay listed on Vehicle ROI; Overview leaves them off the fleet list.
    */
   inFleet?: boolean;
 };
@@ -166,7 +170,7 @@ export type PnlTrendPoint = {
   /** Stripe fees charged in this point's net. 0 when a filter keeps them out; null when they did not load. */
   feesCents?: number | null;
   netCents: number | null;
-  /** Vehicle purchase expenses in this point. Earnings Overview subtracts them; the raw P&L keeps them. */
+  /** Vehicle purchase and onboarding expenses in this point. Earnings Overview subtracts them; the raw P&L keeps them. */
   purchaseCents?: number;
 };
 
@@ -187,7 +191,7 @@ export type PnlExpenseMonth = {
   revenueCents?: number | null;
   /** Refunds for the same days. Null when they did not load. */
   refundsCents?: number | null;
-  /** Vehicle purchase expenses in this month. Earnings Overview subtracts them. */
+  /** Vehicle purchase and onboarding expenses in this month. Earnings Overview subtracts them. */
   purchaseCents?: number;
 };
 
@@ -549,11 +553,14 @@ export function buildOwnerPnlView(input: {
   // Every car still in the fleet is listed, even with nothing in the period (Dolmar, Dec 8 2026). The
   // Fixed Costs basis holds exactly those cars. A renter, source or category filter narrows the list
   // to cars with matching activity, as before.
-  const fleetIds = fixedBasis ? new Set(fixedBasis.cars.map((car) => car.vehicleId)) : null;
-  const listFleet = !!fleetIds && !filter.driverId && !filter.source && !filter.category;
-  const ids = new Set<string>([...rangeRows.keys(), ...lifetime.keys(), ...(listFleet && fleetIds ? fleetIds : [])]);
-  const purchases = new Map((directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
   const directoryVehicles = new Map((directory.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
+  const fleetIds = fixedBasis ? new Set(fixedBasis.cars.map((car) => car.vehicleId)) : null;
+  const overviewFleetIds = fleetIds
+    ? new Set([...fleetIds].filter((id) => !isOnboardingVehicleStatus(directoryVehicles.get(id)?.status)))
+    : null;
+  const listFleet = !!overviewFleetIds && !filter.driverId && !filter.source && !filter.category;
+  const ids = new Set<string>([...rangeRows.keys(), ...lifetime.keys(), ...(listFleet && overviewFleetIds ? overviewFleetIds : [])]);
+  const purchases = new Map((directory.purchases ?? []).map((row) => [row.vehicleId, row.priceCents]));
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
   // Projected Net / Mo: one row per fleet car, straight from the Fixed Costs basis this read already loaded.
   const projectedByCar = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, projectedCarNet(car)]));
@@ -612,12 +619,13 @@ export function buildOwnerPnlView(input: {
       currentRenter: currentRenters.get(id) ?? null,
       periodRenter: periodRenters.get(id) ?? null,
       vehicleStatus: vehicle?.status ?? null,
+      createdAt: vehicleCreatedDay(vehicle?.createdAt) ?? vehicle?.createdAt ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
       firstRentalDate: firstRentals.get(id) ?? null,
       firstRentedDayInRange: firstRentedDayInRange(directory.rentals, id, input.range.current.from, input.range.current.through),
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
-      ...(projectedByCar.has(id) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
+      ...(projectedByCar.has(id) && !isOnboardingVehicleStatus(vehicle?.status) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
       rentedInRange: rentedInRange(directory.rentals, id, input.range.current.from, input.range.current.through, filter.driverId),
       daysIdle: Math.max(0, spanDays - rented),
@@ -651,7 +659,7 @@ export function buildOwnerPnlView(input: {
       ...(fixedBasis ? { fixedCents: fixedExpense } : {}),
       feesCents: built ? built.feesCents : null,
       netCents: built?.netCents != null && fx ? built.netCents - fixedExpense : built?.netCents ?? null,
-      purchaseCents: purchaseCentsFromExpenseGroups(built?.expenses),
+      purchaseCents: capitalOrOnboardingCentsFromExpenseGroups(built?.expenses),
     };
   });
 
@@ -686,7 +694,7 @@ export function buildOwnerPnlView(input: {
       expensesCents: operatingCents !== null && feesCents !== null ? operatingCents + fixedCents + feesCents : null,
       revenueCents: built?.revenueCents ?? null,
       refundsCents: built?.refundsCents ?? null,
-      purchaseCents: purchaseCentsFromExpenseGroups(built?.expenses),
+      purchaseCents: capitalOrOnboardingCentsFromExpenseGroups(built?.expenses),
     }];
   });
 
@@ -717,7 +725,7 @@ export function buildOwnerPnlView(input: {
       ...(fixedBasis ? { fixedCents: fixedExpense } : {}),
       feesCents: built ? built.feesCents : null,
       netCents: built?.netCents != null && fx ? built.netCents - fixedExpense : built?.netCents ?? null,
-      purchaseCents: purchaseCentsFromExpenseGroups(built?.expenses),
+      purchaseCents: capitalOrOnboardingCentsFromExpenseGroups(built?.expenses),
     };
   };
   const periodFrom = input.range.current.from;
@@ -802,7 +810,7 @@ export function buildOwnerPnlView(input: {
       feesCents: allTimeMonth.feesCents,
       netCents: allTimeMonth.netCents !== null && fxAll ? allTimeMonth.netCents - reserveSetAside(fxAll.line).expenseCents : allTimeMonth.netCents,
       ...(fxAll ? { fixedCents: reserveSetAside(fxAll.line).expenseCents } : {}),
-      purchaseCents: purchaseCentsFromExpenseGroups(allTimeMonth.expenses),
+      purchaseCents: capitalOrOnboardingCentsFromExpenseGroups(allTimeMonth.expenses),
     },
     fixed: fixedBasis && fxAll
       ? { since: fixedBasis.since, current: fxCurrent?.line ?? null, previous: fxPrevious?.line ?? null, allTime: fxAll.line, excludedCents: coveredExpenses?.excludedCents ?? 0, excludedCount: coveredExpenses?.excludedCount ?? 0, months: fxAll.months, spareMonthly: fixedBasis.spareMonthly, ...(fixedBasis.netGoal != null ? { netGoal: fixedBasis.netGoal } : {}) }

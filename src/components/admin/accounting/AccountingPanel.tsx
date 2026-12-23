@@ -225,7 +225,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   const outlookLive = useEarningsOutlook(ownerOverview, day, moneyTick);
   const shownPair = useShownPair({ key: ownerRead.key, pnl: ownerRead.view, outlook: outlookLive.data }, ownerRead.refreshing || outlookLive.refreshing);
   const owner = { ...ownerRead, view: shownPair.pnl };
-  // Overview operating figures leave vehicle purchase costs out. Expenses cards keep the raw P&L.
+  // Overview operating figures leave vehicle purchase and onboarding costs out. Expenses cards keep the raw P&L.
   const earningsView = ownerOverview && owner.view ? withoutVehiclePurchaseExpenses(owner.view) : owner.view;
   const outlookRead = { ...outlookLive, data: shownPair.outlook };
   // By Vehicle follows the page's one filter bar: it shows the page read, for the page period and vehicle.
@@ -250,7 +250,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     fleetGoalCents: savedGoal == null ? null : Math.round(savedGoal * 100),
   } : undefined;
   const vplRead = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
-  // Manager Overview leaves purchase costs out of Expenses and Profit. The Expenses tab keeps them.
+  // Manager Overview leaves purchase and onboarding costs out of Expenses and Profit. The Expenses tab keeps them.
   const vpl = source === "vehicle_pl" && state.view === "overview"
     ? {
       ...vplRead,

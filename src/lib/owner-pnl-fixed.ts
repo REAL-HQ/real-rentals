@@ -1,5 +1,6 @@
 import { computeCarNet, type FixedCostCar } from "./fixed-costs";
 import { decimalSourceCents } from "./unified-finance-live-mapping";
+import { isOnboardingVehicleStatus, monthActiveShare, overviewFixedBookedOn, vehicleCreatedDay } from "./overview-vehicle-costs";
 import {
   buildOwnerPnlMonth,
   spanWindow,
@@ -189,6 +190,8 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
     return month;
   };
 
+  const vehiclesById = new Map((input.directory.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
+
   return function fixedFor(window: Pick<OwnerPnlWindow, "from" | "through">, revenueKnown: boolean, vehicleId: string | null): FixedForWindow {
     const byCar: Record<string, FixedLineCents> = {};
     const months: FixedMonth[] = [];
@@ -206,7 +209,18 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         const expenses = known ? (row?.expenseCents ?? 0) / 100 : null;
         monthCars.push({ vehicleId: car.vehicleId, revenue, expenses });
         if (vehicleId && car.vehicleId !== vehicleId) continue;
-        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction, costFraction: seg.costFraction });
+        const vehicle = vehiclesById.get(car.vehicleId);
+        if (isOnboardingVehicleStatus(vehicle?.status)) continue;
+        const createdDay = vehicleCreatedDay(vehicle?.createdAt);
+        const share = monthActiveShare(createdDay, seg.month);
+        const bookedOn = overviewFixedBookedOn({ month: seg.month, since: input.basis.since, createdDay });
+        const holdsBooked = seg.from <= bookedOn && bookedOn <= seg.through;
+        const costFraction = holdsBooked ? share : 0;
+        const dim = daysInMonth(Number(seg.month.slice(0, 4)), Number(seg.month.slice(5, 7)));
+        const activeFrom = createdDay && createdDay > seg.from ? createdDay : seg.from;
+        const activeDays = activeFrom > seg.through ? 0 : Number(seg.through.slice(8, 10)) - Number(activeFrom.slice(8, 10)) + 1;
+        const fraction = createdDay && dim > 0 ? Math.max(0, activeDays) / dim : seg.fraction;
+        const net = computeCarNet({ car, revenue, expenses, fraction, costFraction });
         const carLine: FixedLineCents = {
           commercialCents: cents(net.roamlyCost),
           renterCents: cents(net.renterCost),

@@ -225,10 +225,11 @@ export type ScaledProjected = ProjectedCarNet & { monthlyNetCents: number | null
  * goal (its override, else the fleet goal) times the same factor (by-vehicle-period projectionFactor).
  * A period with nothing to count for the car has no figure.
  */
-export function scaleCarProjection(row: Pick<PnlCarRow, "projected" | "firstRentalDate">, input: { period: VehiclePeriodInfo | null | undefined; since?: string | null | undefined; today?: string | undefined; fleetGoalCents?: number | null | undefined }): ScaledProjected | undefined {
+export function scaleCarProjection(row: Pick<PnlCarRow, "projected" | "firstRentalDate" | "createdAt" | "vehicleStatus">, input: { period: VehiclePeriodInfo | null | undefined; since?: string | null | undefined; today?: string | undefined; fleetGoalCents?: number | null | undefined }): ScaledProjected | undefined {
   if (!row.projected) return undefined;
+  if ((row.vehicleStatus ?? "").trim().toLowerCase() === "onboarding") return undefined;
   const monthly = !row.projected.goalOverridden && input.fleetGoalCents != null ? { ...row.projected, goalCents: input.fleetGoalCents } : row.projected;
-  const factor = input.period ? projectionFactor(input.period, { firstRentalDate: row.firstRentalDate, since: input.since }, input.today ?? "") : 1;
+  const factor = input.period ? projectionFactor(input.period, { firstRentalDate: row.firstRentalDate, since: input.since, createdAt: row.createdAt, vehicleStatus: row.vehicleStatus }, input.today ?? "") : 1;
   const scaled = scaleProjected(monthly, factor);
   return factor > 0 ? scaled : { ...scaled, netCents: null };
 }

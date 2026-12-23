@@ -103,7 +103,7 @@ describe("shared cell is used in every list", () => {
     expect(panel).not.toContain('label: "By Car"');
   });
   test("accounting and list sources carry plate, VIN and photo onto the cell", () => {
-    expect(src("lib/owner-pnl.server.ts")).toContain('"id,year,make,model,license_plate,vin,status"');
+    expect(src("lib/owner-pnl.server.ts")).toContain('"id,year,make,model,license_plate,vin,status,created_at"');
     expect(src("lib/owner-pnl.server.ts")).toContain("loadVehicleThumbnailPaths");
     expect(src("lib/owner-pnl-range.ts")).toContain("vinLast6: vinLast6(vehicle?.vin) || null");
     expect(src("components/admin/ExpensesPanel.tsx")).toContain("plate: r.license_plate");
