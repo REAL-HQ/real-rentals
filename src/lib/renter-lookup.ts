@@ -1,4 +1,4 @@
-import { etYmd, paymentVehicleId, type OwnerCharge, type OwnerPaymentLink, type OwnerPnlDirectory, type OwnerRentalLink } from "@/lib/owner-pnl";
+import { etYmd, paymentVehicleId, type OwnerCharge, type OwnerPaymentLink, type OwnerPnlDirectory, type OwnerRentalLink, type VehicleSwapLink } from "@/lib/owner-pnl";
 
 /**
  * Who paid an income line (t902u). One renter key everywhere in Accounting:
@@ -57,7 +57,7 @@ function index(directory: Pick<OwnerPnlDirectory, "rentals" | "people"> & { appl
   return built;
 }
 
-type Dir = Pick<OwnerPnlDirectory, "rentals" | "people"> & { applications?: ApplicationRef[] };
+type Dir = Pick<OwnerPnlDirectory, "rentals" | "people"> & { applications?: ApplicationRef[]; swaps?: VehicleSwapLink[] };
 
 /** A user id or an application id, as the one renter key. Null when it names nobody we know. */
 export function renterKey(id: string | null | undefined, directory: Dir): string | null {
@@ -100,7 +100,7 @@ export function renterOfPayment(payment: OwnerPaymentLink, directory: Dir): stri
   const viaRental = payment.rentalId ? renterOfRental(ix.rentalById.get(payment.rentalId), directory) : null;
   if (viaRental) return viaRental;
   const day = (payment.paidDate ?? payment.dueDate ?? "").slice(0, 10);
-  return renterOnVehicleDate(paymentVehicleId(payment, directory.rentals), day, directory);
+  return renterOnVehicleDate(paymentVehicleId(payment, directory.rentals, directory.swaps ?? []), day, directory);
 }
 
 function single(ids: (string | null)[]): string | null {
@@ -144,7 +144,7 @@ export function renterOfCharge(
     if (who) return who;
   }
   // 4. Whoever had the car that day.
-  const car = vehicleId ?? single(hits.map((payment) => paymentVehicleId(payment, directory.rentals)));
+  const car = vehicleId ?? single(hits.map((payment) => paymentVehicleId(payment, directory.rentals, directory.swaps ?? [])));
   return renterOnVehicleDate(car, etYmd(new Date(charge.created * 1000)), directory);
 }
 

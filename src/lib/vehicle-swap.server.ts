@@ -33,6 +33,7 @@ import {
   swapErrorText,
   swapGate,
   swapNoticeText,
+  swapProbeInstalled,
   type SwapGate,
   type SwapHandoverInput,
 } from "@/lib/vehicle-swap";
@@ -76,18 +77,19 @@ export async function loadSwapGate(admin: Admin): Promise<SwapGate> {
   try {
     const t = await admin.from(VEHICLE_SWAPS_TABLE).select("id").limit(1);
     if (!t.error) {
-      // A null status is refused by the function's first line, before any
-      // read or write; a missing function answers PGRST202 / 42883 instead.
+      // An invalid status is refused by the function's first line, before any
+      // read or write. Args stay non-null so PostgREST always receives the
+      // full signature (a missing function answers PGRST202 / 42883).
       const probe = await admin.rpc(VEHICLE_SWAP_FN, {
         _swap_id: "00000000-0000-0000-0000-000000000000",
-        _from_vehicle_status: null,
-        _return_miles: null,
-        _pickup_miles: null,
-        _return_fuel: null,
-        _pickup_fuel: null,
-        _actor: null,
+        _from_vehicle_status: "__probe__",
+        _return_miles: 0,
+        _pickup_miles: 0,
+        _return_fuel: "",
+        _pickup_fuel: "",
+        _actor: "00000000-0000-0000-0000-000000000000",
       });
-      installed = /invalid_vehicle_status/.test(String(probe?.error?.message ?? ""));
+      installed = swapProbeInstalled(probe);
     }
   } catch {
     installed = false;

@@ -32,6 +32,7 @@ import {
   paymentSource,
   paymentVehicleId,
   previousMonth,
+  rentalVehicleOnDay,
   shiftFinanceDate,
   spanWindow,
   type OwnerCharge,
@@ -43,6 +44,7 @@ import {
   type OwnerPnlWindow,
   type OwnerRentalLink,
   type OwnerRevenueLine,
+  type VehicleSwapLink,
 } from "@/lib/owner-pnl";
 
 /**
@@ -575,7 +577,7 @@ export function buildOwnerPnlView(input: {
     const rangeRow = rangeRows.get(id);
     const life = lifetime.get(id);
     const vehicle = directoryVehicles.get(id);
-    const rented = daysRented(directory.rentals, id, input.range.current.from, input.range.current.through);
+    const rented = daysRented(directory.rentals, id, input.range.current.from, input.range.current.through, directory.swaps ?? []);
     const revenue = rangeRow?.incomeCents ?? 0;
     const expense = rangeRow?.expenseCents ?? 0;
     const refund = rangeRow?.refundsCents ?? 0;
@@ -623,7 +625,7 @@ export function buildOwnerPnlView(input: {
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) && !isOnboardingVehicle(vehicle?.status) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
-      rentedInRange: rentedInRange(directory.rentals, id, input.range.current.from, input.range.current.through, filter.driverId),
+      rentedInRange: rentedInRange(directory.rentals, id, input.range.current.from, input.range.current.through, filter.driverId, directory.swaps ?? []),
       daysIdle: Math.max(0, spanDays - rented),
       utilizationPct: spanDays > 0 ? Math.round((rented / spanDays) * 1000) / 10 : null,
       paybackPct: price && price > 0 ? Math.round((allNet / price) * 1000) / 10 : null,
@@ -952,14 +954,18 @@ export function currentRenterByCar(directory: Pick<OwnerPnlDirectory, "rentals" 
 
 function narrowDirectory(directory: OwnerPnlDirectory, filter: PnlFilter): OwnerPnlDirectory {
   if (!filter.vehicleId && !filter.driverId) return directory;
+  const swaps = directory.swaps ?? [];
+  const rentalOnCar = (rental: OwnerRentalLink, vehicleId: string) =>
+    rental.vehicleId === vehicleId
+    || swaps.some((swap) => swap.rentalId === rental.id && (swap.fromVehicleId === vehicleId || swap.toVehicleId === vehicleId));
   const rentals = directory.rentals.filter((rental) => (
-    (!filter.vehicleId || rental.vehicleId === filter.vehicleId)
+    (!filter.vehicleId || rentalOnCar(rental, filter.vehicleId))
     && (!filter.driverId || rental.driverId === filter.driverId)
   ));
   const vehicleIds = new Set(rentals.map((rental) => rental.vehicleId).filter((id): id is string => !!id));
   if (filter.vehicleId) vehicleIds.add(filter.vehicleId);
   const payments = directory.payments.filter((payment) => {
-    const vehicle = paymentVehicleId(payment, directory.rentals);
+    const vehicle = paymentVehicleId(payment, directory.rentals, swaps);
     const driver = driverOf(payment, directory);
     if (filter.vehicleId && vehicle !== filter.vehicleId) return false;
     if (filter.driverId && driver !== filter.driverId) return false;
@@ -1150,7 +1156,7 @@ function unattributedRows(
     const status = (payment.status ?? "").trim().toLowerCase();
     if (status !== "paid" && status !== "refunded") continue;
     if ((payment.type ?? "").trim().toLowerCase() === "deposit") continue;
-    const vehicle = paymentVehicleId(payment, directory.rentals);
+    const vehicle = paymentVehicleId(payment, directory.rentals, directory.swaps ?? []);
     // Any renter link at all (even one we cannot name) keeps the row off No Car, as before.
     const driver = payment.driverId || driverOf(payment, directory);
     if (vehicle || driver) continue;
@@ -1178,7 +1184,7 @@ export function receivablesSnapshot(directory: OwnerPnlDirectory, filter: PnlFil
   const rentalMatches = (rental: OwnerRentalLink) =>
     (!filter.vehicleId || rental.vehicleId === filter.vehicleId) && (!filter.driverId || rental.driverId === filter.driverId);
   const paymentMatches = (payment: OwnerPaymentLink) =>
-    (!filter.vehicleId || paymentVehicleId(payment, directory.rentals) === filter.vehicleId)
+    (!filter.vehicleId || paymentVehicleId(payment, directory.rentals, directory.swaps ?? []) === filter.vehicleId)
     && (!filter.driverId || driverOf(payment, directory) === filter.driverId);
   const live = withoutSupersededCharges(directory.payments).filter((payment) => {
     if (isReservationRow(payment)) return false;
@@ -1244,14 +1250,13 @@ export function firstRentalByCar(rentals: readonly Pick<OwnerRentalLink, "vehicl
 }
 
 /** Was the car out on a rental on any day of the range? Same rule as daysRented; a Renter filter keeps only that renter's rentals. */
-export function rentedInRange(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string, driverId?: string | null): boolean {
-  return daysRented(driverId ? rentals.filter((r) => r.driverId === driverId) : rentals, vehicleId, from, through) > 0;
+export function rentedInRange(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string, driverId?: string | null, swaps: readonly VehicleSwapLink[] = []): boolean {
+  return daysRented(driverId ? rentals.filter((r) => r.driverId === driverId) : rentals, vehicleId, from, through, swaps) > 0;
 }
 
-function daysRented(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string): number {
+function daysRented(rentals: OwnerRentalLink[], vehicleId: string, from: string, through: string, swaps: readonly VehicleSwapLink[] = []): number {
   const days = new Set<string>();
   for (const rental of rentals) {
-    if (rental.vehicleId !== vehicleId) continue;
     const status = (rental.status ?? "").trim().toLowerCase();
     if (NOT_RENTED.has(status) || (status && !RENTED.has(status))) continue;
     const start = (rental.startDate ?? "").slice(0, 10);
@@ -1265,7 +1270,7 @@ function daysRented(rentals: OwnerRentalLink[], vehicleId: string, from: string,
     const right = end < through ? end : through;
     if (left > right) continue;
     for (let day = left; day && day <= right;) {
-      days.add(day);
+      if (rentalVehicleOnDay(rental, day, swaps) === vehicleId) days.add(day);
       if (day === right) break;
       const next = shiftFinanceDate(day, 1);
       if (!next || next <= day) break;

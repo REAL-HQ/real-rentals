@@ -86,6 +86,7 @@ describe("gate", () => {
     expect(lib.swapGate(true, { enabled: "true" }).enabled).toBe(false);
     expect(lib.swapGate(true, { enabled: 1 }).enabled).toBe(false);
     expect(lib.swapGate(true, { enabled: true }).enabled).toBe(true);
+    expect(lib.swapGate(true, '{"enabled": true}').enabled).toBe(true);
     expect(lib.swapGate(false, { enabled: true }).reason).toContain(lib.VEHICLE_SWAP_MIGRATION);
   });
   test("loadSwapGate: missing table or missing function is not installed; errors fail closed", async () => {
@@ -99,8 +100,11 @@ describe("gate", () => {
     const g2 = await m.loadSwapGate(ok);
     expect(g2.installed).toBe(true);
     expect(g2.enabled).toBe(true);
-    // The probe never names a real swap and passes a null status.
-    expect(ok.rpcCalls[0].args._from_vehicle_status).toBeNull();
+    // The probe never names a real swap and is refused on the status check.
+    expect(ok.rpcCalls[0].args._from_vehicle_status).toBe("__probe__");
+    expect(ok.rpcCalls[0].args._swap_id).toBe("00000000-0000-0000-0000-000000000000");
+    const wrapped = fakeDb(seed({ app_settings: [{ key: "vehicle_swap", value: { enabled: true } }] }), { rpc: () => ({ data: null, error: { code: "P0001", message: "Database error", details: "invalid_vehicle_status" } }) });
+    expect((await m.loadSwapGate(wrapped)).enabled).toBe(true);
   });
   test("every write refuses while off, before it reads or writes", async () => {
     const db = fakeDb(seed());

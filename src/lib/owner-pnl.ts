@@ -453,7 +453,8 @@ export function paymentVehicleId(payment: OwnerPaymentLink, rentals: OwnerRental
   return rental?.vehicleId ?? null;
 }
 
-function vehicleOnPaymentDate(rental: OwnerRentalLink | undefined, paidOn: string | null | undefined, swaps: readonly VehicleSwapLink[]): string | null {
+/** The car this rental had on an Eastern Time day, from completed swaps. */
+export function rentalVehicleOnDay(rental: OwnerRentalLink | undefined, paidOn: string | null | undefined, swaps: readonly VehicleSwapLink[] = []): string | null {
   if (!rental) return null;
   const mine = swaps
     .filter((swap) => swap.rentalId === rental.id && swap.completedAt)
@@ -465,6 +466,10 @@ function vehicleOnPaymentDate(rental: OwnerRentalLink | undefined, paidOn: strin
   const done = mine.filter((swap) => (etDay(swap.completedAt) ?? String(swap.completedAt).slice(0, 10)) <= day);
   if (!done.length) return mine[0]!.fromVehicleId ?? rental.vehicleId;
   return done[done.length - 1]!.toVehicleId ?? rental.vehicleId;
+}
+
+function vehicleOnPaymentDate(rental: OwnerRentalLink | undefined, paidOn: string | null | undefined, swaps: readonly VehicleSwapLink[]): string | null {
+  return rentalVehicleOnDay(rental, paidOn, swaps);
 }
 
 /**
@@ -529,26 +534,33 @@ export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], 
       if (vehicles.size > 1) return { kind: "unattributed", conflict: true };
     }
   }
-  const paymentHits = payments.filter((payment) => payment.vehicleId && (
+  const chargeDay = etYmd(new Date(charge.created * 1000));
+  const paymentHits = payments.filter((payment) => (
     (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId)
     || (charge.invoiceId && payment.invoiceId === charge.invoiceId)
     || (charge.subscriptionId && payment.subscriptionId === charge.subscriptionId)
   ));
   const subscriptionHits = charge.subscriptionId
-    ? rentals.filter((rental) => rental.vehicleId && rental.subscriptionId === charge.subscriptionId)
+    ? rentals.filter((rental) => rental.subscriptionId === charge.subscriptionId)
     : [];
-  const ids = new Set<string>([
-    ...paymentHits.map((payment) => payment.vehicleId as string),
-    ...subscriptionHits.map((rental) => rental.vehicleId as string),
-  ]);
-  if (paymentHits.length || subscriptionHits.length) {
+  // A linked payment's car wins. After a swap the rental names the new car, so
+  // mixing that pointer with the payment's old car would unattribute the charge.
+  if (paymentHits.length) {
+    const ids = new Set(paymentHits.map((payment) => paymentVehicleId(payment, rentals, swaps)).filter((id): id is string => Boolean(id)));
+    if (ids.size > 1) return { kind: "unattributed", conflict: true };
+    if (ids.size === 1) {
+      if (paymentHits.some((payment) => payment.type === "deposit") && paymentHits.some((payment) => payment.type !== "deposit")) return { kind: "unattributed", conflict: true };
+      if (paymentHits.every((payment) => payment.type === "deposit")) return { kind: "deposit" };
+      return { kind: "vehicle", vehicleId: [...ids][0]! };
+    }
+  }
+  if (subscriptionHits.length) {
+    const ids = new Set(subscriptionHits.map((rental) => rentalVehicleOnDay(rental, chargeDay, swaps)).filter((id): id is string => Boolean(id)));
     if (ids.size !== 1) return { kind: "unattributed", conflict: true };
-    if (paymentHits.some((payment) => payment.type === "deposit") && paymentHits.some((payment) => payment.type !== "deposit")) return { kind: "unattributed", conflict: true };
-    if (paymentHits.length > 0 && paymentHits.every((payment) => payment.type === "deposit")) return { kind: "deposit" };
     return { kind: "vehicle", vehicleId: [...ids][0]! };
   }
-  const customerHits = charge.customerId ? rentals.filter((rental) => rental.vehicleId && rental.customerId === charge.customerId) : [];
-  const customers = new Set(customerHits.map((rental) => rental.vehicleId as string));
+  const customerHits = charge.customerId ? rentals.filter((rental) => rental.customerId === charge.customerId) : [];
+  const customers = new Set(customerHits.map((rental) => rentalVehicleOnDay(rental, chargeDay, swaps)).filter((id): id is string => Boolean(id)));
   if (customers.size > 1) return { kind: "unattributed", conflict: true };
   if (customers.size === 1) return { kind: "vehicle", vehicleId: [...customers][0]! };
   return { kind: "unattributed", conflict: false };

@@ -98,8 +98,20 @@ export const SWAP_OFF_MESSAGE = "Vehicle Swap is off. It turns on after the data
 
 /** Only an explicit `{ "enabled": true }` turns it on. Anything else is off. */
 export function readSwapSetting(v: unknown): { enabled: boolean } {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  let raw: unknown = v;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { return { enabled: false }; }
+  }
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   return { enabled: o.enabled === true };
+}
+
+/** The handover function answered, so the migration is installed. */
+export function swapProbeInstalled(probe: { error?: { message?: unknown; details?: unknown; hint?: unknown; code?: unknown } | null } | null | undefined): boolean {
+  const err = probe?.error;
+  if (!err) return false;
+  const text = [err.message, err.details, err.hint, err.code].map((x) => String(x ?? "")).join(" ");
+  return /invalid_vehicle_status|swap_not_found/.test(text);
 }
 
 export function swapGate(installed: boolean, settingValue: unknown): SwapGate {
