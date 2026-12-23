@@ -114,7 +114,7 @@ export async function loadOwnerPnlDirectory(
       return query;
     }, signal),
     readPages(async (cursor) => {
-      let query = supabase.from("vehicles").select("id,year,make,model,license_plate,vin,status").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("vehicles").select("id,year,make,model,license_plate,vin,status,created_at").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
@@ -205,7 +205,7 @@ export async function loadOwnerPnlDirectory(
       reason: row.reason, notes: row.notes, netCollected: row.net_collected,
     })),
     vehicles: vehicles.map((row) => ({
-      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin, status: row.status ?? null,
+      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin, status: row.status ?? null, createdAt: row.created_at ?? null,
     })),
     refunds: refunds.map((row) => ({
       id: row.id, amount: row.amount, status: row.status, createdAt: row.created_at, paymentIds: row.payment_ids ?? [],

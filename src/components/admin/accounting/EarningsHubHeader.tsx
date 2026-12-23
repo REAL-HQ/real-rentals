@@ -604,7 +604,7 @@ function KpiRow({
           />
         ) : null}
       />
-      <KpiCard id="projected-net" label="Projected Net" tone="blue" help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
+      <KpiCard id="projected-net" label="Projected Net" tone={projectedNet != null && projectedNet < 0 ? "red" : "blue"} help={PROJECTED_NET_HELP} value={loading ? null : money(projectedNet, outlookFailed && projectedNet == null)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} count={!loading && kpis?.projectedCars != null ? { n: kpis.projectedCars, help: PROJECTED_CARS_HELP } : null} />
     </div>
     </div>
   );

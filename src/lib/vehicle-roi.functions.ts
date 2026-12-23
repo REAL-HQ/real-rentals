@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { OWNER_PNL_ENABLED } from "@/lib/owner-pnl-flag";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
-import { isVehiclePurchaseExpense } from "@/lib/vehicle-purchase-expense";
+import { isVehicleCapitalExpense } from "@/lib/vehicle-purchase-expense";
 import { buildManagerVehicleRoi, buildVehicleRoi, type VehicleRoiReport } from "@/lib/vehicle-roi";
 import { etToday } from "@/lib/money-rules";
 
@@ -11,9 +11,9 @@ export type VehicleRoiResponse =
   | { status: "unavailable"; reason: string; report: null };
 
 /**
- * Earnings > Vehicle ROI. Manager+, read only. Owners use the all-time Owner
+ * Earnings > ROI. Manager+, read only. Owners use the all-time Owner
  * P&L so Lifetime Revenue matches Overview All Time. Managers use vehicle_pl
- * plus purchase expenses. Purchase rows stay in this report.
+ * plus purchase and onboarding expenses. Those rows stay in this report.
  */
 export const getVehicleRoi = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -41,7 +41,7 @@ export const getVehicleRoi = createServerFn({ method: "POST" })
         loadFixed: async () => (await import("./fixed-costs.server")).loadFixedPnlBasis(),
       });
       if (pnl.status !== "ready" || !pnl.view) {
-        return { status: "unavailable", reason: pnl.status === "unavailable" ? pnl.reason : "Vehicle ROI Could Not Be Loaded.", report: null };
+        return { status: "unavailable", reason: pnl.status === "unavailable" ? pnl.reason : "ROI Could Not Be Loaded.", report: null };
       }
       let tollsCents = 0;
       try {
@@ -55,15 +55,18 @@ export const getVehicleRoi = createServerFn({ method: "POST" })
       return { status: "ready", report: buildVehicleRoi(pnl.view, tollsCents) };
     }
 
-    const [{ data: plRows, error: plError }, expenses] = await Promise.all([
+    const [{ data: plRows, error: plError }, expenses, vehicles] = await Promise.all([
       supabaseAdmin.rpc("vehicle_pl", {}),
       supabaseAdmin.from("vehicle_expenses").select("vehicle_id,category,amount"),
+      supabaseAdmin.from("vehicles").select("id,status,archived_at,weekly_rate"),
     ]);
-    if (plError) return { status: "unavailable", reason: "Vehicle ROI Could Not Be Loaded.", report: null };
-    if (expenses.error) return { status: "unavailable", reason: "Purchase Costs Could Not Be Loaded.", report: null };
+    if (plError) return { status: "unavailable", reason: "ROI Could Not Be Loaded.", report: null };
+    if (expenses.error) return { status: "unavailable", reason: "Invested Costs Could Not Be Loaded.", report: null };
+    const fleet = new Map((vehicles.data ?? []).map((row) => [row.id, !row.archived_at && !["sold", "retired", "totaled", "archived"].includes(String(row.status ?? ""))]));
+    const weekly = new Map((vehicles.data ?? []).map((row) => [row.id, row.weekly_rate == null ? null : Number(row.weekly_rate)]));
     const purchaseByCar = new Map<string, number>();
     for (const row of expenses.data ?? []) {
-      if (!isVehiclePurchaseExpense(row.category) || !row.vehicle_id) continue;
+      if (!isVehicleCapitalExpense(row.category) || !row.vehicle_id) continue;
       const cents = decimalSourceCents(row.amount);
       if (cents == null) continue;
       purchaseByCar.set(row.vehicle_id, (purchaseByCar.get(row.vehicle_id) ?? 0) + cents);
@@ -86,6 +89,8 @@ export const getVehicleRoi = createServerFn({ method: "POST" })
       expenseCents: Math.round(Number(row.expenses ?? 0) * 100),
       maintenanceCents: Math.round(Number(row.maintenance ?? 0) * 100),
       purchaseCostCents: purchaseByCar.get(row.vehicle_id) ?? 0,
+      inFleet: fleet.get(row.vehicle_id) ?? true,
+      weeklyRate: weekly.get(row.vehicle_id) ?? null,
     }));
     return { status: "ready", report: buildManagerVehicleRoi({ cars }) };
   });

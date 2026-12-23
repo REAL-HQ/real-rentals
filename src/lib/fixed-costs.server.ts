@@ -15,7 +15,7 @@ export async function loadFixedCostsReport(options: { skipInsuranceFollowUps?: b
   const [overridesQ, goalQ, vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
     supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle(),
     supabaseAdmin.from("app_settings").select("value").eq("key", NET_GOAL_SETTING).maybeSingle(),
-    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate").limit(FETCH_LIMIT),
+    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate,created_at").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
     admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,updated_at").eq("active", true).limit(FETCH_LIMIT),
   ]);

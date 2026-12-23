@@ -21,6 +21,8 @@ export type AccountingKpis = {
   expensesCents: number | null;
   /** revenue - refunds - expenses. The P&L net, never recomputed differently. */
   profitCents: number | null;
+  /** Purchase + Onboarding capital in this period, cents. Set on Earnings > Expenses. */
+  investedCents?: number;
   /**
    * Toll and ticket bills for this period. The Earnings tiles, the Owner P&L
    * statement, and the owner statement CSV all subtract this same figure from Net.
@@ -133,6 +135,19 @@ export function managerKpis(totals: { revenue: number; expenses: number; mainten
 export function kpisReconcile(k: AccountingKpis): boolean {
   if (k.revenueCents === null || k.refundsCents === null || k.expensesCents === null || k.profitCents === null) return true;
   return k.revenueCents - k.refundsCents - k.expensesCents === k.profitCents;
+}
+
+/**
+ * Earnings > Expenses: Purchase and Onboarding stay on the ledger, but Operating
+ * and Profit leave them out so buying a car never makes a profitable month look
+ * upside down. Invested is that capital spend.
+ */
+export function withOperatingSplit<T extends AccountingKpis>(kpis: T, investedCents: number): T {
+  const invested = Number.isSafeInteger(investedCents) ? Math.max(0, investedCents) : 0;
+  if (kpis.expensesCents == null) return { ...kpis, investedCents: invested };
+  const operating = kpis.expensesCents - invested;
+  const profitCents = kpis.revenueCents == null || kpis.refundsCents == null ? kpis.profitCents : kpis.revenueCents - kpis.refundsCents - operating;
+  return { ...kpis, investedCents: invested, expensesCents: operating, operatingCents: kpis.operatingCents == null ? null : kpis.operatingCents - invested, profitCents };
 }
 
 export type KpiTone = "good" | "bad" | "muted";

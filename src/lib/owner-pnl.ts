@@ -88,6 +88,8 @@ export type OwnerVehicleRef = {
   vin?: string | null;
   /** vehicles.status (available, maintenance, rented, ...). The same field the Vehicles page labels. */
   status?: string | null;
+  /** vehicles.created_at. Overview prorates a mid-month addition from this day. */
+  createdAt?: string | null;
 };
 export type OwnerIncomeSource = "stripe" | "cash_app" | "zelle" | "venmo" | "wire" | "cash" | "other";
 export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: string }[] = [
@@ -249,21 +251,24 @@ export type OwnerPnlReport = {
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
-  registration: "Registration And Tags",
-  insurance: "Insurance Premium",
-  maintenance: "Routine Maintenance",
+  registration: "Registration",
+  insurance: "Insurance",
+  maintenance: "Maintenance",
   repair: "Repair",
   tires: "Tires",
   fuel: "Fuel",
-  cleaning: "Cleaning And Detailing",
+  cleaning: "Cleaning",
   towing: "Towing",
-  parking: "Parking And Storage",
-  tolls: "Tolls Absorbed",
-  finance: "Finance And Lease",
+  parking: "Parking",
+  tolls: "Tolls",
+  finance: "Finance",
   purchase: "Purchase",
-  gps: "GPS And Telematics",
+  onboarding: "Onboarding",
+  gps: "GPS",
   other: "Other",
-  reimbursement: "Renter Reimbursements",
+  reimbursement: "Reimbursement",
+  fees: "Fees",
+  ticket: "Ticket",
 };
 const REFUND_SKIP = new Set(["pending", "failed", "canceled", "cancelled"]);
 const COLLECTED = new Set(["paid", "refunded"]);
@@ -335,7 +340,7 @@ export function categoryLabel(category: string | null): string {
   if (!category?.trim()) return "Uncategorized";
   const known = CATEGORY_LABELS[category.trim().toLowerCase()];
   if (known) return known;
-  return category.trim().split(/[_\s]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(" ");
+  return category.trim().split(/[_\s]+/).filter(Boolean).map((word) => word.toUpperCase() === "GPS" ? "GPS" : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(" ");
 }
 
 /** Eastern calendar date of an instant (money-rules.ts etYmdOf, the one ET day helper). */

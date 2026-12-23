@@ -47,19 +47,20 @@ const PAID = new Set(["paid", "refunded"]);
 const OTHER_TYPES = new Set(["other", "toll", "damage", "fee", "reservation"]);
 
 const EXPENSE_LABELS: Record<string, string> = {
-  registration: "Registration And Tags",
-  insurance: "Insurance Premium",
-  maintenance: "Routine Maintenance",
+  registration: "Registration",
+  insurance: "Insurance",
+  maintenance: "Maintenance",
   repair: "Repair",
   tires: "Tires",
   fuel: "Fuel",
-  cleaning: "Cleaning And Detailing",
+  cleaning: "Cleaning",
   towing: "Towing",
-  parking: "Parking And Storage",
-  tolls: "Tolls Absorbed",
-  finance: "Finance And Lease",
+  parking: "Parking",
+  tolls: "Tolls",
+  finance: "Finance",
   purchase: "Purchase",
-  gps: "GPS And Telematics",
+  onboarding: "Onboarding",
+  gps: "GPS",
   reimbursement: "Reimbursement",
   other: "Other",
 };

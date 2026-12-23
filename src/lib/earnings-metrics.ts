@@ -5,7 +5,7 @@
  * Stripe, no React. Amounts are whole cents.
  *
  *   Revenue (Collected)   verified Stripe charges + recorded payments, refunds taken off
- *   Expenses              vehicle expenses (purchase costs left out) + fixed costs + company costs
+ *   Expenses              vehicle expenses (purchase and onboarding costs left out) + fixed costs + company costs
  *                         (Stripe fees, tolls and tickets, overhead not split by car)
  *   Actual Net            Revenue - Expenses
  *   Projected Revenue     Revenue + Upcoming + Overdue
@@ -45,6 +45,7 @@ import { ledgerTollCents, reserveSetAside } from "./owner-pnl-fixed";
 import type { OwnerPnlView, PnlCarRow, PnlExpenseMonth } from "./owner-pnl-range";
 import { reserveFor } from "./reserve-balance";
 import { weekEndOf } from "./earnings-week";
+import { isOnboardingVehicle, overviewMonthShare } from "./overview-car-share";
 
 /** The raw amounts every figure is made of. One set per car row, per month, or per period. */
 export type MetricParts = {
@@ -207,10 +208,28 @@ export function remainingFixedCents(monthlyCents: number, scope: Pick<MetricsSco
   return total;
 }
 
-/** A fleet car's configured monthly fixed costs (GPS + commercial insurance + renter insurance), cents. 0 for a car out of the fleet. */
-export function carMonthlyFixedCents(car: Pick<PnlCarRow, "fixedMonthly" | "inFleet">): number {
-  if (car.inFleet === false || !car.fixedMonthly) return 0;
+/** A fleet car's configured monthly fixed costs (GPS + commercial insurance + renter insurance), cents. 0 for a car out of the fleet or still onboarding. */
+export function carMonthlyFixedCents(car: Pick<PnlCarRow, "fixedMonthly" | "inFleet" | "vehicleStatus">): number {
+  if (car.inFleet === false || !car.fixedMonthly || isOnboardingVehicle(car.vehicleStatus)) return 0;
   return car.fixedMonthly.gpsCents + car.fixedMonthly.commercialCents + car.fixedMonthly.renterCents;
+}
+
+/** Remaining fixed costs for one car, prorated in the month the car was added. */
+export function remainingFixedCentsForCar(car: Pick<PnlCarRow, "fixedMonthly" | "inFleet" | "vehicleStatus" | "createdAt">, scope: Pick<MetricsScope, "fromMonth" | "endMonth" | "today"> & { week?: MetricsScope["week"] }): number {
+  const monthly = carMonthlyFixedCents(car);
+  if (!monthly) return 0;
+  if (scope.week) {
+    const first = scope.week.end.slice(0, 8) + "01";
+    if (!(first > scope.today && first >= scope.week.from && first <= scope.week.end)) return 0;
+    return Math.round(monthly * overviewMonthShare({ month: first.slice(0, 7), createdAt: car.createdAt, status: car.vehicleStatus }));
+  }
+  const current = scope.today.slice(0, 7);
+  let month = scope.fromMonth && scope.fromMonth > current ? scope.fromMonth : current;
+  let total = 0;
+  for (let guard = 0; guard < 240 && month <= scope.endMonth; guard++, month = nextMonth(month)) {
+    total += Math.round(remainingFixedForMonth(monthly, month, scope.today) * overviewMonthShare({ month, createdAt: car.createdAt, status: car.vehicleStatus }));
+  }
+  return total;
 }
 
 export type ScopedOutlook = {
@@ -372,7 +391,7 @@ export function periodParts(view: StatementView, tollsCents: number | null | und
   const spare = fixedLine?.spareCents ?? 0;
   const fixedOn = !!fixedLine;
   const spareMonthlyCents = fixedOn && companyCostsOn(scope) ? Math.round((view.fixed?.spareMonthly ?? 0) * 100) : 0;
-  const carsAhead = fixedOn ? view.cars.reduce((sum, car) => sum + remainingFixedCents(carMonthlyFixedCents(car), scope), 0) : 0;
+  const carsAhead = fixedOn ? view.cars.reduce((sum, car) => sum + remainingFixedCentsForCar(car, scope), 0) : 0;
   return {
     collectedCents: c.revenueCents ?? 0,
     refundsCents: c.refundsCents ?? 0,
@@ -439,7 +458,7 @@ function carParts(car: PnlCarRow, scoped: ScopedOutlook | null, scope: MetricsSc
     companyCents: 0,
     upcomingCents: owed?.upcomingCents ?? 0,
     overdueCents: owed?.overdueCents ?? 0,
-    remainingFixedCents: fixedOn ? remainingFixedCents(carMonthlyFixedCents(car), scope) : 0,
+    remainingFixedCents: fixedOn ? remainingFixedCentsForCar(car, scope) : 0,
     reimbursableCents: 0,
   };
 }
@@ -461,7 +480,9 @@ export function buildEarningsStatement(input: { view: StatementView; tollsCents:
   const gone: { car: PnlCarRow; parts: MetricParts }[] = [];
   for (const car of view.cars) {
     const p = carParts(car, scoped, scope, fixedOn);
-    if (car.inFleet === false) { if (hasActivity(p)) gone.push({ car, parts: p }); } else cars.push({ kind: "car", car, parts: p, metrics: earningsMetrics(p) });
+    if (car.inFleet === false) { if (hasActivity(p)) gone.push({ car, parts: p }); }
+    else if (isOnboardingVehicle(car.vehicleStatus) && !hasActivity(p)) { /* Onboarding cars stay off Overview until they are in service. */ }
+    else cars.push({ kind: "car", car, parts: p, metrics: earningsMetrics(p) });
   }
   const archivedParts = gone.reduce((sum, row) => addParts(sum, row.parts), ZERO_PARTS);
   const archived: ArchivedMetricsRow | null = gone.length

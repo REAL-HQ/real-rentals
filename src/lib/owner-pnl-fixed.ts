@@ -1,4 +1,5 @@
 import { computeCarNet, type FixedCostCar } from "./fixed-costs";
+import { overviewMonthShare } from "./overview-car-share";
 import { decimalSourceCents } from "./unified-finance-live-mapping";
 import {
   buildOwnerPnlMonth,
@@ -206,7 +207,8 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         const expenses = known ? (row?.expenseCents ?? 0) / 100 : null;
         monthCars.push({ vehicleId: car.vehicleId, revenue, expenses });
         if (vehicleId && car.vehicleId !== vehicleId) continue;
-        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction, costFraction: seg.costFraction });
+        const share = overviewMonthShare({ month: seg.month, createdAt: car.createdAt, status: car.status });
+        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction * share, costFraction: seg.costFraction * share });
         const carLine: FixedLineCents = {
           commercialCents: cents(net.roamlyCost),
           renterCents: cents(net.renterCost),

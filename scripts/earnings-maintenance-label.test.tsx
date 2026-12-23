@@ -50,7 +50,7 @@ describe("CurrentRenter", () => {
     expect(panel).toContain("<CurrentRenter renter={row.periodRenter} />");
     expect(panel).toContain('renter: row.periodRenter?.name ?? (row.inFleet === false ? null : "Unassigned")');
     const server = readFileSync(new URL("../src/lib/owner-pnl.server.ts", import.meta.url), "utf8");
-    expect(server).toContain('select("id,year,make,model,license_plate,vin,status")');
+    expect(server).toContain('select("id,year,make,model,license_plate,vin,status,created_at")');
   });
 });
 

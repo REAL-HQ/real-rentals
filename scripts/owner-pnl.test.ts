@@ -85,7 +85,7 @@ describe("monthly owner p&l", () => {
       refundsComplete: true,
     });
     expect(report?.current.expenses).toEqual([
-      { category: "insurance", label: "Insurance Premium", cents: 1000 },
+      { category: "insurance", label: "Insurance", cents: 1000 },
       { category: "repair", label: "Repair", cents: 10050 },
     ]);
     expect(report?.previous).toMatchObject({ revenueCents: 10000, expenseCents: 100, refundsCents: 0, netCents: 9900 });

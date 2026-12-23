@@ -160,7 +160,7 @@ describe("Pages never keep last month's numbers on an open page", () => {
   test("Accounting reads by Eastern day and the Fixed tab has no actuals cards", () => {
     const src = read("src/components/admin/accounting/AccountingPanel.tsx");
     expect(src).toContain("useEasternDay()");
-    expect(src).toMatch(/!fixedView && !\(state\.view === "overview" && source === "owner_pnl"\) && <KpiCards/);
+    expect(src).toMatch(/!fixedView && !\(state\.view === "overview" && source === "owner_pnl"\) && \(\s*<KpiCards/);
     // The cards are icon, label and amount only (t1160u): no period line, so no period prop.
     expect(src).not.toContain("period={periodWithBasis(filters, dayNow)}");
     const hook = read("src/components/admin/OwnerPnlPanel.tsx");

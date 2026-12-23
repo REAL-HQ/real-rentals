@@ -23,6 +23,7 @@ export const FLEET_EXPENSE_CATEGORIES = [
   "tolls",
   "finance",
   "purchase",
+  "onboarding",
   "gps",
   "reimbursement",
   "other",

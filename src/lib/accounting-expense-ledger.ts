@@ -32,6 +32,8 @@ import { stripeFeeCostCents, type OwnerFeeTxn } from "./owner-pnl-fees";
 import { TOLLS_TICKETS_LEDGER_ENABLED } from "./tolls-tickets-flag";
 import type { ExpenseSort } from "./accounting-expense-query";
 import { collectedNet } from "./money-rules";
+import { expenseCategoryLabel } from "./expense-category-label";
+import { isVehicleCapitalExpense } from "./vehicle-purchase-expense";
 import { PASS_THROUGH_VOID, reimbursedExpenseCents, splitPassThrough } from "./pass-through";
 
 export const TOLL_DEDUPE_DAYS = 14;
@@ -190,6 +192,8 @@ export type AssembledLedger = {
   repaidTollsCents: number;
   /** Rows dated after today (ET), cents. Listed and tagged Upcoming, left out of every total above. Null when totalCents is null. */
   upcomingCents: number | null;
+  /** Purchase and Onboarding rows in the same total, cents. Null when totalCents is null. */
+  investedCents: number | null;
 };
 
 /** Eastern calendar date of an instant. Null when the value is not a time. */
@@ -328,7 +332,7 @@ function manualDraft(row: ManualExpenseInput): LedgerDraft | null {
     source: "manual",
     sourceLabel: LEDGER_SOURCE_LABEL.manual,
     category: row.category,
-    categoryLabel: "",
+    categoryLabel: expenseCategoryLabel(row.category),
     description: row.description ?? "",
     amount,
     incurred_on: row.incurred_on,
@@ -392,7 +396,7 @@ function reimbursementDraft(part: ReimbursementExpensePart): LedgerDraft {
     source: "reimbursement",
     sourceLabel: LEDGER_SOURCE_LABEL.reimbursement,
     category: "reimbursement",
-    categoryLabel: "Renter Reimbursements",
+    categoryLabel: "Reimbursement",
     description: "Renter Reimbursement",
     amount: part.cents / 100,
     incurred_on: part.paidOn,
@@ -588,6 +592,10 @@ export function assembleLedger(input: {
     repaidTollIds,
     repaidTollsCents,
     upcomingCents: complete ? rows.reduce((sum, row) => (row.upcoming ? sum + Math.round(row.amount * 100) - (row.repaidCents ?? 0) : sum), 0) : null,
+    investedCents: complete ? rows.reduce((sum, row) => {
+      if (row.upcoming || !isVehicleCapitalExpense(row.category)) return sum;
+      return sum + Math.round(row.amount * 100) - (row.repaidCents ?? 0);
+    }, 0) : null,
   };
 }
 
@@ -606,7 +614,7 @@ export function sortLedger(
   const sign = dir === "asc" ? 1 : -1;
   const text = (row: LedgerDraft) => {
     if (sort === "amount") return "";
-    if (sort === "category") return row.categoryLabel || row.category;
+    if (sort === "category") return row.categoryLabel || expenseCategoryLabel(row.category);
     if (sort === "source") return row.sourceLabel;
     if (sort === "vehicle") return labelOf(labels?.vehicle, row.vehicle_id, "Company");
     if (sort === "vendor") return labelOf(labels?.vendor, row.vendor_id, "~");

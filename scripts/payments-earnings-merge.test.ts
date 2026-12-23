@@ -34,7 +34,7 @@ describe("sidebar", () => {
 
 describe("earnings tabs", () => {
   test("Payments replaces Revenue", () => {
-    expect(accountingViewsFor("owner").map((view) => view.label)).toEqual(["Overview", "Payments", "Expenses", "Vehicle ROI", "Performance", "Pricing"]);
+    expect(accountingViewsFor("owner").map((view) => view.label)).toEqual(["Overview", "Payments", "Expenses", "ROI", "Performance", "Pricing"]);
     expect(resolveAccountingState({ view: "payments" }, "owner").view).toBe("payments");
     expect(resolveAccountingState({ view: "revenue" }, "owner").view).toBe("payments");
     expect(hub).toContain("View Payments");

@@ -1,4 +1,5 @@
 import { EXPENSE_CATEGORIES } from "@/lib/expenses.functions";
+import { expenseCategoryLabel as sharedExpenseCategoryLabel } from "@/lib/expense-category-label";
 import { REIMBURSEMENT_METHODS } from "@/lib/renter-reimbursements";
 import { OWNER_INCOME_SOURCES } from "@/lib/owner-pnl";
 
@@ -12,10 +13,9 @@ export function titleCase(text: string): string {
     .replace(/\s*\/\s*/g, " Or ");
 }
 
-export const EXPENSE_CATEGORY_OPTIONS = EXPENSE_CATEGORIES.map((c) => ({ value: c.value, label: titleCase(c.label) }));
+export const EXPENSE_CATEGORY_OPTIONS = EXPENSE_CATEGORIES.map((c) => ({ value: c.value, label: sharedExpenseCategoryLabel(c.value) }));
 export function expenseCategoryLabel(value: string | null | undefined): string {
-  if (!value) return "Uncategorized";
-  return EXPENSE_CATEGORY_OPTIONS.find((c) => c.value === value)?.label ?? (value === "unknown" ? "Unknown" : titleCase(value.replace(/_/g, " ")));
+  return sharedExpenseCategoryLabel(value);
 }
 
 export const INCOME_SOURCE_OPTIONS = OWNER_INCOME_SOURCES.map((s) => ({ value: s.source, label: s.label }));
