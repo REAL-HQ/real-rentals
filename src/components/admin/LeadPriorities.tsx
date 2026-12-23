@@ -109,7 +109,7 @@ export default function LeadPriorities({
             <Flame aria-hidden="true" className="h-5 w-5 shrink-0 text-destructive" />
             Lead Priorities
           </h2>
-          <p className="text-sm text-muted-foreground">Who needs attention and what to do next</p>
+          <p className="text-sm text-muted-foreground">Who Needs Attention And What To Do Next</p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <Button
@@ -134,11 +134,11 @@ export default function LeadPriorities({
       </div>
       {loading ? (
         <p role="status" className="py-6 text-sm text-muted-foreground">
-          Loading lead priorities…
+          Loading Lead Priorities…
         </p>
       ) : error ? (
         <p role="alert" className="py-6 text-sm text-destructive">
-          Lead priorities could not be loaded.{" "}
+          Lead Priorities Could Not Be Loaded.{" "}
           <Button
             variant="link"
             size="sm"
@@ -225,7 +225,7 @@ export default function LeadPriorities({
 
             {result.rows.length === 0 ? (
               <p className="py-4 text-sm text-muted-foreground">
-                No leads need attention in this view.
+                No Leads Need Attention In This View.
               </p>
             ) : (
               <ul className="mt-1 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -301,8 +301,8 @@ export default function LeadPriorities({
             <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm">
               <span className="text-muted-foreground">
                 {result.total
-                  ? `${offset + 1}–${offset + result.rows.length} of ${result.total}`
-                  : "0 applicants"}
+                  ? `${offset + 1}–${offset + result.rows.length} Of ${result.total}`
+                  : "0 Applicants"}
               </span>
               {!expanded && result.total > LEAD_PREVIEW_LIMIT ? (
                 <Button

@@ -26,11 +26,11 @@ describe("Car count pills on Home Revenue, Fixed Costs and Performance", () => {
     expect(revenueCarCount([], "2026-12-07", "2026-12-13")).toBe(0);
   });
 
-  test("Home Revenue reads vehicle_id and passes the count to the card", () => {
+  test("Home Revenue no longer shows the car-count pill on the card", () => {
     const s = src("src/components/admin/OverviewPanel.tsx");
-    expect(s).toContain("paid_date, vehicle_id\"");
-    expect(s).toContain("cars={revenueCars}");
-    expect(s).toContain('help="Cars that brought in revenue this period."');
+    expect(s).not.toContain("cars={revenueCars}");
+    expect(s).not.toContain('help="Cars that brought in revenue this period."');
+    expect(s).not.toContain('testId="revenue-cars"');
   });
 
   test("Commercial Insurance shows carCount, the cars the policy is split across", () => {
@@ -49,7 +49,7 @@ describe("Car count pills on Home Revenue, Fixed Costs and Performance", () => {
   });
 
   test("help popovers are one plain sentence with no dollar figures", () => {
-    for (const h of ["Cars that brought in revenue this period.", "Cars the commercial policy cost is split across.", "Cars included in this utilization figure."]) {
+    for (const h of ["Cars the commercial policy cost is split across.", "Cars included in this utilization figure."]) {
       expect(h).not.toContain("$");
       expect(h.split(". ").length).toBe(1);
       expect(h).not.toContain("\u2014");

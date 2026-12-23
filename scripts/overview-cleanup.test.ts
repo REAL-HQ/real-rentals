@@ -117,7 +117,7 @@ describe("Overview wiring", () => {
     expect(LEAD_FILTER_LABELS.follow_up_due).toBe("Follow-Up Due");
     expect(leads).toContain("ReadinessStatePill");
     expect(cardCopy).toContain("Applied");
-    expect(cardCopy).toContain("Last contact");
+    expect(cardCopy).toContain("Last Contact");
   });
 
   it("puts Revenue, Collections, Service, then Active Renters above Lead Priorities", () => {

@@ -141,7 +141,7 @@ describe("compact lead cards", () => {
         { bucket: "new", created_at: null, contact_status_at: null, contact_follow_up_on: null },
         TODAY,
       ),
-    ).toEqual(["Applied date unknown"]);
+    ).toEqual(["Applied Date Unknown"]);
     expect(leadContactMeta({ bucket: "new", created_at: null, contact_status_at: null })).toBe(
       "Applied Date Unknown",
     );
@@ -207,7 +207,7 @@ describe("compact lead cards", () => {
       "ReadinessStatePill",
       "<LeadFollowUpDraft applicationId={lead.id} bucket={lead.bucket} />",
       "Unnamed Applicant",
-      "No leads need attention",
+      "No Leads Need Attention",
       "LeadCardContactActions",
       "leadAvatarQuality",
       "grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3",
