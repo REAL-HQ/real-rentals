@@ -1,17 +1,17 @@
-// Insurance cost sync (Dolmar t904u, t905u, Dec 1 2026). Pure, no I/O.
+// Insurance cost sync (Dolmar t904u, t905u, Dec 1 2026; auto-sync Dec 24 2026). Pure, no I/O.
 //
 // A renter's insurance cost lives on a fixed_cost_items row tied to the
-// rental, typed in by hand. When the car is switched or swapped, or a new
-// insurance card or quote is uploaded, the premium can change and nothing
-// told anyone. This module decides:
+// rental. When a rental starts, a car is switched or swapped, or a rate is
+// saved, the row is created or updated from a known amount. When no rate
+// exists yet, Fixed Costs keeps the No Policy indicator. This module decides:
 //   - Check Policy: the rental's car or policy changed after its cost row was
 //     last saved (or a Skip left an open reminder).
 //   - Reminders: kept in app_settings (no migration). Skip opens one; adding
 //     the cost resolves it; Dismiss closes it; No Insurance stops tracking
 //     insurance for that rental completely.
-// The prompt never blocks a swap, a switch or an upload: it runs after the
-// change is saved, and Skip is always there. Nothing here marks anyone
-// insured or verified.
+//   - Auto-sync: keep the rental-linked row on the current car, copy a known
+//     rate onto it, and never invent an amount.
+// Nothing here marks anyone insured or verified.
 
 export const INSURANCE_REMINDERS_SETTING = "fixed_costs_insurance_reminders";
 export const INSURANCE_PROMPT_EVENT = "insurance-cost-prompt";
@@ -64,11 +64,21 @@ export const REASON_LABELS: Record<InsuranceChangeReason, string> = {
   insurance_upload: "Insurance File",
 };
 
-const REASONS: readonly InsuranceChangeReason[] = ["vehicle_swap", "vehicle_switch", "insurance_upload"];
-const STATUSES: readonly InsuranceReminderStatus[] = ["open", "resolved", "dismissed", "no_insurance"];
+const REASONS: readonly InsuranceChangeReason[] = [
+  "vehicle_swap",
+  "vehicle_switch",
+  "insurance_upload",
+];
+const STATUSES: readonly InsuranceReminderStatus[] = [
+  "open",
+  "resolved",
+  "dismissed",
+  "no_insurance",
+];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const isoOrNull = (v: unknown): string | null => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+const isoOrNull = (v: unknown): string | null =>
+  typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null;
 
 /** Read the stored reminders, dropping anything malformed. */
 export function cleanReminders(value: unknown): InsuranceReminders {
@@ -77,8 +87,12 @@ export function cleanReminders(value: unknown): InsuranceReminders {
   for (const [rentalId, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!UUID.test(rentalId) || !raw || typeof raw !== "object") continue;
     const r = raw as Record<string, unknown>;
-    const status = STATUSES.includes(r.status as InsuranceReminderStatus) ? (r.status as InsuranceReminderStatus) : null;
-    const reason = REASONS.includes(r.reason as InsuranceChangeReason) ? (r.reason as InsuranceChangeReason) : null;
+    const status = STATUSES.includes(r.status as InsuranceReminderStatus)
+      ? (r.status as InsuranceReminderStatus)
+      : null;
+    const reason = REASONS.includes(r.reason as InsuranceChangeReason)
+      ? (r.reason as InsuranceChangeReason)
+      : null;
     const openedAt = isoOrNull(r.openedAt);
     if (!status || !reason || !openedAt) continue;
     out[rentalId] = {
@@ -102,13 +116,26 @@ export function cleanReminders(value: unknown): InsuranceReminders {
  * - no_insurance: stop tracking insurance for this rental.
  * - track: undo No Insurance (the entry is removed).
  */
-export function applyReminderAction(all: InsuranceReminders, rentalId: string, action: InsuranceReminderAction, now: string, userId: string | null): InsuranceReminders {
+export function applyReminderAction(
+  all: InsuranceReminders,
+  rentalId: string,
+  action: InsuranceReminderAction,
+  now: string,
+  userId: string | null,
+): InsuranceReminders {
   const next: InsuranceReminders = { ...all };
   const cur = all[rentalId];
   switch (action.type) {
     case "skip":
       if (cur?.status === "no_insurance") return next;
-      next[rentalId] = { status: "open", reason: action.reason, openedAt: now, openedBy: userId, closedAt: null, closedBy: null };
+      next[rentalId] = {
+        status: "open",
+        reason: action.reason,
+        openedAt: now,
+        openedBy: userId,
+        closedAt: null,
+        closedBy: null,
+      };
       return next;
     case "resolve":
       if (!cur) return next;
@@ -116,11 +143,30 @@ export function applyReminderAction(all: InsuranceReminders, rentalId: string, a
       return next;
     case "dismiss":
       next[rentalId] = cur
-        ? { ...cur, status: cur.status === "no_insurance" ? "no_insurance" : "dismissed", closedAt: now, closedBy: userId }
-        : { status: "dismissed", reason: "insurance_upload", openedAt: now, openedBy: userId, closedAt: now, closedBy: userId };
+        ? {
+            ...cur,
+            status: cur.status === "no_insurance" ? "no_insurance" : "dismissed",
+            closedAt: now,
+            closedBy: userId,
+          }
+        : {
+            status: "dismissed",
+            reason: "insurance_upload",
+            openedAt: now,
+            openedBy: userId,
+            closedAt: now,
+            closedBy: userId,
+          };
       return next;
     case "no_insurance":
-      next[rentalId] = { status: "no_insurance", reason: cur?.reason ?? "insurance_upload", openedAt: cur?.openedAt ?? now, openedBy: cur?.openedBy ?? userId, closedAt: now, closedBy: userId };
+      next[rentalId] = {
+        status: "no_insurance",
+        reason: cur?.reason ?? "insurance_upload",
+        openedAt: cur?.openedAt ?? now,
+        openedBy: cur?.openedBy ?? userId,
+        closedAt: now,
+        closedBy: userId,
+      };
       return next;
     case "track":
       delete next[rentalId];
@@ -128,8 +174,16 @@ export function applyReminderAction(all: InsuranceReminders, rentalId: string, a
   }
 }
 
-export type InsuranceFollowUpRental = { id: string; renter: string | null; vehicleId: string | null };
-export type InsuranceFollowUpItem = { id: string; rental_id: string | null; updated_at?: string | null };
+export type InsuranceFollowUpRental = {
+  id: string;
+  renter: string | null;
+  vehicleId: string | null;
+};
+export type InsuranceFollowUpItem = {
+  id: string;
+  rental_id: string | null;
+  updated_at?: string | null;
+};
 /** Latest change per rental: a completed swap, a car switch, or a new insurance card or quote. */
 export type InsuranceChangeSignal = { at: string; reason: InsuranceChangeReason };
 
@@ -175,7 +229,8 @@ export function insuranceFollowUps(input: {
     );
     // A rental with no cost row is already listed as No Policy; a change only flags a row we track.
     const stale = !!item && !!sig && ms(sig.at) > floor;
-    const reminderOpen = !notTracked && rem?.status === "open" && !(item && ms(item.updated_at) > ms(rem.openedAt));
+    const reminderOpen =
+      !notTracked && rem?.status === "open" && !(item && ms(item.updated_at) > ms(rem.openedAt));
     const checkPolicy = !notTracked && (stale || reminderOpen);
     return {
       rentalId: r.id,
@@ -192,12 +247,15 @@ export function insuranceFollowUps(input: {
 }
 
 /** Latest signal per rental from the raw change lists. */
-export function latestSignals(changes: { rentalId: string; at: string | null | undefined; reason: InsuranceChangeReason }[]): Record<string, InsuranceChangeSignal> {
+export function latestSignals(
+  changes: { rentalId: string; at: string | null | undefined; reason: InsuranceChangeReason }[],
+): Record<string, InsuranceChangeSignal> {
   const out: Record<string, InsuranceChangeSignal> = {};
   for (const c of changes) {
     if (!c.at || Number.isNaN(Date.parse(c.at))) continue;
     const cur = out[c.rentalId];
-    if (!cur || Date.parse(c.at) > Date.parse(cur.at)) out[c.rentalId] = { at: new Date(c.at).toISOString(), reason: c.reason };
+    if (!cur || Date.parse(c.at) > Date.parse(cur.at))
+      out[c.rentalId] = { at: new Date(c.at).toISOString(), reason: c.reason };
   }
   return out;
 }
@@ -208,11 +266,17 @@ export function missingPolicyLabel(count: number): string | null {
 }
 
 /** Ask the page to show the insurance cost prompt. Fire and forget: it never blocks the caller. */
-export type InsurancePromptDetail = { rentalId?: string | null; applicationId?: string | null; reason: InsuranceChangeReason };
+export type InsurancePromptDetail = {
+  rentalId?: string | null;
+  applicationId?: string | null;
+  reason: InsuranceChangeReason;
+};
 export function requestInsurancePrompt(detail: InsurancePromptDetail): void {
   if (typeof window === "undefined") return;
   try {
-    window.dispatchEvent(new CustomEvent<InsurancePromptDetail>(INSURANCE_PROMPT_EVENT, { detail }));
+    window.dispatchEvent(
+      new CustomEvent<InsurancePromptDetail>(INSURANCE_PROMPT_EVENT, { detail }),
+    );
   } catch {
     // A prompt is a nicety; the change it follows is already saved.
   }
@@ -233,13 +297,20 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** An ISO time as its Eastern Time date, like "Dec 24, 2026". */
 export function easternDateLabel(iso: string | null | undefined): string {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
-  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
   const [y, m, d] = ymd.split("-");
   return `${MONTHS[Number(m) - 1]} ${Number(d)}, ${y}`;
 }
 
 /** One line for a follow-up: "Check Policy: Car Switched, Nov 30, 2026". */
-export function followUpLine(f: Pick<InsuranceFollowUp, "reason" | "since" | "reminderOpen">): string {
+export function followUpLine(
+  f: Pick<InsuranceFollowUp, "reason" | "since" | "reminderOpen">,
+): string {
   const why = f.reason ? REASON_LABELS[f.reason] : null;
   const when = easternDateLabel(f.since);
   const head = f.reminderOpen ? INSURANCE_COPY.reminder : INSURANCE_COPY.checkPolicy;
@@ -248,3 +319,195 @@ export function followUpLine(f: Pick<InsuranceFollowUp, "reason" | "since" | "re
 
 /** Fixed Costs, Renter Insurance section. */
 export const RENTER_INSURANCE_HREF = "/admin?tab=accounting&view=expenses&sub=fixed&section=renter";
+
+export const INSURANCE_QUOTE_AUDIT_ACTIONS = [
+  "application.fleet_vehicle_assigned",
+  "application.fleet_rate_insurance_adjusted",
+] as const;
+
+export type InsuranceCostFrequency = "weekly" | "monthly" | "quarterly" | "semiannual" | "annual";
+
+export type KnownInsuranceRate = {
+  amount: number;
+  frequency: InsuranceCostFrequency;
+  provider: string | null;
+  nextDueOn: string | null;
+  source: "input" | "existing" | "quote";
+};
+
+export type ExistingInsuranceCost = {
+  id: string;
+  vehicle_id: string | null;
+  amount: number | string | null;
+  frequency?: string | null;
+  provider?: string | null;
+  next_due_on?: string | null;
+};
+
+export type InsuranceSyncPlan =
+  | { action: "skip"; reason: "not_tracked" | "no_rental" }
+  | { action: "needs_rate"; rentalId: string; vehicleId: string | null }
+  | { action: "keep"; itemId: string; rentalId: string; vehicleId: string | null }
+  | {
+      action: "create";
+      rentalId: string;
+      vehicleId: string | null;
+      amount: number;
+      frequency: InsuranceCostFrequency;
+      provider: string | null;
+      nextDueOn: string | null;
+    }
+  | {
+      action: "update";
+      itemId: string;
+      rentalId: string;
+      vehicleId: string | null;
+      amount: number;
+      frequency: InsuranceCostFrequency;
+      provider: string | null;
+      nextDueOn: string | null;
+    };
+
+const FREQUENCIES: readonly InsuranceCostFrequency[] = [
+  "weekly",
+  "monthly",
+  "quarterly",
+  "semiannual",
+  "annual",
+];
+
+const moneyAmount = (value: unknown): number | null => {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
+  if (!Number.isFinite(n) || n < 0 || n > 100000) return null;
+  return Math.round(n * 100) / 100;
+};
+
+const asFrequency = (value: unknown): InsuranceCostFrequency =>
+  FREQUENCIES.includes(value as InsuranceCostFrequency)
+    ? (value as InsuranceCostFrequency)
+    : "monthly";
+
+const blankToNull = (value: string | null | undefined): string | null =>
+  value && value.trim() ? value.trim() : null;
+
+/** A monthly quote recorded on a FLEET assign or rate audit row. */
+export function quoteAmountFromAudit(metadata: unknown): number | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  return moneyAmount((metadata as Record<string, unknown>).insurance_quote_monthly);
+}
+
+/** Newest recorded quote from audit rows, else null. */
+export function latestQuoteAmount(
+  rows: readonly { metadata?: unknown; created_at?: string | null }[],
+): number | null {
+  const ordered = [...rows].sort((a, b) =>
+    String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
+  );
+  for (const row of ordered) {
+    const amount = quoteAmountFromAudit(row.metadata);
+    if (amount != null) return amount;
+  }
+  return null;
+}
+
+/**
+ * The rate to write: an explicit save, else the existing rental row, else a
+ * recorded quote. Never a guessed default.
+ */
+export function knownInsuranceRate(input: {
+  amount?: number | null;
+  frequency?: string | null;
+  provider?: string | null;
+  nextDueOn?: string | null;
+  existing?: ExistingInsuranceCost | null;
+  quoteAmount?: number | null;
+}): KnownInsuranceRate | null {
+  const explicit = moneyAmount(input.amount);
+  if (explicit != null) {
+    return {
+      amount: explicit,
+      frequency: asFrequency(input.frequency ?? input.existing?.frequency),
+      provider: blankToNull(input.provider) ?? blankToNull(input.existing?.provider ?? null),
+      nextDueOn: blankToNull(input.nextDueOn) ?? blankToNull(input.existing?.next_due_on ?? null),
+      source: "input",
+    };
+  }
+  const existingAmount = moneyAmount(input.existing?.amount);
+  if (input.existing && existingAmount != null) {
+    return {
+      amount: existingAmount,
+      frequency: asFrequency(input.existing.frequency),
+      provider: blankToNull(input.existing.provider ?? null),
+      nextDueOn: blankToNull(input.existing.next_due_on ?? null),
+      source: "existing",
+    };
+  }
+  const quote = moneyAmount(input.quoteAmount);
+  if (quote != null) {
+    return {
+      amount: quote,
+      frequency: "monthly",
+      provider: null,
+      nextDueOn: null,
+      source: "quote",
+    };
+  }
+  return null;
+}
+
+/**
+ * What to write for one rental. A swap or switch keeps the existing policy and
+ * moves vehicle_id. A new rental creates a row only when a rate is known.
+ */
+export function planInsuranceCostSync(input: {
+  rentalId: string | null | undefined;
+  vehicleId: string | null | undefined;
+  notTracked?: boolean;
+  existing?: ExistingInsuranceCost | null;
+  rate?: KnownInsuranceRate | null;
+}): InsuranceSyncPlan {
+  if (!input.rentalId) return { action: "skip", reason: "no_rental" };
+  if (input.notTracked) return { action: "skip", reason: "not_tracked" };
+  const vehicleId = input.vehicleId ?? null;
+  const existing = input.existing ?? null;
+  const rate = input.rate ?? null;
+  if (!rate) {
+    if (existing)
+      return { action: "keep", itemId: existing.id, rentalId: input.rentalId, vehicleId };
+    return { action: "needs_rate", rentalId: input.rentalId, vehicleId };
+  }
+  if (!existing) {
+    return {
+      action: "create",
+      rentalId: input.rentalId,
+      vehicleId,
+      amount: rate.amount,
+      frequency: rate.frequency,
+      provider: rate.provider,
+      nextDueOn: rate.nextDueOn,
+    };
+  }
+  const sameVehicle = (existing.vehicle_id ?? null) === vehicleId;
+  const sameAmount = moneyAmount(existing.amount) === rate.amount;
+  const sameFrequency = asFrequency(existing.frequency) === rate.frequency;
+  const sameProvider = blankToNull(existing.provider ?? null) === rate.provider;
+  const sameDue = blankToNull(existing.next_due_on ?? null) === rate.nextDueOn;
+  if (sameVehicle && sameAmount && sameFrequency && sameProvider && sameDue) {
+    return { action: "keep", itemId: existing.id, rentalId: input.rentalId, vehicleId };
+  }
+  return {
+    action: "update",
+    itemId: existing.id,
+    rentalId: input.rentalId,
+    vehicleId,
+    amount: rate.amount,
+    frequency: rate.frequency,
+    provider: rate.provider,
+    nextDueOn: rate.nextDueOn,
+  };
+}

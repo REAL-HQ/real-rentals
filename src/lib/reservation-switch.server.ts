@@ -196,5 +196,14 @@ export async function switchReservationVehicleCore(
       renter_notified: false,
     },
   });
+  try {
+    const { syncRenterInsuranceCostSafe } = await import("@/lib/insurance-cost-sync.server");
+    await syncRenterInsuranceCostSafe(admin, {
+      rentalId: data.rentalId,
+      vehicleId: data.newVehicleId,
+    });
+  } catch (e) {
+    console.error("[reservation-switch] insurance cost sync failed", (e as Error)?.message ?? e);
+  }
   return result;
 }

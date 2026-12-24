@@ -1,5 +1,4 @@
 import { AppSelect } from "@/components/ui/app-select";
-import { requestInsurancePrompt } from "@/lib/insurance-cost-sync";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Car, Repeat } from "lucide-react";
@@ -212,7 +211,7 @@ export function SwapVehiclePanel({
       )}
       {loading && <p className="mt-1 text-[11px] text-[#9A9AA3]">Checking Vehicle Swap…</p>}
       {!loading && !enabled && <p className="mt-1 text-[11px] text-[#9A9AA3]">{offText}</p>}
-      {enabled && openSwap && <OpenSwapCard swap={openSwap} rentalId={rentalId} onDone={reload} />}
+      {enabled && openSwap && <OpenSwapCard swap={openSwap} onDone={reload} />}
       {enabled && !openSwap && open && opt && (
         <SwapForm rentalId={rentalId} opt={opt} onClose={() => { setOpen(false); onClosed?.(); }} onSent={() => { setOpen(false); reload(); }} />
       )}
@@ -416,7 +415,7 @@ function SwapForm({ rentalId, opt, onClose, onSent }: { rentalId: string; opt: O
   );
 }
 
-function OpenSwapCard({ swap, rentalId, onDone }: { swap: { id: string; status: SwapStatus; swap_number: number; to_vehicle_id: string }; rentalId: string; onDone: () => void }) {
+function OpenSwapCard({ swap, onDone }: { swap: { id: string; status: SwapStatus; swap_number: number; to_vehicle_id: string }; onDone: () => void }) {
   const complete = useServerFn(completeSwapVehicle);
   const cancel = useServerFn(cancelSwapVehicle);
   const [returnMiles, setReturnMiles] = useState("");
@@ -519,8 +518,6 @@ function OpenSwapCard({ swap, rentalId, onDone }: { swap: { id: string; status: 
                     pickupFuel: pickupFuel as (typeof SWAP_FUEL_LEVELS)[number],
                   },
                 }),
-                // Optional, after the swap is complete: the new car may change the insurance cost.
-                () => requestInsurancePrompt({ rentalId, reason: "vehicle_swap" }),
               )
             }
             className="rounded-md bg-[#D03020] px-3 py-1.5 text-[13px] text-white disabled:opacity-50"

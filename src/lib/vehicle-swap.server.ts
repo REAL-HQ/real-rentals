@@ -467,10 +467,14 @@ export async function completeSwap(admin: Admin, input: { swapId: string; handov
     if (!(SWAP_FUEL_LEVELS as readonly string[]).includes(String(v))) return fail(400, `${k} must be one of ${SWAP_FUEL_LEVELS.join(", ")}.`);
   }
   let fromVehicleId: string | null = null;
+  let swapRentalId: string | null = null;
+  let toVehicleId: string | null = null;
   let capacityBefore: number | null = null;
   try {
-    const row = await admin.from(VEHICLE_SWAPS_TABLE).select("from_vehicle_id").eq("id", input.swapId).maybeSingle();
+    const row = await admin.from(VEHICLE_SWAPS_TABLE).select("from_vehicle_id,to_vehicle_id,rental_id").eq("id", input.swapId).maybeSingle();
     fromVehicleId = row.data?.from_vehicle_id ?? null;
+    toVehicleId = row.data?.to_vehicle_id ?? null;
+    swapRentalId = row.data?.rental_id ?? null;
     const { readFleetCapacity } = await import("@/lib/fleet-capacity.server");
     capacityBefore = await readFleetCapacity(admin);
   } catch {
@@ -494,6 +498,18 @@ export async function completeSwap(admin: Admin, input: { swapId: string; handov
     });
   } catch (e) {
     console.error("[capacity-waitlist] swap hook failed", (e as Error)?.message ?? e);
+  }
+  if (swapRentalId) {
+    try {
+      const { syncRenterInsuranceCostSafe } = await import("@/lib/insurance-cost-sync.server");
+      await syncRenterInsuranceCostSafe(admin, {
+        rentalId: swapRentalId,
+        vehicleId: toVehicleId,
+        actorUserId: input.actorUserId,
+      });
+    } catch (e) {
+      console.error("[vehicle-swap] insurance cost sync failed", (e as Error)?.message ?? e);
+    }
   }
   return { status: 200, body: { ok: true, ...(data as Record<string, unknown>) } };
 }

@@ -588,6 +588,18 @@ export async function activateRentalCore(
     const rental = { id: rentalId };
     // Agreement signed (and fee paid) before this rental existed: tie them to it.
     await import("@/lib/booking-links.server").then((m) => m.linkOrphansToRental(supabaseAdmin, rentalId as string)).catch(() => {});
+    // Keep the renter insurance fixed cost on this rental when a rate is already known.
+    try {
+      const { syncRenterInsuranceCostSafe } = await import("@/lib/insurance-cost-sync.server");
+      await syncRenterInsuranceCostSafe(supabaseAdmin as unknown as { from: (t: string) => any }, {
+        rentalId: rental.id as string,
+        applicationId: data.applicationId,
+        vehicleId: data.vehicleId,
+        actorUserId: actor.userId,
+      });
+    } catch (e) {
+      console.error("[activate] insurance cost sync failed", e);
+    }
     if (process.env.RENTER_LIFECYCLE_NOTICES_ENABLED === "true") await import("@/lib/renter-lifecycle-notices.server").then((m) => m.enrollRenterLifecycleNotice({ event: "rental_started", applicationId: data.applicationId, rentalId: rental.id })).catch((e) => console.error("[renter-lifecycle] rental_started", e));
 
     // 7. Tell the driver the rental is active. No login details here
