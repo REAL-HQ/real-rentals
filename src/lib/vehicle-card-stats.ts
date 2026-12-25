@@ -7,6 +7,7 @@
  */
 import { collectedOn } from "@/lib/money-rules";
 import { addDaysISO } from "@/lib/rent-standing";
+import { inFleetDays, rentedDaysAndRates, type PerformanceSwap } from "@/lib/fleet-performance";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
 import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-through";
 
@@ -24,7 +25,7 @@ type Rent = { id?: unknown; vehicle_id?: unknown; status?: unknown; start_date?:
 
 const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
-export function buildVehicleCardStats(input: { today: string; vehicleIds: readonly string[]; payments: readonly Pay[]; rentals: readonly Rent[]; showMoney: boolean; passThrough?: PassThroughIndex | null }): VehicleCardStat[] {
+export function buildVehicleCardStats(input: { today: string; vehicleIds: readonly string[]; payments: readonly Pay[]; rentals: readonly Rent[]; showMoney: boolean; passThrough?: PassThroughIndex | null; swaps?: readonly PerformanceSwap[]; createdAt?: Readonly<Record<string, unknown>> }): VehicleCardStat[] {
   const { today } = input;
   const year = today.slice(0, 4);
   const windowFrom = addDaysISO(today, -29);
@@ -41,23 +42,16 @@ export function buildVehicleCardStats(input: { today: string; vehicleIds: readon
     const cents = revenueCentsOfCollected({ id: p.id == null ? null : String(p.id), type: p.type == null ? null : String(p.type), notes: p.notes == null ? null : String(p.notes) }, Number.isFinite(amount) && amount > 0 ? amount : collected, collected, input.passThrough);
     earned.set(vid, (earned.get(vid) ?? 0) + cents);
   }
+  const { days: rentedDays } = rentedDaysAndRates(input.rentals, { from: windowFrom, through: today }, today, input.swaps ?? []);
   return input.vehicleIds.map((vehicleId) => {
     const mine = input.rentals.filter((r) => String(r.vehicle_id ?? "") === vehicleId && String(r.status ?? "") !== "cancelled");
-    const days = new Set<string>();
-    for (const r of mine) {
-      const start = ymd(r.start_date);
-      if (!start) continue;
-      const active = String(r.status ?? "") === "active";
-      const end = active ? today : ymd(r.end_date) ?? start;
-      let d = start > windowFrom ? start : windowFrom;
-      const last = end < today ? end : today;
-      for (let i = 0; i < 31 && d <= last; i++, d = addDaysISO(d, 1)) days.add(d);
-    }
+    const days = rentedDays.get(vehicleId) ?? new Set<string>();
+    const fleetDays = input.createdAt ? Math.max(1, inFleetDays(input.createdAt[vehicleId], { from: windowFrom, through: today }, today)) : 30;
     const onRent = mine.find((r) => String(r.status ?? "") === "active");
     return {
       vehicleId,
       earnedYearCents: input.showMoney ? earned.get(vehicleId) ?? 0 : null,
-      utilizationPct: Math.round((days.size / 30) * 100),
+      utilizationPct: Math.round((days.size / fleetDays) * 100),
       next: onRent ? { kind: "on_rent", nextPaymentDue: ymd(onRent.next_payment_due) } : { kind: "available" },
     };
   });

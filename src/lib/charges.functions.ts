@@ -251,6 +251,9 @@ export const listTollCharges = createServerFn({ method: "POST" })
       // absent until the migration is applied; that returns an empty list.
       const today = businessToday();
       q = q.lt("renter_pay_by", today).neq("status", "paid").neq("status", "written_off");
+    } else if (data.status === "rebilled") {
+      // Older rows were stored as billed. The Billed filter includes both.
+      q = q.in("status", ["rebilled", "billed"]);
     } else if (data.status && data.status !== "all") {
       q = q.eq("status", data.status);
     }
@@ -1001,7 +1004,7 @@ export const getMyCharges = createServerFn({ method: "GET" })
       .select("*")
       .in("application_id", appIds)
       // A renter has no business seeing a charge still being worked out.
-      .in("status", ["rebilled", "paid", "disputed"])
+      .in("status", ["rebilled", "billed", "paid", "disputed"])
       .order("occurred_at", { ascending: false })
       .limit(200);
 

@@ -144,7 +144,7 @@ export const CHARGE_KIND_LABEL: Record<ChargeKind, string> = { rent: "Rent", fee
 export function chargeKindOf(row: CategorizableRow): ChargeKind | "reservation" | "deposit" {
   const cat = paymentCategory(row);
   if (cat === "rent") return "rent";
-  if (cat === "late_fee" || cat === "fee") return "fee";
+  if (cat === "late_fee" || cat === "fee" || cat === "ticket") return "fee";
   if (cat === "toll") return "toll";
   if (cat === "reservation") return "reservation";
   if (cat === "deposit") return "deposit";

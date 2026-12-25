@@ -312,6 +312,8 @@ export function summarizeVehicleFleetStats(
       archived += 1;
       continue;
     }
+    // Onboarding cars are not in the working fleet yet, so they stay out of rented and utilization.
+    if (status === "onboarding") continue;
     const id = typeof vehicle.id === "string" ? vehicle.id : "";
     if (id && onRentIds.has(id)) {
       rented += 1;
@@ -321,7 +323,8 @@ export function summarizeVehicleFleetStats(
     else if (status === "maintenance") maintenance += 1;
     else other += 1;
   }
-  const working = Math.max(0, total - archived - retired);
+  const onboarding = vehicles.filter((vehicle) => String(vehicle.status ?? "").trim().toLowerCase() === "onboarding").length;
+  const working = Math.max(0, total - archived - retired - onboarding);
   return {
     total,
     archived,

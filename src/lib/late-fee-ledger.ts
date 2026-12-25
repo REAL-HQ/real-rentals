@@ -59,6 +59,8 @@ export type LedgerWeekInput = {
   /** Rent for this week was paid: whatever late fees it carried were settled with it. */
   settled?: boolean;
   paymentId?: string | null;
+  /** Late fees actually recorded as paid for this week. When set, paid uses this amount instead of recounting days. */
+  recordedPaid?: number | null;
 };
 
 export type LedgerFeeStatus = "open" | "partly_forgiven" | "forgiven" | "waived" | "paid" | "paused";
@@ -177,7 +179,16 @@ export function buildLedgerWeek(args: {
   }
   // 2) A settled week's remaining fees were paid with the rent; otherwise separately collected late fees, oldest first.
   if (week.settled) {
-    for (const f of chargeable) { f.paid = f.open; f.open = 0; }
+    let left = week.recordedPaid == null ? null : r2(Math.max(0, week.recordedPaid));
+    for (const f of chargeable) {
+      const take = left == null ? f.open : r2(Math.min(left, f.open));
+      f.paid = take;
+      f.open = r2(f.open - take);
+      if (left != null) left = r2(left - take);
+    }
+    // Recorded paid fees can exceed the days rebuilt from the policy. Keep the recorded total.
+    if (left != null && left > 0 && chargeable.length) chargeable[chargeable.length - 1]!.paid = r2(chargeable[chargeable.length - 1]!.paid + left);
+    else if (left != null && left > 0) fees.push({ id: `${due}|recorded`, dueDate: due, feeDate: due, day: 0, amount: left, paid: left, forgiven: 0, open: 0, status: "paid", credits: [] });
   } else {
     let pool = r2(Math.max(0, args.paidPool ?? 0));
     for (const f of chargeable) {
@@ -195,7 +206,8 @@ export function buildLedgerWeek(args: {
     if (f.open > 0) f.status = f.forgiven > 0 ? "partly_forgiven" : "open";
     else f.status = f.forgiven > 0 && f.paid <= 0 ? "forgiven" : "paid";
   }
-  const sum = (k: "amount" | "forgiven" | "paid" | "open") => r2(chargeable.reduce((t, f) => t + f[k], 0));
+  const paidFees = fees.filter((f) => f.paid > 0 || f.status === "open" || f.status === "partly_forgiven" || f.status === "paid");
+  const sum = (k: "amount" | "forgiven" | "paid" | "open") => r2((week.settled ? paidFees : chargeable).reduce((t, f) => t + f[k], 0));
   return {
     dueDate: due, owing: week.owing, settled: !!week.settled, paymentId: week.paymentId ?? null, fees,
     gross: sum("amount"), forgiven: sum("forgiven"), paid: sum("paid"), open: sum("open"), capReached, wholeWeekWaived: !!whole, capDays, capDaysReached,
@@ -226,6 +238,39 @@ export function buildLedger(args: {
   }
   const t = (k: "open" | "forgiven" | "paid" | "gross" | "waived") => r2(weeks.reduce((s, w) => s + w[k], 0));
   return { weeks, totalOpen: t("open"), totalForgiven: t("forgiven"), totalPaid: t("paid"), totalGross: t("gross"), totalWaived: t("waived") };
+}
+
+/**
+ * Late fees a rental has already paid, by rent week. Uses the recorded late_fees
+ * on the paid row, or the amount above weekly rent when the fee was folded into
+ * the payment. A lump that names other weeks in its notes is spread onto those weeks.
+ */
+export function recordedLateFeesByWeek(
+  payments: readonly { type?: unknown; status?: unknown; amount?: unknown; late_fees?: unknown; due_date?: unknown; notes?: unknown }[],
+  weeklyRate: number,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const add = (due: string, amount: number) => { if (due && amount > 0) out.set(due, r2((out.get(due) ?? 0) + amount)); };
+  for (const p of payments) {
+    if (String(p.status ?? "") !== "paid") continue;
+    const type = String(p.type ?? "rent");
+    if (type !== "rent" && type !== "late_fee") continue;
+    const due = String(p.due_date ?? "").slice(0, 10);
+    const notes = String(p.notes ?? "");
+    const named = [...notes.matchAll(/\$(\d+(?:\.\d+)?)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})\s+week/gi)];
+    if (named.length) {
+      const year = due.slice(0, 4) || "2026";
+      for (const m of named) {
+        const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m[2]!.slice(0, 3).toLowerCase()) + 1;
+        add(`${year}-${String(month).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`, Number(m[1]));
+      }
+      continue;
+    }
+    const recorded = Number(p.late_fees ?? 0);
+    const excess = type === "rent" && weeklyRate > 0 ? Math.max(0, Number(p.amount ?? 0) - weeklyRate) : 0;
+    add(due, recorded > 0 ? recorded : type === "late_fee" ? Number(p.amount ?? 0) : excess);
+  }
+  return out;
 }
 
 /** Open late fees on the weeks still owed (what "Late $X" shows and what the texts quote). */

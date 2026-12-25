@@ -307,21 +307,21 @@ export function ChargesPanel() {
                         status={
                           r.status === "paid"
                             ? "active"
-                            : r.status === "rebilled"
+                            : r.status === "rebilled" || r.status === "billed"
                               ? "pending"
                               : r.status === "new"
                                 ? "overdue"
                                 : "pending"
                         }
                       >
-                        {r.status === "new" ? "Unassigned" : formatStatusLabel(r.status)}
+                        {r.status === "new" ? "Unassigned" : r.status === "billed" ? "Billed" : formatStatusLabel(r.status)}
                       </StatusPill>
                       {r.source === "import" ? (
                         <span className="text-[10px] tracking-wide text-[#9A9AA3]">
                           Imported
                         </span>
                       ) : null}
-                      {flags.overdue ? <SolidPill label="Overdue" bg={STATUS_COLORS.orange} fg="#FFFFFF" /> : null}
+                      {flags.overdue ? <SolidPill label="Overdue" bg={STATUS_COLORS.red} fg="#FFFFFF" /> : null}
                       {flags.agencyDueSoon ? (
                         <SolidPill label="Agency Due Soon" bg={STATUS_COLORS.yellow} fg="#111114" />
                       ) : null}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { buildFleetPerformance, isPerformanceVehicle, rentedDaysAndRates } from "../src/lib/fleet-performance";
 import { buildPricingSuggestions } from "../src/lib/pricing-suggestions";
 import { bookingBalance, ledgerPaymentFromRow, ledgerRentalFromRow } from "../src/lib/rental-ledger";
@@ -157,5 +158,66 @@ describe("audit follow-ups", () => {
       dailyPlans: new Map([["r-daily", { dailyRate: 50, startsOn: "2026-12-13" }]]),
     });
     expect(onTime.rows[0]).toMatchObject({ rentDue: 1, paidOnTime: 1, onTimePct: 100 });
+  });
+
+  test("a billed toll reads as billed, and a citation payment is a Ticket", async () => {
+    const { paymentCategoryLabel } = await import("../src/lib/payment-category");
+    expect(paymentCategoryLabel({ type: "fee", reason: "school_zone_ticket" })).toBe("Ticket");
+    const charges = readFileSync(new URL("../src/lib/charges.functions.ts", import.meta.url), "utf8");
+    expect(charges).toContain('["rebilled", "billed"]');
+    const panel = readFileSync(new URL("../src/components/admin/ChargesPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("STATUS_COLORS.red");
+    expect(panel).not.toContain('label="Overdue" bg={STATUS_COLORS.orange}');
+  });
+
+  test("paid late fees use the recorded amounts and spread a lump across weeks", async () => {
+    const { recordedLateFeesByWeek, buildLedger } = await import("../src/lib/late-fee-ledger");
+    const paid = recordedLateFeesByWeek([
+      { type: "rent", status: "paid", amount: 450, late_fees: 0, due_date: "2026-11-26", notes: "" },
+      { type: "rent", status: "paid", amount: 650, late_fees: 300, due_date: "2026-12-17", notes: "covers the Dec 17 rent week ($350 rent) + $300 late fees ($100 Dec 17 week + $200 Dec 10 week)" },
+    ], 350);
+    expect(paid.get("2026-11-26")).toBe(100);
+    expect(paid.get("2026-12-10")).toBe(200);
+    expect(paid.get("2026-12-17")).toBe(100);
+    const ledger = buildLedger({
+      policy: { daily: 50, flat: 0, grace: 0, cap: 0 },
+      weeks: [
+        { dueDate: "2026-11-26", asOf: "2026-11-29", owing: false, settled: true, recordedPaid: 100 },
+        { dueDate: "2026-12-10", asOf: "2026-12-14", owing: false, settled: true, recordedPaid: 200 },
+        { dueDate: "2026-12-17", asOf: "2026-12-19", owing: false, settled: true, recordedPaid: 100 },
+      ],
+    });
+    expect(ledger.totalPaid).toBe(400);
+  });
+
+  test("booking payment status follows the open row, and due today stays Due Today", async () => {
+    const { derivePaymentStatus } = await import("../src/lib/driver-payment-status");
+    const rental = { id: "r1", status: "active", deposit_amount: null, deposit_held: null, deposit_status: null, deposit_refund_amount: null };
+    expect(derivePaymentStatus([rental], [{ rental_id: "r1", type: "toll", amount: 403.02, balance_due: 403.02, net_collected: 0, refunded_amount: 0, status: "pending", due_date: "2026-12-20" }], new Date("2026-12-25T16:00:00Z"))).toBe("overdue");
+    expect(derivePaymentStatus([rental], [{ rental_id: "r1", type: "rent", amount: 50, balance_due: 50, net_collected: 0, refunded_amount: 0, status: "failed", due_date: "2026-12-25" }], new Date("2026-12-25T16:00:00Z"))).toBe("due_today");
+  });
+
+  test("vehicle cards split swaps and count only in-fleet days", async () => {
+    const { buildVehicleCardStats } = await import("../src/lib/vehicle-card-stats");
+    const { summarizeVehicleFleetStats } = await import("../src/lib/vehicles-list");
+    const stats = buildVehicleCardStats({
+      today: "2026-12-24",
+      vehicleIds: ["old", "new"],
+      payments: [],
+      rentals: [{ id: "r1", vehicle_id: "new", status: "active", start_date: "2026-11-27", end_date: null }],
+      showMoney: false,
+      swaps: [{ rental_id: "r1", from_vehicle_id: "old", to_vehicle_id: "new", completed_at: "2026-12-23T19:09:46Z" }],
+      createdAt: { old: "2026-11-08T20:47:32Z", new: "2026-12-22T16:38:33Z" },
+    });
+    const oldCar = stats.find((s) => s.vehicleId === "old")!;
+    const newCar = stats.find((s) => s.vehicleId === "new")!;
+    expect(oldCar.utilizationPct).toBeGreaterThan(70);
+    expect(newCar.utilizationPct).toBeLessThan(80);
+    const header = summarizeVehicleFleetStats(
+      [{ id: "a", status: "rented" }, { id: "b", status: "onboarding" }],
+      new Set(["a"]),
+    );
+    expect(header.rented).toBe(1);
+    expect(header.utilizationPct).toBe(100);
   });
 });
