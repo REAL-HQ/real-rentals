@@ -1116,12 +1116,21 @@ export function expectedInRange(args: {
   // date, or a moved billing day) is still expected: count it once per week.
   const plan = args.dailyPlan ?? null;
   const weeks = [...sched.dates];
-  const rentRows = mine.filter((p) => chargeKindOf(p) === "rent");
+  const rentRows = mine.filter((p) => chargeKindOf(p) === "rent" && !NOT_EXPECTED.has(statusOf(p)) && statusOf(p) !== "refunded" && n(p.amount) > 0.004);
   const weekAmounts: { date: string; amount: number; id: string | null }[] = sched.dates.map((d) => {
     const bill = scheduledWeekRentAmount({ rental: args.rental, weekDate: d, rentRows, payments: mine, plan });
     return { date: d, amount: bill.amount, id: bill.paymentId };
   });
-  byKind.rent = money(weekAmounts.reduce((sum, w) => sum + w.amount, 0) + sched.dailyDays * (plan?.dailyRate ?? 0));
+  let dailyRent = 0;
+  if (plan && sched.dailyDays > 0) {
+    const start = ymd(args.rental.startDate ?? null);
+    let d = [args.from, plan.startsOn, start ?? args.from].sort().at(-1)!;
+    for (let i = 0; i < sched.dailyDays; i++, d = addDaysISO(d, 1)) {
+      const row = rentRows.find((p) => ymd(p.dueDate) === d && !NOT_EXPECTED.has(statusOf(p)));
+      dailyRent += row ? n(row.amount) + n(row.lateFees) : (plan.dailyRate ?? 0);
+    }
+  }
+  byKind.rent = money(weekAmounts.reduce((sum, w) => sum + w.amount, 0) + dailyRent);
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;
     if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;

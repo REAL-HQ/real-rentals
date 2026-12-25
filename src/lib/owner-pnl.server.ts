@@ -108,7 +108,7 @@ export async function loadOwnerPnlDirectory(
       return query;
     }, signal),
     readPages(async (cursor) => {
-      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,late_fees,due_date,refunded_amount,refunded_at,paid_date,net_collected,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("payments").select("id,vehicle_id,rental_id,driver_id,type,status,payment_method,amount,balance_due,late_fees,due_date,refunded_amount,refunded_at,paid_date,net_collected,stripe_payment_intent_id,stripe_invoice_id,stripe_charge_id,stripe_subscription_id,reason,notes").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
@@ -201,7 +201,7 @@ export async function loadOwnerPnlDirectory(
       id: row.id, vehicleId: row.vehicle_id, rentalId: row.rental_id, driverId: row.driver_id, type: row.type, status: row.status,
       paymentMethod: row.payment_method, amount: row.amount, balanceDue: row.balance_due, lateFees: (row as { late_fees?: string | number | null }).late_fees ?? null, dueDate: row.due_date,
       refundedAmount: row.refunded_amount, refundedAt: row.refunded_at, paidDate: row.paid_date,
-      paymentIntentId: row.stripe_payment_intent_id, invoiceId: row.stripe_invoice_id, subscriptionId: row.stripe_subscription_id,
+      paymentIntentId: row.stripe_payment_intent_id, invoiceId: row.stripe_invoice_id, chargeId: row.stripe_charge_id, subscriptionId: row.stripe_subscription_id,
       reason: row.reason, notes: row.notes, netCollected: row.net_collected,
     })),
     vehicles: vehicles.map((row) => ({

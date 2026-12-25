@@ -266,7 +266,9 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       })(),
     }
     : vplRead;
-  const kpis = source === "owner_pnl" ? (owner.view ? ownerKpis(owner.view) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
+  const reimbursementsOn = state.view === "expenses" && state.sub === "reimbursements";
+  const operatingCards = reimbursementsOn && owner.view ? withoutVehiclePurchaseExpenses(owner.view) : owner.view;
+  const kpis = source === "owner_pnl" ? (operatingCards ? ownerKpis(operatingCards) : null) : source === "vehicle_pl" && !vpl.loading && !vpl.problem ? managerKpis(vpl.totals) : null;
   const kpiLoading = source === "owner_pnl" ? owner.loading : vpl.loading;
   // ---- list results, for the summary line and Previous / Next
   const [ledgerPage, setLedgerPage] = useState<ExpensePage | null>(null);
@@ -353,6 +355,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     return [...seen.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [owner.view, reimbursements]);
   const reimbursementsView = state.view === "expenses" && state.sub === "reimbursements";
+  const operatingView = (ownerOverview || reimbursementsView) && owner.view ? withoutVehiclePurchaseExpenses(owner.view) : owner.view;
   const options: FilterOptions = {
     vehicles: vehicles as never,
     renters,
@@ -642,7 +645,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
           kpis={!ownerFuture && earningsView && statement?.period
             ? kpisFromStatement(statement.period, { refundsCents: earningsView.current.refundsCents, reserveCents: ownerKpis(earningsView).reserveCents, cars: statement.carCounts })
             : null}
-          period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
+          period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data, renterOverdueCents: outlookRead.data?.renterOverdueCents } : null}
           collectionsCents={outlookRead.data ? scopedClosedOverdueCents(outlookRead.data, earningsScope) : 0}
           activityYears={earningsView?.activityYears}
           goal={<NetGoalButton goal={netGoal} onSaved={onGoalSaved} />}

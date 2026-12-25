@@ -65,6 +65,7 @@ export type OwnerPaymentLink = {
   paidDate?: string | null;
   paymentIntentId: string | null;
   invoiceId: string | null;
+  chargeId?: string | null;
   subscriptionId: string | null;
   reason?: string | null;
   notes?: string | null;
@@ -297,7 +298,7 @@ function referenceText(value: string | null | undefined): string {
 
 export function paymentSource(payment: OwnerPaymentLink): OwnerIncomeSource {
   const method = normalizeMethod(payment.paymentMethod);
-  const stripeRef = !!(referenceText(payment.paymentIntentId) || referenceText(payment.invoiceId));
+  const stripeRef = !!(referenceText(payment.paymentIntentId) || referenceText(payment.invoiceId) || referenceText(payment.chargeId));
   // Staff Cash App has no Stripe id. Stripe's own Cash App charge does, and
   // stays with that charge so the same dollars are not also recorded income.
   if (method === "cash_app" && stripeRef) return "stripe";
@@ -326,13 +327,64 @@ function vehicleLabel(vehicle: OwnerVehicleRef | undefined, id: string): string 
 function sharesReference(payment: OwnerPaymentLink, charge: OwnerCharge): boolean {
   const intent = referenceText(payment.paymentIntentId);
   const invoice = referenceText(payment.invoiceId);
+  const chargeId = referenceText(payment.chargeId);
   if (intent && (intent === referenceText(charge.paymentIntentId) || intent === charge.id)) return true;
+  if (chargeId && (chargeId === charge.id || chargeId === referenceText(charge.paymentIntentId))) return true;
   if (invoice && (invoice === referenceText(charge.invoiceId) || invoice === charge.id)) return true;
   return (charge.paymentIds ?? []).some((id) => id === payment.id);
 }
 
+/**
+ * When Stripe no longer puts the invoice on the charge, a unique same-renter,
+ * same-amount, same Eastern paid day still names that charge. Used only when
+ * exactly one counted charge fits, so two $50 days never collapse.
+ */
+function fallbackChargeForPayment(
+  payment: OwnerPaymentLink,
+  charges: readonly OwnerCharge[],
+  rentals: readonly OwnerRentalLink[],
+): OwnerCharge | null {
+  const paid = referenceText(payment.paidDate).slice(0, 10);
+  const amount = readCents(payment.amount).cents;
+  if (!paid || amount == null) return null;
+  const rental = payment.rentalId ? rentals.find((row) => row.id === payment.rentalId) : undefined;
+  const customer = referenceText(rental?.customerId);
+  const driver = referenceText(payment.driverId);
+  const hits = charges.filter((charge) => {
+    if (!charge.succeeded || charge.amountCents !== amount) return false;
+    const day = etYmd(new Date(charge.created * 1000));
+    if (day !== paid) return false;
+    if (customer && referenceText(charge.customerId) === customer) return true;
+    const hint = charge.renterHint;
+    if (driver && (referenceText(hint?.renterId) === driver || referenceText(hint?.leadId) === driver)) return true;
+    if (payment.rentalId && referenceText(hint?.rentalId) === payment.rentalId) return true;
+    return false;
+  });
+  return hits.length === 1 ? hits[0]! : null;
+}
+
+/** Copy invoice ids from InvoicePayments onto charges that list by payment intent. */
+export function attachInvoiceIdsFromPayments<T extends Pick<OwnerCharge, "id" | "paymentIntentId" | "invoiceId">>(
+  charges: readonly T[],
+  invoicePayments: readonly { invoiceId: string | null; intentId: string | null; chargeId: string | null }[],
+): T[] {
+  const byIntent = new Map<string, string>();
+  const byCharge = new Map<string, string>();
+  for (const row of invoicePayments) {
+    const invoice = referenceText(row.invoiceId);
+    if (!invoice) continue;
+    if (row.intentId) byIntent.set(row.intentId, invoice);
+    if (row.chargeId) byCharge.set(row.chargeId, invoice);
+  }
+  return charges.map((charge) => {
+    if (charge.invoiceId) return charge;
+    const invoice = (charge.paymentIntentId && byIntent.get(charge.paymentIntentId)) || byCharge.get(charge.id) || null;
+    return invoice ? { ...charge, invoiceId: invoice } : charge;
+  });
+}
+
 function hasAuthoritativeReference(payment: OwnerPaymentLink, charges: OwnerCharge[]): boolean {
-  if (referenceText(payment.paymentIntentId) || referenceText(payment.invoiceId)) return true;
+  if (referenceText(payment.paymentIntentId) || referenceText(payment.invoiceId) || referenceText(payment.chargeId)) return true;
   return charges.some((charge) => (charge.paymentIds ?? []).some((id) => id === payment.id));
 }
 
@@ -502,7 +554,6 @@ export function fillChargeIdsFromDirectory<T extends Pick<OwnerCharge, "paymentI
     }
   }
   return charges.map((charge) => {
-    if (charge.subscriptionId) return charge;
     const linked = new Map<string, typeof payments[number]>();
     for (const id of charge.paymentIds ?? []) {
       const payment = paymentById.get(id);
@@ -510,6 +561,16 @@ export function fillChargeIdsFromDirectory<T extends Pick<OwnerCharge, "paymentI
     }
     if (charge.invoiceId) for (const payment of byInvoice.get(charge.invoiceId) ?? []) linked.set(payment.id, payment);
     if (charge.paymentIntentId) for (const payment of byIntent.get(charge.paymentIntentId) ?? []) linked.set(payment.id, payment);
+    // A payment that already stored both ids can name the invoice on a charge
+    // whose list payload no longer carries invoice.
+    if (!charge.invoiceId) {
+      const invoices = new Set([...linked.values()].map((payment) => payment.invoiceId).filter((id): id is string => !!id));
+      if (invoices.size === 1) {
+        charge = { ...charge, invoiceId: [...invoices][0]! };
+        for (const payment of byInvoice.get(charge.invoiceId!) ?? []) linked.set(payment.id, payment);
+      }
+    }
+    if (charge.subscriptionId) return charge;
     const subscriptions = new Set<string>();
     for (const payment of linked.values()) {
       if (payment.subscriptionId) subscriptions.add(payment.subscriptionId);
@@ -540,6 +601,7 @@ export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], 
   // must not pull those older rows into this charge.
   const directHits = payments.filter((payment) => (
     (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId)
+    || (payment.chargeId && payment.chargeId === charge.id)
     || (charge.invoiceId && payment.invoiceId === charge.invoiceId)
   ));
   const subscriptionPaymentHits = !directHits.length && charge.subscriptionId
@@ -590,7 +652,7 @@ export function chargeRevenueCents(charge: OwnerCharge, payments: readonly Owner
   const named = (charge.paymentIds ?? []).filter(Boolean);
   const matched = named.length
     ? payments.filter((payment) => named.includes(payment.id))
-    : payments.filter((payment) => (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId) || (charge.invoiceId && payment.invoiceId === charge.invoiceId));
+    : payments.filter((payment) => (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId) || (payment.chargeId && payment.chargeId === charge.id) || (charge.invoiceId && payment.invoiceId === charge.invoiceId));
   let principal = 0;
   for (const payment of matched) {
     const amount = readCents(payment.amount).cents;
@@ -779,7 +841,11 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (!COLLECTED.has(status)) continue;
     const type = (payment.type ?? "").trim().toLowerCase();
     const source = paymentSource(payment);
-    const matched = verifiedCharges.some((charge) => countedChargeIds.has(charge.id) && sharesReference(payment, charge));
+    const matched = verifiedCharges.some((charge) => countedChargeIds.has(charge.id) && sharesReference(payment, charge))
+      || (() => {
+        const fallback = fallbackChargeForPayment(payment, verifiedCharges.filter((charge) => countedChargeIds.has(charge.id)), input.rentals);
+        return !!fallback;
+      })();
     const missingDate = payment.paidDate === null || payment.paidDate === undefined || payment.paidDate === "";
     const place = missingDate ? { date: null, invalid: false } : placed([payment.paidDate]);
     if (!missingDate && place.invalid) { revenueComplete = false; continue; }
@@ -809,31 +875,12 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (sourceAllow && !sourceAllow.has(source)) continue;
     if (matched) continue;
     if (source === "stripe") {
-      // A paid Stripe row whose charge is not in this window's counted list still
-      // belongs in Revenue on its paid day. Payments Collected already counts it
-      // (Lisette, Dec 24 7:59 PM ET). Skip only when a counted charge already holds it.
-      const vehicleId = vehicleOf(payment);
-      if (vehicleId) {
-        const net = collectedNet({
-          status: payment.status,
-          net_collected: payment.netCollected,
-          amount: payment.amount,
-          refunded_amount: payment.refundedAmount,
-          late_fees: payment.lateFees,
-          type: payment.type,
-        });
-        const collectedCents = Math.round(net * 100);
-        if (Number.isSafeInteger(collectedCents) && collectedCents >= 0) {
-          const paymentCents = readCents(payment.amount).cents ?? collectedCents;
-          const netCents = revenueCentsOfCollected(payment, paymentCents, collectedCents, passIndex);
-          passThroughCents += collectedCents - netCents;
-          if (!(netCents === 0 && collectedCents > 0)) input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: netCents, source, vehicleId, status: "counted" });
-          addIncome(netCents, source, vehicleId);
-          recordedIncome.push({ id: payment.id, vehicleId });
-          continue;
-        }
-      }
-      if (!hasAuthoritativeReference(payment, verifiedCharges)) {
+      // A counted Stripe charge already holds this money. Invoice-paid rows
+      // that share the invoice, the payment intent, or the charge stay off
+      // Revenue so the same dollars are not counted twice. A Stripe row with
+      // no counted charge in this window is not added again: the charge is
+      // the income, on the day Stripe captured it.
+      if (!hasAuthoritativeReference(payment, verifiedCharges) && !fallbackChargeForPayment(payment, verifiedCharges, input.rentals)) {
         unmatched.push({ id: payment.id, method: payment.paymentMethod ?? null, reason: UNMATCHED_REASON });
         const shown = readCents(payment.amount);
         if (shown.cents !== null) input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: shown.cents, source, vehicleId: vehicleOf(payment), status: "unmatched" });

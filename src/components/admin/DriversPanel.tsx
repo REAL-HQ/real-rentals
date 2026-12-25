@@ -2863,8 +2863,8 @@ function DriverDetail({
             }
           />
           <Row2
-            label="Weekly Rate"
-            value={driver.weekly_rent ? `$${Number(driver.weekly_rent).toLocaleString()}` : "$350"}
+            label={(driver as { billing_cadence?: string | null; daily_rate?: number | null }).billing_cadence === "daily" || (driver as { daily_rate?: number | null }).daily_rate ? "Daily Rate" : "Weekly Rate"}
+            value={(driver as { daily_rate?: number | null }).daily_rate ? `$${Number((driver as { daily_rate?: number | null }).daily_rate).toLocaleString()}/day` : driver.weekly_rent ? `$${Number(driver.weekly_rent).toLocaleString()}` : "Not Set"}
           />
           <Row2
             label="Drive Type"
@@ -2915,7 +2915,7 @@ function DriverDetail({
         <Fact label="Weekly Hours" value={driver.weekly_hours ?? "—"} />
         <Fact label="Accidents (3y)" value={(screening as any)?.accidents_last_3yr ?? "—"} />
         <Fact label="License Points" value={(screening as any)?.license_points ?? "—"} />
-        <Fact label="Card On File" value={driver.card_last4 ? `····${driver.card_last4}` : "Not Saved"} />
+        <Fact label="Card On File" value={driver.card_last4 && driver.card_last4 !== "Card" ? `····${driver.card_last4}` : driver.card_last4 === "Card" || driver.stripe_payment_method_id ? "Saved" : "Not Saved"} />
       </div>
     </SectionCard>
   );

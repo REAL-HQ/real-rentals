@@ -88,6 +88,8 @@ export type EarningsOutlook = {
   overdueCents: number;
   /** The part of overdueCents on rentals that are not active (entries marked closed). */
   closedOverdueCents: number;
+  /** Payments > Overdue Now, full renter-owed dollars, including closed rentals and toll principal. */
+  renterOverdueCents: number;
   /** Rent left out of Upcoming because it falls due inside a rent pause. */
   pausedCents: number;
   /** The part of upcomingCents from reserved rentals (first week on pickup, then weekly rent). */
@@ -239,7 +241,9 @@ export function buildEarningsOutlook(input: {
         const last = [upcomingThrough, plan.endsOn ?? upcomingThrough, rental.endDate ?? upcomingThrough].sort()[0]!;
         for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) {
           if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(plan.dailyRate ?? 0); continue; }
-          add(d, vehicleId, "upcomingCents", cents(plan.dailyRate ?? 0), driverId);
+          const row = mine.find((p) => String(p.dueDate ?? "").slice(0, 10) === d && String(p.type ?? "rent").toLowerCase() === "rent");
+          const billed = row ? Number(row.amount ?? 0) + Number(row.lateFees ?? 0) : (plan.dailyRate ?? 0);
+          add(d, vehicleId, "upcomingCents", cents(billed > 0 ? billed : (plan.dailyRate ?? 0)), driverId);
         }
       }
     }
@@ -419,6 +423,22 @@ export function buildEarningsOutlook(input: {
     }
   }
 
+  // Open tolls, tickets, and fees on a closed rental stay Upcoming on their due
+  // day. Payments counts the full bill; Overview counts only our fee.
+  const activeRentalIds = new Set(active.map((row) => String(row.id)));
+  for (const p of payments) {
+    if (p.rentalId && activeRentalIds.has(p.rentalId)) continue;
+    const k = String(p.type ?? "rent").toLowerCase();
+    if (k === "rent" || k === "reservation" || k === "deposit") continue;
+    const st = String(p.status ?? "").toLowerCase();
+    if (["paid", "void", "voided", "waived", "refunded", "collections", "cancelled", "canceled"].includes(st)) continue;
+    const d = String(p.dueDate ?? "").slice(0, 10);
+    if (!d || d < today || d > upcomingThrough) continue;
+    const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
+    if (!(bal > 0.004)) continue;
+    add(d, vehicleFor(p), "upcomingCents", revenueCents(p, cents(bal), driverFor(p), "upcoming"), driverFor(p), true);
+  }
+
   const scheduled = pendingScheduledCharges(input.scheduledCharges ?? [], [...input.payments, ...reservedPayments], today, upcomingThrough, knownRentals);
   for (const c of scheduled.due) {
     add(c.chargeOn, vehicleOf.get(c.rentalId) ?? null, "upcomingCents", c.amountCents, driverOfRental.get(c.rentalId) ?? null);
@@ -448,7 +468,8 @@ export function buildEarningsOutlook(input: {
   }
   const closedOverdueCents = entries.filter((e) => e.closed).reduce((s, e) => s + e.overdueCents, 0);
   const pausedNoDeal = input.deals && input.rentPauses ? [...input.rentPauses.keys()].filter((id) => activeIds.has(id) && !dealt.has(id)).sort() : undefined;
-  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents, pausedCents, reservedCents, scheduledCents, reservedSkipped, scheduledSkipped: scheduled.skipped, ...(pausedNoDeal ? { pausedNoDeal } : {}) };
+  const renterOverdueCents = cents(fleetOverdue(ledgers, input.payments, covered, today, input.deals ?? null).total);
+  return { today, upcomingFrom, upcomingThrough, entries, upcomingCents, overdueCents, closedOverdueCents, renterOverdueCents, pausedCents, reservedCents, scheduledCents, reservedSkipped, scheduledSkipped: scheduled.skipped, ...(pausedNoDeal ? { pausedNoDeal } : {}) };
 }
 
 /** Upcoming and Overdue for one year's months (and one vehicle, when set), in cents. */
