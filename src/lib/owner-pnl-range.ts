@@ -19,6 +19,7 @@ import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
 import { NOT_RENTED_STATUSES, RENTED_STATUSES, firstRentedDayInRange, type MonthSwap } from "@/lib/partial-month-goal";
+import { periodSwapsByCar, type PeriodSwapMark } from "@/lib/earnings-swap-row";
 import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-through";
 import {
   OWNER_INCOME_SOURCES,
@@ -151,6 +152,11 @@ export type PnlCarRow = {
    * their tenure, and how many other renters had it in that period. Null when nobody did.
    */
   periodRenter?: PeriodRenter | null;
+  /**
+   * A completed swap in this period that this car was part of. Out: the renter left.
+   * In: the renter arrived. Null when the car was not in a swap in the range.
+   */
+  periodSwap?: PeriodSwapMark | null;
   /** vehicles.status today (maintenance, available, ...). Labels the line under the plate when nobody has the car. */
   vehicleStatus?: string | null;
   /** vehicles.created_at as an Eastern day. Overview prorates a mid-month addition from this day. */
@@ -575,6 +581,7 @@ export function buildOwnerPnlView(input: {
   const fixedCarsById = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car]));
   const currentRenters = currentRenterByCar(directory);
   const periodRenters = periodRentersByCar(directory, input.range.current.from, input.range.current.through, input.today);
+  const periodSwaps = periodSwapsByCar(directory, input.range.current.from, input.range.current.through);
   const firstRentals = firstRentalByCar(directory.rentals, input.today);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
@@ -620,6 +627,7 @@ export function buildOwnerPnlView(input: {
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
       periodRenter: periodRenters.get(id) ?? null,
+      periodSwap: periodSwaps.get(id) ?? null,
       vehicleStatus: vehicle?.status ?? null,
       createdAt: vehicle?.createdAt ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),

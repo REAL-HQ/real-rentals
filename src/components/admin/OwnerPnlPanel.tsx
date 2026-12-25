@@ -25,6 +25,7 @@ import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatemen
 import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { partialMonthGoalReason } from "@/lib/partial-month-goal";
+import { swapCellText, swapProjectedTip, type PeriodSwapMark } from "@/lib/earnings-swap-row";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { isOnboardingVehicle, overviewMonthShare, vehicleCreatedDay } from "@/lib/overview-car-share";
 import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
@@ -513,6 +514,7 @@ export function OwnerPnlReport({
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
                             thumbnailPath={row.thumbnailPath ?? null}
                             compactPlateVin
+                            titleExtra={row.periodSwap ? <SwapTag /> : null}
                             after={<CurrentRenter renter={row.periodRenter} />}
                           />
                         </td>
@@ -523,7 +525,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} createdAt={row.createdAt} /></td> : null}
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} createdAt={row.createdAt} periodSwap={row.periodSwap} swapTip={swapTipFor(row, statement?.cars ?? [])} /></td> : null}
                         {showReserve ? (
                           <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
@@ -756,6 +758,18 @@ function SpecialProjected({ metrics, aheadLabel }: { metrics: EarningsMetrics; a
 export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
 export const VEHICLE_COLUMN_HELP = "Plate, VIN and renter.";
 
+/** One-word Swap tag on a car that was part of a completed swap in the period. */
+export function SwapTag() {
+  return (
+    <span
+      data-testid="pnl-car-swap"
+      className="inline-flex shrink-0 items-center rounded-full bg-[#F2F2F4] px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-[#55555E]"
+    >
+      Swap
+    </span>
+  );
+}
+
 /** Third line under a car: renter and tenure, linked to the driver profile, else Unassigned. */
 export function CurrentRenter({ renter }: { renter: PeriodRenter | PnlCarRow["currentRenter"] | null | undefined; status?: string | null }) {
   if (!renter) return <span data-testid="pnl-car-renter" data-renter="none" className="mt-0.5 block truncate text-[12px] leading-tight text-[#8A8A93]">Unassigned</span>;
@@ -864,8 +878,27 @@ export function ActualNetCell({ cents, period }: { cents: number | null; period?
   );
 }
 
+/** Swap hover for one car: the other car's nets come from the same statement rows. */
+export function swapTipFor(
+  row: { id: string; periodSwap?: PeriodSwapMark | null; metrics: EarningsMetrics },
+  cars: readonly { car: { id: string; plate?: string | null; label?: string | null }; metrics: EarningsMetrics }[],
+): string | null {
+  const mark = row.periodSwap;
+  if (!mark) return null;
+  const other = cars.find((item) => item.car.id === mark.otherVehicleId);
+  return swapProjectedTip({
+    mark,
+    vehicleId: row.id,
+    cars: cars.map((item) => item.car),
+    actualNetCents: row.metrics.actualNetCents,
+    projectedNetCents: row.metrics.projectedNetCents,
+    otherActualNetCents: other?.metrics.actualNetCents,
+    otherProjectedNetCents: other?.metrics.projectedNetCents,
+  });
+}
+
 /** Projected Net in dark text (red when it is a loss), with the gap to the car's scaled net goal under it. Centered. */
-export function ProjectedNetCell({ projected, period, fleet = false, metrics, firstRentedDay, createdAt }: { /** The statement's figures for the row: the tooltip says how the amount adds up. */ metrics?: EarningsMetrics | undefined; /** The car's first day out on a rental in the period (PnlCarRow firstRentedDayInRange). Month view: a mid-month start explains a partial month. */ firstRentedDay?: string | null | undefined; /** vehicles.created_at. A mid-month add is a partial month even with no rental yet. */ createdAt?: string | null | undefined; projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
+export function ProjectedNetCell({ projected, period, fleet = false, metrics, firstRentedDay, createdAt, periodSwap, swapTip }: { /** The statement's figures for the row: the tooltip says how the amount adds up. */ metrics?: EarningsMetrics | undefined; /** The car's first day out on a rental in the period (PnlCarRow firstRentedDayInRange). Month view: a mid-month start explains a partial month. */ firstRentedDay?: string | null | undefined; /** vehicles.created_at. A mid-month add is a partial month even with no rental yet. */ createdAt?: string | null | undefined; /** Completed swap in this period. Month view: Out or In replaces Started. */ periodSwap?: PeriodSwapMark | null | undefined; /** Swap hover sentence, including combined nets across both cars. */ swapTip?: string | null | undefined; projected: ProjectedCarNet | ScaledProjected | undefined; period?: VehiclePeriodInfo | null | undefined; /** The Total row: the figures are sums across the cars shown, so the tooltip says so instead of quoting one car's monthly rate. */ fleet?: boolean }) {
   if (!projected || projected.netCents === null) return <span className="text-[#55555E]">-</span>;
   const gap = goalGap(projected);
   if (fleet) {
@@ -880,13 +913,15 @@ export function ProjectedNetCell({ projected, period, fleet = false, metrics, fi
   const scaled = "factor" in projected ? projected : null;
   const how = scaled && scaled.factor !== 1 ? ` (${money(scaled.monthlyGoalCents)} a month × ${monthsText(scaled.factor)})` : " a month";
   const projectedHow = metrics ? projectedNetBreakdown(metrics) : scaled && scaled.factor !== 1 ? `Projected: ${money(scaled.monthlyNetCents)} a month × ${monthsText(scaled.factor)}.` : "Projected: monthly rent minus fixed monthly costs.";
-  const partial = partialMonthGoalReason({ period, firstRentedDay, createdAt, netCents: projected.netCents, goalCents: projected.goalCents });
-  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""}${partial ? ` ${partial.tip}` : ""} ${projectedHow}`;
+  const swapLine = period?.kind === "month" && periodSwap ? swapCellText(periodSwap) : null;
+  const partial = swapLine ? null : partialMonthGoalReason({ period, firstRentedDay, createdAt, netCents: projected.netCents, goalCents: projected.goalCents });
+  const reasonTip = swapLine && swapTip ? swapTip : partial?.tip;
+  const goalTip = `${FIXED_COSTS_COPY.netGoal}${period ? ` for ${period.label}` : ""}: ${money(projected.goalCents)}${how}${projected.goalOverridden ? " (override)" : ""}.${gap ? ` ${gap.met ? `${gap.text} over the goal` : `${gap.text} of the goal`}.` : ""}${reasonTip ? ` ${reasonTip}` : ""} ${projectedHow}`;
   return (
     <span className="inline-flex flex-col items-center leading-tight" title={goalTip}>
       <span style={{ color: projected.netCents < 0 ? STATUS_TEXT.red : AMOUNT_TEXT }} data-testid="pnl-car-projected-amount">{money(projected.netCents)}</span>
       {gap ? <span className="text-[11px] font-medium" style={{ color: gap.met ? STATUS_TEXT.green : STATUS_TEXT.red }} data-testid="pnl-car-goal" data-goal={gap.met ? "met" : "below"}>{gap.text}</span> : null}
-      {partial ? <span className="whitespace-nowrap text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }} data-testid="pnl-car-goal-reason">{partial.cellText}</span> : null}
+      {swapLine ? <span className="whitespace-nowrap text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }} data-testid="pnl-car-goal-reason">{swapLine}</span> : partial ? <span className="whitespace-nowrap text-[11px] font-medium" style={{ color: STATUS_TEXT.gray }} data-testid="pnl-car-goal-reason">{partial.cellText}</span> : null}
     </span>
   );
 }
