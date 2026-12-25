@@ -124,3 +124,96 @@ export function formatRentalDurationForRental(
   if (!rental || !rentalShowsDuration(rental.status)) return null;
   return formatRentalDurationDays(daysBetween(rentalStart(rental), rentalDurationThrough(rental, today)));
 }
+
+export type DurationSwap = {
+  rentalId?: string | null;
+  rental_id?: string | null;
+  fromVehicleId?: string | null;
+  from_vehicle_id?: string | null;
+  toVehicleId?: string | null;
+  to_vehicle_id?: string | null;
+  completedAt?: string | null;
+  completed_at?: string | null;
+};
+
+export type VehicleStayRental = RentalDurationSource & {
+  id?: string | null;
+  vehicle_id?: string | null;
+  vehicleId?: string | null;
+};
+
+function swapRentalId(swap: DurationSwap): string | null {
+  return swap.rentalId ?? swap.rental_id ?? null;
+}
+function swapFromId(swap: DurationSwap): string | null {
+  return swap.fromVehicleId ?? swap.from_vehicle_id ?? null;
+}
+function swapToId(swap: DurationSwap): string | null {
+  return swap.toVehicleId ?? swap.to_vehicle_id ?? null;
+}
+function swapDay(swap: DurationSwap): string | null {
+  return dateOnly(swap.completedAt ?? swap.completed_at);
+}
+
+function rentalVehicleId(rental: VehicleStayRental | null | undefined): string | null {
+  return rental?.vehicle_id ?? rental?.vehicleId ?? null;
+}
+
+function completedSwapsFor(rentalId: string | null | undefined, swaps: readonly DurationSwap[] | null | undefined): DurationSwap[] {
+  if (!rentalId) return [];
+  return (swaps ?? [])
+    .filter((swap) => swapRentalId(swap) === rentalId && swapDay(swap))
+    .slice()
+    .sort((a, b) => String(swapDay(a)).localeCompare(String(swapDay(b))) || String(a.completedAt ?? a.completed_at ?? "").localeCompare(String(b.completedAt ?? b.completed_at ?? "")));
+}
+
+/**
+ * The window this renter had this car.
+ * No swap: rental start through today or the actual end.
+ * Swapped out: rental start (or the previous swap arrival) through the swap date, frozen.
+ * Swapped in: the swap date through today or the actual end.
+ */
+export function vehicleStayWindow(
+  rental: VehicleStayRental | null | undefined,
+  vehicleId: string | null | undefined,
+  swaps: readonly DurationSwap[] | null | undefined,
+  today?: string | null,
+): { from: string; through: string } | null {
+  if (!rental || !rentalShowsDuration(rental.status)) return null;
+  const start = rentalStart(rental);
+  const rentalThrough = rentalDurationThrough(rental, today);
+  if (!start || !rentalThrough) return null;
+  const target = vehicleId || rentalVehicleId(rental);
+  const mine = completedSwapsFor(rental.id, swaps);
+  if (!target || !mine.length) {
+    if (target && rentalVehicleId(rental) && rentalVehicleId(rental) !== target) return null;
+    return { from: start, through: rentalThrough };
+  }
+  let vehicle = swapFromId(mine[0]!) ?? rentalVehicleId(rental);
+  let from = start;
+  let latest: { from: string; through: string } | null = null;
+  for (const swap of mine) {
+    const day = swapDay(swap);
+    if (!day) continue;
+    if (vehicle === target && from <= day) {
+      latest = { from, through: day < rentalThrough ? day : rentalThrough };
+    }
+    vehicle = swapToId(swap) ?? vehicle;
+    from = day < start ? start : day;
+    if (from > rentalThrough) break;
+  }
+  if (vehicle === target && from <= rentalThrough) latest = { from, through: rentalThrough };
+  return latest;
+}
+
+/** Per-car duration for the shared Vehicle & Renter cell. Falls back to the whole rental when no swap applies. */
+export function formatRentalDurationForVehicle(
+  rental: VehicleStayRental | null | undefined,
+  vehicleId: string | null | undefined,
+  swaps: readonly DurationSwap[] | null | undefined,
+  today?: string | null,
+): string | null {
+  const window = vehicleStayWindow(rental, vehicleId, swaps, today);
+  if (!window) return null;
+  return formatRentalDurationDays(daysBetween(window.from, window.through));
+}

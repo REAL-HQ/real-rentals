@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { EmptyState, SegmentedTabs, countLabel as countNoun, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
 import { VehicleRenterCell } from "./VehicleRenterCell";
-import { formatRentalDuration } from "@/lib/rental-duration";
+import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
+import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -86,6 +87,7 @@ export function ActiveRentalsPanel({
   initialFilter?: (typeof FILTERS)[number]["id"];
 } = {}) {
   const navigate = useNavigate();
+  const durationSwaps = useDurationSwaps(!previewRows);
   const fetchBoard = useServerFn(listActiveRentals);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>(initialFilter);
   const [lengthOrder, setLengthOrder] = useState<BookingsListMode>(initialLengthOrder);
@@ -284,7 +286,7 @@ export function ActiveRentalsPanel({
                         thumbnailPath={row.thumbnailPath ?? null}
                         renterName={row.driverName}
                         renterId={row.applicationId}
-                        duration={formatRentalDuration(row.startDate, null, etDateISO())}
+                        duration={formatRentalDurationForVehicle({ id: row.id, status: "active", start_date: row.startDate, vehicle_id: row.vehicleId }, row.vehicleId, durationSwaps, etDateISO())}
                       />
                     </td>
                     <td className="px-2 py-2 align-middle">

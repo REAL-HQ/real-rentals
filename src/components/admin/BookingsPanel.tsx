@@ -1,5 +1,6 @@
 import { VehicleRenterCell } from "./VehicleRenterCell";
-import { formatRentalDurationForRental } from "@/lib/rental-duration";
+import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
+import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -93,7 +94,7 @@ function DriverCell({ b }: { b: BookingRow }) {
   );
 }
 
-function BookingVehicleCell({ b }: { b: BookingRow }) {
+function BookingVehicleCell({ b, swaps }: { b: BookingRow; swaps: ReturnType<typeof useDurationSwaps> }) {
   if (!b.vehicleId) return <span className="text-muted-foreground">Unknown</span>;
   return (
     <VehicleRenterCell
@@ -102,7 +103,7 @@ function BookingVehicleCell({ b }: { b: BookingRow }) {
       thumbnailPath={b.thumbnailPath ?? null}
       renterName={b.driverName}
       renterId={b.applicationId}
-      duration={formatRentalDurationForRental({ status: b.phase === "active" ? "active" : b.status, start_date: b.startDate, end_date: b.endDate }, contractTodayIso())}
+      duration={formatRentalDurationForVehicle({ id: b.id, status: b.phase === "active" ? "active" : b.status, start_date: b.startDate, end_date: b.endDate, vehicle_id: b.vehicleId }, b.vehicleId, swaps, contractTodayIso())}
     />
   );
 }
@@ -230,6 +231,7 @@ export function BookingsPanel({
   onCloseRecord?: (phase?: BookingPhase) => void;
 } = {}) {
   const navigate = useNavigate();
+  const durationSwaps = useDurationSwaps(!previewRows);
   const [lengthOrder, setLengthOrder] = useState<BookingsListMode>(initialLengthOrder);
   const lengthSort: RentalLengthOrder = lengthOrder === "owes" ? "default" : lengthOrder;
   const [keptFees, setKeptFees] = useState<KeptFeeOffer[]>(previewKeptFees ?? []);
@@ -500,7 +502,7 @@ export function BookingsPanel({
                     <DriverCell b={b} />
                   </td>
                   <td className="px-2 py-2 align-top">
-                    <BookingVehicleCell b={b} />
+                    <BookingVehicleCell b={b} swaps={durationSwaps} />
                   </td>
                   <td className="px-2 py-2 align-top text-muted-foreground">
                     <span className="block">{b.startDate ? fmtDate(b.startDate) : "Not recorded"}</span>

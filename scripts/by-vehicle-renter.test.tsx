@@ -101,6 +101,37 @@ describe("periodRentersByCar", () => {
     expect(map.get("v2")?.name).toBe("Damon T Sykes");
   });
 
+  test("a swap freezes the old car duration and starts the new car on the swap date", () => {
+    const today = "2026-12-24";
+    const peopleSwap = [
+      { driverId: "lisette", name: "Lisette Ponce" },
+      { driverId: "kameron", name: "Kameron Atkinson" },
+    ];
+    const map = periodRentersByCar({
+      people: peopleSwap,
+      rentals: [
+        rental("r-lisette", "ep45ay", "lisette", "active", "2026-11-27"),
+        rental("r-kameron", "ep79ay", "kameron", "active", "2026-12-15"),
+      ] as OwnerPnlDirectory["rentals"],
+      swaps: [
+        { rentalId: "r-lisette", fromVehicleId: "ed40nc", toVehicleId: "ep45ay", completedAt: "2026-12-23T19:09:00Z" },
+        { rentalId: "r-kameron", fromVehicleId: "sivz89", toVehicleId: "ep79ay", completedAt: "2026-12-23T19:09:00Z" },
+      ],
+    }, "2026-12-01", today, today);
+    expect(map.get("ed40nc")?.tenure).toBe("3 wks");
+    expect(map.get("ep45ay")?.tenure).toBe("1 day");
+    expect(map.get("sivz89")?.tenure).toBe("1 wk");
+    expect(map.get("ep79ay")?.tenure).toBe("1 day");
+  });
+
+  test("a rental with no swap keeps the whole-rental tenure", () => {
+    const map = periodRentersByCar({
+      people,
+      rentals: [rental("r1", "v1", "d1", "active", "2026-10-24")] as OwnerPnlDirectory["rentals"],
+    }, "2026-12-01", TODAY, TODAY);
+    expect(map.get("v1")?.tenure).toBe("8 wks (2 mos)");
+  });
+
   test("an idle car has no period renter", () => {
     const map = periodRentersByCar({
       people,

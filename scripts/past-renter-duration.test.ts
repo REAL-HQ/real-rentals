@@ -83,6 +83,23 @@ describe("past renter lookup for Payments and Expenses rows", () => {
     expect(renterRentalForVehicle(rentals, "car-past", TODAY)?.id).toBe("rental-ended");
     expect(formatRentalDurationForRental(renterRentalForVehicle(rentals, "car-past", TODAY), TODAY)).toBe("6 wks (1.5 mos)");
   });
+
+  test("a swap keeps the renter on the old car with a frozen stay", () => {
+    const swapped: DurationRental = {
+      id: "rental-swap",
+      application_id: "app-lisette",
+      driver_id: "user-lisette",
+      vehicle_id: "ep45ay",
+      status: "active",
+      start_date: "2026-11-27",
+      end_date: null,
+    };
+    const swaps = [{ rental_id: "rental-swap", from_vehicle_id: "ed40nc", to_vehicle_id: "ep45ay", completed_at: "2026-12-23T19:09:00Z" }];
+    expect(renterRentalForVehicle([swapped], "ed40nc", "2026-12-24", swaps)?.id).toBe("rental-swap");
+    expect(durationForRow([swapped], { vehicleId: "ed40nc", today: "2026-12-24" }, swaps)).toBe("3 wks");
+    expect(durationForRow([swapped], { vehicleId: "ep45ay", today: "2026-12-24" }, swaps)).toBe("1 day");
+    expect(durationForRow([active], { vehicleId: "car-active", today: TODAY })).toBe("9 wks (2 mos)");
+  });
 });
 
 describe("shared Vehicle & Renter wiring", () => {
@@ -102,7 +119,7 @@ describe("shared Vehicle & Renter wiring", () => {
     expect(readFileSync(new URL("../src/components/admin/accounting/ExpenseLedger.tsx", import.meta.url), "utf8")).toContain("liveLookup.forRow");
     expect(readFileSync(new URL("../src/components/admin/accounting/FleetPerformancePanel.tsx", import.meta.url), "utf8")).toContain("useActiveVehicleRenters");
     expect(readFileSync(new URL("../src/components/admin/accounting/PricingPanel.tsx", import.meta.url), "utf8")).toContain("useActiveVehicleRenters");
-    expect(readFileSync(new URL("../src/components/admin/BookingsPanel.tsx", import.meta.url), "utf8")).toContain("formatRentalDurationForRental");
-    expect(readFileSync(new URL("../src/components/admin/CollectionsPanel.tsx", import.meta.url), "utf8")).toContain("formatRentalDurationForRental");
+    expect(readFileSync(new URL("../src/components/admin/BookingsPanel.tsx", import.meta.url), "utf8")).toContain("formatRentalDurationForVehicle");
+    expect(readFileSync(new URL("../src/components/admin/CollectionsPanel.tsx", import.meta.url), "utf8")).toContain("formatRentalDurationForVehicle");
   });
 });
