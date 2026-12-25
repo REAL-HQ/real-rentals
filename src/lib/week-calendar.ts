@@ -789,6 +789,11 @@ export function buildRangeCalendar(input: {
   for (const x of received) collectedByKind[x.kind] = money(collectedByKind[x.kind] + x.amount);
   const cashByKind = zero();
   for (const x of cash) cashByKind[x.kind] = money(cashByKind[x.kind] + x.amount);
+  const remaining = money(days.reduce((t, d) => t + d.remaining, 0));
+  const cashTotal = money(CHARGE_KINDS.reduce((t, k) => t + cashByKind[k], 0));
+  // Collected is cash in the period, the same window as Payments Collected.
+  // Projected is that cash plus what is still owed, so the three totals add up.
+  const projected = money(cashTotal + remaining);
   return {
     today,
     from,
@@ -796,13 +801,13 @@ export function buildRangeCalendar(input: {
     isCurrentWeek: today >= from && today <= through,
     days,
     totals: {
-      projected: money(CHARGE_KINDS.reduce((t, k) => t + projectedByKind[k], 0)),
-      collected: money(CHARGE_KINDS.reduce((t, k) => t + collectedByKind[k], 0)),
-      remaining: money(days.reduce((t, d) => t + d.remaining, 0)),
+      projected,
+      collected: cashTotal,
+      remaining,
       renters: new Set(scheduled.map((x) => x.rentalId)).size,
       projectedByKind,
       collectedByKind,
-      cashReceived: money(CHARGE_KINDS.reduce((t, k) => t + cashByKind[k], 0)),
+      cashReceived: cashTotal,
       cashByKind,
     },
   };

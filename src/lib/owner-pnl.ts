@@ -497,10 +497,20 @@ type ChargeDecision = { kind: "vehicle"; vehicleId: string } | { kind: "unattrib
  * on the paid day (from completed swaps), then the rental's current vehicle.
  */
 export function paymentVehicleId(payment: OwnerPaymentLink, rentals: OwnerRentalLink[], swaps: readonly VehicleSwapLink[] = []): string | null {
+  const rent = String(payment.type ?? "rent").trim().toLowerCase() === "rent" || String(payment.type ?? "").trim().toLowerCase() === "reservation";
+  const rental = payment.rentalId ? rentals.find((row) => row.id === payment.rentalId) : undefined;
+  const swapped = !!(payment.rentalId && swaps.some((swap) => swap.rentalId === payment.rentalId && swap.completedAt));
+  // Rent follows the car the renter had for the covered period. A swap day belongs
+  // to the new car. payments.vehicle_id is only the fallback when there is no rental or swap.
+  const covered = payment.dueDate ?? payment.paidDate;
+  if (rent && rental && covered && (swapped || !payment.vehicleId)) {
+    const dated = vehicleOnPaymentDate(rental, covered, swaps);
+    if (dated) return dated;
+    if (rental.vehicleId) return rental.vehicleId;
+  }
   if (payment.vehicleId) return payment.vehicleId;
   if (!payment.rentalId) return null;
-  const rental = rentals.find((row) => row.id === payment.rentalId);
-  const dated = vehicleOnPaymentDate(rental, payment.paidDate ?? payment.dueDate, swaps);
+  const dated = vehicleOnPaymentDate(rental, payment.dueDate ?? payment.paidDate, swaps);
   if (dated) return dated;
   return rental?.vehicleId ?? null;
 }

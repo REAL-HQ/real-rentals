@@ -792,6 +792,9 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
       return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly, ...(r.trackerCount !== undefined ? { trackerCount: r.trackerCount } : {}) };
     });
   const add = (f: (l: FixedCostOverheadLine) => number) => round2(overhead.reduce((sum, l) => sum + f(l), 0));
+  const fleetCommercial = round2(report.rows.filter((r) => r.kind === "insurance" && r.target.scope === "fleet").reduce((sum, r) => sum + (r.monthly ?? 0), 0));
+  const onboardingCommercial = round2(Math.max(0, fleetCommercial - budget.commercial - add((l) => l.commercial)));
+  if (onboardingCommercial > 0) overhead.push({ key: "onboarding-commercial", kind: "insurance", label: "Commercial Insurance", gps: 0, commercial: onboardingCommercial, renter: 0, monthly: onboardingCommercial });
   const overheadTotals = { gps: add((l) => l.gps), commercial: add((l) => l.commercial), renter: add((l) => l.renter), monthly: add((l) => l.monthly) };
   const gps = round2(budget.gps + overheadTotals.gps);
   const commercial = round2(budget.commercial + overheadTotals.commercial);
@@ -894,11 +897,13 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
     const policies = rows.filter((r) => r.kind === "insurance" && r.target.scope !== "fleet" && r.vehicleId === v.id);
     const tracker = rows.find((r) => r.kind === "gps" && r.target.scope !== "fleet" && r.vehicleId === v.id);
     const renterPolicy = round2(policies.reduce((sum, r) => sum + (r.monthly ?? 0), 0));
-    const roamly = roamlyOf(v.id);
+    const onboardingCar = String(v.status ?? "").trim().toLowerCase() === "onboarding";
+    // An onboarding car's commercial share stays in company overhead, not on the car.
+    const roamly = onboardingCar ? 0 : roamlyOf(v.id);
     const gps = tracker?.monthly == null ? null : round2(tracker.monthly);
     const parts = [roamly, gps];
     const ov = overrides[v.id];
-    const onboarding = String(v.status ?? "").trim().toLowerCase() === "onboarding";
+    const onboarding = onboardingCar;
     const born = etDay(v.created_at ?? null);
     const month = today.slice(0, 7);
     const dim = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();

@@ -613,7 +613,7 @@ function KpiRow({
         count={kpis?.upcomingCars != null && owed ? { n: kpis.upcomingCars, help: UPCOMING_CARS_HELP } : null}
         label="Upcoming"
         tone="yellow"
-        help={upcomingHelp}
+        help={`${upcomingHelp} Overview counts only our toll and ticket fee. Payments Upcoming also counts the pass-through principal, so Overview Upcoming + pass-through principal = Payments Upcoming.`}
         value={money(projected, outlookFailed && projected == null)}
         loading={false}
         detailSlot={showOverdue ? detailLines : false} countSlot={anyCount}

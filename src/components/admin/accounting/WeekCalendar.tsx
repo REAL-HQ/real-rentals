@@ -302,7 +302,7 @@ export function WeekCalendarView({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAFB] px-3 py-2" data-testid="week-calendar-totals">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
               <span data-testid="week-total-projected">Projected <strong className="tabular-nums whitespace-nowrap" style={{ color: "#A16207" }}>{cal ? usd(cal.totals.projected) : "–"}</strong></span>
-              <span data-testid="week-total-collected">Collected <strong className="tabular-nums whitespace-nowrap" style={{ color: STATUS_TEXT.green }}>{cal ? usd(cal.totals.cashReceived) : "–"}</strong></span>
+              <span data-testid="week-total-collected">Collected <strong className="tabular-nums whitespace-nowrap" style={{ color: STATUS_TEXT.green }}>{cal ? usd(cal.totals.collected) : "–"}</strong></span>
               <span data-testid="week-total-remaining">Remaining <strong className="tabular-nums whitespace-nowrap" style={{ color: remainingOverdue ? "#D70015" : "#111114" }}>{cal ? usd(cal.totals.remaining) : "–"}</strong></span>
               <span className="inline-flex min-w-[120px] items-center gap-2">
                 <CollectionProgressBar pct={progress.pct} className="h-2.5 w-24" testId="payments-collection-progress" />

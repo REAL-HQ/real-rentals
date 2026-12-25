@@ -121,6 +121,83 @@ describe("earnings consistency", () => {
     expect(cash.upcoming).toBe(91.22);
   });
 
+  test("a stale payment vehicle loses to the swap-day car", () => {
+    const { paymentVehicleId } = require("../src/lib/owner-pnl") as typeof import("../src/lib/owner-pnl");
+    const rental = { id: "cfbf", vehicleId: "ep79", customerId: null, subscriptionId: null };
+    const swaps = [{ rentalId: "cfbf", fromVehicleId: "sivz", toVehicleId: "ep79", completedAt: "2026-12-23T19:09:43Z" }];
+    expect(paymentVehicleId({ id: "old", vehicleId: "sivz", rentalId: "cfbf", type: "rent", dueDate: "2026-12-15", paidDate: "2026-12-15", paymentIntentId: null, invoiceId: null, subscriptionId: null }, [rental], swaps)).toBe("sivz");
+    expect(paymentVehicleId({ id: "swap", vehicleId: "sivz", rentalId: "cfbf", type: "rent", dueDate: "2026-12-23", paidDate: "2026-12-23", paymentIntentId: null, invoiceId: null, subscriptionId: null }, [rental], swaps)).toBe("ep79");
+  });
+
+  test("calendar cash for an earlier due keeps Projected equal to Collected plus Remaining", () => {
+    const rentalRow = ledgerRentalFromRow({ id: "r1", status: "active", weekly_rate: 350, next_payment_due: "2026-12-28", start_date: "2026-12-01", vehicle_id: "car", driver_id: "d1" });
+    const payments = [
+      ledgerPaymentFromRow({ id: "late", rental_id: "r1", type: "rent", status: "paid", amount: 100, net_collected: 100, balance_due: 0, due_date: "2026-11-30", paid_date: "2026-12-03" }),
+      ledgerPaymentFromRow({ id: "w1", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, balance_due: 0, due_date: "2026-12-04", paid_date: "2026-12-04" }),
+      ledgerPaymentFromRow({ id: "w2", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, balance_due: 0, due_date: "2026-12-11", paid_date: "2026-12-11" }),
+      ledgerPaymentFromRow({ id: "w3", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, balance_due: 0, due_date: "2026-12-18", paid_date: "2026-12-18" }),
+      ledgerPaymentFromRow({ id: "w4", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, balance_due: 0, due_date: "2026-12-21", paid_date: "2026-12-21" }),
+    ];
+    const cal = buildRangeCalendar({ today: "2026-12-25", from: "2026-12-01", through: "2026-12-31", rentals: [rentalRow], payments });
+    expect(Math.round(cal.totals.collected * 100)).toBe(150000);
+    expect(Math.round(cal.totals.cashReceived * 100)).toBe(150000);
+    expect(Math.round((cal.totals.projected - cal.totals.collected) * 100)).toBe(Math.round(cal.totals.remaining * 100));
+    const itemized = cal.days.filter((day) => day.projected || day.collected || day.remaining).map((day) => `${day.date} projected ${day.projected} collected ${day.collected} remaining ${day.remaining}`);
+    expect(itemized.length).toBeGreaterThan(0);
+    expect(Math.round(cal.days.reduce((sum, day) => sum + day.remaining, 0) * 100)).toBe(Math.round(cal.totals.remaining * 100));
+  });
+
+  test("a reintroduced duplicate payment fails the revenue check", () => {
+    const clean = earningsConsistency({
+      revenueCents: 860455,
+      passThroughCents: 17508,
+      paymentsCollectedCents: 877963,
+      stripeGrossCents: 870000,
+      manualPaymentsCents: 20000,
+      overviewRevenueCents: 860455,
+      overviewExpensesCents: 1,
+      overviewNetCents: 1,
+      carTotalRevenueCents: 860455,
+      carTotalExpensesCents: 1,
+      carTotalNetCents: 1,
+      expensesPageRevenueCents: 860455,
+      expensesPageExpensesCents: 1,
+      expensesPageNetCents: 1,
+      calendarProjectedCents: 100,
+      calendarCollectedCents: 40,
+      calendarRemainingCents: 60,
+      calendarCashCents: 877963,
+      overviewUpcomingCents: 190445,
+      paymentsUpcomingCents: 200407,
+      upcomingPassThroughCents: 9962,
+    });
+    expect(clean).toEqual([]);
+    const doubled = earningsConsistency({
+      revenueCents: 1417660,
+      passThroughCents: 17508,
+      paymentsCollectedCents: 877963,
+      stripeGrossCents: 870000,
+      manualPaymentsCents: 20000,
+      overviewRevenueCents: 1417660,
+      overviewExpensesCents: 1,
+      overviewNetCents: 1,
+      carTotalRevenueCents: 1417660,
+      carTotalExpensesCents: 1,
+      carTotalNetCents: 1,
+      expensesPageRevenueCents: 1417660,
+      expensesPageExpensesCents: 1,
+      expensesPageNetCents: 1,
+      calendarProjectedCents: 100,
+      calendarCollectedCents: 40,
+      calendarRemainingCents: 60,
+      calendarCashCents: 877963,
+      overviewUpcomingCents: 190445,
+      paymentsUpcomingCents: 200407,
+      upcomingPassThroughCents: 9962,
+    });
+    expect(doubled.some((row) => row.check === "Revenue")).toBe(true);
+  });
+
   test("December GPS keeps a billed tracker on the car or as a spare", () => {
     const report = periodFixedCosts({
       month: "2026-12",

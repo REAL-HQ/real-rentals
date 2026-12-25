@@ -24,6 +24,8 @@ export type ConsistencyInput = {
   calendarCashCents: number;
   overviewUpcomingCents: number;
   paymentsUpcomingCents: number;
+  /** Pass-through principal inside Payments Upcoming. Overview Upcoming counts only our fee. */
+  upcomingPassThroughCents?: number;
 };
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1;
@@ -48,8 +50,8 @@ export function earningsConsistency(input: ConsistencyInput): ConsistencyMismatc
   if (!near(input.calendarCashCents, input.paymentsCollectedCents)) {
     out.push({ check: "Collected", detail: "Calendar cash does not match Payments Collected." });
   }
-  if (!near(input.overviewUpcomingCents, input.paymentsUpcomingCents)) {
-    out.push({ check: "Upcoming", detail: "Overview Upcoming does not match Payments Upcoming." });
+  if (!near(input.overviewUpcomingCents + (input.upcomingPassThroughCents ?? 0), input.paymentsUpcomingCents)) {
+    out.push({ check: "Upcoming", detail: "Overview Upcoming plus pass-through principal does not equal Payments Upcoming." });
   }
   return out;
 }

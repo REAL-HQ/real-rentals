@@ -31,7 +31,7 @@ export const getVehicleCardStats = createServerFn({ method: "POST" })
     const vehicles = await supabaseAdmin.from("vehicles").select("id,created_at").in("id", ids).limit(500);
     const rentalIds = rentalRows.map((r) => String(r.id));
     const payments = showMoney
-      ? await supabaseAdmin.from("payments").select("id,type,notes,vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
+      ? await supabaseAdmin.from("payments").select("id,type,notes,vehicle_id,rental_id,status,paid_date,due_date,net_collected,amount,refunded_amount")
         .in("status", ["paid", "refunded"]).gte("paid_date", `${today.slice(0, 4)}-01-01`).limit(5000)
       : { data: [], error: null };
     if (payments.error) throw new Error(payments.error.message);
