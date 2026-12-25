@@ -2,7 +2,7 @@
  * Earnings > By Vehicle: who had each car in the selected period, and the
  * compact plate / VIN line. Pure. Day counts use the Bookings calendar span.
  */
-import { calendarDaysBetween, rentalTenureLabel } from "@/lib/active-rentals";
+import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { etDay } from "@/lib/money-rules";
 import type { OwnerPnlDirectory, OwnerRentalLink, VehicleSwapLink } from "@/lib/owner-pnl";
@@ -26,6 +26,7 @@ type PeriodStay = {
   key: string;
   name: string;
   applicationId: string | null;
+  rentalId: string;
   startDate: string;
   endDate: string;
   lastDay: string;
@@ -143,7 +144,8 @@ export function periodRentersByCar(
         key: renterKey(rental, name),
         name,
         applicationId: rental.applicationId ?? null,
-        startDate: start,
+        rentalId: rental.id,
+        startDate: span.from,
         endDate: active ? today : end,
         lastDay,
         active,
@@ -163,12 +165,11 @@ export function periodRentersByCar(
     const ordered = list.slice().sort((a, b) => b.lastDay.localeCompare(a.lastDay) || b.startDate.localeCompare(a.startDate) || a.name.localeCompare(b.name));
     const current = ordered.find((row) => row.active) ?? ordered[0]!;
     const previous = ordered.filter((row) => row.key !== current.key);
-    const tenureThrough = current.active ? today : current.endDate;
-    const days = calendarDaysBetween(current.startDate, tenureThrough);
+    const rental = directory.rentals.find((row) => row.id === current.rentalId) ?? null;
     out.set(vehicleId, {
       name: current.name,
       applicationId: current.applicationId,
-      tenure: days == null ? null : rentalTenureLabel(current.startDate, tenureThrough),
+      tenure: formatRentalDurationForVehicle(rental, vehicleId, swaps, today),
       previousCount: previous.length,
       previousNames: previous.map((row) => row.name),
     });

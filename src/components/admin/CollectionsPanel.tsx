@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { FileUploader } from "@/components/FileUploader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VehicleRenterCell } from "./VehicleRenterCell";
-import { formatRentalDurationForRental } from "@/lib/rental-duration";
+import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
+import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { etToday } from "@/lib/money-rules";
 import { StatusPill, EmptyState } from "./ui";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton, inputCls } from "./modal";
@@ -60,6 +61,7 @@ export function CollectionsPanel({ tier, focusItemId = null, onChanged, applicat
   const navigate = useNavigate();
   const load = useServerFn(listCollections);
   const [data, setData] = useState<Data | null>(null);
+  const durationSwaps = useDurationSwaps();
   const [failed, setFailed] = useState(false);
   const [show, setShow] = useState<"owed" | "all">("owed");
   const [addFor, setAddFor] = useState<Group | null>(null);
@@ -143,7 +145,7 @@ export function CollectionsPanel({ tier, focusItemId = null, onChanged, applicat
                   vehicleId={g.vehicleId}
                   renterName={name}
                   renterId={g.applicationId}
-                  duration={formatRentalDurationForRental(r, etToday())}
+                  duration={formatRentalDurationForVehicle(r, g.vehicleId, durationSwaps, etToday())}
                 />
               ) : null}
               {r ? (

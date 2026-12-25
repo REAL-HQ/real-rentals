@@ -12,6 +12,7 @@ import { LinkedVehicleCell } from "./VehicleCell";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { paymentCategoryLabel } from "@/lib/payment-category";
 import { durationForRow, type DurationRental } from "@/lib/rental-renter-lookup";
+import type { DurationSwap } from "@/lib/rental-duration";
 import { TIER_LABELS } from "@/lib/roles";
 import type { Payment, Application, Vehicle } from "./types";
 import {
@@ -32,12 +33,13 @@ type RentalLite = DurationRental;
 type PreviewActor = { userId: string; role: Role; name: string };
 
 export function ManualPaymentsWorkspace({
-  payments, driverMap, vehicleMap = {}, rentals = [], onClose, tab: tabProp, onTab, onChanged,
+  payments, driverMap, vehicleMap = {}, rentals = [], swaps = [], onClose, tab: tabProp, onTab, onChanged,
   previewActor, previewCollections,
 }: {
   payments: Payment[]; driverMap: Record<string, Application>; onClose: () => void;
   vehicleMap?: Record<string, Vehicle>;
   rentals?: RentalLite[];
+  swaps?: DurationSwap[];
   tab?: "open" | "pending" | "history"; onTab?: (tab: "open" | "pending" | "history") => void;
   onChanged?: () => void;
   previewActor?: PreviewActor;
@@ -161,7 +163,7 @@ export function ManualPaymentsWorkspace({
             {openSort.rows.map((c) => { const r = reserved(c.id, colls, now); const p = paymentOf(c.id); return (
               <tr key={c.id} className="border-t border-border">
                 <td className="p-2 align-middle">
-                  <ChargeVehicleRenter payment={p} driverMap={driverMap} vehicleMap={vehicleMap} rentals={rentals} />
+                  <ChargeVehicleRenter payment={p} driverMap={driverMap} vehicleMap={vehicleMap} rentals={rentals} swaps={swaps} />
                 </td>
                 <td className="whitespace-nowrap p-2 text-center text-[13px]">{info(c.id).purpose}</td>
                 <td className="whitespace-nowrap p-2 text-center tabular-nums text-[13px]">{fmtDate((p as { due_date?: string } | undefined)?.due_date)}</td>
@@ -334,8 +336,8 @@ export function ManualPaymentsWorkspace({
   );
 }
 
-function ChargeVehicleRenter({ payment, driverMap, vehicleMap, rentals }: {
-  payment?: Payment; driverMap: Record<string, Application>; vehicleMap: Record<string, Vehicle>; rentals: RentalLite[];
+function ChargeVehicleRenter({ payment, driverMap, vehicleMap, rentals, swaps = [] }: {
+  payment?: Payment; driverMap: Record<string, Application>; vehicleMap: Record<string, Vehicle>; rentals: RentalLite[]; swaps?: DurationSwap[];
 }) {
   const navigate = useNavigate();
   const driverId = (payment as { driver_id?: string } | undefined)?.driver_id;
@@ -350,7 +352,7 @@ function ChargeVehicleRenter({ payment, driverMap, vehicleMap, rentals }: {
     vehicleId,
     rowDate: payment?.paid_date || payment?.due_date || payment?.created_at,
     today: etToday(),
-  });
+  }, swaps);
   return (
     <div className="flex min-w-0 items-center gap-3" data-testid="vehicle-renter-cell">
       {vehicleId ? (

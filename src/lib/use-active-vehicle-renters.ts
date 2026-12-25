@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { formatRentalDurationForRental } from "@/lib/rental-duration";
+import { formatRentalDurationForVehicle, type DurationSwap } from "@/lib/rental-duration";
 import { etToday } from "@/lib/money-rules";
 import {
   durationRentalsFromRows,
@@ -19,6 +19,7 @@ export type VehicleRenterInfo = {
 export type VehicleRenterLookup = {
   byVehicle: Map<string, VehicleRenterInfo>;
   rentals: DurationRental[];
+  swaps: DurationSwap[];
   names: Map<string, string>;
   forRow: (query: RentalLookupQuery) => VehicleRenterInfo | null;
 };
@@ -26,20 +27,57 @@ export type VehicleRenterLookup = {
 const EMPTY_LOOKUP: VehicleRenterLookup = {
   byVehicle: new Map(),
   rentals: [],
+  swaps: [],
   names: new Map(),
   forRow: () => null,
 };
 
 const DURATION_STATUSES = ["active", "ended", "completed", "closed", "returned", "finished", "terminated"];
 
-function infoForRental(rental: DurationRental | null, names: Map<string, string>, today: string): VehicleRenterInfo | null {
+function infoForRental(
+  rental: DurationRental | null,
+  names: Map<string, string>,
+  today: string,
+  vehicleId: string | null | undefined,
+  swaps: readonly DurationSwap[],
+): VehicleRenterInfo | null {
   const renterId = rental?.application_id ?? rental?.applicationId ?? rental?.driver_id ?? rental?.driverId ?? null;
   if (!rental || !renterId) return null;
   return {
     renterId,
     name: names.get(renterId) ?? names.get(rental.driver_id ?? "") ?? "Renter",
-    duration: formatRentalDurationForRental(rental, today),
+    duration: formatRentalDurationForVehicle(rental, vehicleId ?? rental.vehicle_id ?? rental.vehicleId, swaps, today),
   };
+}
+
+async function loadCompletedSwaps(): Promise<DurationSwap[]> {
+  try {
+    const { data, error } = await supabase
+      .from("rental_vehicle_swaps")
+      .select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,status")
+      .eq("status", "completed")
+      .limit(5000);
+    if (error || !data) return [];
+    return data as DurationSwap[];
+  } catch {
+    return [];
+  }
+}
+
+/** Completed swaps for duration cells that do not use the shared renter lookup. */
+export function useDurationSwaps(enabled = true): DurationSwap[] {
+  const [swaps, setSwaps] = useState<DurationSwap[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void loadCompletedSwaps().then((rows) => {
+      if (!cancelled) setSwaps(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+  return swaps;
 }
 
 /**
@@ -58,6 +96,7 @@ export function useVehicleRenterLookup(enabled = true): VehicleRenterLookup {
         .in("status", DURATION_STATUSES)
         .limit(5000);
       const rows = durationRentalsFromRows((rentals ?? []) as Record<string, unknown>[]);
+      const swaps = await loadCompletedSwaps();
       const ids = [...new Set(rows.map((r) => r.application_id).filter(Boolean))] as string[];
       const names = new Map<string, string>();
       if (ids.length) {
@@ -69,16 +108,20 @@ export function useVehicleRenterLookup(enabled = true): VehicleRenterLookup {
       if (cancelled) return;
       const today = etToday();
       const byVehicle = new Map<string, VehicleRenterInfo>();
-      const vehicleIds = [...new Set(rows.map((r) => r.vehicle_id).filter(Boolean))] as string[];
+      const vehicleIds = [...new Set([
+        ...rows.map((r) => r.vehicle_id).filter(Boolean),
+        ...swaps.flatMap((swap) => [swap.from_vehicle_id, swap.to_vehicle_id, swap.fromVehicleId, swap.toVehicleId]),
+      ].filter(Boolean))] as string[];
       for (const vehicleId of vehicleIds) {
-        const info = infoForRental(renterRentalForVehicle(rows, vehicleId, today), names, today);
+        const info = infoForRental(renterRentalForVehicle(rows, vehicleId, today, swaps), names, today, vehicleId, swaps);
         if (info) byVehicle.set(vehicleId, info);
       }
       setLookup({
         byVehicle,
         rentals: rows,
+        swaps,
         names,
-        forRow: (query) => infoForRental(findRentalForRow(rows, { ...query, today }), names, today),
+        forRow: (query) => infoForRental(findRentalForRow(rows, { ...query, today }, swaps), names, today, query.vehicleId, swaps),
       });
     })();
     return () => {
@@ -90,7 +133,7 @@ export function useVehicleRenterLookup(enabled = true): VehicleRenterLookup {
 
 /**
  * Current renter per vehicle, for the shared Vehicle & Renter cell.
- * Idle cars keep the most recent past renter and that rental's frozen duration.
+ * Idle cars keep the most recent past renter and that stay's frozen duration.
  */
 export function useActiveVehicleRenters(enabled = true): Map<string, VehicleRenterInfo> {
   return useVehicleRenterLookup(enabled).byVehicle;

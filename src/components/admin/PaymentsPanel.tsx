@@ -55,6 +55,7 @@ import { PaymentDetailDrawer } from "./PaymentDetailDrawer";
 import { WeekCalendarPanel } from "./accounting/WeekCalendar";
 import { buildPaymentsCashflowSummary } from "@/lib/payments-cashflow";
 import { durationForRow, durationRentalsFromRows, type DurationRental } from "@/lib/rental-renter-lookup";
+import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { buildRangeCalendar, revenueRange, revenueSpanOf } from "@/lib/week-calendar";
 import type { WeekCalendarResponse } from "@/lib/week-calendar.functions";
 import { STRIPE_UNMATCHED_PAYMENTS_ENABLED } from "@/lib/stripe-unmatched-flag";
@@ -231,6 +232,7 @@ export function PaymentsPanel({
   const canSeeCollections = tier === "owner" || tier === "manager";
   const [rentals, setRentals] = useState<{ id: string; application_id?: string | null; vehicle_id?: string | null; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
   const [durationRentals, setDurationRentals] = useState<DurationRental[]>(() => durationRentalsFromRows((previewDurationRentals ?? previewRentals ?? []) as Record<string, unknown>[]));
+  const durationSwaps = useDurationSwaps(!previewPayments);
   const [tollLinks, setTollLinks] = useState<TollChargeLink[]>([]);
   // Shared money ledger (rental-ledger.ts): the same snapshot Overview reads, and one refresh
   // key so a change here reloads Bookings and Overview too (ledger-refresh.ts).
@@ -744,7 +746,7 @@ export function PaymentsPanel({
       {preview ? null : <UnmatchedRenterPayments />}
       {(BILLING_PM_UPDATE_LINK_ENABLED || BILLING_DAY_CHANGE_ENABLED || BILLING_ONE_TIME_EXTENSION_ENABLED) ? <BillingControls /> : null}
 
-      {showManual && <ManualPaymentsWorkspace payments={payments} driverMap={driverMap} vehicleMap={vehicleMap} rentals={durationRentals} tab={manualView || "open"} onTab={setManualView} onClose={() => setShowManual(false)} onChanged={() => { if (preview) return; invalidate(); supabase.from("payments").select("*").then(({ data }) => setPayments(data || [])); }} />}
+      {showManual && <ManualPaymentsWorkspace payments={payments} driverMap={driverMap} vehicleMap={vehicleMap} rentals={durationRentals} swaps={durationSwaps} tab={manualView || "open"} onTab={setManualView} onClose={() => setShowManual(false)} onChanged={() => { if (preview) return; invalidate(); supabase.from("payments").select("*").then(({ data }) => setPayments(data || [])); }} />}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="text-[12px] text-[#8A8A93]">Showing {sorted.length + unbilledShown.length} Payments</div>
       </div>
@@ -790,7 +792,7 @@ export function PaymentsPanel({
                       vehicle={v}
                       renterName={d?.full_name || (u.driverId ? "Unnamed Driver" : "–")}
                       renterId={u.driverId}
-                      duration={durationForRow(durationRentals, { rentalId: u.rentalId, driverId: u.driverId, vehicleId: u.vehicleId, today: etToday() })}
+                      duration={durationForRow(durationRentals, { rentalId: u.rentalId, driverId: u.driverId, vehicleId: u.vehicleId, today: etToday() }, durationSwaps)}
                     />
                   </td>
                   <td className="px-3 text-center text-[13px]">{u.label}</td>
@@ -814,7 +816,7 @@ export function PaymentsPanel({
               const d = p.driver_id ? driverMap[p.driver_id] : null;
               const v = p.vehicle_id ? vehicleMap[p.vehicle_id] : null;
               const driverName = d?.full_name || (p.driver_id ? "Unnamed Driver" : "–");
-              const duration = durationForRow(durationRentals, { rentalId: p.rental_id, driverId: p.driver_id, vehicleId: p.vehicle_id, rowDate: p.paid_date || p.due_date || p.created_at, today: etToday() });
+              const duration = durationForRow(durationRentals, { rentalId: p.rental_id, driverId: p.driver_id, vehicleId: p.vehicle_id, rowDate: p.paid_date || p.due_date || p.created_at, today: etToday() }, durationSwaps);
               const lateFees = Number(p.late_fees || 0);
               const plan = p.rental_id ? dailyPlans?.get(p.rental_id) ?? null : null;
               const peers = livePayments
@@ -938,7 +940,7 @@ export function PaymentsPanel({
         vehicleId={detailPayment?.vehicle_id ?? null}
         vehicle={detailPayment?.vehicle_id ? vehicleMap[detailPayment.vehicle_id] ?? null : null}
         statusLabel={detailPayment ? paymentStatusLabel(detailPayment, movedDue) : ""}
-        duration={detailPayment ? durationForRow(durationRentals, { rentalId: detailPayment.rental_id, driverId: detailPayment.driver_id, vehicleId: detailPayment.vehicle_id, rowDate: detailPayment.paid_date || detailPayment.due_date || detailPayment.created_at, today: etToday() }) : null}
+        duration={detailPayment ? durationForRow(durationRentals, { rentalId: detailPayment.rental_id, driverId: detailPayment.driver_id, vehicleId: detailPayment.vehicle_id, rowDate: detailPayment.paid_date || detailPayment.due_date || detailPayment.created_at, today: etToday() }, durationSwaps) : null}
         onClose={() => setDetailId(null)}
         actions={detailPayment ? (
           <>

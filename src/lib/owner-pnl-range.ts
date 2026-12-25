@@ -18,7 +18,7 @@ import { validFinanceDate } from "@/lib/unified-finance";
 import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
-import { NOT_RENTED_STATUSES, RENTED_STATUSES, firstRentedDayInRange } from "@/lib/partial-month-goal";
+import { NOT_RENTED_STATUSES, RENTED_STATUSES, firstRentedDayInRange, type MonthSwap } from "@/lib/partial-month-goal";
 import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-through";
 import {
   OWNER_INCOME_SOURCES,
@@ -134,8 +134,10 @@ export type PnlCarRow = {
   firstRentalDate?: string | null;
   /**
    * The first day of the range this car was out on a rental, clamped to the range start, across
-   * every rental of the car (partial-month-goal firstRentedDayInRange). Null when it never was.
-   * Month view: a day after the 1st means the rental started mid-month.
+   * every rental of the car (partial-month-goal firstRentedDayInRange). Follows completed swaps,
+   * so a car that received a renter mid-month starts on the swap day. Null when it never was.
+   * Month view: a day after the 1st, or a mid-month vehicles.created_at, means the car started
+   * mid-month.
    */
   firstRentedDayInRange?: string | null;
   /**
@@ -620,7 +622,18 @@ export function buildOwnerPnlView(input: {
       createdAt: vehicle?.createdAt ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
       firstRentalDate: firstRentals.get(id) ?? null,
-      firstRentedDayInRange: firstRentedDayInRange(directory.rentals, id, input.range.current.from, input.range.current.through),
+      firstRentedDayInRange: firstRentedDayInRange(
+        directory.rentals,
+        id,
+        input.range.current.from,
+        input.range.current.through,
+        (directory.swaps ?? []).map((swap): MonthSwap => ({
+          rentalId: swap.rentalId,
+          fromVehicleId: swap.fromVehicleId,
+          toVehicleId: swap.toVehicleId,
+          completedAt: swap.completedAt,
+        })),
+      ),
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) && !isOnboardingVehicle(vehicle?.status) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),

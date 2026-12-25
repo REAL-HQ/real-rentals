@@ -4,12 +4,14 @@
  * fall back to the matching historical rental for that driver + vehicle.
  */
 import {
-  formatRentalDurationForRental,
+  formatRentalDurationForVehicle,
   isActiveRentalStatus,
   rentalActualEndDate,
   rentalDurationThrough,
   rentalShowsDuration,
   rentalStatusOf,
+  vehicleStayWindow,
+  type DurationSwap,
   type RentalDurationSource,
 } from "@/lib/rental-duration";
 
@@ -46,6 +48,18 @@ function rentalDriverId(rental: DurationRental): string | null {
 
 function rentalVehicleId(rental: DurationRental): string | null {
   return rental.vehicle_id ?? rental.vehicleId ?? null;
+}
+
+function swapRentalId(swap: DurationSwap): string | null {
+  return swap.rentalId ?? swap.rental_id ?? null;
+}
+function swapTouchesVehicle(swap: DurationSwap, vehicleId: string): boolean {
+  return (swap.fromVehicleId ?? swap.from_vehicle_id) === vehicleId || (swap.toVehicleId ?? swap.to_vehicle_id) === vehicleId;
+}
+
+function rentalOnVehicle(rental: DurationRental, vehicleId: string, swaps: readonly DurationSwap[]): boolean {
+  if (rentalVehicleId(rental) === vehicleId) return true;
+  return swaps.some((swap) => swapRentalId(swap) === rental.id && swapTouchesVehicle(swap, vehicleId));
 }
 
 function rentalStart(rental: DurationRental): string | null {
@@ -86,6 +100,7 @@ function usable(rentals: readonly DurationRental[]): DurationRental[] {
 export function findRentalForRow(
   rentals: readonly DurationRental[],
   query: RentalLookupQuery,
+  swaps: readonly DurationSwap[] = [],
 ): DurationRental | null {
   const pool = usable(rentals);
   if (query.rentalId) {
@@ -96,7 +111,7 @@ export function findRentalForRow(
   const driverId = query.driverId ?? null;
   const rowDate = dateOnly(query.rowDate);
   const matched = pool.filter((rental) => {
-    if (vehicleId && rentalVehicleId(rental) !== vehicleId) return false;
+    if (vehicleId && !rentalOnVehicle(rental, vehicleId, swaps)) return false;
     if (driverId && !matchesDriver(rental, driverId)) return false;
     if (!vehicleId && !driverId) return false;
     return true;
@@ -113,21 +128,30 @@ export function findRentalForRow(
 export function durationForRow(
   rentals: readonly DurationRental[],
   query: RentalLookupQuery,
+  swaps: readonly DurationSwap[] = [],
 ): string | null {
-  return formatRentalDurationForRental(findRentalForRow(rentals, query), query.today);
+  const rental = findRentalForRow(rentals, query, swaps);
+  return formatRentalDurationForVehicle(rental, query.vehicleId ?? rentalVehicleId(rental ?? { id: "" }), swaps, query.today);
 }
 
-/** Current renter if the car is out; otherwise the most recent past renter. */
+/** Current renter if the car is out; otherwise the most recent past renter, including a swap off this car. */
 export function renterRentalForVehicle(
   rentals: readonly DurationRental[],
   vehicleId: string | null | undefined,
   today?: string | null,
+  swaps: readonly DurationSwap[] = [],
 ): DurationRental | null {
   if (!vehicleId) return null;
-  const pool = usable(rentals).filter((rental) => rentalVehicleId(rental) === vehicleId);
-  const active = newest(pool.filter((rental) => isActiveRentalStatus(rental.status) || !rentalStatusOf(rental.status)));
+  const pool = usable(rentals).filter((rental) => rentalOnVehicle(rental, vehicleId, swaps));
+  const current = pool.filter((rental) => rentalVehicleId(rental) === vehicleId);
+  const active = newest(current.filter((rental) => isActiveRentalStatus(rental.status) || !rentalStatusOf(rental.status)));
   if (active) return active;
-  return newest(pool.filter((rental) => !isActiveRentalStatus(rental.status)));
+  const left = pool.filter((rental) => {
+    const stay = vehicleStayWindow(rental, vehicleId, swaps, today);
+    return !!stay && rentalVehicleId(rental) !== vehicleId;
+  });
+  if (left.length) return newest(left);
+  return newest(current.filter((rental) => !isActiveRentalStatus(rental.status)));
 }
 
 export function durationRentalsFromRows(rows: readonly Record<string, unknown>[]): DurationRental[] {

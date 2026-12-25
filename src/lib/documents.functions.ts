@@ -907,6 +907,14 @@ export async function persistConfirmedDocument(
       console.error("[documents] pending reservation promote failed", err);
     }
   }
+  if (fields.category === "insurance" || fields.category === "insurance_quote") {
+    try {
+      const { syncRenterInsuranceCostSafe } = await import("@/lib/insurance-cost-sync.server");
+      await syncRenterInsuranceCostSafe(admin, { applicationId: fields.driver_id, actorUserId: fields.uploaded_by });
+    } catch (err) {
+      console.error("[documents] insurance cost sync failed", err);
+    }
+  }
   // Multi-file categories keep every file current; see MULTI_FILE_CATEGORIES.
   if (isMultiFileCategory(fields.category)) return { id: row.id as string };
   // Renter insurance: a verified card stays current until this upload is reviewed.
