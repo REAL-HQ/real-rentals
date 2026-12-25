@@ -97,7 +97,7 @@ function carRow(car: PnlCarRow): VehicleRoiRow {
     netAfterPurchaseCents: operatingNetCents - purchaseCostCents,
     payback: paybackOf(operatingNetCents, purchaseCostCents),
     weeklyRate: car.weeklyRate ?? null,
-    potential: vehicleEarningPotential(car.weeklyRate),
+    potential: vehicleEarningPotential(car.weeklyRate, (car.fixedMonthly?.gpsCents ?? 0) + (car.fixedMonthly?.commercialCents ?? 0) + (car.fixedMonthly?.renterCents ?? 0)),
   };
 }
 
@@ -157,6 +157,7 @@ export function buildVehicleRoi(view: OwnerPnlView, tollsCents = 0): VehicleRoiR
   const noCar = view.current.vehicles.find((row) => row.id === "none")?.expenseCents ?? 0;
   const fees = view.current.feesCents ?? 0;
   const spare = view.fixed?.current?.spareCents ?? 0;
+  // tollsCents is the unrepaid pass-through balance. A bill the renter already paid is not a company cost.
   const companyOperatingCents = fees + Math.max(0, tollsCents) + spare + noCar;
   const carRevenue = [...live, ...gone].reduce((sum, row) => sum + row.lifetimeRevenueCents, 0);
   const lifetimeRevenueCents = view.current.revenueCents != null && view.current.refundsCents != null
@@ -222,7 +223,7 @@ export function buildManagerVehicleRoi(input: {
       netAfterPurchaseCents: operatingNetCents - car.purchaseCostCents,
       payback: paybackOf(operatingNetCents, car.purchaseCostCents),
       weeklyRate: car.weeklyRate ?? null,
-      potential: vehicleEarningPotential(car.weeklyRate),
+      potential: vehicleEarningPotential(car.weeklyRate, (() => { const fixed = (car as { fixedMonthly?: { gpsCents: number; commercialCents: number; renterCents: number } }).fixedMonthly; return (fixed?.gpsCents ?? 0) + (fixed?.commercialCents ?? 0) + (fixed?.renterCents ?? 0); })()),
     };
   });
   const live = mapped.filter((_, i) => input.cars[i]?.inFleet !== false);

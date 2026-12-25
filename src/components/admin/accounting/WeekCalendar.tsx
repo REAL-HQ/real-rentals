@@ -453,22 +453,23 @@ function DayTile({
       </div>
       <div className="mt-1 flex flex-col items-start gap-1" data-testid={`week-day-badges-${day.date}`}>
         {badges.map((badge) => {
-          if (badge.kind === "due" || badge.kind === "failed") {
+          if (badge.kind === "due" || badge.kind === "failed" || badge.kind === "overdue") {
             const failed = badge.kind === "failed";
+            const overdue = badge.kind === "overdue";
             return (
               <span
                 key={badge.kind}
                 title={badge.title}
                 data-badge-role="primary"
-                className={`inline-flex items-baseline gap-1 rounded-md border px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "border-[#FCA5A5] bg-[#FEE2E2] text-[#DC2626]" : "border-[#FDE047] bg-[#FEF9C3] text-[#A16207]"}`}
+                className={`inline-flex items-baseline gap-1 rounded-md border px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "border-[#FCA5A5] bg-[#FEE2E2] text-[#DC2626]" : overdue ? "border-[#FDBA74] bg-[#FFEDD5] text-[#C2410C]" : "border-[#FDE047] bg-[#FEF9C3] text-[#A16207]"}`}
               >
                 <span className={`font-bold leading-none ${compact ? "text-[15px]" : "text-[19px]"}`}>{badge.amount}</span>
-                <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>{failed ? "Failed" : "Due"}</span>
+                <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>{failed ? "Failed" : overdue ? "Overdue" : "Due"}</span>
               </span>
             );
           }
           if (badge.kind === "paid") {
-            const paidPrimary = !badges.some((item) => item.kind === "due" || item.kind === "failed");
+            const paidPrimary = !badges.some((item) => item.kind === "due" || item.kind === "failed" || item.kind === "overdue");
             if (paidPrimary) {
               return (
                 <span
@@ -517,7 +518,7 @@ function DayTile({
         {day.scheduled.filter((item) => item.status !== "paid").slice(0, compact ? 3 : 8).map((item) => {
           const person = who(item.rentalId);
           const money = compactCalendarMoney(item.amount);
-          const failed = item.status === "overdue";
+          const failed = !!item.chargeFailed;
           return (
             <li key={item.key}>
               <button type="button" className="flex w-full items-center gap-1 text-left text-[11px]" title={money.exact} onClick={() => onOpenPayment?.(item.paymentId, item.rentalId)}>

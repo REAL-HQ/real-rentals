@@ -54,17 +54,22 @@ export function buildPricingSuggestions(input: {
     const w = v.weeklyRate && v.weeklyRate > 0 ? v.weeklyRate : null;
     const base = { vehicleId: v.id, utilizationPct, daysRented, collectedPerDay, weeklyRate: w, dailyRate: v.dailyPlanRate ?? (w ? Math.round((w / 7) * input.premium) : null) };
     if (!w) return { ...base, suggestedWeekly: null, suggestedDaily: null, signal: "no_rate", reason: "Set a weekly rate first." };
+    const windowDays = p?.windowDays ?? 90;
+    const windowLabel = windowDays === 90 ? "the last 90 days" : `the last ${windowDays} days`;
+    if (windowDays < 30) {
+      return { ...base, suggestedWeekly: w, suggestedDaily: Math.round((w / 7) * input.premium), signal: "hold", reason: `In fleet ${windowDays} days. Hold until 30 days.` };
+    }
     let signal: PricingSignal = "hold";
     let next = w;
     let reason = "Booked steadily at this rate.";
     if (collectedPerDay != null && daysRented >= 14 && collectedPerDay < (w / 7) * 0.85) {
       reason = "Collected less than the rate. Check overdue rent before changing price.";
     } else if (utilizationPct >= 90) {
-      signal = "raise"; next = to5(w * 1.05); reason = "Rented 90% or more of the last 90 days.";
+      signal = "raise"; next = to5(w * 1.05); reason = `Rented 90% or more of ${windowLabel}.`;
     } else if (utilizationPct < 40) {
-      signal = "lower"; next = Math.max(to5(w * 0.9), to5(floor)); reason = "Rented under 40% of the last 90 days.";
+      signal = "lower"; next = Math.max(to5(w * 0.9), to5(floor)); reason = `Rented under 40% of ${windowLabel}.`;
     } else if (utilizationPct < 70) {
-      signal = "lower"; next = Math.max(to5(w * 0.95), to5(floor)); reason = "Rented under 70% of the last 90 days.";
+      signal = "lower"; next = Math.max(to5(w * 0.95), to5(floor)); reason = `Rented under 70% of ${windowLabel}.`;
     }
     if (signal === "lower" && next >= w) { signal = "hold"; next = w; reason = "Already near the fleet floor."; }
     return { ...base, suggestedWeekly: next, suggestedDaily: Math.round((next / 7) * input.premium), signal, reason };

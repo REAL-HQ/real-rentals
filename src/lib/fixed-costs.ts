@@ -1,4 +1,5 @@
 // Fixed Costs: monthly insurance and GPS tracker tally. Pure, no I/O.
+import { etDay } from "@/lib/money-rules";
 //
 // Rows are computed live from vehicles, active rentals and the cost lines in
 // fixed_cost_items, so a new car or renter appears at once. Anything that
@@ -320,6 +321,7 @@ export type FixedCostRow = {
   amount: number | null;
   frequency: FixedCostFrequency | null;
   nextDueOn: string | null;
+  notes?: string | null;
   /** Normalized monthly cost; null when Missing or covered by a fleet line. */
   monthly: number | null;
   status: FixedCostRowStatus;
@@ -476,7 +478,7 @@ function vehicleOf(v: FixedCostVehicle | undefined): FixedCostRow["vehicle"] {
   return { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin };
 }
 
-function priced(item: FixedCostItem, status: FixedCostRowStatus): Pick<FixedCostRow, "itemId" | "label" | "provider" | "amount" | "frequency" | "nextDueOn" | "monthly" | "status"> {
+function priced(item: FixedCostItem, status: FixedCostRowStatus): Pick<FixedCostRow, "itemId" | "label" | "provider" | "amount" | "frequency" | "nextDueOn" | "notes" | "monthly" | "status"> {
   return {
     itemId: item.id,
     label: item.label,
@@ -484,6 +486,7 @@ function priced(item: FixedCostItem, status: FixedCostRowStatus): Pick<FixedCost
     amount: Number(item.amount),
     frequency: item.frequency,
     nextDueOn: item.next_due_on,
+    notes: item.notes,
     monthly: monthlyAmount(Number(item.amount), item.frequency),
     status,
   };
@@ -494,6 +497,24 @@ const UNPRICED = { itemId: null, label: null, provider: null, amount: null, freq
 export function isInFleet(v: FixedCostVehicle): boolean {
   if (v.archived_at) return false;
   return !(OUT_OF_FLEET_STATUSES as readonly string[]).includes(String(v.status ?? ""));
+}
+
+/** Cars the fleet commercial policy covers today. Falls back to every in-fleet car when the policy notes name no change. */
+function coveredFleetIds(vehicles: FixedCostVehicle[], notes: string | null): string[] {
+  // Local import avoided: coverage lives in fixed-cost-period.ts, which imports this file.
+  const change = parsePolicyChange(notes);
+  const plates = (list: string[]) => new Set(list);
+  if (!change) return vehicles.filter(isInFleet).map((v) => v.id);
+  const removed = plates(change.removed);
+  return vehicles.filter((v) => isInFleet(v) && !removed.has(String(v.license_plate ?? "").toUpperCase())).map((v) => v.id);
+}
+
+function parsePolicyChange(notes: string | null): { removed: string[] } | null {
+  const text = String(notes ?? "");
+  if (!/\beff(?:ective)?\b/i.test(text) || !/removing/i.test(text)) return null;
+  const removedChunk = /removing\s+(.+?)(?:\s+eff|\.|$)/i.exec(text)?.[1] ?? "";
+  const removed = [...removedChunk.toUpperCase().matchAll(/\b([A-Z0-9]{5,8})\b/g)].map((m) => m[1]!).filter((p) => /[A-Z]/.test(p) && /\d/.test(p));
+  return removed.length ? { removed } : null;
 }
 
 export function buildFixedCosts(input: {
@@ -621,7 +642,7 @@ export function buildFixedCosts(input: {
   const spareRows = rows.filter((r) => r.trackerCount !== undefined);
   const spareCount = spareRows.some((r) => r.trackerCount == null) ? null : spareRows.reduce((sum, r) => sum + (r.trackerCount ?? 0), 0);
   const netGoal = cleanNetGoal(input.goal ?? NET_GOAL_PER_CAR);
-  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {}).map((c) => ({ ...c, fleetGoal: netGoal }));
+  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {}, input.today).map((c) => ({ ...c, fleetGoal: netGoal }));
   const reserveMonthly = round2(cars.reduce((sum, c) => sum + c.reserve, 0));
   return {
     today: input.today,
@@ -819,20 +840,32 @@ export function goalStatusLabel(status: CarNetStatus | null | undefined): string
  * carries one, installed or not; spare trackers stay fleet overhead), and the maintenance reserve. A car that is not in the
  * fleet is left out. Archived cars with a bill still show in the line tables.
  */
-function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[], overrides: Record<string, CarOverride>): FixedCostCar[] {
+function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[], overrides: Record<string, CarOverride>, today: string): FixedCostCar[] {
   const fleet = vehicles.filter(isInFleet);
   const fleetLines = (kind: FixedCostKind) => rows.filter((r) => r.kind === kind && r.target.scope === "fleet");
   const fleetTotal = (kind: FixedCostKind) => round2(fleetLines(kind).reduce((sum, r) => sum + (r.monthly ?? 0), 0));
-  const roamlyShares = fleetLines("insurance").length ? evenShares(fleetTotal("insurance"), fleet.length) : null;
-  return fleet.map((v, idx) => {
+  const fleetNotes = fleetLines("insurance").map((r) => r.notes).filter(Boolean).join(" ") || null;
+  const coveredToday = coveredFleetIds(vehicles, fleetNotes);
+  const roamlyShares = fleetLines("insurance").length && coveredToday.length ? evenShares(fleetTotal("insurance"), coveredToday.length) : null;
+  const roamlyOf = (id: string) => {
+    if (!roamlyShares) return null;
+    const at = coveredToday.indexOf(id);
+    return at >= 0 ? roamlyShares[at]! : 0;
+  };
+  return fleet.map((v) => {
     const policies = rows.filter((r) => r.kind === "insurance" && r.target.scope !== "fleet" && r.vehicleId === v.id);
     const tracker = rows.find((r) => r.kind === "gps" && r.target.scope !== "fleet" && r.vehicleId === v.id);
     const renterPolicy = round2(policies.reduce((sum, r) => sum + (r.monthly ?? 0), 0));
-    const roamly = roamlyShares ? roamlyShares[idx] : null;
+    const roamly = roamlyOf(v.id);
     const gps = tracker?.monthly == null ? null : round2(tracker.monthly);
     const parts = [roamly, gps];
     const ov = overrides[v.id];
-    const reserve = ov?.reserve != null && Number.isFinite(ov.reserve) && ov.reserve >= 0 ? round2(ov.reserve) : MAINTENANCE_RESERVE_PER_CAR;
+    const onboarding = String(v.status ?? "").trim().toLowerCase() === "onboarding";
+    const born = etDay(v.created_at ?? null);
+    const month = today.slice(0, 7);
+    const dim = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+    const reserveShare = onboarding ? 0 : born && born.slice(0, 7) === month ? (dim - Number(born.slice(8, 10)) + 1) / dim : born && born.slice(0, 7) > month ? 0 : 1;
+    const reserve = ov?.reserve != null && Number.isFinite(ov.reserve) && ov.reserve >= 0 ? round2(ov.reserve) : round2(MAINTENANCE_RESERVE_PER_CAR * reserveShare);
     const goalOverride = ov?.goal != null && Number.isFinite(ov.goal) && ov.goal >= 0 ? round2(ov.goal) : null;
     const rental = insured.find((r) => r.vehicle_id === v.id);
     const weeklyRate = positiveRate(rental?.weekly_rate) ?? positiveRate(v.weekly_rate);

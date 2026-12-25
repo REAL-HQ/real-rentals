@@ -53,7 +53,7 @@ export function expenseNetAmount(row: ExpenseCategoryRow): number {
   return Math.max(0, cents) / 100;
 }
 
-export function expensesByCategory(rows: readonly ExpenseCategoryRow[], scope: "operating" | "all" = "all"): { total: number; slices: ExpenseCategorySlice[] } {
+export function expensesByCategory(rows: readonly ExpenseCategoryRow[], scope: "operating" | "all" = "all", fixedCents = 0): { total: number; slices: ExpenseCategorySlice[] } {
   const totals = new Map<string, { label: string; amount: number }>();
   for (const row of rows) {
     const amount = expenseNetAmount(row);
@@ -63,6 +63,9 @@ export function expensesByCategory(rows: readonly ExpenseCategoryRow[], scope: "
     const label = expenseCategoryLabel(key);
     const prev = totals.get(key);
     totals.set(key, { label: prev?.label ?? label, amount: (prev?.amount ?? 0) + amount });
+  }
+  if (scope === "operating" && fixedCents > 0) {
+    totals.set("fixed", { label: "Fixed", amount: Math.round(fixedCents) / 100 });
   }
   const ranked = [...totals.entries()]
     .map(([key, value]) => ({ key, label: value.label, amount: Math.round(value.amount * 100) / 100 }))

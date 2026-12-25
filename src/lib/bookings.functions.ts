@@ -1027,9 +1027,26 @@ export const getBooking = createServerFn({ method: "POST" })
       } catch {
         // No ledger read: Autopay stays from the rental row, with no charge date.
       }
-      booking.balanceDue = (money?.payments ?? [])
-        .filter((p) => p.status !== "paid")
-        .reduce((n, p) => n + (p.balanceDue ?? p.amount ?? 0), 0);
+      const { bookingBalance, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday } = await import("@/lib/rental-ledger");
+      const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+      const { loadActiveDeals } = await import("@/lib/deal-records.server");
+      const today = ledgerToday();
+      const plans = await loadDailyRentPlans(sb);
+      const deals = await loadActiveDeals(sb).catch(() => []);
+      const ledgerPayments = (money?.payments ?? []).map((p) => ledgerPaymentFromRow({
+        id: p.id, rental_id: data.rentalId, type: p.type, status: p.status, amount: p.amount, balance_due: p.balanceDue,
+        late_fees: p.lateFees, due_date: p.dueDate, paid_date: p.paidDate, net_collected: p.netCollected, notes: p.notes,
+      }));
+      booking.balanceDue = bookingBalance({
+        today,
+        rental: ledgerRentalFromRow(rental),
+        payments: ledgerPayments,
+        dailyPlan: plans.get(String(rental.id)) ?? null,
+        deals,
+      });
+      const dueToday = ledgerPayments.some((p) => String(p.dueDate ?? "").slice(0, 10) === today && !["paid", "void", "waived", "refunded"].includes(String(p.status ?? "").toLowerCase()) && (p.balanceDue == null || Number(p.balanceDue) > 0));
+      const overdue = ledgerPayments.some((p) => String(p.dueDate ?? "").slice(0, 10) < today && !["paid", "void", "waived", "refunded", "voided"].includes(String(p.status ?? "").toLowerCase()) && (p.balanceDue == null || Number(p.balanceDue) > 0));
+      booking.paymentStatus = overdue ? "past_due" : dueToday ? "due_today" : booking.paymentStatus;
     }
 
     return {

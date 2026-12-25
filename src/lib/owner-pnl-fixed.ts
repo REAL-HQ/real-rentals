@@ -1,5 +1,6 @@
 import { computeCarNet, type FixedCostCar } from "./fixed-costs";
 import { overviewMonthShare } from "./overview-car-share";
+import { periodFixedCosts } from "./fixed-cost-period";
 import { decimalSourceCents } from "./unified-finance-live-mapping";
 import {
   buildOwnerPnlMonth,
@@ -37,10 +38,16 @@ export type FixedPnlBasis = {
   /** First day Fixed Costs count (YYYY-MM-DD). */
   since: string;
   cars: FixedCostCar[];
-  /** Spare Trackers: fleet overhead, in the company total but not on any car. */
+  /** Spare Trackers: fleet overhead, in Fixed Costs but not on any car. */
   spareMonthly: number;
   /** The fleet-wide monthly net goal per car in force, in dollars. Omitted: NET_GOAL_PER_CAR. */
   netGoal?: number;
+  vehicles?: import("./fixed-costs").FixedCostVehicle[];
+  fleetNotes?: string | null;
+  fleetMonthly?: number;
+  renterPolicies?: { rentalId: string; monthly: number; vehicleId: string | null }[];
+  rentals?: import("./fixed-cost-period").PeriodRental[];
+  swaps?: import("./fixed-cost-period").PeriodSwap[];
 };
 
 export type FixedLineCents = {
@@ -201,6 +208,22 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
       const known = !!month && month.revenueCents !== null && month.expensesComplete && month.refundsCents !== null;
       const rows = new Map((month?.vehicles ?? []).map((row) => [row.id, row]));
       const monthCars: FixedMonthCar[] = [];
+      const monthEnd = `${seg.month}-${String(new Date(Date.UTC(Number(seg.month.slice(0, 4)), Number(seg.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0")}`;
+      const period = seg.costFraction && input.basis.vehicles?.length
+        ? periodFixedCosts({
+          month: seg.month,
+          from: `${seg.month}-01`,
+          through: monthEnd,
+          vehicles: input.basis.vehicles,
+          cars: input.basis.cars,
+          fleetMonthly: input.basis.fleetMonthly ?? 0,
+          fleetNotes: input.basis.fleetNotes ?? null,
+          renterPolicies: (input.basis.renterPolicies ?? []).map((p) => ({ rentalId: p.rentalId, monthly: p.monthly })),
+          rentals: input.basis.rentals ?? [],
+          swaps: input.basis.swaps ?? [],
+          spareMonthly: input.basis.spareMonthly,
+        })
+        : null;
       for (const car of input.basis.cars) {
         const row = rows.get(car.vehicleId);
         const revenue = known ? ((row?.incomeCents ?? 0) - (row?.refundsCents ?? 0)) / 100 : null;
@@ -208,11 +231,18 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         monthCars.push({ vehicleId: car.vehicleId, revenue, expenses });
         if (vehicleId && car.vehicleId !== vehicleId) continue;
         const share = overviewMonthShare({ month: seg.month, createdAt: car.createdAt, status: car.status });
-        const net = computeCarNet({ car, revenue, expenses, fraction: seg.fraction * share, costFraction: seg.costFraction * share });
+        const priced = period?.byCar[car.vehicleId];
+        const net = computeCarNet({
+          car: priced ? { ...car, roamly: priced.commercial, renterPolicy: priced.renter, gps: priced.gps } : car,
+          revenue,
+          expenses,
+          fraction: seg.fraction * share,
+          costFraction: priced ? 1 : seg.costFraction * share,
+        });
         const carLine: FixedLineCents = {
-          commercialCents: cents(net.roamlyCost),
-          renterCents: cents(net.renterCost),
-          gpsCents: cents(net.gpsCost),
+          commercialCents: cents(priced ? priced.commercial : net.roamlyCost),
+          renterCents: cents(priced ? priced.renter : net.renterCost),
+          gpsCents: cents(priced ? priced.gps : net.gpsCost),
           spareCents: 0,
           reserveCents: cents(net.reserveApplied),
           totalCents: 0,
@@ -221,9 +251,11 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         byCar[car.vehicleId] = addFixedLines(byCar[car.vehicleId] ?? ZERO_FIXED_LINE, carLine);
         line = addFixedLines(line, carLine);
       }
-      if (!vehicleId && input.basis.spareMonthly > 0) {
-        const spare = cents(input.basis.spareMonthly * seg.costFraction);
-        line = addFixedLines(line, { ...ZERO_FIXED_LINE, gpsCents: spare, spareCents: spare, totalCents: spare });
+      if (!vehicleId && seg.costFraction) {
+        const spare = cents((period?.spare ?? input.basis.spareMonthly) * (period ? 1 : seg.costFraction));
+        const overhead = cents((period?.overheadCommercial ?? 0) + (period?.overheadGps ?? 0));
+        if (spare > 0) line = addFixedLines(line, { ...ZERO_FIXED_LINE, gpsCents: spare, spareCents: spare, totalCents: spare });
+        if (overhead > 0) line = addFixedLines(line, { ...ZERO_FIXED_LINE, commercialCents: cents(period?.overheadCommercial ?? 0), gpsCents: cents(period?.overheadGps ?? 0), totalCents: overhead });
       }
       months.push({ ...seg, cars: monthCars });
     }

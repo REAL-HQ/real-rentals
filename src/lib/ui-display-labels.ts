@@ -56,7 +56,7 @@ export function chargeTypeLabel(value: string | null | undefined): string {
 }
 
 const STATUS_SPECIAL: Readonly<Record<string, string>> = {
-  past_due: "Past Due", no_show: "No Show", in_progress: "In Progress", on_rent: "Rented", onboarding: "Needs Setup",
+  past_due: "Past Due", due_today: "Due Today", no_show: "No Show", in_progress: "In Progress", on_rent: "Rented", onboarding: "Needs Setup",
   not_started: "Not Started", needs_review: "Needs Review", in_review: "In Review", ok: "OK", sms: "SMS", ach: "ACH", id: "ID", mvr: "MVR",
 };
 /** Display-only Title Case for status values ("partially_paid" -> "Partially Paid"). Never use the result as a stored or submitted value. */

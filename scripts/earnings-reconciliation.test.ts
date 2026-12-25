@@ -163,8 +163,9 @@ describe("earnings reconciliation: headline = cards = overlay = By Vehicle Total
     const dec = results[0]!.statement.period!;
     expect(dec.revenueCents).toBe(35000 + 35336 + 12000);
     expect(dec.vehicleExpenseCents).toBe(21818);
-    // Spare Trackers is a flat monthly fee: all $83.70 from Dec 1, no day-share.
-    expect(dec.companyCents).toBe(1045 + 1055 + 10000 + 8370);
+    // Spare Trackers is a fixed bill, so it is not in Company Costs.
+    expect(dec.companyCents).toBe(1045 + 1055 + 10000);
+    expect(dec.fixedCents).toBeGreaterThanOrEqual(8370);
     expect(dec.upcomingCents).toBe(245000);
     // December's own $100 plus the $600 still unpaid from November: owed now, so it counts in the current month.
     expect(dec.overdueCents).toBe(10000 + 60000);
@@ -262,9 +263,9 @@ describe("the definitions", () => {
 describe("Company Costs and Archived Vehicles", () => {
   test("Company Costs lists each type and its amounts add up to the row", () => {
     const dec = reconcile(SCOPES[0]!, null).statement;
-    expect(dec.company!.lines.map((line) => line.label)).toEqual(["Stripe Fees", "Tolls And Tickets", "Spare Trackers"]);
+    expect(dec.company!.lines.map((line) => line.label)).toEqual(["Stripe Fees", "Tolls And Tickets"]);
     expect(dec.company!.lines.reduce((sum, line) => sum + line.cents, 0)).toBe(dec.company!.metrics.companyCents);
-    expect(dec.company!.metrics.actualNetCents).toBe(-dec.company!.metrics.companyCents);
+    expect(dec.company!.metrics.actualNetCents).toBe(-(dec.company!.metrics.companyCents + dec.company!.metrics.fixedCents));
   });
 
   test("with a car picked there is no Company Costs row and the cards leave company costs out too", () => {

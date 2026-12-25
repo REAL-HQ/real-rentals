@@ -21,9 +21,10 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
     const win = performanceWindow(today, data.period);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(win.from)) throw new Error("Invalid performance window");
     const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
-    const [veh, rentals, payments, dailyPlans] = await Promise.all([
-      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),
+    const [veh, rentals, swaps, payments, dailyPlans] = await Promise.all([
+      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,created_at").neq("status", "sold").limit(1000),
       supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date,weekly_rate").neq("status", "cancelled").limit(5000),
+      supabaseAdmin.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,weekly_rate,status").eq("status", "completed").limit(2000),
       supabaseAdmin.from("payments").select("id,vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,balance_due,late_fees,refunded_amount")
         .or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000),
       loadDailyRentPlans(supabaseAdmin),
@@ -42,5 +43,5 @@ export const getFleetPerformance = createServerFn({ method: "POST" })
       id: String(v.id), year: v.year ?? null, make: v.make ?? null, model: v.model ?? null,
       plate: v.license_plate ?? null, vinLast6: vinLast6(v.vin) || null, thumbnailPath: thumbs.get(String(v.id)) ?? null,
     }));
-    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, weekCovers, movedDue, listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
+    return { today, vehicles, ...buildFleetPerformance({ today, period: data.period, vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans, weekCovers, movedDue, swaps: swaps.data ?? [], createdAt: Object.fromEntries(rows.map((v) => [String(v.id), v.created_at ?? null])), listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) }) };
   });

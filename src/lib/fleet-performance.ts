@@ -27,9 +27,18 @@ export const RENTED_STATUSES: ReadonlySet<string> = new Set(["active", "closed",
  */
 export function isPerformanceVehicle(v: { status?: unknown; archived_at?: unknown }): boolean {
   const status = String(v.status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  if (status === "retired") return false;
+  if (status === "retired" || status === "onboarding") return false;
   if (v.archived_at) return false;
   return status !== "sold" && status !== "archived";
+}
+
+/** Days this car has been in the fleet inside the window, from created_at through today. */
+export function inFleetDays(createdAt: unknown, win: { from: string; through: string }, today: string): number {
+  const born = etDay(createdAt == null ? null : String(createdAt));
+  const start = born && born > win.from ? born : win.from;
+  const end = win.through < today ? win.through : today;
+  if (start > end) return 0;
+  return Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 86400000) + 1;
 }
 
 export function performanceWindow(today: string, period: PerformancePeriod): { from: string; through: string; days: number } {
@@ -39,6 +48,7 @@ export function performanceWindow(today: string, period: PerformancePeriod): { f
 }
 
 type Rent = { id?: unknown; vehicle_id?: unknown; status?: unknown; start_date?: unknown; end_date?: unknown; weekly_rate?: unknown };
+export type PerformanceSwap = { rentalId?: unknown; rental_id?: unknown; fromVehicleId?: unknown; from_vehicle_id?: unknown; toVehicleId?: unknown; to_vehicle_id?: unknown; completedAt?: unknown; completed_at?: unknown; weeklyRate?: unknown; weekly_rate?: unknown };
 type Pay = {
   id?: unknown; balance_due?: unknown; late_fees?: unknown;
   vehicle_id?: unknown; rental_id?: unknown; status?: unknown; type?: unknown; reason?: unknown; notes?: unknown;
@@ -58,6 +68,8 @@ export type PerformanceRow = {
   onTimePct: number | null;
   /** Days Rented / 7, one decimal. Sort and math use daysRented. */
   weeksRented: number;
+  /** This car's in-fleet days inside the window. */
+  windowDays?: number;
   /** Elapsed days in the period minus days rented. Never negative. Same day count Utilization divides by. */
   daysIdle: number;
   /**
@@ -112,29 +124,54 @@ export function rentedDaysAndRates(
   rentals: readonly Rent[],
   win: { from: string; through: string },
   today: string,
+  swaps: readonly PerformanceSwap[] = [],
+  listedWeeklyRates?: Readonly<Record<string, unknown>>,
 ): { days: Map<string, Set<string>>; rates: Map<string, WeeklyRateSlot> } {
   const days = new Map<string, Set<string>>();
   const rates = new Map<string, WeeklyRateSlot>();
   const cap = win.through < today ? win.through : today;
+  const swapDay = (s: PerformanceSwap) => etDay(String(s.completedAt ?? s.completed_at ?? "")) ?? ymd(s.completedAt ?? s.completed_at);
   for (const r of rentals) {
     const st = statusOf(r);
     if (!RENTED_STATUSES.has(st) || r.vehicle_id == null) continue;
     const start = ymd(r.start_date);
     if (!start) continue;
     const end = st === "active" ? today : ymd(r.end_date) ?? start;
-    let d = start > win.from ? start : win.from;
-    const last = end < cap ? end : cap;
-    const set = days.get(String(r.vehicle_id)) ?? new Set<string>();
-    let own = 0;
-    for (let i = 0; i < 370 && d <= last; i++, d = addDays(d, 1)) { set.add(d); own += 1; }
-    days.set(String(r.vehicle_id), set);
-    const rate = positive(r.weekly_rate);
-    if (rate != null && own > 0) {
-      const slot = rates.get(String(r.vehicle_id)) ?? { weighted: 0, days: 0, distinct: new Set<number>() };
-      slot.weighted += rate * own;
-      slot.days += own;
-      slot.distinct.add(rate);
-      rates.set(String(r.vehicle_id), slot);
+    const mine = swaps
+      .filter((s) => String(s.rentalId ?? s.rental_id ?? "") === String(r.id) && swapDay(s))
+      .slice()
+      .sort((a, b) => String(swapDay(a)).localeCompare(String(swapDay(b))));
+    const segments: { vehicleId: string; from: string; through: string; rate: number | null }[] = [];
+    let cursor = start;
+    let vehicleId = mine.length ? String(mine[0]!.fromVehicleId ?? mine[0]!.from_vehicle_id ?? r.vehicle_id) : String(r.vehicle_id);
+    for (const swap of mine) {
+      const on = swapDay(swap)!;
+      const lastOld = addDays(on, -1);
+      if (lastOld >= cursor) {
+        const listed = positive(listedWeeklyRates?.[vehicleId]);
+        const swapRate = positive(swap.weeklyRate ?? swap.weekly_rate);
+        const rate = listed != null && swapRate != null && listed !== swapRate ? listed : positive(r.weekly_rate);
+        segments.push({ vehicleId, from: cursor, through: lastOld, rate });
+      }
+      cursor = on;
+      vehicleId = String(swap.toVehicleId ?? swap.to_vehicle_id ?? vehicleId);
+    }
+    segments.push({ vehicleId, from: cursor, through: end, rate: positive(mine.at(-1)?.weeklyRate ?? mine.at(-1)?.weekly_rate) ?? positive(r.weekly_rate) });
+    for (const seg of segments) {
+      let d = seg.from > win.from ? seg.from : win.from;
+      const last = seg.through < cap ? seg.through : cap;
+      if (d > last) continue;
+      const set = days.get(seg.vehicleId) ?? new Set<string>();
+      let own = 0;
+      for (let i = 0; i < 370 && d <= last; i++, d = addDays(d, 1)) { set.add(d); own += 1; }
+      days.set(seg.vehicleId, set);
+      if (seg.rate != null && own > 0) {
+        const slot = rates.get(seg.vehicleId) ?? { weighted: 0, days: 0, distinct: new Set<number>() };
+        slot.weighted += seg.rate * own;
+        slot.days += own;
+        slot.distinct.add(seg.rate);
+        rates.set(seg.vehicleId, slot);
+      }
     }
   }
   return { days, rates };
@@ -164,13 +201,16 @@ export function buildFleetPerformance(input: {
   weekCovers?: ReadonlyMap<string, string> | null;
   /** Payment id to its active deal's Move Due date (deal-schedule.ts movedDueByPayment). */
   movedDue?: ReadonlyMap<string, string> | null;
+  swaps?: readonly PerformanceSwap[] | null;
+  /** vehicles.created_at by id, so utilization uses each car's own in-fleet days. */
+  createdAt?: Readonly<Record<string, unknown>>;
 }): FleetPerformance {
   const { today } = input;
   const win = performanceWindow(today, input.period);
   const rentalVehicle = new Map(input.rentals.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
   const vehicleOf = (p: Pay) => (p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null);
 
-  const { days, rates } = rentedDaysAndRates(input.rentals, win, today);
+  const { days, rates } = rentedDaysAndRates(input.rentals, win, today, input.swaps ?? [], input.listedWeeklyRates);
 
   // Open rent rows the rent ledger already treats as paid by another payment (a stale failed or overdue
   // row a later payment settled). One rent week is one due: the stale row counts once, on time only when
@@ -258,13 +298,15 @@ export function buildFleetPerformance(input: {
     const rented = days.get(vehicleId)?.size ?? 0;
     const rent = round2(collected.get(vehicleId) ?? 0);
     const d = due.get(vehicleId) ?? { due: 0, onTime: 0 };
+    const fleetDays = input.createdAt ? inFleetDays(input.createdAt[vehicleId], win, today) : win.days;
     return {
       weeksRented: weeksRentedOf(rented),
-      daysIdle: daysIdleOf(win.days, rented),
+      daysIdle: daysIdleOf(fleetDays, rented),
+      windowDays: fleetDays,
       ...weeklyRateOf(rates.get(vehicleId), input.listedWeeklyRates?.[vehicleId]),
       vehicleId,
       daysRented: rented,
-      utilizationPct: pct(rented, win.days) ?? 0,
+      utilizationPct: pct(rented, fleetDays) ?? 0,
       rentCollected: rent,
       avgDailyRate: rented > 0 ? round2(rent / rented) : null,
       rentDue: d.due,
@@ -274,6 +316,7 @@ export function buildFleetPerformance(input: {
   });
   const sum = (k: "daysRented" | "rentCollected" | "rentDue" | "paidOnTime") => rows.reduce((a, r) => a + r[k], 0);
   const fleetDays = sum("daysRented");
+  const fleetWindow = rows.reduce((a, r) => a + (r.windowDays ?? win.days), 0);
   const fleetRent = round2(sum("rentCollected"));
   // Fleet Weekly Rate: every rental rate in the period, weighted by its rented days. Listed rates of idle cars stay out.
   const fleetRate = [...rates.values()].reduce((a, r) => ({ weighted: a.weighted + r.weighted, days: a.days + r.days }), { weighted: 0, days: 0 });
@@ -282,14 +325,14 @@ export function buildFleetPerformance(input: {
     rows,
     fleet: {
       daysRented: fleetDays,
-      utilizationPct: pct(fleetDays, win.days * Math.max(1, rows.length)) ?? 0,
+      utilizationPct: pct(fleetDays, fleetWindow || win.days * Math.max(1, rows.length)) ?? 0,
       rentCollected: fleetRent,
       avgDailyRate: fleetDays > 0 ? round2(fleetRent / fleetDays) : null,
       rentDue: sum("rentDue"),
       paidOnTime: sum("paidOnTime"),
       onTimePct: pct(sum("paidOnTime"), sum("rentDue")),
       weeksRented: weeksRentedOf(fleetDays),
-      daysIdle: daysIdleOf(win.days * rows.length, fleetDays),
+      daysIdle: daysIdleOf(fleetWindow || win.days * rows.length, fleetDays),
       weeklyRate: fleetRate.days > 0 ? round2(fleetRate.weighted / fleetRate.days) : null,
       weeklyRateSource: fleetRate.days > 0 ? "rental" : null,
       weeklyRateCount: new Set([...rates.values()].flatMap((r) => [...r.distinct])).size,

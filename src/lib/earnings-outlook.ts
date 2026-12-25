@@ -39,7 +39,7 @@ import {
   scheduledRent,
   type LedgerPayment,
 } from "@/lib/rental-ledger";
-import { addDaysISO, type DailyRentPlan } from "@/lib/rent-standing";
+import { addDaysISO, paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { isRentPaused, type RentPauses } from "@/lib/rent-pause";
 import { paymentDealDue, skippedRentWeeks } from "@/lib/payment-deal";
@@ -105,6 +105,34 @@ export type EarningsOutlook = {
 const cents = (dollars: number) => Math.round(dollars * 100);
 /** The due day (YYYY-MM-DD) when the date has one, else the fallback. */
 const dayOf = (ymd: string | null | undefined, fallback: string) => (ymd && /^\d{4}-\d{2}-\d{2}/.test(ymd) ? ymd.slice(0, 10) : fallback);
+
+/** Ledger rows in the rent-standing shape, so a prepaid week is measured the same way Payments measures it. */
+function standingOf(p: LedgerPayment): StandingPayment {
+  return {
+    type: p.type ?? "rent",
+    reason: p.reason ?? null,
+    notes: p.notes ?? null,
+    status: p.status,
+    amount: p.amount ?? 0,
+    balanceDue: p.balanceDue ?? null,
+    lateFees: p.lateFees ?? null,
+    dueDate: p.dueDate,
+    paidDate: p.paidDate ?? null,
+    createdAt: p.createdAt ?? null,
+    stripeInvoiceId: p.stripeInvoiceId ?? null,
+    stripePaymentIntentId: p.stripePaymentIntentId ?? null,
+  };
+}
+
+/**
+ * Rent still due on one scheduled week. A week paid early (Lisette, Dec 25 week paid Dec 24)
+ * is already in Revenue, so Upcoming keeps only what is still owed. Payments Upcoming uses
+ * the same paidTowardWeek rule.
+ */
+export function remainingScheduledRent(weekDate: string, weekly: number, payments: readonly LedgerPayment[], plan: DailyRentPlan | null): number {
+  const paid = paidTowardWeek(weekDate, payments.map(standingOf), { dailyPlan: plan });
+  return Math.max(0, Math.round((weekly - paid) * 100) / 100);
+}
 
 export function buildEarningsOutlook(input: {
   today: string;
@@ -196,11 +224,14 @@ export function buildEarningsOutlook(input: {
       const plan = plans.get(rental.id) ?? null;
       const vehicleId = vehicleOf.get(rental.id) ?? null;
       const driverId = driverOfRental.get(rental.id) ?? null;
-      const sched = scheduledRent(rental, tomorrow, upcomingThrough, plan, skippedRentWeeks(byRental.get(rental.id) ?? []));
+      const mine = byRental.get(rental.id) ?? [];
+      const sched = scheduledRent(rental, tomorrow, upcomingThrough, plan, skippedRentWeeks(mine));
       const weekly = Number(rental.weeklyRate ?? 0) || 0;
       for (const d of sched.dates) {
         if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(weekly); continue; }
-        add(d, vehicleId, "upcomingCents", cents(weekly), driverId);
+        // Tomorrow on used to add the full weekly rate even when that week was already paid.
+        const left = remainingScheduledRent(d, weekly, mine, plan);
+        if (left > 0.004) add(d, vehicleId, "upcomingCents", cents(left), driverId);
       }
       if (plan && sched.dailyDays > 0) {
         // Daily plan days, one month at a time.

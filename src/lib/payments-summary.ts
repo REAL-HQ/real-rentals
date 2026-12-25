@@ -165,6 +165,9 @@ export function isRecentFailure(p: SummaryPayment, now: Date = new Date(), cover
   if (dealDue && dealDue >= etToday(now)) return false;
   const s = String(p.status ?? "");
   if (s !== "failed" && !(s === "unpaid" && p.failure_reason)) return false;
+  // Due today is not overdue until the ET day ends, even after a failed attempt.
+  const due = moved && p.id ? (moved.get(p.id) ?? paymentDealDue(p as any) ?? p.due_date) : (paymentDealDue(p as any) ?? p.due_date);
+  if (due && !isPastDueDay(due, etToday(now))) return false;
   const at = Date.parse(String(p.last_attempt_at ?? p.updated_at ?? ""));
   if (!Number.isFinite(at)) return false;
   return now.getTime() - at <= FAILED_RECENT_DAYS * 86400000 && now.getTime() >= at - 60000;
@@ -219,9 +222,14 @@ export function buildPaymentsSummary(input: {
 
   const { from: _f, through: _t, renters: _r, ...due } = snapshot.dueThisWeek;
   const dueThisWeek = due;
-  const { total: _ct, ...collectedByKind } = snapshot.thisWeek.comparable;
+  const collectedByKind = {
+    rent: snapshot.thisWeek.collected.byKind.rent + snapshot.thisWeek.collected.byKind.reservation,
+    fee: snapshot.thisWeek.collected.byKind.fee,
+    toll: snapshot.thisWeek.collected.byKind.toll,
+    other: snapshot.thisWeek.collected.byKind.other,
+  };
   const collectedThisWeek = {
-    collected: snapshot.thisWeek.comparable.total,
+    collected: snapshot.thisWeek.collected.total,
     expected: snapshot.thisWeek.expected.total,
     weekStart: snapshot.thisWeek.from,
     collectedByKind,
