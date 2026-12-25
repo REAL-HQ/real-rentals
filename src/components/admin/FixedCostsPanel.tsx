@@ -390,7 +390,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
           <Total label={C.monthlyCost} value={money(all.withoutReserve)} hint={C.withoutReserve} strong tone="red" />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts">
-          <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
+          <Total onClick={() => setSection("gps")} active={section === "gps"} label={C.gpsTotal} value={money(all.gps)} hint={[[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" · "), t.missingGps ? `${t.missingGps} ${C.missingCost}` : ""].filter(Boolean).join(" · ")} />
           <Total onClick={() => setSection("commercial")} active={section === "commercial"} label={C.roamlyTotal} value={money(all.commercial)} cars={{ n: t.carCount, help: "Cars the commercial policy cost is split across." }} />
           <Total onClick={() => setSection("renter")} active={section === "renter"} label={C.renterTotal} value={money(all.renter)} hint={renterHint} />
           <Total onClick={() => setSection("reserve")} active={section === "reserve"} tone="yellow" label={C.reserveTotal} value={money(budget.reserve)} hint={[C.reserveBasis, budget.reserve < t.reserveMonthly ? `Target ${money(t.reserveMonthly)}` : `${t.carCount} ${C.vehiclesAt} ${money(report.cars[0]?.reserve ?? 0)}`].join(" · ")} />
@@ -479,7 +479,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                           <span className="block whitespace-nowrap text-[11px]" style={{ color: STATUS_TEXT.yellow }} data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}</span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : money(car.gps)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : car.gps === 0 ? C.noGps : money(car.gps)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.roamly == null ? "-" : money(car.roamly)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{money(car.renterPolicy)}</td>
                       <td className="px-4 py-2 text-right tabular-nums" data-testid="fixed-cost-reserve">

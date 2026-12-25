@@ -29,6 +29,11 @@ export type VehicleListRow = {
   trim: string | null;
   color: string | null;
   license_plate: string | null;
+  gps_provider?: string | null;
+  gps_device_id?: string | null;
+  gps_serial?: string | null;
+  gps_imei?: string | null;
+  gps_status?: string | null;
   vin: string | null;
   status: string | null;
   archived_at?: string | null;

@@ -24,7 +24,7 @@ import { chooseVehicleThumbnailPaths, vehicleListThumbnailKey, type VehicleThumb
 // Vehicles List 1: one page of list columns, server-searched/filtered/sorted.
 // Only list columns are selected — never finance, title or acquisition data.
 const LIST_COLUMNS =
-  "id,unit_number,year,make,model,trim,color,license_plate,vin,status,archived_at,body_type,weekly_rate,partner_id,photos,created_at";
+  "id,unit_number,year,make,model,trim,color,license_plate,vin,status,archived_at,body_type,weekly_rate,partner_id,photos,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on";
 
 /**
  * Just enough of every car in scope to grade it, for the fleet-wide chips and

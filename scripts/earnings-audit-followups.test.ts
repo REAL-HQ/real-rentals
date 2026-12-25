@@ -220,4 +220,26 @@ describe("audit follow-ups", () => {
     expect(header.rented).toBe(1);
     expect(header.utilizationPct).toBe(100);
   });
+
+  test("GPS charges only cars with a tracker, and spares are billed minus installed", () => {
+    const cars: FixedCostVehicle[] = [
+      { id: "a", year: 2015, make: "Ford", model: "Fusion", license_plate: "AAA111", vin: "VINA", status: "rented", archived_at: null, gps_device_id: "dev-a" },
+      { id: "b", year: 2015, make: "Ford", model: "Fusion", license_plate: "BBB222", vin: "VINB", status: "available", archived_at: null },
+    ];
+    const report = buildFixedCosts({
+      today: "2026-12-24",
+      vehicles: cars,
+      rentals: [],
+      items: [
+        { id: "gps", kind: "gps", scope: "default", vehicle_id: null, rental_id: null, label: "Default GPS", provider: "One Step", amount: 13.95, frequency: "monthly", next_due_on: null, active: true, notes: null },
+        { id: "spare", kind: "gps", scope: "fleet", vehicle_id: null, rental_id: null, label: "Spare Trackers", provider: "One Step", amount: 83.7, frequency: "monthly", next_due_on: null, active: true, notes: null, quantity: 17 },
+      ],
+    });
+    expect(report.cars.find((c) => c.vehicleId === "a")?.gps).toBe(13.95);
+    expect(report.cars.find((c) => c.vehicleId === "b")?.gps).toBe(0);
+    expect(report.totals.gpsCars).toBe(1);
+    expect(report.totals.spareCount).toBe(16);
+    expect(report.totals.spareMonthly).toBe(Math.round(16 * 13.95 * 100) / 100);
+    expect(report.totals.gpsMonthly).toBe(Math.round((13.95 + 16 * 13.95) * 100) / 100);
+  });
 });

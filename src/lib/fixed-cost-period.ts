@@ -147,7 +147,10 @@ export function periodFixedCosts(input: {
       overheadGps += gps;
       continue;
     }
-    const share = overviewMonthShare({ month: input.month, createdAt: car.createdAt ?? vehicle?.created_at ?? null, status: car.status ?? vehicle?.status });
+    const installed = vehicle?.gps_installed_on ? String(vehicle.gps_installed_on).slice(0, 10) : null;
+    const born = car.createdAt ?? vehicle?.created_at ?? null;
+    const from = installed && (!born || installed > String(born).slice(0, 10)) ? installed : born;
+    const share = overviewMonthShare({ month: input.month, createdAt: from, status: car.status ?? vehicle?.status });
     byCar[car.vehicleId]!.gps = round2(gps * share);
   }
   for (const id of Object.keys(byCar)) {

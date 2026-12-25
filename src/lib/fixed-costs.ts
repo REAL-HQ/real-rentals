@@ -129,7 +129,8 @@ export const FIXED_COSTS_COPY = {
   noPolicyYet: "No Policy Yet",
   noRenterPolicies: "No Renter Insurance Yet",
   commercialHint: "The commercial insurance policy is split evenly across every vehicle. The policy lists no premium per vehicle.",
-  gpsHint: "One tracker fee per vehicle, installed or not. Spare Trackers are billed extra and stay fleet overhead.",
+  gpsHint: "A tracker fee only for a vehicle with a tracker installed. Trackers not in a vehicle are spares and stay fleet overhead.",
+  noGps: "No GPS",
   spareTrackers: "Spare Trackers",
   spareHint: "Billed trackers beyond one per vehicle. Fleet overhead, not charged to any one vehicle.",
   afterOverhead: "After Overhead",
@@ -163,7 +164,7 @@ export const FIXED_COSTS_COPY = {
 export function gpsCarsLabel(count: number | null | undefined): string {
   const n = Number(count ?? 0);
   if (!Number.isFinite(n) || n <= 0) return "";
-  return `${n} ${n === 1 ? "Vehicle" : "Vehicles"}`;
+  return `${n} ${n === 1 ? "Car" : "Cars"}`;
 }
 
 /** A fleet GPS line for spare trackers (billed ahead, not on any one vehicle). */
@@ -272,6 +273,8 @@ export type FixedCostItem = {
   next_due_on: string | null;
   active: boolean;
   notes: string | null;
+  /** Trackers billed on a fleet GPS line. Spares = this count minus trackers installed in in-fleet cars. */
+  quantity?: number | null;
   /** Last save. Check Policy compares it with the rental's latest car or policy change. */
   updated_at?: string | null;
 };
@@ -291,7 +294,31 @@ export type FixedCostVehicle = {
   weekly_rate?: number | null;
   /** The car's set monthly price (Vehicles > Pricing). When set, it is the car's monthly Rent. */
   monthly_rate?: number | string | null;
+  gps_provider?: string | null;
+  gps_device_id?: string | null;
+  gps_serial?: string | null;
+  gps_imei?: string | null;
+  gps_status?: string | null;
+  gps_installed_on?: string | null;
 };
+
+/** A tracker is on the car when any device field is filled, or status says installed or active. */
+export function trackerInstalled(v: Pick<FixedCostVehicle, "gps_provider" | "gps_device_id" | "gps_serial" | "gps_imei" | "gps_status">): boolean {
+  const filled = [v.gps_provider, v.gps_device_id, v.gps_serial, v.gps_imei].some((x) => String(x ?? "").trim() !== "");
+  const status = String(v.gps_status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return filled || status === "installed" || status === "active";
+}
+
+/** Share of the month a tracker fee covers, from gps_installed_on when that day is mid-month. */
+export function trackerMonthShare(installedOn: string | null | undefined, today: string): number {
+  const day = installedOn ? String(installedOn).slice(0, 10) : null;
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return 1;
+  const month = today.slice(0, 7);
+  if (day.slice(0, 7) > month) return 0;
+  if (day.slice(0, 7) < month) return 1;
+  const dim = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+  return (dim - Number(day.slice(8, 10)) + 1) / dim;
+}
 
 export type FixedCostRental = {
   id: string;
@@ -593,8 +620,13 @@ export function buildFixedCosts(input: {
     if (own) {
       used.add(own.id);
       rows.push({ ...base, ...priced(own, inFleet ? "set" : "archived") });
+    } else if (!trackerInstalled(v)) {
+      // No tracker on the car: no GPS cost. The billed tracker stays a spare.
+      rows.push({ ...base, ...UNPRICED, monthly: 0, status: "default", label: FIXED_COSTS_COPY.noGps });
     } else if (defaults.gps) {
-      rows.push({ ...base, ...priced(defaults.gps, "default") });
+      const pricedRow = priced(defaults.gps, "default");
+      const share = trackerMonthShare(v.gps_installed_on, input.today);
+      rows.push({ ...base, ...pricedRow, monthly: pricedRow.monthly == null ? null : round2(pricedRow.monthly * share) });
     } else {
       rows.push({ ...base, ...UNPRICED, status: "missing" });
     }
@@ -602,17 +634,23 @@ export function buildFixedCosts(input: {
 
   // ---- Fleet-wide lines (a fleet policy, a tracker platform fee).
   const perTracker = defaults.gps ? monthlyAmount(Number(defaults.gps.amount), defaults.gps.frequency) : null;
+  const installedCount = input.vehicles.filter((v) => isInFleet(v) && String(v.status ?? "").toLowerCase() !== "onboarding" && trackerInstalled(v)).length;
   for (const i of items) {
     if (i.scope !== "fleet") continue;
+    const billed = i.quantity != null && Number.isFinite(Number(i.quantity)) ? Number(i.quantity) : null;
+    const spareCount = isSpareTrackerLine(i) ? (billed != null ? Math.max(0, billed - installedCount) : spareTrackerCount(i, perTracker)) : null;
+    const spareMonthly = isSpareTrackerLine(i) && billed != null && spareCount != null && perTracker != null ? round2(spareCount * perTracker) : null;
+    const pricedRow = priced(i, "set");
     rows.push({
-      ...(isSpareTrackerLine(i) ? { trackerCount: spareTrackerCount(i, perTracker) } : {}),
+      ...(isSpareTrackerLine(i) ? { trackerCount: spareCount } : {}),
       key: `${i.kind}:fleet:${i.id}`,
       kind: i.kind,
       target: { scope: "fleet", vehicleId: null, rentalId: null },
       vehicleId: null,
       vehicle: null,
       renter: null,
-      ...priced(i, "set"),
+      ...pricedRow,
+      ...(spareMonthly != null ? { amount: spareMonthly, monthly: spareMonthly } : {}),
     });
   }
 
@@ -633,7 +671,7 @@ export function buildFixedCosts(input: {
     } else {
       gpsMonthly += row.monthly;
       if (row.target.scope === "fleet") spareMonthly += row.monthly;
-      else if (row.target.vehicleId) gpsCarIds.add(row.target.vehicleId);
+      else if (row.target.vehicleId && (row.monthly ?? 0) > 0) gpsCarIds.add(row.target.vehicleId);
     }
     const due = amountDueWithin(row, input.today);
     next30 += due.amount;

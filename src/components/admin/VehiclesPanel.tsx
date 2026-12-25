@@ -9,6 +9,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
 import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
+import { trackerInstalled } from "@/lib/fixed-costs";
 import {
   availabilityLabel,
   vehicleListDisplayStatus,
@@ -516,7 +517,7 @@ function FleetVehicles({
                   ))}
                 </dl>
               ) : null}
-              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} /></div>
+              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} />{trackerInstalled(v) ? null : <span className="rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[11px] font-medium text-[#55555E]">No GPS</span>}</div>
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
                 <VehicleListingActions
