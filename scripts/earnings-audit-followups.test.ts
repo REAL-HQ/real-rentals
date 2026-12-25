@@ -6,6 +6,10 @@ import { buildFixedCosts, type FixedCostVehicle } from "../src/lib/fixed-costs";
 import { estPaybackLabel, vehicleEarningPotential } from "../src/lib/vehicle-earning-potential";
 import { buildVehicleRoi } from "../src/lib/vehicle-roi";
 import { isPastDueDay } from "../src/lib/due-today";
+import { decideCharge, fillChargeIdsFromDirectory } from "../src/lib/owner-pnl";
+import { buildRangeCalendar } from "../src/lib/week-calendar";
+import { ledgerPaymentFromRow, ledgerRentalFromRow } from "../src/lib/rental-ledger";
+import { passThroughByPayment } from "../src/lib/pass-through";
 
 describe("audit follow-ups", () => {
   test("swaps split rented days and rate per car", () => {
@@ -88,5 +92,70 @@ describe("audit follow-ups", () => {
   test("a failed charge due today does not make the rental past due", () => {
     expect(isPastDueDay("2026-12-24", "2026-12-24")).toBe(false);
     expect(isPastDueDay("2026-12-24", "2026-12-25")).toBe(true);
+  });
+
+  test("a swapped renter's payment-intent charge stays on the car for that day", () => {
+    const rental = { id: "r-swap", vehicleId: "new-car", customerId: "cus", subscriptionId: "sub_1" };
+    const payments = [
+      { id: "before", vehicleId: "old-car", rentalId: "r-swap", type: "rent", paymentIntentId: "pi_before", invoiceId: null, subscriptionId: "sub_1", paidDate: "2026-12-18", dueDate: "2026-12-18" },
+      { id: "after", vehicleId: "new-car", rentalId: "r-swap", type: "rent", paymentIntentId: "pi_after", invoiceId: null, subscriptionId: null, paidDate: "2026-12-24", dueDate: "2026-12-25" },
+    ];
+    const swaps = [{ rentalId: "r-swap", fromVehicleId: "old-car", toVehicleId: "new-car", completedAt: "2026-12-23T19:09:46Z" }];
+    const before = { id: "ch-before", customerId: "cus", paymentIntentId: "pi_before", invoiceId: null, subscriptionId: null, amountCents: 35000, currency: "usd", succeeded: true, created: Date.parse("2026-12-18T16:00:00Z") / 1000, paymentIds: [] as string[] };
+    const after = { id: "ch-after", customerId: "cus", paymentIntentId: "pi_after", invoiceId: null, subscriptionId: null, amountCents: 35000, currency: "usd", succeeded: true, created: Date.parse("2026-12-24T20:00:00Z") / 1000, paymentIds: [] as string[] };
+    const filledBefore = fillChargeIdsFromDirectory([before], payments, [rental])[0]!;
+    const filledAfter = fillChargeIdsFromDirectory([after], payments, [rental])[0]!;
+    expect(decideCharge(filledBefore, payments, [rental], swaps)).toEqual({ kind: "vehicle", vehicleId: "old-car" });
+    expect(decideCharge(filledAfter, payments, [rental], swaps)).toEqual({ kind: "vehicle", vehicleId: "new-car" });
+    const subOnly = { ...after, paymentIntentId: null, subscriptionId: "sub_1", created: Date.parse("2026-12-24T20:00:00Z") / 1000 };
+    expect(decideCharge(subOnly, payments, [rental], swaps)).toEqual({ kind: "vehicle", vehicleId: "new-car" });
+  });
+
+  test("month Collected uses full toll and ticket amounts and equals Projected minus Remaining", () => {
+    const rental = ledgerRentalFromRow({ id: "r1", status: "active", weekly_rate: 350, next_payment_due: "2026-12-25", start_date: "2026-12-01" });
+    const rent = (id: string, due: string) => ledgerPaymentFromRow({ id, rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, balance_due: 0, due_date: due, paid_date: due });
+    const toll = ledgerPaymentFromRow({ id: "t1", rental_id: "r1", type: "toll", status: "paid", amount: 32.62, net_collected: 32.62, balance_due: 0, due_date: "2026-12-16", paid_date: "2026-12-16", notes: "Toll" });
+    const ticket = ledgerPaymentFromRow({ id: "c1", rental_id: "r1", type: "fee", reason: "citation", status: "paid", amount: 125, net_collected: 125, balance_due: 0, due_date: "2026-12-08", paid_date: "2026-12-08" });
+    const links = passThroughByPayment(
+      [{ id: "toll1", payment_id: "t1", amount: 30.12, admin_fee: 2.5, charge_type: "toll", status: "paid" }, { id: "cit1", payment_id: "c1", amount: 100, admin_fee: 25, charge_type: "citation", status: "paid" }],
+      [toll, ticket],
+    );
+    const cal = buildRangeCalendar({
+      today: "2026-12-25",
+      from: "2026-12-01",
+      through: "2026-12-31",
+      rentals: [rental],
+      payments: [rent("a", "2026-12-04"), rent("b", "2026-12-11"), rent("c", "2026-12-18"), toll, ticket],
+      passThrough: links,
+    });
+    expect(cal.totals.collectedByKind.toll).toBe(32.62);
+    expect(cal.totals.collectedByKind.fee).toBe(125);
+    expect(Math.round((cal.totals.projected - cal.totals.collected) * 100)).toBe(Math.round(cal.totals.remaining * 100));
+  });
+
+  test("a daily plan counts one on-time due per rent week", () => {
+    const days = ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"];
+    const payments = days.map((due, i) => ({
+      id: "d" + i, rental_id: "r-daily", vehicle_id: "car", type: "rent", reason: "daily_50", status: "paid",
+      amount: 50, net_collected: 50, balance_due: 0, due_date: due, paid_date: due === "2026-12-19" ? "2026-12-20" : due,
+    }));
+    const perf = buildFleetPerformance({
+      today: "2026-12-21",
+      period: "last_30",
+      vehicleIds: ["car"],
+      rentals: [{ id: "r-daily", vehicle_id: "car", status: "active", start_date: "2026-12-13", weekly_rate: 350 }],
+      payments,
+      dailyPlans: new Map([["r-daily", { dailyRate: 50, startsOn: "2026-12-13" }]]),
+    });
+    expect(perf.rows[0]).toMatchObject({ rentDue: 1, paidOnTime: 0, onTimePct: 0 });
+    const onTime = buildFleetPerformance({
+      today: "2026-12-21",
+      period: "last_30",
+      vehicleIds: ["car"],
+      rentals: [{ id: "r-daily", vehicle_id: "car", status: "active", start_date: "2026-12-13", weekly_rate: 350 }],
+      payments: payments.map((p) => ({ ...p, paid_date: p.due_date })),
+      dailyPlans: new Map([["r-daily", { dailyRate: 50, startsOn: "2026-12-13" }]]),
+    });
+    expect(onTime.rows[0]).toMatchObject({ rentDue: 1, paidOnTime: 1, onTimePct: 100 });
   });
 });

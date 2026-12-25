@@ -136,7 +136,10 @@ describe("Collected: the same fixture gives the same total on every surface", ()
     const chart = buildWeeklyBilledCollected({ now: DEC1_0456_ET, collected: ROWS.filter((r) => r.type !== "deposit" && ["paid", "refunded"].includes(String(r.status))) as never, billed: [], label: () => "" });
     const chartWeek = chart.find((w) => w.current)!.collected;
     expect(overviewCash).toBe(WEEK_CASH);
-    expect({ overviewCard, paymentsCard, weekCalendar, chartWeek }).toEqual({ overviewCard: WEEK_TOTAL, paymentsCard: WEEK_TOTAL, weekCalendar: WEEK_TOTAL, chartWeek: WEEK_TOTAL });
+    // Profit cards keep only our fee. Payments Collected and the calendar count the full toll.
+    expect({ overviewCard, chartWeek }).toEqual({ overviewCard: WEEK_TOTAL, chartWeek: WEEK_TOTAL });
+    expect(paymentsCard).toBe(WEEK_CASH);
+    expect(weekCalendar).toBe(WEEK_CASH);
   });
 
   test("rent collected agrees between the projected cards and the ledger", () => {

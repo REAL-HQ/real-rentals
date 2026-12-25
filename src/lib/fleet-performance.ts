@@ -5,7 +5,7 @@
  * the period. Rent only, using the same collectedOn and creditedOn rules as
  * every cash total, so these figures agree with Earnings and Payments.
  */
-import { addDays, collectedOn, creditedOn, etDay, isNotBilledStatus, statusOf } from "@/lib/money-rules";
+import { addDays, collectedOn, creditedOn, etDay, isNotBilledStatus, statusOf, weekStart } from "@/lib/money-rules";
 import { chargeKindOf, coveredRentIds, ledgerPaymentFromRow, OVERDUE_ROW_STATUSES, standingOf } from "@/lib/rental-ledger";
 import { effectiveDueDate, parsePaymentDeal } from "@/lib/payment-deal";
 import { COVER_EARLY_DAYS, COVER_LATE_DAYS, coveringPaymentDate, day, daysBetween, isDailyPlanRentRow, isPaidRent, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
@@ -247,6 +247,7 @@ export function buildFleetPerformance(input: {
 
   const collected = new Map<string, number>();
   const due = new Map<string, { due: number; onTime: number }>();
+  const dailyWeeks = new Map<string, { vehicleId: string; lastDue: string; days: { paid: boolean; paidDay: string | null }[] }>();
   input.payments.forEach((p, i) => {
     if (chargeKindOf(p) !== "rent") return;
     const vid = vehicleOf(p);
@@ -287,12 +288,32 @@ export function buildFleetPerformance(input: {
     // Due today is not late yet, even after a failed attempt (due-today.ts, Dolmar Dec 15 2026).
     const overdue = dueDay < today && (OVERDUE_ROW_STATUSES.has(statusOf(p)) || !credit);
     if (!credit && !overdue) return;
+    const plan = ledgerRows[i]?.rentalId ? plans?.get(ledgerRows[i]!.rentalId!) ?? null : null;
+    // A daily plan is one rent week, not seven dues. Autopay that posts just after
+    // midnight still belongs to the day before only when the paid day is on or before
+    // that week's last due day.
+    if (plan && isDailyPlanRentRow(standings[i]!, plan) && ledgerRows[i]?.rentalId) {
+      const key = `${ledgerRows[i]!.rentalId}|${weekStart(dueDay)}`;
+      const week = dailyWeeks.get(key) ?? { vehicleId: vid, lastDue: dueDay, days: [] };
+      if (dueDay > week.lastDue) week.lastDue = dueDay;
+      week.days.push({ paid: credit != null, paidDay: credit?.paidDay ?? null });
+      dailyWeeks.set(key, week);
+      return;
+    }
     slot.due += 1;
     // A paid row is on time when paid by its own due date, or by the date a payment deal moved it to.
     const late = credit != null && (credit.daysFromDue ?? 0) > 0 && !(dealDue && credit.paidDay <= dealDue);
     if (credit && !late) slot.onTime += 1;
     due.set(vid, slot);
   });
+  for (const week of dailyWeeks.values()) {
+    // The week is not a due until its last day has ended, unless every day is already paid.
+    if (week.lastDue >= today && week.days.some((d) => !d.paid)) continue;
+    const slot = due.get(week.vehicleId) ?? { due: 0, onTime: 0 };
+    slot.due += 1;
+    if (week.days.every((d) => d.paid && d.paidDay != null && d.paidDay <= week.lastDue)) slot.onTime += 1;
+    due.set(week.vehicleId, slot);
+  }
 
   const rows: PerformanceRow[] = input.vehicleIds.map((vehicleId) => {
     const rented = days.get(vehicleId)?.size ?? 0;

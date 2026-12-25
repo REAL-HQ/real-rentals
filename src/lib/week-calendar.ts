@@ -318,7 +318,8 @@ export function collectedItemsInRange(payments: readonly LedgerPayment[], from: 
     // The shared collected rule (money-rules.ts collectedOn), the same one Payments > Collected This Week uses.
     const got = collectedOn(p);
     if (!got || got.day < from || got.day > through) continue;
-    const revenue = revenueOfCollected(p, got.net, passThrough);
+    // Payments views count the full amount the renter paid, including toll and ticket principal.
+    const revenue = owedOfCollected(p, got.net);
     if (revenue <= 0) continue;
     const credit = creditedOn({
       status: p.status,

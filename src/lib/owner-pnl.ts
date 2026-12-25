@@ -535,17 +535,32 @@ export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], 
     }
   }
   const chargeDay = etYmd(new Date(charge.created * 1000));
-  const paymentHits = payments.filter((payment) => (
+  // A PaymentIntent or invoice names this charge. The subscription is shared by
+  // every week of the rental, including weeks on the car before a swap, so it
+  // must not pull those older rows into this charge.
+  const directHits = payments.filter((payment) => (
     (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId)
     || (charge.invoiceId && payment.invoiceId === charge.invoiceId)
-    || (charge.subscriptionId && payment.subscriptionId === charge.subscriptionId)
   ));
+  const subscriptionPaymentHits = !directHits.length && charge.subscriptionId
+    ? payments.filter((payment) => payment.subscriptionId === charge.subscriptionId)
+    : [];
+  const paymentHits = directHits.length ? directHits : subscriptionPaymentHits;
   const subscriptionHits = charge.subscriptionId
     ? rentals.filter((rental) => rental.subscriptionId === charge.subscriptionId)
     : [];
   // A linked payment's car wins. After a swap the rental names the new car, so
   // mixing that pointer with the payment's old car would unattribute the charge.
   if (paymentHits.length) {
+    // Subscription-only: the car on the charge date, not the car named on an older week.
+    if (!directHits.length) {
+      const dated = new Set(paymentHits.map((payment) => {
+        const rental = payment.rentalId ? rentals.find((row) => row.id === payment.rentalId) : undefined;
+        return rentalVehicleOnDay(rental, chargeDay, swaps) ?? paymentVehicleId(payment, rentals, swaps);
+      }).filter((id): id is string => Boolean(id)));
+      if (dated.size === 1) return { kind: "vehicle", vehicleId: [...dated][0]! };
+      if (dated.size > 1) return { kind: "unattributed", conflict: true };
+    }
     const ids = new Set(paymentHits.map((payment) => paymentVehicleId(payment, rentals, swaps)).filter((id): id is string => Boolean(id)));
     if (ids.size > 1) return { kind: "unattributed", conflict: true };
     if (ids.size === 1) {

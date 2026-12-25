@@ -68,7 +68,7 @@ describe("pass-through Collected", () => {
     expect(summary.collectedThisWeek.collected).toBe(382.62);
 
     const ledger = [tollPay, rentPay].map((r) => ledgerPaymentFromRow(r as never));
-    expect(collectedItemsInRange(ledger, "2026-12-13", TODAY, links).reduce((s, i) => s + i.amount, 0)).toBe(350);
+    expect(collectedItemsInRange(ledger, "2026-12-13", TODAY, links).reduce((s, i) => s + i.amount, 0)).toBe(382.62);
     expect(cashItemsInRange(ledger, "2026-12-13", TODAY).reduce((s, i) => s + i.amount, 0)).toBe(382.62);
     const cal = buildRangeCalendar({
       today: TODAY,
