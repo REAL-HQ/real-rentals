@@ -12,13 +12,16 @@ export async function loadFixedCostsReport(options: { skipInsuranceFollowUps?: b
 
   // One round trip, not five in a row: the two settings, vehicles, active rentals and cost items are independent reads.
   // The Owner's fleet-wide net goal (By Vehicle > Goal): no row, or a read that fails, is the $1,000 default.
-  const [overridesQ, goalQ, vehiclesQ, rentalsQ, itemsQ] = await Promise.all([
+  const [overridesQ, goalQ, vehiclesQ, rentalsQ, itemsQ0] = await Promise.all([
     supabaseAdmin.from("app_settings").select("value").eq("key", CAR_OVERRIDES_SETTING).maybeSingle(),
     supabaseAdmin.from("app_settings").select("value").eq("key", NET_GOAL_SETTING).maybeSingle(),
-    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate,created_at").limit(FETCH_LIMIT),
+    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on").limit(FETCH_LIMIT),
     supabaseAdmin.from("rentals").select("id,vehicle_id,status,application_id,weekly_rate").eq("status", "active").limit(FETCH_LIMIT),
-    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,updated_at").eq("active", true).limit(FETCH_LIMIT),
+    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,quantity,updated_at").eq("active", true).limit(FETCH_LIMIT),
   ]);
+  const itemsQ = itemsQ0.error && /quantity/i.test(itemsQ0.error.message)
+    ? await admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,updated_at").eq("active", true).limit(FETCH_LIMIT)
+    : itemsQ0;
   const overrides = cleanOverrides(overridesQ.data?.value);
   const goal = cleanNetGoal(goalQ.data?.value);
   if (vehiclesQ.error) throw new Error(vehiclesQ.error.message);
@@ -85,5 +88,32 @@ export async function loadFixedPnlBasis(): Promise<FixedPnlBasis | null> {
   if (loaded.status !== "ok" || !loaded.report) return null;
   const raw = typeof q.data?.value === "string" ? q.data.value : null;
   const since = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : FIXED_COSTS_SINCE;
-  return { since, cars: loaded.report.cars, spareMonthly: loaded.report.totals.spareMonthly, netGoal: loaded.report.netGoal };
+  const admin = supabaseAdmin as unknown as { from: (t: string) => any };
+  const [vehiclesQ, rentalsQ, itemsQ, swapsQ] = await Promise.all([
+    supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,monthly_rate,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on").limit(FETCH_LIMIT),
+    supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date").limit(FETCH_LIMIT),
+    admin.from("fixed_cost_items").select("id,kind,scope,vehicle_id,rental_id,label,provider,amount,frequency,next_due_on,active,notes,quantity,updated_at").eq("active", true).limit(FETCH_LIMIT),
+    supabaseAdmin.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,status").eq("status", "completed").limit(FETCH_LIMIT),
+  ]);
+  const items = (itemsQ.data ?? []) as { kind: string; scope: string; rental_id: string | null; amount: number; frequency: "weekly" | "monthly" | "quarterly" | "semiannual" | "annual"; notes: string | null; active: boolean }[];
+  const fleet = items.filter((i) => i.kind === "insurance" && i.scope === "fleet");
+  const monthly = (amount: number, frequency: typeof items[number]["frequency"]) => {
+    if (frequency === "weekly") return Math.round((amount * 52) / 12 * 100) / 100;
+    if (frequency === "quarterly") return Math.round((amount / 3) * 100) / 100;
+    if (frequency === "semiannual") return Math.round((amount / 6) * 100) / 100;
+    if (frequency === "annual") return Math.round((amount / 12) * 100) / 100;
+    return Math.round(amount * 100) / 100;
+  };
+  return {
+    since,
+    cars: loaded.report.cars,
+    spareMonthly: loaded.report.totals.spareMonthly,
+    netGoal: loaded.report.netGoal,
+    vehicles: (vehiclesQ.data ?? []) as FixedCostVehicle[],
+    fleetNotes: fleet.map((i) => i.notes).filter(Boolean).join(" ") || null,
+    fleetMonthly: fleet.reduce((s, i) => s + monthly(Number(i.amount), i.frequency), 0),
+    renterPolicies: items.filter((i) => i.kind === "insurance" && i.scope === "rental" && i.rental_id).map((i) => ({ rentalId: i.rental_id!, monthly: monthly(Number(i.amount), i.frequency), vehicleId: null })),
+    rentals: (rentalsQ.data ?? []).map((r) => ({ id: r.id, vehicleId: r.vehicle_id, startDate: r.start_date, endDate: r.end_date, status: r.status })),
+    swaps: (swapsQ.data ?? []).map((s) => ({ rentalId: s.rental_id, fromVehicleId: s.from_vehicle_id, toVehicleId: s.to_vehicle_id, completedAt: s.completed_at })),
+  };
 }

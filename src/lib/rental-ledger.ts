@@ -61,6 +61,8 @@ export type LedgerPayment = CategorizableRow & {
   stripePaymentIntentId?: string | null;
   /** payments.vehicle_id, when the row names the car it was charged against. */
   vehicleId?: string | null;
+  /** payments.failure_reason. Set only after a charge attempt failed. */
+  failureReason?: string | null;
 };
 
 export type LedgerRental = {
@@ -103,6 +105,7 @@ export function ledgerPaymentFromRow(p: Record<string, unknown>): LedgerPayment 
     stripeInvoiceId: str(p.stripe_invoice_id),
     stripePaymentIntentId: str(p.stripe_payment_intent_id),
     vehicleId: str(p.vehicle_id),
+    failureReason: str(p.failure_reason),
   };
 }
 
@@ -124,7 +127,7 @@ export function ledgerRentalFromRow(r: Record<string, unknown>): LedgerRental {
 
 /** Columns every ledger read selects from payments. */
 export const LEDGER_PAYMENT_COLUMNS =
-  "id,rental_id,driver_id,vehicle_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id";
+  "id,rental_id,driver_id,vehicle_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id,failure_reason";
 /** Columns every ledger read selects from rentals. */
 export const LEDGER_RENTAL_COLUMNS =
   "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents";
@@ -141,7 +144,7 @@ export const CHARGE_KIND_LABEL: Record<ChargeKind, string> = { rent: "Rent", fee
 export function chargeKindOf(row: CategorizableRow): ChargeKind | "reservation" | "deposit" {
   const cat = paymentCategory(row);
   if (cat === "rent") return "rent";
-  if (cat === "late_fee" || cat === "fee") return "fee";
+  if (cat === "late_fee" || cat === "fee" || cat === "ticket") return "fee";
   if (cat === "toll") return "toll";
   if (cat === "reservation") return "reservation";
   if (cat === "deposit") return "deposit";
@@ -928,6 +931,24 @@ export function collectedInRange(payments: readonly LedgerPayment[], from: strin
  * count only our fee (lib/pass-through.ts). Payments Collected This Week and the
  * Overview weekly chart use this so a $32.62 pass-through toll is not revenue.
  */
+/**
+ * Payments views (cards, calendar, ledger, Outstanding): tolls, citations and
+ * violations count at the full amount the renter paid. Profit views keep using
+ * collectedRevenueInRange, which keeps only our fee.
+ */
+export function collectedFullInRange(payments: readonly LedgerPayment[], from: string, through: string): CollectedSummary {
+  const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
+  for (const p of withoutCoveringLumps(payments)) {
+    const got = collectedOn(p);
+    if (!got || got.day < from || got.day > through) continue;
+    const kind = chargeKindOf(p);
+    if (kind === "deposit") continue;
+    byKind[kind] = money(byKind[kind] + got.net);
+  }
+  const total = money(Object.values(byKind).reduce((s, v) => s + v, 0));
+  return { total, byKind };
+}
+
 export function collectedRevenueInRange(payments: readonly LedgerPayment[], from: string, through: string, passThrough?: PassThroughIndex | null): CollectedSummary {
   const byKind: Record<CollectedKind, number> = { rent: 0, fee: 0, toll: 0, other: 0, reservation: 0 };
   for (const p of withoutCoveringLumps(payments)) {
@@ -1364,7 +1385,8 @@ export function buildLedgerSnapshot(input: {
 
   const weekFrom = weekStartOf(today);
   const weekThrough = addDaysISO(weekFrom, 6);
-  const collected = collectedInRange(input.payments, weekFrom, today, input.passThrough);
+  // Payments This Week is what renters paid, including toll and ticket principal.
+  const collected = collectedFullInRange(input.payments, weekFrom, today);
   const expectedByKind = zero();
   for (const r of active) {
     const withDeal = input.expectedFor && activeDeals(input.deals, r.id).length > 0;

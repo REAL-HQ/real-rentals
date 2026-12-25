@@ -2304,7 +2304,7 @@ function MyChargesCard() {
   if (rows.length === 0) return null;
 
   const outstanding = rows
-    .filter((c) => c.status === "rebilled")
+    .filter((c) => c.status === "rebilled" || c.status === "billed")
     .reduce((s, c) => s + c.amount + c.admin_fee, 0);
 
   return (
@@ -2339,7 +2339,7 @@ function MyChargesCard() {
                 {fmt(c.amount + c.admin_fee)}
               </div>
               <div className="text-[11px] text-muted-foreground ">
-                {c.status === "rebilled" ? "due" : c.status}
+                {c.status === "rebilled" || c.status === "billed" ? "due" : c.status}
               </div>
             </div>
           </li>

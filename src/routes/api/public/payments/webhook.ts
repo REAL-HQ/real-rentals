@@ -582,7 +582,14 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
   void changed;
 
   if (status === 'failed' && rentalId) {
-    must(await admin.from('rentals').update({ payment_status: 'past_due' }).eq('id', rentalId));
+    const today = easternDateOf(Math.floor((webhookDeps.now ?? new Date()).getTime() / 1000));
+    const dueRows = claimedIds.size
+      ? ((await admin.from('payments').select('due_date').in('id', [...claimedIds])).data ?? [])
+      : [];
+    // Due today is not past due until that ET day ends.
+    if (dueRows.some((row: { due_date?: string | null }) => String(row.due_date ?? '').slice(0, 10) < today)) {
+      must(await admin.from('rentals').update({ payment_status: 'past_due' }).eq('id', rentalId));
+    }
   }
 
   await admin.from('notifications').insert({
@@ -761,6 +768,7 @@ async function refreshPaymentStatusFromLedger(admin: any, rentalId: string): Pro
     const reported = reportedOwes({ today, payments: standing, rental: rentalRes.data, dailyPlan: plan });
     const stillFailed = rows.some((r, i) => ['failed', 'overdue', 'past_due', 'late'].includes(String(r.status ?? '').toLowerCase())
       && paymentOwed(r) > 0.004
+      && String(r.due_date ?? '').slice(0, 10) < today
       && !isRentRowCovered(standing[i], standing, { dailyPlan: plan }));
     const next = reported.overdue_owed > 0.004 || stillFailed ? 'past_due' : 'current';
     must(await admin.from('rentals').update({ payment_status: next }).eq('id', rentalId));
@@ -1167,7 +1175,12 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     // moves the date back (a late retry of an older day's invoice).
     const next = status === 'paid' ? nextDailyDue(invoice) : null;
     if (outOfBand) await refreshPaymentStatusFromLedger(admin, rental.id);
-    else must(await admin.from('rentals').update({ payment_status: status === 'paid' ? 'current' : 'past_due' }).eq('id', rental.id));
+    else {
+      const today = easternDateOf(Math.floor((webhookDeps.now ?? new Date()).getTime() / 1000));
+      const due = invoiceDueDay(invoice);
+      const nextStatus = status === 'paid' ? 'current' : due && due < today ? 'past_due' : 'current';
+      must(await admin.from('rentals').update({ payment_status: nextStatus }).eq('id', rental.id));
+    }
     if (next) {
       must(await admin.from('rentals').update({ next_payment_due: next })
         .eq('id', rental.id).or(`next_payment_due.is.null,next_payment_due.lt.${next}`));
@@ -1180,7 +1193,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     }
   } else {
     const rentalPatch = {
-      ...(outOfBand ? {} : { payment_status: status === 'paid' ? 'current' : 'past_due' }),
+      ...(outOfBand ? {} : { payment_status: status === 'paid' || !(invoiceDueDay(invoice) && invoiceDueDay(invoice)! < easternDateOf(Math.floor((webhookDeps.now ?? new Date()).getTime() / 1000))) ? 'current' : 'past_due' }),
       ...(status === 'paid' && invoice.period_end
         ? { next_payment_due: etToday(new Date((invoice.period_end + 7 * 24 * 60 * 60) * 1000)) }
         : {}),

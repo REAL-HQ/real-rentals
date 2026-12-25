@@ -535,17 +535,32 @@ export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], 
     }
   }
   const chargeDay = etYmd(new Date(charge.created * 1000));
-  const paymentHits = payments.filter((payment) => (
+  // A PaymentIntent or invoice names this charge. The subscription is shared by
+  // every week of the rental, including weeks on the car before a swap, so it
+  // must not pull those older rows into this charge.
+  const directHits = payments.filter((payment) => (
     (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId)
     || (charge.invoiceId && payment.invoiceId === charge.invoiceId)
-    || (charge.subscriptionId && payment.subscriptionId === charge.subscriptionId)
   ));
+  const subscriptionPaymentHits = !directHits.length && charge.subscriptionId
+    ? payments.filter((payment) => payment.subscriptionId === charge.subscriptionId)
+    : [];
+  const paymentHits = directHits.length ? directHits : subscriptionPaymentHits;
   const subscriptionHits = charge.subscriptionId
     ? rentals.filter((rental) => rental.subscriptionId === charge.subscriptionId)
     : [];
   // A linked payment's car wins. After a swap the rental names the new car, so
   // mixing that pointer with the payment's old car would unattribute the charge.
   if (paymentHits.length) {
+    // Subscription-only: the car on the charge date, not the car named on an older week.
+    if (!directHits.length) {
+      const dated = new Set(paymentHits.map((payment) => {
+        const rental = payment.rentalId ? rentals.find((row) => row.id === payment.rentalId) : undefined;
+        return rentalVehicleOnDay(rental, chargeDay, swaps) ?? paymentVehicleId(payment, rentals, swaps);
+      }).filter((id): id is string => Boolean(id)));
+      if (dated.size === 1) return { kind: "vehicle", vehicleId: [...dated][0]! };
+      if (dated.size > 1) return { kind: "unattributed", conflict: true };
+    }
     const ids = new Set(paymentHits.map((payment) => paymentVehicleId(payment, rentals, swaps)).filter((id): id is string => Boolean(id)));
     if (ids.size > 1) return { kind: "unattributed", conflict: true };
     if (ids.size === 1) {
@@ -706,6 +721,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
   let conflicting = 0;
   let deposits = 0;
   let revenue = 0;
+  const countedChargeIds = new Set<string>();
   let revenueComplete = input.revenueKnown !== false;
   let undatedPayments = 0;
   const sourceTotals = new Map<OwnerIncomeSource, number>(OWNER_INCOME_SOURCES.map((row) => [row.source, 0]));
@@ -753,6 +769,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
       continue;
     }
     addIncome(counted, "stripe", decision.vehicleId);
+    countedChargeIds.add(charge.id);
   }
 
   const unmatched: OwnerUnmatched[] = [];
@@ -762,7 +779,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (!COLLECTED.has(status)) continue;
     const type = (payment.type ?? "").trim().toLowerCase();
     const source = paymentSource(payment);
-    const matched = verifiedCharges.some((charge) => sharesReference(payment, charge));
+    const matched = verifiedCharges.some((charge) => countedChargeIds.has(charge.id) && sharesReference(payment, charge));
     const missingDate = payment.paidDate === null || payment.paidDate === undefined || payment.paidDate === "";
     const place = missingDate ? { date: null, invalid: false } : placed([payment.paidDate]);
     if (!missingDate && place.invalid) { revenueComplete = false; continue; }
@@ -792,6 +809,30 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     if (sourceAllow && !sourceAllow.has(source)) continue;
     if (matched) continue;
     if (source === "stripe") {
+      // A paid Stripe row whose charge is not in this window's counted list still
+      // belongs in Revenue on its paid day. Payments Collected already counts it
+      // (Lisette, Dec 24 7:59 PM ET). Skip only when a counted charge already holds it.
+      const vehicleId = vehicleOf(payment);
+      if (vehicleId) {
+        const net = collectedNet({
+          status: payment.status,
+          net_collected: payment.netCollected,
+          amount: payment.amount,
+          refunded_amount: payment.refundedAmount,
+          late_fees: payment.lateFees,
+          type: payment.type,
+        });
+        const collectedCents = Math.round(net * 100);
+        if (Number.isSafeInteger(collectedCents) && collectedCents >= 0) {
+          const paymentCents = readCents(payment.amount).cents ?? collectedCents;
+          const netCents = revenueCentsOfCollected(payment, paymentCents, collectedCents, passIndex);
+          passThroughCents += collectedCents - netCents;
+          if (!(netCents === 0 && collectedCents > 0)) input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: netCents, source, vehicleId, status: "counted" });
+          addIncome(netCents, source, vehicleId);
+          recordedIncome.push({ id: payment.id, vehicleId });
+          continue;
+        }
+      }
       if (!hasAuthoritativeReference(payment, verifiedCharges)) {
         unmatched.push({ id: payment.id, method: payment.paymentMethod ?? null, reason: UNMATCHED_REASON });
         const shown = readCents(payment.amount);

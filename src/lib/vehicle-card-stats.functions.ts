@@ -21,7 +21,15 @@ export const getVehicleCardStats = createServerFn({ method: "POST" })
     if (!ids.length) return { today, stats: [] };
     const rentals = await supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date,next_payment_due").in("vehicle_id", ids).limit(5000);
     if (rentals.error) throw new Error(rentals.error.message);
-    const rentalIds = (rentals.data ?? []).map((r: { id: string }) => r.id);
+    const swaps = await supabaseAdmin.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,weekly_rate,status").eq("status", "completed").limit(2000);
+    const swapRentalIds = [...new Set(((swaps.data ?? []) as { rental_id: string; from_vehicle_id: string | null; to_vehicle_id: string | null }[]).filter((s) => ids.includes(String(s.from_vehicle_id)) || ids.includes(String(s.to_vehicle_id))).map((s) => s.rental_id))];
+    const swapped = swapRentalIds.length ? await supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date,next_payment_due").in("id", swapRentalIds).limit(5000) : { data: [], error: null };
+    if (swapped.error) throw new Error(swapped.error.message);
+    const rentalById = new Map<string, Record<string, unknown>>();
+    for (const r of [...(rentals.data ?? []), ...(swapped.data ?? [])] as Record<string, unknown>[]) rentalById.set(String(r.id), r);
+    const rentalRows = [...rentalById.values()];
+    const vehicles = await supabaseAdmin.from("vehicles").select("id,created_at").in("id", ids).limit(500);
+    const rentalIds = rentalRows.map((r) => String(r.id));
     const payments = showMoney
       ? await supabaseAdmin.from("payments").select("id,type,notes,vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
         .in("status", ["paid", "refunded"]).gte("paid_date", `${today.slice(0, 4)}-01-01`).limit(5000)
@@ -33,5 +41,5 @@ export const getVehicleCardStats = createServerFn({ method: "POST" })
     const passThrough = passThroughByPayment((tolls.data ?? []).map((row: Record<string, unknown>) => tollLinkFromRow(row)), (payments.data ?? []) as { id?: string | null; notes?: string | null }[]);
     const wanted = new Set(ids);
     const mine = (payments.data ?? []).filter((p: { vehicle_id?: string | null; rental_id?: string | null }) => (p.vehicle_id && wanted.has(p.vehicle_id)) || (p.rental_id && rentalIds.includes(p.rental_id)));
-    return { today, stats: buildVehicleCardStats({ today, vehicleIds: ids, payments: mine, rentals: rentals.data ?? [], showMoney, passThrough }) };
+    return { today, stats: buildVehicleCardStats({ today, vehicleIds: ids, payments: mine, rentals: rentalRows, showMoney, passThrough, swaps: swaps.data ?? [], createdAt: Object.fromEntries(((vehicles.data ?? []) as { id: string; created_at: string | null }[]).map((v) => [v.id, v.created_at])) }) };
   });

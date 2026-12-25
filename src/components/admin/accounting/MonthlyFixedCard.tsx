@@ -21,6 +21,7 @@ export function MonthlyFixedCard({ refreshKey = 0, preview, embedded = false, bi
   const card = (
         <KpiCard
           title="Monthly Fixed"
+          hint="Monthly"
           value={cash ? money(cash.totalCents) : undefined}
           icon={CalendarClock}
           tone="yellow"

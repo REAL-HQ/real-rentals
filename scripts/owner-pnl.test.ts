@@ -344,7 +344,7 @@ describe("owner directory reads", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const query = (table: string) => {
       calls.push(table);
-      if (calls.length === 10) release();
+      if (calls.length === 12) release();
       const builder = {
         select: () => builder,
         order: () => builder,
@@ -365,7 +365,7 @@ describe("owner directory reads", () => {
     expect(directory).not.toBeNull();
     expect(calls.slice().sort()).toEqual([
       "app_settings",
-      "applications", "maintenance_records", "payment_refunds", "payments", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "toll_charges", "vehicle_expenses", "vehicle_finance", "vehicles",
+      "applications", "maintenance_records", "payment_refunds", "payments", "rental_deals", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "toll_charges", "vehicle_expenses", "vehicle_finance", "vehicles",
     ]);
     expect(calls.filter((table) => table === "payments")).toEqual(["payments"]);
   });

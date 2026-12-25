@@ -20,9 +20,10 @@ export const getPricingSuggestions = createServerFn({ method: "POST" })
     const today = etToday();
     const win = performanceWindow(today, "last_90");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(win.from)) throw new Error("Invalid pricing window");
-    const [veh, rentals, payments, plans] = await Promise.all([
-      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate").neq("status", "sold").limit(1000),
-      supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date").neq("status", "cancelled").limit(5000),
+    const [veh, rentals, swaps, payments, plans] = await Promise.all([
+      supabaseAdmin.from("vehicles").select("id,year,make,model,license_plate,vin,status,archived_at,weekly_rate,created_at").neq("status", "sold").limit(1000),
+      supabaseAdmin.from("rentals").select("id,vehicle_id,status,start_date,end_date,weekly_rate").neq("status", "cancelled").limit(5000),
+      supabaseAdmin.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,weekly_rate,status").eq("status", "completed").limit(2000),
       supabaseAdmin.from("payments").select("id,vehicle_id,rental_id,status,type,reason,notes,due_date,paid_date,stripe_paid_at,net_collected,amount,balance_due,late_fees,refunded_amount")
         .or(`due_date.gte.${win.from},paid_date.gte.${win.from}`).limit(10000),
       loadDailyRentPlans(supabaseAdmin),
@@ -41,7 +42,7 @@ export const getPricingSuggestions = createServerFn({ method: "POST" })
     const { rentalDeals } = await import("@/lib/deal-records.server");
     const rentalIds = ((rentals.data ?? []) as any[]).map((r) => String(r.id));
     const movedDue = rentalIds.length ? movedDueByPayment(await rentalDeals(supabaseAdmin, rentalIds)) : null;
-    const perf = buildFleetPerformance({ today, period: "last_90", vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans: plans, weekCovers, movedDue });
+    const perf = buildFleetPerformance({ today, period: "last_90", vehicleIds: ids, rentals: rentals.data ?? [], payments: payments.data ?? [], dailyPlans: plans, weekCovers, movedDue, swaps: swaps.data ?? [], createdAt: Object.fromEntries(rows.map((v) => [String(v.id), v.created_at ?? null])), listedWeeklyRates: Object.fromEntries(rows.map((v) => [String(v.id), v.weekly_rate ?? null])) });
     const thumbs = await loadVehicleThumbnailPaths(supabaseAdmin, ids);
     const out = buildPricingSuggestions({
       vehicles: ids.map((id) => {

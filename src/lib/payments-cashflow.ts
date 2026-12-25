@@ -4,6 +4,7 @@ import { collectionsTotal, type CollectionItemLike } from "@/lib/collections";
 import { isPastDueDay } from "@/lib/due-today";
 import { monthRange } from "@/lib/money-rules";
 import {
+  collectedFullInRange,
   collectedRevenueInRange,
   expectedInRange,
   fleetOverdue,
@@ -100,7 +101,8 @@ export function buildPaymentsCashflowSummary(input: {
     passThrough: input.passThrough ?? null,
   });
 
-  const collected = collectedRevenueInRange(ledgerPayments, month.from, today < month.through ? today : month.through, input.passThrough).total;
+  // Payments Collected is what the renter paid, including toll and ticket principal.
+  const collected = collectedFullInRange(ledgerPayments, month.from, today < month.through ? today : month.through).total;
 
   let upcoming = 0;
   for (const rental of ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active")) {
@@ -109,14 +111,13 @@ export function buildPaymentsCashflowSummary(input: {
     upcoming += expected.total;
   }
   // Subtract anything already collected toward those upcoming dues so Upcoming is remaining due.
-  const collectedTowardUpcoming = collectedRevenueInRange(
+  const collectedTowardUpcoming = collectedFullInRange(
     ledgerPayments.filter((p) => {
       const due = String(p.dueDate ?? "").slice(0, 10);
       return due >= today && due <= month.through;
     }),
     month.from,
     today,
-    input.passThrough,
   ).total;
   upcoming = money(Math.max(0, upcoming - collectedTowardUpcoming));
 

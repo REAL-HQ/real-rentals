@@ -49,7 +49,7 @@ import {
 import { cleanOverrides, isMissingTable } from "../src/lib/fixed-costs.functions";
 
 const V = (id: string, extra: Partial<FixedCostVehicle> = {}): FixedCostVehicle => ({
-  id, year: 2015, make: "Toyota", model: "Camry", license_plate: `P${id}`, vin: `VIN0000000000${id}`, status: "available", archived_at: null, ...extra,
+  id, year: 2015, make: "Toyota", model: "Camry", license_plate: `P${id}`, vin: `VIN0000000000${id}`, status: "available", archived_at: null, gps_device_id: `GPS${id}`, ...extra,
 });
 let n = 0;
 const I = (extra: Partial<FixedCostItem>): FixedCostItem => ({
@@ -235,9 +235,9 @@ describe("per car costs and net goal", () => {
     const perCarGps = r.rows.filter((row) => row.kind === "gps" && row.monthly != null && row.target.scope !== "fleet");
     expect(r.totals.gpsCars).toBe(new Set(perCarGps.map((row) => row.target.vehicleId)).size);
     expect(r.totals.gpsCars).toBeGreaterThan(0);
-    expect(gpsCarsLabel(r.totals.gpsCars)).toBe(`${r.totals.gpsCars} Vehicles`);
-    expect(gpsCarsLabel(11)).toBe("11 Vehicles");
-    expect(gpsCarsLabel(1)).toBe("1 Vehicle");
+    expect(gpsCarsLabel(r.totals.gpsCars)).toBe(`${r.totals.gpsCars} Cars`);
+    expect(gpsCarsLabel(11)).toBe("11 Cars");
+    expect(gpsCarsLabel(1)).toBe("1 Car");
     expect(gpsCarsLabel(0)).toBe("");
     const panel = readFileSync("src/components/admin/FixedCostsPanel.tsx", "utf8");
     expect(panel).toMatch(/label=\{C\.gpsTotal\}[^\n]*gpsCarsLabel\(t\.gpsCars\)/);
@@ -663,7 +663,7 @@ describe("insurance labels (Dolmar, Nov 28 2026)", () => {
 });
 
 describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
-  const V2 = (id: string, extra: Record<string, unknown> = {}) => ({ id, year: 2020, make: "Honda", model: "Civic", license_plate: `P${id}`, vin: `VIN${id}`, status: "available", archived_at: null, weekly_rate: null, ...extra });
+  const V2 = (id: string, extra: Record<string, unknown> = {}) => ({ id, year: 2020, make: "Honda", model: "Civic", license_plate: `P${id}`, vin: `VIN${id}`, status: "available", archived_at: null, weekly_rate: null, gps_device_id: `GPS${id}`, ...extra });
   const I2 = (o: Record<string, unknown>) => ({ id: Math.random().toString(36).slice(2), vehicle_id: null, rental_id: null, label: null, provider: null, frequency: "monthly", next_due_on: null, active: true, notes: null, ...o }) as any;
   const vehicles = [V2("a", { status: "rented", weekly_rate: 300 }), V2("b", { weekly_rate: 375 }), V2("c")];
   const rentals = [{ id: "ra", vehicle_id: "a", status: "active", renter: "Ana Diaz", weekly_rate: 350 }];
@@ -1042,8 +1042,8 @@ describe("spare tracker count (Dolmar t857u / t858u, Nov 29 2026)", () => {
     expect(withTrackerCount("Spare Trackers", null)).toBe("Spare Trackers");
   });
   test("GPS box reads '11 Vehicles + 6 Spares'; the Spare Trackers rows show the count", () => {
-    expect([gpsCarsLabelFn(11), sparesLabel(6, true)].filter(Boolean).join(" + ")).toBe("11 Vehicles + 6 Spares");
-    expect(panel).toContain('[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" + ")');
+    expect([gpsCarsLabelFn(7), sparesLabel(10, true)].filter(Boolean).join(" · ")).toBe("7 Cars · 10 Spares");
+    expect(panel).toContain('[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" · ")');
     expect(panel).toContain("{withTrackerCount(line.label, line.trackerCount)}");
     expect(panel).toContain("{withTrackerCount(row.label || C.fleetLine, row.trackerCount)}");
   });

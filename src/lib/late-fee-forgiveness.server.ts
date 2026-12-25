@@ -14,6 +14,7 @@
 // day's fee, a later day while an earlier one stays) says it needs the update
 // and changes nothing.
 import { dealWindows, loadFeeCaps } from "@/lib/late-fees.server";
+import { recordedLateFeesByWeek } from "@/lib/late-fee-ledger";
 import { formatDealTag, parseDeal, planDealAmount, rowParts, withDealTag, type DealMode, type DealRow } from "@/lib/late-fee-deal-amount";
 import {
   buildLedger,
@@ -138,6 +139,8 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
   const ctx = await loadLateFeeContext(admin, [rentalId]);
   const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * 86400000).toISOString().slice(0, 10);
   const pays = await admin.from("payments").select("id,type,status,amount,late_fees,balance_due,due_date,paid_date,created_at,notes").eq("rental_id", rentalId).gte("due_date", since);
+  const rentalRow = await admin.from("rentals").select("weekly_rate").eq("id", rentalId).maybeSingle();
+  const weeklyRate = Number(rentalRow?.data?.weekly_rate ?? 0) || 0;
   const payRows: any[] = pays?.error ? [] : pays?.data ?? [];
   const rentRows = payRows.filter((p) => String(p.type ?? "rent") === "rent" && p.due_date);
 
@@ -157,10 +160,17 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
   for (const due of owingDues) weeks.push({ dueDate: due, asOf: today, owing: true, paymentId: rowFor(due)?.id ?? null });
   // Recently paid weeks with fees, a waiver or forgiveness on them: shown as history (Paid / Forgiven), never forgivable.
   const credited = new Set<string>([...(ctx.waiversBy.get(rentalId) ?? []).map((w) => w.dueDate), ...(ctx.forgivenessBy.get(rentalId) ?? []).map((f) => f.dueDate)]);
+  const recorded = recordedLateFeesByWeek(payRows, weeklyRate);
+  for (const [due, amount] of recorded) {
+    if (owingDues.has(due) || !(amount > 0)) continue;
+    const paid = rentRows.find((p) => String(p.due_date).slice(0, 10) === due && SETTLED.includes(String(p.status)));
+    const paidOn = String(paid?.paid_date ?? "").slice(0, 10) || today;
+    weeks.push({ dueDate: due, asOf: paidOn < today ? paidOn : today, owing: false, settled: true, paymentId: paid?.id ?? null, recordedPaid: amount });
+  }
   for (const p of rentRows) {
     const due = String(p.due_date).slice(0, 10);
-    if (owingDues.has(due) || !SETTLED.includes(String(p.status))) continue;
-    if (!(Number(p.late_fees ?? 0) > 0) && !credited.has(due)) continue;
+    if (owingDues.has(due) || recorded.has(due) || !SETTLED.includes(String(p.status))) continue;
+    if (!credited.has(due)) continue;
     const paidOn = String(p.paid_date ?? "").slice(0, 10) || today;
     weeks.push({ dueDate: due, asOf: paidOn < today ? paidOn : today, owing: false, settled: true, paymentId: p.id });
   }

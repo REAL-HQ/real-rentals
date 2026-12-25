@@ -302,7 +302,7 @@ export const getDepositSummary = createServerFn({ method: "POST" })
         .from("toll_charges")
         .select("id,charge_type,amount,admin_fee,occurred_at,status")
         .eq("rental_id", data.rentalId)
-        .in("status", ["assigned", "rebilled"]),
+        .in("status", ["assigned", "rebilled", "billed"]),
       supabaseAdmin
         .from("incidents")
         .select("id,incident_type,driver_responsible_amount,occurred_at")

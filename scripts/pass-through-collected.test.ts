@@ -48,7 +48,7 @@ describe("pass-through Collected", () => {
     expect(collectedRevenueInRange(rows, "2026-12-13", TODAY, links).total).toBe(350);
   });
 
-  test("Overview weekly Collected, Payments This Week, week calendar Collected and driver revenue all leave the toll principal out", () => {
+  test("Overview and driver revenue leave the toll principal out; Payments views count the full amount", () => {
     const chart = buildWeeklyBilledCollected({
       now: new Date("2026-12-19T17:00:00Z"),
       collected: [tollPay, rentPay],
@@ -65,10 +65,10 @@ describe("pass-through Collected", () => {
       passThrough: links,
       now: new Date("2026-12-19T17:00:00Z"),
     });
-    expect(summary.collectedThisWeek.collected).toBe(350);
+    expect(summary.collectedThisWeek.collected).toBe(382.62);
 
     const ledger = [tollPay, rentPay].map((r) => ledgerPaymentFromRow(r as never));
-    expect(collectedItemsInRange(ledger, "2026-12-13", TODAY, links).reduce((s, i) => s + i.amount, 0)).toBe(350);
+    expect(collectedItemsInRange(ledger, "2026-12-13", TODAY, links).reduce((s, i) => s + i.amount, 0)).toBe(382.62);
     expect(cashItemsInRange(ledger, "2026-12-13", TODAY).reduce((s, i) => s + i.amount, 0)).toBe(382.62);
     const cal = buildRangeCalendar({
       today: TODAY,
@@ -78,7 +78,7 @@ describe("pass-through Collected", () => {
       payments: ledger,
       passThrough: links,
     });
-    expect(cal.totals.collected).toBe(350);
+    expect(cal.totals.collected).toBe(382.62);
     expect(cal.totals.cashReceived).toBe(382.62);
 
     expect(sumDriverRevenue([tollPay, rentPay], new Map(), links).d1).toBe(350);

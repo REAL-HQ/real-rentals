@@ -29,6 +29,11 @@ export type VehicleListRow = {
   trim: string | null;
   color: string | null;
   license_plate: string | null;
+  gps_provider?: string | null;
+  gps_device_id?: string | null;
+  gps_serial?: string | null;
+  gps_imei?: string | null;
+  gps_status?: string | null;
   vin: string | null;
   status: string | null;
   archived_at?: string | null;
@@ -312,6 +317,8 @@ export function summarizeVehicleFleetStats(
       archived += 1;
       continue;
     }
+    // Onboarding cars are not in the working fleet yet, so they stay out of rented and utilization.
+    if (status === "onboarding") continue;
     const id = typeof vehicle.id === "string" ? vehicle.id : "";
     if (id && onRentIds.has(id)) {
       rented += 1;
@@ -321,7 +328,8 @@ export function summarizeVehicleFleetStats(
     else if (status === "maintenance") maintenance += 1;
     else other += 1;
   }
-  const working = Math.max(0, total - archived - retired);
+  const onboarding = vehicles.filter((vehicle) => String(vehicle.status ?? "").trim().toLowerCase() === "onboarding").length;
+  const working = Math.max(0, total - archived - retired - onboarding);
   return {
     total,
     archived,

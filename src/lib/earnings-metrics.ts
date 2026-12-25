@@ -368,7 +368,6 @@ export function companyLines(view: Pick<OwnerPnlView, "current" | "fixed">, toll
   const lines: CompanyLine[] = [
     { id: "fees", label: COMPANY_LINE_LABELS.fees, cents: view.current.feesCents ?? 0 },
     { id: "tolls", label: COMPANY_LINE_LABELS.tolls, cents: scopeTollCents(scope, tollsCents) },
-    { id: "spare", label: COMPANY_LINE_LABELS.spare, cents: view.fixed?.current?.spareCents ?? 0 },
     { id: "no_car", label: COMPANY_LINE_LABELS.no_car, cents: noCar },
   ];
   return lines.filter((line) => line.cents !== 0);
@@ -388,7 +387,6 @@ export function periodParts(view: StatementView, tollsCents: number | null | und
   const companyCents = company.reduce((sum, line) => sum + line.cents, 0);
   const noCar = company.find((line) => line.id === "no_car")?.cents ?? 0;
   const fixedLine = view.fixed?.current ?? null;
-  const spare = fixedLine?.spareCents ?? 0;
   const fixedOn = !!fixedLine;
   const spareMonthlyCents = fixedOn && companyCostsOn(scope) ? Math.round((view.fixed?.spareMonthly ?? 0) * 100) : 0;
   const carsAhead = fixedOn ? view.cars.reduce((sum, car) => sum + remainingFixedCentsForCar(car, scope), 0) : 0;
@@ -396,7 +394,8 @@ export function periodParts(view: StatementView, tollsCents: number | null | und
     collectedCents: c.revenueCents ?? 0,
     refundsCents: c.refundsCents ?? 0,
     vehicleExpenseCents: (c.expenseCents ?? 0) - noCar,
-    fixedCents: reserveSetAside(fixedLine).expenseCents - spare,
+    // Spare Trackers are a fixed bill, so they stay in Fixed Costs.
+    fixedCents: reserveSetAside(fixedLine).expenseCents,
     companyCents,
     upcomingCents: scoped?.upcomingCents ?? 0,
     overdueCents: scoped?.overdueCents ?? 0,
@@ -494,8 +493,12 @@ export function buildEarningsStatement(input: { view: StatementView; tollsCents:
   const aheadCents = remainingFixedCents(spareMonthlyCents, scope);
   // Amounts owed that name no car have no row of their own; they sit on the company row so Totals still hold them.
   const loose = scoped?.byCar.get("");
+  const carFixed = cars.reduce((sum, row) => sum + row.parts.fixedCents, 0);
+  const periodFixed = fixedOn ? reserveSetAside(view.fixed?.current).expenseCents : 0;
   const companyParts: MetricParts = {
     ...ZERO_PARTS,
+    // Spare Trackers and an onboarding car's fleet share stay in Fixed, not Expenses.
+    fixedCents: Math.max(0, periodFixed - carFixed),
     companyCents: lines.reduce((sum, line) => sum + line.cents, 0),
     upcomingCents: loose?.upcomingCents ?? 0,
     overdueCents: loose?.overdueCents ?? 0,

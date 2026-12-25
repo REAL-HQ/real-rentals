@@ -493,7 +493,7 @@ export function OwnerPnlReport({
                       <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="center" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} pad={cellPad} />
                       <SortHead label="Revenue" align="center" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
                       <SortHead label="Expenses" help={EXPENSES_HELP} align="center" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
-                      {showFixed ? <SortHead wrap label="Fixed Costs" help={fixedColumnHelp(period)} align="center" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
+                      {showFixed ? <SortHead wrap label="Fixed Costs" sub={period?.from ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(period.from.slice(5, 7)) - 1] : null} help={fixedColumnHelp(period)} align="center" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
                       <th scope="col" className={`${cellPad} py-2.5 font-medium text-center`}><span className="inline-flex items-center justify-center gap-0.5 text-[#9A9AA3]">Fees <HelpTip label="Fees" help="Processing fees, shown in the Company Costs row." /></span></th>
                       {/* Payback shows under All Time only. The table always ends Actual Net, Projected Net, Reserve. */}
                       {allTime ? <SortHead label="Payback" title={PAYBACK_HELP} align="center" active={sort === "paybackPct"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("paybackPct")} pad={cellPad} /> : null}
@@ -696,7 +696,8 @@ export function actualNetHelp(period: VehiclePeriodInfo | null | undefined): str
 
 /** How the Fixed Costs cell is built. The per-car lines are in the cell's popover. */
 export function fixedColumnHelp(period: VehiclePeriodInfo | null | undefined): string {
-  return "Monthly fixed costs for this car.";
+  const month = period?.from && /^\d{4}-\d{2}/.test(period.from) ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(period.from.slice(5, 7)) - 1] : null;
+  return month ? `${month} fixed costs for this car.` : "Fixed costs for this car.";
 }
 
 /** Projected Net column help: the one definition, and the goal it is compared with. */
@@ -1136,7 +1137,7 @@ function HeaderCell({ label, help, onClick, active, dir, align = "left" }: { lab
  * middle of the column. `band` tints the cell like the column under it and darkens the label and the
  * (?) so they keep their contrast on the tint.
  */
-function SortHead({ label, help, title, onClick, active, dir, align = "left", wrap = false, pad = "px-1.5", band }: { pad?: string; label: string; help?: string; title?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "center"; wrap?: boolean; band?: keyof typeof STATUS_BAND }) {
+function SortHead({ label, help, title, onClick, active, dir, align = "left", wrap = false, pad = "px-1.5", band, sub }: { pad?: string; label: string; help?: string; title?: string; onClick: () => void; active: boolean; dir?: "asc" | "desc"; align?: "left" | "center"; wrap?: boolean; band?: keyof typeof STATUS_BAND; sub?: string | null }) {
   const center = align === "center";
   const button = [wrap ? `[&>span]:whitespace-normal [&>span]:leading-tight ${center ? "[&>span]:text-center" : ""}` : "", band && !active ? "text-[#55555E] hover:text-[#111114]" : ""].filter(Boolean).join(" ");
   return (
@@ -1145,6 +1146,7 @@ function SortHead({ label, help, title, onClick, active, dir, align = "left", wr
         <SortHeaderButton label={label} active={active} dir={active ? dir : undefined} align="left" onClick={onClick} {...(button ? { className: button } : {})} />
         {help ? <HelpTip label={label} help={help} {...(band ? { color: STATUS_TEXT.gray } : {})} /> : null}
       </span>
+      {sub ? <div className="text-[10px] font-medium text-[#8A8A93]">{sub}</div> : null}
       <span className="hidden print:inline">{label}</span>
     </th>
   );

@@ -9,12 +9,14 @@ export type VehicleEarningPotential = {
   annualCents: number;
 };
 
-export function vehicleEarningPotential(weeklyRate: number | null | undefined): VehicleEarningPotential | null {
+export function vehicleEarningPotential(weeklyRate: number | null | undefined, fixedMonthlyCents = 0): VehicleEarningPotential | null {
   if (weeklyRate == null || !Number.isFinite(weeklyRate) || weeklyRate <= 0) return null;
+  const grossMonthly = Math.round((weeklyRate * 52) / 12 * 100);
+  const netMonthly = Math.max(0, grossMonthly - Math.max(0, Math.round(fixedMonthlyCents)));
   return {
     weeklyCents: Math.round(weeklyRate * 100),
-    monthlyCents: Math.round((weeklyRate * 52) / 12 * 100),
-    annualCents: Math.round(weeklyRate * 52 * 100),
+    monthlyCents: netMonthly,
+    annualCents: Math.max(0, Math.round(weeklyRate * 52 * 100) - Math.max(0, Math.round(fixedMonthlyCents)) * 12),
   };
 }
 

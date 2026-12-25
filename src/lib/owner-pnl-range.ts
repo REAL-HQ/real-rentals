@@ -568,6 +568,8 @@ export function buildOwnerPnlView(input: {
     directory.rentals.map((r) => ({ id: r.id, vehicle_id: r.vehicleId, status: r.status, start_date: r.startDate, end_date: r.endDate, weekly_rate: r.weeklyRate })),
     { from: input.range.current.from, through: input.range.current.through },
     input.today,
+    directory.swaps ?? [],
+    Object.fromEntries((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate])),
   );
   const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
   const fixedCarsById = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car]));

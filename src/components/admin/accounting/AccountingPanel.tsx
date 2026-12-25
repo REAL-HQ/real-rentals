@@ -762,7 +762,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       )}
       {state.view === "expenses" && state.sub === "ledger" && (
         <>
-          <ExpensesByCategory params={ledgerParams} refreshKey={refreshKey} />
+          <ExpensesByCategory params={ledgerParams} refreshKey={refreshKey} fixedCents={owner.view?.fixed?.current ? Math.max(0, (owner.view.fixed.current.totalCents ?? 0) - (owner.view.fixed.current.reserveCents ?? 0)) : 0} />
           <ExpenseLedger params={ledgerParams} columns={ledgerCols} refreshKey={refreshKey} onSort={onSort(EXPENSE_SORTS)} onPage={onPage} onOpen={(index, row) => setDetail({ index, row, edit: false })} onEdit={(row, index) => setDetail({ index, row, edit: true })} onResult={(p) => { setLedgerPage(p); setLedgerTotal({ key: listKeys.current.ledger, page: p }); }} />
         </>
       )}

@@ -175,12 +175,24 @@ async function unpaidBalances(sb: UnpaidQuery, ids: string[]): Promise<Map<strin
     // No plans: every rental reads as weekly.
   }
   const balance = new Map<string, number>();
+  const statuses = new Map<string, string>();
+  const { derivePaymentStatus } = await import("@/lib/driver-payment-status");
   for (const r of rentals) {
     const rental = ledgerRentalFromRow(r);
-    balance.set(rental.id, bookingBalance({ today, rental, payments: byRental.get(rental.id) ?? [], dailyPlan: plans.get(rental.id) ?? null, deals }));
+    const rows = byRental.get(rental.id) ?? [];
+    balance.set(rental.id, bookingBalance({ today, rental, payments: rows, dailyPlan: plans.get(rental.id) ?? null, deals }));
+    statuses.set(rental.id, derivePaymentStatus(
+      [{ id: rental.id, status: rental.status ?? null, deposit_amount: null, deposit_held: null, deposit_status: null, deposit_refund_amount: null }],
+      rows.map((p) => ({ id: p.id ?? null, rental_id: p.rentalId ?? null, type: p.type == null ? null : String(p.type), amount: p.amount ?? null, balance_due: p.balanceDue ?? null, net_collected: p.netCollected ?? null, refunded_amount: p.refundedAmount ?? null, status: p.status ?? null, due_date: p.dueDate ?? null, reason: p.reason == null ? null : String(p.reason), notes: p.notes == null ? null : String(p.notes), paid_date: p.paidDate ?? null })),
+      new Date(`${today}T16:00:00Z`),
+      plans,
+    ));
   }
+  balanceStatuses.set(balance, statuses);
   return balance;
 }
+
+const balanceStatuses = new WeakMap<Map<string, number>, Map<string, string>>();
 
 /** Next daily due date and rate when a daily rent plan is in force for this rental, else null. */
 async function dailyDueOf(
@@ -527,7 +539,7 @@ export const listBookings = createServerFn({ method: "POST" })
       if (canSeeMoney) {
         row.weeklyRate = r.weekly_rate == null ? null : Number(r.weekly_rate);
         if (dailyRates.has(String(r.id))) row.dailyRate = dailyRates.get(String(r.id)) ?? null;
-        row.paymentStatus = (r.payment_status as string | null) ?? null;
+        row.paymentStatus = balanceStatuses.get(balance)?.get(String(r.id)) ?? (r.payment_status as string | null) ?? null;
         row.depositStatus = (r.deposit_status as string | null) ?? null;
         row.balanceDue = balance.get(String(r.id)) ?? 0;
         row.driverRevenue = revenue?.ok && r.application_id ? revenue.totals[String(r.application_id)] ?? 0 : null;
@@ -1027,9 +1039,30 @@ export const getBooking = createServerFn({ method: "POST" })
       } catch {
         // No ledger read: Autopay stays from the rental row, with no charge date.
       }
-      booking.balanceDue = (money?.payments ?? [])
-        .filter((p) => p.status !== "paid")
-        .reduce((n, p) => n + (p.balanceDue ?? p.amount ?? 0), 0);
+      const { bookingBalance, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday } = await import("@/lib/rental-ledger");
+      const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+      const { loadActiveDeals } = await import("@/lib/deal-records.server");
+      const today = ledgerToday();
+      const plans = await loadDailyRentPlans(sb);
+      const deals = await loadActiveDeals(sb).catch(() => []);
+      const ledgerPayments = (money?.payments ?? []).map((p) => ledgerPaymentFromRow({
+        id: p.id, rental_id: data.rentalId, type: p.type, status: p.status, amount: p.amount, balance_due: p.balanceDue,
+        late_fees: p.lateFees, due_date: p.dueDate, paid_date: p.paidDate, net_collected: p.netCollected, notes: p.notes,
+      }));
+      booking.balanceDue = bookingBalance({
+        today,
+        rental: ledgerRentalFromRow(rental),
+        payments: ledgerPayments,
+        dailyPlan: plans.get(String(rental.id)) ?? null,
+        deals,
+      });
+      const { derivePaymentStatus } = await import("@/lib/driver-payment-status");
+      booking.paymentStatus = derivePaymentStatus(
+        [{ id: String(rental.id), status: (rental.status as string | null) ?? null, deposit_amount: null, deposit_held: null, deposit_status: null, deposit_refund_amount: null }],
+        ledgerPayments.map((p) => ({ id: p.id ?? null, rental_id: p.rentalId ?? null, type: p.type == null ? null : String(p.type), amount: p.amount ?? null, balance_due: p.balanceDue ?? null, net_collected: p.netCollected ?? null, refunded_amount: p.refundedAmount ?? null, status: p.status ?? null, due_date: p.dueDate ?? null, reason: p.reason == null ? null : String(p.reason), notes: p.notes == null ? null : String(p.notes), paid_date: p.paidDate ?? null })),
+        new Date(`${today}T16:00:00Z`),
+        plans,
+      );
     }
 
     return {

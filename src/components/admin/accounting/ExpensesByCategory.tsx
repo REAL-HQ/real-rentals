@@ -64,10 +64,13 @@ export function ExpensesByCategory({
   params,
   refreshKey,
   previewRows,
+  fixedCents = 0,
 }: {
   params: LedgerParams;
   refreshKey: number;
   previewRows?: ExpensePageRow[];
+  /** Insurance and GPS for the period, so the Operating donut matches the Operating card. */
+  fixedCents?: number;
 }) {
   const read = useServerFn(listExpensePage);
   const [rows, setRows] = useState<ExpensePageRow[]>(previewRows ?? []);
@@ -110,7 +113,7 @@ export function ExpensesByCategory({
   }, [read, filterKey, refreshKey, tick, previewRows]);
 
   const [scope, setScope] = useState<"operating" | "all">("operating");
-  const { total, slices } = expensesByCategory(rows, scope);
+  const { total, slices } = expensesByCategory(rows, scope, scope === "operating" ? fixedCents : 0);
   if (loading) return <p className="text-sm text-[#55555E]" data-testid="expenses-category-loading">Loading</p>;
   if (!rows.length) return null;
 

@@ -9,7 +9,7 @@
 // reads both shapes as Reservation, before and after the migration.
 import { RESERVATION_FEE_REASON } from "@/lib/reservation-fee";
 
-export const PAYMENT_CATEGORIES = ["reservation", "rent", "deposit", "late_fee", "toll", "damage", "fee", "other"] as const;
+export const PAYMENT_CATEGORIES = ["reservation", "rent", "deposit", "late_fee", "toll", "ticket", "damage", "fee", "other"] as const;
 export type PaymentCategory = (typeof PAYMENT_CATEGORIES)[number];
 
 export const PAYMENT_CATEGORY_LABEL: Record<PaymentCategory, string> = {
@@ -18,6 +18,7 @@ export const PAYMENT_CATEGORY_LABEL: Record<PaymentCategory, string> = {
   deposit: "Deposit",
   late_fee: "Late Fee",
   toll: "Toll",
+  ticket: "Ticket",
   damage: "Damage",
   fee: "Fee",
   other: "Other",
@@ -45,8 +46,15 @@ export function isReservationRow(row: CategorizableRow): boolean {
   return text(row.reason) === RESERVATION_FEE_REASON || text(row.notes).startsWith(`${RESERVATION_FEE_REASON}:`);
 }
 
+export function isTicketRow(row: CategorizableRow): boolean {
+  const reason = text(row.reason);
+  const notes = text(row.notes);
+  return reason.includes("ticket") || reason.includes("citation") || notes.includes("citation") || notes.includes("school zone");
+}
+
 export function paymentCategory(row: CategorizableRow): PaymentCategory {
   if (isReservationRow(row)) return "reservation";
+  if (isTicketRow(row)) return "ticket";
   const type = text(row.type) || "rent";
   return (PAYMENT_CATEGORIES as readonly string[]).includes(type) ? (type as PaymentCategory) : "other";
 }

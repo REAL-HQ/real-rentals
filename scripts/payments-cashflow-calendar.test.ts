@@ -33,10 +33,10 @@ describe("paid_date placement", () => {
     const thu = cal.days.find((d) => d.date === "2026-12-24")!;
     const sat = cal.days.find((d) => d.date === "2026-12-26")!;
     expect(thu.scheduled.some((s) => s.status === "paid")).toBe(true);
-    expect(thu.collected).toBe(0);
-    expect(thu.received).toEqual([]);
-    expect(sat.collected).toBe(350);
-    expect(sat.received[0]).toMatchObject({ paymentId: "damon-sat", paidDay: "2026-12-26", dueDate: "2026-12-24" });
+    expect(thu.collected).toBe(350);
+    expect(thu.received[0]).toMatchObject({ paymentId: "damon-sat", paidDay: "2026-12-26", dueDate: "2026-12-24" });
+    expect(sat.collected).toBe(0);
+    expect(sat.received).toEqual([]);
     expect(cal.totals.collected).toBe(350);
     expect(cal.days.reduce((s, d) => s + d.collected, 0)).toBe(cal.totals.collected);
   });
@@ -71,7 +71,9 @@ describe("compact badge formatting", () => {
     const paid = dayCashBadges({ collected: 350, remaining: 50, scheduled: [{ status: "due", amount: 50, applied: [] } as never], received: [{} as never] });
     expect(paid.map((b) => b.label)).toEqual(["$50 Due", "+$350 Paid"]);
     expect(paid[0]).toMatchObject({ kind: "due", amount: "$50" });
-    const failed = dayCashBadges({ collected: 0, remaining: 50, scheduled: [{ status: "overdue", amount: 50, applied: [] } as never], received: [] });
+    const overdue = dayCashBadges({ collected: 0, remaining: 50, scheduled: [{ status: "overdue", amount: 50, applied: [] } as never], received: [] });
+    expect(overdue[0]).toMatchObject({ kind: "overdue", label: "$50 Overdue", amount: "$50" });
+    const failed = dayCashBadges({ collected: 0, remaining: 50, scheduled: [{ status: "overdue", amount: 50, applied: [], chargeFailed: true } as never], received: [] });
     expect(failed[0]).toMatchObject({ kind: "failed", label: "$50 Failed", amount: "$50" });
     const paidOnly = dayCashBadges({ collected: 350, remaining: 0, scheduled: [], received: [{} as never] });
     expect(paidOnly.map((b) => b.label)).toEqual(["+$350 Paid"]);
