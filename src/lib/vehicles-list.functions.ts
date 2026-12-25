@@ -167,8 +167,6 @@ export const listVehicles = createServerFn({ method: "POST" })
         const id = String(r.id);
         const band = readinessBand(r, publishedFor.has(id));
         bandOf.set(id, band);
-        // Retired cars are not Unlisted. The summary counts archived cars only.
-        if (String(r.status ?? "").trim().toLowerCase() === "retired") return;
         readinessCounts[band] += 1;
       }
     };

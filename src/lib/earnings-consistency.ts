@@ -28,7 +28,32 @@ export type ConsistencyInput = {
   upcomingPassThroughCents?: number;
 };
 
+import { paymentPassThrough, type PassThroughIndex } from "./pass-through";
+
 const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+
+/** Pass-through principal on collected toll and ticket payments. Extra rent is not pass-through. */
+export function collectedPassThroughCents(
+  payments: readonly { id?: string | null; type?: unknown; notes?: unknown; amount?: number | string | null; status?: string | null; paidDate?: string | null; paid_date?: string | null; netCollected?: number | string | null; net_collected?: number | string | null }[],
+  from: string,
+  through: string,
+  index: PassThroughIndex | null | undefined,
+): number {
+  let cents = 0;
+  for (const payment of payments) {
+    const status = String(payment.status ?? "").toLowerCase();
+    if (status !== "paid" && status !== "refunded" && status !== "partially_refunded") continue;
+    const day = String(payment.paidDate ?? payment.paid_date ?? "").slice(0, 10);
+    if (!day || day < from || day > through) continue;
+    const collected = Math.round(Number(payment.netCollected ?? payment.net_collected ?? payment.amount ?? 0) * 100);
+    const amount = Math.round(Number(payment.amount ?? 0) * 100);
+    const pass = paymentPassThrough({ id: payment.id ?? null, type: payment.type == null ? null : String(payment.type), notes: payment.notes == null ? null : String(payment.notes) }, amount || collected, index);
+    if (!pass || collected <= 0) continue;
+    const full = amount || collected;
+    cents += Math.round((pass.principalCents * collected) / full);
+  }
+  return cents;
+}
 
 export function earningsConsistency(input: ConsistencyInput): ConsistencyMismatch[] {
   const out: ConsistencyMismatch[] = [];

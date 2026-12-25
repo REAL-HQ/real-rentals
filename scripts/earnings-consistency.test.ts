@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { buildOwnerPnlMonth, attachInvoiceIdsFromPayments, fillChargeIdsFromDirectory, type OwnerCharge, type OwnerPaymentLink, type OwnerRentalLink } from "../src/lib/owner-pnl";
 import { splitInvoiceRentAndLateFees } from "../src/lib/invoice-rent-split";
-import { earningsConsistency } from "../src/lib/earnings-consistency";
+import { collectedPassThroughCents, earningsConsistency } from "../src/lib/earnings-consistency";
+import { passThroughByPayment } from "../src/lib/pass-through";
 import { buildRangeCalendar } from "../src/lib/week-calendar";
 import { collectedFullInRange, ledgerPaymentFromRow, ledgerRentalFromRow } from "../src/lib/rental-ledger";
 import { buildEarningsOutlook } from "../src/lib/earnings-outlook";
 import { scopedOutlook, metricsScope } from "../src/lib/earnings-metrics";
 import { buildPaymentsCashflowSummary } from "../src/lib/payments-cashflow";
-import { passThroughByPayment } from "../src/lib/pass-through";
 import { periodFixedCosts } from "../src/lib/fixed-cost-period";
 
 const rental: OwnerRentalLink = { id: "r1", vehicleId: "car", customerId: "cus_1", subscriptionId: "sub_1", driverId: "d1", startDate: "2026-12-01", status: "active" };
@@ -196,6 +196,84 @@ describe("earnings consistency", () => {
       upcomingPassThroughCents: 9962,
     });
     expect(doubled.some((row) => row.check === "Revenue")).toBe(true);
+  });
+
+  test("December live-shaped figures return no mismatch for the month through today and the Month view", () => {
+    const rent = ledgerPaymentFromRow({ id: "f6285663", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-25", paid_date: "2026-12-25", stripe_invoice_id: "in_dec" });
+    const toll = ledgerPaymentFromRow({ id: "toll-paid", rental_id: "r1", type: "toll", status: "paid", amount: 32.62, net_collected: 32.62, due_date: "2026-12-16", paid_date: "2026-12-16" });
+    const links = passThroughByPayment([{ id: "tc", paymentId: "toll-paid", amount: 30.12, adminFee: 2.5, chargeType: "toll", status: "paid" }], [toll]);
+    const payments = [rent, toll];
+    const collected = Math.round(collectedFullInRange(payments, "2026-12-01", "2026-12-25").total * 100);
+    const passThrough = collectedPassThroughCents(payments, "2026-12-01", "2026-12-25", links);
+    const revenue = collected - passThrough;
+    const rentalRow = ledgerRentalFromRow({ id: "r1", status: "active", weekly_rate: 350, next_payment_due: "2026-12-25", start_date: "2026-12-01", vehicle_id: "car", driver_id: "d1" });
+    for (const through of ["2026-12-25", "2026-12-31"]) {
+      const cal = buildRangeCalendar({ today: "2026-12-25", from: "2026-12-01", through, rentals: [rentalRow], payments, passThrough: links });
+      const mismatches = earningsConsistency({
+        revenueCents: revenue,
+        passThroughCents: passThrough,
+        paymentsCollectedCents: collected,
+        stripeGrossCents: collected,
+        manualPaymentsCents: 0,
+        overviewRevenueCents: revenue,
+        overviewExpensesCents: 46096,
+        overviewNetCents: revenue - 46096,
+        carTotalRevenueCents: revenue,
+        carTotalExpensesCents: 46096,
+        carTotalNetCents: revenue - 46096,
+        expensesPageRevenueCents: revenue,
+        expensesPageExpensesCents: 46096,
+        expensesPageNetCents: revenue - 46096,
+        calendarProjectedCents: Math.round(cal.totals.projected * 100),
+        calendarCollectedCents: Math.round(cal.totals.collected * 100),
+        calendarRemainingCents: Math.round(cal.totals.remaining * 100),
+        calendarCashCents: Math.round(cal.totals.cashReceived * 100),
+        overviewUpcomingCents: 190445,
+        paymentsUpcomingCents: 200407,
+        upcomingPassThroughCents: 9962,
+      });
+      expect(passThrough).toBe(3012);
+      expect(mismatches).toEqual([]);
+    }
+  });
+
+  test("duplicate rent rows flag even when Collected rises", () => {
+    const base = ledgerPaymentFromRow({ id: "f6285663", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-25", paid_date: "2026-12-25", stripe_invoice_id: "in_dec", stripe_payment_intent_id: "pi_dec", stripe_charge_id: "ch_dec" });
+    const cases = [
+      ledgerPaymentFromRow({ id: "dup-invoice", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-25", paid_date: "2026-12-25", stripe_invoice_id: "in_dec" }),
+      ledgerPaymentFromRow({ id: "dup-charge", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-25", paid_date: "2026-12-25", stripe_charge_id: "ch_dec" }),
+      ledgerPaymentFromRow({ id: "dup-cleared", rental_id: "r1", type: "rent", status: "paid", amount: 350, net_collected: 350, due_date: "2026-12-25", paid_date: "2026-12-25" }),
+    ];
+    for (const dup of cases) {
+      const payments = [base, dup];
+      const collected = Math.round(collectedFullInRange(payments, "2026-12-01", "2026-12-25").total * 100);
+      const passThrough = collectedPassThroughCents(payments, "2026-12-01", "2026-12-25", null);
+      const mismatches = earningsConsistency({
+        revenueCents: 35000,
+        passThroughCents: passThrough,
+        paymentsCollectedCents: collected,
+        stripeGrossCents: 35000,
+        manualPaymentsCents: 0,
+        overviewRevenueCents: 35000,
+        overviewExpensesCents: 0,
+        overviewNetCents: 35000,
+        carTotalRevenueCents: 35000,
+        carTotalExpensesCents: 0,
+        carTotalNetCents: 35000,
+        expensesPageRevenueCents: 35000,
+        expensesPageExpensesCents: 0,
+        expensesPageNetCents: 35000,
+        calendarProjectedCents: collected,
+        calendarCollectedCents: collected,
+        calendarRemainingCents: 0,
+        calendarCashCents: collected,
+        overviewUpcomingCents: 0,
+        paymentsUpcomingCents: 0,
+      });
+      expect(passThrough).toBe(0);
+      expect(collected).toBe(70000);
+      expect(mismatches.some((row) => row.check === "Revenue")).toBe(true);
+    }
   });
 
   test("December GPS keeps a billed tracker on the car or as a spare", () => {
