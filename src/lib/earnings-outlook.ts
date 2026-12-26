@@ -21,10 +21,10 @@
  *   debt on CZO7DA was landing in the current renter's Projected Net.
  * - Expected beyond the active schedules (earnings-expected.ts; Dolmar t1110u,
  *   Dec 14 2026: "we expect it will happen, we adjust down if it doesn't"):
- *   a reserved rental's first week on its pickup date and its weekly rent after
- *   that, and scheduled one-off charges that have not run yet. Both land in
- *   Upcoming on their own date and leave it once the money exists (an active
- *   rental, a payments row), so Revenue never holds them twice.
+ *   a reserved or pending_reservation rental's pickup balance on its start date
+ *   and its weekly rent after that, and scheduled one-off charges that have not
+ *   run yet. Both land in Upcoming on their own date and leave it once the money
+ *   exists (an active rental, a payments row), so Revenue never holds them twice.
  *
  * Amounts are whole cents. Each entry carries the vehicle so the hub's Vehicle
  * filter narrows both series.
@@ -46,7 +46,7 @@ import { paymentDealDue, skippedRentWeeks } from "@/lib/payment-deal";
 import { expectedItemsInRange, scheduledItemsForRental } from "@/lib/week-calendar";
 import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
 import { feePortionCents, passThroughByPayment, type TollChargeLink } from "@/lib/pass-through";
-import { pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
+import { isPickupHoldStatus, pendingScheduledCharges, reservedExpectedRent, type ReservedSkip, type ScheduledCharge, type ScheduledSkip } from "@/lib/earnings-expected";
 
 export type OutlookEntry = {
   /** YYYY-MM */
@@ -92,7 +92,7 @@ export type EarningsOutlook = {
   renterOverdueCents: number;
   /** Rent left out of Upcoming because it falls due inside a rent pause. */
   pausedCents: number;
-  /** The part of upcomingCents from reserved rentals (first week on pickup, then weekly rent). */
+  /** The part of upcomingCents from reserved and pending_reservation rentals (pickup balance on start, then weekly rent). */
   reservedCents: number;
   /** The part of upcomingCents from scheduled one-off charges that have not run yet. */
   scheduledCents: number;
@@ -143,7 +143,7 @@ export function buildEarningsOutlook(input: {
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   /** Rent pauses by rental id (rent-pause.server.ts). Missing = none. */
   rentPauses?: RentPauses | null;
-  /** Rentals with status reserved (car held, not picked up), with the reservation_deposit_* columns. */
+  /** Rentals with status reserved or pending_reservation (car held, not picked up), with the reservation_deposit_* columns and optional signed-agreement pickup amounts. */
   reservedRows?: readonly Record<string, unknown>[];
   /** Every payments row on those reservations, plus their Reservation Fee rows. */
   reservedPayments?: readonly LedgerPayment[];
@@ -332,12 +332,12 @@ export function buildEarningsOutlook(input: {
     }
   }
 
-  // Upcoming, expected but not on an active schedule yet: reserved rentals and scheduled one-off charges.
+  // Upcoming, expected but not on an active schedule yet: reserved and pending_reservation rentals, and scheduled one-off charges.
   let reservedCents = 0;
   let scheduledCents = 0;
   const reservedSkipped: ReservedSkip[] = [];
   const activeIds0 = new Set(active.map((r) => String(r.id)));
-  const reservedRows = (input.reservedRows ?? []).filter((r) => String(r.status ?? "").trim().toLowerCase() === "reserved" && !activeIds0.has(String(r.id)));
+  const reservedRows = (input.reservedRows ?? []).filter((r) => isPickupHoldStatus(r.status) && !activeIds0.has(String(r.id)));
   const reservedPayments = input.reservedPayments ?? [];
   for (const row of reservedRows) {
     const id = String(row.id);

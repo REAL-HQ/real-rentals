@@ -54,6 +54,7 @@ import { PaymentsCashflowCard } from "./PaymentsCashflowCard";
 import { PaymentDetailDrawer } from "./PaymentDetailDrawer";
 import { WeekCalendarPanel } from "./accounting/WeekCalendar";
 import { buildPaymentsCashflowSummary } from "@/lib/payments-cashflow";
+import { attachAgreementPickup, currentAgreementByApplication, isPickupHoldStatus } from "@/lib/earnings-expected";
 import { durationForRow, durationRentalsFromRows, type DurationRental } from "@/lib/rental-renter-lookup";
 import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { buildRangeCalendar, revenueRange, revenueSpanOf } from "@/lib/week-calendar";
@@ -197,7 +198,7 @@ export function PaymentsPanel({
   /** Skip the driver read when previewing the ledger. */
   previewDrivers?: Application[];
   /** Active rentals for a fixture preview, so Overdue Now uses the same ledger as production. */
-  previewRentals?: { id: string; application_id?: string | null; vehicle_id?: string | null; driver_id?: string | null; status?: string | null; next_payment_due?: string | null; weekly_rate?: number | string | null; autopay_active?: boolean | null; stripe_subscription_id?: string | null; start_date?: string | null; end_date?: string | null; repossessed_on?: string | null; balance_due_cents?: number | null }[];
+  previewRentals?: { id: string; application_id?: string | null; vehicle_id?: string | null; driver_id?: string | null; status?: string | null; next_payment_due?: string | null; weekly_rate?: number | string | null; autopay_active?: boolean | null; stripe_subscription_id?: string | null; start_date?: string | null; end_date?: string | null; repossessed_on?: string | null; balance_due_cents?: number | null; reservation_deposit_amount?: number | string | null; reservation_deposit_status?: string | null; reservation_deposit_payment_id?: string | null; agreement_balance_due?: string | number | null; agreement_weekly_amount?: number | null }[];
   /** Active and ended rentals for Vehicle & Renter duration. Defaults to previewRentals. */
   previewDurationRentals?: { id: string; application_id?: string | null; vehicle_id?: string | null; driver_id?: string | null; status?: string | null; start_date?: string | null; end_date?: string | null; repossessed_on?: string | null }[];
   /** Daily rent plans for a fixture preview, keyed by rental id. */
@@ -233,7 +234,8 @@ export function PaymentsPanel({
   const setShowManual = (open: boolean) => setManualView(open ? "open" : "");
   const [paymentsSection, setPaymentsSection] = useAdminSearchState<"ledger" | "stripe" | "collections">("sub", initialFilter === COLLECTIONS_TAB_FILTER ? "collections" : "ledger", ["ledger", "stripe", "collections"]);
   const canSeeCollections = tier === "owner" || tier === "manager";
-  const [rentals, setRentals] = useState<{ id: string; application_id?: string | null; vehicle_id?: string | null; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
+  const [rentals, setRentals] = useState<{ id: string; application_id?: string | null; vehicle_id?: string | null; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; autopay_next_charge_on?: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]>(() => (previewRentals ?? []).filter((r) => !isPickupHoldStatus(r.status)) as { id: string; status: string | null; next_payment_due: string | null; weekly_rate: number | null; autopay_active: boolean | null; stripe_subscription_id: string | null; start_date?: string | null; end_date?: string | null; balance_due_cents?: number | null }[]);
+  const [holdRentals, setHoldRentals] = useState<Record<string, unknown>[]>(() => (previewRentals ?? []).filter((r) => isPickupHoldStatus(r.status)) as Record<string, unknown>[]);
   const [durationRentals, setDurationRentals] = useState<DurationRental[]>(() => durationRentalsFromRows((previewDurationRentals ?? previewRentals ?? []) as Record<string, unknown>[]));
   const durationSwaps = useDurationSwaps(!previewPayments);
   const [tollLinks, setTollLinks] = useState<TollChargeLink[]>([]);
@@ -294,6 +296,18 @@ export function PaymentsPanel({
       .select("id,application_id,vehicle_id,status,next_payment_due,weekly_rate,autopay_active,stripe_subscription_id,autopay_next_charge_on,start_date,end_date,balance_due_cents")
       .eq("status", "active")
       .then(({ data }) => setRentals((data as any) || []));
+    supabase
+      .from("rentals")
+      .select("id,application_id,driver_id,vehicle_id,status,next_payment_due,weekly_rate,start_date,end_date,reservation_deposit_amount,reservation_deposit_status,reservation_deposit_payment_id")
+      .in("status", ["reserved", "pending_reservation"])
+      .then(async ({ data }) => {
+        const holds = ((data as Record<string, unknown>[]) || []);
+        const appIds = [...new Set(holds.map((r) => (r.application_id == null ? "" : String(r.application_id))).filter(Boolean))];
+        if (!appIds.length) { setHoldRentals(holds); return; }
+        const agreements = await supabase.from("agreements").select("application_id,status,signed_at,sent_at,created_at,voided_at,merge_data").in("application_id", appIds);
+        const byApp = currentAgreementByApplication((agreements.data ?? []) as Record<string, unknown>[]);
+        setHoldRentals(holds.map((row) => attachAgreementPickup(row, row.application_id == null ? null : byApp.get(String(row.application_id)) ?? null)));
+      });
     supabase
       .from("rentals")
       .select("id,application_id,driver_id,vehicle_id,status,start_date,end_date,repossessed_on")
@@ -543,14 +557,15 @@ export function PaymentsPanel({
     () => buildPaymentsCashflowSummary({
       today: etDayNow,
       payments: livePayments as any,
-      rentals,
+      rentals: [...rentals, ...holdRentals] as any,
+      reservedRows: holdRentals,
       dailyPlans,
       deals: ledgerSnapshot.data?.deals ?? null,
       passThrough,
       collectionItems,
       coveredIds,
     }),
-    [livePayments, rentals, dailyPlans, ledgerSnapshot.data, passThrough, collectionItems, coveredIds, etDayNow],
+    [livePayments, rentals, holdRentals, dailyPlans, ledgerSnapshot.data, passThrough, collectionItems, coveredIds, etDayNow],
   );
   const detailPayment = detailId ? payments.find((p) => p.id === detailId) ?? livePayments.find((p) => p.id === detailId) ?? null : null;
   const previewCalendarData = useMemo(() => {
@@ -565,6 +580,7 @@ export function PaymentsPanel({
       rentals: rentals.map((r) => ledgerRentalFromRow(r as unknown as Record<string, unknown>)),
       payments: livePayments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)),
       dailyPlans,
+      reservedRows: holdRentals,
     });
     const names: Record<string, { name: string; applicationId: string | null; vehicleId: string | null }> = {};
     for (const r of rentals) {
@@ -575,7 +591,7 @@ export function PaymentsPanel({
       };
     }
     return { calendar, rentals: names, payers: {} };
-  }, [preview, previewCalendar, etDayNow, jumpMonth, calendarSpan, rentals, livePayments, dailyPlans, driverMap]);
+  }, [preview, previewCalendar, etDayNow, jumpMonth, calendarSpan, rentals, holdRentals, livePayments, dailyPlans, driverMap]);
 
   // Rent owed with no row yet, counted with its tab (rows listed with it, unbilled-rows.ts).
   const unbilledCount = (overdueOnly: boolean) => {
