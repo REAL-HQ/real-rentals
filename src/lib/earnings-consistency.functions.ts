@@ -89,10 +89,14 @@ async function readConsistency(data: { from: string; through: string }, userId: 
     return sum + Math.round(Number(payment.netCollected ?? payment.amount ?? 0) * 100);
   }, 0);
   const rows = await loadLedgerRows(supabaseAdmin, { paidFrom: data.from, paidThrough: through });
+  const expected = await loadExpectedRows(supabaseAdmin);
   const rentals = rows.rentalRows.map((row) => ledgerRentalFromRow(row));
   const collected = Math.round(collectedFullInRange(rows.payments, data.from, through).total * 100);
   const passThroughCents = collectedPassThroughCents(rows.payments, data.from, through, rows.passThrough);
-  const cal = buildRangeCalendar({ today, from: data.from, through: data.through, rentals, payments: rows.payments, dailyPlans: rows.plans, deals: rows.deals, passThrough: rows.passThrough });
+  const calendarPayments = [...rows.payments];
+  const calendarPaymentIds = new Set(calendarPayments.map((p) => p.id).filter(Boolean) as string[]);
+  for (const p of expected.reservedPayments) if (p.id && !calendarPaymentIds.has(p.id)) calendarPayments.push(p);
+  const cal = buildRangeCalendar({ today, from: data.from, through: data.through, rentals, payments: calendarPayments, dailyPlans: rows.plans, deals: rows.deals, passThrough: rows.passThrough, reservedRows: expected.reservedRows, reservedPayments: expected.reservedPayments });
   // Payments cards read snake_case rows. Ledger payments are camelCase, and remapping those drops the amounts.
   const paymentRows = rows.payments.map((payment) => ({
     id: payment.id,
@@ -115,15 +119,37 @@ async function readConsistency(data: { from: string; through: string }, userId: 
     stripe_payment_intent_id: payment.stripePaymentIntentId,
   }));
   const livePayments = withoutSupersededCharges(paymentRows);
+  const reservedPaymentRows = expected.reservedPayments.map((payment) => ({
+    id: payment.id,
+    rental_id: payment.rentalId,
+    driver_id: payment.driverId,
+    vehicle_id: payment.vehicleId,
+    type: payment.type,
+    reason: payment.reason,
+    notes: payment.notes,
+    status: payment.status,
+    amount: payment.amount,
+    balance_due: payment.balanceDue,
+    late_fees: payment.lateFees,
+    net_collected: payment.netCollected,
+    refunded_amount: payment.refundedAmount,
+    due_date: payment.dueDate,
+    paid_date: payment.paidDate,
+    stripe_paid_at: payment.stripePaidAt,
+    stripe_invoice_id: payment.stripeInvoiceId,
+    stripe_payment_intent_id: payment.stripePaymentIntentId,
+  }));
+  const cashflowPayments = withoutSupersededCharges([...livePayments, ...reservedPaymentRows.filter((p) => p.id && !livePayments.some((row) => String((row as { id?: unknown }).id) === String(p.id)))]);
   const cashflow = buildPaymentsCashflowSummary({
     today,
-    payments: livePayments as never,
-    rentals: rows.rentalRows as never,
+    payments: cashflowPayments as never,
+    rentals: [...rows.rentalRows, ...expected.reservedRows] as never,
+    reservedRows: expected.reservedRows,
+    reservedPayments: expected.reservedPayments,
     dailyPlans: rows.plans,
     deals: rows.deals,
     passThrough: rows.passThrough,
   });
-  const expected = await loadExpectedRows(supabaseAdmin);
   const outlook = buildEarningsOutlook({
     today,
     rentalRows: rows.rentalRows,

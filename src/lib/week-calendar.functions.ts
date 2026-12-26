@@ -53,6 +53,9 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
       const p = ledgerPaymentFromRow(row);
       if (p.id && !byId.has(p.id)) byId.set(p.id, p);
     }
+    const { loadExpectedRows } = await import("@/lib/expected-charges.server");
+    const expected = await loadExpectedRows(supabaseAdmin);
+    for (const p of expected.reservedPayments) if (p.id && !byId.has(p.id)) byId.set(p.id, p);
     const calendar = buildRangeCalendar({
       today,
       from,
@@ -62,6 +65,8 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
       dailyPlans: plans,
       deals,
       passThrough,
+      reservedRows: expected.reservedRows,
+      reservedPayments: expected.reservedPayments,
     });
 
     // Who: renter name (applications.full_name) and vehicle for each rental on the week.

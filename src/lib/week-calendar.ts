@@ -36,6 +36,7 @@ import { withoutSupersededCharges } from "@/lib/superseded-charges";
 import { paidTowardWeek, type DailyRentPlan, type StandingPayment } from "@/lib/rent-standing";
 import { paymentDealDue, parseSkippedWeeks, skippedRentWeeks } from "@/lib/payment-deal";
 import { activeDeals, allocatedPaymentIds, applyDeals, dealsWithMatchedPayments, movedDueByPayment, rowsUnderDeals, type DealItem, type DealOverlay, type DealRecord } from "@/lib/deal-schedule";
+import { isPickupHoldStatus, reservedExpectedRent } from "@/lib/earnings-expected";
 
 /** A ledger row in rent-standing's shape (rental-ledger.ts standingOf). */
 function standingOf(p: LedgerPayment): StandingPayment {
@@ -729,6 +730,9 @@ export function buildRangeCalendar(input: {
   /** Deals on record (deal-schedule.ts): each rental's active deals reshape its dated items. None = as before. */
   deals?: readonly DealRecord[] | null;
   passThrough?: import("@/lib/pass-through").PassThroughIndex | null;
+  /** Reserved and Pending Reservation rows, with reservation_deposit_* and optional signed-agreement pickup amounts. */
+  reservedRows?: readonly Record<string, unknown>[] | null;
+  reservedPayments?: readonly LedgerPayment[] | null;
 }): WeekCalendar {
   const { today, from, through } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
@@ -747,6 +751,27 @@ export function buildRangeCalendar(input: {
     scheduled.push(...scheduledItemsForRental({ today, from, through, rental: r, payments: rows, dailyPlan: plan, rowsById, covered, deals: input.deals ?? null }).items);
   }
   const activeIds = new Set(active.map((r) => r.id));
+  const holdRows = (input.reservedRows ?? []).filter((r) => isPickupHoldStatus(r.status) && !activeIds.has(String(r.id)));
+  const holdPayments = input.reservedPayments ?? payments;
+  for (const row of holdRows) {
+    const rentalId = String(row.id);
+    const { dates } = reservedExpectedRent(row, holdPayments, today, through);
+    for (const d of dates) {
+      if (d.date < from || d.date > through) continue;
+      scheduled.push({
+        key: `${rentalId}:pickup:${d.date}`,
+        rentalId,
+        date: d.date,
+        kind: "rent",
+        label: d.date === String(row.start_date ?? "").slice(0, 10) ? "Pickup" : "Rent",
+        amount: money(d.cents / 100),
+        paymentId: null,
+        status: d.date < today ? "overdue" : "due",
+        autopay: false,
+        applied: [],
+      });
+    }
+  }
   for (const p of payments) {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
     const kind = chargeKindOf(p);

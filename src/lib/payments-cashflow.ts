@@ -4,6 +4,7 @@ import { collectionsTotal, type CollectionItemLike } from "@/lib/collections";
 import { isPastDueDay } from "@/lib/due-today";
 import { monthRange } from "@/lib/money-rules";
 import {
+  chargeKindOf,
   collectedFullInRange,
   collectedRevenueInRange,
   expectedInRange,
@@ -13,6 +14,7 @@ import {
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
+import { isPickupHoldStatus, reservedExpectedRent } from "@/lib/earnings-expected";
 import { isRecentFailure, type SummaryPayment } from "@/lib/payments-summary";
 import { formatRentalDuration, formatRentalDurationForRental } from "@/lib/rental-duration";
 import type { DailyRentPlan } from "@/lib/rent-standing";
@@ -79,7 +81,11 @@ export function rentalDurationLabel(start?: string | null, end?: string | null, 
 export function buildPaymentsCashflowSummary(input: {
   today: string;
   payments: readonly SummaryPayment[];
-  rentals: readonly { id: string; status?: string | null; next_payment_due?: string | null; weekly_rate?: number | string | null; start_date?: string | null; end_date?: string | null; autopay_active?: boolean | null; stripe_subscription_id?: string | null; balance_due_cents?: number | null }[];
+  rentals: readonly { id: string; status?: string | null; next_payment_due?: string | null; weekly_rate?: number | string | null; start_date?: string | null; end_date?: string | null; autopay_active?: boolean | null; stripe_subscription_id?: string | null; balance_due_cents?: number | null; reservation_deposit_amount?: number | string | null; reservation_deposit_status?: string | null; reservation_deposit_payment_id?: string | null; agreement_balance_due?: string | number | null; agreement_weekly_amount?: number | null }[];
+  /** Held rentals (reserved / pending_reservation). When omitted, holds already present in `rentals` are used. */
+  reservedRows?: readonly Record<string, unknown>[] | null;
+  /** Payments on those holds, including Reservation Fee rows. When omitted, `payments` is used. */
+  reservedPayments?: readonly LedgerPayment[] | null;
   dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
   deals?: readonly DealRecord[] | null;
   passThrough?: PassThroughIndex | null;
@@ -105,11 +111,21 @@ export function buildPaymentsCashflowSummary(input: {
   const collected = collectedFullInRange(ledgerPayments, month.from, today < month.through ? today : month.through).total;
 
   let upcoming = 0;
-  const activeIds = new Set(ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active").map((r) => r.id));
-  for (const rental of ledgerRentals.filter((r) => activeIds.has(r.id))) {
+  const activeRentals = ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active");
+  const activeIds = new Set(activeRentals.map((r) => r.id));
+  for (const rental of activeRentals) {
     const plan = input.dailyPlans?.get(rental.id) ?? null;
     const expected = expectedForRental({ today, rental, payments: ledgerPayments, from: today, through: month.through, dailyPlan: plan, deals: input.deals });
     upcoming += expected.total;
+  }
+  // Reserved and Pending Reservation: pickup balance on the start date, then weekly rent, same helper as Overview.
+  const holdRows = (input.reservedRows ?? input.rentals).filter((r) => isPickupHoldStatus((r as { status?: unknown }).status) && !activeIds.has(String((r as { id: unknown }).id)));
+  const holdPayments: LedgerPayment[] = (input.reservedPayments ?? ledgerPayments).map((p) => (
+    p && typeof p === "object" && ("rentalId" in p || "dueDate" in p) ? p as LedgerPayment : ledgerPaymentFromRow(p as unknown as Record<string, unknown>)
+  ));
+  for (const row of holdRows) {
+    const { dates } = reservedExpectedRent(row as Record<string, unknown>, holdPayments, today, month.through);
+    for (const d of dates) upcoming += d.cents / 100;
   }
   // A closed rental's open toll or ticket due this month is still Upcoming.
   for (const p of ledgerPayments) {
@@ -123,9 +139,12 @@ export function buildPaymentsCashflowSummary(input: {
     const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
     if (bal > 0.004) upcoming += bal;
   }
-  // Subtract anything already collected toward those upcoming dues so Upcoming is remaining due.
+  // Subtract prepaid rent (and other charges that were counted as Upcoming) already collected.
+  // Reservation Fees and deposits were never Upcoming, so they are left out of this subtraction.
   const collectedTowardUpcoming = collectedFullInRange(
     ledgerPayments.filter((p) => {
+      const kind = chargeKindOf(p);
+      if (kind === "reservation" || kind === "deposit") return false;
       const due = String(p.dueDate ?? "").slice(0, 10);
       return due >= today && due <= month.through;
     }),

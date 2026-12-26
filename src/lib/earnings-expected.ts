@@ -3,15 +3,19 @@
  * (Dolmar t1110u, Dec 14 2026: "they're projected to happen, we adjust down if it
  * doesn't happen"). Pure: no database, no Stripe. Two sources:
  *
- * 1. Reserved rentals (rentals.status = reserved, car held, not picked up yet).
- *    From the pickup date (start_date): the first week on the pickup date, then
- *    the weekly rate every 7 days through the end of the year (or end_date). The
- *    first week is the weekly rate minus a paid Reservation Fee that is not yet
- *    credited to week 1 (reservation-fee.ts: the fee is applied in full to week 1,
- *    once, at activation), because the fee is already in Revenue. A first week
- *    already paid (a rent row on the rental) is not projected again. A reservation
- *    with no valid pickup date, no weekly rate, or a pickup date already past is
- *    left out and reported (a stale or released hold is not a promise of rent).
+ * 1. Held rentals (rentals.status = reserved or pending_reservation, car held,
+ *    not picked up yet). From the pickup date (start_date): the first week on
+ *    the pickup date, then the weekly amount every 7 days through the end of
+ *    the year (or end_date). The first week prefers the signed agreement's
+ *    Balance Due At Pickup when stored; otherwise the weekly rate including
+ *    Damage Waiver, minus a paid Reservation Fee that is not yet credited to
+ *    week 1 (reservation-fee.ts: the fee is applied in full to week 1, once, at
+ *    activation), because the fee is already in Revenue. Damage Waiver is our
+ *    revenue. A first week already paid (a rent row on the rental) is not
+ *    projected again. Once the rental is active, real payment rows hold the
+ *    money and this projection is skipped. A hold with no valid pickup date,
+ *    no weekly rate, or a pickup date already past is left out and reported
+ *    (a stale or released hold is not a promise of rent).
  * 2. Scheduled one-off charges (scheduled_charges, proposed/scheduled-charges-v1.sql):
  *    a charge staff or FLEET will run on a set day that does not exist in Stripe
  *    yet. It counts in Upcoming from today through its charge day. It is dropped the
@@ -24,12 +28,102 @@ import { chargeKindOf, type LedgerPayment } from "@/lib/rental-ledger";
 import { COLLECTED_STATUSES, NOT_BILLED_STATUSES } from "@/lib/money-rules";
 import { reservationPickupDate, RESERVATION_STATUS } from "@/lib/reservations";
 import { addDaysISO } from "@/lib/rent-standing";
+import { parseUsd, storedWeeklyAmount } from "@/lib/agreement-prep";
+import { PENDING_RESERVATION_STATUS } from "@/lib/pending-reservation";
 
 const cents = (dollars: unknown) => Math.round((Number(dollars) || 0) * 100);
 const lower = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
 export type ReservedSkip = { rentalId: string; why: "no_pickup_date" | "pickup_passed" | "no_rate" | "paid_through" };
 export type ExpectedDate = { date: string; cents: number };
+
+/** Statuses whose pickup balance is still expected: Reserved and Pending Reservation. */
+export const PICKUP_HOLD_STATUSES: ReadonlySet<string> = new Set([RESERVATION_STATUS, PENDING_RESERVATION_STATUS]);
+
+export function isPickupHoldStatus(status: unknown): boolean {
+  return PICKUP_HOLD_STATUSES.has(lower(status));
+}
+
+/** Signed-agreement amounts copied onto a hold row so Overview and Payments read the same pickup balance. */
+export type AgreementPickupFields = {
+  agreement_balance_due?: string | number | null;
+  agreement_weekly_amount?: number | null;
+};
+
+type AgreementPickRow = {
+  application_id?: unknown;
+  status?: unknown;
+  signed_at?: unknown;
+  sent_at?: unknown;
+  created_at?: unknown;
+  voided_at?: unknown;
+  merge_data?: unknown;
+};
+
+/** Latest signed agreement per application, else the latest sent/viewed one. */
+export function currentAgreementByApplication(rows: readonly AgreementPickRow[]): Map<string, Record<string, unknown>> {
+  const byApp = new Map<string, AgreementPickRow[]>();
+  for (const row of rows) {
+    const appId = row.application_id == null ? "" : String(row.application_id);
+    if (!appId || row.voided_at) continue;
+    const status = lower(row.status);
+    if (status !== "signed" && status !== "sent" && status !== "viewed") continue;
+    (byApp.get(appId) ?? byApp.set(appId, []).get(appId)!).push(row);
+  }
+  const out = new Map<string, Record<string, unknown>>();
+  for (const [appId, list] of byApp) {
+    const signed = list.filter((r) => lower(r.status) === "signed");
+    const pool = signed.length ? signed : list;
+    pool.sort((a, b) => String(b.signed_at ?? b.sent_at ?? b.created_at ?? "").localeCompare(String(a.signed_at ?? a.sent_at ?? a.created_at ?? "")));
+    const merge = pool[0]?.merge_data;
+    if (merge && typeof merge === "object") out.set(appId, merge as Record<string, unknown>);
+  }
+  return out;
+}
+
+/** Copy Balance Due At Pickup and the weekly amount (rent + Damage Waiver) from a signed agreement. */
+export function attachAgreementPickup<T extends Record<string, unknown>>(row: T, merge: Record<string, unknown> | null | undefined): T & AgreementPickupFields {
+  if (!merge) return row;
+  const weekly = storedWeeklyAmount(merge);
+  const balance = merge.balance_due;
+  return {
+    ...row,
+    ...(balance != null && String(balance).trim() !== "" ? { agreement_balance_due: typeof balance === "number" ? balance : String(balance) } : {}),
+    ...(weekly != null && weekly > 0 ? { agreement_weekly_amount: weekly } : {}),
+  };
+}
+
+function weeklyRateCents(row: Record<string, unknown>): number {
+  const agreed = cents(row.agreement_weekly_amount);
+  if (agreed > 0) return agreed;
+  return cents(row.weekly_rate);
+}
+
+function storedPickupBalanceCents(row: Record<string, unknown>): number | null {
+  const raw = row.agreement_balance_due;
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) return Math.round(raw * 100);
+  const parsed = parseUsd(String(raw));
+  return parsed != null && parsed >= 0 ? Math.round(parsed * 100) : null;
+}
+
+function feeAlreadyCredited(row: Record<string, unknown>, payments: readonly LedgerPayment[]): boolean {
+  const feePaymentId = row.reservation_deposit_payment_id == null ? null : String(row.reservation_deposit_payment_id);
+  return payments.some((p) => (p.rentalId === String(row.id) || (feePaymentId && p.id === feePaymentId)) && chargeKindOf(p) === "reservation" && /credited_week1|\bkept:/.test(String(p.notes ?? "")));
+}
+
+/**
+ * Pickup balance for one held rental, in cents. Prefers the signed agreement's
+ * Balance Due At Pickup; otherwise weekly rent including Damage Waiver, minus
+ * the paid Reservation Fee still waiting to be credited to week 1.
+ */
+export function pickupBalanceCents(row: Record<string, unknown>, payments: readonly LedgerPayment[]): number {
+  const weekly = weeklyRateCents(row);
+  const fee = uncreditedFeeCents(row, payments);
+  const stored = storedPickupBalanceCents(row);
+  if (stored != null && !feeAlreadyCredited(row, payments)) return stored;
+  return Math.max(0, weekly - fee);
+}
 
 /** Reservation Fee dollars, in cents, still waiting to be credited to week 1 on this reservation. */
 export function uncreditedFeeCents(row: Record<string, unknown>, payments: readonly LedgerPayment[]): number {
@@ -55,8 +149,9 @@ export function reservedExpectedRent(
   const rentalId = String(row.id);
   const pickup = reservationPickupDate(row.start_date == null ? null : String(row.start_date).slice(0, 10));
   if (!pickup) return { dates: [], skip: { rentalId, why: "no_pickup_date" } };
-  const weekly = cents(row.weekly_rate);
-  if (weekly <= 0) return { dates: [], skip: { rentalId, why: "no_rate" } };
+  const weekly = weeklyRateCents(row);
+  const storedPickup = storedPickupBalanceCents(row);
+  if (weekly <= 0 && (storedPickup == null || storedPickup <= 0)) return { dates: [], skip: { rentalId, why: "no_rate" } };
   if (pickup < today) return { dates: [], skip: { rentalId, why: "pickup_passed" } };
   const end = reservationPickupDate(row.end_date == null ? null : String(row.end_date).slice(0, 10));
   const last = end && end < through ? end : through;
@@ -65,13 +160,14 @@ export function reservedExpectedRent(
   const dates: ExpectedDate[] = [];
   let d = pickup;
   for (let i = 0; i < 60 && d <= last; i++, d = addDaysISO(d, 7)) {
+    if (d < today) continue;
     if (i === 0) {
       if (firstWeekPaid) continue;
-      const first = Math.max(0, weekly - uncreditedFeeCents(row, payments));
+      const first = pickupBalanceCents(row, payments);
       if (first > 0) dates.push({ date: d, cents: first });
       continue;
     }
-    dates.push({ date: d, cents: weekly });
+    if (weekly > 0) dates.push({ date: d, cents: weekly });
   }
   return { dates, skip: firstWeekPaid && dates.length === 0 ? { rentalId, why: "paid_through" } : null };
 }
