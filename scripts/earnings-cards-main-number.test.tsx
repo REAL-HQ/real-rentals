@@ -60,6 +60,11 @@ describe("cards: label, (?) and the main number only", () => {
     );
     expect(cardText(withOverdue, "earnings-kpi-projected")).toBe("Upcoming ? $7,750.00 $950.00 Overdue ?");
     expect(cardText(withOverdue, "earnings-kpi-projected-net")).toBe("Projected Net ? -");
+    expect(withOverdue).not.toContain("earnings-hub-overdue-owed");
+    expect(withOverdue).not.toContain(" Owed");
+    expect(src).not.toContain("earnings-hub-overdue-owed");
+    expect(src).not.toContain("renterCents");
+    expect(src).not.toContain("renterOverdueCents");
   });
 });
 

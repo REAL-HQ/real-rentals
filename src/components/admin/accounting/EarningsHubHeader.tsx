@@ -58,7 +58,7 @@ function EarningsMismatch({ from, through }: { from: string; through: string }) 
 type Outlook = NonNullable<ReturnType<typeof outlookByChartMonth>>;
 
 /** Upcoming and Overdue for the period in view, from the page's one statement (lib/earnings-metrics.ts). `known` is false until the outlook read arrives. */
-export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean; /** Past-due balances on closed or repo rentals, left out of Projected Net but shown as the Repo Balance line. */ collectionsCents?: number; /** Full renter-owed overdue, matching Payments. */ renterOverdueCents?: number };
+export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean; /** Past-due balances on closed or repo rentals, left out of Projected Net but shown as the Repo Balance line. */ collectionsCents?: number };
 
 /** `row` is null when the all-time totals did not finish loading. */
 export type ReserveCard = { since: string; row: ReserveCarBalance | null };
@@ -620,7 +620,6 @@ function KpiRow({
         detail={showOverdue ? (
           <OverdueLine
             cents={overdue ?? 0}
-            renterCents={owed && "renterOverdueCents" in owed && typeof owed.renterOverdueCents === "number" ? owed.renterOverdueCents : undefined}
             help={overdueHelp}
             onOpen={onPayments ? () => onPayments("overdue") : undefined}
           />
@@ -750,12 +749,10 @@ const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
  * Overdue, under the Upcoming number (Dolmar, Dec 9 2026). It replaces the Overdue card:
  * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
  */
-function OverdueLine({ cents, renterCents, help, onOpen }: { cents: number; renterCents?: number; help: string; onOpen?: () => void }) {
+function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
   const text = `${formatEarnings(cents, true)} Overdue`;
   const style: CSSProperties = { color: KPI_CARD_TONES.red.value };
-  const showOwed = renterCents != null && renterCents !== cents;
   return (
-    <div className="min-w-0" data-testid="earnings-hub-overdue-block">
     <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="red">
       {onOpen ? (
         <button type="button" onClick={onOpen} style={style} className="min-w-0 whitespace-nowrap text-left tabular-nums underline decoration-[#D6D6DB] underline-offset-2 hover:decoration-current" aria-label="Open Overdue On Payments">{text}</button>
@@ -763,8 +760,6 @@ function OverdueLine({ cents, renterCents, help, onOpen }: { cents: number; rent
         <span style={style} className="min-w-0 whitespace-nowrap tabular-nums">{text}</span>
       )}
       <HelpTip label="Overdue" help={help} />
-    </div>
-    {showOwed ? <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue-owed">{formatEarnings(renterCents, true)} Owed</div> : null}
     </div>
   );
 }
