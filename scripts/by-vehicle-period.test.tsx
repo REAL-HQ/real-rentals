@@ -194,7 +194,7 @@ describe("Weekly Rate column", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     const table = panel.slice(panel.indexOf('pnlView === "by_car"'), panel.indexOf("notices.length > 0 && ("));
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
-    const order = ['label="Vehicle"', 'label="Weekly Rate"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Payback"', 'label="Actual Net"', 'label="Projected Net"', 'label="Reserve"'].map((label) => head.indexOf(label));
+    const order = ['label="Vehicle"', 'label="Weekly Rate"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', 'label="Fees"', 'label="Payback"', 'label="Actual Net"', 'label="Projected Net"', 'label="Reserve"'].map((label) => head.indexOf(label));
     expect(order.every((at) => at > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(head.slice(order[9])).not.toContain("<SortHead", 10);

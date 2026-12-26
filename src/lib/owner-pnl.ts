@@ -205,6 +205,16 @@ export type OwnerPnlDirectory = {
    * Revenue counts only our fee on it (lib/pass-through.ts). Absent means no payment is known to be a bill.
    */
   tollLinks?: TollChargeLink[];
+  /** Damage Waiver choices on signed agreements (by-vehicle-waiver.ts). Display only: Weekly Rate's "Incl. $35 Waiver". */
+  waivers?: AgreementWaiverLink[];
+};
+/** One signed agreement's Damage Waiver choice. weeklyFee is dollars; null when the agreement did not store it. */
+export type AgreementWaiverLink = {
+  rentalId: string | null;
+  applicationId: string | null;
+  accepted: boolean;
+  weeklyFee: number | null;
+  signedAt: string | null;
 };
 
 export type OwnerExpenseGroup = { category: string; label: string; cents: number };

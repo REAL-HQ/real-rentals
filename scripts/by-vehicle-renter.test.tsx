@@ -57,6 +57,7 @@ describe("periodRentersByCar", () => {
     expect(map.get("v1")).toEqual({
       name: "Damon T Sykes",
       applicationId: "app-d1",
+      rentalId: "r1",
       tenure: "8 wks (2 mos)",
       previousCount: 0,
       previousNames: [],

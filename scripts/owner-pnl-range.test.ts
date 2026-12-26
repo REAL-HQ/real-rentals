@@ -104,7 +104,8 @@ describe("owner p&l ranges", () => {
     expect(camry?.make).toBe("Toyota");
     expect(camry?.model).toBe("Camry");
     expect(camry?.revenueCents).toBe(35000);
-    expect(camry?.feesCents).toBeNull();
+    // Fees column: this fixture's one fee has no charge behind it, so it stays on Company Costs and the car carries $0.
+    expect(camry?.feesCents).toBe(0);
     expect(camry?.netCents).toBe(34000);
     expect(camry?.daysRented).toBe(10);
     expect(camry?.daysIdle).toBe(21);
@@ -114,7 +115,9 @@ describe("owner p&l ranges", () => {
     expect(only?.current.revenueCents).toBe(35000);
     expect(only?.cars.map((row) => row.id)).toEqual(["v1"]);
     expect(only?.allTime.revenueCents).toBe(view?.allTime.revenueCents);
-    expect(only?.feesInNet).toBe(false);
+    // A Vehicle filter keeps that car's own Stripe fees in its net (none here).
+    expect(only?.feesInNet).toBe(true);
+    expect(only?.current.feesCents).toBe(0);
   });
 
   test("source and category filters, renter names, receivables, and the unattributed list", () => {

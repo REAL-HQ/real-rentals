@@ -104,7 +104,7 @@ describe("By Vehicle table", () => {
 
   test("columns: Days Rented, Days Idle and Utilization are gone; the money columns stay", () => {
     for (const gone of ["Days Rented", "Days Idle", "Utilization", "row.daysRented", "row.daysIdle", "row.utilizationPct"]) expect(table).not.toContain(gone);
-    for (const kept of ['label="Vehicle"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', "Fees <HelpTip", 'label="Actual Net"', 'label="Reserve"', 'label="Payback"']) expect(table).toContain(kept);
+    for (const kept of ['label="Vehicle"', 'label="Revenue"', 'label="Expenses"', 'label="Fixed Costs"', 'label="Fees"', 'label="Actual Net"', 'label="Reserve"', 'label="Payback"']) expect(table).toContain(kept);
     // The footnote is gone; the Reserve (?) tooltip says it instead.
     expect(RESERVE_COLUMN_HELP).toBe("This car's all-time reserve balance.");
   });

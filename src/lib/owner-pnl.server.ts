@@ -11,6 +11,7 @@ import {
   monthWindow,
   previousMonth,
   spanWindow,
+  type AgreementWaiverLink,
   type OwnerCharge,
   type OwnerPnlDirectory,
   type OwnerPnlReport,
@@ -177,9 +178,13 @@ export async function loadOwnerPnlDirectory(
   const people = peopleFrom(applications, rentals);
   // Deals on record (empty until migration 0033 is applied), so receivables match Payments.
   const deals = await import("@/lib/deal-records.server").then(({ loadActiveDeals }) => loadActiveDeals(supabase)).catch(() => []);
+  // Damage Waiver choices on signed agreements, for Weekly Rate's "Incl. $35 Waiver" line. Display only:
+  // a failed read leaves the line off and changes no figure.
+  const waivers = await loadAgreementWaivers(supabase, signal);
   return {
     dailyPlans,
     deals,
+    waivers,
     tollLinks: tollRows.map((row) => tollLinkFromRow(row)),
     expenses: expenses.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, category: row.category, amount: row.amount,
@@ -221,6 +226,24 @@ export async function loadOwnerPnlDirectory(
     })),
     applications: applications.map((row) => ({ id: row.id, userId: row.user_id })),
   };
+}
+
+async function loadAgreementWaivers(supabase: SupabaseClient<Database>, signal?: AbortSignal): Promise<AgreementWaiverLink[]> {
+  try {
+    const { waiverFromAgreement } = await import("@/lib/by-vehicle-waiver");
+    let query = supabase
+      .from("agreements")
+      .select("rental_id,application_id,signed_at,damage_waiver:merge_data->>damage_waiver,billing:merge_data->>_billing")
+      .eq("status", "signed")
+      .is("voided_at", null)
+      .limit(OWNER_DIRECTORY_PAGE);
+    if (signal) query = query.abortSignal(signal);
+    const res = await query;
+    if (res.error || !res.data) return [];
+    return (res.data as { rental_id: string | null; application_id: string | null; signed_at: string | null; damage_waiver: unknown; billing: unknown }[]).map((row) => waiverFromAgreement(row));
+  } catch {
+    return [];
+  }
 }
 
 function purchaseCents(value: number | null): number | null {

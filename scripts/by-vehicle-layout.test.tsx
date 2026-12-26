@@ -31,10 +31,10 @@ describe("centered cells", () => {
     expect(table).not.toContain("text-right");
     expect(table).not.toContain("justify-end");
     expect(table).not.toContain('align="right"');
-    // Nine heads besides Vehicle (Payback under All Time), each centered; Vehicle keeps the default left.
-    expect(table.match(/align="center"/g)!.length).toBe(8);
+    // Ten heads besides Vehicle (Payback under All Time), each centered; Vehicle keeps the default left. Fees is a sortable head now.
+    expect(table.match(/align="center"/g)!.length).toBe(9);
     expect(table).toMatch(/<SortHead label="Vehicle" help=\{VEHICLE_COLUMN_HELP\} active/);
-    expect(table).toMatch(/text-center`\}><span className="inline-flex items-center justify-center gap-0\.5[^"]*">Fees/);
+    expect(table).toMatch(/<SortHead label="Fees" help=\{FEES_COLUMN_HELP\} align="center"/);
     // Every body cell after the Vehicle cell.
     // The car row, then the Archived Vehicles row and the Company Costs row: nine each.
     expect(table.match(/py-3 text-center tabular-nums/g)!.length).toBe(27);

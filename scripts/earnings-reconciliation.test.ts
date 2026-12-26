@@ -163,8 +163,9 @@ describe("earnings reconciliation: headline = cards = overlay = By Vehicle Total
     const dec = results[0]!.statement.period!;
     expect(dec.revenueCents).toBe(35000 + 35336 + 12000);
     expect(dec.vehicleExpenseCents).toBe(21818);
-    // Spare Trackers is a fixed bill, so it is not in Company Costs.
-    expect(dec.companyCents).toBe(1045 + 1055 + 10000);
+    // Spare Trackers is a fixed bill, so it is not in Company Costs. Stripe fees have their own Fees column.
+    expect(dec.companyCents).toBe(10000);
+    expect(dec.feesCents).toBe(1045 + 1055);
     expect(dec.fixedCents).toBeGreaterThanOrEqual(8370);
     expect(dec.upcomingCents).toBe(245000);
     // December's own $100 plus the $600 still unpaid from November: owed now, so it counts in the current month.
@@ -177,7 +178,7 @@ describe("earnings reconciliation: headline = cards = overlay = By Vehicle Total
 
 describe("the definitions", () => {
   test("one formula for every figure", () => {
-    const m = earningsMetrics({ collectedCents: 100000, refundsCents: 2500, vehicleExpenseCents: 20000, fixedCents: 8000, companyCents: 3000, upcomingCents: 50000, overdueCents: 10000, remainingFixedCents: 12000, reimbursableCents: 0 });
+    const m = earningsMetrics({ collectedCents: 100000, refundsCents: 2500, vehicleExpenseCents: 20000, fixedCents: 8000, companyCents: 2000, feesCents: 1000, upcomingCents: 50000, overdueCents: 10000, remainingFixedCents: 12000, reimbursableCents: 0 });
     expect(m.revenueCents).toBe(97500);
     expect(m.expensesCents).toBe(31000);
     expect(m.actualNetCents).toBe(66500);
@@ -263,9 +264,9 @@ describe("the definitions", () => {
 describe("Company Costs and Archived Vehicles", () => {
   test("Company Costs lists each type and its amounts add up to the row", () => {
     const dec = reconcile(SCOPES[0]!, null).statement;
-    expect(dec.company!.lines.map((line) => line.label)).toEqual(["Stripe Fees", "Tolls And Tickets"]);
+    expect(dec.company!.lines.map((line) => line.label)).toEqual(["Tolls And Tickets"]);
     expect(dec.company!.lines.reduce((sum, line) => sum + line.cents, 0)).toBe(dec.company!.metrics.companyCents);
-    expect(dec.company!.metrics.actualNetCents).toBe(-(dec.company!.metrics.companyCents + dec.company!.metrics.fixedCents));
+    expect(dec.company!.metrics.actualNetCents).toBe(-(dec.company!.metrics.companyCents + dec.company!.metrics.fixedCents + dec.company!.metrics.feesCents));
   });
 
   test("with a car picked there is no Company Costs row and the cards leave company costs out too", () => {
@@ -300,11 +301,12 @@ describe("Company Costs and Archived Vehicles", () => {
     const col = (name: string) => head.indexOf(name);
     const cents = (value: unknown) => Math.round(Number(value) * 100);
     const body = rows.slice(1, -1);
-    for (const name of ["Revenue", "Expenses", "Fixed Costs", "Actual Net", "Projected Revenue", "Projected Expenses", "Projected Net"]) {
+    for (const name of ["Revenue", "Expenses", "Fixed Costs", "Fees", "Actual Net", "Projected Revenue", "Projected Expenses", "Projected Net"]) {
       expect(body.reduce((sum, row) => sum + cents(row[col(name)]), 0)).toBe(cents(total[col(name)]));
     }
     expect(cents(total[col("Revenue")])).toBe(nov.period!.revenueCents);
-    expect(cents(total[col("Expenses")]) + cents(total[col("Fixed Costs")])).toBe(nov.period!.expensesCents);
+    expect(cents(total[col("Expenses")]) + cents(total[col("Fixed Costs")]) + cents(total[col("Fees")])).toBe(nov.period!.expensesCents);
+    expect(cents(total[col("Fees")])).toBe(nov.period!.feesCents);
     expect(cents(total[col("Actual Net")])).toBe(nov.period!.actualNetCents);
     expect(cents(total[col("Projected Net")])).toBe(nov.period!.projectedNetCents);
     expect(byVehicleExportRows({ cars: [], company: dec.company, totals: dec.totals }).map((row) => row[0])).toEqual(["Vehicle", "Company Costs", "Total"]);

@@ -5,8 +5,10 @@
  * Stripe, no React. Amounts are whole cents.
  *
  *   Revenue (Collected)   verified Stripe charges + recorded payments, refunds taken off
- *   Expenses              vehicle expenses (purchase and onboarding costs left out) + fixed costs + company costs
- *                         (Stripe fees, tolls and tickets, overhead not split by car)
+ *   Expenses              vehicle expenses (purchase and onboarding costs left out) + fixed costs + Stripe fees
+ *                         + company costs (tolls and tickets, overhead not split by car)
+ *   Fees                  Stripe processing fees: each car carries the fees on its own charges; fees with no
+ *                         car (Stripe Billing and Invoicing usage, Reservation Fees) sit on the Company Costs row
  *   Actual Net            Revenue - Expenses
  *   Projected Revenue     Revenue + Upcoming + Overdue
  *   Projected Expenses    Expenses + the fixed costs of months that have not started yet
@@ -56,8 +58,10 @@ export type MetricParts = {
   vehicleExpenseCents: number;
   /** Fixed costs of every month the period has started: each month in full (GPS, commercial insurance, renter insurance). No reserve. */
   fixedCents: number;
-  /** Costs not split by car: Stripe fees, tolls and tickets, Spare Trackers, expenses with no car. */
+  /** Costs not split by car: tolls and tickets, expenses with no car. Stripe fees are in feesCents. */
   companyCents: number;
+  /** Stripe processing fees: the car's own on a car row, the ones with no car on the Company Costs row. */
+  feesCents: number;
   upcomingCents: number;
   overdueCents: number;
   /** Fixed costs of the period's months that have not started yet. $0 for the month now running. */
@@ -70,7 +74,7 @@ export type MetricParts = {
   reimbursableCents: number;
 };
 
-export const ZERO_PARTS: MetricParts = { collectedCents: 0, refundsCents: 0, vehicleExpenseCents: 0, fixedCents: 0, companyCents: 0, upcomingCents: 0, overdueCents: 0, remainingFixedCents: 0, reimbursableCents: 0 };
+export const ZERO_PARTS: MetricParts = { collectedCents: 0, refundsCents: 0, vehicleExpenseCents: 0, fixedCents: 0, companyCents: 0, feesCents: 0, upcomingCents: 0, overdueCents: 0, remainingFixedCents: 0, reimbursableCents: 0 };
 
 export function addParts(a: MetricParts, b: MetricParts): MetricParts {
   return {
@@ -79,6 +83,7 @@ export function addParts(a: MetricParts, b: MetricParts): MetricParts {
     vehicleExpenseCents: a.vehicleExpenseCents + b.vehicleExpenseCents,
     fixedCents: a.fixedCents + b.fixedCents,
     companyCents: a.companyCents + b.companyCents,
+    feesCents: a.feesCents + b.feesCents,
     upcomingCents: a.upcomingCents + b.upcomingCents,
     overdueCents: a.overdueCents + b.overdueCents,
     remainingFixedCents: a.remainingFixedCents + b.remainingFixedCents,
@@ -91,7 +96,9 @@ export type EarningsMetrics = {
   vehicleExpenseCents: number;
   fixedCents: number;
   companyCents: number;
-  /** vehicle + fixed + company. */
+  /** Stripe processing fees (the Fees column). */
+  feesCents: number;
+  /** vehicle + fixed + fees + company. */
   expensesCents: number;
   actualNetCents: number;
   upcomingCents: number;
@@ -107,7 +114,7 @@ export type EarningsMetrics = {
 /** THE formulas. Every Earnings figure on the page is one of these fields. */
 export function earningsMetrics(parts: MetricParts): EarningsMetrics {
   const revenueCents = parts.collectedCents - parts.refundsCents;
-  const expensesCents = parts.vehicleExpenseCents + parts.fixedCents + parts.companyCents;
+  const expensesCents = parts.vehicleExpenseCents + parts.fixedCents + parts.feesCents + parts.companyCents;
   const projectedRevenueCents = revenueCents + parts.upcomingCents + parts.overdueCents;
   const projectedExpensesCents = expensesCents + parts.remainingFixedCents - parts.reimbursableCents;
   return {
@@ -115,6 +122,7 @@ export function earningsMetrics(parts: MetricParts): EarningsMetrics {
     vehicleExpenseCents: parts.vehicleExpenseCents,
     fixedCents: parts.fixedCents,
     companyCents: parts.companyCents,
+    feesCents: parts.feesCents,
     expensesCents,
     actualNetCents: revenueCents - expensesCents,
     upcomingCents: parts.upcomingCents,
@@ -362,11 +370,13 @@ export const COMPANY_LINE_LABELS: Record<CompanyLine["id"], string> = {
   no_car: "Expenses Not Tied To A Car",
 };
 
-/** Company costs so far, by type. The lines add up to the Company Costs amount. Zero lines are left out. */
+/**
+ * Company costs so far, by type: the Company Costs row's Expenses cell. The lines add up to it. Zero lines
+ * are left out. Stripe fees have their own Fees column (periodParts / buildEarningsStatement feesCents).
+ */
 export function companyLines(view: Pick<OwnerPnlView, "current" | "fixed">, tollsCents: number | null | undefined, scope: MetricsScope): CompanyLine[] {
   const noCar = view.current.vehicles.find((row) => row.id === "none")?.expenseCents ?? 0;
   const lines: CompanyLine[] = [
-    { id: "fees", label: COMPANY_LINE_LABELS.fees, cents: view.current.feesCents ?? 0 },
     { id: "tolls", label: COMPANY_LINE_LABELS.tolls, cents: scopeTollCents(scope, tollsCents) },
     { id: "no_car", label: COMPANY_LINE_LABELS.no_car, cents: noCar },
   ];
@@ -397,6 +407,7 @@ export function periodParts(view: StatementView, tollsCents: number | null | und
     // Spare Trackers are a fixed bill, so they stay in Fixed Costs.
     fixedCents: reserveSetAside(fixedLine).expenseCents,
     companyCents,
+    feesCents: c.feesCents ?? 0,
     upcomingCents: scoped?.upcomingCents ?? 0,
     overdueCents: scoped?.overdueCents ?? 0,
     remainingFixedCents: carsAhead + remainingFixedCents(spareMonthlyCents, scope),
@@ -447,7 +458,8 @@ export type EarningsStatement = {
 function carParts(car: PnlCarRow, scoped: ScopedOutlook | null, scope: MetricsScope, fixedOn: boolean): MetricParts {
   const fixedCents = car.fixedCents ?? 0;
   // Rows built without Fixed Costs carry no refund figure; the row's net still has it taken off.
-  const refundsCents = car.refundsCents ?? car.revenueCents - car.expenseCents - fixedCents - car.netCents;
+  const feesCents = car.feesCents ?? 0;
+  const refundsCents = car.refundsCents ?? car.revenueCents - car.expenseCents - fixedCents - feesCents - car.netCents;
   const owed = scoped?.byCar.get(car.id);
   return {
     collectedCents: car.revenueCents,
@@ -455,6 +467,7 @@ function carParts(car: PnlCarRow, scoped: ScopedOutlook | null, scope: MetricsSc
     vehicleExpenseCents: car.expenseCents,
     fixedCents,
     companyCents: 0,
+    feesCents,
     upcomingCents: owed?.upcomingCents ?? 0,
     overdueCents: owed?.overdueCents ?? 0,
     remainingFixedCents: fixedOn ? remainingFixedCentsForCar(car, scope) : 0,
@@ -495,8 +508,11 @@ export function buildEarningsStatement(input: { view: StatementView; tollsCents:
   const loose = scoped?.byCar.get("");
   const carFixed = cars.reduce((sum, row) => sum + row.parts.fixedCents, 0);
   const periodFixed = fixedOn ? reserveSetAside(view.fixed?.current).expenseCents : 0;
+  // Stripe fees with no car: the period's fees less what the car rows (archived ones included) carry, so Totals hold every fee once.
+  const carFees = [...cars.map((row) => row.parts.feesCents), ...gone.map((row) => row.parts.feesCents)].reduce((sum, cents) => sum + cents, 0);
   const companyParts: MetricParts = {
     ...ZERO_PARTS,
+    feesCents: (view.current.feesCents ?? 0) - carFees,
     // Spare Trackers and an onboarding car's fleet share stay in Fixed, not Expenses.
     fixedCents: Math.max(0, periodFixed - carFixed),
     companyCents: lines.reduce((sum, line) => sum + line.cents, 0),
@@ -546,7 +562,8 @@ export function monthMetrics(input: {
     refundsCents: row.refundsCents,
     vehicleExpenseCents: row.operatingCents,
     fixedCents: row.fixedCents,
-    companyCents: row.feesCents + scopeTollCents(input.scope, input.tollsCents),
+    companyCents: scopeTollCents(input.scope, input.tollsCents),
+    feesCents: row.feesCents,
     upcomingCents: input.upcomingCents,
     overdueCents: input.overdueCents,
     remainingFixedCents: input.aheadCents,
