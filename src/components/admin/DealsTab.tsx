@@ -9,7 +9,9 @@ import { HelpTip } from "./accounting/HelpTip";
 import { useInvalidateLedger } from "@/lib/ledger-refresh";
 import { DEAL_LINE_LABEL, dealBadgeHelp, type DealLine } from "@/lib/deal-schedule";
 import { dealDateLabel } from "@/lib/deal-form";
-import { cancelDeal, getRentalDeals, type RentalDeals } from "@/lib/deals.functions";
+import { cancelDeal, endDealWaiver, getRentalDeals, type RentalDeals } from "@/lib/deals.functions";
+import { FEE_WAIVER_LABEL, standingWaiverOpen, type FeeWaiverType } from "@/lib/fee-waiver";
+import { etToday } from "@/lib/money-rules";
 
 // Booking details > Deals: every deal on the booking (active first), its lines and its history, the New Deal
 // button and Cancel. Manager and above (the server functions check).
@@ -18,9 +20,33 @@ const STATUS_LABEL: Record<string, string> = { active: "Active", draft: "Draft",
 const ACTION_LABEL: Record<string, string> = {
   created: "Created", activated: "Activated", edited: "Edited", superseded: "Replaced", settled: "Settled", cancelled: "Cancelled",
   stripe_planned: "Stripe Planned", stripe_approved: "Stripe Approved", stripe_applied: "Stripe Applied", stripe_failed: "Stripe Failed",
-  link_created: "Link Created", link_sent: "Link Sent", link_deactivated: "Link Off", line_paid: "Paid",
+  link_created: "Link Created", link_sent: "Link Sent", link_deactivated: "Link Off", line_paid: "Paid", ended: "Ended",
 };
 const usdCents = (c: number | null) => (c == null ? "" : "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function shortDay(ymd: string | null | undefined): string {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return "";
+  const [, m, d] = ymd.slice(0, 10).split("-").map(Number);
+  return MONTHS[(m ?? 1) - 1] + " " + d;
+}
+function waiverFeeName(types: readonly string[] | null | undefined): string {
+  const list = types ?? [];
+  if (!list.length || list.includes("all")) return "All Fees";
+  if (list.length === 1 && list[0] === "late_fee") return "Late Fees";
+  return list.map((t) => FEE_WAIVER_LABEL[t as FeeWaiverType] ?? t).join(", ");
+}
+/** "Late Fees Waived · Since Dec 1", "Cleaning Waived · Dec 25", "Toll Fee 50% Off · Dec 1 – Dec 31". */
+export function waiverLineSummary(l: DealLine): string {
+  const name = waiverFeeName(l.feeTypes);
+  const mode = l.waiverMode ?? "full";
+  const head = mode === "percent" ? name + " " + (l.waiverPercent ?? 0) + "% Off"
+    : mode === "amount" ? name + " " + usdCents(l.amountCents) + " Off"
+    : name + " Waived";
+  if (l.waiverScope === "standing" && l.appliesFrom) return head + " · Since " + shortDay(l.appliesFrom);
+  if (l.waiverScope === "range" && l.appliesFrom && l.appliesThrough) return head + " · " + shortDay(l.appliesFrom) + " – " + shortDay(l.appliesThrough);
+  const day = l.dueOn ?? l.targetDueDate ?? l.appliesFrom;
+  return day ? head + " · " + shortDay(day) : head;
+}
 
 /** One line in plain words: "Waive Days Dec 14, 2026 - Dec 15, 2026". */
 export function dealLineSummary(l: DealLine): string {
@@ -36,6 +62,7 @@ export function dealLineSummary(l: DealLine): string {
     case "rate_change": return DEAL_LINE_LABEL[l.kind] + " to " + usdCents(l.newWeeklyRateCents) + "/Week from " + dealDateLabel(l.appliesFrom);
     case "pass_through": return DEAL_LINE_LABEL[l.kind] + " " + usdCents(l.passThroughCents) + " plus " + usdCents(l.ourFeeCents) + due;
     case "late_fee_cap": return DEAL_LINE_LABEL[l.kind] + " at " + (l.capDays ?? 0) + " Days";
+    case "fee_waiver": return waiverLineSummary(l);
     default: return DEAL_LINE_LABEL[l.kind] + (l.amountCents != null ? " " + usdCents(l.amountCents) : "");
   }
 }
@@ -52,6 +79,7 @@ export function DealBadge({ nextDue }: { nextDue: { date: string; amount: number
 export function DealsTab({ rentalId, onHasDeal }: { rentalId: string; onHasDeal?: (next: { date: string; amount: number } | null, active: boolean) => void }) {
   const load = useServerFn(getRentalDeals);
   const runCancel = useServerFn(cancelDeal);
+  const runEnd = useServerFn(endDealWaiver);
   const invalidate = useInvalidateLedger();
   const [d, setD] = useState<RentalDeals | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +108,17 @@ export function DealsTab({ rentalId, onHasDeal }: { rentalId: string; onHasDeal?
     }
   }
 
+  async function endWaiver(dealId: string) {
+    try {
+      await runEnd({ data: { dealId } });
+      toast.success("Waiver ended.");
+      invalidate();
+      void refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not end the waiver.");
+    }
+  }
+
   return (
     <SectionCard
       title="Deals"
@@ -98,6 +137,9 @@ export function DealsTab({ rentalId, onHasDeal }: { rentalId: string; onHasDeal?
                 <strong>{deal.title}</strong>
                 <StatusPill status={deal.status} tone={deal.status === "active" ? "green" : "neutral"}>{STATUS_LABEL[deal.status] ?? deal.status}</StatusPill>
                 <span className="text-[12px] text-[#55555E]">Agreed {dealDateLabel(deal.agreedOn)} · {deal.approvedBy}</span>
+                {deal.status === "active" && deal.lines.some((l) => standingWaiverOpen({ waiverScope: l.waiverScope ?? null, appliesThrough: l.appliesThrough }, etToday())) ? (
+                  <button type="button" className="text-[13px] font-medium text-[#3B5BDB]" data-testid="end-waiver" onClick={() => void endWaiver(deal.id)}>End</button>
+                ) : null}
                 {deal.status === "active" ? <button type="button" className="ml-auto text-[13px] text-[#D03020]" onClick={() => void cancel(deal.id)}>Cancel</button> : null}
               </div>
               <ul className="mt-2 list-disc pl-5 text-[13px]">{deal.lines.map((l) => <li key={l.id}>{dealLineSummary(l)}</li>)}</ul>

@@ -16,6 +16,7 @@
 // like the ledger.
 import type { ChargeKind } from "@/lib/rental-ledger";
 import { paymentDealDue } from "@/lib/payment-deal";
+import { feeTypeOfCharge, passThroughParts, waivedDollars, waiverMatchesCharge, type FeeWaiverLine } from "@/lib/fee-waiver";
 
 export const DEAL_LINE_KINDS = [
   "waive_days",
@@ -30,6 +31,7 @@ export const DEAL_LINE_KINDS = [
   "late_fee_forgive",
   "rate_change",
   "pass_through",
+  "fee_waiver",
 ] as const;
 export type DealLineKind = (typeof DEAL_LINE_KINDS)[number];
 
@@ -50,6 +52,7 @@ export const DEAL_LINE_LABEL: Record<DealLineKind, string> = {
   late_fee_forgive: "Forgive Fees",
   rate_change: "Rate Change",
   pass_through: "Toll Fee",
+  fee_waiver: "Waiver",
 };
 
 export type DealLine = {
@@ -74,6 +77,10 @@ export type DealLine = {
   creditReason: string | null;
   label: string | null;
   sort: number;
+  feeTypes?: string[] | null;
+  waiverScope?: "charge" | "range" | "standing" | null;
+  waiverMode?: "full" | "amount" | "percent" | null;
+  waiverPercent?: number | null;
 };
 
 /** A payments row that paid (part of) a deal line. */
@@ -132,6 +139,10 @@ export function dealLineFromRow(r: Record<string, unknown>): DealLine | null {
     creditReason: s(r.credit_reason),
     label: s(r.label),
     sort: int(r.sort) ?? 0,
+    feeTypes: Array.isArray(r.fee_types) ? (r.fee_types as unknown[]).map((x) => String(x)) : typeof r.fee_types === "string" ? String(r.fee_types).replace(/[{}]/g, "").split(",").map((x) => x.trim()).filter(Boolean) : null,
+    waiverScope: r.waiver_scope === "charge" || r.waiver_scope === "range" || r.waiver_scope === "standing" ? r.waiver_scope : null,
+    waiverMode: r.waiver_mode === "full" || r.waiver_mode === "amount" || r.waiver_mode === "percent" ? r.waiver_mode : null,
+    waiverPercent: int(r.waiver_percent),
   };
 }
 
@@ -211,6 +222,12 @@ export type DealItem = {
   spanDays?: number;
   /** The item's amount before any deal, so each waived day is worth the same. Set on first change. */
   fullAmount?: number;
+  /** True when a fee waiver already changed the payments row, so applyDeals does not take it off twice. */
+  waiverApplied?: boolean;
+  /** payments.reason / notes, used to tell a toll principal from our fee. */
+  reason?: string | null;
+  notes?: string | null;
+  feeType?: string | null;
 };
 
 export type DealWarning = { dealId: string; lineId: string | null; message: string };
@@ -290,7 +307,8 @@ const ORDER: Record<DealLineKind, number> = {
   late_fee_add: 8,
   custom_charge: 9,
   pass_through: 10,
-  credit: 11,
+  fee_waiver: 11,
+  credit: 12,
 };
 
 /**
@@ -422,6 +440,45 @@ export function applyDeals(input: readonly DealItem[], deals: readonly DealRecor
         const bill = dollars(line.passThroughCents);
         const fee = dollars(line.ourFeeCents);
         items.push(created(line, line.dueOn!, "toll", line.label ?? "Toll", money(bill + fee), fee));
+        break;
+      }
+      case "fee_waiver": {
+        const waiver: FeeWaiverLine = {
+          feeTypes: line.feeTypes ?? [],
+          waiverScope: line.waiverScope ?? null,
+          waiverMode: line.waiverMode ?? null,
+          amountCents: line.amountCents,
+          waiverPercent: line.waiverPercent ?? null,
+          appliesFrom: line.appliesFrom,
+          appliesThrough: line.appliesThrough,
+          targetPaymentId: line.targetPaymentId,
+          targetDueDate: line.targetDueDate,
+        };
+        const next: DealItem[] = [];
+        for (const i of items) {
+          if (i.waiverApplied || i.status === "paid" || i.kind === "rent") { next.push(i); continue; }
+          const lateSlice = i.label === "Late Fee";
+          const row = { id: i.paymentId, type: lateSlice ? "late_fee" : i.kind === "toll" ? "toll" : i.kind === "fee" ? "fee" : "other", reason: i.reason ?? i.label, notes: i.notes ?? i.label, dueDate: i.date };
+          if (!waiverMatchesCharge(waiver, row, { today, lateFeeSlice: lateSlice })) { next.push(i); continue; }
+          const feeType = feeTypeOfCharge(row, { lateFeeSlice: lateSlice });
+          const parts = passThroughParts(row);
+          let take = 0;
+          if (parts && (feeType === "toll" || feeType === "citation")) {
+            const principalOn = waiver.feeTypes.includes("all") || waiver.feeTypes.includes(feeType === "toll" ? "toll" : "citation");
+            const feeOn = waiver.feeTypes.includes("all") || waiver.feeTypes.includes(feeType === "toll" ? "toll_fee" : "citation_fee") || waiver.feeTypes.includes("admin_fee");
+            if (principalOn) take += waivedDollars(parts.principal, waiver);
+            if (feeOn) take += waivedDollars(parts.fee, waiver);
+            take = money(Math.min(take, Math.max(0, i.amount - i.paid)));
+          } else {
+            take = waivedDollars(Math.max(0, i.amount - i.paid), waiver);
+          }
+          if (take <= 0.004) { next.push(i); continue; }
+          const left = money(i.amount - take);
+          const t = touch({ ...i, fullAmount: i.fullAmount ?? money(i.amount + i.credit), amount: left, revenue: money(Math.max(0, i.revenue - take)) }, line);
+          if (left <= 0.004 && t.paid <= 0.004) removed.push(t);
+          else next.push(t);
+        }
+        items = next;
         break;
       }
       case "credit": {

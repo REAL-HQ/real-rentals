@@ -127,18 +127,30 @@ export async function logRentalFee(
   }
 
   const payType = kind === "toll" || kind === "ticket" ? "toll" : kind === "damage" ? "damage" : kind === "recovery" ? "fee" : "other";
+  const rawNotes = [input.notes, kind === "toll" || kind === "ticket" ? `Pass-through $${principal.toFixed(2)} + fee $${ourFee.toFixed(2)}` : null].filter(Boolean).join(" · ") || null;
+  const { applyWaiverToNewCharge } = await import("@/lib/fee-waiver.server");
+  const waivedBill = await applyWaiverToNewCharge(admin, {
+    rentalId: rental.id,
+    today: etToday(),
+    amount: billed,
+    type: payType,
+    reason: reference ?? `${kind} fee`,
+    notes: rawNotes,
+    dueDate: etToday(),
+    vehicleId: rental.vehicle_id,
+  });
   const pay = await admin
     .from("payments")
     .insert({
       driver_id: rental.application_id,
       rental_id: rental.id,
       vehicle_id: rental.vehicle_id,
-      amount: billed,
-      balance_due: billed,
+      amount: waivedBill.amount,
+      balance_due: waivedBill.status === "waived" ? 0 : waivedBill.amount,
       type: payType,
       reason: reference ?? `${kind} fee`,
-      notes: [input.notes, kind === "toll" || kind === "ticket" ? `Pass-through $${principal.toFixed(2)} + fee $${ourFee.toFixed(2)}` : null].filter(Boolean).join(" · ") || null,
-      status: "current",
+      notes: waivedBill.notes,
+      status: waivedBill.status === "waived" ? "waived" : "current",
       due_date: etToday(),
     })
     .select("id")

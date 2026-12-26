@@ -90,6 +90,8 @@ export type TollCharge = {
   vehicle_label?: string | null;
   /** "FDOT" (or "agency") when admin_fee is the toll agency's own fee, not ours (pass-through.ts agencyFeeNamed). */
   agency_fee?: string | null;
+  payment_status?: string | null;
+  payment_notes?: string | null;
 };
 
 /**
@@ -280,9 +282,10 @@ export const listTollCharges = createServerFn({ method: "POST" })
     // The agency's fee is named in the toll row's notes or in the notes of the payment it is billed on.
     const payIds = Array.from(new Set(rows.map((r: any) => r.payment_id).filter(Boolean)));
     const { data: payNoteRows } = payIds.length
-      ? await supabaseAdmin.from("payments").select("id,notes").in("id", payIds)
+      ? await supabaseAdmin.from("payments").select("id,notes,status").in("id", payIds)
       : { data: [] as any[] };
     const payNotes = new Map((payNoteRows ?? []).map((p: any) => [p.id, p.notes ?? null]));
+    const payStatus = new Map((payNoteRows ?? []).map((p: any) => [p.id, p.status ?? null]));
     const { agencyFeeNamed } = await import("@/lib/pass-through");
     const appById = new Map((apps ?? []).map((a: any) => [a.id, a.full_name]));
     const vehById = new Map(
@@ -306,6 +309,8 @@ export const listTollCharges = createServerFn({ method: "POST" })
       driver_name: r.application_id ? (appById.get(r.application_id) ?? null) : null,
       vehicle_label: vehById.get(r.vehicle_id) ?? null,
       agency_fee: agencyFeeNamed(r.notes, r.payment_id ? (payNotes.get(r.payment_id) as string | null) ?? null : null),
+      payment_status: r.payment_id ? (payStatus.get(r.payment_id) as string | null) ?? null : null,
+      payment_notes: r.payment_id ? (payNotes.get(r.payment_id) as string | null) ?? null : null,
     }));
   });
 
@@ -770,18 +775,33 @@ export const rebillCharges = createServerFn({ method: "POST" })
       }
 
       const kinds = Array.from(new Set(list.map((c) => c.charge_type)));
+      const principal = list.reduce((sum, c) => sum + Number(c.amount ?? 0), 0);
+      const ourFee = list.reduce((sum, c) => sum + Number(c.admin_fee ?? 0), 0);
+      const feeNote = `Pass-through $${principal.toFixed(2)} + fee $${ourFee.toFixed(2)}`;
+      const { applyWaiverToNewCharge } = await import("@/lib/fee-waiver.server");
+      const waivedBill = await applyWaiverToNewCharge(supabaseAdmin, {
+        rentalId: list[0].rental_id ?? null,
+        today: etToday(),
+        amount: total,
+        type: "toll",
+        reason: `${list.length} ${kinds.join("/")} charge${list.length === 1 ? "" : "s"}`,
+        notes: feeNote,
+        dueDate: due,
+        vehicleId: list[0].vehicle_id ?? null,
+      });
       const { data: payment, error } = await supabaseAdmin
         .from("payments")
         .insert({
           driver_id: applicationId,
           rental_id: list[0].rental_id ?? null,
           vehicle_id: list[0].vehicle_id ?? null,
-          amount: total,
-          balance_due: total,
+          amount: waivedBill.amount,
+          balance_due: waivedBill.status === "waived" ? 0 : waivedBill.amount,
           type: "toll",
           reason: `${list.length} ${kinds.join("/")} charge${list.length === 1 ? "" : "s"}`,
+          notes: waivedBill.notes,
           // Owed, not "pending": pending means a Stripe attempt is in flight (payment-collection).
-          status: "current",
+          status: waivedBill.status === "waived" ? "waived" : "current",
           due_date: due,
         })
         .select("id")

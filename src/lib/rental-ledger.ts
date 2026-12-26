@@ -37,6 +37,7 @@ import { isPastDueDay } from "@/lib/due-today";
 import { paymentDealDue, skippedRentWeeks, withPaymentDealDates } from "@/lib/payment-deal";
 import { autopayNextCharge, isAutopayOn } from "@/lib/autopay-status";
 import { activeDeals, allocatedPaymentIds, applyDeals, type DealItem, type DealRecord, rowsUnderDeals, withDealDueDates, dealsWithMatchedPayments, dealCarriedRowIds } from "@/lib/deal-schedule";
+import { feeTypeOfCharge, waiverAlreadyApplied } from "@/lib/fee-waiver";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -380,21 +381,29 @@ export function rentalLedger(args: {
 export function applyDealsToLedger(base: RentalLedger, deals: readonly DealRecord[], ctx: { today: string; rental: LedgerRental; payments: readonly LedgerPayment[] }): RentalLedger {
   const { today } = ctx;
   const weekly = n(ctx.rental.weeklyRate);
-  const items: DealItem[] = base.charges.map((c, i) => ({
-    key: "charge:" + i,
-    date: c.dueDate ?? today,
-    kind: c.kind,
-    label: c.label,
-    amount: c.amount,
-    paid: 0,
-    revenue: c.amount,
-    credit: 0,
-    paymentId: c.paymentId,
-    status: c.overdue ? "overdue" : "due",
-    dealIds: [],
-    lineIds: [],
-    spanDays: c.label === "Daily Rent" ? 1 : 7,
-  }));
+  const payById = new Map(ctx.payments.filter((p) => p.id).map((p) => [String(p.id), p]));
+  const items: DealItem[] = base.charges.map((c, i) => {
+    const p = c.paymentId ? payById.get(c.paymentId) : undefined;
+    return {
+      key: "charge:" + i,
+      date: c.dueDate ?? today,
+      kind: c.kind,
+      label: c.label,
+      amount: c.amount,
+      paid: 0,
+      revenue: c.amount,
+      credit: 0,
+      paymentId: c.paymentId,
+      status: c.overdue ? "overdue" : "due",
+      dealIds: [],
+      lineIds: [],
+      spanDays: c.label === "Daily Rent" ? 1 : 7,
+      waiverApplied: p ? waiverAlreadyApplied(p.notes) : false,
+      reason: p?.reason == null ? c.note ?? c.label : String(p.reason),
+      notes: p?.notes == null ? c.note ?? c.label : String(p.notes),
+      feeType: feeTypeOfCharge({ type: p?.type ?? (c.label === "Late Fee" ? "late_fee" : c.kind), reason: p?.reason ?? c.note ?? c.label, notes: p?.notes ?? c.label }, { lateFeeSlice: c.label === "Late Fee" }),
+    };
+  });
   if (base.upcoming) {
     const daily = base.cadence === "daily";
     items.push({ key: "upcoming", date: base.upcoming.date, kind: "rent", label: daily ? "Daily Rent" : "Rent", amount: base.upcoming.amount, paid: 0, revenue: base.upcoming.amount, credit: 0, paymentId: null, status: "due", dealIds: [], lineIds: [], spanDays: daily ? 1 : 7 });

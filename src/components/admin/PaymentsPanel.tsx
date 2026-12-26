@@ -68,6 +68,7 @@ import { BillingControls } from "./BillingControls";
 import type { StaffTier } from "@/lib/roles";
 import { tierAllows } from "@/lib/roles";
 import { PAYMENT_CATEGORIES, PAYMENT_CATEGORY_LABEL, paymentCategory, paymentCategoryLabel, paymentReasonNote, type PaymentCategory } from "@/lib/payment-category";
+import { WaivedTag, isWaivedCharge } from "./WaivedTag";
 import { manualPaymentRow } from "@/lib/manual-payment";
 import { OPEN_STATUSES, STATUS_MENU_OPTIONS, canTake, type PaymentStatusAction } from "@/lib/payment-status-rules";
 import { changePaymentStatus } from "@/lib/payment-status.functions";
@@ -840,6 +841,7 @@ export function PaymentsPanel({
                   </td>
                   <td className="px-3 text-center text-[13px]" data-testid="payment-type-cell">
                     {paymentCategoryLabel(p)}
+                    <WaivedTag show={isWaivedCharge(p)} />
                     {paymentReasonNote(p) ? <span className="block max-w-[180px] truncate text-[11px] text-muted-foreground" data-testid="payment-reason-note" title={paymentReasonNote(p) ?? undefined}>{paymentReasonNote(p)}</span> : null}
                   </td>
                   <td className="px-3 text-center tabular-nums text-[13px]">
