@@ -1,3 +1,5 @@
+import { fmtDate } from "@/lib/date-format";
+
 // Pay Early: a renter on weekly autopay pays their next week now from the Driver
 // Portal (Dolmar, Dec 10 2026, approved 10:51 AM ET via FLEET MANAGER).
 //
@@ -29,9 +31,8 @@ export const WEEK_SECONDS = 7 * 24 * 60 * 60;
 
 /** "Dec 18, 2026" from an ISO date (YYYY-MM-DD). */
 export function payEarlyDate(iso: string | null | undefined): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return "";
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  if (!iso) return "";
+  return fmtDate(iso);
 }
 
 export function addDaysIso(iso: string, n: number): string {

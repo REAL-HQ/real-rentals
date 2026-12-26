@@ -232,7 +232,7 @@ async function buildMergeData(
     .from("rentals")
     .select("start_date,end_date,status")
     .eq("application_id", applicationId)
-    .in("status", ["active", "reserved"])
+    .in("status", ["active", "reserved", "pending_reservation"])
     .order("created_at", { ascending: false })
     .limit(5);
   const rental: any = pickAgreementRental((liveRentals ?? []) as { start_date: string | null; end_date: string | null; status: string | null }[]);
@@ -1290,6 +1290,10 @@ export async function issueAgreement(
   if (!amendment) {
     const { recordAgreementWeeklyRate } = await import("@/lib/agreement-weekly.server");
     await recordAgreementWeeklyRate(admin, applicationId, numberedMerge as Record<string, unknown>, { amendment: false });
+    if (prep.startIso) {
+      const { syncContractStartDate } = await import("@/lib/rental-start-date.server");
+      await syncContractStartDate(admin, applicationId, prep.startIso);
+    }
   }
   // Agreements are prepared before the rental exists. Tie this one only to an
   // active rental. A pending, reserved, or on-hold rental leaves rental_id null
@@ -1958,6 +1962,18 @@ async function sendSignedEmails(
     }
   } catch (e) {
     console.error("[agreement] reservation fee failed", e);
+  }
+  if (ag.application_id) {
+    try {
+      const { canonicalStartDate, syncContractStartDate } = await import("@/lib/rental-start-date.server");
+      const { isoFromDateLabel } = await import("@/lib/date-format");
+      const start = (await canonicalStartDate(admin, String(ag.application_id)))
+        ?? isoFromDateLabel(merge.start_date)
+        ?? null;
+      if (start) await syncContractStartDate(admin, String(ag.application_id), start);
+    } catch (e) {
+      console.error("[agreement] start date sync failed", e);
+    }
   }
   if (reservationFeeAlreadyPaid && ag.application_id) {
     try {

@@ -1,3 +1,5 @@
+import { fmtDateWeekday } from "@/lib/date-format";
+
 /**
  * Insurance quotes over the included amount (Dolmar, t299s1618): "Automatically
  * offer a higher weekly rate to cover it." Client-safe, no I/O.
@@ -58,10 +60,7 @@ function money(n: number): string {
 
 /** "Wed, Nov 18" */
 export function quoteDay(date: string): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()];
-  const mo = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
-  return `${wd}, ${mo} ${d.getUTCDate()}`;
+  return fmtDateWeekday(date) || date;
 }
 
 /**

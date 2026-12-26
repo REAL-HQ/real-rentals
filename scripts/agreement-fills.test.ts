@@ -63,6 +63,13 @@ const ctx = { datesFromRental: false, startIso: "2026-11-10", endIso: "2026-12-0
 
 const none = recordFillsFromDetails(app, vehicle, details, ctx);
 ok(none.length === 0, "a complete record is not rewritten");
+const staleStart = recordFillsFromDetails(
+  app,
+  vehicle,
+  { ...details, startDate: "2026-12-29", endDate: "2027-01-26" },
+  { datesFromRental: false, startIso: "2026-11-10", endIso: "2026-12-08" },
+);
+ok(staleStart.some((g) => g.column === "contract_start_date" && g.value === "2026-12-29"), "a reviewed start replaces a stale contract start");
 
 const corrected = recordFillsFromDetails(
   app,

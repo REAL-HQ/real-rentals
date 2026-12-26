@@ -251,5 +251,5 @@ export function fmtContractDateOnly(v: unknown): string {
  */
 export function pickAgreementRental<T extends { start_date: string | null; status: string | null }>(rows: T[]): T | null {
   const withStart = rows.filter((r) => !!r?.start_date);
-  return withStart.find((r) => r.status === "active") ?? withStart.find((r) => r.status === "reserved") ?? null;
+  return withStart.find((r) => r.status === "active") ?? withStart.find((r) => r.status === "reserved") ?? withStart.find((r) => r.status === "pending_reservation") ?? null;
 }

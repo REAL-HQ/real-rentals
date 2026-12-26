@@ -71,7 +71,7 @@ async function loadContext(admin: Admin, applicationId: string): Promise<Context
     admin.from("applications").select("id,status,vehicle_id,contract_start_date,full_name,email,deleted_at").eq("id", applicationId).maybeSingle(),
     admin.from("agreements").select("id,status,signed_at,voided_at,metadata,application_id").eq("application_id", applicationId).limit(20),
     admin.from("payments").select("id,status,notes,reason,amount").eq("driver_id", applicationId).eq("reason", RESERVATION_FEE_REASON).eq("status", "paid").limit(5),
-    admin.from("rentals").select("id,status,reservation_note").eq("application_id", applicationId).in("status", OPEN).limit(5),
+    admin.from("rentals").select("id,status,reservation_note,start_date").eq("application_id", applicationId).in("status", OPEN).limit(5),
   ]);
   const app = appRes?.data ?? null;
   const agreements = ((agRes?.data ?? []) as any[]);
@@ -82,7 +82,8 @@ async function loadContext(admin: Admin, applicationId: string): Promise<Context
   const openRental = ((rentRes?.data ?? []) as any[]).some((r) => pendingHoldHidesBookPickup(r.status, r.reservation_note));
   const noted = agreementIdFromReservationFeeNotes(payment?.notes);
   const feeNotesMatch = !!signed && !!payment && noted === String(signed.id).toLowerCase();
-  const startDate = reservationPickupDate(typeof app?.contract_start_date === "string" ? app.contract_start_date.slice(0, 10) : null);
+  const rentalStart = ((rentRes?.data ?? []) as any[]).map((r) => reservationPickupDate(typeof r.start_date === "string" ? String(r.start_date).slice(0, 10) : null)).find(Boolean) ?? null;
+  const startDate = rentalStart ?? reservationPickupDate(typeof app?.contract_start_date === "string" ? app.contract_start_date.slice(0, 10) : null);
   const state: PickupNotBookedState = {
     show: isPickupNotBooked({
       applicationStatus: app?.status ?? null,

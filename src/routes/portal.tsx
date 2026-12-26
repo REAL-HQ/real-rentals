@@ -2138,7 +2138,11 @@ function DashboardView({
 
 /** Sample home for screenshots. No network. Pay Now and View Activity open Payments. */
 function DevBalanceFixture() {
-  const demo = useMemo(() => buildDemoPortal(new Date()), []);
+  const demo = useMemo(() => {
+    const built = buildDemoPortal(new Date());
+    if (built.dashboard.rental) built.dashboard.rental.start_date = "2026-12-29";
+    return built;
+  }, []);
   const overview = useMemo(
     () => driverOverview(demo.dashboard, demo.billing, demo.vault.documents as DriverDocRow[]),
     [demo],

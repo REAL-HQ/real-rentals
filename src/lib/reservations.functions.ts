@@ -490,6 +490,10 @@ export async function createReservationCore(
   }
 
   await admin.from("vehicles").update({ status: "reserved" }).eq("id", data.vehicleId).neq("status", "rented");
+  try {
+    const { syncContractStartDate } = await import("@/lib/rental-start-date.server");
+    await syncContractStartDate(admin, data.applicationId, pickup, { pickupDate: pickup });
+  } catch { /* reservation already saved */ }
   // The Reservation Fee was paid before this row. Link that payment. The signed
   // agreement stays unlinked until the rental is active, so pickup can still
   // count it (linkOrphansToRental).

@@ -103,6 +103,11 @@ mkdirSync(`${OUT}/ra`, { recursive: true });
 writeFileSync(`${OUT}/stub-record-numbers.js`, `export * from "../src/lib/record-numbers.ts";\nexport const SWAP_ENABLED = false;\n`);
 for (const f of ["date-format.ts", "agreement-prep.ts", "agreements.functions.ts"])
   writeFileSync(`${OUT}/ra/${f}`, execFileSync("git", ["show", `${RA}:src/lib/${f}`], { encoding: "utf8" }));
+// Current modules imported through @=./src need the new date-only helpers.
+// Release A's fmtDate stays the wording under comparison.
+writeFileSync(`${OUT}/ra/date-format.ts`, `${readFileSync(`${OUT}/ra/date-format.ts`, "utf8")}
+export { dateOnly, fmtDateWeekday, formatDateOnly, isoFromDateLabel } from "../../src/lib/date-format.ts";
+`);
 execFileSync("npx", [
   "esbuild", `${OUT}/ra/date-format.ts`, "--bundle", "--platform=node", "--format=esm", `--outfile=${OUT}/ra-fmt.mjs`,
 ], { stdio: ["ignore", "ignore", "inherit"] });

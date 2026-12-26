@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Logo } from "@/components/site/Logo";
 import { PaymentReceivedFallback } from "@/components/reservation/PaymentReceivedDetails";
 import { PaymentReceivedLive } from "@/components/reservation/PaymentReceivedLive";
+import { PaymentReceivedDetails } from "@/components/reservation/PaymentReceivedDetails";
 import { PaymentNotCompletedLive } from "@/components/reservation/PaymentNotCompletedLive";
 import { isCheckoutSessionId } from "@/lib/payment-received";
 
@@ -30,9 +31,10 @@ import { isCheckoutSessionId } from "@/lib/payment-received";
  * (metadata.paymentIds), which also holds the car.
  */
 export const Route = createFileRoute("/reservation-fee")({
-  validateSearch: (s: Record<string, unknown>): { status?: "paid" | "canceled"; session_id?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { status?: "paid" | "canceled"; session_id?: string; fixture?: "1" } => ({
     status: s.status === "paid" ? "paid" : s.status === "canceled" ? "canceled" : undefined,
     session_id: isCheckoutSessionId(s.session_id) ? s.session_id : undefined,
+    fixture: import.meta.env.DEV && (s.fixture === "1" || s.fixture === 1) ? "1" : undefined,
   }),
   head: () => ({
     meta: [
@@ -50,7 +52,28 @@ export const Route = createFileRoute("/reservation-fee")({
 });
 
 function ReservationFeeReturn() {
-  const { status, session_id } = Route.useSearch();
+  const { status, session_id, fixture } = Route.useSearch();
+  if (import.meta.env.DEV && fixture === "1") {
+    return (
+      <div className="min-h-screen bg-[#FAFAFB]">
+        <header className="border-b border-[#EDEDF0] bg-white">
+          <div className="max-w-3xl mx-auto px-5 h-16 flex items-center">
+            <Logo />
+          </div>
+        </header>
+        <main className="max-w-[720px] mx-auto px-5 py-14">
+          <PaymentReceivedDetails
+            view={{
+              ok: true,
+              receipt: { amount: 50, paidAt: "2026-12-28T18:00:00Z", cardBrand: "visa", cardLast4: "4242", receiptUrl: null },
+              rental: { vehicle: { year: 2021, make: "Toyota", model: "Camry", color: "Silver" }, weeklyRate: 325, startDate: "2026-12-29", market: "Tampa, FL" },
+              booking: { state: "reserved", pickup: { date: "2026-12-29", time: "11:30", label: "Tue 12/29 11:30 AM ET", location: "3500 E Hillsborough Ave, Tampa, FL 33610" } },
+            }}
+          />
+        </main>
+      </div>
+    );
+  }
   const paid = status === "paid";
   if (!paid) return <PaymentNotCompletedLive sessionId={session_id} />;
 

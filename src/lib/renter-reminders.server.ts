@@ -24,6 +24,7 @@
  * before anything is sent. No table, nothing sent.
  */
 import { slotIso, zoneDate, PICKUP_TIMEZONE } from "@/lib/pickup-schedule";
+import { dateOnly } from "@/lib/date-format";
 import { readReservationDetails } from "@/lib/reservations";
 import { tableMissing } from "@/lib/fleet-api.server";
 
@@ -74,8 +75,9 @@ export function textingHours(at: Date): boolean {
 
 /** "Wed 11/18" */
 export function dayLabel(date: string): string {
-  const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${date}T12:00:00Z`).getUTCDay()];
-  const [, mo, d] = date.split("-").map(Number);
+  const only = dateOnly(date) ?? date;
+  const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${only}T12:00:00Z`).getUTCDay()];
+  const [, mo, d] = only.split("-").map(Number);
   return `${wd} ${mo}/${d}`;
 }
 

@@ -7,6 +7,8 @@
 // file). This turns the submitted record into labelled rows; the server draws
 // them into a PDF the card can show on screen. Pure and browser-safe.
 
+import { fmtDate } from "@/lib/date-format";
+
 export type ApplicationRecord = Record<string, unknown>;
 export type SummaryRow = { label: string; value: string };
 export type SummarySection = { title: string; rows: SummaryRow[] };
@@ -20,10 +22,7 @@ const yn = (v: unknown): string | null => (v == null ? null : v ? "Yes" : "No");
 const date = (v: unknown): string | null => {
   const s = str(v);
   if (!s) return null;
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T12:00:00Z`) : new Date(s);
-  return Number.isNaN(d.getTime())
-    ? s
-    : d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: s.length === 10 ? "UTC" : "America/New_York" });
+  return fmtDate(s) || s;
 };
 const dateTime = (v: unknown): string | null => {
   const s = str(v);
