@@ -42,7 +42,7 @@ import { useInvalidateLedger, useLedgerVersion } from "@/lib/ledger-refresh";
 import { useLedgerSnapshot } from "@/lib/use-ledger-snapshot";
 import { useEasternDay } from "@/hooks/use-eastern-day";
 import { etToday } from "@/lib/money-rules";
-import { isDueToday } from "@/lib/due-today";
+import { isDueToday, isPastDueDay } from "@/lib/due-today";
 import { dealDueKeys, isDealScheduledRow, rentalMethodLabels, unbilledRows } from "@/lib/unbilled-rows";
 import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
@@ -162,10 +162,12 @@ export function paymentStatusLabel(p: { id?: string | null; status?: string | nu
     return reservationFeeRefundedDetail(refundReasonFromNotes(p.notes));
   }
   // An open charge due today (rent, a toll, ticket or fee) is Due Today until the ET day ends,
-  // even when a charge attempt already failed.
+  // even when a charge attempt already failed. After that day it is Overdue, failed or not.
   const st = String(p.status ?? "").toLowerCase();
   const due = String(dealDue ?? p.due_date ?? "").slice(0, 10);
-  if (["unpaid", "pending", "current", "upcoming", "overdue", "past_due", "late", "failed"].includes(st) && due && isDueToday(due) && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit") return "Due Today";
+  const openUnpaid = ["unpaid", "pending", "current", "upcoming", "overdue", "past_due", "late", "failed"].includes(st) && !isUnpaidReservationFee(p) && String(p.type ?? "") !== "deposit";
+  if (openUnpaid && due && isDueToday(due)) return "Due Today";
+  if (openUnpaid && due && isPastDueDay(due)) return "Overdue";
   return STATUS_LABEL[String(p.status ?? "")] ?? enumDisplayLabel(String(p.status ?? ""));
 }
 

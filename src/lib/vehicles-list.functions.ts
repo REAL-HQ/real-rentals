@@ -89,7 +89,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         body: z.string().max(40).optional().default("all"),
         partner: z.string().max(40).optional().default("all"),
         sort: z.string().max(20).optional().default("unit"),
-        /** all | listed | listing_ready | unlisted | rental_ready | not_ready */
+        /** all | listed | listing_ready | unlisted | retired | rental_ready | not_ready */
         ready: z.string().max(20).optional().default("all"),
         page: z.number().int().min(1).max(100000).optional().default(1),
         pageSize: z.number().int().min(1).max(100).optional().default(VEHICLE_LIST_PAGE_SIZE),
@@ -107,8 +107,9 @@ export const listVehicles = createServerFn({ method: "POST" })
     /**
      * The same scope for every query below: filters, minus readiness itself.
      * Archived and Retired cars leave the normal fleet view. The Unlisted
-     * chip still counts both, and selecting that chip — or Status Unlisted /
-     * Retired — asks for them with "include" or an explicit status.
+     * chip counts archived cars and the Retired chip counts retired cars.
+     * Selecting either chip, or Status Unlisted / Retired, asks for them
+     * with "include" or an explicit status.
      */
     const scoped = <T>(q: T, visibility: "hide" | "only-inactive" | "include" = "hide"): T => {
       // The client's builder type is not exported; these methods are all
@@ -144,7 +145,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         READINESS_SWEEP_MAX + 1,
       ),
       // Status All hides archived and retired rows from the list. The Unlisted
-      // count still has to see those rows, or the chip would always read 0.
+      // and Retired counts still have to see those rows, or the chips would always read 0.
       data.status === "all"
         ? scoped(supabaseAdmin.from("vehicles").select(READINESS_COLUMNS), "only-inactive").limit(
             READINESS_SWEEP_MAX + 1,
@@ -173,10 +174,9 @@ export const listVehicles = createServerFn({ method: "POST" })
     grade(sweepRows);
     if (data.status === "all") grade(inactiveRows);
 
-    // Selecting Unlisted from the normal view has to bring archived and
-    // retired rows back. Hiding them and then filtering to their ids would
-    // return nothing.
-    const pageVisibility = ready === "unlisted" && data.status === "all" ? "include" : "hide";
+    // Selecting Unlisted or Retired from the normal view has to bring those
+    // rows back. Hiding them and then filtering to their ids would return nothing.
+    const pageVisibility = (ready === "unlisted" || ready === "retired") && data.status === "all" ? "include" : "hide";
     let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }), pageVisibility);
     if (ready !== "all") {
       const matching = [...bandOf].filter(([, b]) => b === ready).map(([id]) => id);

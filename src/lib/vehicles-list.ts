@@ -60,13 +60,13 @@ export type VehicleListRow = {
  * and public.vehicle_listing_ready_missing enforce. Listed vs Listing Ready is
  * whether that car is also in the public catalog (vehicles_public: archived_at
  * empty and status outside retired, archived, sold, and for sale). Unlisted is
- * the archive band: vehicles.status = archived, and retired cars use the same
- * Unlisted pill so the row matches the Fleet Readiness count. Relist restores
- * archived cars; Return To Fleet restores retired cars. A band never changes
- * status and never gates a rental. Needs Setup is the not_ready band for a
- * working-fleet car that is missing rental details — never Unlisted.
+ * the archive band: vehicles.status = archived. Retired is its own band, matching
+ * the Vehicles header. Relist restores archived cars; Return To Fleet restores
+ * retired cars. A band never changes status and never gates a rental. Needs Setup
+ * is the not_ready band: status onboarding, or a working-fleet car missing rental
+ * details. Never Unlisted.
  */
-export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "rental_ready", "not_ready"] as const;
+export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "retired", "rental_ready", "not_ready"] as const;
 export type ReadinessBand = (typeof READINESS_BANDS)[number];
 export const READINESS_FILTERS = ["all", ...READINESS_BANDS] as const;
 
@@ -74,6 +74,7 @@ export const READINESS_LABEL: Record<ReadinessBand, string> = {
   listed: "Listed",
   listing_ready: "Listing Ready",
   unlisted: "Unlisted",
+  retired: "Retired",
   rental_ready: "Rental Ready",
   not_ready: "Needs Setup",
 };
@@ -83,13 +84,14 @@ export const READINESS_HINT: Record<ReadinessBand, string> = {
   listed: "On the public site. Rental Ready, with a published listing photo.",
   listing_ready: "Meets listing requirements, and is not on the public site.",
   unlisted: "Archived on purpose, so it is hidden from the public site. Relist puts it back.",
+  retired: "Retired from the working fleet.",
   rental_ready:
-    "Can be rented — year, make, model, a valid VIN and a weekly rate. No published photo yet.",
-  not_ready: "Missing something a rental needs.",
+    "Can be rented: year, make, model, a valid VIN and a weekly rate. No published photo yet.",
+  not_ready: "Onboarding, or missing something a rental needs.",
 };
 
 export function emptyReadinessCounts(): ReadinessCounts {
-  return { listed: 0, listing_ready: 0, unlisted: 0, rental_ready: 0, not_ready: 0 };
+  return { listed: 0, listing_ready: 0, unlisted: 0, retired: 0, rental_ready: 0, not_ready: 0 };
 }
 
 /** Stored status, folded the same way the public catalog compares it. */
@@ -120,10 +122,10 @@ export function isHiddenFromDefaultVehiclesView(v: { status?: unknown }): boolea
   return isRetiredVehicle(v) || isUnlistedVehicle(v as Record<string, unknown>);
 }
 
-/** Explicit Status or Unlisted-chip filters that bring hidden cars back. */
+/** Explicit Status or Unlisted/Retired-chip filters that bring hidden cars back. */
 export function vehiclesListShowsInactive(status: string, ready: string): boolean {
   if (status === "archived" || status === "retired") return true;
-  return status === "all" && ready === "unlisted";
+  return status === "all" && (ready === "unlisted" || ready === "retired");
 }
 
 /**
@@ -157,10 +159,11 @@ export function readinessBand(
   v: Record<string, unknown>,
   hasPublishedPhoto: boolean,
 ): ReadinessBand {
-  // Retired wins over archived_at and listing readiness so the row pill matches
-  // the Fleet Readiness Unlisted count. Availability still reads Retired.
-  // Unlisted is archived only, matching the Vehicles summary. Retired is its own status.
-  if (isUnlistedVehicle(v) || isRetiredVehicle(v)) return "unlisted";
+  // Unlisted is archived only, matching the Vehicles header. Retired is its own
+  // band. Onboarding stays Needs Setup even when rental details are already filled.
+  if (isRetiredVehicle(v)) return "retired";
+  if (isUnlistedVehicle(v)) return "unlisted";
+  if (vehicleStatusKey(v.status) === "onboarding") return "not_ready";
   if (!isRentalReady(v)) return "not_ready";
   if (!hasPublishedPhoto) return "rental_ready";
   return isPubliclyListedVehicle(v) ? "listed" : "listing_ready";

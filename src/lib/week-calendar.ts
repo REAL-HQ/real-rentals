@@ -858,7 +858,7 @@ export type DayCashBadge = {
   amount: string;
 };
 
-/** Soft-tinted daily total badges for a cash-flow day cell. Due/Failed always lead Paid. */
+/** Soft-tinted daily total badges for a cash-flow day cell. Due/Overdue always lead Paid. A failed attempt is a secondary note on the due day only. */
 export function dayCashBadges(day: Pick<WeekDay, "collected" | "remaining" | "scheduled" | "received">): DayCashBadge[] {
   const badges: DayCashBadge[] = [];
   const unpaid = day.scheduled.filter((item) => item.status !== "paid" && unpaidPortion(item) > 0.004);
@@ -866,9 +866,9 @@ export function dayCashBadges(day: Pick<WeekDay, "collected" | "remaining" | "sc
   const overdue = unpaid.some((item) => item.status === "overdue");
   if (day.remaining > 0.004) {
     const money = compactCalendarMoney(day.remaining);
-    if (failed) badges.push({ kind: "failed", label: `${money.compact} Failed`, title: `${money.exact} Failed`, amount: money.compact });
-    else if (overdue) badges.push({ kind: "overdue", label: `${money.compact} Overdue`, title: `${money.exact} Overdue`, amount: money.compact });
+    if (overdue) badges.push({ kind: "overdue", label: `${money.compact} Overdue`, title: `${money.exact} Overdue`, amount: money.compact });
     else badges.push({ kind: "due", label: `${money.compact} Due`, title: `${money.exact} Due`, amount: money.compact });
+    if (failed && !overdue) badges.push({ kind: "failed", label: "Failed", title: `${money.exact} Failed`, amount: "" });
   }
   if (day.collected > 0.004) {
     const money = compactCalendarMoney(day.collected);

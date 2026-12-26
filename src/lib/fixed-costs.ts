@@ -368,6 +368,8 @@ export type FixedCostTotals = {
   /** Bills plus the reserve. */
   withReserveMonthly: number;
   carCount: number;
+  /** Cars actually carrying a commercial insurance share (in service, on the policy). */
+  commercialCars: number;
   gpsMonthly: number;
   /** Fleet level tracker lines (Spare Trackers): billed but not charged to any one car. Part of gpsMonthly. */
   spareMonthly: number;
@@ -700,6 +702,7 @@ export function buildFixedCosts(input: {
       reserveMonthly,
       withReserveMonthly: round2(insuranceMonthly + gpsMonthly + reserveMonthly),
       carCount: cars.length,
+      commercialCars: cars.filter((c) => (c.roamly ?? 0) > 0).length,
       next30: round2(next30),
       undatedLines,
       missingInsurance: rows.filter((r) => r.kind === "insurance" && r.status === "missing").length,
