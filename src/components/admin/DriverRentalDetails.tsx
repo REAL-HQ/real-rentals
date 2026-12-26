@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { getBooking, type BookingDetail } from "@/lib/bookings.functions";
 import { fmtDate } from "@/lib/date-format";
 import { driverRentalFacts } from "./driver-rental-details";
+import { DealsTab } from "./DealsTab";
 
 export function DriverRentalDetails({ rentalId, applicationId, lookupLoading, lookupFailed }: {
   rentalId: string | null;
@@ -60,5 +61,6 @@ export function DriverRentalDetails({ rentalId, applicationId, lookupLoading, lo
       : <dl className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">{items.map(({ label, value }) => <div key={label} className="min-w-0">
         <dt className="mb-1 text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm font-medium text-foreground">{value}</dd>
       </div>)}</dl>}
+    {rentalId && facts?.money ? <div className="mt-5"><DealsTab rentalId={rentalId} /></div> : null}
   </section>;
 }

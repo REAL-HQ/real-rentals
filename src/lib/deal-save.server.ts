@@ -81,6 +81,11 @@ export async function createDealRecord(admin: any, opts: { form: DealForm; idemp
     if (conflict) throw new Error(conflict);
     const dealId = crypto.randomUUID();
     const deal = { ...dealFromForm(opts.form, { dealId, lineId: () => crypto.randomUUID() }), createdByActor: opts.actor.kind, source: SOURCE[opts.actor.kind], approvalRef: opts.form.approvalRef?.trim() || null };
+    for (const line of deal.lines) {
+      if (line.kind !== "fee_waiver" || line.waiverScope !== "charge" || line.dueOn || !line.targetPaymentId) continue;
+      const pay = p.m.payments.find((x) => x.id === line.targetPaymentId);
+      if (pay?.dueDate) line.dueOn = pay.dueDate;
+    }
     const rows = dealInsertRows(deal, { createdByUser: opts.actor.userId, idempotencyKey: opts.idempotencyKey, applicationId: p.m.applicationId, supersedesDealId: opts.supersedesDealId ?? null });
     const ins = await admin.from("rental_deals").insert(rows.deal);
     if (ins.error) throw new Error(ins.error.message);

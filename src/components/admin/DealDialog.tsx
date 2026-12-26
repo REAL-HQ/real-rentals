@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { AppSelect } from "@/components/ui/app-select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { HelpTip } from "./accounting/HelpTip";
 import { useInvalidateLedger } from "@/lib/ledger-refresh";
 import { etToday } from "@/lib/money-rules";
@@ -69,7 +69,6 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
       <DialogContent className="bg-white sm:max-w-3xl" data-testid="deal-dialog" onClick={(e) => e.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>{supersedesDealId ? "Edit Deal" : "New Deal"}</DialogTitle>
-          <DialogDescription>Check the preview before you save. The site changes on save.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 text-sm">
           {form.lines.map((l, i) => (

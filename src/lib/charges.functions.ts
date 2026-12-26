@@ -90,6 +90,8 @@ export type TollCharge = {
   vehicle_label?: string | null;
   /** "FDOT" (or "agency") when admin_fee is the toll agency's own fee, not ours (pass-through.ts agencyFeeNamed). */
   agency_fee?: string | null;
+  payment_status?: string | null;
+  payment_notes?: string | null;
 };
 
 /**
@@ -280,9 +282,10 @@ export const listTollCharges = createServerFn({ method: "POST" })
     // The agency's fee is named in the toll row's notes or in the notes of the payment it is billed on.
     const payIds = Array.from(new Set(rows.map((r: any) => r.payment_id).filter(Boolean)));
     const { data: payNoteRows } = payIds.length
-      ? await supabaseAdmin.from("payments").select("id,notes").in("id", payIds)
+      ? await supabaseAdmin.from("payments").select("id,notes,status").in("id", payIds)
       : { data: [] as any[] };
     const payNotes = new Map((payNoteRows ?? []).map((p: any) => [p.id, p.notes ?? null]));
+    const payStatus = new Map((payNoteRows ?? []).map((p: any) => [p.id, p.status ?? null]));
     const { agencyFeeNamed } = await import("@/lib/pass-through");
     const appById = new Map((apps ?? []).map((a: any) => [a.id, a.full_name]));
     const vehById = new Map(
@@ -306,6 +309,8 @@ export const listTollCharges = createServerFn({ method: "POST" })
       driver_name: r.application_id ? (appById.get(r.application_id) ?? null) : null,
       vehicle_label: vehById.get(r.vehicle_id) ?? null,
       agency_fee: agencyFeeNamed(r.notes, r.payment_id ? (payNotes.get(r.payment_id) as string | null) ?? null : null),
+      payment_status: r.payment_id ? (payStatus.get(r.payment_id) as string | null) ?? null : null,
+      payment_notes: r.payment_id ? (payNotes.get(r.payment_id) as string | null) ?? null : null,
     }));
   });
 

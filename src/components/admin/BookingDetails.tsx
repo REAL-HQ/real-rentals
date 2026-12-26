@@ -996,7 +996,7 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
                       <span className="font-medium text-[#111114]">
                   {titleCase(c.chargeType) ?? "Charge"}
                 </span>
-                <WaivedTag show={c.status === "waived" || String(c.status ?? "") === "written_off"} />
+                <WaivedTag show={c.status === "waived" || String(c.status ?? "") === "written_off" || isWaivedCharge({ status: c.paymentStatus, notes: c.paymentNotes })} />
                 <span className="text-[#55555E]">{c.agency ?? "—"}</span>
                 <span className="text-[#55555E]">{c.occurredAt ? fmtDate(c.occurredAt) : "—"}</span>
                 {/* The agency's own fee is in the total the renter pays; ours is added on top (pass-through.ts). */}

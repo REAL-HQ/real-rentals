@@ -195,6 +195,7 @@ export function dealFromForm(form: DealForm, ids: { dealId: string; lineId: (ind
           waiverPercent: mode === "percent" ? int(l.percent) : mode === "full" ? 100 : null,
           appliesFrom: scope === "charge" ? null : l.from ?? null,
           appliesThrough: scope === "range" ? l.through ?? null : null,
+          dueOn: scope === "charge" ? (l.due ?? (l.target?.startsWith("date:") ? l.target.slice(5) : null)) : null,
           creditReason: l.note?.trim() || null,
           label: l.note?.trim() || "Waiver",
           ...(scope === "charge" ? target(l.target) : { targetPaymentId: null, targetDueDate: null }),

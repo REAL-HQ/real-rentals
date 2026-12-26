@@ -23,6 +23,30 @@ const ACTION_LABEL: Record<string, string> = {
   link_created: "Link Created", link_sent: "Link Sent", link_deactivated: "Link Off", line_paid: "Paid", ended: "Ended",
 };
 const usdCents = (c: number | null) => (c == null ? "" : "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function shortDay(ymd: string | null | undefined): string {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return "";
+  const [, m, d] = ymd.slice(0, 10).split("-").map(Number);
+  return MONTHS[(m ?? 1) - 1] + " " + d;
+}
+function waiverFeeName(types: readonly string[] | null | undefined): string {
+  const list = types ?? [];
+  if (!list.length || list.includes("all")) return "All Fees";
+  if (list.length === 1 && list[0] === "late_fee") return "Late Fees";
+  return list.map((t) => FEE_WAIVER_LABEL[t as FeeWaiverType] ?? t).join(", ");
+}
+/** "Late Fees Waived · Since Dec 1", "Cleaning Waived · Dec 25", "Toll Fee 50% Off · Dec 1 - Dec 31". */
+export function waiverLineSummary(l: DealLine): string {
+  const name = waiverFeeName(l.feeTypes);
+  const mode = l.waiverMode ?? "full";
+  const head = mode === "percent" ? name + " " + (l.waiverPercent ?? 0) + "% Off"
+    : mode === "amount" ? name + " " + usdCents(l.amountCents) + " Off"
+    : name + " Waived";
+  if (l.waiverScope === "standing" && l.appliesFrom) return head + " · Since " + shortDay(l.appliesFrom);
+  if (l.waiverScope === "range" && l.appliesFrom && l.appliesThrough) return head + " · " + shortDay(l.appliesFrom) + " - " + shortDay(l.appliesThrough);
+  const day = l.dueOn ?? l.targetDueDate ?? l.appliesFrom;
+  return day ? head + " · " + shortDay(day) : head;
+}
 
 /** One line in plain words: "Waive Days Dec 14, 2026 - Dec 15, 2026". */
 export function dealLineSummary(l: DealLine): string {
@@ -38,12 +62,7 @@ export function dealLineSummary(l: DealLine): string {
     case "rate_change": return DEAL_LINE_LABEL[l.kind] + " to " + usdCents(l.newWeeklyRateCents) + "/Week from " + dealDateLabel(l.appliesFrom);
     case "pass_through": return DEAL_LINE_LABEL[l.kind] + " " + usdCents(l.passThroughCents) + " plus " + usdCents(l.ourFeeCents) + due;
     case "late_fee_cap": return DEAL_LINE_LABEL[l.kind] + " at " + (l.capDays ?? 0) + " Days";
-    case "fee_waiver": {
-      const fees = (l.feeTypes ?? []).map((t) => FEE_WAIVER_LABEL[t as FeeWaiverType] ?? t).join(", ") || "Fees";
-      const scope = l.waiverScope === "standing" ? " Standing" : l.waiverScope === "range" ? range : l.waiverScope === "charge" ? " Charge" : "";
-      const mode = l.waiverMode === "percent" ? " " + (l.waiverPercent ?? 0) + "%" : l.waiverMode === "amount" ? " " + usdCents(l.amountCents) : " Full";
-      return DEAL_LINE_LABEL[l.kind] + " " + fees + scope + mode;
-    }
+    case "fee_waiver": return waiverLineSummary(l);
     default: return DEAL_LINE_LABEL[l.kind] + (l.amountCents != null ? " " + usdCents(l.amountCents) : "");
   }
 }
@@ -119,10 +138,7 @@ export function DealsTab({ rentalId, onHasDeal }: { rentalId: string; onHasDeal?
                 <StatusPill status={deal.status} tone={deal.status === "active" ? "green" : "neutral"}>{STATUS_LABEL[deal.status] ?? deal.status}</StatusPill>
                 <span className="text-[12px] text-[#55555E]">Agreed {dealDateLabel(deal.agreedOn)} · {deal.approvedBy}</span>
                 {deal.status === "active" && deal.lines.some((l) => standingWaiverOpen({ waiverScope: l.waiverScope ?? null, appliesThrough: l.appliesThrough }, etToday())) ? (
-                  <>
-                    <StatusPill status="active" tone="green">Active</StatusPill>
-                    <button type="button" className="text-[13px] font-medium text-[#3B5BDB]" data-testid="end-waiver" onClick={() => void endWaiver(deal.id)}>End</button>
-                  </>
+                  <button type="button" className="text-[13px] font-medium text-[#3B5BDB]" data-testid="end-waiver" onClick={() => void endWaiver(deal.id)}>End</button>
                 ) : null}
                 {deal.status === "active" ? <button type="button" className="ml-auto text-[13px] text-[#D03020]" onClick={() => void cancel(deal.id)}>Cancel</button> : null}
               </div>

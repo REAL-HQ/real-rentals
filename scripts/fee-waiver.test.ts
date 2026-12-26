@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { applyDeals, type DealLine, type DealRecord } from "@/lib/deal-schedule";
 import { dealFromForm, validateDealForm, type DealForm } from "@/lib/deal-form";
+import { dealLineSummary } from "../src/components/admin/DealsTab";
 import { feeTypeOfCharge, waivedDollars, waiverActiveOn, waiverMatchesCharge, FEE_WAIVER_TYPES } from "@/lib/fee-waiver";
 import { applyWaiverToOpenCharges, endStandingWaiver, applyWaiverToNewCharge } from "@/lib/fee-waiver.server";
 import { earningsConsistency } from "@/lib/earnings-consistency";
@@ -294,5 +295,24 @@ describe("copy", () => {
     expect(ui).toContain("Standing");
     expect(ui).toContain("end-waiver");
     expect(ui).not.toContain("\u2014");
+    expect(readFileSync("src/components/admin/DealDialog.tsx", "utf8")).not.toContain("Check the preview before you save");
+  });
+  test("waiver summaries are short Title Case lines", () => {
+    expect(dealLineSummary(line({ id: "s1", kind: "fee_waiver", feeTypes: ["late_fee"], waiverScope: "standing", waiverMode: "full", appliesFrom: "2026-12-01" }))).toBe("Late Fees Waived · Since Dec 1");
+    expect(dealLineSummary(line({ id: "s2", kind: "fee_waiver", feeTypes: ["cleaning"], waiverScope: "charge", waiverMode: "full", dueOn: "2026-12-25" }))).toBe("Cleaning Waived · Dec 25");
+    expect(dealLineSummary(line({ id: "s3", kind: "fee_waiver", feeTypes: ["toll_fee"], waiverScope: "range", waiverMode: "percent", waiverPercent: 50, appliesFrom: "2026-12-01", appliesThrough: "2026-12-31" }))).toBe("Toll Fee 50% Off · Dec 1 - Dec 31");
+  });
+  test("the schema change is drizzle migration 0034, journaled with a snapshot", () => {
+    expect(readFileSync("drizzle/migrations/0034_fee_waivers.sql", "utf8")).toContain("fee_waiver");
+    const journal = JSON.parse(readFileSync("drizzle/migrations/meta/_journal.json", "utf8"));
+    expect(journal.entries.find((e: { idx: number }) => e.idx === 34)).toMatchObject({ idx: 34, tag: "0034_fee_waivers", breakpoints: true });
+    expect(readFileSync("drizzle/migrations/meta/0034_snapshot.json", "utf8")).toContain("cb332436-0688-4e94-ac5c-31850c80f0b0");
+  });
+  test("booking details, driver profile, Payments and Charges show the waiver", () => {
+    expect(readFileSync("src/components/admin/BookingDetails.tsx", "utf8")).toContain("<DealsTab rentalId={rentalId}");
+    expect(readFileSync("src/components/admin/DriverRentalDetails.tsx", "utf8")).toContain("<DealsTab rentalId={rentalId}");
+    expect(readFileSync("src/components/admin/PaymentsPanel.tsx", "utf8")).toContain("<WaivedTag show={isWaivedCharge(p)} />");
+    expect(readFileSync("src/components/admin/ChargesPanel.tsx", "utf8")).toContain("isWaivedCharge");
+    expect(readFileSync("src/components/admin/BookingDetails.tsx", "utf8")).toContain("WaivedTag");
   });
 });
