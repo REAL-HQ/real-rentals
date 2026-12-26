@@ -1,7 +1,13 @@
 // Server I/O for already-rented vehicle agreement guards and auto-expiry.
 // Voiding goes through esign.server.ts voidDocument. Never a parallel path.
 import { isUnsignedRentalAgreement, type UnsignedAgreementFacts } from "@/lib/unsigned-agreements";
-import { rentedVehicleSendBlocker, VEHICLE_ALREADY_RENTED } from "@/lib/rented-vehicle-agreements";
+import {
+  rentedVehicleSendBlocker,
+  reservedVehicleSendBlocker,
+  vehicleAssignBlocker,
+  VEHICLE_ALREADY_RENTED,
+  VEHICLE_ALREADY_RESERVED,
+} from "@/lib/rented-vehicle-agreements";
 
 type Admin = any;
 
@@ -11,6 +17,52 @@ export async function loadActiveRentalsOnVehicle(admin: Admin, vehicleId: string
   const res = await admin.from("rentals").select("id,application_id,vehicle_id,status").eq("vehicle_id", vehicleId).eq("status", "active").limit(20);
   if (res?.error) throw new Error("Could not read rentals for this vehicle.");
   return (res?.data ?? []) as any[];
+}
+
+const HOLDING = ["pending_reservation", "reserved", "on_hold", "active"];
+
+/** Rentals holding this car right now (paid reservation, hold or active). */
+export async function loadHoldingRentalsOnVehicle(admin: Admin, vehicleId: string): Promise<Array<{ id: string; application_id: string | null; vehicle_id: string | null; status: string | null }>> {
+  const res = await admin.from("rentals").select("id,application_id,vehicle_id,status").eq("vehicle_id", vehicleId).in("status", HOLDING).limit(20);
+  if (res?.error) throw new Error("Could not read rentals for this vehicle.");
+  return (res?.data ?? []) as any[];
+}
+
+/**
+ * Preview and send: "Vehicle Already Reserved" when another renter already
+ * paid the Reservation Fee for this car. Amendments skip it.
+ */
+export async function reservedVehicleAgreementBlocker(
+  admin: Admin,
+  input: { applicationId: string; vehicleId: string | null | undefined; amendment?: unknown },
+): Promise<string | null> {
+  const vehicleId = String(input.vehicleId ?? "").trim();
+  if (!vehicleId) return null;
+  try {
+    const held = await loadHoldingRentalsOnVehicle(admin, vehicleId);
+    return reservedVehicleSendBlocker({ applicationId: input.applicationId, vehicleId, holdingRentals: held, amendment: input.amendment });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Staff vehicle assignment (driver profile picker, Available Cars board):
+ * refused only when another renter already paid to reserve or is renting the
+ * car. Unpaid agreements on the same car never block (multi-assign until paid).
+ * A read failure refuses: assignment is never written blind.
+ */
+export async function assertVehicleAssignable(admin: Admin, input: { applicationId: string; vehicleId: string | null | undefined }): Promise<void> {
+  const vehicleId = String(input.vehicleId ?? "").trim();
+  if (!vehicleId) return;
+  let held: Awaited<ReturnType<typeof loadHoldingRentalsOnVehicle>>;
+  try {
+    held = await loadHoldingRentalsOnVehicle(admin, vehicleId);
+  } catch {
+    throw new Error("Could not check whether this car is free. Try again.");
+  }
+  const why = vehicleAssignBlocker({ applicationId: input.applicationId, vehicleId, holdingRentals: held });
+  if (why) throw new Error(why);
 }
 
 /** Preview and send share this check. Amendments skip it. */
@@ -50,8 +102,10 @@ async function voidOne(admin: Admin, id: string, reason: string): Promise<boolea
 }
 
 /**
- * Void competing unsigned rental agreements on a vehicle once another renter
- * has signed or the car is actively rented. The kept renter's own unsigned
+ * Void competing unsigned rental agreements on a vehicle once the car is
+ * actively rented. Never called on signing alone: until a renter signs AND
+ * pays the Reservation Fee every assigned applicant stays in the race
+ * (multi-assign until paid, docs/first-to-pay.md). The kept renter's own unsigned
  * addenda stay. Notice documents are left alone.
  */
 export async function expireCompetingUnsignedAgreements(
@@ -100,4 +154,4 @@ export async function expireCompetingUnsignedAgreements(
   return { expired };
 }
 
-export { VEHICLE_ALREADY_RENTED };
+export { VEHICLE_ALREADY_RENTED, VEHICLE_ALREADY_RESERVED };

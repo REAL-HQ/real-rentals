@@ -129,6 +129,12 @@ has an approval on record, FLEET may send the agreement without
   FLEET's automated approval (no actor, `decided_by: "FLEET (automated)"`).
   An applicant with no such entry, or not Approved, still needs
   `terms_confirmation` (400 `terms_confirmation is required.`).
+- Multi-assign until paid (docs/first-to-pay.md): other applicants with the
+  same car on an unpaid agreement never block a send. A car another renter
+  already paid to reserve (Pending Reservation, Reserved, On Hold) or is renting
+  is refused with `409 { ok: false, status: "car_taken", blockers }` ("Vehicle
+  Already Reserved" / "Vehicle Already Rented"), before any other check on the
+  terms, and nothing is sent.
 - Every other check still runs: FLEET auth, Approved status, the internal DNC
   List (409, nothing sent), no agreement already out or signed, the agreement
   blockers (vehicle, weekly rate, start date, template…), and the same

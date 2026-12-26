@@ -85,7 +85,7 @@ export const updateApplicationLifecycle = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: before, error: readError } = await supabaseAdmin
       .from("applications")
-      .select("id,status,contacted_at,notes")
+      .select("id,status,contacted_at,notes,vehicle_id")
       .eq("id", data.id)
       .is("deleted_at", null)
       .maybeSingle();
@@ -149,6 +149,13 @@ export const updateApplicationLifecycle = createServerFn({ method: "POST" })
     // first contact is never overwritten.
     if (patch.contacted_at) {
       patch.contacted_at = before.contacted_at ?? new Date().toISOString();
+    }
+    // Multi-assign until paid (docs/first-to-pay.md): the same available car may
+    // go to several approved applicants, but never one another renter already
+    // paid to reserve or is renting. Checked live, only when the car changes.
+    if (typeof patch.vehicle_id === "string" && patch.vehicle_id !== ((before as { vehicle_id?: string | null }).vehicle_id ?? null)) {
+      const { assertVehicleAssignable } = await import("@/lib/rented-vehicle-agreements.server");
+      await assertVehicleAssignable(supabaseAdmin, { applicationId: data.id, vehicleId: patch.vehicle_id });
     }
     let query = supabaseAdmin
       .from("applications")

@@ -848,12 +848,19 @@ async function prepareAgreement(admin: any, applicationId: string, prep?: Agreem
   if (!prep && !amendment && lib?.key === DEFAULT_LIBRARY_KEY) prep = await autoSendPrep(admin, applicationId);
   const built = await buildMergeData(admin, applicationId, vehicleId, prep, amendment?.weeklyRate, amendment?.swap);
   if (!amendment) {
-    const { rentedVehicleAgreementBlocker } = await import("@/lib/rented-vehicle-agreements.server");
-    const why = await rentedVehicleAgreementBlocker(admin, {
+    // Multi-assign until paid: other unpaid agreements on this car never
+    // block; a car another renter is renting or already paid to reserve does.
+    const { rentedVehicleAgreementBlocker, reservedVehicleAgreementBlocker } = await import("@/lib/rented-vehicle-agreements.server");
+    const carInput = {
       applicationId,
       vehicleId: built.namedVehicleId ?? (built.app?.vehicle_id as string | null) ?? vehicleId ?? null,
-    });
-    if (why) built.blockers.push({ field: "vehicle_id", label: "Vehicle Already Rented", why });
+    };
+    const [rented, reserved] = await Promise.all([
+      rentedVehicleAgreementBlocker(admin, carInput),
+      reservedVehicleAgreementBlocker(admin, carInput),
+    ]);
+    if (rented) built.blockers.push({ field: "vehicle_id", label: "Vehicle Already Rented", why: rented });
+    else if (reserved) built.blockers.push({ field: "vehicle_id", label: "Vehicle Already Reserved", why: reserved });
   }
   const tpl = lib ? await libraryWithDraft(admin, lib) : (saved as { body: string; meta: TemplateMeta });
   let tplBody = tpl.body;
@@ -1739,6 +1746,8 @@ export type SigningView = {
   /** False when this signer already has text consent. The page renders no checkbox then. */
   sms_consent_needed: boolean;
   expired?: boolean;
+  /** Another renter already paid to reserve (or is renting) this car: no signing form. */
+  car_taken?: boolean;
   source?: string;
   source_pdf?: SourcePdfClient | null;
   /** Sent from Admin Documents to a named recipient: the signed copy goes to them and REAL RENTALS, not an insurer. */
@@ -1757,7 +1766,7 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
     const { data: direct } = await supabaseAdmin
       .from("agreements")
       .select(
-        "id,application_id,title,body,status,signer_name,signed_at,merge_data,company_signer_name,token_expires_at,viewed_at,source,metadata",
+        "id,application_id,vehicle_id,title,body,status,signer_name,signed_at,merge_data,company_signer_name,token_expires_at,viewed_at,source,metadata",
       )
       .eq("token_hash", hash)
       .maybeSingle();
@@ -1778,7 +1787,7 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
       }
       const { data: doc } = await supabaseAdmin
         .from("agreements")
-        .select("id,application_id,title,body,status,signer_name,signed_at,merge_data,company_signer_name,token_expires_at,viewed_at,source,metadata")
+        .select("id,application_id,vehicle_id,title,body,status,signer_name,signed_at,merge_data,company_signer_name,token_expires_at,viewed_at,source,metadata")
         .eq("id", recipient.document_id)
         .maybeSingle();
       ag = doc;
@@ -1802,6 +1811,12 @@ export const getAgreementByToken = createServerFn({ method: "POST" })
     if (ag.status === "voided") return null;
     if (ag.token_expires_at && new Date(ag.token_expires_at as string).getTime() < Date.now()) {
       return { ...base, sms_consent_needed: false, expired: true };
+    }
+    // Multi-assign until paid: another renter already signed and paid to
+    // reserve this car (or it is out on rent). Show the Car Taken message
+    // instead of the signing form.
+    if (ag.status !== "signed" && (await signingCarTaken(supabaseAdmin, ag as any))) {
+      return { ...base, sms_consent_needed: false, car_taken: true };
     }
     if (ag.status === "sent" && !ag.viewed_at) {
       const now = new Date().toISOString();
@@ -2033,13 +2048,25 @@ async function signingSmsOffer(
 }
 
 /**
- * First To Pay: an agreement marked Car Taken (someone else paid the
- * Reservation Fee first) cannot be signed. Status stays as it was (never
- * voided); staff send an updated agreement for another car.
+ * First To Pay / multi-assign until paid: an agreement cannot be signed when
+ * its car is no longer this renter's to claim: marked Car Taken, or (live
+ * check) another renter already holds the car with a paid reservation, hold
+ * or active rental. Status stays as it was (never voided); staff send an
+ * updated agreement for another car. Standalone documents only honor the
+ * Car Taken mark.
  */
-async function refuseCarTaken(ag: unknown): Promise<void> {
-  const { isCarTaken, CAR_TAKEN_SIGN_MESSAGE } = await import("@/lib/first-to-pay");
-  if (isCarTaken(ag as { metadata?: unknown })) throw new Error(CAR_TAKEN_SIGN_MESSAGE);
+export async function signingCarTaken(admin: any, ag: { application_id?: string | null; vehicle_id?: string | null; metadata?: unknown; source?: string | null } | null | undefined): Promise<boolean> {
+  if (!ag) return false;
+  const { isCarTaken } = await import("@/lib/first-to-pay");
+  if (isCarTaken(ag as { metadata?: unknown })) return true;
+  if (ag.source === "standalone" || ag.source === "owner") return false;
+  const { carTakenRefusal } = await import("@/lib/first-to-pay.server");
+  return (await carTakenRefusal(admin, ag)) !== null;
+}
+
+async function refuseCarTaken(admin: any, ag: unknown): Promise<void> {
+  const { CAR_TAKEN_SIGN_MESSAGE } = await import("@/lib/first-to-pay");
+  if (await signingCarTaken(admin, ag as any)) throw new Error(CAR_TAKEN_SIGN_MESSAGE);
 }
 
 function claimError(result: string): never {
@@ -2067,7 +2094,7 @@ export const signAgreement = createServerFn({ method: "POST" })
     const hash = await hashToken(data.token);
     const { data: byAgreement } = await supabaseAdmin
       .from("agreements")
-      .select("id,application_id,body,source,status,token_expires_at,metadata")
+      .select("id,application_id,vehicle_id,body,source,status,token_expires_at,metadata")
       .eq("token_hash", hash)
       .maybeSingle();
     let ag = byAgreement;
@@ -2081,7 +2108,7 @@ export const signAgreement = createServerFn({ method: "POST" })
         .maybeSingle();
       if (!recipient || recipient.token_revoked_at || recipient.status === "signed") throw new Error("This signing link is no longer valid");
       if (recipient.token_expires_at && new Date(recipient.token_expires_at as string).getTime() < Date.now()) throw new Error("This signing link has expired — please ask us to resend it");
-      const { data: doc } = await supabaseAdmin.from("agreements").select("id,application_id,body,status,source,token_expires_at,metadata").eq("id", recipient.document_id).maybeSingle();
+      const { data: doc } = await supabaseAdmin.from("agreements").select("id,application_id,vehicle_id,body,status,source,token_expires_at,metadata").eq("id", recipient.document_id).maybeSingle();
       if (!doc || doc.status === "voided" || doc.status === "signed") throw new Error("This signing link is no longer valid");
       ag = doc;
       recipientId = recipient.id as string;
@@ -2090,7 +2117,7 @@ export const signAgreement = createServerFn({ method: "POST" })
       recipientId = (recipient?.id as string | undefined) ?? null;
     }
     if (!ag || (ag as { source?: string }).source === "owner") throw new Error("This signing link is no longer valid");
-    await refuseCarTaken(ag);
+    await refuseCarTaken(supabaseAdmin, ag);
     const standalone = (ag as { source?: string }).source === "standalone";
     if (standalone) refuseStandaloneLink(ag as { status?: string | null; token_expires_at?: string | null });
     if (!standalone && data.adoption && !data.adoption.initials) {
@@ -2216,11 +2243,14 @@ export const signMyAgreement = createServerFn({ method: "POST" })
     // to someone else simply isn't found. The emailed link is left intact.
     const { data: own } = await context.supabase
       .from("agreements")
-      .select("id,status,application_id,body,source,token_expires_at,metadata")
+      .select("id,status,application_id,vehicle_id,body,source,token_expires_at,metadata")
       .eq("id", data.agreementId)
       .maybeSingle();
     if (!own) throw new Error("Agreement not found");
-    await refuseCarTaken(own);
+    {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await refuseCarTaken(supabaseAdmin, own);
+    }
     const standalone = (own as { source?: string }).source === "standalone";
     if (standalone) refuseStandaloneLink(own as { status?: string | null; token_expires_at?: string | null });
     if (!standalone && data.adoption && !data.adoption.initials) {
