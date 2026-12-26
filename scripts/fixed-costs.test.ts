@@ -223,7 +223,7 @@ describe("per car costs and net goal", () => {
 
   test("totals split Roamly from renter policies and add the reserve", () => {
     const r = buildFixedCosts({ today: "2026-11-28", vehicles, rentals, items });
-    expect(r.totals).toMatchObject({ roamlyMonthly: 666.4, renterPolicyMonthly: 345.19, carCount: 3, reserveMonthly: 300 });
+    expect(r.totals).toMatchObject({ roamlyMonthly: 666.4, renterPolicyMonthly: 345.19, carCount: 3, commercialCars: 3, reserveMonthly: 300 });
     expect(r.totals.insuranceMonthly).toBe(1011.59);
     expect(r.totals.gpsMonthly).toBe(Math.round((13.95 * 3 + 83.7) * 100) / 100);
     expect(r.totals.withReserveMonthly).toBe(Math.round((r.totals.grandMonthly + 300) * 100) / 100);

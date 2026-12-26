@@ -235,13 +235,15 @@ function SwapNotice({ v }: { v: VehicleListRow }) {
  * light fill, 1px border, text in that hue.
  *
  * Listed uses the green success pill. Listing Ready uses the light yellow
- * pending pill. Unlisted uses the gray Archived pill. Rental Ready uses the
- * amber warning pill. Needs Setup uses the red attention pill.
+ * pending pill. Unlisted uses the gray Archived pill. Retired uses the red
+ * attention pill. Rental Ready uses the amber warning pill. Needs Setup uses
+ * the red attention pill.
  */
 const READINESS_BADGE: Record<ReadinessBand, "success" | "pending" | "neutral" | "warning" | "attention"> = {
   listed: "success",
   listing_ready: "pending",
   unlisted: "neutral",
+  retired: "attention",
   rental_ready: "warning",
   not_ready: "attention",
 };
@@ -249,6 +251,7 @@ const READINESS_DOT: Record<ReadinessBand, string> = {
   listed: "bg-success",
   listing_ready: "bg-[#E6B325]",
   unlisted: "bg-muted-foreground",
+  retired: "bg-destructive",
   rental_ready: "bg-warning-foreground",
   not_ready: "bg-destructive",
 };
