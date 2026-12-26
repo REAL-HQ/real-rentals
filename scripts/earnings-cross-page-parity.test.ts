@@ -81,7 +81,8 @@ describe("fixture month cross-page math", () => {
     const full = Math.round(collectedFullInRange(payments, "2026-12-01", TODAY).total * 100);
     const revenue = Math.round(collectedRevenueInRange(payments, "2026-12-01", TODAY, pass).total * 100);
     expect(withCharge.revenueCents).toBe(revenue);
-    expect(missingCharge.revenueCents).toBe(revenue);
+    // A Stripe row is not added again when its charge is missing from the list.
+    expect(missingCharge.revenueCents).toBe(0);
     expect(full).toBe(revenue);
     expect(withCharge.vehicles.find((v) => v.id === "new")?.incomeCents).toBe(35000);
   });

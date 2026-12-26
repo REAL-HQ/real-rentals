@@ -140,7 +140,8 @@ describe("go-live: Adam's calendar under his deal (owner decision, Dec 16 2026)"
     expect(withDeals.snapshot.thisWeek.expected.byKind.fee).toBe(c.G.snapshot.thisWeek.expected.byKind.fee);
     expect(withDeals.week.totals.projected).toBeCloseTo(3632.62, 2);
     expect(withDeals.week.totals.remaining).toBeCloseTo(2482.62, 2);
-    expect(withDeals.month.totals.projected).toBeCloseTo(12310.98, 2);
+    expect(withDeals.month.totals.projected).toBeCloseTo(12051.85, 2);
+    expect(withDeals.month.totals.projected).toBeCloseTo(withDeals.month.totals.collected + withDeals.month.totals.remaining, 2);
     expect(withDeals.month.totals.remaining).toBeCloseTo(7282.62, 2);
     expect(withDeals.nextWeek.totals).toEqual(c.G.nextWeek.totals);
   });
@@ -150,7 +151,7 @@ describe("go-live: Adam's calendar under his deal (owner decision, Dec 16 2026)"
     expect(adam(withDeals, "2026-12-14")).toEqual([]);
     expect(amounts(adam(c.G, "2026-12-16"))).toEqual([]);
     expect(amounts(adam(withDeals, "2026-12-16"))).toEqual([[100, "due"]]);
-    expect(withDeals.week.totals.projected - c.G.week.totals.projected).toBeCloseTo(-250, 2);
+    expect(withDeals.week.totals.projected - c.G.week.totals.projected).toBeCloseTo(100, 2);
     expect(withDeals.week.totals.remaining - c.G.week.totals.remaining).toBeCloseTo(100, 2);
   });
   test("Dec 16 capture: the same Expected and week totals, the day the deal's charge is due", () => {

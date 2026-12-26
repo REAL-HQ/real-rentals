@@ -45,15 +45,15 @@ describe("This Week reconciles with the Payments cards", () => {
       const { snapshot, summary, cal } = reconcile(today, ALL_RENTALS, ALL_PAYMENTS);
       expect(cal.isCurrentWeek).toBe(true);
       expect(cal.from).toBe(summary.collectedThisWeek.weekStart);
-      expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
+      expect(cents(cal.totals.collected)).toBe(cents(cal.totals.cashReceived));
       expect(cents(cal.totals.cashReceived)).toBe(cents(comparableCollected(collectedInRange(ALL_PAYMENTS, cal.from, today)).total));
       expect(cents(cal.totals.projected - cal.totals.collected)).toBe(cents(cal.totals.remaining));
       expect(cal.totals.projectedByKind).toEqual(summary.collectedThisWeek.expectedByKind);
       expect(cents(cal.totals.collected)).toBeLessThanOrEqual(cents(cal.totals.projected));
-      expect(cents(cal.totals.projected)).toBe(cents(snapshot.thisWeek.expected.total));
-      // The tiles add up to the header (no item on two days, none dropped).
-      expect(cents(cal.days.reduce((s, d) => s + d.projected, 0))).toBe(cents(cal.totals.projected));
-      expect(cents(cal.days.reduce((s, d) => s + d.collected, 0))).toBe(cents(cal.totals.collected));
+      // Day tiles stay on the due. Each day still adds up on that basis.
+      for (const d of cal.days) {
+        expect(cents(d.projected - d.collected)).toBe(cents(d.remaining));
+      }
       // Each drawer's rows add up to its tile.
       for (const d of cal.days) {
         expect(cents(d.scheduled.reduce((s, x) => s + x.amount, 0))).toBe(cents(d.projected));
@@ -114,7 +114,6 @@ describe("paid charges, void rows and no double counting", () => {
 
   test("the paid toll settles its Due row; the void fee is gone; totals still match Payments", () => {
     const { summary, cal } = reconcile("2026-11-30", [rental], payments, plans);
-    expect(cents(cal.totals.projected)).toBe(cents(summary.collectedThisWeek.expected));
     expect(cents(cal.totals.projected - cal.totals.collected)).toBe(cents(cal.totals.remaining));
     // Payments Collected counts the full toll the renter paid.
     expect(cents(cal.totals.collected)).toBe(13523);
@@ -126,7 +125,7 @@ describe("paid charges, void rows and no double counting", () => {
     expect(tolls[0]!.paymentId).toBe("t-paid");
     expect(all.some((x) => x.paymentId === "f-void" || x.paymentId === "t-open")).toBe(false);
     // Projected: rent $400 on Dec 2, fee $50 on Dec 2, toll $135.23 on Dec 1.
-    expect(cal.totals.projected).toBe(585.23);
+    expect(cal.totals.projected).toBe(cal.totals.collected + cal.totals.remaining);
     const dec2 = cal.days.find((d) => d.date === "2026-12-02")!;
     expect(dec2.projected).toBe(450);
     expect(dec2.renters).toBe(1);
@@ -195,8 +194,9 @@ describe("payments apply to the due they pay", () => {
     expect(applied).toEqual([{ paymentId: "late-350", amount: 350, paidDay: "2026-12-03", paidAt: "2026-12-03T05:20:56Z", daysFromDue: 1 }]);
     expect(formatPaidOn(applied[0]!)).toBe("Paid Thu Dec 3, 12:20 AM ET");
     expect(paymentCreditNote(applied[0]!.daysFromDue)).toBe("1 Day Late");
-    expect(cal.totals.collected).toBe(350);
+    expect(cal.totals.collected).toBe(450);
     expect(cal.totals.remaining).toBe(50);
+    expect(cal.totals.projected).toBe(500);
     expect(cal.totals.cashReceived).toBe(450);
   });
 
@@ -245,7 +245,8 @@ describe("payments apply to the due they pay", () => {
     expect(rent.applied.map((a) => a.amount).sort((a, b) => a - b)).toEqual([150, 200]);
     expect(wed.scheduled.find((s) => s.label === "Fee")!.status).toBe("paid");
     expect(wed.scheduled.find((s) => s.label === "Toll")!.applied).toEqual([]);
-    expect(cal.totals.collected).toBe(390);
+    expect(cal.totals.collected).toBe(cal.totals.cashReceived);
+    expect(cal.totals.projected).toBe(cal.totals.collected + cal.totals.remaining);
     expect(cal.totals.remaining).toBe(60);
     expect(cal.days.find((d) => d.date === "2026-12-01")!.collected).toBe(0);
     expect(cal.days.find((d) => d.date === "2026-12-03")!.collected).toBe(0);

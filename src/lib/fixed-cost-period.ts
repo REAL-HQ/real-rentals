@@ -8,7 +8,7 @@
  */
 import { etDay } from "@/lib/money-rules";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
-import { isInFleet, monthlyAmount, type FixedCostItem, type FixedCostVehicle } from "@/lib/fixed-costs";
+import { evenShares, isInFleet, monthlyAmount, type FixedCostItem, type FixedCostVehicle } from "@/lib/fixed-costs";
 import { overviewMonthShare } from "@/lib/overview-car-share";
 
 const MONTHS: Record<string, string> = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
@@ -119,12 +119,13 @@ export function periodFixedCosts(input: {
     if (day.slice(0, 7) !== input.month) continue;
     const covered = policyCarsOnDay(input.vehicles, day, change);
     if (covered.length && dailyFleet) {
-      const share = dailyFleet / covered.length;
-      for (const v of covered) {
+      const shares = evenShares(dailyFleet, covered.length);
+      covered.forEach((v, i) => {
+        const share = shares[i] ?? 0;
         if (isOnboardingVehicle(v.status)) overheadCommercial += share;
         else if (byCar[v.id]) byCar[v.id]!.commercial += share;
         else overheadCommercial += share;
-      }
+      });
     }
     for (const policy of input.renterPolicies) {
       const rental = input.rentals.find((r) => r.id === policy.rentalId);
@@ -139,6 +140,7 @@ export function periodFixedCosts(input: {
       else overheadCommercial += daily;
     }
   }
+  let spare = input.spareMonthly;
   for (const car of input.cars) {
     const vehicle = input.vehicles.find((v) => v.id === car.vehicleId);
     const gps = car.gps ?? 0;
@@ -151,12 +153,28 @@ export function periodFixedCosts(input: {
     const born = car.createdAt ?? vehicle?.created_at ?? null;
     const from = installed && (!born || installed > String(born).slice(0, 10)) ? installed : born;
     const share = overviewMonthShare({ month: input.month, createdAt: from, status: car.status ?? vehicle?.status });
-    byCar[car.vehicleId]!.gps = round2(gps * share);
+    const charged = round2(gps * share);
+    byCar[car.vehicleId]!.gps = charged;
+    // A billed tracker counts every day of the month: on the car, or as a spare
+    // for the days before the car (or the install) existed.
+    spare += Math.max(0, gps - charged);
   }
   for (const id of Object.keys(byCar)) {
     byCar[id] = { commercial: round2(byCar[id]!.commercial), renter: round2(byCar[id]!.renter), gps: byCar[id]!.gps };
   }
-  return { byCar, overheadCommercial: round2(overheadCommercial), overheadGps: round2(overheadGps), spare: round2(input.spareMonthly) };
+  const commercialIds = Object.keys(byCar);
+  const commercialSum = commercialIds.reduce((s, id) => s + byCar[id]!.commercial, 0) + overheadCommercial;
+  const fleetTarget = round2(input.fleetMonthly * ((() => {
+    let days = 0;
+    for (let day = input.from; day <= input.through; day = addDay(day)) if (day.slice(0, 7) === input.month) days += 1;
+    return days / dim;
+  })()));
+  const drift = round2(fleetTarget - commercialSum);
+  if (drift && commercialIds.length) {
+    const last = commercialIds.find((id) => byCar[id]!.commercial > 0) ?? commercialIds[0]!;
+    byCar[last]!.commercial = round2(byCar[last]!.commercial + drift);
+  }
+  return { byCar, overheadCommercial: round2(overheadCommercial), overheadGps: round2(overheadGps), spare: round2(spare) };
 }
 
 export function fleetPolicyMonthly(items: readonly FixedCostItem[]): { monthly: number; notes: string | null } {

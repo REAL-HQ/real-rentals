@@ -20,6 +20,7 @@ import { paymentOwed, reportedOwes, standingFromPaymentRow } from '@/lib/rental-
 import { isRentRowCovered } from '@/lib/rent-standing';
 import { invoicePaymentMethod, stripeChargePaymentMethod } from '@/lib/stripe-payment-method';
 import { dueDateOf, extractPaymentReceiptFields, paidDateOf, shouldNotifyRenter } from '@/lib/renter-payments';
+import { splitInvoiceRentAndLateFees } from '@/lib/invoice-rent-split';
 import { resolveStripePaymentMatch } from '@/lib/renter-payments-match.server';
 import { safeReceiptUrl } from '@/lib/payment-received';
 import { failedInvoiceWeekCovered, linkOrFlagSubscription, renderWebhookReminder, sendFailedPaymentText, webhookReminderSlot, type SmsSender } from '@/lib/failed-payment-notice.server';
@@ -684,6 +685,42 @@ function invoiceDueDay(invoice: any): string | null {
  * events leave that list out). Real shape: see invoice-out-of-band.ts. A failed read is "no",
  * so the normal path runs as before.
  */
+/** 2026 invoices omit payment_intent and charge. Read them from InvoicePayments. */
+async function receiptsWithInvoicePayment(invoice: any, env: StripeEnv) {
+  const receipts = extractPaymentReceiptFields(invoice);
+  if ((receipts.stripe_payment_intent_id && receipts.stripe_charge_id) || !invoice?.id) return receipts;
+  try {
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const list = await stripe.invoicePayments?.list?.({ invoice: String(invoice.id), limit: 10 });
+    const paid = (list?.data ?? []).find((row: any) => row?.status === 'paid') ?? (list?.data ?? [])[0];
+    const intent = typeof paid?.payment?.payment_intent === 'string' ? paid.payment.payment_intent : paid?.payment?.payment_intent?.id ?? null;
+    let charge = typeof paid?.payment?.charge === 'string' ? paid.payment.charge : paid?.payment?.charge?.id ?? null;
+    if (intent && !charge && stripe.paymentIntents?.retrieve) {
+      const pi = await stripe.paymentIntents.retrieve(intent);
+      charge = typeof pi?.latest_charge === 'string' ? pi.latest_charge : pi?.latest_charge?.id ?? null;
+    }
+    return {
+      ...receipts,
+      stripe_payment_intent_id: receipts.stripe_payment_intent_id ?? intent,
+      stripe_charge_id: receipts.stripe_charge_id ?? charge,
+    };
+  } catch (err) {
+    console.error('[payments] invoice payment lookup failed', err);
+    return receipts;
+  }
+}
+
+async function invoiceWithLines(invoice: any, env: StripeEnv) {
+  if (Array.isArray(invoice?.lines?.data) && invoice.lines.data.length) return invoice;
+  if (!invoice?.id) return invoice;
+  try {
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    return await stripe.invoices.retrieve(String(invoice.id), { expand: ['lines'] });
+  } catch {
+    return invoice;
+  }
+}
+
 async function invoicePaidOutOfBand(invoice: any, env: StripeEnv): Promise<boolean> {
   try {
     const fromPayload = outOfBandFromPayload(invoice);
@@ -936,7 +973,7 @@ function pickupBalanceNote(invoice: any, subscriptionId: string | null): string 
   return 'Recorded from Stripe (subscription ' + (subscriptionId ?? 'unknown') + ' first invoice' + num + '); rental was not active yet, so no renter notice was sent.';
 }
 
-async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed', opts: { outOfBand?: boolean } = {}) {
+async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed', opts: { outOfBand?: boolean; env?: StripeEnv } = {}) {
   // Paid outside Stripe: no receipt, no welcome, never a second paid row for a paid day,
   // and the rental's status comes from the whole ledger (invoice-out-of-band.ts).
   const outOfBand = status === 'paid' && opts.outOfBand === true;
@@ -946,7 +983,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   if (status === 'paid' && ignoredZeroOrTrialInvoice(invoice)) return;
   const admin: any = getSupabase();
   const subscriptionId = subscriptionIdOfInvoice(invoice);
-  const receipts = extractPaymentReceiptFields(invoice);
+  const env = opts.env ?? 'live';
+  const receipts = await receiptsWithInvoicePayment(invoice, env);
+  invoice = await invoiceWithLines(invoice, env);
   // 1. Stripe auto-link (PR 360): tie this customer / subscription to its
   // rental by metadata (rentalId / applicationId), then by customer id. Only
   // fills empty columns; a different subscription is never overwritten.
@@ -998,8 +1037,11 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     : null;
 
   // The week's (or day's) rent is owed whether or not the card worked.
-  const owed = Number(invoice.amount_due ?? invoice.amount_paid ?? 0) / 100;
-  const amount = status === 'paid' ? Number(invoice.amount_paid ?? invoice.amount_due ?? 0) / 100 : owed;
+  // Late-fee lines stay in late_fees so the calendar and Upcoming count the full bill.
+  const split = splitInvoiceRentAndLateFees(invoice);
+  const owed = split.total || Number(invoice.amount_due ?? invoice.amount_paid ?? 0) / 100;
+  const amount = split.rent || (status === 'paid' ? Number(invoice.amount_paid ?? invoice.amount_due ?? 0) / 100 : Number(invoice.amount_due ?? invoice.amount_paid ?? 0) / 100);
+  const lateFees = split.lateFees;
   // Daily autopay (a price billed every day): next due is the next ET day, and
   // every notice says daily rent. Weekly invoices keep the old behavior.
   const cadence = invoiceCadence(invoice);
@@ -1049,6 +1091,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     driver_id: match.driverId,
     vehicle_id: match.vehicleId,
     amount,
+    late_fees: lateFees,
     balance_due: status === 'paid' ? 0 : owed,
     type: tollInvoice ? 'toll' : 'rent',
     reason: tollInvoice ? 'toll' : pickup ? pickupBalanceReason(invoice) : 'rent',
@@ -1084,12 +1127,12 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   if (!notify || !rental) return;
 
   const patch = status === 'paid'
-    ? { status: 'paid', paid_date: paidDateOf(invoice, receipts) ?? today(), balance_due: 0, amount, failure_reason: null, stripe_paid_at: receipts.stripe_paid_at, ...(outOfBand ? { notified_status: 'paid' } : {}) }
+    ? { status: 'paid', paid_date: paidDateOf(invoice, receipts) ?? today(), balance_due: 0, amount, late_fees: lateFees, failure_reason: null, stripe_paid_at: receipts.stripe_paid_at, ...(receipts.stripe_payment_intent_id ? { stripe_payment_intent_id: receipts.stripe_payment_intent_id } : {}), ...(receipts.stripe_charge_id ? { stripe_charge_id: receipts.stripe_charge_id } : {}), ...(outOfBand ? { notified_status: 'paid' } : {}) }
     // attempt_count is ours (collectRows' idempotency keys); Stripe's invoice retry count never
     // overwrites it, or a later attempt could reuse an old key.
     // This path already skips paid/refunded/void/waived rows, so clearing
     // stripe_paid_at here only removes a stamp that was never a real payment.
-    : { status: 'failed', failure_reason: failure, stripe_paid_at: null };
+    : { status: 'failed', failure_reason: failure, stripe_paid_at: null, amount, late_fees: lateFees, balance_due: owed };
   let q = admin.from('payments').update(patch)
     .eq('stripe_invoice_id', invoice.id)
     .neq('status', 'paid').neq('status', 'refunded');
@@ -1531,7 +1574,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
         break;
       }
       const outOfBand = await invoicePaidOutOfBand(event.data.object, env);
-      await upsertPaymentFromInvoice(event.data.object, 'paid', { outOfBand });
+      await upsertPaymentFromInvoice(event.data.object, 'paid', { outOfBand, env });
       await refreshNextChargeAfterInvoice(event.data.object, env);
       // Marked paid outside Stripe: no portal welcome either (no email from a bookkeeping step).
       if (!outOfBand) await welcomeAfterPaid({ invoiceId: stripeId(event.data.object?.id) });
@@ -1547,7 +1590,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
       await syncDraftInvoiceAdjustments(event.data.object, env);
       break;
     case 'invoice.payment_failed':
-      await upsertPaymentFromInvoice(event.data.object, 'failed');
+      await upsertPaymentFromInvoice(event.data.object, 'failed', { env });
       // A failed charge moves the subscription to past_due. Stripe is still
       // retrying, so Autopay stays On (Schrita & Regina, Dec 2 2026).
       await refreshNextChargeAfterInvoice(event.data.object, env);

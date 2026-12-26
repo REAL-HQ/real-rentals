@@ -776,7 +776,7 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
       const payFilter = rentalIds.length ? `vehicle_id.eq.${data.id},rental_id.in.(${rentalIds.join(",")})` : `vehicle_id.eq.${data.id}`;
       const { data: carPayments, error: payError } = await supabaseAdmin
         .from("payments")
-        .select("id,type,notes,vehicle_id,rental_id,status,paid_date,net_collected,amount,refunded_amount")
+        .select("id,type,notes,vehicle_id,rental_id,status,paid_date,due_date,net_collected,amount,refunded_amount")
         .in("status", ["paid", "refunded"])
         .or(payFilter)
         .limit(10000);
@@ -806,7 +806,8 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
         const { buildVehicleLifetimePl } = await import("@/lib/vehicle-lifetime-pl");
         const { passThroughByPayment, tollLinkFromRow } = await import("@/lib/pass-through");
         const passThrough = passThroughByPayment(((tollRows ?? []) as Record<string, unknown>[]).map(tollLinkFromRow), (carPayments ?? []) as { id?: string | null; notes?: string | null }[]);
-        financials = buildVehicleLifetimePl({ vehicleId: data.id, rentalIds, payments: carPayments ?? [], plRow, linked, passThrough });
+        const swapsQ = await supabaseAdmin.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at").eq("status", "completed").limit(2000);
+        financials = buildVehicleLifetimePl({ vehicleId: data.id, rentalIds, payments: carPayments ?? [], plRow, linked, passThrough, swaps: (swapsQ.data ?? []) as { rental_id: string; from_vehicle_id: string | null; to_vehicle_id: string | null; completed_at: string | null }[] });
       } else if (plRow) {
         financials = {
           revenue: Number(plRow.revenue ?? 0),

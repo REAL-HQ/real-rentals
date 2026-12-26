@@ -105,10 +105,23 @@ export function buildPaymentsCashflowSummary(input: {
   const collected = collectedFullInRange(ledgerPayments, month.from, today < month.through ? today : month.through).total;
 
   let upcoming = 0;
-  for (const rental of ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active")) {
+  const activeIds = new Set(ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active").map((r) => r.id));
+  for (const rental of ledgerRentals.filter((r) => activeIds.has(r.id))) {
     const plan = input.dailyPlans?.get(rental.id) ?? null;
     const expected = expectedForRental({ today, rental, payments: ledgerPayments, from: today, through: month.through, dailyPlan: plan, deals: input.deals });
     upcoming += expected.total;
+  }
+  // A closed rental's open toll or ticket due this month is still Upcoming.
+  for (const p of ledgerPayments) {
+    if (p.rentalId && activeIds.has(p.rentalId)) continue;
+    const kind = String(p.type ?? "").toLowerCase();
+    if (kind === "rent" || kind === "reservation" || kind === "deposit") continue;
+    const st = String(p.status ?? "").toLowerCase();
+    if (["paid", "void", "voided", "waived", "refunded", "collections", "cancelled", "canceled"].includes(st)) continue;
+    const due = String(p.dueDate ?? "").slice(0, 10);
+    if (!due || due < today || due > month.through) continue;
+    const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
+    if (bal > 0.004) upcoming += bal;
   }
   // Subtract anything already collected toward those upcoming dues so Upcoming is remaining due.
   const collectedTowardUpcoming = collectedFullInRange(

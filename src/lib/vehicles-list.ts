@@ -159,7 +159,8 @@ export function readinessBand(
 ): ReadinessBand {
   // Retired wins over archived_at and listing readiness so the row pill matches
   // the Fleet Readiness Unlisted count. Availability still reads Retired.
-  if (isRetiredVehicle(v) || isUnlistedVehicle(v)) return "unlisted";
+  // Unlisted is archived only, matching the Vehicles summary. Retired is its own status.
+  if (isUnlistedVehicle(v) || isRetiredVehicle(v)) return "unlisted";
   if (!isRentalReady(v)) return "not_ready";
   if (!hasPublishedPhoto) return "rental_ready";
   return isPubliclyListedVehicle(v) ? "listed" : "listing_ready";
@@ -188,7 +189,7 @@ export function vehicleRowNumber(page: number, pageSize: number, index: number) 
   return (page - 1) * pageSize + index + 1;
 }
 
-/** Page title count: every vehicles row, including archived, retired, and unlisted. */
+/** Page title count: in-fleet cars, including Needs Setup. Unlisted and Retired stay out. */
 export function vehiclesPageTitle(total: number | null | undefined): string {
   return total == null ? "Vehicles" : `Vehicles (${total})`;
 }
@@ -279,6 +280,8 @@ export type VehicleFleetStats = {
   available: number;
   /** Working fleet, not on a rental, status maintenance. */
   maintenance: number;
+  /** Onboarding cars, shown as Needs Setup. In the Total, out of utilization. */
+  needsSetup: number;
   /** Working fleet, not on a rental, any other status. */
   other: number;
   /**
@@ -306,6 +309,7 @@ export function summarizeVehicleFleetStats(
   let rented = 0;
   let available = 0;
   let maintenance = 0;
+  let needsSetup = 0;
   let other = 0;
   for (const vehicle of vehicles) {
     const status = (vehicle.status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -318,7 +322,10 @@ export function summarizeVehicleFleetStats(
       continue;
     }
     // Onboarding cars are not in the working fleet yet, so they stay out of rented and utilization.
-    if (status === "onboarding") continue;
+    if (status === "onboarding") {
+      needsSetup += 1;
+      continue;
+    }
     const id = typeof vehicle.id === "string" ? vehicle.id : "";
     if (id && onRentIds.has(id)) {
       rented += 1;
@@ -337,6 +344,7 @@ export function summarizeVehicleFleetStats(
     rented,
     available,
     maintenance,
+    needsSetup,
     other,
     utilizationPct: working > 0 ? Math.round((rented / working) * 100) : null,
   };

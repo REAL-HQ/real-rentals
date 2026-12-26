@@ -82,5 +82,24 @@ export const getDriverListRow = createServerFn({ method: "POST" })
       target = driverProfileId(row as { id: string; status?: string | null; deleted_at?: string | null; primary_application_id?: string | null } | null);
     }
     if (!row || target !== row.id) return null;
-    return projectDriverRow(row, canSeeSensitive);
+    const projected = projectDriverRow(row, canSeeSensitive);
+    // The profile reads applications.card_last4 and weekly_rent. The live card
+    // and the daily plan often sit on the rental instead.
+    const { data: rental } = target ? await supabaseAdmin.from("rentals").select("id,weekly_rate,billing_cadence,daily_rate,card_last4,card_brand,stripe_payment_method_id,status").eq("application_id", target).in("status", ["active", "reserved"]).order("start_date", { ascending: false }).limit(1).maybeSingle() : { data: null };
+    if (rental) {
+      if (!projected.card_last4 && rental.card_last4) projected.card_last4 = rental.card_last4;
+      if (!projected.card_brand && rental.card_brand) projected.card_brand = rental.card_brand;
+      if (!projected.stripe_payment_method_id && rental.stripe_payment_method_id) projected.stripe_payment_method_id = rental.stripe_payment_method_id;
+      const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+      const plan = (await loadDailyRentPlans(supabaseAdmin)).get(String(rental.id));
+      if (plan?.dailyRate) {
+        projected.daily_rate = plan.dailyRate;
+        projected.billing_cadence = "daily";
+      } else if (rental.daily_rate) {
+        projected.daily_rate = rental.daily_rate;
+        projected.billing_cadence = rental.billing_cadence;
+      }
+    }
+    if (!projected.card_last4 && projected.stripe_payment_method_id) projected.card_last4 = "Card";
+    return projected;
   });

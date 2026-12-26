@@ -34,11 +34,31 @@ import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 import { EarningsChart } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
+import { getEarningsConsistency } from "@/lib/earnings-consistency.functions";
+
+function EarningsMismatch({ from, through }: { from: string; through: string }) {
+  const load = useServerFn(getEarningsConsistency);
+  const [detail, setDetail] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    load({ data: { from, through } }).then((result) => {
+      if (!cancelled) setDetail(result.ok ? null : result.mismatches[0]?.detail ?? "Earnings figures do not match.");
+    }).catch(() => { if (!cancelled) setDetail(null); });
+    return () => { cancelled = true; };
+  }, [from, through, load]);
+  if (!detail) return null;
+  return (
+    <span className="inline-flex items-center gap-1" data-testid="earnings-mismatch">
+      <span className="rounded-full bg-[#D03020] px-2 py-0.5 text-[11px] font-semibold text-white">Mismatch</span>
+      <HelpTip label="Mismatch" help={detail} />
+    </span>
+  );
+}
 
 type Outlook = NonNullable<ReturnType<typeof outlookByChartMonth>>;
 
 /** Upcoming and Overdue for the period in view, from the page's one statement (lib/earnings-metrics.ts). `known` is false until the outlook read arrives. */
-export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean; /** Past-due balances on closed or repo rentals, left out of Projected Net but shown as the Repo Balance line. */ collectionsCents?: number };
+export type PeriodOutlook = { upcomingCents: number; overdueCents: number; known: boolean; /** Past-due balances on closed or repo rentals, left out of Projected Net but shown as the Repo Balance line. */ collectionsCents?: number; /** Full renter-owed overdue, matching Payments. */ renterOverdueCents?: number };
 
 /** `row` is null when the all-time totals did not finish loading. */
 export type ReserveCard = { since: string; row: ReserveCarBalance | null };
@@ -356,6 +376,7 @@ export function EarningsHubView({
             <span className="inline-flex items-center gap-1.5 text-[18px] font-semibold text-[#55555E] sm:text-[20px]">
               {earnedTitle}
               <HelpTip label={earnedTitle} help={CHART_NOTE} />
+              <EarningsMismatch from={weekMode && week ? week : month != null && year != null ? `${year}-${String(month).padStart(2, "0")}-01` : `${day.slice(0, 4)}-01-01`} through={day} />
             </span>
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
@@ -592,13 +613,14 @@ function KpiRow({
         count={kpis?.upcomingCars != null && owed ? { n: kpis.upcomingCars, help: UPCOMING_CARS_HELP } : null}
         label="Upcoming"
         tone="yellow"
-        help={upcomingHelp}
+        help={`${upcomingHelp} Overview counts only our toll and ticket fee. Payments Upcoming also counts the pass-through principal, so Overview Upcoming + pass-through principal = Payments Upcoming.`}
         value={money(projected, outlookFailed && projected == null)}
         loading={false}
         detailSlot={showOverdue ? detailLines : false} countSlot={anyCount}
         detail={showOverdue ? (
           <OverdueLine
             cents={overdue ?? 0}
+            renterCents={owed && "renterOverdueCents" in owed && typeof owed.renterOverdueCents === "number" ? owed.renterOverdueCents : undefined}
             help={overdueHelp}
             onOpen={onPayments ? () => onPayments("overdue") : undefined}
           />
@@ -728,9 +750,10 @@ const KPI_DETAIL_SLOT_TWO_CLASS = "mt-0.5 h-8";
  * Overdue, under the Upcoming number (Dolmar, Dec 9 2026). It replaces the Overdue card:
  * the same figure, the same help, and the same click, which opens Payments on the Overdue filter.
  */
-function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onOpen?: () => void }) {
+function OverdueLine({ cents, renterCents, help, onOpen }: { cents: number; renterCents?: number; help: string; onOpen?: () => void }) {
   const text = `${formatEarnings(cents, true)} Overdue`;
   const style: CSSProperties = { color: KPI_CARD_TONES.red.value };
+  const showOwed = renterCents != null && renterCents !== cents;
   return (
     <div className="min-w-0" data-testid="earnings-hub-overdue-block">
     <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue" data-tone="red">
@@ -741,6 +764,7 @@ function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onO
       )}
       <HelpTip label="Overdue" help={help} />
     </div>
+    {showOwed ? <div className={KPI_DETAIL_LINE_CLASS} data-testid="earnings-hub-overdue-owed">{formatEarnings(renterCents, true)} Owed</div> : null}
     </div>
   );
 }

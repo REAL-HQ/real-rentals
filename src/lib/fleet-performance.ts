@@ -208,7 +208,19 @@ export function buildFleetPerformance(input: {
   const { today } = input;
   const win = performanceWindow(today, input.period);
   const rentalVehicle = new Map(input.rentals.map((r) => [String(r.id), r.vehicle_id == null ? null : String(r.vehicle_id)]));
-  const vehicleOf = (p: Pay) => (p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null);
+  const vehicleOf = (p: Pay) => {
+    const rentalId = p.rental_id == null ? "" : String(p.rental_id);
+    const paid = p.paid_date == null ? null : String(p.paid_date).slice(0, 10);
+    if (rentalId && paid && (input.swaps ?? []).length) {
+      const mine = (input.swaps ?? []).filter((s) => String(s.rentalId ?? s.rental_id ?? "") === rentalId && (s.completedAt ?? s.completed_at));
+      if (mine.length) {
+        const done = mine.filter((s) => String(etDay(String(s.completedAt ?? s.completed_at ?? "")) ?? "").slice(0, 10) <= paid).sort((a, b) => String(a.completedAt ?? a.completed_at).localeCompare(String(b.completedAt ?? b.completed_at)));
+        if (!done.length) return String(mine[0]!.fromVehicleId ?? mine[0]!.from_vehicle_id ?? p.vehicle_id ?? rentalVehicle.get(rentalId) ?? "") || null;
+        return String(done[done.length - 1]!.toVehicleId ?? done[done.length - 1]!.to_vehicle_id ?? p.vehicle_id ?? "") || null;
+      }
+    }
+    return p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(rentalId) ?? null;
+  };
 
   const { days, rates } = rentedDaysAndRates(input.rentals, win, today, input.swaps ?? [], input.listedWeeklyRates);
 

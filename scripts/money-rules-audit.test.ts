@@ -143,7 +143,8 @@ describe("owner payouts", () => {
     const rental = { id: "r", vehicleId: "new-car", customerId: null, subscriptionId: null };
     const swaps = [{ rentalId: "r", fromVehicleId: "old-car", toVehicleId: "new-car", completedAt: "2026-11-15" }];
     const base = { id: "p", rentalId: "r", type: "rent", paymentIntentId: null, invoiceId: null, subscriptionId: null };
-    expect(paymentVehicleId({ ...base, vehicleId: "old-car", paidDate: "2026-10-01" }, [rental], swaps)).toBe("old-car");
+    expect(paymentVehicleId({ ...base, vehicleId: "old-car", paidDate: "2026-10-01", dueDate: "2026-10-01" }, [rental], swaps)).toBe("old-car");
+    expect(paymentVehicleId({ ...base, vehicleId: "old-car", paidDate: "2026-12-01", dueDate: "2026-12-01" }, [rental], swaps)).toBe("new-car");
     expect(paymentVehicleId({ ...base, vehicleId: null, paidDate: "2026-10-01" }, [rental], swaps)).toBe("old-car");
     expect(paymentVehicleId({ ...base, vehicleId: null, paidDate: "2026-12-01" }, [rental], swaps)).toBe("new-car");
   });

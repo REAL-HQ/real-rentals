@@ -387,7 +387,8 @@ function FleetVehicles({
   const result = listQuery.data;
   const rows = result?.rows ?? [];
   useEffect(() => {
-    if (result?.fleetTotal != null) onFleetTotal?.(result.fleetTotal);
+    if (result?.fleetStats) onFleetTotal?.(Math.max(0, (result.fleetStats.total ?? 0) - (result.fleetStats.archived ?? 0) - (result.fleetStats.retired ?? 0)));
+    else if (result?.fleetTotal != null) onFleetTotal?.(result.fleetTotal);
   }, [onFleetTotal, result?.fleetTotal]);
   const sortedVehicles = useTableSort(rows, {
     vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
@@ -578,6 +579,14 @@ function FleetVehicles({
           icon={CheckCircle2}
           active={statusFilter === "available"}
           onClick={() => setList({ status: "available" })}
+        />
+        <VehicleStatCard
+          label="Needs Setup"
+          value={statValue(stats?.needsSetup)}
+          tone="red"
+          icon={Wrench}
+          active={statusFilter === "onboarding"}
+          onClick={() => setList({ status: "onboarding" })}
         />
         <VehicleStatCard
           label="Maintenance"

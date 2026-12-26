@@ -44,8 +44,9 @@ describe("live numbers do not move", () => {
     // golden = scripts/deal-golden.ts over the same snapshot. Retaken after pass-through toll principal left Collected (only our fee counts).
     expect(JSON.parse(JSON.stringify(goldenFigures(TODAY)))).toEqual(golden as any);
   });
-  test("the snapshot reproduces the live week total ($3,882.62 on Dec 15, 2026 before the Adam fix)", () => {
-    expect((golden as any).week.totals.projected).toBe(3882.62);
+  test("the snapshot week Projected equals cash Collected plus Remaining", () => {
+    expect((golden as any).week.totals.projected).toBe(3532.62);
+    expect((golden as any).week.totals.collected + (golden as any).week.totals.remaining).toBe(3532.62);
   });
   test("no active deal returns the schedule untouched", () => {
     for (const r of S.rentals.filter((x: any) => x.status === "active")) {

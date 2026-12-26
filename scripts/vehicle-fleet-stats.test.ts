@@ -37,6 +37,7 @@ describe("summarizeVehicleFleetStats", () => {
       rented: 5,
       available: 5,
       maintenance: 1,
+      needsSetup: 0,
       other: 0,
       utilizationPct: 45,
     });

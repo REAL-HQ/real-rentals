@@ -228,4 +228,4 @@ ok(
 ok(overdueBoard.overdue[0].driverName === "Ada Driver" && overdueBoard.overdue[0].vehicleLabel === "#12 · 2020 Honda Civic · ABC123", "an overdue return names the driver and the vehicle");
 
 console.log(fails ? `\n${fails} FAILURE(S)` : "\nall renewal due checks pass");
-process.exit(fails ? 1 : 0);
+if (fails) throw new Error(`${fails} renewal due check(s) failed`);

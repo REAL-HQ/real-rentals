@@ -14,7 +14,8 @@ import { revenueCentsOfCollected, type PassThroughIndex } from "@/lib/pass-throu
 
 export type VehicleLifetimePl = { revenue: number; expenses: number; maintenance: number; net: number; days_on_rent: number };
 
-type Pay = { id?: unknown; type?: unknown; notes?: unknown; vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
+type Pay = { id?: unknown; type?: unknown; notes?: unknown; vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; due_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
+type Swap = { rental_id?: unknown; rentalId?: unknown; from_vehicle_id?: unknown; to_vehicle_id?: unknown; fromVehicleId?: unknown; toVehicleId?: unknown; completed_at?: unknown; completedAt?: unknown };
 type PlRow = { vehicle_id?: unknown; revenue?: unknown; expenses?: unknown; maintenance?: unknown; net?: unknown; days_on_rent?: unknown };
 
 const num = (v: unknown) => {
@@ -23,11 +24,24 @@ const num = (v: unknown) => {
 };
 
 /** Lifetime revenue for one vehicle in dollars, rounded to cents. */
-export function vehicleLifetimeRevenue(vehicleId: string, rentalIds: readonly string[], payments: readonly Pay[], passThrough?: PassThroughIndex | null): number {
+export function vehicleLifetimeRevenue(vehicleId: string, rentalIds: readonly string[], payments: readonly Pay[], passThrough?: PassThroughIndex | null, swaps: readonly Swap[] = []): number {
   const rentals = new Set(rentalIds);
   let cents = 0;
   for (const p of payments) {
-    const mine = (p.vehicle_id != null && String(p.vehicle_id) === vehicleId) || (p.vehicle_id == null && p.rental_id != null && rentals.has(String(p.rental_id)));
+    const rentalId = p.rental_id == null ? "" : String(p.rental_id);
+    const rent = String(p.type ?? "rent").toLowerCase() === "rent" || String(p.type ?? "").toLowerCase() === "reservation";
+    const swapped = rent && swaps.some((s) => String(s.rentalId ?? s.rental_id ?? "") === rentalId && (s.completedAt ?? s.completed_at));
+    let car = p.vehicle_id == null ? null : String(p.vehicle_id);
+    if (swapped) {
+      const day = String(p.due_date ?? p.paid_date ?? "").slice(0, 10);
+      const mineSwaps = swaps.filter((s) => String(s.rentalId ?? s.rental_id ?? "") === rentalId && (s.completedAt ?? s.completed_at)).slice()
+        .sort((a, b) => String(a.completedAt ?? a.completed_at).localeCompare(String(b.completedAt ?? b.completed_at)));
+      const done = mineSwaps.filter((s) => String(s.completedAt ?? s.completed_at).slice(0, 10) <= day);
+      car = !done.length
+        ? String(mineSwaps[0]?.fromVehicleId ?? mineSwaps[0]?.from_vehicle_id ?? car ?? "")
+        : String(done[done.length - 1]?.toVehicleId ?? done[done.length - 1]?.to_vehicle_id ?? car ?? "");
+    }
+    const mine = car === vehicleId || (car == null && rentalId && rentals.has(rentalId));
     if (!mine) continue;
     const got = collectedOn(p as never);
     if (!got) continue;
@@ -48,8 +62,9 @@ export function buildVehicleLifetimePl(input: {
   linked: readonly LinkedMaintenance[] | null;
   /** Toll and ticket bills by payment row. Omitted: every payment counts in full. */
   passThrough?: PassThroughIndex | null;
+  swaps?: readonly Swap[];
 }): VehicleLifetimePl | null {
-  const revenue = vehicleLifetimeRevenue(input.vehicleId, input.rentalIds, input.payments, input.passThrough);
+  const revenue = vehicleLifetimeRevenue(input.vehicleId, input.rentalIds, input.payments, input.passThrough, input.swaps ?? []);
   if (!input.plRow && revenue === 0) return null;
   const base = {
     vehicle_id: input.vehicleId,

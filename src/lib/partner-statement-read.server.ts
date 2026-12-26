@@ -2,6 +2,7 @@ import { createReadOnlyStripe } from "./stripe-reader.server";
 import type { PartnerCharge } from "./partner-statement";
 import { renterHintOf } from "./renter-lookup";
 import { createWindowCache } from "./stripe-window-cache";
+import { attachInvoiceIdsFromPayments } from "./owner-pnl";
 
 /**
  * Read-only Stripe charges for Partner Statement and Owner P&L.
@@ -18,6 +19,12 @@ type RawCharge = {
 };
 export type ReadOnlyStripeGateway = {
   charges: { list: (params: { created: { gte: number; lt: number }; limit: number; starting_after?: string }, options?: CallOptions) => Promise<Page<RawCharge>> };
+  invoicePayments?: { list: (params: { limit: number; starting_after?: string; status?: string }, options?: CallOptions) => Promise<Page<RawInvoicePayment>> };
+};
+
+type RawInvoicePayment = {
+  invoice?: unknown;
+  payment?: { payment_intent?: unknown; charge?: unknown } | null;
 };
 
 const PAGE = 100;
@@ -37,7 +44,9 @@ export async function readPartnerCharges(
     const charges = await pages(gateway.charges.list, { created: window }, options.signal, deadline, now);
     if (!charges) return { ok: false, reason: INCOMPLETE };
     if (charges.capped) return { ok: false, reason: STRIPE_CHARGE_PAGE_CAP, capped: true };
-    return { ok: true, charges: charges.rows };
+    const linked = await attachInvoiceIds(gateway, charges.rows, options.signal, deadline, now);
+    if (!linked) return { ok: false, reason: INCOMPLETE };
+    return { ok: true, charges: linked };
   } catch {
     return { ok: false, reason: INCOMPLETE };
   }
@@ -102,6 +111,37 @@ async function pages(
   }
   console.warn(`Owner statement page cap reached (${MAX_PAGES})`);
   return { rows, capped: true };
+}
+
+async function attachInvoiceIds(
+  gateway: ReadOnlyStripeGateway,
+  charges: PartnerCharge[],
+  signal: AbortSignal | undefined,
+  deadline: number,
+  now: () => number,
+): Promise<PartnerCharge[] | null> {
+  const list = gateway.invoicePayments?.list;
+  if (!list) return charges;
+  const rows: { invoiceId: string | null; intentId: string | null; chargeId: string | null }[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    if (now() >= deadline) return null;
+    signal?.throwIfAborted();
+    const result = await list({ limit: PAGE, status: "paid", ...(cursor ? { starting_after: cursor } : {}) }, { timeout: remaining(deadline, now) });
+    if (!Array.isArray(result.data) || typeof result.has_more !== "boolean") return null;
+    for (const row of result.data) {
+      rows.push({
+        invoiceId: idOf(row.invoice),
+        intentId: idOf(row.payment?.payment_intent),
+        chargeId: idOf(row.payment?.charge),
+      });
+    }
+    if (!result.has_more) return attachInvoiceIdsFromPayments(charges, rows);
+    const next = idOf((result.data.at(-1) as { id?: unknown } | undefined)?.id);
+    if (!next || next === cursor) return null;
+    cursor = next;
+  }
+  return null;
 }
 
 function mapCharge(row: RawCharge): PartnerCharge | null {

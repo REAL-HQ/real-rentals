@@ -5,7 +5,7 @@
  * days, and what is next (on rent with the next payment date, or available).
  * Earned is money, so the server sends it to Owners only.
  */
-import { collectedOn } from "@/lib/money-rules";
+import { collectedOn, etDay } from "@/lib/money-rules";
 import { addDaysISO } from "@/lib/rent-standing";
 import { inFleetDays, rentedDaysAndRates, type PerformanceSwap } from "@/lib/fleet-performance";
 import { formatEarnings, formatEarningsDate } from "@/lib/earnings-hub";
@@ -20,10 +20,19 @@ export type VehicleCardStat = {
   next: { kind: "on_rent"; nextPaymentDue: string | null } | { kind: "available" };
 };
 
-type Pay = { id?: unknown; type?: unknown; notes?: unknown; vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
+type Pay = { id?: unknown; type?: unknown; notes?: unknown; vehicle_id?: unknown; rental_id?: unknown; status?: unknown; paid_date?: unknown; due_date?: unknown; net_collected?: unknown; amount?: unknown; refunded_amount?: unknown };
 type Rent = { id?: unknown; vehicle_id?: unknown; status?: unknown; start_date?: unknown; end_date?: unknown; next_payment_due?: unknown };
 
 const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+
+function swapCarOnDay(rentalId: string, day: string, swaps: readonly PerformanceSwap[], fallback: string | null): string | null {
+  const mine = swaps.filter((s) => String(s.rentalId ?? s.rental_id ?? "") === rentalId && (s.completedAt ?? s.completed_at)).slice()
+    .sort((a, b) => String(a.completedAt ?? a.completed_at).localeCompare(String(b.completedAt ?? b.completed_at)));
+  if (!mine.length || !day) return fallback;
+  const done = mine.filter((s) => (etDay(String(s.completedAt ?? s.completed_at)) ?? String(s.completedAt ?? s.completed_at).slice(0, 10)) <= day);
+  if (!done.length) return String(mine[0]!.fromVehicleId ?? mine[0]!.from_vehicle_id ?? fallback ?? "") || fallback;
+  return String(done[done.length - 1]!.toVehicleId ?? done[done.length - 1]!.to_vehicle_id ?? fallback ?? "") || fallback;
+}
 
 export function buildVehicleCardStats(input: { today: string; vehicleIds: readonly string[]; payments: readonly Pay[]; rentals: readonly Rent[]; showMoney: boolean; passThrough?: PassThroughIndex | null; swaps?: readonly PerformanceSwap[]; createdAt?: Readonly<Record<string, unknown>> }): VehicleCardStat[] {
   const { today } = input;
@@ -34,7 +43,13 @@ export function buildVehicleCardStats(input: { today: string; vehicleIds: readon
   for (const p of input.payments) {
     const got = collectedOn(p as never);
     if (!got || !got.day.startsWith(`${year}-`)) continue;
-    const vid = p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(String(p.rental_id ?? "")) ?? null;
+    const rentalId = p.rental_id == null ? "" : String(p.rental_id);
+    const rent = String(p.type ?? "rent").toLowerCase() === "rent" || String(p.type ?? "").toLowerCase() === "reservation";
+    const swapped = rent && rentalId && (input.swaps ?? []).some((s) => String(s.rentalId ?? s.rental_id ?? "") === rentalId);
+    const covered = String(p.due_date ?? p.paid_date ?? "").slice(0, 10);
+    const vid = swapped
+      ? swapCarOnDay(rentalId, covered, input.swaps ?? [], rentalVehicle.get(rentalId) ?? null)
+      : (p.vehicle_id != null ? String(p.vehicle_id) : rentalVehicle.get(rentalId) ?? null);
     if (!vid) continue;
     // Toll and ticket money counts only our fee (lib/pass-through.ts).
     const collected = Math.round(got.net * 100);

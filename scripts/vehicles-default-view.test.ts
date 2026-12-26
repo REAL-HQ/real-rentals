@@ -78,7 +78,7 @@ describe("Vehicles page title overall total", () => {
     const panel = read("src/components/admin/VehiclesPanel.tsx");
     expect(admin).toContain('tab === "vehicles" ? vehiclesPageTitle(vehiclesFleetTotal) : workspace.label');
     expect(admin).toContain("onFleetTotal={onVehiclesFleetTotal}");
-    expect(panel).toContain("if (result?.fleetTotal != null) onFleetTotal?.(result.fleetTotal)");
+    expect(panel).toContain("onFleetTotal?.(Math.max(0, (result.fleetStats.total ?? 0) - (result.fleetStats.archived ?? 0) - (result.fleetStats.retired ?? 0)))");
     expect(list).toContain('from("vehicles").select("id,status,body_type", { count: "exact" })');
     expect(list).toContain("fleetTotal: facets.count ?? null");
     expect(list).not.toMatch(/from\("vehicles"\)\.select\("id,status,body_type", \{ count: "exact" \}\)[\s\S]{0,80}\.neq\("status"/);

@@ -30,21 +30,23 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
   const rentalRows = (rentals ?? []) as unknown as Record<string, unknown>[];
   const rentalIds = rentalRows.map((r) => String(r.id));
 
-  const [onActive, overdueOpen, paidInRange, plans, deals] = await Promise.all([
+  const [onActive, overdueOpen, paidInRange, openUpcoming, plans, deals] = await Promise.all([
     rentalIds.length
       ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", rentalIds).limit(PAGE)
       : Promise.resolve({ data: [], error: null }),
     supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", [...OVERDUE_ROW_STATUSES]).limit(PAGE),
     supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", ["paid", "refunded"]).gte("paid_date", range.paidFrom).lte("paid_date", range.paidThrough).limit(PAGE),
+    // Open charges due today or later, including a closed rental's toll, so Upcoming matches on every page.
+    supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("status", ["pending", "failed", "unpaid", "overdue"]).gte("due_date", range.paidFrom).limit(PAGE),
     loadDailyRentPlans(supabaseAdmin),
     rentalIds.length ? loadActiveDeals(supabaseAdmin, { rentalIds }) : Promise.resolve([] as DealRecord[]),
   ]);
-  for (const res of [onActive, overdueOpen, paidInRange]) {
+  for (const res of [onActive, overdueOpen, paidInRange, openUpcoming]) {
     if (res.error) throw new Error(res.error.message);
     if ((res.data ?? []).length >= PAGE) throw new Error("Too many payment rows to total. Narrow the range.");
   }
   // Overdue rows on other rentals need those rentals' paid rent rows to tell a covered week.
-  const otherRentals = [...new Set(((overdueOpen.data ?? []) as unknown as Record<string, unknown>[]).map((p) => String(p.rental_id ?? "")).filter((id) => id && !rentalIds.includes(id)))];
+  const otherRentals = [...new Set([...(overdueOpen.data ?? []), ...(openUpcoming.data ?? [])].map((p: { rental_id?: unknown }) => String(p.rental_id ?? "")).filter((id) => id && !rentalIds.includes(id)))];
   const paidOnOthers = otherRentals.length
     ? await supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", otherRentals).eq("status", "paid").limit(PAGE)
     : { data: [], error: null };
@@ -60,7 +62,7 @@ export async function loadLedgerRows(supabaseAdmin: any, range: { paidFrom: stri
   for (const row of (closedRentals.data ?? []) as unknown as Record<string, unknown>[]) rentalRows.push(row);
 
   const byId = new Map<string, LedgerPayment>();
-  for (const res of [onActive, overdueOpen, paidInRange, paidOnOthers]) {
+  for (const res of [onActive, overdueOpen, paidInRange, openUpcoming, paidOnOthers]) {
     for (const row of (res.data ?? []) as unknown as Record<string, unknown>[]) {
       const p = ledgerPaymentFromRow(row);
       if (p.id) byId.set(p.id, p);
