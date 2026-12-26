@@ -14,6 +14,36 @@ someone else rented the car."
 | An unpaid Reservation Fee held the car for 24 hours (`reservationFeeHoldConflict`, `assignmentStillBlocks`). | An unpaid fee holds nothing. The car is held only when a fee is paid. |
 | Pending Reservation and Reserved had separate one-per-car indexes, so two different statuses could both hold one car. | `rentals_one_holding_per_vehicle_idx`: one holding rental per car (Pending Reservation, Reserved, On Hold, Active). |
 
+## Multi-assign until paid (Dolmar, Dec 26 2026)
+
+The same Available car may be assigned to any number of Approved applicants
+(Admin driver profile picker, Available Cars board, FLEET `assign-vehicle`) and
+an agreement sent to each (Admin send, FLEET `send-agreement`). The car locks
+only when the first renter both signs AND pays the Reservation Fee:
+
+| Step | What happens to the others |
+| --- | --- |
+| A renter signs (not paid yet) | Nothing. Every other agreement on the car stays open and signable; nothing is voided or expired on signing. |
+| A signed renter pays the Reservation Fee | Their holding rental is created (Pending Reservation). `settleCarTaken` marks the others Car Taken, clears their car and turns off their fee link. A second payer is refused or flagged (see below). |
+| The car goes out on rent (Active) | Competing unsigned agreements on the car are expired (`expireCompetingUnsignedAgreements`, rentals.functions.ts). |
+
+Live checks (another renter's holding rental on the car: Pending Reservation,
+Reserved, On Hold or Active):
+
+- Signing page load: shows "Car No Longer Available" with the Car Taken message
+  instead of the signing form (`getAgreementByToken` returns `car_taken: true`).
+- Signing submit (email link and portal): refused with the Car Taken message,
+  even before the agreement carries the Car Taken mark (`signingCarTaken`).
+- Reservation Fee link: refused (`carTakenRefusal`).
+- New agreement send (Admin and FLEET `send-agreement`): blocker "Vehicle
+  Already Reserved" (paid hold) or "Vehicle Already Rented" (active); FLEET gets
+  `409 { status: "car_taken" }`. Addenda and swaps for the holder still go.
+- Staff assignment (driver profile picker, Available Cars board): refused for a
+  car another renter paid to reserve or is renting; other unpaid agreements on
+  the car never block.
+
+Tests: `scripts/multi-assign-until-paid.test.ts`.
+
 ## Who wins
 
 The payments webhook (`payment_intent.succeeded`, reason `reservation_fee`) calls

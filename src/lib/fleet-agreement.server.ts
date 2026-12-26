@@ -411,6 +411,11 @@ export async function handleFleetSendAgreement(request: Request, deps: Agreement
   } catch (e) {
     return fleetJson(409, { ok: false, error: `The agreement cannot be prepared: ${String((e as Error)?.message ?? e).slice(0, 300)}` });
   }
+  // Multi-assign until paid: the same car may be out to several applicants,
+  // but never once another renter has paid to reserve it or is renting it.
+  // Same 409 status FLEET gets from resend-link and assign-vehicle.
+  const taken = check.blockers.find((b) => b.field === "vehicle_id" && (b.label === "Vehicle Already Reserved" || b.label === "Vehicle Already Rented"));
+  if (taken) return fleetJson(409, { ok: false, status: "car_taken", error: `${taken.why} Nothing was sent.`, blockers: check.blockers });
   if (!check.vehicleId) return fleetJson(409, { ok: false, error: "No vehicle is assigned to this applicant. Nothing was sent.", blockers: check.blockers });
   if (!check.weeklyRate) return fleetJson(409, { ok: false, error: "No weekly rate is set. Nothing was sent.", blockers: check.blockers });
   if (check.blockers.length) return fleetJson(409, { ok: false, error: "The agreement has missing details. Nothing was sent.", blockers: check.blockers });

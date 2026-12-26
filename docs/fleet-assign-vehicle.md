@@ -24,10 +24,19 @@ Assign:
 - `start_date` is the pickup day and the agreement's start date. It must be a
   day with an open pickup slot in the next 30 days (weekday, not a holiday or
   blocked date). Book the pickup on that same day.
-- One car, one person: Available, not archived, a listed weekly rate, no
-  Reserved or Active rental, and not assigned to another Approved applicant.
-  The write only happens while the applicant has no car, is re-checked, and
-  `proposed/fleet-assign-vehicle-v1.sql` adds a unique index.
+- Multi-assign until paid (docs/first-to-pay.md): a car is assignable when it
+  is Available, not archived, has a listed weekly rate and no holding rental
+  (Pending Reservation, Reserved, On Hold or Active). The same car may be
+  assigned to several Approved applicants, and `send-agreement` may send each
+  of them an agreement. Signing alone claims nothing: the car locks to the
+  first renter who signs AND pays the Reservation Fee. The others are then
+  marked Car Taken, their car is cleared and their fee link turned off.
+- Once someone has paid (or the car is rented) the car drops out of `list`,
+  `assign` with that `vehicle_id` is refused (409), and `send-agreement` for
+  anyone else is refused with `409 { status: "car_taken" }` ("Vehicle Already
+  Reserved" / "Vehicle Already Rented"). A hold that lands while assigning
+  returns `409 { status: "car_taken" }` and nothing is changed. The write only
+  happens while the applicant has no car and is re-checked afterwards.
 - An applicant who already has this car: `200 duplicate: true` (a new
   `start_date` updates the start date). A different car: `409` (staff change it).
 

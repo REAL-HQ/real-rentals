@@ -75,6 +75,13 @@ export const assignCarFromBoard = createServerFn({ method: "POST" })
     ]);
     const chk = canAssign(driver as any, vehicle ? { ...(vehicle as any), assignedTo: (holder as any)?.id ?? null } : null, data.driverId);
     if (!chk.ok) return chk;
+    // Multi-assign until paid: refuse only a car another renter paid to reserve or is renting.
+    try {
+      const { assertVehicleAssignable } = await import("@/lib/rented-vehicle-agreements.server");
+      await assertVehicleAssignable(sb, { applicationId: data.driverId, vehicleId: data.vehicleId });
+    } catch (e) {
+      return { ok: false as const, error: String((e as Error)?.message ?? e) };
+    }
     // Same column the driver drawer's VehiclePicker writes; no money flows change.
     const { error } = await sb.from("applications").update({ vehicle_id: data.vehicleId }).eq("id", data.driverId).is("vehicle_id", null)
       .in("status", [...ASSIGNABLE_DRIVER_STATUSES]);

@@ -238,20 +238,11 @@ export async function completeSigning(
   } catch (e) {
     console.error("[esign] reservation confirmation check failed", e);
   }
-  // Competing unsigned rental agreements on this car expire once this renter signs.
-  try {
-    const vehicleId = (ag as any)?.vehicle_id ?? null;
-    if (vehicleId && ag?.application_id) {
-      const { expireCompetingUnsignedAgreements } = await import("@/lib/rented-vehicle-agreements.server");
-      await expireCompetingUnsignedAgreements(admin, {
-        vehicleId: String(vehicleId),
-        keepApplicationId: String(ag.application_id),
-        reason: "another renter signed the rental agreement",
-      });
-    }
-  } catch (e) {
-    console.error("[esign] competing agreement expiry failed", e);
-  }
+  // Multi-assign until paid (docs/first-to-pay.md): signing alone never voids
+  // or expires the other renters' agreements on this car. The car is claimed
+  // only when a signed renter pays the Reservation Fee (settleCarTaken marks
+  // the rest Car Taken) or the car goes out on rent (rentals.functions.ts
+  // expires competing unsigned agreements then).
   return { result: "won", archived };
 }
 

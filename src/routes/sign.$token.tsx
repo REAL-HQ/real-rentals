@@ -13,6 +13,7 @@ import { StandaloneDocumentView } from "@/components/esign/StandaloneDocumentVie
 import type { ReservationFeeSigningStep } from "@/lib/reservation-fee";
 import { signSessionId } from "@/lib/agreement-opens";
 import { STATUS_COLORS } from "@/lib/status-colors";
+import { CAR_TAKEN_SIGN_MESSAGE } from "@/lib/first-to-pay";
 
 export const Route = createFileRoute("/sign/$token")({
   head: () => ({
@@ -139,6 +140,11 @@ function SignPage() {
               Still need to sign? Contact our team at{" "}
               <a className="text-[#D03020] font-medium" href="mailto:team@drivereal.com">team@drivereal.com</a> and we'll send a new link.
             </p>
+          </div>
+        ) : agreement.car_taken && !done ? (
+          <div className="rounded-xl border border-[#EDEDF0] bg-white p-8 text-center">
+            <h1 className="text-xl font-semibold text-[#111114]">Car No Longer Available</h1>
+            <p className="mt-2 text-sm text-[#55555E]">{CAR_TAKEN_SIGN_MESSAGE}</p>
           </div>
         ) : agreement.expired && !done ? (
           <div className="rounded-xl border border-[#EDEDF0] bg-white p-8 text-center">
