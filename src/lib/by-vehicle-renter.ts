@@ -11,6 +11,8 @@ import { rentalRan } from "@/lib/partial-month-goal";
 export type PeriodRenter = {
   name: string;
   applicationId: string | null;
+  /** The rental behind this stay (Weekly Rate's Damage Waiver line reads its agreement). */
+  rentalId?: string | null;
   tenure: string | null;
   previousCount: number;
   previousNames: string[];
@@ -169,6 +171,7 @@ export function periodRentersByCar(
     out.set(vehicleId, {
       name: current.name,
       applicationId: current.applicationId,
+      rentalId: current.rentalId,
       tenure: formatRentalDurationForVehicle(rental, vehicleId, swaps, today),
       previousCount: previous.length,
       previousNames: previous.map((row) => row.name),

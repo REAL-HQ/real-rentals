@@ -5,13 +5,14 @@ import { coveredRentIds, type LedgerPayment, type LedgerRental } from "@/lib/ren
 import { countsAsOwed, feesOnlyLeft, isOverdueRow, type SummaryPayment } from "@/lib/payments-summary";
 import { movedDueByPayment } from "@/lib/deal-schedule";
 import { isOneDayRentFee } from "@/lib/earnings-hub";
-import { stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
+import { splitStripeFees, stripeFeeCostCents, type OwnerFeeRead, type OwnerFeeTxn } from "@/lib/owner-pnl-fees";
 import { decimalSourceCents } from "@/lib/unified-finance-live-mapping";
 import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type ReserveCost } from "@/lib/reserve-balance";
 import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
 import { periodRentersByCar, type PeriodRenter } from "@/lib/by-vehicle-renter";
+import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
@@ -87,7 +88,11 @@ export type PnlCarRow = {
   thumbnailPath?: string | null;
   revenueCents: number;
   expenseCents: number;
-  feesCents: null;
+  /**
+   * Stripe processing fees on this car's charges in the range (splitStripeFees): the Fees column.
+   * Already taken off netCents. Null when fees did not load or a renter, source or category filter is on.
+   */
+  feesCents: number | null;
   netCents: number;
   allTimeRevenueCents: number;
   allTimeNetCents: number;
@@ -115,6 +120,8 @@ export type PnlCarRow = {
   weeklyRate?: number | null;
   weeklyRateSource?: "rental" | "listed" | null;
   weeklyRateCount?: number;
+  /** Dollars of Damage Waiver inside weeklyRate, from the period renter's signed agreement (by-vehicle-waiver.ts). Null when declined or unknown. */
+  waiverWeekly?: number | null;
   daysRented: number;
   /** True when this car was out on a rental on at least one day of the range (never a reservation, a draft or a cancelled one). With a Renter filter, only that renter's rentals count. Earnings cards: the cars behind Actual Net. */
   rentedInRange?: boolean;
@@ -470,16 +477,33 @@ export function buildOwnerPnlView(input: {
     category: input.filter.category || null,
   };
   const feesInNet = !filter.vehicleId && !filter.driverId && !filter.category && (!filter.source || filter.source === "stripe");
+  // Stripe fees follow the car whose charge they came from (Dolmar t1426u), so a Vehicle filter keeps that car's own fees in its net.
+  const carFeesOn = feesInNet || (!!filter.vehicleId && !filter.driverId && !filter.category && (!filter.source || filter.source === "stripe"));
   const narrowed = narrowDirectory(directory, filter);
   const charges = chargesFor(input.charges, directory, filter);
   const sources = filter.source ? [filter.source] : null;
   const categories = filter.category ? [filter.category] : null;
   const feesCovered = (window: OwnerPnlWindow) => !input.feesCover || (window.gte >= input.feesCover.gte && window.gte < input.feesCover.lt);
-  const feeFor = (window: OwnerPnlWindow, apply: boolean): OwnerFeeRead => {
-    if (!apply) return { ok: true, feesCents: 0 };
-    if (filter.source && filter.source !== "stripe") return { ok: true, feesCents: 0 };
+  // The car each Stripe charge paid for, by charge id: the same decision Revenue uses, so a car's fees follow its income.
+  let chargeCars: Map<string, string> | null = null;
+  const vehicleOfSource = (source: string): string | null => {
+    if (!chargeCars) {
+      chargeCars = new Map();
+      for (const charge of input.charges) {
+        if (!charge.succeeded) continue;
+        const decision = decideCharge(charge, directory.payments, directory.rentals, directory.swaps ?? []);
+        if (decision.kind === "vehicle") chargeCars.set(charge.id, decision.vehicleId);
+      }
+    }
+    return chargeCars.get(source) ?? null;
+  };
+  const feeSplit = (window: OwnerPnlWindow) => (!input.feeTxns || !feesCovered(window) ? { ok: false as const } : splitStripeFees(input.feeTxns, window, vehicleOfSource));
+  const feeFor = (window: OwnerPnlWindow): OwnerFeeRead => {
+    if (!carFeesOn) return { ok: true, feesCents: 0 };
     if (!input.feeTxns || !feesCovered(window)) return { ok: false };
-    return stripeFeeCostCents(input.feeTxns, window);
+    if (!filter.vehicleId) return stripeFeeCostCents(input.feeTxns, window);
+    const split = feeSplit(window);
+    return split.ok ? { ok: true, feesCents: split.byVehicle.get(filter.vehicleId) ?? 0 } : { ok: false };
   };
   const covered = (window: OwnerPnlWindow) => !input.chargesCover || (window.gte >= input.chargesCover.gte && window.gte < input.chargesCover.lt);
   const lines: OwnerRevenueLine[] = [];
@@ -495,7 +519,7 @@ export function buildOwnerPnlView(input: {
     month: input.range.current.month,
     window: input.range.current,
     charges,
-    fees: feeFor(input.range.current, feesInNet),
+    fees: feeFor(input.range.current),
     sources,
     categories,
     revenueKnown: input.revenueKnown && covered(input.range.current),
@@ -508,7 +532,7 @@ export function buildOwnerPnlView(input: {
       month: input.range.previous.month,
       window: input.range.previous,
       charges,
-      fees: feeFor(input.range.previous, feesInNet),
+      fees: feeFor(input.range.previous),
       sources,
       categories,
       revenueKnown: input.revenueKnown && covered(input.range.previous),
@@ -583,6 +607,11 @@ export function buildOwnerPnlView(input: {
   const periodRenters = periodRentersByCar(directory, input.range.current.from, input.range.current.through, input.today);
   const periodSwaps = periodSwapsByCar(directory, input.range.current.from, input.range.current.through);
   const firstRentals = firstRentalByCar(directory.rentals, input.today);
+  const currentFees = carFeesOn ? feeSplit(input.range.current) : null;
+  // All-time Stripe fees per car, so All Time's Actual Net and Payback % take off the same fees (whole company, like the other all-time figures).
+  const allTimeFees = input.allTimeRevenueKnown ? feeSplit(input.range.allTime) : { ok: false as const };
+  const rentalsById = new Map(directory.rentals.map((rental) => [rental.id, rental]));
+  const rentalOf = (rentalId: string | null | undefined) => (rentalId ? rentalsById.get(rentalId) ?? null : null);
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
@@ -594,13 +623,14 @@ export function buildOwnerPnlView(input: {
     const refund = rangeRow?.refundsCents ?? 0;
     const fixedLine = fxCurrent?.byCar[id];
     const fixedCar = reserveSetAside(fixedLine).expenseCents;
-    const net = revenue - refund - expense - fixedCar;
+    const fees = currentFees?.ok ? currentFees.byVehicle.get(id) ?? 0 : null;
+    const net = revenue - refund - expense - fixedCar - (fees ?? 0);
     const expenseParts = [...(partsByCar.get(id) ?? new Map<string, number>()).entries()]
       .filter(([, cents]) => cents !== 0)
       .map(([category, cents]) => ({ category, label: categoryLabel(category), cents }))
       .sort((a, b) => b.cents - a.cents || a.label.localeCompare(b.label));
     const allRevenue = life?.incomeCents ?? 0;
-    const allNet = (life?.netCents ?? 0) - reserveSetAside(fxAll?.byCar[id]).expenseCents;
+    const allNet = (life?.netCents ?? 0) - reserveSetAside(fxAll?.byCar[id]).expenseCents - (allTimeFees.ok ? allTimeFees.byVehicle.get(id) ?? 0 : 0);
     if (!rangeRow && !life && rented === 0 && !(listFleet && fleetIds?.has(id))) return [];
     const price = purchases.get(id) ?? null;
     const plate = vehicle?.licensePlate?.trim() ? vehicle.licensePlate.trim().toUpperCase() : null;
@@ -614,7 +644,7 @@ export function buildOwnerPnlView(input: {
       vinLast6: vinLast6(vehicle?.vin) || null,
       revenueCents: revenue,
       expenseCents: expense,
-      feesCents: null,
+      feesCents: fees,
       netCents: net,
       allTimeRevenueCents: allRevenue,
       allTimeNetCents: allNet,
@@ -645,6 +675,8 @@ export function buildOwnerPnlView(input: {
         })),
       ),
       ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
+      // Only a rental rate holds a waiver; a listed rate is the car's base price.
+      waiverWeekly: rentalRates.get(id) ? waiverWeeklyFor(directory.waivers, rentalOf(periodRenters.get(id)?.rentalId)) : null,
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) && !isOnboardingVehicle(vehicle?.status) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
@@ -664,7 +696,7 @@ export function buildOwnerPnlView(input: {
         month,
         window,
         charges,
-        fees: feeFor(window, feesInNet),
+        fees: feeFor(window),
         sources,
         categories,
         revenueKnown: input.revenueKnown && covered(window),
@@ -698,7 +730,7 @@ export function buildOwnerPnlView(input: {
       month,
       window,
       charges,
-      fees: feeFor(window, feesInNet),
+      fees: feeFor(window),
       sources,
       categories,
       revenueKnown: input.revenueKnown && covered(window),
@@ -729,7 +761,7 @@ export function buildOwnerPnlView(input: {
       month: from.slice(0, 7),
       window,
       charges,
-      fees: feeFor(window, feesInNet),
+      fees: feeFor(window),
       sources,
       categories,
       revenueKnown: input.revenueKnown && covered(window),
@@ -788,7 +820,7 @@ export function buildOwnerPnlView(input: {
   const notes = [
     ...(current.notes),
     ...(previous?.notes ?? []),
-    "Stripe fees are a company cost. They are not split by car, so each car net is revenue minus refunds minus expenses.",
+    "Stripe fees on a car's charges count on that car. Fees with no car stay on Company Costs.",
     "All-time figures show only under All Time. The CSV keeps whole-company all-time columns, which ignore the filters.",
   ];
   if (fixedBasis) {
@@ -797,7 +829,7 @@ export function buildOwnerPnlView(input: {
     if (coveredExpenses && coveredExpenses.excludedCount > 0) notes.push(`${coveredExpenses.excludedCount} recorded GPS ${coveredExpenses.excludedCount === 1 ? "expense is" : "expenses are"} left out of Expenses because Fixed Costs already charge a tracker fee to every car. Recorded Insurance expenses stay in Expenses.`);
     if (!fixedOn) notes.push("A renter, source, or category filter is on, so this net does not subtract Fixed Costs.");
   }
-  if (!feesInNet) notes.push("A car, renter, or category filter is on, so this net does not subtract company Stripe fees.");
+  if (!carFeesOn) notes.push("A renter or category filter is on, so this net does not subtract Stripe fees.");
   if (filter.source && filter.source !== "stripe") notes.push("This source is not Stripe, so Stripe fees are left out of the range.");
   // Only All Time reads every charge. On any other period the all-time list is not requested, so
   // nothing failed and there is nothing to report (the note used to show on every period).
@@ -809,7 +841,7 @@ export function buildOwnerPnlView(input: {
     through: input.range.current.through,
     compareFrom: input.range.previous?.from ?? null,
     compareThrough: input.range.previous?.through ?? null,
-    feesInNet,
+    feesInNet: carFeesOn,
     current,
     previous,
     change: previous
@@ -929,7 +961,7 @@ export function ownerPnlViewCsv(view: OwnerPnlView, tollsCents?: number | null):
     [],
     ["Vehicle", "Revenue", "Expenses", ...(fx ? ["Fixed Costs"] : []), "Fees", "Net", "All-Time Revenue", "All-Time Net", "Days Rented", "Days Idle", "Utilization", "Payback"],
     ...view.cars.map((row) => [
-      row.label, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), "", centsText(row.netCents),
+      row.label, centsText(row.revenueCents), centsText(row.expenseCents), ...(fx ? [centsText(row.fixedCents ?? 0)] : []), row.feesCents == null ? "" : centsText(row.feesCents), centsText(row.netCents),
       allTimeKnown ? centsText(row.allTimeRevenueCents) : "", allTimeKnown ? centsText(row.allTimeNetCents) : "",
       String(row.daysRented), String(row.daysIdle),
       row.utilizationPct === null ? "" : String(row.utilizationPct),

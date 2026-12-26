@@ -184,7 +184,7 @@ describe("Upcoming, Overdue and fixed costs in a week", () => {
     expect(past.upcomingCents).toBe(0);
     expect(past.overdueCents).toBe(0);
     expect(scopedClosedOverdueCents(outlook, scope("2026-12-06"))).toBe(0);
-    const m = earningsMetrics({ collectedCents: 100000, refundsCents: 0, vehicleExpenseCents: 20000, fixedCents: 0, companyCents: 0, upcomingCents: past.upcomingCents, overdueCents: past.overdueCents, remainingFixedCents: 0, reimbursableCents: 0, });
+    const m = earningsMetrics({ collectedCents: 100000, refundsCents: 0, vehicleExpenseCents: 20000, fixedCents: 0, companyCents: 0, feesCents: 0, upcomingCents: past.upcomingCents, overdueCents: past.overdueCents, remainingFixedCents: 0, reimbursableCents: 0, });
     expect(m.projectedNetCents).toBe(m.actualNetCents);
   });
 
@@ -196,7 +196,7 @@ describe("Upcoming, Overdue and fixed costs in a week", () => {
 
   test("Projected Net = actual net + upcoming + overdue - expenses", () => {
     const week = scopedOutlook(outlook, scope(WEEK))!;
-    const m = earningsMetrics({ collectedCents: 120000, refundsCents: 0, vehicleExpenseCents: 10000, fixedCents: 0, companyCents: 5000, upcomingCents: week.upcomingCents, overdueCents: week.overdueCents, remainingFixedCents: 0, reimbursableCents: 0 });
+    const m = earningsMetrics({ collectedCents: 120000, refundsCents: 0, vehicleExpenseCents: 10000, fixedCents: 0, companyCents: 5000, feesCents: 0, upcomingCents: week.upcomingCents, overdueCents: week.overdueCents, remainingFixedCents: 0, reimbursableCents: 0 });
     expect(m.actualNetCents).toBe(105000);
     expect(m.projectedNetCents).toBe(105000 + week.upcomingCents + week.overdueCents);
   });

@@ -364,6 +364,8 @@ describe("owner directory reads", () => {
     ]);
     expect(directory).not.toBeNull();
     expect(calls.slice().sort()).toEqual([
+      // agreements: the Damage Waiver choices for Weekly Rate's "Incl. $35 Waiver" line.
+      "agreements",
       "app_settings",
       "applications", "maintenance_records", "payment_refunds", "payments", "rental_deals", "rental_vehicle_swaps", "rentals", "renter_reimbursements", "toll_charges", "vehicle_expenses", "vehicle_finance", "vehicles",
     ]);
