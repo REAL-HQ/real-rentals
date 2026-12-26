@@ -212,4 +212,70 @@ describe("Month, Week, and Day views", () => {
     expect(src).toContain("borderBottomLeftRadius");
     expect(src).toContain("borderBottomRightRadius");
   });
+
+  test("a busy week caps names at 3 and +N More is Title Case", () => {
+    const manyRentals: LedgerRental[] = [];
+    const manyPayments: LedgerPayment[] = [];
+    const manyPeople: Record<string, { name: string; applicationId: null; vehicleId: null }> = {};
+    for (let i = 0; i < 6; i++) {
+      const id = `aaaaaaaa-0000-4000-8000-0000000000${(10 + i).toString(16).padStart(2, "0")}`;
+      manyRentals.push({ id, status: "active", startDate: "2026-01-01", endDate: null, weeklyRate: 350 + i, nextPaymentDue: "2026-12-03", autopayActive: false, stripeSubscriptionId: null, balanceDueCents: 0 });
+      manyPayments.push(pay({ id: `busy-${i}`, rentalId: id, amount: 350 + i, netCollected: 350 + i, dueDate: "2026-12-03", paidDate: "2026-12-03" }));
+      manyPeople[id] = { name: `Renter ${i + 1}`, applicationId: null, vehicleId: null };
+    }
+    const { from, through } = revenueRange("week", "2026-12-03");
+    const calendar = buildRangeCalendar({ today: "2026-12-03", from, through, rentals: manyRentals, payments: manyPayments, dailyPlans: new Map() });
+    const html = renderToStaticMarkup(createElement(WeekCalendarView, {
+      state: { status: "ready", data: { calendar, rentals: manyPeople, payers: {} } },
+      span: "week",
+      anchor: null,
+      today: "2026-12-03",
+      onSpan: () => {},
+      onPrev: () => {},
+      onNext: () => {},
+      onThisWeek: () => {},
+      onRetry: () => {},
+      renderVehicle: () => createElement("span", null, "2019 Toyota Camry"),
+      renderRenter: (renter) => createElement("span", null, renter.name),
+    }));
+    const thu = html.slice(html.indexOf('data-testid="week-day-2026-12-03"'), html.indexOf('data-testid="week-day-2026-12-04"'));
+    expect(thu.match(/Renter \d/g)?.length).toBe(3);
+    expect(thu).toContain("+3 More");
+    expect(thu).toContain('data-testid="week-day-more-2026-12-03"');
+    expect(html).toContain("Projected");
+    expect(html).toContain("Collected");
+    expect(html).toContain("Remaining");
+    expect(html.includes("+3 more")).toBe(false);
+    expect(html.includes("—")).toBe(false);
+  });
+
+  test("month view caps names at 2", () => {
+    const manyRentals: LedgerRental[] = [];
+    const manyPayments: LedgerPayment[] = [];
+    const manyPeople: Record<string, { name: string; applicationId: null; vehicleId: null }> = {};
+    for (let i = 0; i < 5; i++) {
+      const id = `bbbbbbbb-0000-4000-8000-0000000000${(10 + i).toString(16).padStart(2, "0")}`;
+      manyRentals.push({ id, status: "active", startDate: "2026-01-01", endDate: null, weeklyRate: 350, nextPaymentDue: "2026-12-03", autopayActive: false, stripeSubscriptionId: null, balanceDueCents: 0 });
+      manyPayments.push(pay({ id: `month-${i}`, rentalId: id, amount: 350, netCollected: 350, dueDate: "2026-12-03", paidDate: "2026-12-03" }));
+      manyPeople[id] = { name: `Month ${i + 1}`, applicationId: null, vehicleId: null };
+    }
+    const { from, through } = revenueRange("month", "2026-12-03");
+    const calendar = buildRangeCalendar({ today: "2026-12-03", from, through, rentals: manyRentals, payments: manyPayments, dailyPlans: new Map() });
+    const html = renderToStaticMarkup(createElement(WeekCalendarView, {
+      state: { status: "ready", data: { calendar, rentals: manyPeople, payers: {} } },
+      span: "month",
+      anchor: null,
+      today: "2026-12-03",
+      onSpan: () => {},
+      onPrev: () => {},
+      onNext: () => {},
+      onThisWeek: () => {},
+      onRetry: () => {},
+      renderVehicle: () => createElement("span", null, "2019 Toyota Camry"),
+      renderRenter: (renter) => createElement("span", null, renter.name),
+    }));
+    const day = html.slice(html.indexOf('data-testid="week-day-2026-12-03"'), html.indexOf('data-testid="week-day-2026-12-04"'));
+    expect(day.match(/Month \d/g)?.length).toBe(2);
+    expect(day).toContain("+3 More");
+  });
 });

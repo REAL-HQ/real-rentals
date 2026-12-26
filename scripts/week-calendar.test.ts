@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { RENTERS, ALL_PAYMENTS, ALL_RENTALS, PLANS } from "./fixtures/rental-ledger-five";
 import { buildLedgerSnapshot, coveredRentIds, expectedInRange, collectedInRange, comparableCollected, CHARGE_KINDS, type LedgerPayment, type LedgerRental } from "../src/lib/rental-ledger";
 import { buildPaymentsSummary } from "../src/lib/payments-summary";
-import { buildWeekCalendar, expectedItemsInRange, monthDay, weekdayShort } from "../src/lib/week-calendar";
+import { buildWeekCalendar, capDayCalendarRows, dayCalendarRows, expectedItemsInRange, monthDay, morePaymentsLabel, MONTH_DAY_ROW_CAP, WEEK_DAY_ROW_CAP, weekdayShort } from "../src/lib/week-calendar";
 import { addDays, formatPaidOn, paymentCreditNote } from "../src/lib/money-rules";
 
 const noonET = (day: string) => new Date(`${day}T17:00:00Z`);
@@ -250,5 +250,68 @@ describe("payments apply to the due they pay", () => {
     expect(cal.totals.remaining).toBe(60);
     expect(cal.days.find((d) => d.date === "2026-12-01")!.collected).toBe(0);
     expect(cal.days.find((d) => d.date === "2026-12-03")!.collected).toBe(0);
+  });
+});
+
+const ridCap = "cccccccc-0000-4000-8000-0000000000c3";
+
+describe("day box name order and cap", () => {
+  test("overdue and failed come first, then due, then paid, larger amount first in a group", () => {
+    const rows = dayCalendarRows({
+      scheduled: [
+        { key: "paid-skip", rentalId: "r-paid", date: "2026-12-23", kind: "rent", label: "Rent", amount: 350, status: "paid", autopay: false, paymentId: "p-paid", applied: [] },
+        { key: "due-small", rentalId: "r-due-s", date: "2026-12-23", kind: "rent", label: "Rent", amount: 325, status: "due", autopay: false, paymentId: "p-due-s", applied: [] },
+        { key: "due-big", rentalId: "r-due-b", date: "2026-12-23", kind: "rent", label: "Rent", amount: 450, status: "due", autopay: false, paymentId: "p-due-b", applied: [] },
+        { key: "overdue-small", rentalId: "r-od-s", date: "2026-12-23", kind: "fee", label: "Fee", amount: 50, status: "overdue", autopay: false, paymentId: "p-od-s", applied: [] },
+        { key: "failed-due", rentalId: "r-fail", date: "2026-12-23", kind: "rent", label: "Rent", amount: 400, status: "due", autopay: false, paymentId: "p-fail", applied: [], chargeFailed: true },
+        { key: "overdue-big", rentalId: "r-od-b", date: "2026-12-23", kind: "rent", label: "Rent", amount: 403.02, status: "overdue", autopay: false, paymentId: "p-od-b", applied: [] },
+      ],
+      received: [
+        { key: "paid:a", paymentId: "a", rentalId: "r-a", driverId: "d-a", date: "2026-12-23", kind: "rent", label: "Rent", amount: 350, dueDate: "2026-12-23", paidDay: "2026-12-23", paidAt: null, daysFromDue: 0 },
+        { key: "paid:b", paymentId: "b", rentalId: "r-b", driverId: "d-b", date: "2026-12-23", kind: "rent", label: "Rent", amount: 425, dueDate: "2026-12-23", paidDay: "2026-12-23", paidAt: null, daysFromDue: 0 },
+      ],
+    });
+    expect(rows.map((row) => row.key)).toEqual([
+      "overdue-big",
+      "failed-due",
+      "overdue-small",
+      "due-big",
+      "due-small",
+      "paid:b",
+      "paid:a",
+    ]);
+    expect(rows.some((row) => row.key === "paid-skip")).toBe(false);
+  });
+
+  test("week cap is 3 and month cap is 2, with +N More for the rest", () => {
+    const rows = ["a", "b", "c", "d", "e"];
+    expect(WEEK_DAY_ROW_CAP).toBe(3);
+    expect(MONTH_DAY_ROW_CAP).toBe(2);
+    expect(capDayCalendarRows(rows, WEEK_DAY_ROW_CAP)).toEqual({ shown: ["a", "b", "c"], hidden: 2 });
+    expect(capDayCalendarRows(rows, MONTH_DAY_ROW_CAP)).toEqual({ shown: ["a", "b"], hidden: 3 });
+    expect(capDayCalendarRows(["a", "b", "c"], WEEK_DAY_ROW_CAP)).toEqual({ shown: ["a", "b", "c"], hidden: 0 });
+    expect(morePaymentsLabel(2)).toBe("+2 More");
+    expect(morePaymentsLabel(11)).toBe("+11 More");
+  });
+
+  test("capping names does not change day totals", () => {
+    const rental: LedgerRental = {
+      id: ridCap, status: "active", startDate: "2026-11-01", endDate: null, weeklyRate: 350,
+      nextPaymentDue: "2026-12-23", autopayActive: false, stripeSubscriptionId: null, balanceDueCents: 0,
+    };
+    const payments: LedgerPayment[] = [
+      { rentalId: ridCap, driverId: "drv-cap", notes: null, lateFees: 0, refundedAmount: 0, stripeInvoiceId: null, stripePaymentIntentId: null, id: "cap-paid", type: "rent", reason: null, status: "paid", amount: 350, balanceDue: 0, netCollected: 350, dueDate: "2026-12-23", paidDate: "2026-12-23", createdAt: "2026-12-23T12:00:00Z" },
+    ];
+    const cal = buildWeekCalendar({ today: "2026-12-26", day: "2026-12-23", rentals: [rental], payments, dailyPlans: new Map() });
+    const wed = cal.days.find((d) => d.date === "2026-12-23")!;
+    const before = { projected: wed.projected, collected: wed.collected, remaining: wed.remaining, paid: wed.received.length, due: wed.scheduled.filter((item) => item.status !== "paid").length };
+    const listed = dayCalendarRows(wed);
+    capDayCalendarRows(listed, WEEK_DAY_ROW_CAP);
+    expect(wed.projected).toBe(before.projected);
+    expect(wed.collected).toBe(before.collected);
+    expect(wed.remaining).toBe(before.remaining);
+    expect(wed.received.length).toBe(before.paid);
+    expect(wed.scheduled.filter((item) => item.status !== "paid").length).toBe(before.due);
+    expect(cents(cal.totals.projected - cal.totals.collected)).toBe(cents(cal.totals.remaining));
   });
 });
