@@ -153,7 +153,7 @@ export type PnlCarRow = {
    */
   periodRenter?: PeriodRenter | null;
   /**
-   * A completed swap in this period that this car was part of. Out: the renter left.
+   * A completed swap in this period that this car was part of. Out: the renter returned the car.
    * In: the renter arrived. Null when the car was not in a swap in the range.
    */
   periodSwap?: PeriodSwapMark | null;

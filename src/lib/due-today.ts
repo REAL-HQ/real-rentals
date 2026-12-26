@@ -29,3 +29,11 @@ export function isDueToday(dueDate: string | null | undefined, today: string = e
   const due = dueDayEt(dueDate);
   return due != null && due === today;
 }
+
+/**
+ * Display status for an unpaid charge. A failed attempt does not change the
+ * badge: Due until the ET due day ends, then Overdue.
+ */
+export function unpaidChargeStatus(dueDate: string | null | undefined, today: string = etToday()): "due" | "overdue" {
+  return isPastDueDay(dueDate, today) ? "overdue" : "due";
+}

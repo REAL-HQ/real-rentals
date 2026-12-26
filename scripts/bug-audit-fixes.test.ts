@@ -20,6 +20,10 @@ describe("due today stays Due Today", () => {
     expect(paymentStatusLabel({ id: "p1", status: "failed", type: "rent", due_date: today })).toBe("Due Today");
     expect(paymentStatusLabel({ id: "p2", status: "overdue", type: "fee", due_date: today })).toBe("Due Today");
   });
+  test("a failed Payments row after its due day is Overdue, not Failed", () => {
+    expect(paymentStatusLabel({ id: "p3", status: "failed", type: "rent", due_date: "2026-12-24" })).toBe("Overdue");
+    expect(paymentStatusLabel({ id: "p4", status: "overdue", type: "toll", due_date: "2026-12-23" })).toBe("Overdue");
+  });
   test("portal Past Due requires ledger pastDue true", () => {
     const dash = { rental: { owed_now: 50 }, vehicle: null } as never;
     const base = { rentalId: "r1", weeklyRate: 350, autopayActive: true, paymentStatus: "past_due", card: null, nextChargeDate: null, outstandingCents: 5000, processing: false };

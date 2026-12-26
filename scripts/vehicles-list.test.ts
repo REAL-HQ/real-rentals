@@ -6,11 +6,11 @@ const READY = { year: 2013, make: "Ford", model: "Fusion", vin: "1HGCM82633A0043
 describe("fleet readiness bands", () => {
   it("maps Listed, Listing Ready, and Unlisted from the public catalog and the archive", () => {
     expect(readinessBand({ ...READY, status: "available", archived_at: null }, true)).toBe("listed");
-    expect(readinessBand({ ...READY, status: "onboarding" }, true)).toBe("listed");
+    expect(readinessBand({ ...READY, status: "onboarding" }, true)).toBe("not_ready");
     expect(readinessBand({ ...READY, status: "reserved" }, true)).toBe("listed");
     expect(readinessBand({ ...READY, status: "for_sale" }, true)).toBe("listing_ready");
-    expect(readinessBand({ ...READY, status: "retired" }, true)).toBe("unlisted");
-    expect(readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("unlisted");
+    expect(readinessBand({ ...READY, status: "retired" }, true)).toBe("retired");
+    expect(readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("retired");
     expect(readinessBand({ ...READY, status: "available", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("listing_ready");
     expect(readinessBand({ ...READY, status: "sold", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("listing_ready");
     expect(readinessBand(READY, true)).toBe("listing_ready");

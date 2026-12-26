@@ -41,13 +41,15 @@ describe("default Vehicles view membership", () => {
     expect(isUnlistedVehicle({ status: "onboarding", vin: null, weekly_rate: null })).toBe(false);
     expect(readinessBand({ status: "onboarding", year: 2019, make: "Honda", model: "Civic", vin: null, weekly_rate: null }, false)).toBe("not_ready");
     expect(availabilityLabel({ on_rent: false, status: "onboarding" })).toBe("Needs Setup");
-    expect(readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("unlisted");
+    expect(readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true)).toBe("retired");
+    expect(readinessBand({ ...READY, status: "onboarding" }, true)).toBe("not_ready");
     expect(availabilityLabel({ on_rent: false, status: "retired", archived_at: "2026-01-01T00:00:00Z" })).toBe("Retired");
   });
 
   test("explicit Retired or Unlisted filters still show those cars", () => {
     expect(vehiclesListShowsInactive("all", "all")).toBe(false);
     expect(vehiclesListShowsInactive("all", "unlisted")).toBe(true);
+    expect(vehiclesListShowsInactive("all", "retired")).toBe(true);
     expect(vehiclesListShowsInactive("archived", "all")).toBe(true);
     expect(vehiclesListShowsInactive("retired", "all")).toBe(true);
     expect(vehiclesListShowsInactive("available", "all")).toBe(false);

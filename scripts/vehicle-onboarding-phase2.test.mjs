@@ -632,8 +632,8 @@ ok(L.readinessBand({ ...READY, status: "available", archived_at: null }, true) =
 ok(L.readinessBand({ ...READY, status: "for_sale" }, true) === "listing_ready", "For Sale meets the listing rules and stays off the public site");
 ok(L.readinessBand({ ...READY, status: "archived", archived_at: "2026-01-01T00:00:00Z" }, true) === "unlisted", "an archived car is Unlisted even with a published photo");
 ok(L.readinessBand({ ...READY, status: "sold", archived_at: "2026-01-01T00:00:00Z" }, true) === "listing_ready", "Sold is hidden by archived_at and is not the Unlisted archive");
-ok(L.readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true) === "unlisted", "a retired car reads Unlisted even when archived_at is set");
-ok(L.readinessBand({ ...READY, status: "onboarding" }, true) === "listed", "Needs Setup status is still on the public catalog");
+ok(L.readinessBand({ ...READY, status: "retired", archived_at: "2026-01-01T00:00:00Z" }, true) === "retired", "a retired car reads Retired even when archived_at is set");
+ok(L.readinessBand({ ...READY, status: "onboarding" }, true) === "not_ready", "Needs Setup status stays Needs Setup even when rental details are filled");
 ok(L.readinessBand(READY, false) === "rental_ready", "ready without one is Rental Ready");
 ok(L.readinessBand({ ...READY, weekly_rate: 0 }, true) === "not_ready", "$0 is not a rate, photo or no photo");
 ok(L.readinessBand({ ...READY, weekly_rate: null }, false) === "not_ready", "no rate is Needs Setup");
@@ -660,7 +660,7 @@ function seedFleet() {
       { id: V3, unit_number: "SYN-3", year: 2019, make: "Honda", model: "Civic", vin: "1HGCM82633A004354", weekly_rate: null, status: "onboarding", body_type: "sedan", photos: [], partner_id: null, archived_at: null },
       // archived, and not ready — must not be counted in the normal view
       { id: V4, unit_number: "SYN-4", year: 2011, make: "Kia", model: "Rio", vin: null, weekly_rate: null, status: "archived", body_type: "sedan", photos: [], partner_id: null, archived_at: new Date().toISOString() },
-      // retired scrap car — Unlisted readiness, Retired availability, hidden by default
+      // retired scrap car — Retired readiness, Retired availability, hidden by default
       { id: V5, unit_number: "SYN-5", year: 2010, make: "Ford", model: "Focus", vin: VIN, weekly_rate: 300, status: "retired", body_type: "sedan", photos: [], partner_id: null, archived_at: new Date().toISOString() },
     ],
     vehicle_media: [
@@ -680,7 +680,8 @@ seedFleet();
 let res3 = await listing();
 ok(res3.readinessCounts.listed === 1, `1 Listed (got ${res3.readinessCounts.listed})`);
 ok(res3.readinessCounts.listing_ready === 0, `0 Listing Ready while every published car is on the site (got ${res3.readinessCounts.listing_ready})`);
-ok(res3.readinessCounts.unlisted === 2, `2 Unlisted, the archived and retired cars (got ${res3.readinessCounts.unlisted})`);
+ok(res3.readinessCounts.unlisted === 1, `1 Unlisted, the archived car (got ${res3.readinessCounts.unlisted})`);
+ok(res3.readinessCounts.retired === 1, `1 Retired (got ${res3.readinessCounts.retired})`);
 ok(res3.readinessCounts.rental_ready === 1, `1 Rental Ready (got ${res3.readinessCounts.rental_ready})`);
 ok(res3.readinessCounts.not_ready === 1, `1 Needs Setup (got ${res3.readinessCounts.not_ready})`);
 ok(res3.rows.length === 3, "the archived and retired cars are out of the normal view");
@@ -723,11 +724,14 @@ for (const band of ["listed", "rental_ready", "not_ready"]) {
     `  while the chips still count the whole fleet`);
 }
 const unlisted = await listing({ ready: "unlisted" });
-ok(unlisted.rows.length === 2 && unlisted.rows.every((v) => v.readiness === "unlisted"),
-  "Unlisted is the archived and retired cars, and the chip can find them");
-ok(unlisted.rows.some((v) => v.id === V4) && unlisted.rows.some((v) => v.id === V5),
-  "  both the archived car and the retired car come back");
-ok(unlisted.total === 2 && unlisted.readinessCounts.unlisted === 2, "the pager and the chip agree");
+ok(unlisted.rows.length === 1 && unlisted.rows.every((v) => v.readiness === "unlisted"),
+  "Unlisted is the archived car, and the chip can find it");
+ok(unlisted.rows.some((v) => v.id === V4) && !unlisted.rows.some((v) => v.id === V5),
+  "  the archived car comes back and the retired car does not");
+ok(unlisted.total === 1 && unlisted.readinessCounts.unlisted === 1, "the pager and the chip agree");
+const retiredBand = await listing({ ready: "retired" });
+ok(retiredBand.rows.length === 1 && retiredBand.rows[0].id === V5 && retiredBand.rows[0].readiness === "retired",
+  "Retired is its own chip, matching the Vehicles header");
 const retiredOnly = await listing({ status: "retired" });
 ok(retiredOnly.rows.length === 1 && retiredOnly.rows[0].id === V5, "Status Retired still shows the retired car");
 const archivedOnly = await listing({ status: "archived" });

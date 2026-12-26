@@ -33,9 +33,9 @@ describe("Car count pills on Home Revenue, Fixed Costs and Performance", () => {
     expect(s).not.toContain('testId="revenue-cars"');
   });
 
-  test("Commercial Insurance shows carCount, the cars the policy is split across", () => {
+  test("Commercial Insurance shows commercialCars, the cars carrying a share", () => {
     const s = src("src/components/admin/FixedCostsPanel.tsx");
-    expect(s).toMatch(/label=\{C\.roamlyTotal\}[^\n]*cars=\{\{ n: t\.carCount/);
+    expect(s).toMatch(/label=\{C\.roamlyTotal\}[^\n]*cars=\{\{ n: t\.commercialCars/);
     // Title stays on one line: the pill moves under the number in a narrow card.
     expect(s).toContain("@[250px]:hidden");
     expect(s).toContain("hidden @[250px]:inline-flex");

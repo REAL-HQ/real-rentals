@@ -453,23 +453,34 @@ function DayTile({
       </div>
       <div className="mt-1 flex flex-col items-start gap-1" data-testid={`week-day-badges-${day.date}`}>
         {badges.map((badge) => {
-          if (badge.kind === "due" || badge.kind === "failed" || badge.kind === "overdue") {
-            const failed = badge.kind === "failed";
+          if (badge.kind === "due" || badge.kind === "overdue") {
             const overdue = badge.kind === "overdue";
             return (
               <span
                 key={badge.kind}
                 title={badge.title}
                 data-badge-role="primary"
-                className={`inline-flex items-baseline gap-1 rounded-md border px-1.5 py-0.5 tabular-nums whitespace-nowrap ${failed ? "border-[#FCA5A5] bg-[#FEE2E2] text-[#DC2626]" : overdue ? "border-[#FDBA74] bg-[#FFEDD5] text-[#C2410C]" : "border-[#FDE047] bg-[#FEF9C3] text-[#A16207]"}`}
+                className={`inline-flex items-baseline gap-1 rounded-md border px-1.5 py-0.5 tabular-nums whitespace-nowrap ${overdue ? "border-[#FDBA74] bg-[#FFEDD5] text-[#C2410C]" : "border-[#FDE047] bg-[#FEF9C3] text-[#A16207]"}`}
               >
                 <span className={`font-bold leading-none ${compact ? "text-[15px]" : "text-[19px]"}`}>{badge.amount}</span>
-                <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>{failed ? "Failed" : overdue ? "Overdue" : "Due"}</span>
+                <span className={`${compact ? "text-[10px]" : "text-[11px]"} font-semibold`}>{overdue ? "Overdue" : "Due"}</span>
+              </span>
+            );
+          }
+          if (badge.kind === "failed") {
+            return (
+              <span
+                key={badge.kind}
+                title={badge.title}
+                data-badge-role="secondary"
+                className="rounded-full bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap text-[#DC2626]"
+              >
+                {badge.label}
               </span>
             );
           }
           if (badge.kind === "paid") {
-            const paidPrimary = !badges.some((item) => item.kind === "due" || item.kind === "failed" || item.kind === "overdue");
+            const paidPrimary = !badges.some((item) => item.kind === "due" || item.kind === "overdue");
             if (paidPrimary) {
               return (
                 <span
@@ -642,6 +653,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#55555E]">
                     <span>{s.label}{s.note ? <span className="text-[#8A8A93]"> · {s.note}</span> : null}</span>
                     <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]}>{itemStatusLabel(day, s.status)}</span>
+                    {s.chargeFailed && s.status === "due" ? <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-medium text-[#DC2626]">Failed</span> : null}
                     <span>{s.autopay ? "Autopay" : "Manual"}</span>
                   </div>
                   <AppliedTimings applied={s.applied} />
@@ -673,7 +685,7 @@ function DayDetail({ day, rentals, payers, renderVehicle, renderRenter, stickyHe
                       <td className={td}>{renderVehicle(r.vehicleId)}</td>
                       <td className={td}>{s.label}{s.note ? <span className="block max-w-[200px] truncate text-[11px] text-[#55555E]" title={s.note}>{s.note}</span> : null}</td>
                       <td className={`${tdAmount} font-medium`}>{usd(s.amount)}</td>
-                      <td className={tdStatus}><span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]} data-testid="week-day-status">{itemStatusLabel(day, s.status)}</span></td>
+                      <td className={tdStatus}><span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={STATUS_TONE[s.status]} data-testid="week-day-status">{itemStatusLabel(day, s.status)}</span>{s.chargeFailed && s.status === "due" ? <span className="ml-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-medium text-[#DC2626]">Failed</span> : null}</td>
                       <td className={`${td} whitespace-nowrap text-[12px] text-[#55555E]`}>{s.autopay ? "Autopay" : "Manual"}</td>
                       <td className={`${td} whitespace-nowrap`}><AppliedTimings applied={s.applied} /></td>
                     </tr>

@@ -24,7 +24,7 @@ const result = {
   pageSize: 50,
   statuses: ["available", "archived", "for_sale", "onboarding"],
   bodyTypes: ["sedan"],
-  readinessCounts: { listed: 1, listing_ready: 1, unlisted: 1, rental_ready: 1, not_ready: 1 },
+  readinessCounts: { listed: 1, listing_ready: 1, unlisted: 1, retired: 0, rental_ready: 1, not_ready: 1 },
   fleetStats: { total: 5, archived: 1, rented: 0, available: 2, maintenance: 0, other: 2, utilizationPct: 0 },
 };
 

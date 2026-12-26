@@ -42,9 +42,9 @@ describe("Retired vehicle status", () => {
     expect(panel.indexOf('display === "retired"')).toBeLessThan(panel.indexOf('display === "archived"'));
   });
 
-  test("Readiness shows Unlisted for a retired car, matching the Fleet Readiness count", () => {
+  test("Readiness shows Retired for a retired car, matching the Fleet Readiness count", () => {
     const ready = { year: 2013, make: "Ford", model: "Fusion", vin: "3FA6P0HRXDR153036", weekly_rate: 325, status: "retired", archived_at: "2026-01-15T00:00:00Z" };
-    expect(readinessBand(ready, true)).toBe("unlisted");
+    expect(readinessBand(ready, true)).toBe("retired");
     expect(readinessGaps(ready, true)).toEqual([]);
     expect(read("src/components/admin/VehicleProfile.tsx")).toContain("readinessBand(v,");
   });
@@ -95,7 +95,7 @@ describe("Retired vehicle status", () => {
     const list = read("src/lib/vehicles-list.functions.ts");
     expect(list).toContain('.neq("status", "archived").neq("status", "retired")');
     expect(list).toContain('x.in("status", ["archived", "retired"])');
-    expect(list).toContain('ready === "unlisted" && data.status === "all" ? "include" : "hide"');
+    expect(list).toContain('(ready === "unlisted" || ready === "retired") && data.status === "all" ? "include" : "hide"');
     expect(read("src/components/admin/VehiclesPanel.tsx")).toContain('name="Availability"');
     expect(read("src/lib/vehicles.functions.ts")).toContain('fromStatus !== "archived" && fromStatus !== "retired"');
   });

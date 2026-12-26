@@ -1,6 +1,6 @@
 /**
  * Earnings > Month > By Vehicle marks both cars of a completed swap (Dolmar, Dec 25 2026):
- * a Swap tag, Out/In under Projected Net, and a hover with the renter's combined nets.
+ * a Swap tag, Returned/Swapped under Projected Net, and a hover with the renter's combined nets.
  * Goal math stays per car, prorated by in-fleet days, with the swap day on one car only.
  */
 import { describe, expect, test } from "bun:test";
@@ -85,12 +85,14 @@ describe("swap marks on both cars", () => {
     const marks = periodSwapsByCar(directory, FROM, END);
     expect(marks.get(ED40NC)).toMatchObject({ role: "out", on: "2026-12-23", otherVehicleId: EP45AY, renterName: "Lisette Ponce" });
     expect(marks.get(EP45AY)).toMatchObject({ role: "in", on: "2026-12-23", otherVehicleId: ED40NC, renterName: "Lisette Ponce" });
+    expect(swapCellText(marks.get(EP45AY)!)).toBe("Swapped Dec 23");
+    expect(swapCellText(marks.get(EP79AY)!)).toBe("Swapped Dec 23");
     expect(marks.get(SIVZ89)).toMatchObject({ role: "out", on: "2026-12-23", otherVehicleId: EP79AY, renterName: "Kameron Atkinson" });
     expect(marks.get(EP79AY)).toMatchObject({ role: "in", on: "2026-12-23", otherVehicleId: SIVZ89, renterName: "Kameron Atkinson" });
     expect(marks.get(XLK331)).toBeUndefined();
   });
 
-  test("a swap-out car that later got a new renter still shows Out", () => {
+  test("a swap-out car that later got a new renter still shows Returned", () => {
     const marks = periodSwapsByCar({
       ...directory,
       rentals: [
@@ -98,10 +100,10 @@ describe("swap marks on both cars", () => {
         { id: "rent-next", vehicleId: ED40NC, customerId: null, subscriptionId: null, driverId: "next", startDate: "2026-12-28", status: "active" },
       ],
     }, FROM, END);
-    expect(swapCellText(marks.get(ED40NC)!)).toBe("Out Dec 23");
+    expect(swapCellText(marks.get(ED40NC)!)).toBe("Returned Dec 23");
   });
 
-  test("a car swapped in and later swapped out shows Out", () => {
+  test("a car swapped in and later swapped out shows Returned", () => {
     const marks = periodSwapsByCar({
       people: directory.people,
       rentals: directory.rentals,
@@ -111,11 +113,11 @@ describe("swap marks on both cars", () => {
       ],
     }, FROM, END);
     expect(marks.get(EP45AY)?.role).toBe("out");
-    expect(swapCellText(marks.get(EP45AY)!)).toBe("Out Dec 20");
+    expect(swapCellText(marks.get(EP45AY)!)).toBe("Returned Dec 20");
   });
 });
 
-describe("Swap tag, Out/In labels, and tooltip totals", () => {
+describe("Swap tag, Returned/Swapped labels, and tooltip totals", () => {
   test("the Vehicle cell keeps Swap on one line with the title", () => {
     const html = renderToStaticMarkup(<SwapTag />);
     expect(html).toContain('data-testid="pnl-car-swap"');
@@ -159,7 +161,7 @@ describe("Swap tag, Out/In labels, and tooltip totals", () => {
     expect(view.current.revenueCents).toBe(70_000);
   });
 
-  test("a new swap-in car shows In Dec 23 in place of Started Dec 22", () => {
+  test("a new swap-in car shows Swapped Dec 23 in place of Started Dec 22", () => {
     const mark = periodSwapsByCar(directory, FROM, END).get(EP45AY)!;
     const html = renderToStaticMarkup(
       <ProjectedNetCell
@@ -171,7 +173,9 @@ describe("Swap tag, Out/In labels, and tooltip totals", () => {
         swapTip="Lisette Ponce moved from ED40NC to EP45AY on Dec 23. Combined Actual Net $839.50. Combined Projected Net $839.50."
       />,
     );
-    expect(html).toContain(">In Dec 23<");
+    expect(html).toContain(">Swapped Dec 23<");
+    expect(html).toContain("whitespace-nowrap");
+    expect(html).not.toContain(">In Dec 23<");
     expect(html).not.toContain("Started Dec 22");
     expect(html).toContain("Lisette Ponce moved from ED40NC to EP45AY on Dec 23.");
     expect(html).toContain("Combined Actual Net $839.50.");
@@ -179,7 +183,7 @@ describe("Swap tag, Out/In labels, and tooltip totals", () => {
     expect(html).not.toContain("—");
   });
 
-  test("a swap-out car shows Out Dec 23 and keeps its shortfall against the full-month goal", () => {
+  test("a swap-out car shows Returned Dec 23 and keeps its shortfall against the full-month goal", () => {
     const mark = periodSwapsByCar(directory, FROM, END).get(ED40NC)!;
     const projected = { netCents: 62_547, goalCents: GOAL, goalOverridden: false, status: "below" as const };
     const gap = goalGap(projected)!;
@@ -194,9 +198,11 @@ describe("Swap tag, Out/In labels, and tooltip totals", () => {
         swapTip="Lisette Ponce moved from ED40NC to EP45AY on Dec 23. Combined Actual Net $839.50. Combined Projected Net $839.50."
       />,
     );
-    expect(html).toContain(">Out Dec 23<");
+    expect(html).toContain(">Returned Dec 23<");
     expect(html).toContain("$374.53 short");
+    expect(html).toContain("whitespace-nowrap");
     expect(html).not.toContain("Started");
+    expect(html).not.toContain(">Out Dec 23<");
   });
 
   test("the hover adds both cars' Actual Net and Projected Net", () => {
@@ -231,6 +237,8 @@ describe("Swap tag, Out/In labels, and tooltip totals", () => {
       />,
     );
     expect(html).not.toContain("In Dec 23");
+    expect(html).not.toContain("Swapped Dec 23");
+    expect(html).not.toContain("Returned Dec 23");
     expect(html).not.toContain("Out Dec 23");
   });
 });
