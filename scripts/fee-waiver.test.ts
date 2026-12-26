@@ -300,7 +300,9 @@ describe("copy", () => {
   test("waiver summaries are short Title Case lines", () => {
     expect(dealLineSummary(line({ id: "s1", kind: "fee_waiver", feeTypes: ["late_fee"], waiverScope: "standing", waiverMode: "full", appliesFrom: "2026-12-01" }))).toBe("Late Fees Waived · Since Dec 1");
     expect(dealLineSummary(line({ id: "s2", kind: "fee_waiver", feeTypes: ["cleaning"], waiverScope: "charge", waiverMode: "full", dueOn: "2026-12-25" }))).toBe("Cleaning Waived · Dec 25");
-    expect(dealLineSummary(line({ id: "s3", kind: "fee_waiver", feeTypes: ["toll_fee"], waiverScope: "range", waiverMode: "percent", waiverPercent: 50, appliesFrom: "2026-12-01", appliesThrough: "2026-12-31" }))).toBe("Toll Fee 50% Off · Dec 1 - Dec 31");
+    expect(dealLineSummary(line({ id: "s3", kind: "fee_waiver", feeTypes: ["toll_fee"], waiverScope: "range", waiverMode: "percent", waiverPercent: 50, appliesFrom: "2026-12-01", appliesThrough: "2026-12-31" }))).toBe("Toll Fee 50% Off · Dec 1 – Dec 31");
+    expect(dealLineSummary(line({ id: "s3", kind: "fee_waiver", feeTypes: ["toll_fee"], waiverScope: "range", waiverMode: "percent", waiverPercent: 50, appliesFrom: "2026-12-01", appliesThrough: "2026-12-31" }))).toContain("\u2013");
+    expect(dealLineSummary(line({ id: "s3", kind: "fee_waiver", feeTypes: ["toll_fee"], waiverScope: "range", waiverMode: "percent", waiverPercent: 50, appliesFrom: "2026-12-01", appliesThrough: "2026-12-31" }))).not.toContain(" - ");
   });
   test("the schema change is drizzle migration 0034, journaled with a snapshot", () => {
     expect(readFileSync("drizzle/migrations/0034_fee_waivers.sql", "utf8")).toContain("fee_waiver");

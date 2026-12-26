@@ -35,7 +35,7 @@ function waiverFeeName(types: readonly string[] | null | undefined): string {
   if (list.length === 1 && list[0] === "late_fee") return "Late Fees";
   return list.map((t) => FEE_WAIVER_LABEL[t as FeeWaiverType] ?? t).join(", ");
 }
-/** "Late Fees Waived · Since Dec 1", "Cleaning Waived · Dec 25", "Toll Fee 50% Off · Dec 1 - Dec 31". */
+/** "Late Fees Waived · Since Dec 1", "Cleaning Waived · Dec 25", "Toll Fee 50% Off · Dec 1 – Dec 31". */
 export function waiverLineSummary(l: DealLine): string {
   const name = waiverFeeName(l.feeTypes);
   const mode = l.waiverMode ?? "full";
@@ -43,7 +43,7 @@ export function waiverLineSummary(l: DealLine): string {
     : mode === "amount" ? name + " " + usdCents(l.amountCents) + " Off"
     : name + " Waived";
   if (l.waiverScope === "standing" && l.appliesFrom) return head + " · Since " + shortDay(l.appliesFrom);
-  if (l.waiverScope === "range" && l.appliesFrom && l.appliesThrough) return head + " · " + shortDay(l.appliesFrom) + " - " + shortDay(l.appliesThrough);
+  if (l.waiverScope === "range" && l.appliesFrom && l.appliesThrough) return head + " · " + shortDay(l.appliesFrom) + " – " + shortDay(l.appliesThrough);
   const day = l.dueOn ?? l.targetDueDate ?? l.appliesFrom;
   return day ? head + " · " + shortDay(day) : head;
 }
