@@ -46,8 +46,8 @@ const TIP_OVERFLOW_BELOW = 190;
 
 /**
  * The square beside a bar series name (legend and hover overlay): always the series' solid color.
- * The overlay uses this only for the three stacked bar colors: Actual Net green, Expenses red,
- * Upcoming yellow.
+ * The overlay uses this for the four stacked bar colors: Actual Net green, Expenses red,
+ * Upcoming yellow, and Overdue orange (Dolmar, Dec 26 2026: the orange square next to Overdue).
  */
 export function seriesSwatchStyle(_id: string, color: string): CSSProperties {
   return { background: color };
@@ -247,8 +247,9 @@ function MonthTick({ x = 0, y = 0, payload, selectedMonth, showYear, onSelect }:
  * The hover overlay, read top to bottom as one sum: Collected, then non-zero revenue sub-lines
  * as muted indented plain text (no leftover Rent / Reservations / Incidentals swatches, and no
  * $0 clutter). Expenses keep the red bar swatch as one negative line. Actual Net is the biggest
- * number and carries the green bar swatch. Upcoming uses the yellow bar swatch. Overdue stays a
- * muted plain-text line with no bar-color swatch. Projected Net stays at the bottom.
+ * number and carries the green bar swatch. Upcoming uses the yellow bar swatch. Overdue carries
+ * the orange bar swatch, the same orange as its legend item and bar segment. Projected Net stays
+ * at the bottom.
  */
 export function MonthTip({ active, payload, year, side = "right", innerRef, currentMonth = null }: {
   active?: boolean;
@@ -308,7 +309,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
           {outlook.map((o) => (
             <div key={o.id} className="flex justify-between gap-4" data-testid={`earnings-hub-tip-${o.id}`}>
               <span className="flex items-center gap-2">
-                {o.id === "upcoming" ? <span className={BAR_SWATCH} style={seriesSwatchStyle(o.id, o.color)} data-swatch="upcoming" /> : null}
+                <span className={BAR_SWATCH} style={seriesSwatchStyle(o.id, o.color)} data-swatch={o.id} />
                 {o.label}
               </span>
               <b className="tabular-nums">{formatEarnings(Number(row[o.id] || 0))}</b>

@@ -46,7 +46,7 @@ describe("shared status palette", () => {
     expect(outlook("overdue").color).toBe(STATUS_COLORS.orange);
   });
 
-  test("MonthTip swatches match the three stacked bar colors only", () => {
+  test("MonthTip swatches match the four stacked bar colors only", () => {
     const html = renderToStaticMarkup(createElement(MonthTip, {
       active: true,
       year: 2026,
@@ -70,7 +70,8 @@ describe("shared status palette", () => {
     expect(html).not.toContain(`data-swatch="other"`);
     expect(html).not.toContain(`style="background:${STATUS_COLORS.blue}"`);
     expect(html).not.toContain(`style="background:${STATUS_COLORS.gray}"`);
-    expect(html).not.toContain(`style="background:${STATUS_COLORS.orange}"`);
+    expect(html).toContain(`data-swatch="overdue"`);
+    expect(html).toContain(`style="background:${STATUS_COLORS.orange}" data-swatch="overdue"`);
     expect(html).toContain('data-testid="earnings-hub-tip"');
   });
 });
