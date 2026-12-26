@@ -645,7 +645,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
           kpis={!ownerFuture && earningsView && statement?.period
             ? kpisFromStatement(statement.period, { refundsCents: earningsView.current.refundsCents, reserveCents: ownerKpis(earningsView).reserveCents, cars: statement.carCounts })
             : null}
-          period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data, renterOverdueCents: outlookRead.data?.renterOverdueCents } : null}
+          period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
           collectionsCents={outlookRead.data ? scopedClosedOverdueCents(outlookRead.data, earningsScope) : 0}
           activityYears={earningsView?.activityYears}
           goal={<NetGoalButton goal={netGoal} onSaved={onGoalSaved} />}

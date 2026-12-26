@@ -690,6 +690,8 @@ describe("the five summary cards (Overdue is a line under Upcoming, Dec 9 2026)"
     expect(upcoming.markup).toContain('data-testid="earnings-hub-overdue"');
     expect(upcoming.markup).toContain('aria-label="Open Overdue On Payments"');
     expect(upcoming.markup).toContain('aria-label="What Is Overdue"');
+    expect(upcoming.markup).not.toContain("earnings-hub-overdue-owed");
+    expect(upcoming.text).not.toContain(" Owed");
     expect(dec.html).not.toContain("earnings-kpi-overdue");
     const source = readFileSync("src/components/admin/accounting/EarningsHubHeader.tsx", "utf8");
     expect(source).toContain('onOpen={onPayments ? () => onPayments("overdue") : undefined}');
