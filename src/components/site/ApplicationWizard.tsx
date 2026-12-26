@@ -34,7 +34,7 @@ import { saveApplicantAdditionalDrivers } from "@/lib/additional-drivers.functio
 import { AdditionalDriversQuestion } from "@/components/site/AdditionalDriversQuestion";
 import type { AdditionalDriverInput } from "@/lib/additional-drivers";
 import { INSURANCE_CONSENT_CHECKBOX_LABEL, INSURANCE_CONSENT_ITEMS } from "@/lib/insurance-consent";
-import { uploadApplicantFile, UploadTooLarge } from "@/lib/applicant-upload";
+import { APPLICANT_UPLOAD_ACCEPT, uploadApplicantFile, UploadTooLarge } from "@/lib/applicant-upload";
 import { clearResumeToken } from "@/lib/resume-token";
 import { forgetDeviceDraft, rememberDeviceDraft } from "@/lib/device-draft";
 import { WelcomeBack } from "./WelcomeBack";
@@ -2112,7 +2112,7 @@ function MultiFileUpload({
     if (off || uploadLock.current) return;
     const target = replacing;
     const selection = inspectFiles(Array.from(files), {
-      accept: "image/*,application/pdf", multiple: !target,
+      accept: APPLICANT_UPLOAD_ACCEPT, multiple: !target,
       maxFiles: target ? 1 : Math.max(0, 10 - keep.length - added.length),
     });
     setDropIssues(selection.issues);
@@ -2242,7 +2242,7 @@ function MultiFileUpload({
       <input
         ref={fileInput}
         type="file"
-        accept="image/*,application/pdf"
+        accept={APPLICANT_UPLOAD_ACCEPT}
         multiple={!replacing}
         disabled={off}
         data-file-drop="managed"

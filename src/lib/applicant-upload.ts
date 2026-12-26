@@ -4,6 +4,13 @@ import { maxMbFor, optimizeImage } from "@/lib/image-optimize";
 
 export type UploadKind = "license" | "insurance" | "gig_profile" | "trip_history" | "income";
 
+/**
+ * MIME types plus extensions. iPhone greys out PDFs when accept is only
+ * image/* plus application/pdf, and Files/Photos often omit File.type.
+ */
+export const APPLICANT_UPLOAD_ACCEPT =
+  "image/*,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf";
+
 const EXT_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
