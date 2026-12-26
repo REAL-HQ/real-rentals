@@ -526,3 +526,13 @@
     box-shadow: inset 0 1px 0 0 #d6d6db;
   }
 }
+
+/* Table rows line up on their first line (Dolmar, Dec 26 2026): when any cell in a header, body or
+   total row has a second line ("Dec", "avg", "so far", "Incl. $35 Waiver", "$793.62 short", the
+   Vehicle & Renter stack), every cell in that row starts at the top, so each column's main line sits
+   on the same level. Unlayered on purpose, so it wins over align-middle utilities on cells. Rows
+   whose cells are all one line look the same as before. */
+table th,
+table td {
+  vertical-align: top;
+}
