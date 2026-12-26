@@ -1,6 +1,6 @@
 /**
  * Earnings > Overview > By Vehicle: a completed swap in the period is marked on
- * both cars. The Projected Net cell shows Out or In in place of Started, and
+ * both cars. The Projected Net cell shows Returned or Swapped in place of Started, and
  * the hover names the other car, the date, and the renter's combined nets.
  * Pure, so the table and the tests share one rule.
  */
@@ -9,7 +9,7 @@ import { etDay } from "./money-rules";
 import type { OwnerPnlDirectory } from "./owner-pnl";
 
 export type PeriodSwapMark = {
-  /** Out: the renter left this car. In: the renter arrived on this car. Out wins when both happened. */
+  /** Out: the renter returned this car. In: the renter arrived on this car. Out wins when both happened. */
   role: "out" | "in";
   /** Eastern day of the swap that set the mark. */
   on: string;
@@ -25,9 +25,9 @@ export function swapDayLabel(ymd: string): string {
   return formatDateUs(ymd).replace(/, \d{4}$/, "");
 }
 
-/** "Out Dec 23" or "In Dec 23": the gray line under the goal gap. */
+/** "Returned Dec 23" or "Swapped Dec 23": the gray line under the goal gap. */
 export function swapCellText(mark: Pick<PeriodSwapMark, "role" | "on">): string {
-  return `${mark.role === "out" ? "Out" : "In"} ${swapDayLabel(mark.on)}`;
+  return `${mark.role === "out" ? "Returned" : "Swapped"} ${swapDayLabel(mark.on)}`;
 }
 
 function swapDay(completedAt: string | null | undefined): string | null {
@@ -61,8 +61,8 @@ function plateOf(
 
 /**
  * Completed swaps whose Eastern day falls in [from, through], keyed by car.
- * A car swapped out keeps Out even if a later renter took it. A car swapped
- * in and later swapped out shows Out.
+ * A car swapped out keeps Returned even if a later renter took it. A car swapped
+ * in and later swapped out shows Returned.
  */
 export function periodSwapsByCar(
   directory: Pick<OwnerPnlDirectory, "swaps" | "rentals" | "people">,
