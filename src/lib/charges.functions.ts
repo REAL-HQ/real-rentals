@@ -770,18 +770,33 @@ export const rebillCharges = createServerFn({ method: "POST" })
       }
 
       const kinds = Array.from(new Set(list.map((c) => c.charge_type)));
+      const principal = list.reduce((sum, c) => sum + Number(c.amount ?? 0), 0);
+      const ourFee = list.reduce((sum, c) => sum + Number(c.admin_fee ?? 0), 0);
+      const feeNote = `Pass-through $${principal.toFixed(2)} + fee $${ourFee.toFixed(2)}`;
+      const { applyWaiverToNewCharge } = await import("@/lib/fee-waiver.server");
+      const waivedBill = await applyWaiverToNewCharge(supabaseAdmin, {
+        rentalId: list[0].rental_id ?? null,
+        today: etToday(),
+        amount: total,
+        type: "toll",
+        reason: `${list.length} ${kinds.join("/")} charge${list.length === 1 ? "" : "s"}`,
+        notes: feeNote,
+        dueDate: due,
+        vehicleId: list[0].vehicle_id ?? null,
+      });
       const { data: payment, error } = await supabaseAdmin
         .from("payments")
         .insert({
           driver_id: applicationId,
           rental_id: list[0].rental_id ?? null,
           vehicle_id: list[0].vehicle_id ?? null,
-          amount: total,
-          balance_due: total,
+          amount: waivedBill.amount,
+          balance_due: waivedBill.status === "waived" ? 0 : waivedBill.amount,
           type: "toll",
           reason: `${list.length} ${kinds.join("/")} charge${list.length === 1 ? "" : "s"}`,
+          notes: waivedBill.notes,
           // Owed, not "pending": pending means a Stripe attempt is in flight (payment-collection).
-          status: "current",
+          status: waivedBill.status === "waived" ? "waived" : "current",
           due_date: due,
         })
         .select("id")

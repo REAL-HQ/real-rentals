@@ -893,6 +893,8 @@ async function syncDraftInvoiceAdjustments(invoice: any, env: StripeEnv): Promis
       else if (String(p.type ?? '') === 'late_fee') lateFeesOwed += Math.max(0, Number(p.balance_due ?? p.amount ?? 0));
       if (due && due < dueDate) dueDate = due;
     }
+    const { lateFeesWaivedForRental } = await import('@/lib/fee-waiver.server');
+    if (await lateFeesWaivedForRental(admin, rental.id, today)) lateFeesOwed = 0;
     const { syncRentalInvoice } = await import('@/lib/invoice-sync.server');
     await syncRentalInvoice(admin, stripe, rental, { today, dueDate, lateFeesOwed: Math.round(lateFeesOwed * 100) / 100, invoice });
   } catch (err) {

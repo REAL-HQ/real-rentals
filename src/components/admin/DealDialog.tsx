@@ -6,7 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { HelpTip } from "./accounting/HelpTip";
 import { useInvalidateLedger } from "@/lib/ledger-refresh";
 import { etToday } from "@/lib/money-rules";
-import { DEAL_FIELD_LABEL, DEAL_FORM_TYPES, LATE_FEE_CHOICES, dealDateLabel, fieldsFor, type DealForm, type DealFormLine, type DealPreview } from "@/lib/deal-form";
+import { DEAL_FIELD_LABEL, DEAL_FORM_TYPES, FEE_WAIVER_TYPES, LATE_FEE_CHOICES, WAIVER_MODES, WAIVER_SCOPES, dealDateLabel, fieldsFor, type DealForm, type DealFormLine, type DealPreview } from "@/lib/deal-form";
+import type { FeeWaiverType } from "@/lib/fee-waiver";
 import { previewDeal, saveDeal, type ChargeOption } from "@/lib/deals.functions";
 
 // New Deal (DESIGN.md section 3): type, the fields that type needs, a Before / After preview from the shared
@@ -76,7 +77,10 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="grid gap-1">
                   <span className="text-[12px] font-medium text-[#55555E]">Type</span>
-                  <AppSelect className={input} value={l.type} aria-label="Type" onChange={(e) => setLine(i, { ...blank(), type: e.target.value as DealFormLine["type"] })}>
+                  <AppSelect className={input} value={l.type} aria-label="Type" onChange={(e) => {
+                    const type = e.target.value as DealFormLine["type"];
+                    setLine(i, type === "waiver" ? { type, feeTypes: ["all"], waiverScope: "standing", waiverMode: "full", from: etToday() } : { ...blank(), type });
+                  }}>
                     {DEAL_FORM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </AppSelect>
                 </label>
@@ -93,8 +97,25 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
               <div className="grid gap-3 sm:grid-cols-3">
                 {fieldsFor(l).filter((f) => f !== "parts").map((f) => (
                   <label key={f} className="grid gap-1">
-                    <span className="text-[12px] font-medium text-[#55555E]">{DEAL_FIELD_LABEL[f]}</span>
-                    {f === "target" ? (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-[#55555E]">
+                      {DEAL_FIELD_LABEL[f]}
+                      {f === "fees" ? <HelpTip label="Fees" help="Which agreement fees this waiver covers." /> : null}
+                      {f === "scope" ? <HelpTip label="Scope" help="One charge, a date range, or Standing until ended." /> : null}
+                      {f === "mode" ? <HelpTip label="Mode" help="Full, a dollar amount, or a percent." /> : null}
+                    </span>
+                    {f === "fees" ? (
+                      <AppSelect className={input} value={(l.feeTypes ?? ["all"])[0] ?? "all"} aria-label="Fees" onChange={(e) => setLine(i, { feeTypes: [e.target.value as FeeWaiverType] })}>
+                        {FEE_WAIVER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </AppSelect>
+                    ) : f === "scope" ? (
+                      <AppSelect className={input} value={l.waiverScope ?? "standing"} aria-label="Scope" onChange={(e) => setLine(i, { waiverScope: e.target.value as DealFormLine["waiverScope"] })}>
+                        {WAIVER_SCOPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </AppSelect>
+                    ) : f === "mode" ? (
+                      <AppSelect className={input} value={l.waiverMode ?? "full"} aria-label="Mode" onChange={(e) => setLine(i, { waiverMode: e.target.value as DealFormLine["waiverMode"] })}>
+                        {WAIVER_MODES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </AppSelect>
+                    ) : f === "target" ? (
                       <AppSelect className={input} value={l.target ?? ""} aria-label="Charge" onChange={(e) => setLine(i, { target: e.target.value })}>
                         <option value="">Choose A Charge</option>
                         {charges.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -111,7 +132,7 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
                         className={input}
                         type={f === "from" || f === "through" || f === "due" ? "date" : "text"}
                         inputMode={f === "reason" || f === "label" ? undefined : "decimal"}
-                        value={(l as unknown as Record<string, string | undefined>)[f] ?? ""}
+                        value={(l as unknown as Record<string, string | undefined>)[f === "note" ? "note" : f] ?? ""}
                         onChange={(e) => setLine(i, { [f]: e.target.value } as Partial<DealFormLine>)}
                         aria-label={DEAL_FIELD_LABEL[f]}
                       />
@@ -119,6 +140,24 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
                   </label>
                 ))}
               </div>
+              {l.type === "waiver" && !(l.feeTypes ?? []).includes("all") ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(l.feeTypes ?? []).slice(1).map((t) => (
+                    <span key={t} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[12px]">
+                      {FEE_WAIVER_TYPES.find((x) => x.value === t)?.label ?? t}
+                      <button type="button" className="text-[#D03020]" onClick={() => setLine(i, { feeTypes: (l.feeTypes ?? []).filter((x) => x !== t) })}>Remove</button>
+                    </span>
+                  ))}
+                  <AppSelect className={input + " max-w-[180px]"} value="" aria-label="Add Fee" onChange={(e) => {
+                    const v = e.target.value as FeeWaiverType;
+                    if (!v || (l.feeTypes ?? []).includes(v) || v === "all") return;
+                    setLine(i, { feeTypes: [...(l.feeTypes ?? []), v] });
+                  }}>
+                    <option value="">Add Fee</option>
+                    {FEE_WAIVER_TYPES.filter((t) => t.value !== "all" && !(l.feeTypes ?? []).includes(t.value)).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </AppSelect>
+                </div>
+              ) : null}
               {l.type === "installment" ? (
                 <div className="grid gap-2">
                   <span className="text-[12px] font-medium text-[#55555E]">Parts</span>

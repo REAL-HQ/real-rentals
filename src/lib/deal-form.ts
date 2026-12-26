@@ -4,6 +4,7 @@
 import type { RentalSchedule } from "@/lib/deal-resolver";
 import { DEAL_LINE_LABEL, type DealLine, type DealLineKind, type DealRecord } from "@/lib/deal-schedule";
 import type { ChargeKind } from "@/lib/rental-ledger";
+import { FEE_WAIVER_TYPES, WAIVER_MODES, WAIVER_SCOPES, parseFeeTypes, type FeeWaiverType, type WaiverMode, type WaiverScope } from "@/lib/fee-waiver";
 
 /** Type dropdown, Title Case. Late Fee opens a second dropdown. */
 export const DEAL_FORM_TYPES = [
@@ -16,6 +17,7 @@ export const DEAL_FORM_TYPES = [
   { value: "late_fee", label: "Late Fee" },
   { value: "rate_change", label: "Rate Change" },
   { value: "pass_through", label: "Toll Fee" },
+  { value: "waiver", label: "Waiver" },
 ] as const;
 export type DealFormType = (typeof DEAL_FORM_TYPES)[number]["value"];
 
@@ -27,13 +29,16 @@ export const LATE_FEE_CHOICES = [
 ] as const;
 export type LateFeeChoice = (typeof LATE_FEE_CHOICES)[number]["value"];
 
-export type DealFormField = "from" | "through" | "due" | "amount" | "dailyRate" | "days" | "capDays" | "newRate" | "reason" | "target" | "chargeKind" | "ourFee" | "parts" | "label";
+export type DealFormField = "from" | "through" | "due" | "amount" | "dailyRate" | "days" | "capDays" | "newRate" | "reason" | "target" | "chargeKind" | "ourFee" | "parts" | "label" | "fees" | "scope" | "mode" | "percent" | "note";
 
 /** Field labels, Title Case, one or two words. */
 export const DEAL_FIELD_LABEL: Record<DealFormField, string> = {
   from: "From", through: "Through", due: "Due", amount: "Amount", dailyRate: "Daily Rate", days: "Days", capDays: "Cap Days",
   newRate: "New Rate", reason: "Reason", target: "Charge", chargeKind: "Kind", ourFee: "Our Fee", parts: "Parts", label: "Item",
+  fees: "Fees", scope: "Scope", mode: "Mode", percent: "Percent", note: "Note",
 };
+
+export { FEE_WAIVER_TYPES, WAIVER_MODES, WAIVER_SCOPES };
 
 export type DealFormLine = {
   type: DealFormType;
@@ -47,6 +52,11 @@ export type DealFormLine = {
   chargeKind?: ChargeKind;
   /** Split Payment: the dated parts that replace the charge. */
   parts?: { due: string; amount: string }[];
+  feeTypes?: FeeWaiverType[];
+  waiverScope?: WaiverScope;
+  waiverMode?: WaiverMode;
+  percent?: string;
+  note?: string;
 };
 
 export type DealForm = {
@@ -62,7 +72,7 @@ export type DealForm = {
   lines: DealFormLine[];
 };
 
-export function fieldsFor(line: Pick<DealFormLine, "type" | "lateFee">): DealFormField[] {
+export function fieldsFor(line: Pick<DealFormLine, "type" | "lateFee" | "waiverScope" | "waiverMode">): DealFormField[] {
   switch (line.type) {
     case "waive_days": return ["from", "through"];
     case "credit": return ["amount", "reason", "due"];
@@ -72,6 +82,19 @@ export function fieldsFor(line: Pick<DealFormLine, "type" | "lateFee">): DealFor
     case "installment": return ["target", "parts"];
     case "rate_change": return ["newRate", "from"];
     case "pass_through": return ["label", "amount", "ourFee", "due"];
+    case "waiver": {
+      const scope = line.waiverScope ?? "standing";
+      const mode = line.waiverMode ?? "full";
+      const fields: DealFormField[] = ["fees", "scope"];
+      if (scope === "charge") fields.push("target");
+      if (scope === "range") fields.push("from", "through");
+      if (scope === "standing") fields.push("from");
+      fields.push("mode");
+      if (mode === "amount") fields.push("amount");
+      if (mode === "percent") fields.push("percent");
+      fields.push("note");
+      return fields;
+    }
     case "late_fee":
       if (line.lateFee === "late_fee_cap") return ["target", "capDays"];
       if (line.lateFee === "late_fee_forgive") return ["target"];
@@ -112,6 +135,15 @@ export function validateDealForm(form: DealForm): string[] {
     if (need.includes("reason") && !l.reason?.trim()) out.push(n + "A credit needs a reason.");
     if (need.includes("target") && !/^(pay:[0-9a-f-]{36}|date:\d{4}-\d{2}-\d{2})$/i.test(l.target ?? "")) out.push(n + "Pick the charge this changes.");
     if (l.type === "late_fee" && !l.lateFee) out.push(n + "Pick what to do with the late fee.");
+    if (l.type === "waiver") {
+      const types = parseFeeTypes(l.feeTypes);
+      if (!types.length) out.push(n + "Pick the fees to waive.");
+      if (!l.waiverScope) out.push(n + "Pick the waiver scope.");
+      if (!l.waiverMode) out.push(n + "Pick Full, Amount or Percent.");
+      if (l.waiverMode === "percent") { const p = int(l.percent); if (p == null || p < 1 || p > 100) out.push(n + "Percent must be 1 to 100."); }
+      if (l.waiverScope === "standing" && !YMD.test(l.from ?? "")) out.push(n + "Pick the From date.");
+      if (!l.note?.trim()) out.push(n + "A waiver needs a note.");
+    }
     if (l.type === "installment") {
       const parts = l.parts ?? [];
       if (parts.length < 2) out.push(n + "A split needs at least two parts.");
@@ -134,6 +166,7 @@ export function dealFromForm(form: DealForm, ids: { dealId: string; lineId: (ind
     id: ids.lineId(lines.length), dealId: ids.dealId, rentalId: form.rentalId, kind, chargeKind: null, appliesFrom: null, appliesThrough: null, dueOn: null,
     targetDueDate: null, targetPaymentId: null, appliesToLineId: null, amountCents: null, dailyRateCents: null, days: null, capDays: null,
     newWeeklyRateCents: null, passThroughCents: null, ourFeeCents: null, creditReason: null, label: null, sort: lines.length,
+    feeTypes: null, waiverScope: null, waiverMode: null, waiverPercent: null,
   });
   for (const l of form.lines) {
     switch (l.type) {
@@ -150,11 +183,34 @@ export function dealFromForm(form: DealForm, ids: { dealId: string; lineId: (ind
         lines.push({ ...base(kind), ...target(l.target), amountCents: kind === "late_fee_add" || kind === "late_fee_set" ? cents(l.amount) : null, capDays: kind === "late_fee_cap" ? int(l.capDays) : null });
         break;
       }
+      case "waiver": {
+        const scope = l.waiverScope ?? "standing";
+        const mode = l.waiverMode ?? "full";
+        lines.push({
+          ...base("fee_waiver"),
+          feeTypes: parseFeeTypes(l.feeTypes),
+          waiverScope: scope,
+          waiverMode: mode,
+          amountCents: mode === "amount" ? cents(l.amount) : null,
+          waiverPercent: mode === "percent" ? int(l.percent) : mode === "full" ? 100 : null,
+          appliesFrom: scope === "charge" ? null : l.from ?? null,
+          appliesThrough: scope === "range" ? l.through ?? null : null,
+          creditReason: l.note?.trim() || null,
+          label: l.note?.trim() || "Waiver",
+          ...(scope === "charge" ? target(l.target) : { targetPaymentId: null, targetDueDate: null }),
+        });
+        break;
+      }
     }
   }
+  const standingFrom = lines.filter((l) => l.kind === "fee_waiver" && l.waiverScope === "standing").map((l) => l.appliesFrom).filter(Boolean).sort()[0] ?? null;
+  const rangeFrom = lines.filter((l) => l.kind === "fee_waiver" && l.appliesFrom).map((l) => l.appliesFrom!).sort()[0] ?? null;
+  const rangeThrough = lines.some((l) => l.kind === "fee_waiver" && l.waiverScope === "standing" && !l.appliesThrough)
+    ? null
+    : lines.filter((l) => l.kind === "fee_waiver" && l.appliesThrough).map((l) => l.appliesThrough!).sort().at(-1) ?? null;
   return {
     id: ids.dealId, rentalId: form.rentalId, title: form.title?.trim() || dealTitle(lines), status: "active", agreedOn: form.agreedOn,
-    effectiveFrom: null, effectiveThrough: null, approvedBy: form.approvedBy.trim(), approvalRef: form.approvalRef?.trim() || null,
+    effectiveFrom: standingFrom ?? rangeFrom, effectiveThrough: rangeThrough, approvedBy: form.approvedBy.trim(), approvalRef: form.approvalRef?.trim() || null,
     createdByActor: "admin", source: "admin_ui", reason: form.reason?.trim() || null, renterNote: form.renterNote?.trim() || null,
     stripeSync: "not_needed", lines, allocations: [],
   };
@@ -180,6 +236,7 @@ export function dealInsertRows(deal: DealRecord, extra: { createdByUser?: string
       due_on: l.dueOn, target_due_date: l.targetDueDate, target_payment_id: l.targetPaymentId, applies_to_line_id: l.appliesToLineId, amount_cents: l.amountCents,
       daily_rate_cents: l.dailyRateCents, days: l.days, cap_days: l.capDays, new_weekly_rate_cents: l.newWeeklyRateCents, pass_through_cents: l.passThroughCents,
       our_fee_cents: l.ourFeeCents, credit_reason: l.creditReason, label: l.label, sort: l.sort,
+      fee_types: l.feeTypes, waiver_scope: l.waiverScope, waiver_mode: l.waiverMode, waiver_percent: l.waiverPercent,
     })),
   };
 }

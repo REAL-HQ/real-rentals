@@ -1,6 +1,6 @@
 {
   "base": "current",
-  "sourceSites": 120,
+  "sourceSites": 124,
   "callsiteFiles": 72,
   "controls": [
     {
@@ -280,7 +280,7 @@
       "ordinal": 1,
       "props": {
         "value": "{l.type}",
-        "onChange": "{(e) => setLine(i, { ...blank(), type: e.target.value as DealFormLine[\"type\"] })}"
+        "onChange": "{(e) => { const type = e.target.value as DealFormLine[\"type\"]; setLine(i, type === \"waiver\" ? { type, feeTypes: [\"all\"], waiverScope: \"standing\", waiverMode: \"full\", from: etToday() } : { ...blank(), type }); }}"
       }
     },
     {
@@ -295,13 +295,37 @@
       "file": "src/components/admin/DealDialog.tsx",
       "ordinal": 3,
       "props": {
+        "value": "{(l.feeTypes ?? [\"all\"])[0] ?? \"all\"}",
+        "onChange": "{(e) => setLine(i, { feeTypes: [e.target.value as FeeWaiverType] })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 4,
+      "props": {
+        "value": "{l.waiverScope ?? \"standing\"}",
+        "onChange": "{(e) => setLine(i, { waiverScope: e.target.value as DealFormLine[\"waiverScope\"] })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 5,
+      "props": {
+        "value": "{l.waiverMode ?? \"full\"}",
+        "onChange": "{(e) => setLine(i, { waiverMode: e.target.value as DealFormLine[\"waiverMode\"] })}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 6,
+      "props": {
         "value": "{l.target ?? \"\"}",
         "onChange": "{(e) => setLine(i, { target: e.target.value })}"
       }
     },
     {
       "file": "src/components/admin/DealDialog.tsx",
-      "ordinal": 4,
+      "ordinal": 7,
       "props": {
         "value": "{l.chargeKind ?? \"other\"}",
         "onChange": "{(e) => setLine(i, { chargeKind: e.target.value as DealFormLine[\"chargeKind\"] })}"
@@ -309,7 +333,15 @@
     },
     {
       "file": "src/components/admin/DealDialog.tsx",
-      "ordinal": 5,
+      "ordinal": 8,
+      "props": {
+        "value": "\"\"",
+        "onChange": "{(e) => { const v = e.target.value as FeeWaiverType; if (!v || (l.feeTypes ?? []).includes(v) || v === \"all\") return; setLine(i, { feeTypes: [...(l.feeTypes ?? []), v] }); }}"
+      }
+    },
+    {
+      "file": "src/components/admin/DealDialog.tsx",
+      "ordinal": 9,
       "props": {
         "value": "{form.approvedBy}",
         "onChange": "{(e) => setForm((f) => ({ ...f, approvedBy: e.target.value }))}"

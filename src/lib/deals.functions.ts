@@ -168,3 +168,16 @@ export const cancelDeal = createServerFn({ method: "POST" })
     await cancelDealRecord(supabaseAdmin as any, { dealId: data.dealId, reason: data.reason, actor: { label: actor.email ?? "staff", userId: actor.userId, kind: "admin" } });
     return { ok: true };
   });
+
+export const endDealWaiver = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { dealId: string }) => ({ dealId: String(d?.dealId ?? "") }))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    const { requireManager } = await import("@/lib/roles.server");
+    const actor = await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { etToday } = await import("@/lib/money-rules");
+    const { endStandingWaiver } = await import("@/lib/fee-waiver.server");
+    await endStandingWaiver(supabaseAdmin as any, { dealId: data.dealId, today: etToday(), actor: { label: actor.email ?? "staff", userId: actor.userId } });
+    return { ok: true };
+  });

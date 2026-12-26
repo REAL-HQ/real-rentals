@@ -350,6 +350,16 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
       const stop = p.rental_id ? stopBy.get(p.rental_id) : undefined;
       const asOf = stop && stop < todayStr ? stop : todayStr;
       const excluded = excludedLateDays({ dueDate: p.due_date, today: asOf, waivers: p.rental_id ? waiversBy.get(p.rental_id) ?? [] : [], deals: rentalDeals });
+      if (p.rental_id) {
+        const { loadWaiverLines, lateFeeWaiverOn } = await import("@/lib/fee-waiver.server");
+        const waiverLines = await loadWaiverLines(supabaseAdmin, p.rental_id);
+        const feeWaiver = lateFeeWaiverOn(waiverLines, asOf, String(p.due_date).slice(0, 10), p.id);
+        if (feeWaiver && (feeWaiver.waiverMode ?? "full") === "full") {
+          run.skipped++;
+          run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition: 0, reason: "fee waiver" });
+          continue;
+        }
+      }
 
       const result = computeLateFee({
         policy,
@@ -361,13 +371,20 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
         forgivenAmount: p.rental_id ? forgivenBy.get(`${p.rental_id}|${String(p.due_date).slice(0, 10)}`) ?? 0 : 0,
         capDays: p.rental_id ? (capsBy.get(p.rental_id) ?? []).find((c) => c.dueDate === String(p.due_date).slice(0, 10))?.maxDays ?? null : null,
       });
-      run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition: result.addition, reason: excluded.wholeWeekWaived ? "week waived" : asOf !== todayStr ? `${result.reason || "nothing due"} (car returned ${asOf})` : result.reason });
+      let addition = result.addition;
+      if (p.rental_id && addition > 0) {
+        const { loadWaiverLines, lateFeeWaiverOn } = await import("@/lib/fee-waiver.server");
+        const { waivedDollars } = await import("@/lib/fee-waiver");
+        const partial = lateFeeWaiverOn(await loadWaiverLines(supabaseAdmin, p.rental_id), asOf, String(p.due_date).slice(0, 10), p.id);
+        if (partial && (partial.waiverMode ?? "full") !== "full") addition = round2(Math.max(0, addition - waivedDollars(addition, partial)));
+      }
+      run.details!.push({ payment_id: p.id, rental_id: p.rental_id ?? null, due_date: p.due_date, addition, reason: excluded.wholeWeekWaived ? "week waived" : asOf !== todayStr ? `${result.reason || "nothing due"} (car returned ${asOf})` : result.reason });
       if (opts.dryRun) {
-        if (result.addition > 0) { run.charged++; run.totalAdded = round2(run.totalAdded + result.addition); } else run.skipped++;
+        if (addition > 0) { run.charged++; run.totalAdded = round2(run.totalAdded + addition); } else run.skipped++;
         continue;
       }
 
-      if (result.addition <= 0) {
+      if (addition <= 0) {
         run.skipped++;
         // Still move the marker forward so a capped payment is not re-examined
         // in full every single day.
@@ -380,8 +397,8 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
         continue;
       }
 
-      const newFees = round2(Number(p.late_fees ?? 0) + result.addition);
-      const newBalance = round2(Number(p.balance_due ?? p.amount ?? 0) + result.addition);
+      const newFees = round2(Number(p.late_fees ?? 0) + addition);
+      const newBalance = round2(Number(p.balance_due ?? p.amount ?? 0) + addition);
 
       const { data: updated, error } = await supabaseAdmin
         .from("payments")
@@ -401,7 +418,7 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
       }
 
       run.charged++;
-      run.totalAdded = round2(run.totalAdded + result.addition);
+      run.totalAdded = round2(run.totalAdded + addition);
     } catch (e) {
       run.errors++;
       console.error("[late-fees] failed for payment", p.id, e);
@@ -453,6 +470,8 @@ async function syncLateFeesToStripe(admin: any, today: string, stripe: any): Pro
           if (due && due < dueDate) dueDate = due;
         }
       }
+      const { lateFeesWaivedForRental } = await import("@/lib/fee-waiver.server");
+      if (await lateFeesWaivedForRental(admin, r.id, today)) lateFeesOwed = 0;
       const result = await syncRentalInvoice(admin, stripe, r, { today, dueDate, lateFeesOwed });
       if (!result.skipped) synced++;
     } catch (e) {

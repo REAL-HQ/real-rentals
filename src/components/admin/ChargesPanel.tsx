@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Plus, X, Receipt, Upload, AlertTriangle, Loader2, Trash2, Send } from "lucide-react";
 import { StatusPill, EmptyState, MicroLabel, countLabel } from "./ui";
+import { WaivedTag } from "./WaivedTag";
 import { ConfirmDialog, ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton } from "./modal";
 import {
   listTollCharges,
@@ -303,6 +304,7 @@ export function ChargesPanel() {
                       <span className="font-medium text-sm ">
                         {chargeTypeLabel(r.charge_type)}
                       </span>
+                      <WaivedTag show={r.status === "waived" || r.status === "written_off"} />
                       <StatusPill
                         status={
                           r.status === "paid"

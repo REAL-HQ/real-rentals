@@ -500,6 +500,8 @@ export function calendarItemToDeal(item: WeekScheduledItem): DealItem {
     dealIds: item.dealIds ?? [],
     lineIds: [],
     spanDays: item.label === "Daily Rent" ? 1 : 7,
+    reason: item.note ?? item.label,
+    notes: item.note ?? item.label,
   };
 }
 

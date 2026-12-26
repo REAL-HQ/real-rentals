@@ -96,6 +96,10 @@ export async function createDealRecord(admin: any, opts: { form: DealForm; idemp
       await admin.from("rental_deals").update({ stripe_plan: plan, stripe_sync: plan.actions.length ? "pending_approval" : "not_needed" }).eq("id", dealId);
       if (plan.actions.length) await admin.from("rental_deal_events").insert({ deal_id: dealId, action: "stripe_planned", actor_user: opts.actor.userId, actor_label: opts.actor.label, after: plan });
     }
+    if (deal.lines.some((l) => l.kind === "fee_waiver")) {
+      const { applyWaiverToOpenCharges } = await import("@/lib/fee-waiver.server");
+      await applyWaiverToOpenCharges(admin, { rentalId: opts.form.rentalId, dealId, lines: deal.lines, today: p.m.today, actorLabel: opts.actor.label });
+    }
     if (opts.supersedesDealId) {
       // Editing makes a new version: the old one is superseded.
       await admin.from("rental_deals").update({ status: "superseded" }).eq("id", opts.supersedesDealId).eq("rental_id", opts.form.rentalId).eq("status", "active");
