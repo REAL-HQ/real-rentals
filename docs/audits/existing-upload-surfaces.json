@@ -322,7 +322,7 @@
       "line": 115,
       "props": {
         "camera": true,
-        "accept": "\"image/*,application/pdf\"",
+        "accept": "{APPLICANT_UPLOAD_ACCEPT}",
         "maxBytes": "{60 * 1024 * 1024}",
         "context": "{title}",
         "title": "{done ? \"Retake Or Replace\" : \"Take A Photo Or Upload\"}",
@@ -337,7 +337,7 @@
       "line": 150,
       "props": {
         "variant": "\"inline\"",
-        "accept": "\"image/*,application/pdf\"",
+        "accept": "{APPLICANT_UPLOAD_ACCEPT}",
         "maxBytes": "{60 * 1024 * 1024}",
         "multiple": true,
         "camera": true,

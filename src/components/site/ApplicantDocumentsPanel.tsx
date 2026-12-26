@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { getApplicationForWizard, replaceApplicantDocument, addApplicantDocument } from "@/lib/applications.functions";
-import { uploadApplicantFile, type UploadKind } from "@/lib/applicant-upload";
+import { APPLICANT_UPLOAD_ACCEPT, uploadApplicantFile, type UploadKind } from "@/lib/applicant-upload";
 import { Logo } from "@/components/site/Logo";
 import { FileUploader } from "@/components/FileUploader";
 
@@ -13,7 +13,7 @@ import { FileUploader } from "@/components/FileUploader";
  */
 type Row = { kind: UploadKind; label: string; hint: string; onFile: boolean };
 
-const ACCEPT = "image/*,application/pdf";
+const ACCEPT = APPLICANT_UPLOAD_ACCEPT;
 
 export function ApplicantDocumentsPanel({ token }: { token: string }) {
   const load = useServerFn(getApplicationForWizard);

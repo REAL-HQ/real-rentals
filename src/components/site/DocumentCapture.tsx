@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { FileUploader } from "@/components/FileUploader";
-import { uploadApplicantFile, type UploadKind } from "@/lib/applicant-upload";
+import { APPLICANT_UPLOAD_ACCEPT, uploadApplicantFile, type UploadKind } from "@/lib/applicant-upload";
 import { UPLOAD_PRECHECK_ENABLED } from "@/lib/upload-precheck";
 import { createUploadThenSave } from "@/lib/wizard-save";
 import { addApplicantDocument } from "@/lib/applications.functions";
@@ -125,7 +125,7 @@ export function DocumentCapture({
       <div className="px-4 pb-4">
         <FileUploader
           camera
-          accept="image/*,application/pdf"
+          accept={APPLICANT_UPLOAD_ACCEPT}
           maxBytes={60 * 1024 * 1024}
           context={title}
           title={done ? "Retake Or Replace" : "Take A Photo Or Upload"}
@@ -163,7 +163,7 @@ export function DocumentCapture({
             </p>
             <FileUploader
               variant="inline"
-              accept="image/*,application/pdf"
+              accept={APPLICANT_UPLOAD_ACCEPT}
               maxBytes={60 * 1024 * 1024}
               multiple
               camera
