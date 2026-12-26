@@ -203,21 +203,23 @@ describe("the chart and its overlay", () => {
     expect(text(both, "earnings-hub-tip-outlook")).toBe("Upcoming $7,750 Overdue $950");
     expect(both).toContain(`style="background:${STATUS_COLORS.yellow}"`);
     expect(both).toContain('data-swatch="upcoming"');
-    expect(both).not.toContain(`style="background:${STATUS_COLORS.orange}"`);
-    expect(both).not.toContain('data-swatch="overdue"');
+    expect(both).toContain(`style="background:${STATUS_COLORS.orange}" data-swatch="overdue"`);
+    expect(both).toContain('data-swatch="overdue"');
   });
 
-  test("the overlay swatches are only the three bar colors, and $0 collected lines stay hidden", () => {
+  test("the overlay swatches are only the four bar colors, Overdue in the legend orange, and $0 collected lines stay hidden", () => {
     const mixed = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 120_000, overdue: 35_000, expenses: 210_000 };
     const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: mixed }]} currentMonth="2026-12" />);
     const swatches = [...html.matchAll(/data-swatch="([^"]+)"/g)].map((m) => m[1]);
-    expect(swatches).toEqual(["expenses", "actualNetBar", "upcoming"]);
+    expect(swatches).toEqual(["expenses", "actualNetBar", "upcoming", "overdue"]);
     expect(html).toContain(`style="background:${STATUS_COLORS.green}" data-swatch="actualNetBar"`);
     expect(html).toContain(`style="background:${STATUS_COLORS.red}" data-swatch="expenses"`);
     expect(html).toContain(`style="background:${STATUS_COLORS.yellow}" data-swatch="upcoming"`);
+    // Overdue: the same orange square as the Overdue legend item and bar segment (Dolmar, Dec 26 2026).
+    expect(html).toContain(`style="background:${STATUS_COLORS.orange}" data-swatch="overdue"`);
+    expect(MONTH_BAR_SEGMENTS.find((seg) => seg.id === "overdue")!.color).toBe(STATUS_COLORS.orange);
     expect(html).not.toContain(`style="background:${STATUS_COLORS.blue}"`);
     expect(html).not.toContain(`style="background:${STATUS_COLORS.gray}"`);
-    expect(html).not.toContain(`style="background:${STATUS_COLORS.orange}"`);
     expect(html).not.toContain("rounded-full");
     expect(text(html, "earnings-hub-tip-rent")).toBe("Rent $4,500");
     expect(text(html, "earnings-hub-tip-reservation")).toBe("Reservations $300");
@@ -232,7 +234,7 @@ describe("the chart and its overlay", () => {
     expect(only).not.toContain("Incidentals");
     expect(only).not.toContain("$0");
     expect(text(only, "earnings-hub-tip-overdue")).toBe("Overdue $100");
-    expect(only).not.toContain('data-swatch="overdue"');
+    expect(only).toContain('data-swatch="overdue"');
   });
 
   test("Actual Net closes the sum: plain in a past month, tagged so far in the month still running", () => {
