@@ -705,6 +705,12 @@ export async function activateRentalCore(
     } catch (e) {
       console.error("[capacity-waitlist] activate hook failed", (e as Error)?.message ?? e);
     }
+    try {
+      const { syncContractStartDate } = await import("@/lib/rental-start-date.server");
+      await syncContractStartDate(supabaseAdmin, data.applicationId, data.startDate);
+    } catch (e) {
+      console.error("[activate] start date sync failed", e);
+    }
     return { ok: true, rentalId: rental.id as string, accountCreated: created, portalWelcome, ...(auditError ? { auditError } : {}) };
 }
 

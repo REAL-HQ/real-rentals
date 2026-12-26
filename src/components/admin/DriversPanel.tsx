@@ -3555,7 +3555,7 @@ function DriverDetail({
                       not a term somebody should be asked to sign. */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <DateField
-                      label="Contract Start"
+                      label="Start Date"
                       value={(driver as any).contract_start_date ?? null}
                       onSave={(v) => onUpdate({ contract_start_date: v } as any)}
                     />

@@ -53,6 +53,7 @@ import {
   type FleetDeps,
 } from "@/lib/fleet-api.server";
 import { FLEET_ACTOR_LABEL } from "@/lib/fleet-review";
+import { parseStartDate } from "@/lib/rental-start-date";
 
 type Admin = any;
 type SendCheck = Awaited<ReturnType<typeof import("@/lib/agreements.functions").agreementSendCheck>>;
@@ -61,6 +62,7 @@ export type AgreementDeps = FleetDeps & {
   hasOpenOrSigned?: (admin: Admin, applicationId: string) => Promise<boolean>;
   verifySms?: typeof verifySmsConfirmation;
   issue?: (admin: Admin, applicationId: string, opts: { createdBy: null; prep?: AgreementPrep }) => Promise<{ id: string; url: string; delivery: { email: string; sms: string; delivered: boolean } }>;
+  applyStartDate?: (admin: Admin, input: { applicationId: string; startDate: string; rentalId?: string | null }) => Promise<import("@/lib/rental-start-date.server").StartDateApplyResult>;
   reservationFee?: { enabled: boolean; amount: number };
   staffApproval?: (admin: Admin, applicationId: string) => Promise<StaffApproval | null>;
   dncSuppressed?: (admin: Admin, who: { applicationId: string; phone: string | null; email: string | null }) => Promise<boolean>;
@@ -366,6 +368,42 @@ export async function handleFleetSendAgreement(request: Request, deps: Agreement
 
   const hasOpenOrSigned = deps.hasOpenOrSigned ?? (await import("@/lib/agreements.functions")).hasOpenOrSignedAgreement;
   if (await hasOpenOrSigned(admin, leadId)) return fleetJson(409, { ok: false, error: "An agreement is already out or signed for this applicant. Nothing was sent." });
+
+  // Top-level start_date (approved_by_staff and other waived sends): honor the
+  // provided day as a date-only ET value. Never parse YYYY-MM-DD with new Date().
+  const requestedStart = body.start_date == null || body.start_date === "" ? null : parseStartDate(body.start_date);
+  if (body.start_date != null && body.start_date !== "" && !requestedStart) {
+    return fleetJson(400, { ok: false, error: "start_date must be YYYY-MM-DD." });
+  }
+  if (requestedStart) {
+    if (conf && conf.value.start_date !== requestedStart) {
+      return fleetJson(409, {
+        ok: false,
+        error: `Start date mismatch: expected ${requestedStart}, existing ${conf.value.start_date}. Nothing was sent.`,
+        mismatch: { field: "start_date", expected: requestedStart, existing: conf.value.start_date },
+        expected: requestedStart,
+        existing: conf.value.start_date,
+      });
+    }
+    const apply = deps.applyStartDate ?? (await import("@/lib/rental-start-date.server")).applyRentalStartDate;
+    const applied = await apply(admin, { applicationId: leadId, startDate: requestedStart, rentalId: body.rental_id ? String(body.rental_id) : null });
+    if (!applied.ok) {
+      return fleetJson(applied.status, {
+        ok: false,
+        error: applied.error,
+        ...(applied.expected ? { expected: applied.expected, existing: applied.existing, mismatch: applied.mismatch ?? { field: "start_date", expected: applied.expected, existing: applied.existing } } : {}),
+      });
+    }
+    if (applied.changed) {
+      await audit({
+        action: "rental.start_date_updated",
+        summary: `Start Date set to ${applied.startDate} by ${FLEET_ACTOR_LABEL} before sending the agreement`.slice(0, 300),
+        entityType: applied.rentalId ? "rental" : "application",
+        entityId: applied.rentalId ?? leadId,
+        metadata: { decided_by: FLEET_ACTOR_LABEL, application_id: leadId, previous: applied.previous, start_date: applied.startDate },
+      });
+    }
+  }
 
   let check: SendCheck;
   try {

@@ -44,6 +44,26 @@ function etToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 }
 
+/** Hold start: signed-agreement / staff terms day, else the contract start, else today (ET). */
+async function holdStartDate(admin: Admin, applicationId: string, contractStart: unknown): Promise<string> {
+  try {
+    const ag = await admin.from("agreements").select("merge_data,status,signed_at,voided_at").eq("application_id", applicationId).eq("status", "signed").limit(10);
+    const signed = ((ag?.data ?? []) as any[]).filter((a) => a.signed_at && !a.voided_at);
+    const { isoFromDateLabel } = await import("@/lib/date-format");
+    for (const a of signed) {
+      const iso = isoFromDateLabel(a.merge_data?.start_date);
+      if (iso) return iso;
+    }
+  } catch { /* fall through */ }
+  try {
+    const terms = await admin.from("staff_terms_confirmations").select("start_date").eq("application_id", applicationId).order("clicked_at", { ascending: false }).limit(1);
+    const fromTerms = terms?.data?.[0]?.start_date;
+    if (typeof fromTerms === "string" && /^\d{4}-\d{2}-\d{2}/.test(fromTerms)) return String(fromTerms).slice(0, 10);
+  } catch { /* optional table */ }
+  if (typeof contractStart === "string" && /^\d{4}-\d{2}-\d{2}/.test(contractStart)) return contractStart.slice(0, 10);
+  return etToday();
+}
+
 async function audit(admin: Admin, entry: { action: string; summary: string; entityType?: string; entityId?: string; metadata?: Record<string, unknown> }) {
   try {
     await admin.from("audit_log").insert({
@@ -189,7 +209,7 @@ export async function holdVehicleForPaidReservationFee(
 
   const { data: app, error: appErr } = await admin
     .from("applications")
-    .select("id,status,user_id,full_name,email,vehicle_id,deleted_at")
+    .select("id,status,user_id,full_name,email,vehicle_id,deleted_at,contract_start_date")
     .eq("id", applicationId)
     .maybeSingle();
   if (appErr || !app || app.deleted_at) return null;
@@ -245,7 +265,7 @@ export async function holdVehicleForPaidReservationFee(
       driver_id: driverId,
       vehicle_id: vehicleId,
       application_id: applicationId,
-      start_date: etToday(),
+      start_date: await holdStartDate(admin, applicationId, app.contract_start_date),
       status,
       weekly_rate: weekly,
       deposit_amount: 0,
@@ -479,5 +499,9 @@ export async function reuseOpenHoldForPickup(
     await setVehicleStatus(admin, input.vehicleId, "pending_reservation", ["available", "onboarding", "ready", "pending_reservation"]);
   }
   await linkFee(admin, onThisCar.id, input.feePaymentId);
+  try {
+    const { syncContractStartDate } = await import("@/lib/rental-start-date.server");
+    await syncContractStartDate(admin, input.applicationId, input.pickupDate, { pickupDate: input.pickupDate });
+  } catch { /* booking already saved */ }
   return { reused: true, id: onThisCar.id as string, status: nextStatus, pickupWasNew: !previousTime };
 }

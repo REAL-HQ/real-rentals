@@ -102,7 +102,7 @@ const money = (v: unknown) =>
 const date = (v: unknown) =>
   !v
     ? null
-    : fmtDate(String(v).slice(0, 10) + "T00:00:00");
+    : fmtDate(String(v));
 
 const when = (v: unknown) =>
   !v

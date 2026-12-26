@@ -20,6 +20,8 @@ function fakeDb(seed: Record<string, Row[]>, opts: { missing?: string[] } = {}) 
     const q: any = {
       select: () => q, insert: (r: Row) => { op = "insert"; payload = r; return q; }, update: (r: Row) => { op = "update"; payload = r; return q; },
       eq: (c: string, v: any) => { f.push((r) => r[c] === v); return q; },
+      in: (c: string, v: any[]) => { f.push((r) => v.includes(r[c])); return q; },
+      is: (c: string, v: any) => { f.push((r) => (r[c] ?? null) === v); return q; },
       order: (c: string, o: any = {}) => { sort = { c, asc: o.ascending !== false }; return q; }, limit: (k: number) => { lim = k; return q; },
       maybeSingle: () => { single = true; return q; }, single: () => { single = true; return q; },
       then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej),

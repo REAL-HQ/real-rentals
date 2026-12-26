@@ -1,5 +1,6 @@
 import { DailyPlansWarning } from "@/components/admin/DailyPlansWarning";
 import { AdminScale } from "@/components/admin/AdminScale";
+import { StartDateControl } from "@/components/admin/StartDateControl";
 import { createFileRoute, useSearch as useRouterSearch, useNavigate, Link } from "@tanstack/react-router";
 import { InsuranceCostPromptHost } from "@/components/admin/InsuranceCostPrompt";
 import { useServerFn } from "@tanstack/react-start";
@@ -232,7 +233,7 @@ type AdminSearch = {
   issue?: string;
   /** Dev-only fee screenshots. Never set in production. */
   fixture?: "1";
-  shot?: "add" | "owner" | "vehicle" | "list";
+  shot?: "add" | "owner" | "vehicle" | "list" | "start";
 };
 
 /**
@@ -403,7 +404,7 @@ export const Route = createFileRoute("/admin")({
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
     if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
-    if (feeFixtureEnabled() && (raw.shot === "add" || raw.shot === "owner" || raw.shot === "vehicle" || raw.shot === "list")) out.shot = raw.shot;
+    if (feeFixtureEnabled() && (raw.shot === "add" || raw.shot === "owner" || raw.shot === "vehicle" || raw.shot === "list" || raw.shot === "start")) out.shot = raw.shot;
     return out;
   },
   head: () => ({
@@ -431,10 +432,20 @@ const PartnerFeeFixture = feeFixtureEnabled()
 
 function AdminEntry() {
   const search = Route.useSearch();
+  if (PartnerFeeFixture && search.fixture === "1" && search.shot === "start") {
+    return (
+      <div className="min-h-screen bg-[#F7F7F8] p-6" data-testid="start-date-fixture">
+        <h1 className="mb-4 text-lg font-semibold">Booking</h1>
+        <div className="max-w-md rounded-xl border border-[#EDEDF0] bg-white p-5">
+          <StartDateControl applicationId="11111111-1111-4111-8111-111111111111" rentalId="22222222-2222-4222-8222-222222222222" value="2026-12-29" canEdit />
+        </div>
+      </div>
+    );
+  }
   if (PartnerFeeFixture && search.fixture === "1") {
     return (
       <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading Preview</p>}>
-        <PartnerFeeFixture shot={search.shot ?? "add"} />
+        <PartnerFeeFixture shot={search.shot === "start" ? "add" : (search.shot ?? "add")} />
       </Suspense>
     );
   }

@@ -79,7 +79,10 @@ export function ActivateRentalDialog({
 
   const [weeklyRate, setWeeklyRate] = useState("");
   const [deposit, setDeposit] = useState("");
-  const [startDate, setStartDate] = useState(etToday());
+  const [startDate, setStartDate] = useState(() => {
+    const raw = (driver as { contract_start_date?: string | null }).contract_start_date;
+    return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : etToday();
+  });
   const [endDate, setEndDate] = useState("");
   const [depositHeld, setDepositHeld] = useState(false);
   const [pickupMiles, setPickupMiles] = useState("");

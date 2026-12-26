@@ -93,6 +93,7 @@ import { Route as ApiPublicFleetReservationFeeLinkRouteImport } from './routes/a
 import { Route as ApiPublicFleetScreeningResultRouteImport } from './routes/api/public/fleet/screening-result'
 import { Route as ApiPublicFleetSendAgreementRouteImport } from './routes/api/public/fleet/send-agreement'
 import { Route as ApiPublicFleetServiceDueRouteImport } from './routes/api/public/fleet/service-due'
+import { Route as ApiPublicFleetSetStartDateRouteImport } from './routes/api/public/fleet/set-start-date'
 import { Route as ApiPublicFleetStatusRouteImport } from './routes/api/public/fleet/status'
 import { Route as ApiPublicFleetTeamAlertRouteImport } from './routes/api/public/fleet/team-alert'
 import { Route as ApiPublicFleetVehicleExpensesRouteImport } from './routes/api/public/fleet/vehicle-expenses'
@@ -566,6 +567,12 @@ const ApiPublicFleetServiceDueRoute =
     path: '/api/public/fleet/service-due',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetSetStartDateRoute =
+  ApiPublicFleetSetStartDateRouteImport.update({
+    id: '/api/public/fleet/set-start-date',
+    path: '/api/public/fleet/set-start-date',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetStatusRoute = ApiPublicFleetStatusRouteImport.update({
   id: '/api/public/fleet/status',
   path: '/api/public/fleet/status',
@@ -724,6 +731,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/screening-result': typeof ApiPublicFleetScreeningResultRoute
   '/api/public/fleet/send-agreement': typeof ApiPublicFleetSendAgreementRoute
   '/api/public/fleet/service-due': typeof ApiPublicFleetServiceDueRoute
+  '/api/public/fleet/set-start-date': typeof ApiPublicFleetSetStartDateRoute
   '/api/public/fleet/status': typeof ApiPublicFleetStatusRoute
   '/api/public/fleet/team-alert': typeof ApiPublicFleetTeamAlertRoute
   '/api/public/fleet/vehicle-expenses': typeof ApiPublicFleetVehicleExpensesRoute
@@ -823,6 +831,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/screening-result': typeof ApiPublicFleetScreeningResultRoute
   '/api/public/fleet/send-agreement': typeof ApiPublicFleetSendAgreementRoute
   '/api/public/fleet/service-due': typeof ApiPublicFleetServiceDueRoute
+  '/api/public/fleet/set-start-date': typeof ApiPublicFleetSetStartDateRoute
   '/api/public/fleet/status': typeof ApiPublicFleetStatusRoute
   '/api/public/fleet/team-alert': typeof ApiPublicFleetTeamAlertRoute
   '/api/public/fleet/vehicle-expenses': typeof ApiPublicFleetVehicleExpensesRoute
@@ -923,6 +932,7 @@ export interface FileRoutesById {
   '/api/public/fleet/screening-result': typeof ApiPublicFleetScreeningResultRoute
   '/api/public/fleet/send-agreement': typeof ApiPublicFleetSendAgreementRoute
   '/api/public/fleet/service-due': typeof ApiPublicFleetServiceDueRoute
+  '/api/public/fleet/set-start-date': typeof ApiPublicFleetSetStartDateRoute
   '/api/public/fleet/status': typeof ApiPublicFleetStatusRoute
   '/api/public/fleet/team-alert': typeof ApiPublicFleetTeamAlertRoute
   '/api/public/fleet/vehicle-expenses': typeof ApiPublicFleetVehicleExpensesRoute
@@ -1024,6 +1034,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/screening-result'
     | '/api/public/fleet/send-agreement'
     | '/api/public/fleet/service-due'
+    | '/api/public/fleet/set-start-date'
     | '/api/public/fleet/status'
     | '/api/public/fleet/team-alert'
     | '/api/public/fleet/vehicle-expenses'
@@ -1123,6 +1134,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/screening-result'
     | '/api/public/fleet/send-agreement'
     | '/api/public/fleet/service-due'
+    | '/api/public/fleet/set-start-date'
     | '/api/public/fleet/status'
     | '/api/public/fleet/team-alert'
     | '/api/public/fleet/vehicle-expenses'
@@ -1222,6 +1234,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/screening-result'
     | '/api/public/fleet/send-agreement'
     | '/api/public/fleet/service-due'
+    | '/api/public/fleet/set-start-date'
     | '/api/public/fleet/status'
     | '/api/public/fleet/team-alert'
     | '/api/public/fleet/vehicle-expenses'
@@ -1322,6 +1335,7 @@ export interface RootRouteChildren {
   ApiPublicFleetScreeningResultRoute: typeof ApiPublicFleetScreeningResultRoute
   ApiPublicFleetSendAgreementRoute: typeof ApiPublicFleetSendAgreementRoute
   ApiPublicFleetServiceDueRoute: typeof ApiPublicFleetServiceDueRoute
+  ApiPublicFleetSetStartDateRoute: typeof ApiPublicFleetSetStartDateRoute
   ApiPublicFleetStatusRoute: typeof ApiPublicFleetStatusRoute
   ApiPublicFleetTeamAlertRoute: typeof ApiPublicFleetTeamAlertRoute
   ApiPublicFleetVehicleExpensesRoute: typeof ApiPublicFleetVehicleExpensesRoute
@@ -1927,6 +1941,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetServiceDueRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/set-start-date': {
+      id: '/api/public/fleet/set-start-date'
+      path: '/api/public/fleet/set-start-date'
+      fullPath: '/api/public/fleet/set-start-date'
+      preLoaderRoute: typeof ApiPublicFleetSetStartDateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/status': {
       id: '/api/public/fleet/status'
       path: '/api/public/fleet/status'
@@ -2108,6 +2129,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetScreeningResultRoute: ApiPublicFleetScreeningResultRoute,
   ApiPublicFleetSendAgreementRoute: ApiPublicFleetSendAgreementRoute,
   ApiPublicFleetServiceDueRoute: ApiPublicFleetServiceDueRoute,
+  ApiPublicFleetSetStartDateRoute: ApiPublicFleetSetStartDateRoute,
   ApiPublicFleetStatusRoute: ApiPublicFleetStatusRoute,
   ApiPublicFleetTeamAlertRoute: ApiPublicFleetTeamAlertRoute,
   ApiPublicFleetVehicleExpensesRoute: ApiPublicFleetVehicleExpensesRoute,

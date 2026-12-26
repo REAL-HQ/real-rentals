@@ -54,6 +54,7 @@ import { type BookingPhase, autopayBadge, bookingHeaderDates, bookingStatusLabel
 import { persistedNumber } from "@/lib/record-numbers";
 import { RecordNumber } from "@/components/admin/RecordNumber";
 import { BookingVehicleHistory } from "@/components/admin/BookingVehicleHistory";
+import { StartDateControl } from "@/components/admin/StartDateControl";
 import { CloseoutSummary } from "@/components/admin/CloseoutSummary";
 import { CLOSEOUT_SUMMARY_ENABLED, closeoutApplies } from "@/lib/closeout-summary";
 import { DANGER_BADGE } from "@/lib/badge-tone";
@@ -343,7 +344,24 @@ function Overview({
                   </StatusPill>
                 }
               />
-              <Row label="Start Date" value={b.startDate ? fmtDate(b.startDate) : "Not Recorded"} />
+              <Row
+                label="Start Date"
+                value={
+                  d.driver.applicationId && b.phase !== "active" && b.phase !== "completed" && b.phase !== "cancelled" && !(d.agreements ?? []).some((a) => a.status === "sent" || a.status === "viewed" || a.status === "signed") ? (
+                    <StartDateControl
+                      applicationId={d.driver.applicationId}
+                      rentalId={b.id}
+                      value={b.startDate}
+                      canEdit
+                      onSaved={() => onRefresh()}
+                    />
+                  ) : b.startDate ? (
+                    fmtDate(b.startDate)
+                  ) : (
+                    "Not Recorded"
+                  )
+                }
+              />
               <Row
                 label="End Date"
                 value={b.endDate ? fmtDate(b.endDate) : b.openEnded ? "Open-ended" : "Not Recorded"}

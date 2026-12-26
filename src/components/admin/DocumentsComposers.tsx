@@ -15,7 +15,7 @@ import { PAPER_MAX_BYTES } from "@/lib/paper-agreements";
 import { FIELD_LABEL, TEAM_CC, pdfLooksEncrypted, type StandaloneField, type StandaloneFieldType } from "@/lib/standalone-doc";
 import { LINK_LABEL, recipientProblems, type DocumentTemplate, type LinkKind } from "@/lib/document-templates";
 import { ownerDateLabel } from "@/lib/owner-agreement";
-import { fmtTimeEt } from "@/lib/date-format";
+import { dateOnly, fmtDate, fmtTimeEt } from "@/lib/date-format";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { ROW_OPEN_CLASS, rowOpenProps } from "@/lib/row-click";
 import { SentStatusBadge } from "./SentDocumentViewer";
@@ -390,6 +390,7 @@ export function PdfDocumentComposer({ template, onSent, onClose, isOwner = false
 
 function fmtDay(ts: string | null): string {
   if (!ts) return "-";
+  if (dateOnly(ts)) return fmtDate(ts) || "-";
   const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ts));
   return ownerDateLabel(ymd);
 }

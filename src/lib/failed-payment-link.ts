@@ -1,3 +1,5 @@
+import { fmtDateWeekday } from "@/lib/date-format";
+
 // The one rule for which link a renter gets after a declined weekly charge.
 //
 // Why this exists: on 11/9/2026 three renters had paid through the generic
@@ -46,8 +48,7 @@ function easternDateStr(now: Date): string {
 }
 
 function fmtShortDue(iso: string): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  return fmtDateWeekday(iso) || iso;
 }
 
 /** The renter text. Plain, short, one link, and says not to use older links. */

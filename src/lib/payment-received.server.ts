@@ -97,6 +97,18 @@ const day = (v: unknown): string | null => {
   return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
 };
 
+/** Rental start first, then confirmed terms, then the application contract start. */
+async function paymentReceivedStartDate(admin: Admin, applicationId: string, termsStart: unknown, contractStart: unknown): Promise<string | null> {
+  try {
+    const r = await admin.from("rentals").select("start_date,status").eq("application_id", applicationId).in("status", ["active", "reserved", "pending_reservation", "on_hold"]).limit(5);
+    const rows = (r?.data ?? []) as { start_date?: string | null; status?: string | null }[];
+    const live = rows.find((x) => x.status === "active") ?? rows.find((x) => x.status === "reserved") ?? rows[0];
+    const fromRental = day(live?.start_date);
+    if (fromRental) return fromRental;
+  } catch { /* fall through */ }
+  return day(termsStart) ?? day(contractStart);
+}
+
 function bookedFrom(rental: any): BookedPickup | null {
   const d = readReservationDetails(rental?.reservation_note ?? null);
   if (!rental?.start_date || !d.pickupTime) return null;
@@ -199,7 +211,7 @@ async function verify(admin: Admin, sessionId: unknown, deps: PaymentReceivedDep
   const rental: PaymentReceivedRental = {
     vehicle: vehicle ? { year: num(vehicle.year), make: str(vehicle.make), model: str(vehicle.model), color: str(vehicle.color) } : null,
     weeklyRate: num(terms?.weekly_rate) ?? num(app.weekly_rent) ?? num(vehicle?.weekly_rate),
-    startDate: day(terms?.start_date) ?? day(app.contract_start_date),
+    startDate: await paymentReceivedStartDate(admin, applicationId, terms?.start_date, app.contract_start_date),
     market,
   };
 

@@ -17,6 +17,7 @@ import {
   type LedgerWeek,
 } from "@/lib/late-fee-ledger";
 import { SortableColumnHeader } from "./SortableColumnHeader";
+import { fmtDateWeekday } from "@/lib/date-format";
 import { HelpTip } from "./accounting/HelpTip";
 import { planDealAmount, type DealMode } from "@/lib/late-fee-deal-amount";
 import { useTableSort } from "@/lib/use-table-sort";
@@ -39,7 +40,7 @@ const primary = "inline-flex h-9 items-center justify-center rounded-md bg-[#D03
 const secondary = "inline-flex h-9 items-center justify-center rounded-md border border-[#D6D6DB] bg-white px-4 text-sm font-medium text-[#111114] hover:bg-[#FAFAFB] disabled:opacity-50";
 
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const fmtDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => fmtDateWeekday(iso) || iso;
 const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }) : "");
 const who = (email: string | null) => (email ? email.split("@")[0] : "Team");
 

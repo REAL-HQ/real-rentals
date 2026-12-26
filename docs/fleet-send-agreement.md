@@ -157,3 +157,28 @@ Dolmar does not want renters texting YES. Omit `terms_confirmation` and send a w
 - The applicant must be Approved. With the reason, no approval entry is needed on record (before, an Approved applicant without a staff, owner or FLEET approval entry was refused). A recorded approval is kept and the reason is added.
 - Logged: `agreement.terms_confirmation_waived_approved` (summary and metadata `approved_by_staff`) and `agreement.fleet_sent` (`channel: "waived_approved"`, `approved_by_staff`). The reply includes `approved_by_staff`.
 - Every other gate stays: Approved status, DNC List, no agreement already out, a Valid DMV check under 24 hours old, license number, state and expiry, home address, contract of 4 weeks to 11 months, vehicle, rate, deposit and the blacklist (all in the agreement blockers).
+
+## Start Date (Dec 26, 2026)
+
+`start_date` on this call is a date-only Eastern calendar day (`YYYY-MM-DD`). When it is sent, the site writes that day to `applications.contract_start_date` and to an open hold (`pending_reservation` / `reserved` / `on_hold`) before the agreement is prepared, so the contract prints that day. Parsing never uses `new Date("YYYY-MM-DD")`.
+
+```json
+{ "lead_id": "…", "approved_by_staff": "Dolmar approved the Dec 29 start", "start_date": "2026-12-29" }
+```
+
+- Omit `start_date` to keep the date already on the record.
+- If a reservation already has a pickup booked on a different day, or an active rental starts on a different day, the call returns `409` and sends nothing:
+
+```json
+{ "ok": false, "error": "Start date mismatch: expected 2026-12-29, existing 2026-12-28. Nothing was changed.", "expected": "2026-12-29", "existing": "2026-12-28", "mismatch": { "field": "start_date", "expected": "2026-12-29", "existing": "2026-12-28" } }
+```
+
+Set the start without sending an agreement:
+
+`POST https://drivereal.com/api/public/fleet/set-start-date`
+
+```json
+{ "lead_id": "…", "start_date": "2026-12-29" }
+```
+
+Same Bearer key. `rental_id` may be sent instead of `lead_id`. Reply `200 { ok, lead_id, rental_id, start_date, previous_start_date, changed, sent: false }`. The write is audited as `rental.start_date_updated`. Pickup booking also writes `applications.pickup_date` to the booked day.

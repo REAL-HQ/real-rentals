@@ -1,3 +1,5 @@
+import { fmtDateWeekday } from "@/lib/date-format";
+
 // Uniform rent reminders: one schedule for every active rental, Stripe autopay
 // and manual payers alike. Pure and client-safe: stage choice, late-fee math,
 // templates and their validation. Nothing here sends or reads a database.
@@ -415,8 +417,7 @@ export function money(n: number): string {
 }
 
 function fmtDue(iso: string): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  return fmtDateWeekday(iso) || iso;
 }
 
 export type RenderedReminder = { sms: string; subject: string; email: string; link: string | null; linkLabel: string | null };

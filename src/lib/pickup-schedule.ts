@@ -1,3 +1,5 @@
+import { dateOnly } from "@/lib/date-format";
+
 /**
  * Pickup schedule (client-safe, pure). Stored in app_settings under
  * PICKUP_SCHEDULE_SETTINGS_KEY. Defaults: Monday to Friday, 9:30, 10:30 and
@@ -285,9 +287,10 @@ export function slotKey(date: string, time: string): string {
 export type PickupSlot = { date: string; time: string; start_at: string; end_at: string; label: string };
 
 export function slotLabel(date: string, time: string): string {
+  const only = dateOnly(date) ?? date;
   const [h, m] = time.split(":").map(Number);
-  const wd = WEEKDAY_LABELS[new Date(`${date}T12:00:00Z`).getUTCDay()];
-  const [, mo, d] = date.split("-").map(Number);
+  const wd = WEEKDAY_LABELS[new Date(`${only}T12:00:00Z`).getUTCDay()];
+  const [, mo, d] = only.split("-").map(Number);
   return `${wd} ${mo}/${d} ${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"} ET`;
 }
 

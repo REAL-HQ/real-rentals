@@ -1,3 +1,5 @@
+import { dateOnly, fmtDate } from "@/lib/date-format";
+
 /**
  * Pure helpers for the owner and driver portal top bar (Dec 1, 2026): the same
  * bar the back office has, scoped to the signed-in person's own data. Nothing
@@ -110,6 +112,7 @@ export function badgeLabel(count: number): string {
 /** "Dec 24, 2026" from an ISO date or timestamp (Eastern). */
 export function portalDate(v: string | null | undefined): string {
   if (!v) return "";
+  if (dateOnly(v)) return fmtDate(v);
   const t = ms(v);
   if (!t) return "";
   return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });

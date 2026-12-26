@@ -11,6 +11,7 @@
  * booking state. No name, email, phone, address or record ids.
  */
 import type { PickupSlot } from "@/lib/pickup-schedule";
+import { dateOnly, fmtDateWeekday } from "@/lib/date-format";
 
 /** Stripe Checkout Session ids: cs_test_… / cs_live_…, letters and digits only. */
 export const CHECKOUT_SESSION_ID_RE = /^cs_(test|live)_[A-Za-z0-9]{10,250}$/;
@@ -105,9 +106,9 @@ export function fmtPaidDate(iso: string | null): string | null {
 
 /** YYYY-MM-DD calendar day → "Fri, Nov 20". */
 export function fmtDay(date: string | null): string | null {
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const [y, m, d] = date.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
+  const only = dateOnly(date);
+  if (!only) return null;
+  return fmtDateWeekday(only) || null;
 }
 
 /** "09:30" → "9:30 AM". */

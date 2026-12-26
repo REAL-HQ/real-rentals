@@ -138,12 +138,14 @@ export function recordFillsFromDetails(
   if (!ctx.datesFromRental) {
     const startDate = clean(details.startDate);
     const endDate = clean(details.endDate);
-    const startGap = blank(ctx.startIso) || !isoOk(String(ctx.startIso), 2020, 2035);
-    const endGap = blank(ctx.endIso) || !isoOk(String(ctx.endIso), 2020, 2035);
-    if (startGap && isoOk(startDate, 2020, 2035) && startDate !== clean(ctx.startIso))
+    // Dates on the reviewed agreement are the terms being sent. A stale
+    // contract_start_date (for example the day the car was first assigned)
+    // must be updated; leaving it is how confirmation texts printed the old day.
+    // End dates were already filled when blank; start dates now follow the same
+    // send, including when a valid but different start is already on file.
+    if (isoOk(startDate, 2020, 2035) && startDate !== clean(ctx.startIso))
       put("contract_start_date", startDate);
     if (
-      endGap &&
       isoOk(endDate, 2020, 2035) &&
       endDate !== clean(ctx.endIso) &&
       (!isoOk(startDate, 2020, 2035) || endDate > startDate) &&
