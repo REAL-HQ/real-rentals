@@ -895,3 +895,74 @@ export function monthDay(date: string): string {
   const [, m, d] = date.split("-").map(Number);
   return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m! - 1]} ${d}`;
 }
+
+/** Week day boxes list at most this many renter rows. */
+export const WEEK_DAY_ROW_CAP = 3;
+/** Month day boxes are tighter, so they list fewer names. */
+export const MONTH_DAY_ROW_CAP = 2;
+
+export type DayCalendarRowKind = "overdue" | "due" | "paid";
+
+/** One name on a week or month day box. Display only; totals stay on the day. */
+export type DayCalendarRow = {
+  key: string;
+  paymentId: string | null;
+  rentalId: string | null;
+  driverId: string | null;
+  amount: number;
+  kind: DayCalendarRowKind;
+  chargeFailed: boolean;
+};
+
+function dayRowRank(row: Pick<DayCalendarRow, "kind" | "chargeFailed">): number {
+  if (row.kind === "overdue" || row.chargeFailed) return 0;
+  if (row.kind === "due") return 1;
+  return 2;
+}
+
+/**
+ * Names listed on a day box: unpaid scheduled dues, then receipts.
+ * Same items the box already showed. Order is overdue or failed, then due, then paid.
+ * Within a group, larger amount first; original order breaks a tie.
+ */
+export function dayCalendarRows(day: Pick<WeekDay, "scheduled" | "received">): DayCalendarRow[] {
+  const rows: DayCalendarRow[] = [];
+  for (const item of day.scheduled) {
+    if (item.status === "paid") continue;
+    rows.push({
+      key: item.key,
+      paymentId: item.paymentId,
+      rentalId: item.rentalId,
+      driverId: null,
+      amount: item.amount,
+      kind: item.status === "overdue" ? "overdue" : "due",
+      chargeFailed: !!item.chargeFailed,
+    });
+  }
+  for (const item of day.received) {
+    rows.push({
+      key: item.key,
+      paymentId: item.paymentId,
+      rentalId: item.rentalId,
+      driverId: item.driverId,
+      amount: item.amount,
+      kind: "paid",
+      chargeFailed: false,
+    });
+  }
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => dayRowRank(a.row) - dayRowRank(b.row) || b.row.amount - a.row.amount || a.index - b.index)
+    .map(({ row }) => row);
+}
+
+/** Visible rows and how many sit behind +N More. A cap of 0 shows every row. */
+export function capDayCalendarRows<T>(rows: readonly T[], cap: number): { shown: T[]; hidden: number } {
+  if (!(cap > 0) || rows.length <= cap) return { shown: [...rows], hidden: 0 };
+  return { shown: rows.slice(0, cap), hidden: rows.length - cap };
+}
+
+/** Title Case link under a capped day box. */
+export function morePaymentsLabel(hidden: number): string {
+  return `+${hidden} More`;
+}

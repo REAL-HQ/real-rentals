@@ -215,6 +215,7 @@ export function PaymentsPanel({
   const [vehicles, setVehicles] = useState<Vehicle[]>(previewVehicles ?? []);
   const [detailId, setDetailId] = useState<string | null>(initialRecordId ?? null);
   const [calendarSpan, setCalendarSpan] = useState(revenueSpanOf(previewSpan));
+  const [calendarAnchor, setCalendarAnchor] = useState<string | null>(null);
   // Arriving from the dashboard's Collections card asks for everything
   // unresolved at once, which no single status covers.
   const [statusFilter, setStatusFilter] = useAdminSearchState<string>("filter", initialFilter && initialFilter !== COLLECTIONS_TAB_FILTER ? initialFilter : "all");
@@ -556,7 +557,7 @@ export function PaymentsPanel({
   const previewCalendarData = useMemo(() => {
     if (!preview) return previewCalendar;
     const today = etDayNow;
-    const anchor = jumpMonth ? `${jumpMonth}-01` : today;
+    const anchor = calendarAnchor ?? (jumpMonth ? `${jumpMonth}-01` : today);
     const { from, through } = revenueRange(calendarSpan, anchor);
     const calendar = buildRangeCalendar({
       today,
@@ -575,7 +576,7 @@ export function PaymentsPanel({
       };
     }
     return { calendar, rentals: names, payers: {} };
-  }, [preview, previewCalendar, etDayNow, jumpMonth, calendarSpan, rentals, livePayments, dailyPlans, driverMap]);
+  }, [preview, previewCalendar, etDayNow, jumpMonth, calendarSpan, calendarAnchor, rentals, livePayments, dailyPlans, driverMap]);
 
   // Rent owed with no row yet, counted with its tab (rows listed with it, unbilled-rows.ts).
   const unbilledCount = (overdueOnly: boolean) => {
@@ -612,6 +613,7 @@ export function PaymentsPanel({
               onSpanChange={setCalendarSpan}
               previewData={previewCalendarData}
               jumpMonth={jumpMonth}
+              onAnchorChange={preview ? setCalendarAnchor : undefined}
               onOpenPayment={(paymentId) => { if (paymentId) setDetailId(paymentId); }}
               onAddPayment={(date) => { setAddDueDate(date); setShowAdd(true); }}
             />
