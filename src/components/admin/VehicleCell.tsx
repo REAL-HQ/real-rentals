@@ -109,8 +109,8 @@ export function VehicleCell({
       )}
       {thumbOnly ? null : (
         <span className="min-w-0">
-          <span className="block truncate text-[16px] font-normal leading-tight text-[#111114]" data-vehicle-title>
-            {p.title}
+          <span className="flex min-w-0 items-center gap-1.5" data-vehicle-title>
+            <span className="truncate text-[16px] font-normal leading-tight text-[#111114]">{p.title}</span>
             {titleExtra}
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
