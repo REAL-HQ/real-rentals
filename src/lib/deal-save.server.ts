@@ -81,6 +81,11 @@ export async function createDealRecord(admin: any, opts: { form: DealForm; idemp
     if (conflict) throw new Error(conflict);
     const dealId = crypto.randomUUID();
     const deal = { ...dealFromForm(opts.form, { dealId, lineId: () => crypto.randomUUID() }), createdByActor: opts.actor.kind, source: SOURCE[opts.actor.kind], approvalRef: opts.form.approvalRef?.trim() || null };
+    for (const line of deal.lines) {
+      if (line.kind !== "fee_waiver" || line.waiverScope !== "charge" || line.dueOn || !line.targetPaymentId) continue;
+      const pay = p.m.payments.find((x) => x.id === line.targetPaymentId);
+      if (pay?.dueDate) line.dueOn = pay.dueDate;
+    }
     const rows = dealInsertRows(deal, { createdByUser: opts.actor.userId, idempotencyKey: opts.idempotencyKey, applicationId: p.m.applicationId, supersedesDealId: opts.supersedesDealId ?? null });
     const ins = await admin.from("rental_deals").insert(rows.deal);
     if (ins.error) throw new Error(ins.error.message);
@@ -95,6 +100,10 @@ export async function createDealRecord(admin: any, opts: { form: DealForm; idemp
     if (plan.actions.length || plan.warnings.length) {
       await admin.from("rental_deals").update({ stripe_plan: plan, stripe_sync: plan.actions.length ? "pending_approval" : "not_needed" }).eq("id", dealId);
       if (plan.actions.length) await admin.from("rental_deal_events").insert({ deal_id: dealId, action: "stripe_planned", actor_user: opts.actor.userId, actor_label: opts.actor.label, after: plan });
+    }
+    if (deal.lines.some((l) => l.kind === "fee_waiver")) {
+      const { applyWaiverToOpenCharges } = await import("@/lib/fee-waiver.server");
+      await applyWaiverToOpenCharges(admin, { rentalId: opts.form.rentalId, dealId, lines: deal.lines, today: p.m.today, actorLabel: opts.actor.label });
     }
     if (opts.supersedesDealId) {
       // Editing makes a new version: the old one is superseded.

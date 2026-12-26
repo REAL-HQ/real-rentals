@@ -680,6 +680,8 @@ export type BookingDetail = {
       occurredAt: string | null;
       /** The renter's Pay By date, when the deadlines migration is applied. */
       renterPayBy?: string | null;
+      paymentStatus?: string | null;
+      paymentNotes?: string | null;
     }>;
     deposit: {
       amount: number | null;
@@ -950,6 +952,7 @@ export const getBooking = createServerFn({ method: "POST" })
         notes: (p.notes as string | null) ?? null,
       }));
       const payNotes = new Map(((pay.data ?? []) as Array<Record<string, unknown>>).map((p) => [String(p.id), (p.notes as string | null) ?? null]));
+      const payStatus = new Map(((pay.data ?? []) as Array<Record<string, unknown>>).map((p) => [String(p.id), (p.status as string | null) ?? null]));
       const { agencyFeeNamed } = await import("@/lib/pass-through");
       const chargeRows = ((charges.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
         id: String(c.id),
@@ -962,6 +965,8 @@ export const getBooking = createServerFn({ method: "POST" })
         status: (c.status as string | null) ?? null,
         occurredAt: (c.occurred_at as string | null) ?? null,
         renterPayBy: (c.renter_pay_by as string | null | undefined) ?? null,
+        paymentStatus: c.payment_id ? payStatus.get(String(c.payment_id)) ?? null : null,
+        paymentNotes: c.payment_id ? payNotes.get(String(c.payment_id)) ?? null : null,
       }));
       paymentCount = payments.length;
       chargeCount = chargeRows.length;

@@ -23,6 +23,7 @@ Migration: drizzle/migrations/0033_rental_deals.sql. Not applied yet; every read
 3. A waived or prorated day is worth the week's amount / 7. Paid weeks are never changed.
 4. Credits come off the earliest open charge on or after the credit date (or the line they name).
 5. Tolls and tickets owe the full bill; only our fee is revenue.
+5a. A Waiver line (fee_waiver) takes matching fees off. Scope is one charge, a date range, or Standing until End. Full, a dollar amount, or a percent. All Fees covers every agreement fee, never rent.
 6. Overdue means the date has passed (Eastern). A charge due today is Due until the day ends.
 7. A billed row a deal moves later stays owed, due on the new date. Unbilled deal charges are upcoming.
 

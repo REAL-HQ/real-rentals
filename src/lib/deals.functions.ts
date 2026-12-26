@@ -8,7 +8,7 @@ import type { DealRecord } from "@/lib/deal-schedule";
 // Stripe plan, which waits for the owner's approval). Missing tables refuse with a plain message.
 
 export type DealEventRow = { id: string; dealId: string; action: string; actor: string; at: string };
-export type ChargeOption = { value: string; label: string };
+export type ChargeOption = { value: string; label: string; date?: string };
 export type RentalDeals = {
   ready: boolean;
   deals: (DealRecord & { createdAt: string | null; cancelReason: string | null })[];
@@ -38,7 +38,7 @@ export const getRentalDeals = createServerFn({ method: "POST" })
     const schedule = resolveRentalSchedule({ today: m.today, rental: m.rental, payments: m.payments, dailyPlan: m.plan, deals: m.deals, from: addDays(m.today, -60), through: addDays(m.today, 60) });
     const charges: ChargeOption[] = schedule.items
       .filter((i) => i.status !== "paid")
-      .map((i) => ({ value: i.paymentId ? "pay:" + i.paymentId : "date:" + i.date, label: i.label + " " + dealDateLabel(i.date) + " $" + i.amount.toFixed(2) }));
+      .map((i) => ({ value: i.paymentId ? "pay:" + i.paymentId : "date:" + i.date, label: i.label + " " + dealDateLabel(i.date) + " $" + i.amount.toFixed(2), date: i.date }));
     const dealsRes = await admin.from("rental_deals").select("*").eq("rental_id", data.rentalId).order("created_at", { ascending: false }).limit(100);
     if (dealsRes.error) {
       if (isMissingTable(dealsRes.error, "rental_deals")) return { ready: false, deals: [], events: [], charges, approvers, nextDue: schedule.ledger.nextDue ?? null };
@@ -166,5 +166,18 @@ export const cancelDeal = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { cancelDealRecord } = await import("@/lib/deal-save.server");
     await cancelDealRecord(supabaseAdmin as any, { dealId: data.dealId, reason: data.reason, actor: { label: actor.email ?? "staff", userId: actor.userId, kind: "admin" } });
+    return { ok: true };
+  });
+
+export const endDealWaiver = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { dealId: string }) => ({ dealId: String(d?.dealId ?? "") }))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    const { requireManager } = await import("@/lib/roles.server");
+    const actor = await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { etToday } = await import("@/lib/money-rules");
+    const { endStandingWaiver } = await import("@/lib/fee-waiver.server");
+    await endStandingWaiver(supabaseAdmin as any, { dealId: data.dealId, today: etToday(), actor: { label: actor.email ?? "staff", userId: actor.userId } });
     return { ok: true };
   });

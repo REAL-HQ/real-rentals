@@ -41,6 +41,7 @@ import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
 import { listAuditLog, type AuditRow } from "@/lib/team.functions";
 import { AgreementViewerDialog } from "@/components/admin/AgreementViewerDialog";
 import { SectionCard, MicroLabel, StatusPill, EmptyState, paymentStatusTone } from "./ui";
+import { WaivedTag, isWaivedCharge } from "./WaivedTag";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { AgreementOpensBadge } from "./AgreementOpensBadge";
@@ -949,7 +950,7 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
                   }, cover.coveredByPayment && !cover.feesOnly ? new Set([p.id]) : new Set());
                 return (
                 <tr key={p.id} className="border-t border-[#F2F2F4]">
-                  <td className="py-1.5 pr-3">{titleCase(p.type) ?? "—"}</td>
+                  <td className="py-1.5 pr-3">{titleCase(p.type) ?? "—"}<WaivedTag show={isWaivedCharge({ status: p.status, notes: (p as { notes?: unknown }).notes })} /></td>
                   <td className="py-1.5 pr-3">{p.dueDate ? fmtDate(p.dueDate) : "—"}</td>
                   <td className="py-1.5 pr-3">{p.paidDate ? fmtDate(p.paidDate) : cover.coveredOn ? fmtDate(cover.coveredOn) : "—"}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{usd(p.amount)}</td>
@@ -992,9 +993,10 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
           <div className="space-y-2">
             {m.charges.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center gap-2 text-[12px]">
-                <span className="font-medium text-[#111114]">
+                      <span className="font-medium text-[#111114]">
                   {titleCase(c.chargeType) ?? "Charge"}
                 </span>
+                <WaivedTag show={c.status === "waived" || String(c.status ?? "") === "written_off" || isWaivedCharge({ status: c.paymentStatus, notes: c.paymentNotes })} />
                 <span className="text-[#55555E]">{c.agency ?? "—"}</span>
                 <span className="text-[#55555E]">{c.occurredAt ? fmtDate(c.occurredAt) : "—"}</span>
                 {/* The agency's own fee is in the total the renter pays; ours is added on top (pass-through.ts). */}

@@ -70,18 +70,29 @@ export async function ensureRecoveryFee(
     return { added: false, paymentId: String(prior.id), amount };
   }
 
+  const { applyWaiverToNewCharge } = await import("@/lib/fee-waiver.server");
+  const waivedBill = await applyWaiverToNewCharge(admin, {
+    rentalId: input.rentalId,
+    today,
+    amount,
+    type: RECOVERY_FEE_TYPE,
+    reason: RECOVERY_FEE_REASON,
+    notes: recoveryFeeNote(input.kind, amount),
+    dueDate: today,
+    vehicleId: input.vehicleId ?? rentalRes?.data?.vehicle_id ?? null,
+  });
   const ins = await admin.from("payments").insert({
     rental_id: input.rentalId,
     driver_id: input.applicationId ?? rentalRes?.data?.application_id ?? rentalRes?.data?.driver_id ?? null,
     vehicle_id: input.vehicleId ?? rentalRes?.data?.vehicle_id ?? null,
     type: RECOVERY_FEE_TYPE,
     reason: RECOVERY_FEE_REASON,
-    amount,
-    balance_due: amount,
+    amount: waivedBill.amount,
+    balance_due: waivedBill.status === "waived" ? 0 : waivedBill.amount,
     late_fees: 0,
-    status: "unpaid",
+    status: waivedBill.status === "waived" ? "waived" : "unpaid",
     due_date: today,
-    notes: recoveryFeeNote(input.kind, amount),
+    notes: waivedBill.notes,
   }).select("id").single();
   if (ins?.error || !ins?.data?.id) throw new Error(ins?.error?.message ?? "Could not add the Vehicle Recovery Fee.");
   await admin.from("rentals").update({ recovery_fee_payment_id: ins.data.id }).eq("id", input.rentalId);

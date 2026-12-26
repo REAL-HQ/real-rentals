@@ -239,6 +239,13 @@
       "when": 1797400000000,
       "tag": "0033_rental_deals",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798240000000,
+      "tag": "0034_fee_waivers",
+      "breakpoints": true
     }
   ]
 }
