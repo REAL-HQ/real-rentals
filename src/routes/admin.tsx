@@ -231,8 +231,8 @@ type AdminSearch = {
   /** Incidents form prefilled from a driver issue. Does not create the incident. */
   issue?: string;
   /** Dev-only fee screenshots. Never set in production. */
-  fixture?: "1";
-  shot?: "add" | "owner" | "vehicle" | "list";
+  fixture?: "1" | "approval-resend";
+  shot?: "add" | "owner" | "vehicle" | "list" | "menu" | "confirm" | "activity";
 };
 
 /**
@@ -403,7 +403,8 @@ export const Route = createFileRoute("/admin")({
     if (raw.msg === 1 || raw.msg === true) out.msg = "inbox";
     else if (str(raw.msg)) out.msg = str(raw.msg);
     if (feeFixtureEnabled() && (raw.fixture === "1" || raw.fixture === 1)) out.fixture = "1";
-    if (feeFixtureEnabled() && (raw.shot === "add" || raw.shot === "owner" || raw.shot === "vehicle" || raw.shot === "list")) out.shot = raw.shot;
+    if (feeFixtureEnabled() && raw.fixture === "approval-resend") out.fixture = "approval-resend";
+    if (feeFixtureEnabled() && (raw.shot === "add" || raw.shot === "owner" || raw.shot === "vehicle" || raw.shot === "list" || raw.shot === "menu" || raw.shot === "confirm" || raw.shot === "activity")) out.shot = raw.shot;
     return out;
   },
   head: () => ({
@@ -429,12 +430,24 @@ const PartnerFeeFixture = feeFixtureEnabled()
   ? lazy(() => import("@/components/admin/PartnerFeeFixture").then((m) => ({ default: m.PartnerFeeFixture })))
   : null;
 
+const ApprovalResendFixture = feeFixtureEnabled()
+  ? lazy(() => import("@/components/admin/ApprovalResendFixture").then((m) => ({ default: m.ApprovalResendFixture })))
+  : null;
+
 function AdminEntry() {
   const search = Route.useSearch();
   if (PartnerFeeFixture && search.fixture === "1") {
     return (
       <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading Preview</p>}>
-        <PartnerFeeFixture shot={search.shot ?? "add"} />
+        <PartnerFeeFixture shot={search.shot === "owner" || search.shot === "vehicle" || search.shot === "list" ? search.shot : "add"} />
+      </Suspense>
+    );
+  }
+  if (ApprovalResendFixture && search.fixture === "approval-resend") {
+    const shot = search.shot === "confirm" || search.shot === "activity" ? search.shot : "menu";
+    return (
+      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading Preview</p>}>
+        <ApprovalResendFixture shot={shot} />
       </Suspense>
     );
   }

@@ -80,6 +80,8 @@ import {
   approveApplication,
   reissueApplicantLink,
 } from "@/lib/applications.functions";
+import { resendApprovalEmail } from "@/lib/approval-resend.functions";
+import { canShowApprovalResend } from "@/lib/approval-resend";
 import { ActivateRentalDialog } from "./ActivateRentalDialog";
 import { ACTIVATE_FROM_LIST } from "@/lib/driver-list-activation";
 import { createDriverReadVersions } from "@/lib/latest-driver-reads";
@@ -2090,6 +2092,10 @@ function DriverDetail({
 
   const [interviewOpen, setInterviewOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [resendApprovalOpen, setResendApprovalOpen] = useState(false);
+  const [resendApprovalBusy, setResendApprovalBusy] = useState(false);
+  const resendApproval = useServerFn(resendApprovalEmail);
+  const showResendApproval = (isManager || isOwner) && canShowApprovalResend(driver.status, driver.email);
   // Internal DNC List: header badge, More Actions item and contact warnings.
   const { lookup: dncLookup, confirmContact } = useDnc();
   const dncWho = { applicationId: driver.id, phone: driver.phone, email: driver.email };
@@ -3183,6 +3189,14 @@ function DriverDetail({
                       <PhoneOff className="w-4 h-4 mr-2" /> {dncEntry ? REMOVE_FROM_DNC_LABEL : MOVE_TO_DNC_LABEL}
                     </DropdownMenuItem>
                   ) : null}
+                  {showResendApproval ? (
+                    <DropdownMenuItem
+                      data-testid="resend-approval-menu"
+                      onClick={() => setResendApprovalOpen(true)}
+                    >
+                      <Mail className="w-4 h-4 mr-2" /> Resend Approval
+                    </DropdownMenuItem>
+                  ) : null}
                   <RequestDocumentsAction driver={driver} onUpdate={onSaved} />
                   <ReissueLinkAction applicationId={driver.id} />
                   <CardOnFileActions driver={driver} onUpdate={onSaved} canIssue={canIssueCardLink} />
@@ -3656,6 +3670,36 @@ function DriverDetail({
 
       {recordCloseOpen && activeRentalId && RECORD_RENTAL_CONTRACT_ENABLED ? <RecordedRentalCloseout key={activeRentalId} rentalId={activeRentalId} onClose={()=>setRecordCloseOpen(false)} onSaved={()=>{setRecordCloseOpen(false);onRentalStarted?.();}}/> : null}
       {recordOpen && RECORD_RENTAL_CONTRACT_ENABLED ? <RecordRentalDialog key={driver.id} driver={driver} vehicles={vehicles} onClose={()=>setRecordOpen(false)} onRecorded={()=>{setRecordOpen(false);onRentalStarted?.();}}/> : null}
+      {resendApprovalOpen && driver.email ? (
+        <ConfirmDialog
+          title="Resend Approval"
+          confirmLabel={resendApprovalBusy ? "Sending…" : "Resend Approval"}
+          busy={resendApprovalBusy}
+          onCancel={() => { if (!resendApprovalBusy) setResendApprovalOpen(false); }}
+          onConfirm={() => {
+            void (async () => {
+              if (!(await confirmContact(dncWho, "Resend Approval"))) return;
+              setResendApprovalBusy(true);
+              try {
+                const res = await resendApproval({ data: { id: driver.id } });
+                if (!res.ok) {
+                  toast.error(res.error ?? "Approval Confirmation Could Not Be Sent.");
+                  return;
+                }
+                toast.success("Approval Confirmation Sent.");
+                setResendApprovalOpen(false);
+                setProfileAuditNonce((n) => n + 1);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Approval Confirmation Could Not Be Sent.");
+              } finally {
+                setResendApprovalBusy(false);
+              }
+            })();
+          }}
+        >
+          <p className="text-sm text-[#111114]" data-testid="resend-approval-email">{driver.email}</p>
+        </ConfirmDialog>
+      ) : null}
       {approveOpen ? (
         <ConfirmDialog
           title="Approve Application"

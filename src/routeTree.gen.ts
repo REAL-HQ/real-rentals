@@ -58,6 +58,7 @@ import { Route as ApiPublicCronWizardRecoveryRouteImport } from './routes/api/pu
 import { Route as ApiPublicFleetAddDriverBillingRouteImport } from './routes/api/public/fleet/add-driver-billing'
 import { Route as ApiPublicFleetAgreementSignersRouteImport } from './routes/api/public/fleet/agreement-signers'
 import { Route as ApiPublicFleetAmendAgreementRouteImport } from './routes/api/public/fleet/amend-agreement'
+import { Route as ApiPublicFleetApplicantApprovalResendRouteImport } from './routes/api/public/fleet/applicant-approval-resend'
 import { Route as ApiPublicFleetApplicantDecisionRouteImport } from './routes/api/public/fleet/applicant-decision'
 import { Route as ApiPublicFleetApplicantsRouteImport } from './routes/api/public/fleet/applicants'
 import { Route as ApiPublicFleetAssignVehicleRouteImport } from './routes/api/public/fleet/assign-vehicle'
@@ -360,6 +361,12 @@ const ApiPublicFleetAmendAgreementRoute =
   ApiPublicFleetAmendAgreementRouteImport.update({
     id: '/api/public/fleet/amend-agreement',
     path: '/api/public/fleet/amend-agreement',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicFleetApplicantApprovalResendRoute =
+  ApiPublicFleetApplicantApprovalResendRouteImport.update({
+    id: '/api/public/fleet/applicant-approval-resend',
+    path: '/api/public/fleet/applicant-approval-resend',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicFleetApplicantDecisionRoute =
@@ -689,6 +696,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/add-driver-billing': typeof ApiPublicFleetAddDriverBillingRoute
   '/api/public/fleet/agreement-signers': typeof ApiPublicFleetAgreementSignersRoute
   '/api/public/fleet/amend-agreement': typeof ApiPublicFleetAmendAgreementRoute
+  '/api/public/fleet/applicant-approval-resend': typeof ApiPublicFleetApplicantApprovalResendRoute
   '/api/public/fleet/applicant-decision': typeof ApiPublicFleetApplicantDecisionRoute
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
@@ -788,6 +796,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/add-driver-billing': typeof ApiPublicFleetAddDriverBillingRoute
   '/api/public/fleet/agreement-signers': typeof ApiPublicFleetAgreementSignersRoute
   '/api/public/fleet/amend-agreement': typeof ApiPublicFleetAmendAgreementRoute
+  '/api/public/fleet/applicant-approval-resend': typeof ApiPublicFleetApplicantApprovalResendRoute
   '/api/public/fleet/applicant-decision': typeof ApiPublicFleetApplicantDecisionRoute
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
@@ -888,6 +897,7 @@ export interface FileRoutesById {
   '/api/public/fleet/add-driver-billing': typeof ApiPublicFleetAddDriverBillingRoute
   '/api/public/fleet/agreement-signers': typeof ApiPublicFleetAgreementSignersRoute
   '/api/public/fleet/amend-agreement': typeof ApiPublicFleetAmendAgreementRoute
+  '/api/public/fleet/applicant-approval-resend': typeof ApiPublicFleetApplicantApprovalResendRoute
   '/api/public/fleet/applicant-decision': typeof ApiPublicFleetApplicantDecisionRoute
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
@@ -989,6 +999,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/add-driver-billing'
     | '/api/public/fleet/agreement-signers'
     | '/api/public/fleet/amend-agreement'
+    | '/api/public/fleet/applicant-approval-resend'
     | '/api/public/fleet/applicant-decision'
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
@@ -1088,6 +1099,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/add-driver-billing'
     | '/api/public/fleet/agreement-signers'
     | '/api/public/fleet/amend-agreement'
+    | '/api/public/fleet/applicant-approval-resend'
     | '/api/public/fleet/applicant-decision'
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
@@ -1187,6 +1199,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/add-driver-billing'
     | '/api/public/fleet/agreement-signers'
     | '/api/public/fleet/amend-agreement'
+    | '/api/public/fleet/applicant-approval-resend'
     | '/api/public/fleet/applicant-decision'
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
@@ -1287,6 +1300,7 @@ export interface RootRouteChildren {
   ApiPublicFleetAddDriverBillingRoute: typeof ApiPublicFleetAddDriverBillingRoute
   ApiPublicFleetAgreementSignersRoute: typeof ApiPublicFleetAgreementSignersRoute
   ApiPublicFleetAmendAgreementRoute: typeof ApiPublicFleetAmendAgreementRoute
+  ApiPublicFleetApplicantApprovalResendRoute: typeof ApiPublicFleetApplicantApprovalResendRoute
   ApiPublicFleetApplicantDecisionRoute: typeof ApiPublicFleetApplicantDecisionRoute
   ApiPublicFleetApplicantsRoute: typeof ApiPublicFleetApplicantsRoute
   ApiPublicFleetAssignVehicleRoute: typeof ApiPublicFleetAssignVehicleRoute
@@ -1682,6 +1696,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetAmendAgreementRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/applicant-approval-resend': {
+      id: '/api/public/fleet/applicant-approval-resend'
+      path: '/api/public/fleet/applicant-approval-resend'
+      fullPath: '/api/public/fleet/applicant-approval-resend'
+      preLoaderRoute: typeof ApiPublicFleetApplicantApprovalResendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/applicant-decision': {
       id: '/api/public/fleet/applicant-decision'
       path: '/api/public/fleet/applicant-decision'
@@ -2071,6 +2092,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetAddDriverBillingRoute: ApiPublicFleetAddDriverBillingRoute,
   ApiPublicFleetAgreementSignersRoute: ApiPublicFleetAgreementSignersRoute,
   ApiPublicFleetAmendAgreementRoute: ApiPublicFleetAmendAgreementRoute,
+  ApiPublicFleetApplicantApprovalResendRoute:
+    ApiPublicFleetApplicantApprovalResendRoute,
   ApiPublicFleetApplicantDecisionRoute: ApiPublicFleetApplicantDecisionRoute,
   ApiPublicFleetApplicantsRoute: ApiPublicFleetApplicantsRoute,
   ApiPublicFleetAssignVehicleRoute: ApiPublicFleetAssignVehicleRoute,
