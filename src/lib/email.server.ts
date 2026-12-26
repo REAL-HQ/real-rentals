@@ -927,6 +927,8 @@ export async function sendApprovalConfirmationEmail(args: {
   applicationId: string;
   /** Staff approved with "send agreement": the agreement is on its way (D30 wording). */
   agreementComing?: boolean;
+  /** Unique per resend so the original one-time key does not swallow a later send. */
+  resendKey?: string;
 }): Promise<SendResult> {
   const name = (args.firstName || "").trim().split(/\s+/)[0] || "there";
   let fee: { enabled: boolean; amount: number } = { enabled: false, amount: 50 };
@@ -950,7 +952,7 @@ export async function sendApprovalConfirmationEmail(args: {
     html,
     replyTo: EMAIL_REPLY_TO,
     track: { workflow: "approval_confirmation" },
-    idempotencyKey: `approval-confirmation-${args.applicationId}`,
+    idempotencyKey: `approval-confirmation-${args.applicationId}` + (args.resendKey ? `-resend-${args.resendKey}` : ""),
   });
 }
 

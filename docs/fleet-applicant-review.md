@@ -102,7 +102,9 @@ Reply `{ ok, packet }` with:
 **approve** runs the exact code path staff use when they press Approve:
 the same status change, the `application.approved` audit entry (labelled
 "FLEET (automated)" with the reason), the Stripe customer, and the one-time
-Approval Confirmation email. It does not send an agreement and does not create
+Approval Confirmation email. To send that same email again after a corrected
+address, use `POST /api/public/fleet/applicant-approval-resend` (see
+[fleet-approval-resend.md](fleet-approval-resend.md)). It does not send an agreement and does not create
 a login; those stay with the agreement and Reserved steps. It is refused (`409`
 with `hard_blockers`) while any hard blocker exists. It never changes
 insurance, screening, background-check or verification fields.

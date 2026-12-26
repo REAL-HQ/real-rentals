@@ -8,6 +8,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireManager, requireStaff } from "@/lib/roles.server";
 import { PROFILE_UPDATE_ACTION } from "@/lib/driver-profile-edit";
+import { APPROVAL_RESEND_ACTION } from "@/lib/approval-resend";
 
 const draftSchema = z
   .object({
@@ -43,7 +44,7 @@ export const listDriverProfileUpdates = createServerFn({ method: "POST" })
     const { data: rows, error } = await supabaseAdmin
       .from("audit_log")
       .select("created_at,summary")
-      .eq("action", PROFILE_UPDATE_ACTION)
+      .in("action", [PROFILE_UPDATE_ACTION, APPROVAL_RESEND_ACTION])
       .eq("entity_type", "application")
       .eq("entity_id", data.applicationId)
       .order("created_at", { ascending: false })
