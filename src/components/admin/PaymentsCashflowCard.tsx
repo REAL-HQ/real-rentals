@@ -8,7 +8,7 @@ export function PaymentsCashflowCard({ summary, recoveryHint, onRecoveryClick }:
   const cells = [
     { key: "collected", label: "Collected", value: summary.collected, hint: `${summary.monthName} Received So Far`, tone: "green" as const, Icon: CheckCircle2 },
     { key: "upcoming", label: "Upcoming", value: summary.upcoming, hint: `Remaining Due In ${summary.monthName}`, tone: "yellow" as const, Icon: CalendarClock },
-    { key: "overdue", label: "Overdue", value: summary.overdue, hint: `${summary.overdueRenters} ${summary.overdueRenters === 1 ? "Renter" : "Renters"} · ${summary.failedCharges} Failed ${summary.failedCharges === 1 ? "Charge" : "Charges"}`, tone: "red" as const, Icon: AlertTriangle },
+    { key: "overdue", label: "Overdue", value: summary.overdue, hint: `${summary.overdueRenters} ${summary.overdueRenters === 1 ? "Renter" : "Renters"} · ${summary.overdueItems} Overdue`, tone: "red" as const, Icon: AlertTriangle },
     { key: "recovery", label: "Recovery", value: summary.recovery, hint: recoveryHint ?? `${summary.recoveryRenters} ${summary.recoveryRenters === 1 ? "Renter" : "Renters"} · Past Balance`, tone: "blue" as const, Icon: RotateCcw },
   ] as const;
   return (
