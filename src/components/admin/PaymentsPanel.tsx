@@ -51,6 +51,9 @@ import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, displayRowBal
 import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
 import { CollectionsPanel } from "./CollectionsPanel";
 import { PaymentsCashflowCard } from "./PaymentsCashflowCard";
+import { RecoveryNoticePanel } from "./RecoveryNoticePanel";
+import { listRecoveryNotices, type RecoveryNoticesData } from "@/lib/final-notices.functions";
+import { groupRecovery, recoveryCardHint, summarizeRecoveryNotices } from "@/lib/recovery-final-notice";
 import { PaymentDetailDrawer } from "./PaymentDetailDrawer";
 import { WeekCalendarPanel } from "./accounting/WeekCalendar";
 import { buildPaymentsCashflowSummary } from "@/lib/payments-cashflow";
@@ -270,6 +273,21 @@ export function PaymentsPanel({
   // null = not loaded or not readable (Collections lines are Managers/Owners only).
   const [collectionItems, setCollectionItems] = useState<{ amount: number; amount_paid: number; status: string; application_id: string }[] | null>(null);
   const [collectionsNonce, setCollectionsNonce] = useState(0);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryData, setRecoveryData] = useState<RecoveryNoticesData | null>(null);
+  const loadRecoveryNotices = useServerFn(listRecoveryNotices);
+  useEffect(() => {
+    if (preview || !canSeeCollections) return setRecoveryData(null);
+    let cancelled = false;
+    loadRecoveryNotices()
+      .then((d) => { if (!cancelled) setRecoveryData(d); })
+      .catch(() => { if (!cancelled) setRecoveryData(null); });
+    return () => { cancelled = true; };
+  }, [preview, canSeeCollections, collectionsNonce, loadRecoveryNotices]);
+  const recoveryHint = useMemo(() => {
+    if (!recoveryData?.installed) return null;
+    return recoveryCardHint(summarizeRecoveryNotices(groupRecovery(recoveryData.items), recoveryData.notices, etToday()), true);
+  }, [recoveryData]);
   const [refundRow, setRefundRow] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [offerRow, setOfferRow] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [offering, setOffering] = useState(false);
@@ -621,7 +639,19 @@ export function PaymentsPanel({
     <div className="max-lg:min-w-0">
       {paymentsSection === "ledger" ? (
         <>
-          <PaymentsCashflowCard summary={cashflow} />
+          <PaymentsCashflowCard
+            summary={cashflow}
+            recoveryHint={recoveryHint}
+            onRecoveryClick={canSeeCollections && !preview ? () => setRecoveryOpen(true) : undefined}
+          />
+          {recoveryOpen ? (
+            <ModalShell onClose={() => setRecoveryOpen(false)} label="Recovery" size="workspace">
+              <ModalHeader title="Recovery" onClose={() => setRecoveryOpen(false)} />
+              <ModalBody>
+                <RecoveryNoticePanel canEdit={canSeeCollections} onChanged={() => setCollectionsNonce((n) => n + 1)} />
+              </ModalBody>
+            </ModalShell>
+          ) : null}
           <div className="mb-4">
             <WeekCalendarPanel
               refreshKey={ledgerVersion}

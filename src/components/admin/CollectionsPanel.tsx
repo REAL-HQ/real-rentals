@@ -379,6 +379,7 @@ function RepoDateDialog({ rental, onClose, onDone }: { rental: CollectionRentalR
   const [date, setDate] = useState(rental.repossessed_on ?? rental.end_date ?? "");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [addFee, setAddFee] = useState(!rental.repossessed_on);
   return (
     <ModalShell onClose={onClose} label="Repo Date">
       <ModalHeader title={rental.repossessed_on ? "Edit Repo Date" : "Record Repo Date"} subtitle="The day the car was secured." onClose={onClose} />
@@ -389,6 +390,10 @@ function RepoDateDialog({ rental, onClose, onDone }: { rental: CollectionRentalR
           </p>
           <label className="block text-xs">Repo Date<input type="date" value={date} min={rental.start_date ?? undefined} onChange={(e) => setDate(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
           <label className="block text-xs">Note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="How it was confirmed (GPS, pickup)" className={`${inputCls} mt-1.5`} /></label>
+          <label className="flex items-center gap-2 text-xs" data-testid="repo-add-recovery-fee">
+            <input type="checkbox" checked={addFee} onChange={(e) => setAddFee(e.target.checked)} />
+            Add Vehicle Recovery Fee
+          </label>
         </div>
       </ModalBody>
       <ModalFooter>
@@ -398,7 +403,7 @@ function RepoDateDialog({ rental, onClose, onDone }: { rental: CollectionRentalR
           disabled={busy || !/^\d{4}-\d{2}-\d{2}$/.test(date)}
           onClick={async () => {
             setBusy(true);
-            const res = await save({ data: { rentalId: rental.id, repoDate: date, note: note.trim() || null } }).catch(() => ({ error: "Could not reach the server." }));
+            const res = await save({ data: { rentalId: rental.id, repoDate: date, note: note.trim() || null, addRecoveryFee: addFee } }).catch(() => ({ error: "Could not reach the server." }));
             setBusy(false);
             if ("error" in res) return void toast.error(res.error);
             toast.success(`Repo Date Saved · ${res.daysLate} Day${res.daysLate === 1 ? "" : "s"} Late`);
