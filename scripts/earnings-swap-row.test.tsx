@@ -11,7 +11,7 @@ import { overviewMonthShare } from "../src/lib/overview-car-share";
 import { periodFixedCosts } from "../src/lib/fixed-cost-period";
 import { rentedDaysAndRates } from "../src/lib/fleet-performance";
 import { remainingFixedCentsForCar } from "../src/lib/earnings-metrics";
-import { ProjectedNetCell, SwapTag, goalGap, swapTipFor } from "../src/components/admin/OwnerPnlPanel";
+import { ProjectedNetCell, SwapTag, goalGap, swapTagLabel, swapTipFor } from "../src/components/admin/OwnerPnlPanel";
 import { readFileSync } from "node:fs";
 import { buildOwnerPnlView, resolvePnlRange } from "../src/lib/owner-pnl-range";
 import type { OwnerPnlDirectory } from "../src/lib/owner-pnl";
@@ -126,10 +126,29 @@ describe("Swap tag, Returned/Swapped labels, and tooltip totals", () => {
     expect(html).toContain("shrink-0");
     expect(html).not.toContain("—");
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
-    expect(panel).toContain("titleExtra={row.periodSwap ? <SwapTag /> : null}");
+    expect(panel).toContain("titleExtra={row.periodSwap ? <SwapTag role={row.periodSwap.role} /> : null}");
     const cell = readFileSync(new URL("../src/components/admin/VehicleCell.tsx", import.meta.url), "utf8");
     expect(cell).toContain('className="flex min-w-0 items-center gap-1.5"');
     expect(cell).toContain("{titleExtra}");
+  });
+
+  test("the car swapped into keeps Swap and the previous returned car reads Returned", () => {
+    expect(swapTagLabel("in")).toBe("Swap");
+    expect(swapTagLabel("out")).toBe("Returned");
+    expect(swapTagLabel(null)).toBe("Swap");
+    const marks = periodSwapsByCar(directory, FROM, END);
+    const into = renderToStaticMarkup(<SwapTag role={marks.get(EP45AY)!.role} />);
+    const back = renderToStaticMarkup(<SwapTag role={marks.get(ED40NC)!.role} />);
+    expect(into).toContain(">Swap<");
+    expect(into).not.toContain("Returned");
+    expect(back).toContain(">Returned<");
+    expect(back).not.toContain(">Swap<");
+    // Same pill on both rows: only the word changes.
+    const pill = (html: string) => html.match(/class="([^"]*)"/)?.[1];
+    expect(pill(back)).toBe(pill(into));
+    expect(back).toContain("rounded-full");
+    expect(back).toContain("whitespace-nowrap");
+    expect(swapCellText(marks.get(ED40NC)!)).toBe("Returned Dec 23");
   });
 
   test("buildOwnerPnlView marks both swap cars and leaves revenue on the car that earned it", () => {
