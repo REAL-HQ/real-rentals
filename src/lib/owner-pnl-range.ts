@@ -19,6 +19,7 @@ import { validFinanceDate } from "@/lib/unified-finance";
 import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
 import { renterOfCharge, renterOfPayment } from "@/lib/renter-lookup";
+import { renterApplicationIds, renterTenureDays } from "@/lib/renter-tenure";
 import { NOT_RENTED_STATUSES, RENTED_STATUSES, firstRentedDayInRange, type MonthSwap } from "@/lib/partial-month-goal";
 import { periodSwapsByCar, type PeriodSwapMark } from "@/lib/earnings-swap-row";
 import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-through";
@@ -238,7 +239,15 @@ export type PnlUnattributed = {
   reference: string;
 };
 
-export type PnlRenterRow = { id: string; name: string; revenueCents: number };
+export type PnlRenterRow = {
+  id: string;
+  name: string;
+  revenueCents: number;
+  /** All-time days with a car across swaps and returning rentals (renter-tenure.ts). Null when no rental ran. */
+  rentalLengthDays?: number | null;
+  /** The application id that opens the renter profile. Null for Refunds / No Renter rows. */
+  applicationId?: string | null;
+};
 
 export type PnlReceivables = {
   openCents: number;
@@ -814,7 +823,12 @@ export function buildOwnerPnlView(input: {
   }
 
   const names = new Map((directory.people ?? []).map((person) => [person.driverId, person.name.trim() || "Renter"]));
-  const renters = renterRevenue(narrowed, charges, input.range.current, sources, names);
+  // By Renter: all-time tenure and the profile link come from the whole directory, never the filtered one or the period.
+  const tenureDays = renterTenureDays(input.directory, input.today);
+  const applicationIds = renterApplicationIds(input.directory);
+  const renters = renterRevenue(narrowed, charges, input.range.current, sources, names).map((row) => (
+    row.id === "none" ? row : { ...row, rentalLengthDays: tenureDays.get(row.id) ?? null, applicationId: applicationIds.get(row.id) ?? null }
+  ));
   const unattributed = unattributedRows(narrowed, charges, input.range.current, sources);
   const receivables = receivablesSnapshot(directory, filter, input.today);
   const notes = [

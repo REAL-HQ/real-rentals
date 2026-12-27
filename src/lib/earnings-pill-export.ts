@@ -12,6 +12,7 @@ import { categoryRows, withRemainder, type CategoryRow, type MetricsScope } from
 import type { StatementRow } from "./earnings-overview";
 import type { BreakdownGrain } from "./earnings-page-scope";
 import type { OwnerPnlView, PnlRenterRow } from "./owner-pnl-range";
+import { renterLengthLabel } from "./renter-tenure";
 
 export type PillRows = (string | number)[][];
 export type SourcePillRow = OwnerPnlView["current"]["sources"][number];
@@ -63,7 +64,11 @@ export function sourceExportRows(rows: readonly SourcePillRow[]): PillRows {
 }
 
 export function renterExportRows(rows: readonly PnlRenterRow[]): PillRows {
-  return [["Renter", "Revenue"], ...rows.map((row) => [row.name, d(row.revenueCents)]), ["Total", d(renterTotalCents(rows))]];
+  return [
+    ["Renter", "Rental Length", "Revenue"],
+    ...rows.map((row) => [row.name, row.id === "remainder" ? "" : renterLengthLabel(row.rentalLengthDays ?? null), d(row.revenueCents)]),
+    ["Total", "", d(renterTotalCents(rows))],
+  ];
 }
 
 export function categoryExportRows(rows: readonly CategoryRow[]): PillRows {

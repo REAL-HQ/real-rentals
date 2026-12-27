@@ -421,7 +421,7 @@ describe("Export CSV is the table on screen, for every pill: CSV Total = on-scre
     test(`${scope.name}: By Renter`, () => {
       const shown = renterPillRows(page, "", period.revenueCents);
       const csv = renterExportRows(shown);
-      expect(csv[0]).toEqual(["Renter", "Revenue"]);
+      expect(csv[0]).toEqual(["Renter", "Rental Length", "Revenue"]);
       expect(csv.slice(1, -1).map((row) => row[0])).toEqual(shown.map((row) => row.name));
       expect(bodySum(csv, "Revenue")).toBe(totalOf(csv, "Revenue"));
       expect(totalOf(csv, "Revenue")).toBe(renterTotalCents(shown));

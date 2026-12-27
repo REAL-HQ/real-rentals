@@ -12,10 +12,11 @@ import { AdminTableScroll } from "./AdminTableScroll";
 import { SortHeaderButton } from "./SortableColumnHeader";
 import { LinkedVehicleCell } from "./VehicleCell";
 import { RenterDurationLine } from "./VehicleRenterCell";
+import { renterLengthLabel } from "@/lib/renter-tenure";
 import { previousRentersLabel, type PeriodRenter } from "@/lib/by-vehicle-renter";
 import { getOwnerPnlView } from "@/lib/owner-pnl.functions";
 import { FIXED_COSTS_COPY, NET_GOAL_PER_CAR, formatDateUs, type ProjectedCarNet } from "@/lib/fixed-costs";
-import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset } from "@/lib/owner-pnl-range";
+import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset, type PnlRenterRow } from "@/lib/owner-pnl-range";
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { withOwnerPnlFlight, type OwnerPnlLane } from "@/lib/owner-pnl-flight";
@@ -424,11 +425,13 @@ export function OwnerPnlReport({
             <SimpleTable
               limit={5}
               columns={[
-                { key: "renter", header: "Renter", kind: "text", get: (row) => row.name, cell: (row) => row.name },
+                { key: "renter", header: "Renter", kind: "text", get: (row) => row.name, cell: (row) => <ByRenterName row={row} /> },
+                { key: "rentalLength", header: "Rental Length", kind: "number", firstDir: "desc", align: "right", get: (row) => row.rentalLengthDays ?? null, cell: (row) => (row.id === "remainder" ? "" : renterLengthLabel(row.rentalLengthDays ?? null)) },
                 { key: "revenue", header: "Revenue", kind: "number", firstDir: "desc", align: "right", get: (row) => row.revenueCents, cell: (row) => money(row.revenueCents) },
               ]}
               rows={renterRows}
               rowKey={(row) => row.id}
+              initialSort="revenue"
               total={{ renter: "Total", revenue: money(renterTotalCents(renterRows)) }}
               onOrder={(rows) => onExportRows?.("by_renter", renterExportRows(rows))}
             />
@@ -1153,10 +1156,24 @@ type SimpleColumn<T> = {
   cell: (row: T) => ReactNode;
 };
 
-function SimpleTable<T>({ columns, rows, rowKey, limit, total, onOrder }: { /** The rows in the order on screen (folded ones included, as the Total row counts them), for Export CSV. */ onOrder?: (rows: T[]) => void; columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number; /** A Total row: one cell per column key. It is the sum of every row, folded ones included. */ total?: Record<string, ReactNode> }) {
+/** By Renter: the renter name, underlined and opening the renter profile when the application is known. */
+function ByRenterName({ row }: { row: PnlRenterRow }) {
+  if (!row.applicationId) return <>{row.name}</>;
+  return (
+    <a
+      href={`/admin?tab=drivers&id=${encodeURIComponent(row.applicationId)}`}
+      className="underline decoration-[#C8C8CE] underline-offset-2 hover:text-[#111114] hover:decoration-[#111114]"
+      data-testid="pnl-by-renter-link"
+    >
+      {row.name}
+    </a>
+  );
+}
+
+function SimpleTable<T>({ columns, rows, rowKey, limit, total, onOrder, initialSort }: { /** The rows in the order on screen (folded ones included, as the Total row counts them), for Export CSV. */ onOrder?: (rows: T[]) => void; columns: SimpleColumn<T>[]; rows: readonly T[]; rowKey: (row: T, index: number) => string; limit?: number; /** The column the table opens sorted by, descending. Defaults to the first number column. */ initialSort?: string; /** A Total row: one cell per column key. It is the sum of every row, folded ones included. */ total?: Record<string, ReactNode> }) {
   const spec = Object.fromEntries(columns.map((column) => [column.key, { kind: column.kind, get: column.get, firstDir: column.firstDir }]));
   const amountKey = columns.find((column) => column.kind === "number")?.key;
-  const sorted = useTableSort(rows, spec, limit && amountKey ? { initial: { key: amountKey, dir: "desc" } } : undefined);
+  const sorted = useTableSort(rows, spec, limit && (initialSort ?? amountKey) ? { initial: { key: initialSort ?? amountKey!, dir: "desc" } } : undefined);
   const [showAll, setShowAll] = useState(false);
   // Reported after every render: the callback only stores the rows for Export CSV.
   useEffect(() => { onOrder?.(sorted.rows); });
