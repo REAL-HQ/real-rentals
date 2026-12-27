@@ -33,6 +33,7 @@ import {
   coveredRentIds,
   fleetOverdue,
   ledgerRentalFromRow,
+  weekStartOf,
   overdueRows,
   rentalLedger,
   rowBalance,
@@ -167,7 +168,12 @@ export function buildEarningsOutlook(input: {
   // (Dolmar, Dec 15 2026: Schrita's weeks through Dec 31).
   const pauses: RentPauses | null = input.rentPauses ? new Map([...input.rentPauses].filter(([, pause]) => !!pause.through)) : null;
   let pausedCents = 0;
-  const upcomingThrough = `${today.slice(0, 4)}-12-31`;
+  // Through Dec 31, or through the Saturday of the current Sun-Sat week when that week
+  // crosses into next year (Dec 27 2026 - Jan 2 2027), so This Week sees Jan 1-2 rent.
+  // Month, year and All Time scopes end in December, so they still leave January out.
+  const yearEnd = `${today.slice(0, 4)}-12-31`;
+  const weekEnd = addDaysISO(weekStartOf(today), 6);
+  const upcomingThrough = weekEnd > yearEnd ? weekEnd : yearEnd;
   const map = new Map<string, OutlookEntry>();
   // `when` is the due day (YYYY-MM-DD) or, when only the month is known, YYYY-MM. Entries are kept per day so a week can read its own.
   const add = (when: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents" | "reimbursableCents", amount: number, driverId: string | null = null, closed = false) => {
