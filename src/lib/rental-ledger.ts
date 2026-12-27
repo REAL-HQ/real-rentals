@@ -1292,7 +1292,7 @@ export function summarizeOverdue(payments: readonly LedgerPayment[], covered: Re
  * rentals that are not active count by their status, as before.
  */
 export function fleetOverdue(
-  ledgers: readonly Pick<RentalLedger, "rentalId" | "overdueNow" | "overdueDays" | "overdueLateFees">[],
+  ledgers: readonly Pick<RentalLedger, "rentalId" | "overdueNow" | "overdueDays" | "overdueLateFees" | "charges">[],
   payments: readonly LedgerPayment[],
   covered: ReadonlySet<string>,
   today: string,
@@ -1329,6 +1329,51 @@ export function fleetOverdue(
     lateFees += Math.min(amount, feeSlice);
   }
   return { total: money(total), renters, rows: count, oldestDaysLate: oldest, lateFees: money(lateFees) };
+}
+
+/**
+ * How many overdue items make up fleetOverdue(...).total, for the Overdue card subtitle.
+ * An active rental counted by its ledger counts each overdue ledger charge once per
+ * payment row (a late fee stored inside its rent row is part of that row, not a second
+ * item) plus each unbilled overdue charge (rent with no row yet). This includes unpaid
+ * overdue toll and ticket bills whose status is not an overdue status, which the
+ * overdue-status row count (fleetOverdue rows) misses. A rental counted by its
+ * overdue-status rows, and rows on rentals that are not active, count those rows.
+ */
+export function fleetOverdueItemCount(
+  ledgers: readonly Pick<RentalLedger, "rentalId" | "overdueNow" | "charges">[],
+  payments: readonly LedgerPayment[],
+  covered: ReadonlySet<string>,
+  today: string,
+  deals?: readonly DealRecord[] | null,
+): number {
+  const activeIds = new Set(ledgers.map((l) => l.rentalId));
+  const rows = overdueRows(withDealDueDates(withoutSupersededCharges(payments), deals), covered, today);
+  const rowsByRental = new Map<string, LedgerPayment[]>();
+  let count = 0;
+  for (const p of rows) {
+    if (p.rentalId && activeIds.has(p.rentalId)) (rowsByRental.get(p.rentalId) ?? rowsByRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
+    else count += 1;
+  }
+  for (const l of ledgers) {
+    const mine = rowsByRental.get(l.rentalId) ?? [];
+    const fromRows = summarizeOverdue(mine, covered, today);
+    const amount = Math.max(l.overdueNow, fromRows.total);
+    if (amount <= 0) continue;
+    if (l.overdueNow >= fromRows.total) {
+      const billed = new Set<string>();
+      let unbilled = 0;
+      for (const c of l.charges ?? []) {
+        if (!c.overdue || c.amount <= 0.004) continue;
+        if (c.paymentId) billed.add(c.paymentId);
+        else unbilled += 1;
+      }
+      count += Math.max(billed.size + unbilled, mine.length, 1);
+    } else {
+      count += mine.length;
+    }
+  }
+  return count;
 }
 
 // ---------------------------------------------------------------------------

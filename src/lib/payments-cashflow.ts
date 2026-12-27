@@ -9,13 +9,14 @@ import {
   collectedRevenueInRange,
   expectedInRange,
   fleetOverdue,
+  fleetOverdueItemCount,
   ledgerPaymentFromRow,
   ledgerRentalFromRow,
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
 import { isPickupHoldStatus, reservedExpectedRent } from "@/lib/earnings-expected";
-import { isRecentFailure, type SummaryPayment } from "@/lib/payments-summary";
+import type { SummaryPayment } from "@/lib/payments-summary";
 import { formatRentalDuration, formatRentalDurationForRental } from "@/lib/rental-duration";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import type { PassThroughIndex } from "@/lib/pass-through";
@@ -40,7 +41,8 @@ export type PaymentsCashflowSummary = {
   upcoming: number;
   overdue: number;
   overdueRenters: number;
-  failedCharges: number;
+  /** Overdue items included in `overdue` (failed charges, unpaid overdue toll/ticket bills, unbilled overdue rent). */
+  overdueItems: number;
   recovery: number;
   recoveryRenters: number;
   months: MonthStatus[];
@@ -154,7 +156,7 @@ export function buildPaymentsCashflowSummary(input: {
   upcoming = money(Math.max(0, upcoming - collectedTowardUpcoming));
 
   const overdue = fleetOverdue(snapshot.rentals, ledgerPayments, input.coveredIds ?? new Set(), today, input.deals ?? null);
-  const failedCharges = input.payments.filter((p) => isRecentFailure(p, input.now ?? new Date(), input.coveredIds)).length;
+  const overdueItems = fleetOverdueItemCount(snapshot.rentals, ledgerPayments, input.coveredIds ?? new Set(), today, input.deals ?? null);
 
   const recovery = input.collectionItems == null ? 0 : collectionsTotal(input.collectionItems);
   const recoveryRenters = input.collectionItems == null
@@ -197,7 +199,7 @@ export function buildPaymentsCashflowSummary(input: {
     upcoming: money(upcoming),
     overdue: money(overdue.total),
     overdueRenters: overdue.renters,
-    failedCharges,
+    overdueItems,
     recovery: money(recovery),
     recoveryRenters,
     months,
