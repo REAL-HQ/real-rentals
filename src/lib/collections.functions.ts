@@ -158,11 +158,22 @@ export const updateCollectionItem = createServerFn({ method: "POST" })
 /** Record (or change) a repo date. Moves anything still open and recalculates the missed week. */
 export const recordRepossession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ rentalId: UUID, repoDate: DAY, note: z.string().trim().max(500).nullish() }).strict().parse(d))
+  .inputValidator((d: unknown) => z.object({ rentalId: UUID, repoDate: DAY, note: z.string().trim().max(500).nullish(), addRecoveryFee: z.boolean().optional() }).strict().parse(d))
   .handler(async ({ context, data }): Promise<{ ok: true; daysLate: number } | { error: string }> => {
     const { admin, actor } = await manager(context.userId);
     const { data: res, error } = await admin.rpc("record_rental_repossession", { _rental_id: data.rentalId, _repo_date: data.repoDate, _actor: actor.userId, _note: data.note ?? null });
     if (error) return { error: friendly(error.message) };
+    // A repo recorded here (outside One-Click Repo) still owes the Vehicle Recovery Fee.
+    // Add it once, dated on the repo date so it moves into Recovery, then move it.
+    if (data.addRecoveryFee !== false) {
+      try {
+        const { ensureRecoveryFee } = await import("@/lib/vehicle-recovery-fee.server");
+        const fee = await ensureRecoveryFee(admin, { rentalId: data.rentalId, applicationId: null, vehicleId: null, kind: "repo", today: data.repoDate });
+        if (fee.added) await admin.rpc("move_rental_to_collections", { _rental_id: data.rentalId, _actor: actor.userId, _note: "Vehicle Recovery Fee" });
+      } catch {
+        // The repo date is saved; the Recovery panel flags a missing fee so staff can add it.
+      }
+    }
     return { ok: true, daysLate: Number(res?.days_late ?? 0) };
   });
 
