@@ -8,7 +8,7 @@ import { rowOpenProps, rowHref, ROW_OPEN_CLASS } from "@/lib/row-click";
 import { BOOKING_FROM_LIST_STATE, bookingRowSearch } from "@/lib/bookings-workspace";
 import { EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
-import { VehicleRenterCell } from "./VehicleRenterCell";
+import { DriverProfileName, VehicleRenterCell } from "./VehicleRenterCell";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -383,7 +383,11 @@ export function ReservationsPanel({
                     )}
                   >
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
-                      <span className="block truncate">{row.driverName ?? "—"}</span>
+                      {row.driverName ? (
+                        <DriverProfileName name={row.driverName} renterId={row.applicationId} className="block truncate" />
+                      ) : (
+                        <span className="block truncate">—</span>
+                      )}
                       {isOnHoldStatus(row.status) ? <OnHoldBadge reason={row.holdReason} /> : null}
                       {isPendingReservationStatus(row.status) ? (
                         <span className="mt-0.5 flex flex-col items-start gap-0.5" data-reservation-status="pending_reservation">

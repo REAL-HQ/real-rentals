@@ -8,7 +8,7 @@ import { CalendarCheck, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, SegmentedTabs, countLabel as countNoun, segmentedTabClass } from "./ui";
 import { AdminTableScroll } from "./AdminTableScroll";
-import { VehicleRenterCell } from "./VehicleRenterCell";
+import { DriverProfileName, VehicleRenterCell } from "./VehicleRenterCell";
 import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
 import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { SortableColumnHeader } from "./SortableColumnHeader";
@@ -16,6 +16,7 @@ import { useTableSort } from "@/lib/use-table-sort";
 import { vehicleSortText } from "@/lib/admin-table-sort";
 import { ROW_MENU_COLUMN } from "./open-column";
 import { formatRevenue } from "@/lib/driver-revenue";
+import { owesDueLine } from "@/lib/owes-due-line";
 import { lifetimeLine, totalWeeksLine } from "@/lib/renter-history";
 import { RenterTags } from "./RenterTags";
 import {
@@ -275,7 +276,7 @@ export function ActiveRentalsPanel({
                     )}
                   >
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
-                      <span className="block truncate">{row.driverName}</span>
+                      <DriverProfileName name={row.driverName} renterId={row.applicationId} className="block truncate" />
                       {row.renterTags ? <RenterTags tags={row.renterTags} className="mt-0.5 flex-wrap" /> : null}
                       {row.cardPending ? <span className="mt-0.5 block"><CardPendingChip note={row.cardPending.note} /></span> : null}
                     </td>
@@ -318,11 +319,11 @@ export function ActiveRentalsPanel({
                         {row.lastPaymentViaStripe ? " · Stripe" : ""}
                       </span>
                       {owedOf(row) > 0 ? (
-                        <span className="block text-xs font-medium text-[#111114]" data-testid="rent-owed" title={row.owedBreakdown ?? undefined}>
-                          Owes {formatWeeklyRate(owedOf(row))}
+                        <span className="block whitespace-nowrap text-xs font-medium text-[#111114]" data-testid="rent-owed" title={row.owedBreakdown ?? undefined}>
+                          {owesDueLine(owedOf(row), row.owedByKind, formatWeeklyRate).text}
                         </span>
                       ) : null}
-                      {owedOf(row) > 0 && row.owedBreakdown && row.owedByKind && row.owedByKind.fee + row.owedByKind.toll + row.owedByKind.other > 0 ? (
+                      {owedOf(row) > 0 && row.owedBreakdown && row.owedByKind && owesDueLine(owedOf(row), row.owedByKind, formatWeeklyRate).showBreakdown ? (
                         <span className="block truncate text-[11px] text-muted-foreground" data-testid="owed-breakdown">
                           {row.owedBreakdown}
                         </span>
