@@ -108,6 +108,7 @@ export function RecoveryNoticePanel({
               <header className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-[#EDEDF0] px-4 py-3">
                 <div className="min-w-[240px]">
                   <VehicleRenterCell
+                    vehicleId={vehicleId}
                     vehicle={v ? { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin } : undefined}
                     renterName={name}
                     renterId={g.applicationId}
