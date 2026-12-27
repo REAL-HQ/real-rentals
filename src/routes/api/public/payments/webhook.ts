@@ -437,7 +437,17 @@ export async function warnUnmatchedPayment(admin: any, pi: any, status: 'paid' |
   }
 }
 
-async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed', env: StripeEnv = 'live') {
+/** ET day a PaymentIntent succeeded: latest_charge.created (expanded), else the event's created, else today ET. */
+function succeededPaidDay(pi: any, eventCreated?: unknown): string {
+  const charge = pi?.latest_charge;
+  const chargeCreated = charge && typeof charge === 'object' ? Number(charge.created) : NaN;
+  if (Number.isFinite(chargeCreated) && chargeCreated > 0) return easternDateOf(chargeCreated);
+  const ev = Number(eventCreated);
+  if (Number.isFinite(ev) && ev > 0) return easternDateOf(ev);
+  return today();
+}
+
+async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed', env: StripeEnv = 'live', eventCreated?: unknown) {
   // A declined card inside the Add Driver Checkout is not a failed rent payment:
   // the $100 stays owed on its own row, the renter can try again in Checkout,
   // and the rental, its payment status and the failure notices are untouched.
@@ -448,7 +458,12 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
   const amount = Number(pi.amount ?? 0) / 100;
   const failure = (pi.last_payment_error?.message as string | undefined)?.slice(0, 500) ?? 'Payment failed';
   const ids = String(pi.metadata?.paymentIds ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s));
-  const paidDay = Number.isFinite(Number(pi?.created)) && Number(pi.created) > 0 ? easternDateOf(Number(pi.created)) : today();
+  // The day Stripe actually collected the money, in ET. pi.created is when the intent was
+  // first created, so a charge that failed and was retried days later (Regina's two $50
+  // payments, first tried Dec 24 and Dec 25, collected Dec 27 12:18 AM ET) was dated on the
+  // first attempt. Use the succeeded charge's time when it is expanded, else the
+  // payment_intent.succeeded event's time, else today ET. Never the stale pi.created.
+  const paidDay = succeededPaidDay(pi, eventCreated);
   // Which collection attempt this intent was (set by collectRows). Older intents have none.
   const attemptNo = Number(pi.metadata?.attempt);
 
@@ -1535,13 +1550,13 @@ function unownedIntent(pi: any): boolean {
   return !m.paymentIds && !m.rentalId && m.reason !== 'reservation_fee';
 }
 
-async function handleVerifiedPaymentEvent(event: { type: string; data: { object: any } }, env: StripeEnv) {
+async function handleVerifiedPaymentEvent(event: { type: string; created?: number; data: { object: any } }, env: StripeEnv) {
   switch (event.type) {
     case 'checkout.session.completed':
       await handleCheckoutCompleted(event.data.object, env);
       break;
     case 'payment_intent.succeeded':
-      await upsertPaymentFromPaymentIntent(event.data.object, 'paid', env);
+      await upsertPaymentFromPaymentIntent(event.data.object, 'paid', env, event.created);
       await holdReservationAfterFee(event.data.object);
       if (event.data.object?.metadata?.reason === 'add_driver') {
         // Moves the Add Driver request to Paid once its $100 row is paid. Never throws.
@@ -1629,7 +1644,7 @@ async function handleVerifiedPaymentEvent(event: { type: string; data: { object:
  * log stays 200.
  */
 export async function postVerifiedPaymentWebhook(
-  event: { type: string; data: { object: any } },
+  event: { type: string; created?: number; data: { object: any } },
   admin: any,
   env: StripeEnv = 'live',
   deps: WebhookDeps = {},

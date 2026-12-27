@@ -1412,6 +1412,34 @@ export function summarizeLedger(l: RentalLedger): LedgerRentalSummary {
 }
 
 /**
+ * Open toll, ticket, fee and other charges on rentals that are not active (closed, returned,
+ * ended), due in [from, through]. The same rows the week calendar lists for closed rentals
+ * (week-calendar.ts): not rent, reservation or deposit, not settled, void or in Collections,
+ * with a balance left. Active rentals are left out because their ledgers already count them.
+ */
+function closedRentalOpenCharges(
+  payments: readonly LedgerPayment[],
+  activeIds: ReadonlySet<string>,
+  from: string,
+  through: string,
+): { rentalId: string; kind: ChargeKind; label: string; amount: number; dueDate: string }[] {
+  const out: { rentalId: string; kind: ChargeKind; label: string; amount: number; dueDate: string }[] = [];
+  for (const p of payments) {
+    if (!p.rentalId || activeIds.has(p.rentalId)) continue;
+    const kind = chargeKindOf(p);
+    if (kind === "rent" || kind === "reservation" || kind === "deposit") continue;
+    const st = statusOf(p);
+    if (SETTLED.has(st) || st === COLLECTIONS) continue;
+    const d = paymentDealDue(p) ?? ymd(p.dueDate);
+    if (!d || d < from || d > through) continue;
+    const amount = money(openRowOwed(p));
+    if (!(amount > 0.004)) continue;
+    out.push({ rentalId: p.rentalId, kind, label: chargeLabel(p), amount, dueDate: d });
+  }
+  return out;
+}
+
+/**
  * Everything the money cards read, from one set of rows:
  * - rentals: active rentals' ledgers
  * - payments: every payments row for those rentals, plus open rows and this week's paid rows for anyone else
@@ -1444,7 +1472,13 @@ export function buildLedgerSnapshot(input: {
 
   const dueFrom = today;
   const dueThrough = addDaysISO(today, 6);
-  const due = summarizeDue(ledgers.flatMap((l) => dueInWindow(l, dueFrom, dueThrough)));
+  const activeIds = new Set(active.map((r) => r.id));
+  const due = summarizeDue([
+    ...ledgers.flatMap((l) => dueInWindow(l, dueFrom, dueThrough)),
+    ...closedRentalOpenCharges(input.payments, activeIds, dueFrom, dueThrough).map((c) => ({
+      rentalId: c.rentalId, kind: c.kind, label: c.label, amount: c.amount, dueDate: c.dueDate, autopay: false, upcoming: false,
+    })),
+  ]);
 
   const weekFrom = weekStartOf(today);
   const weekThrough = addDaysISO(weekFrom, 6);
@@ -1457,6 +1491,11 @@ export function buildLedgerSnapshot(input: {
       ? input.expectedFor!({ rental: r, payments: byRental.get(r.id) ?? [], from: weekFrom, through: weekThrough, dailyPlan: plans.get(r.id) ?? null })
       : expectedInRange({ rental: r, payments: byRental.get(r.id) ?? [], from: weekFrom, through: weekThrough, dailyPlan: plans.get(r.id) ?? null });
     for (const k of CHARGE_KINDS) expectedByKind[k] = money(expectedByKind[k] + e.byKind[k]);
+  }
+  // Open tolls, tickets and fees on a closed rental due this week are still expected
+  // (the week calendar and Payments Upcoming count them: James Smith Jr's $91.22 toll, due Dec 30).
+  for (const c of closedRentalOpenCharges(input.payments, activeIds, weekFrom, weekThrough)) {
+    expectedByKind[c.kind] = money(expectedByKind[c.kind] + c.amount);
   }
   const expected: ExpectedSummary = { total: money(CHARGE_KINDS.reduce((s, k) => s + expectedByKind[k], 0)), rent: expectedByKind.rent, byKind: expectedByKind };
 
