@@ -10,12 +10,19 @@ import {
   expectedInRange,
   fleetOverdue,
   fleetOverdueItemCount,
+  overdueRows,
+  rowBalance,
+  summarizeOverdue,
   ledgerPaymentFromRow,
   ledgerRentalFromRow,
   type LedgerPayment,
   type LedgerRental,
 } from "@/lib/rental-ledger";
 import { isPickupHoldStatus, reservedExpectedRent } from "@/lib/earnings-expected";
+import { NOT_BILLED_STATUSES, collectedOn, withoutCoveringLumps } from "@/lib/money-rules";
+import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { withDealDueDates } from "@/lib/deal-schedule";
+import { paymentPassThrough, revenueCentsOfCollected } from "@/lib/pass-through";
 import type { SummaryPayment } from "@/lib/payments-summary";
 import { formatRentalDuration, formatRentalDurationForRental } from "@/lib/rental-duration";
 import type { DailyRentPlan } from "@/lib/rent-standing";
@@ -23,6 +30,162 @@ import type { PassThroughIndex } from "@/lib/pass-through";
 import { activeDeals, type DealRecord } from "@/lib/deal-schedule";
 import { expectedFromItems, snapshotWithDeals } from "@/lib/deal-resolver";
 import { scheduledItemsForRental } from "@/lib/week-calendar";
+
+const dayOf = (v: unknown) => String(v ?? "").slice(0, 10);
+const num = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
+const statusLower = (p: { status?: unknown }) => String(p.status ?? "").trim().toLowerCase();
+/** Same notes the collected Revenue rule reads (collectedRevenueInRange): notes and reason together. */
+const notesOf = (p: LedgerPayment) => [p.notes, p.reason].map((v) => (v == null ? "" : String(v))).filter(Boolean).join(" ") || null;
+const passKey = (p: LedgerPayment) => ({ id: p.id ?? null, type: p.type == null ? null : String(p.type), notes: notesOf(p) });
+
+/** True when the row is a toll, citation or ticket bill (linked toll_charges row, or a toll/ticket payment type). */
+function isPassThroughBill(p: LedgerPayment, index: PassThroughIndex | null | undefined): boolean {
+  const amountCents = Math.round(Math.max(0, num(p.amount)) * 100);
+  return paymentPassThrough(passKey(p), amountCents || 1, index) != null || (!!p.id && !!index?.get(String(p.id)));
+}
+
+/**
+ * Cents of \`includedCents\` on this row that are pass-through principal: the included part minus the
+ * part the shared Revenue rule (revenueCentsOfCollected, lib/pass-through.ts) counts as revenue.
+ */
+function passThroughCentsOf(p: LedgerPayment, includedCents: number, index: PassThroughIndex | null | undefined): number {
+  if (includedCents <= 0 || !isPassThroughBill(p, index)) return 0;
+  const amountCents = Math.round(Math.max(0, num(p.amount)) * 100);
+  const revenue = revenueCentsOfCollected(passKey(p), amountCents || includedCents, includedCents, index);
+  return Math.max(0, includedCents - revenue);
+}
+
+/** Collected: Payments Collected (full) minus Collected as Revenue, same rows and paid days. */
+function collectedPassThroughInRange(payments: readonly LedgerPayment[], from: string, through: string, index: PassThroughIndex | null | undefined): number {
+  const full = collectedFullInRange(payments, from, through).total;
+  const revenue = collectedRevenueInRange(payments, from, through, index).total;
+  return money(Math.max(0, full - revenue));
+}
+
+/**
+ * Upcoming: the pass-through principal inside Payments Upcoming for this month. Follows the same
+ * branches buildPaymentsCashflowSummary uses for Upcoming (active rentals' expected one-off charges,
+ * deal rentals' dated items, open toll/ticket bills on closed rentals, minus prepaid amounts already
+ * collected), keeping only toll, citation and ticket bills and counting only their principal.
+ */
+function upcomingPassThroughFor(args: {
+  today: string;
+  monthFrom: string;
+  monthThrough: string;
+  ledgerPayments: readonly LedgerPayment[];
+  ledgerRentals: readonly LedgerRental[];
+  dailyPlans?: ReadonlyMap<string, DailyRentPlan> | null;
+  deals?: readonly DealRecord[] | null;
+  passThrough?: PassThroughIndex | null;
+}): number {
+  const { today, monthThrough, ledgerPayments } = args;
+  const index = args.passThrough ?? null;
+  const byId = new Map<string, LedgerPayment>();
+  for (const p of ledgerPayments) if (p.id) byId.set(String(p.id), p);
+  // Included cents per bill (a bill counted by two branches is kept once per inclusion, as Upcoming counts it).
+  let includedPassThrough = 0;
+  const addIncluded = (p: LedgerPayment | undefined, dollars: number) => {
+    if (!p) return;
+    includedPassThrough += passThroughCentsOf(p, Math.round(dollars * 100), index);
+  };
+  const notExpected = (p: LedgerPayment) => NOT_BILLED_STATUSES.has(statusLower(p)) || statusLower(p) === "collections";
+  const activeRentals = args.ledgerRentals.filter((r) => String(r.status ?? "active").toLowerCase() === "active");
+  const activeIds = new Set(activeRentals.map((r) => r.id));
+  for (const rental of activeRentals) {
+    const mine = ledgerPayments.filter((p) => !p.rentalId || p.rentalId === rental.id);
+    const plan = args.dailyPlans?.get(rental.id) ?? null;
+    if (activeDeals(args.deals, rental.id).length) {
+      const { items } = scheduledItemsForRental({ today, from: today, through: monthThrough, rental, payments: mine, dailyPlan: plan, deals: args.deals });
+      for (const item of items) {
+        if (!item.paymentId || item.kind === "rent") continue;
+        addIncluded(byId.get(String(item.paymentId)), item.amount);
+      }
+      continue;
+    }
+    // expectedInRange one-off charges: full row amount, due in [today, month end], not void/waived/Collections.
+    for (const p of withoutSupersededCharges(mine)) {
+      if (p.rentalId && p.rentalId !== rental.id) continue;
+      const kind = chargeKindOf(p);
+      if (kind === "rent" || kind === "reservation" || kind === "deposit") continue;
+      if (notExpected(p)) continue;
+      const d = dayOf(p.dueDate);
+      if (!d || d < today || d > monthThrough) continue;
+      addIncluded(p, num(p.amount));
+    }
+  }
+  // Closed rentals' open toll or ticket bills due this month.
+  const closedSkip = new Set(["paid", "void", "voided", "waived", "refunded", "collections", "cancelled", "canceled"]);
+  for (const p of ledgerPayments) {
+    if (p.rentalId && activeIds.has(p.rentalId)) continue;
+    const kind = String(p.type ?? "").toLowerCase();
+    if (kind === "rent" || kind === "reservation" || kind === "deposit") continue;
+    if (closedSkip.has(String(p.status ?? "").toLowerCase())) continue;
+    const due = dayOf(p.dueDate);
+    if (!due || due < today || due > monthThrough) continue;
+    const bal = p.balanceDue == null || p.balanceDue === "" ? num(p.amount) : num(p.balanceDue);
+    if (bal > 0.004) addIncluded(p, bal);
+  }
+  // Prepaid amounts already collected are subtracted from Upcoming; take out their pass-through part too.
+  for (const p of withoutCoveringLumps(ledgerPayments.filter((p) => {
+    const kind = chargeKindOf(p);
+    if (kind === "reservation" || kind === "deposit") return false;
+    const due = dayOf(p.dueDate);
+    return due >= today && due <= monthThrough;
+  }))) {
+    const got = collectedOn(p);
+    if (!got || got.day < args.monthFrom || got.day > today) continue;
+    if (chargeKindOf(p) === "deposit") continue;
+    includedPassThrough -= passThroughCentsOf(p, Math.round(got.net * 100), index);
+  }
+  return money(Math.max(0, includedPassThrough) / 100);
+}
+
+/**
+ * Overdue: the pass-through principal inside Payments Overdue. Mirrors fleetOverdue's choice for each
+ * rental (its ledger's overdue charges, or its overdue-status rows when those say more) and counts
+ * only the principal of toll, citation and ticket bills on the side that won.
+ */
+function overduePassThroughFor(args: {
+  today: string;
+  ledgers: readonly { rentalId: string; overdueNow: number; charges?: readonly { overdue: boolean; amount: number; paymentId: string | null }[] }[];
+  ledgerPayments: readonly LedgerPayment[];
+  covered: ReadonlySet<string>;
+  deals?: readonly DealRecord[] | null;
+  passThrough?: PassThroughIndex | null;
+}): number {
+  const { today, ledgerPayments } = args;
+  const index = args.passThrough ?? null;
+  const byId = new Map<string, LedgerPayment>();
+  for (const p of ledgerPayments) if (p.id) byId.set(String(p.id), p);
+  const activeIds = new Set(args.ledgers.map((l) => l.rentalId));
+  const rows = overdueRows(withDealDueDates(withoutSupersededCharges(ledgerPayments), args.deals), args.covered, today);
+  const rowsByRental = new Map<string, LedgerPayment[]>();
+  let cents = 0;
+  for (const p of rows) {
+    if (p.rentalId && activeIds.has(p.rentalId)) (rowsByRental.get(p.rentalId) ?? rowsByRental.set(p.rentalId, []).get(p.rentalId)!).push(p);
+    else cents += passThroughCentsOf(p, Math.round(rowBalance(p) * 100), index);
+  }
+  for (const l of args.ledgers) {
+    const mine = rowsByRental.get(l.rentalId) ?? [];
+    const fromRows = summarizeOverdue(mine, args.covered, today);
+    const amount = Math.max(l.overdueNow, fromRows.total);
+    if (amount <= 0) continue;
+    if (l.overdueNow >= fromRows.total) {
+      let left = Math.round(l.overdueNow * 100);
+      for (const c of l.charges ?? []) {
+        if (!c.overdue || c.amount <= 0) continue;
+        const amt = Math.min(left, Math.round(c.amount * 100));
+        if (amt <= 0) continue;
+        left -= amt;
+        const p = c.paymentId ? byId.get(String(c.paymentId)) : undefined;
+        if (p) cents += passThroughCentsOf(p, amt, index);
+      }
+    } else {
+      for (const p of mine) cents += passThroughCentsOf(p, Math.round(rowBalance(p) * 100), index);
+    }
+  }
+  return money(cents / 100);
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
@@ -45,6 +208,14 @@ export type PaymentsCashflowSummary = {
   overdueItems: number;
   recovery: number;
   recoveryRenters: number;
+  /**
+   * Pass-through principal (toll, citation and ticket money paid on to the agency) inside each card.
+   * Payments cards show the full amount the renter pays; Earnings > Overview counts only our fee.
+   * Each is the card's full amount minus the profit-counted part of the same rows.
+   */
+  collectedPassThrough: number;
+  upcomingPassThrough: number;
+  overduePassThrough: number;
   months: MonthStatus[];
   year: string;
 };
@@ -193,9 +364,33 @@ export function buildPaymentsCashflowSummary(input: {
     return { key: slot.key, label: slot.label, kind: collectedInMonth > 0.004 || remaining <= 0.004 ? "collected" : "collected" };
   });
 
+  const collectedThrough = today < month.through ? today : month.through;
+  const collectedPassThrough = collectedPassThroughInRange(ledgerPayments, month.from, collectedThrough, input.passThrough);
+  const upcomingPassThrough = Math.min(money(upcoming), upcomingPassThroughFor({
+    today,
+    monthFrom: month.from,
+    monthThrough: month.through,
+    ledgerPayments,
+    ledgerRentals,
+    dailyPlans: input.dailyPlans ?? null,
+    deals: input.deals ?? null,
+    passThrough: input.passThrough ?? null,
+  }));
+  const overduePassThrough = Math.min(money(overdue.total), overduePassThroughFor({
+    today,
+    ledgers: snapshot.rentals,
+    ledgerPayments,
+    covered: input.coveredIds ?? new Set(),
+    deals: input.deals ?? null,
+    passThrough: input.passThrough ?? null,
+  }));
+
   return {
     monthName,
     collected: money(collected),
+    collectedPassThrough,
+    upcomingPassThrough,
+    overduePassThrough,
     upcoming: money(upcoming),
     overdue: money(overdue.total),
     overdueRenters: overdue.renters,
