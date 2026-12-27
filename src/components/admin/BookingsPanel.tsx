@@ -1,4 +1,4 @@
-import { VehicleRenterCell } from "./VehicleRenterCell";
+import { DriverProfileName, VehicleRenterCell } from "./VehicleRenterCell";
 import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
 import { useDurationSwaps } from "@/lib/use-active-vehicle-renters";
 import { SortableColumnHeader } from "./SortableColumnHeader";
@@ -86,7 +86,9 @@ function DriverCell({ b }: { b: BookingRow }) {
   if (!b.driverName) return <span className="text-muted-foreground">Driver record not linked</span>;
   return (
     <span className="block min-w-0">
-      <span className="block truncate font-medium text-foreground">{b.driverName}</span>
+      <span className="block truncate font-medium text-foreground">
+        <DriverProfileName name={b.driverName} renterId={b.applicationId} />
+      </span>
       {b.driverEmail && (
         <span className="block truncate text-xs text-muted-foreground">{b.driverEmail}</span>
       )}

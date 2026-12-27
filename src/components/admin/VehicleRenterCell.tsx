@@ -43,6 +43,41 @@ export function RenterDurationLine({
 }
 
 /**
+ * Bookings 1st-column (Driver) renter name. Opens the same renter profile
+ * (?tab=drivers&id=<application id>) as the underlined name in the Vehicle cell.
+ * Looks like the plain name until hover; badges under it stay unlinked.
+ */
+export function DriverProfileName({
+  name,
+  renterId,
+  className,
+}: {
+  name: string;
+  renterId?: string | null;
+  className?: string;
+}) {
+  const navigate = useNavigate();
+  if (!renterId) return <span className={className}>{name}</span>;
+  return (
+    <button
+      type="button"
+      data-no-row-click
+      data-testid="bookings-driver-name"
+      data-driver-id={renterId}
+      aria-label={`Open ${name}'s Profile`}
+      title={`Open ${name}'s Profile`}
+      className={`max-w-full cursor-pointer truncate text-left underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none ${className ?? ""}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        void navigate({ to: "/admin", search: { tab: "drivers", id: renterId } as never });
+      }}
+    >
+      {name}
+    </button>
+  );
+}
+
+/**
  * Shared 3-line Vehicle & Renter cell: photo, year/make/model, plate · VIN last 6,
  * then underlined renter name and a plain duration.
  */
