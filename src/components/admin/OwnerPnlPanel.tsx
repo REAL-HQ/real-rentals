@@ -534,7 +534,7 @@ export function OwnerPnlReport({
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
                             thumbnailPath={row.thumbnailPath ?? null}
                             compactPlateVin
-                            titleExtra={row.periodSwap ? <SwapTag /> : null}
+                            titleExtra={row.periodSwap ? <SwapTag role={row.periodSwap.role} /> : null}
                             after={<CurrentRenter renter={row.periodRenter} />}
                           />
                         </td>
@@ -804,14 +804,24 @@ function SpecialProjected({ metrics, aheadLabel }: { metrics: EarningsMetrics; a
 export const PAYBACK_HELP = "All-time net as a share of what the car cost. Shown under All Time only.";
 export const VEHICLE_COLUMN_HELP = "Plate, VIN and renter.";
 
-/** One-word Swap tag on a car that was part of a completed swap in the period. */
-export function SwapTag() {
+/**
+ * One-word tag on a car that was part of a completed swap in the period.
+ * The car the renter swapped into keeps Swap; the previous car they returned
+ * reads Returned, matching the Returned line under its Projected Net (Dolmar, Dec 26 2026).
+ */
+export function swapTagLabel(role: PeriodSwapMark["role"] | null | undefined): "Swap" | "Returned" {
+  return role === "out" ? "Returned" : "Swap";
+}
+
+export function SwapTag({ role }: { role?: PeriodSwapMark["role"] | null | undefined } = {}) {
+  const label = swapTagLabel(role);
   return (
     <span
       data-testid="pnl-car-swap"
+      data-swap-tag={label === "Returned" ? "returned" : "swap"}
       className="inline-flex shrink-0 items-center rounded-full bg-[#F2F2F4] px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-[#55555E]"
     >
-      Swap
+      {label}
     </span>
   );
 }
