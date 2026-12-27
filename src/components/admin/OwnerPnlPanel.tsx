@@ -26,6 +26,7 @@ import { HelpTip } from "./accounting/HelpTip";
 import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { partialMonthGoalReason } from "@/lib/partial-month-goal";
 import { swapCellText, swapProjectedTip, type PeriodSwapMark } from "@/lib/earnings-swap-row";
+import { groupSwapRows } from "@/lib/earnings-swap-group";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { isOnboardingVehicle, overviewMonthShare, vehicleCreatedDay } from "@/lib/overview-car-share";
 import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
@@ -279,6 +280,8 @@ export function OwnerPnlReport({
   carPeriod?: CarPeriodControl;
 }) {
   const [sort, setSort] = useState<CarSort>("netCents");
+  // Hovering one car of a swap softly highlights its partner rows too.
+  const [hoveredSwap, setHoveredSwap] = useState<string | null>(null);
   const [sortDesc, setSortDesc] = useState(true);
   // The By Vehicle table reads its own month or year when it has one; every other report keeps `view`.
   const carView = carPeriod ? carPeriod.view : view;
@@ -311,22 +314,24 @@ export function OwnerPnlReport({
         parts,
       };
     });
-    return sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc);
+    // A renter's swap cars stay next to each other under every sort (Dolmar, Dec 26 2026).
+    return groupSwapRows(sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc));
   }, [statement, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince]);
   // Archived Vehicles and Company Costs are not cars, so a search hides them (and Total then sums what is shown).
   const searching = q.trim() !== "";
   const archivedRow = !searching && !carPick ? statement?.archived ?? null : null;
   const companyRow = !searching && !carPick ? statement?.company ?? null : null;
-  const totals = useMemo(() => carTotals(cars), [cars]);
+  const swapPositions = cars.positions;
+  const totals = useMemo(() => carTotals(cars.rows), [cars]);
   const totalMetrics = useMemo(
-    () => sumParts([...cars.map((row) => row.parts), ...(archivedRow ? [archivedRow.parts] : []), ...(companyRow ? [companyRow.parts] : [])]),
+    () => sumParts([...cars.rows.map((row) => row.parts), ...(archivedRow ? [archivedRow.parts] : []), ...(companyRow ? [companyRow.parts] : [])]),
     [cars, archivedRow, companyRow],
   );
   const totalProjected = totals.projected ? { ...totals.projected, netCents: totalMetrics.projectedNetCents } : undefined;
   useEffect(() => {
     if (!onExportRows || pnlView !== "by_car") return;
     onExportRows("by_car", byVehicleExportRows({
-      cars: cars.map((row) => ({ label: row.label, plate: row.plate, renter: row.periodRenter?.name ?? (row.inFleet === false ? null : "Unassigned"), weeklyRate: row.weeklyRate, waiverWeekly: row.waiverWeekly, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
+      cars: cars.rows.map((row) => ({ label: row.label, plate: row.plate, renter: row.periodRenter?.name ?? (row.inFleet === false ? null : "Unassigned"), weeklyRate: row.weeklyRate, waiverWeekly: row.waiverWeekly, metrics: row.metrics, goalCents: row.projected?.goalCents, reserveCents: row.reserveBalanceCents })),
       archived: archivedRow,
       company: companyRow,
       totals: totalMetrics,
@@ -376,6 +381,7 @@ export function OwnerPnlReport({
   return (
     <div className="owner-pnl space-y-5" data-testid="owner-pnl-report">
       <style>{PRINT_CSS}</style>
+      <style>{SWAP_GROUP_CSS}</style>
       {/* Summary | By Vehicle | By Category | By Month, Export CSV and Print live in the Accounting toolbar (t874u). */}
       {/* The range ("Dec 1 to Dec 31 vs Nov 1 to Nov 30") is on the Accounting summary line, one compact line under the cards (t918u). */}
       {!view.current.revenueComplete && <p className="text-sm text-[#D03020]">Revenue Is Incomplete. Amounts that depend on it are left blank.</p>}
@@ -484,7 +490,7 @@ export function OwnerPnlReport({
             {carPeriod && !carView ? (
               carPeriod.future ? <Empty>No Vehicle Totals In This Range</Empty>
                 : carPeriod.problem ? <p className="text-sm text-[#D03020]" data-testid="pnl-car-period-problem">{carPeriod.problem}</p> : <p className="text-sm text-[#55555E]" data-testid="pnl-car-period-loading">Loading</p>
-            ) : cars.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
+            ) : cars.rows.length === 0 ? <Empty>{q.trim() ? "No Matches" : "No Vehicle Totals In This Range"}</Empty> : (
               <AdminTableScroll className="rounded-xl border border-[#EDEDF0]">
                 <table className="w-full text-sm">
                   {/* Every column is centered under its title (Dolmar, Dec 8 2026); only Vehicle stays left. */}
@@ -505,8 +511,22 @@ export function OwnerPnlReport({
                     </tr>
                   </thead>
                   <tbody>
-                    {cars.map((row) => (
-                      <tr key={row.id} className="border-t border-[#EDEDF0]">
+                    {cars.rows.map((row) => {
+                      const swapAt = swapPositions.get(row.id);
+                      const swapClass = swapAt
+                        ? " pnl-swap-row" + (swapAt.first ? " pnl-swap-first" : "") + (swapAt.last ? " pnl-swap-last" : "") + (hoveredSwap && hoveredSwap === swapAt.groupId ? " pnl-swap-hover" : "")
+                        : "";
+                      return (
+                      <tr
+                        key={row.id}
+                        className={"border-t border-[#EDEDF0]" + swapClass}
+                        {...(swapAt ? {
+                          "data-swap-group": swapAt.groupId,
+                          "data-swap-index": swapAt.index,
+                          onMouseEnter: () => setHoveredSwap(swapAt.groupId),
+                          onMouseLeave: () => setHoveredSwap(null),
+                        } : {})}
+                      >
                         {/* Wide enough for the three-line Vehicle stack in every view; a longer name still ends in an ellipsis rather than pushing the table past the screen. */}
                         <td className={`min-w-0 ${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 ${allTime ? "max-w-[15rem]" : "max-w-[18rem]"}`}>
                           <LinkedVehicleCell
@@ -532,7 +552,8 @@ export function OwnerPnlReport({
                           </td>
                         ) : null}
                       </tr>
-                    ))}
+                      );
+                    })}
                     {/* Cars no longer in the fleet: their history in the period, as one row, so Total holds it. */}
                     {archivedRow ? (
                       <tr className="border-t border-[#EDEDF0]" data-testid="pnl-archived-row">
@@ -1232,6 +1253,19 @@ function sortCars<T extends PnlCarRow>(rows: T[], sort: CarSort, desc: boolean):
   if (desc) copy.reverse();
   return copy;
 }
+
+/**
+ * Swap units in By Vehicle: a soft slate rail down the left edge of the linked
+ * rows, a faint tint across the plain columns, and a light dashed divider
+ * between the linked rows instead of the normal row border.
+ */
+const SWAP_GROUP_CSS = `
+  .owner-pnl tr.pnl-swap-row > td { background-color: #F6F8FC; }
+  .owner-pnl tr.pnl-swap-row > td:first-child { box-shadow: inset 3px 0 0 #94A3C7; }
+  .owner-pnl tr.pnl-swap-row:not(.pnl-swap-first) { border-top: 1px dashed #C9D1E3; }
+  .owner-pnl tr.pnl-swap-hover > td { background-color: #E9EEF8; }
+  .owner-pnl tr.pnl-swap-hover > td:first-child { box-shadow: inset 3px 0 0 #5B6FA6; }
+`;
 
 const PRINT_CSS = `@media print {
   .owner-pnl, .owner-pnl * { color: #000 !important; background: #fff !important; }
