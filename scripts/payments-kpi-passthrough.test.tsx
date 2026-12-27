@@ -1,4 +1,4 @@
-// Payments KPI pass-through sub-lines: "Incl. $X.XX Pass-Through" on Collected, Upcoming and Overdue.
+// Payments KPI pass-through sub-lines: "Incl. $X.XX Tolls & Tickets" with a ? explanation on Collected, Upcoming and Overdue.
 // Payments cards show the full amount the renter pays; the sub-line names the toll, citation and
 // ticket principal inside that amount, which Earnings > Overview leaves out (only our fee counts).
 // Run: bun test scripts/payments-kpi-passthrough.test.tsx
@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildPaymentsCashflowSummary } from "../src/lib/payments-cashflow";
 import { passThroughByPayment, tollLinkFromRow } from "../src/lib/pass-through";
-import { PaymentsCashflowCard, passThroughLine } from "../src/components/admin/PaymentsCashflowCard";
+import { PaymentsCashflowCard, TOLLS_TICKETS_HELP, passThroughLine } from "../src/components/admin/PaymentsCashflowCard";
 
 const TODAY = "2026-12-27";
 const RID = "rental-active";
@@ -56,9 +56,9 @@ describe("passThroughLine", () => {
   });
 
   test("shows the cents amount, with commas for larger amounts", () => {
-    expect(passThroughLine(175.08)).toBe("Incl. $175.08 Pass-Through");
-    expect(passThroughLine(1250)).toBe("Incl. $1,250.00 Pass-Through");
-    expect(passThroughLine(1234567.5)).toBe("Incl. $1,234,567.50 Pass-Through");
+    expect(passThroughLine(175.08)).toBe("Incl. $175.08 Tolls & Tickets");
+    expect(passThroughLine(1250)).toBe("Incl. $1,250.00 Tolls & Tickets");
+    expect(passThroughLine(1234567.5)).toBe("Incl. $1,234,567.50 Tolls & Tickets");
   });
 });
 
@@ -106,16 +106,16 @@ describe("PaymentsCashflowCard sub-lines", () => {
     ...over,
   });
 
-  test("renders Incl. $X Pass-Through under Collected, Upcoming and Overdue, never on Recovery", () => {
+  test("renders Incl. $X Tolls & Tickets under Collected, Upcoming and Overdue, never on Recovery", () => {
     const html = renderToStaticMarkup(
       <PaymentsCashflowCard
         summary={summary({ collected: 8929.63, collectedPassThrough: 175.08, upcoming: 2189.07, upcomingPassThrough: 99.62, overdue: 453.02, overduePassThrough: 368.02, recovery: 2100, recoveryRenters: 2 })}
         recoveryHint="2 Renters · 2 Notices Sent"
       />,
     );
-    expect(html).toContain("Incl. $175.08 Pass-Through");
-    expect(html).toContain("Incl. $99.62 Pass-Through");
-    expect(html).toContain("Incl. $368.02 Pass-Through");
+    expect(html).toContain("Incl. $175.08 Tolls &amp; Tickets");
+    expect(html).toContain("Incl. $99.62 Tolls &amp; Tickets");
+    expect(html).toContain("Incl. $368.02 Tolls &amp; Tickets");
     expect(html).toContain('data-testid="payments-kpi-collected-passthrough"');
     expect(html).toContain('data-testid="payments-kpi-upcoming-passthrough"');
     expect(html).toContain('data-testid="payments-kpi-overdue-passthrough"');
@@ -126,5 +126,34 @@ describe("PaymentsCashflowCard sub-lines", () => {
   test("no sub-line when a bucket has no pass-through", () => {
     const html = renderToStaticMarkup(<PaymentsCashflowCard summary={summary()} />);
     expect(html).not.toContain("Pass-Through");
+    expect(html).not.toContain("Tolls &amp; Tickets");
+    expect(html).not.toContain('aria-label="What Is Tolls &amp; Tickets"');
+  });
+
+  test("each sub-line has the shared ? help trigger, and the old Pass-Through wording is gone", () => {
+    const html = renderToStaticMarkup(
+      <PaymentsCashflowCard
+        summary={summary({ collected: 8929.63, collectedPassThrough: 175.08, upcoming: 2189.07, upcomingPassThrough: 99.62, overdue: 453.02, overduePassThrough: 368.02, recovery: 2100, recoveryRenters: 2 })}
+        recoveryHint="2 Renters · 2 Notices Sent"
+      />,
+    );
+    expect(html).not.toContain("Pass-Through");
+    for (const key of ["collected", "upcoming", "overdue"]) {
+      expect(html).toContain(`data-testid="payments-kpi-${key}-tolls-tickets-help"`);
+      // The ? sits inside the same footer line as the sub-line text.
+      const start = html.indexOf(`data-testid="payments-kpi-${key}-passthrough"`);
+      const help = html.indexOf(`data-testid="payments-kpi-${key}-tolls-tickets-help"`);
+      expect(start).toBeGreaterThan(-1);
+      expect(help).toBeGreaterThan(start);
+    }
+    expect(html).not.toContain('data-testid="payments-kpi-recovery-tolls-tickets-help"');
+    expect(html.split('aria-label="What Is Tolls &amp; Tickets"').length - 1).toBe(3);
+    expect(html).toContain("flex items-center gap-1 whitespace-nowrap");
+  });
+
+  test("the ? explanation is one short plain sentence with no em dash", () => {
+    expect(TOLLS_TICKETS_HELP).toBe("Toll and ticket charges reimbursed to the agency; only your admin fees count toward Earnings revenue.");
+    expect(TOLLS_TICKETS_HELP).not.toMatch(/[—–]/);
+    expect(TOLLS_TICKETS_HELP.split(/[.!?]\s/).length).toBe(1);
   });
 });
