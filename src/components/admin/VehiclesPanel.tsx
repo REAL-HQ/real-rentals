@@ -395,6 +395,7 @@ function FleetVehicles({
   }, [onFleetTotal, result?.fleetTotal]);
   const sortedVehicles = useTableSort(rows, {
     vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
+    year: { kind: "number", get: (v) => v.year },
     color: { kind: "text", get: (v) => v.color },
     type: { kind: "text", get: (v) => (v.body_type ? bodyTypeLabel(v.body_type) : null) },
     readiness: { kind: "status", get: (v) => READINESS_LABEL[v.readiness] },
@@ -751,6 +752,7 @@ function FleetVehicles({
               <tr>
                 <th scope="col" className="w-10 px-3 py-2 font-medium" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Vehicle" className="px-3 py-2 font-medium" {...sortedVehicles.header("vehicle")} />
+                <SortableColumnHeader label="Year" className="px-3 py-2 font-medium" {...sortedVehicles.header("year")} />
                 <SortableColumnHeader label="Color" className="px-3 py-2 font-medium" {...sortedVehicles.header("color")} />
                 <SortableColumnHeader label="Type" className="px-3 py-2 font-medium" {...sortedVehicles.header("type")} />
                 <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
@@ -761,9 +763,9 @@ function FleetVehicles({
             </thead>
             <tbody>
               {sortedVehicles.rows.map((v, index) => (
-                <tr key={v.id} className="group border-t border-border cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
-                  <td className="w-10 px-3 py-2 tabular-nums text-muted-foreground">{rowNumber(index)}</td>
-                  <td className="px-3 py-2.5 min-w-0 max-w-[22rem] align-middle">
+                <tr key={v.id} className="group border-t border-border align-top cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
+                  <td className="w-10 px-3 py-2 align-top tabular-nums text-muted-foreground">{rowNumber(index)}</td>
+                  <td className="px-3 py-2.5 min-w-0 max-w-[22rem] align-top">
                     <div className="flex min-w-0 items-center gap-2">
                       <div className="min-w-0 flex-1">
                         <VehicleListCell
@@ -774,12 +776,13 @@ function FleetVehicles({
                       {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
                     </div>
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
-                  <td className="px-3 py-2 whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
-                  <td className="px-3 py-2 whitespace-nowrap"><Rate v={v} /></td>
-                  <td className="px-2 py-2 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums" data-vehicle-year>{v.year ?? <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-2 align-top whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
+                  <td className="px-3 py-2 align-top whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-2 align-top whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 align-top whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 align-top whitespace-nowrap"><Rate v={v} /></td>
+                  <td className="px-2 py-2 align-top whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
                     <VehicleListingActions
                       layout="row"
                       unlisted={v.status === "archived"}
