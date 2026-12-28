@@ -556,7 +556,7 @@ function FleetVehicles({
   return (
     <div className="min-w-0">
       {remindersFailed ? <p className="mb-3 text-sm text-[#D03020]" data-testid="maintenance-log-error">Could not load maintenance reminders.</p> : null}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" data-testid="vehicle-stat-cards">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="vehicle-stat-cards">
         <VehicleStatCard
           label="Total"
           value={statValue(unlistedExcludedTotal)}
@@ -582,14 +582,6 @@ function FleetVehicles({
           icon={CheckCircle2}
           active={statusFilter === "available"}
           onClick={() => setList({ status: "available" })}
-        />
-        <VehicleStatCard
-          label="Needs Setup"
-          value={statValue(stats?.needsSetup)}
-          tone="red"
-          icon={Wrench}
-          active={statusFilter === "onboarding"}
-          onClick={() => setList({ status: "onboarding" })}
         />
         <VehicleStatCard
           label="Maintenance"
