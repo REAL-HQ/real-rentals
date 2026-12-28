@@ -4,7 +4,7 @@ import { STATUS_CARD, STATUS_ON_FILL } from "@/lib/status-colors";
 import { KpiCard as SharedKpiCard, KPI_CARD_SHELL_CLASS, KPI_CARD_TONES, type KpiCardTone } from "../KpiCard";
 import { ArrowRight, CalendarClock, Receipt, TrendingUp } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { listExpensePage } from "@/lib/accounting-expenses.functions";
+import { listExpenseTollTotals } from "@/lib/accounting-expenses.functions";
 import { useOwnerPnlView } from "../OwnerPnlPanel";
 import {
   ACTUAL_NET_SERIES,
@@ -36,16 +36,18 @@ import { EarningsChart } from "./EarningsChart";
 import { HelpTip } from "./HelpTip";
 import { getEarningsConsistency } from "@/lib/earnings-consistency.functions";
 
-function EarningsMismatch({ from, through }: { from: string; through: string }) {
+function EarningsMismatch({ from, through, ready }: { from: string; through: string; ready: boolean }) {
   const load = useServerFn(getEarningsConsistency);
   const [detail, setDetail] = useState<string | null>(null);
   useEffect(() => {
+    // Wait until the cards and the chart have loaded, so this third full read never competes with them.
+    if (!ready) return;
     let cancelled = false;
     load({ data: { from, through } }).then((result) => {
       if (!cancelled) setDetail(result.ok ? null : result.mismatches[0]?.detail ?? "Earnings figures do not match.");
     }).catch(() => { if (!cancelled) setDetail(null); });
     return () => { cancelled = true; };
-  }, [from, through, load]);
+  }, [from, through, load, ready]);
   if (!detail) return null;
   return (
     <span className="inline-flex items-center gap-1" data-testid="earnings-mismatch">
@@ -205,7 +207,7 @@ export function EarningsHubHeader({
     [outlookRead.data, chartScope, chartMonths],
   );
   // Toll and ticket bills by month for the year, the same ledger read the Expenses card adds for its period.
-  const readLedger = useServerFn(listExpensePage);
+  const readTolls = useServerFn(listExpenseTollTotals);
   // A company cost: read for the whole fleet and counted only when no filter narrows the page (companyCostsOn).
   const tollsOn = companyCostsOn(chartScope);
   const tollScope = JSON.stringify({ from: span?.from ?? null, through: span?.through ?? null, on: tollsOn });
@@ -214,12 +216,12 @@ export function EarningsHubHeader({
     if (!span) return;
     if (!tollsOn) { setTollRead({ key: tollScope, byMonth: null, byDay: null }); return; }
     let cancelled = false;
-    readLedger({ data: { from: span.from, through: span.through, vehicleId: null, page: 1, pageSize: 1 } })
+    readTolls({ data: { from: span.from, through: span.through, vehicleId: null } })
       .then((page) => { if (!cancelled) setTollRead({ key: tollScope, byMonth: page?.tollsByMonth ?? null, byDay: page?.tollsByDay ?? null }); })
       .catch(() => { if (!cancelled) setTollRead({ key: tollScope, byMonth: null, byDay: null }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tollScope, readLedger, moneyTick]);
+  }, [tollScope, readTolls, moneyTick]);
   // Week mode: each week's figures through the same formulas as the cards (earnings-week-chart.ts).
   const weekFigures = useMemo(
     () => (weekMode ? weekChartFigures({ starts: weekStarts, today: day, view: read.view, tollsByDay: tollRead?.key === tollScope ? tollRead.byDay : null, outlook: outlookRead.data, filters: { vehicleId, driverId, source, category } }) : null),
@@ -376,7 +378,7 @@ export function EarningsHubView({
             <span className="inline-flex items-center gap-1.5 text-[18px] font-semibold text-[#55555E] sm:text-[20px]">
               {earnedTitle}
               <HelpTip label={earnedTitle} help={CHART_NOTE} />
-              <EarningsMismatch from={weekMode && week ? week : month != null && year != null ? `${year}-${String(month).padStart(2, "0")}-01` : `${day.slice(0, 4)}-01-01`} through={day} />
+              <EarningsMismatch ready={!loading && !kpisLoading} from={weekMode && week ? week : month != null && year != null ? `${year}-${String(month).padStart(2, "0")}-01` : `${day.slice(0, 4)}-01-01`} through={day} />
             </span>
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>

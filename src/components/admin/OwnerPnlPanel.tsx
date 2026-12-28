@@ -20,6 +20,7 @@ import { ownerPnlViewCsv, type OwnerPnlView, type PnlCarRow, type PnlPreset, typ
 import type { OwnerPnlViewResponse } from "@/lib/owner-pnl.server";
 import { readFor, readKey, type KeyedRead } from "@/lib/keyed-read";
 import { withOwnerPnlFlight, type OwnerPnlLane } from "@/lib/owner-pnl-flight";
+import { cachedOwnerPnlView, clearOwnerPnlViewCache, rememberOwnerPnlView } from "@/lib/owner-pnl-view-cache";
 import type { OwnerIncomeSource } from "@/lib/owner-pnl";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { attentionItems, factualNotes, rowIsZero, statementRows, visibleStatementRows, type AttentionItem, type StatementRow } from "@/lib/earnings-overview";
@@ -122,25 +123,28 @@ export type OwnerPnlParams = {
 export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
   const read = useServerFn(getOwnerPnlView);
   const { preset, from, through, vehicleId, driverId, source, category, day = "", collectLines = false, lane = "page", refreshTick = 0 } = params;
-  const [reading, setLoading] = useState(true);
-  const [problem, setProblem] = useState<string | null>(null);
   // The response is tagged with every param it was read for (keyed-read.ts): a
   // new period, filter or ET day shows Loading, never the last period's cards.
   const key = readKey({ preset, from: preset === "custom" ? from : "", through: preset === "custom" ? through : "", vehicleId, driverId, source, category, lines: collectLines ? "1" : "", day });
-  const [stored, setStored] = useState<KeyedRead<OwnerPnlViewResponse> | null>(null);
+  // Coming back to the page: the last read for these params, if it was read on this money refresh tick.
+  const [initialCache] = useState(() => (enabled ? cachedOwnerPnlView(key, refreshTick) : null));
+  const [reading, setLoading] = useState(!initialCache);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [stored, setStored] = useState<KeyedRead<OwnerPnlViewResponse> | null>(initialCache ? { key, value: initialCache.value } : null);
   const [expensesTick, setExpensesTick] = useState(0);
   // A refresh tick re-reads in the background: the read on screen stays until the new one lands.
   const [refreshing, setRefreshing] = useState(false);
   const storedRef = useRef(stored);
   storedRef.current = stored;
   const lastTick = useRef(refreshTick);
+  const lastExpensesTick = useRef(expensesTick);
   // Retry: the cards' Retry button, plus one automatic retry after a failed read
   // (a cold server right after a publish can fail or time out the first call).
   // It reuses the refresh tick, so a retry is just another refresh.
   const autoRetried = useRef(false);
-  const retry = useCallback(() => setExpensesTick((n) => n + 1), []);
+  const retry = useCallback(() => { clearOwnerPnlViewCache(); setExpensesTick((n) => n + 1); }, []);
   useEffect(() => {
-    const onChange = () => setExpensesTick((n) => n + 1);
+    const onChange = () => { clearOwnerPnlViewCache(); setExpensesTick((n) => n + 1); };
     window.addEventListener(EXPENSES_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(EXPENSES_CHANGED_EVENT, onChange);
   }, []);
@@ -151,9 +155,24 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
     let cancelled = false;
     const byTick = refreshTick !== lastTick.current;
     lastTick.current = refreshTick;
+    // Retry and an expense change always read again.
+    const forced = expensesTick !== lastExpensesTick.current;
+    lastExpensesTick.current = expensesTick;
+    const cached = byTick || forced ? null : cachedOwnerPnlView(key, refreshTick);
+    // Fresh (under 60 seconds, same money refresh tick): show it and do not read again.
+    if (cached?.fresh) {
+      setStored({ key, value: cached.value });
+      setProblem(null);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    // Older than 60 seconds: keep it on screen and re-read in the background.
+    if (cached) setStored({ key, value: cached.value });
     const background = byTick && !!readFor(storedRef.current, key);
-    setRefreshing(background);
-    if (!background) {
+    const cachedBackground = background || !!cached;
+    setRefreshing(cachedBackground);
+    if (!cachedBackground) {
       setLoading(true);
       setProblem(null);
     }
@@ -176,6 +195,7 @@ export function useOwnerPnlView(params: OwnerPnlParams, enabled = true) {
         });
         if (cancelled) return;
         autoRetried.current = false;
+        rememberOwnerPnlView(key, refreshTick, result);
         setStored({ key, value: result });
       } catch (error: unknown) {
         if (cancelled) return;
