@@ -40,7 +40,7 @@ import { activeFilterLabels, kpiCardStatus, pickListTotals, scopedKpis, type Lis
 import { EXPENSES_CHANGED_EVENT, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 import { EXPENSE_SORTS, type ExpenseSort } from "@/lib/accounting-expense-query";
 import { REVENUE_SORTS, type RevenueSort } from "@/lib/accounting-revenue";
-import { listExpensePage, listExpenseVendors, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
+import { listExpensePage, listExpenseTollTotals, listExpenseVendors, type ExpensePage, type ExpensePageRow } from "@/lib/accounting-expenses.functions";
 import type { RenterReimbursement } from "@/lib/renter-reimbursements.functions";
 import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { OwnerPnlReport, downloadCsv, useOwnerPnlView, type CarPeriodControl, type PnlViewId } from "../OwnerPnlPanel";
@@ -391,6 +391,8 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
 
   // ---- three-dot actions
   const readLedger = useServerFn(listExpensePage);
+  // Toll and ticket totals only: the same figures listExpensePage returns, without the expense scan or Stripe fees.
+  const readTolls = useServerFn(listExpenseTollTotals);
   // Tolls and tickets for the cards, same period and vehicle on every tab.
   // The Expenses list used to be the only reader, so its Net was lower.
   // Earnings > Overview treats them as a company cost: read for the whole fleet, counted only when no
@@ -405,11 +407,11 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   useEffect(() => {
     if (source !== "owner_pnl") return;
     let cancelled = false;
-    readLedger({ data: { from: days?.from ?? null, through: tollThrough, vehicleId: tollVehicle || null, page: 1, pageSize: 1 } })
+    readTolls({ data: { from: days?.from ?? null, through: tollThrough, vehicleId: tollVehicle || null } })
       .then((page) => { if (!cancelled) setTollRead({ key: tollScope, cents: page?.tollsCents ?? null, byDay: page?.tollsByDay ?? null, byMonth: page?.tollsByMonth ?? null }); })
       .catch(() => { if (!cancelled) setTollRead({ key: tollScope, cents: null, byDay: null, byMonth: null }); });
     return () => { cancelled = true; };
-  }, [source, tollScope, refreshKey, readLedger, moneyTick]);
+  }, [source, tollScope, refreshKey, readTolls, moneyTick]);
   const tollsNow = tollRead && tollRead.key === tollScope ? tollRead : null;
   // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
   // overlay, By Vehicle and every other pill.

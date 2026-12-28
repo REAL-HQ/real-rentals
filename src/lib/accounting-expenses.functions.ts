@@ -299,6 +299,103 @@ export async function readExpensePage(db: Db, data: Input, deps: ExpensePageDeps
   };
 }
 
+export type ExpenseTollTotals = {
+  /** Same as listExpensePage tollsCents for the same from, through and vehicle. */
+  tollsCents: number | null;
+  tollsByMonth: Record<string, number> | null;
+  tollsByDay: Record<string, number> | null;
+};
+
+const tollTotalsInput = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  through: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  vehicleId: z.string().uuid().nullish(),
+});
+
+/**
+ * Toll and ticket totals only, for the Earnings cards and chart. Same manager check and the same
+ * toll rows, dedupe, repayments and assembleLedger as listExpensePage, without the expense scan,
+ * reimbursements, vendors, receipts or the Stripe fee read. Read only.
+ */
+export const listExpenseTollTotals = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => tollTotalsInput.parse(d ?? {}))
+  .handler(async ({ data, context }): Promise<ExpenseTollTotals> => {
+    await requireManager(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return readExpenseTollTotals(supabaseAdmin as never, data);
+  });
+
+/** Exported for tests with a fake client. No writes, no Stripe. */
+export async function readExpenseTollTotals(
+  db: Db,
+  data: z.infer<typeof tollTotalsInput>,
+  deps: { now?: Date } = {},
+): Promise<ExpenseTollTotals> {
+  const dedupeFrom = data.from ? shiftFinanceDate(data.from, -14) : null;
+  const dedupeThrough = data.through ? shiftFinanceDate(data.through, 14) : null;
+  const [tolls, dedupe] = await Promise.all([
+    // No date filter here, as in readExpensePage: the ledger date is chosen after the rows are read.
+    scan(db, "toll_charges", TOLL_COLUMNS, (query) => {
+      query = query.in("charge_type", TOLL_TYPES);
+      if (data.vehicleId) query = query.eq("vehicle_id", data.vehicleId);
+      return query;
+    }, "created_at"),
+    scan(db, "vehicle_expenses", "id,vehicle_id,category,amount,incurred_on,reference", (query) => {
+      query = query.in("category", ["tolls", "parking"]);
+      if (data.vehicleId) query = query.eq("vehicle_id", data.vehicleId);
+      if (dedupeFrom) query = query.gte("incurred_on", dedupeFrom);
+      if (dedupeThrough) query = query.lte("incurred_on", dedupeThrough);
+      return query;
+    }, "incurred_on"),
+  ]);
+
+  const refs = [...new Set(tolls.rows.flatMap((row) => [row.reference_number, row.id].filter((value) => typeof value === "string" && value.trim())))] as string[];
+  const paymentIds = [...new Set(tolls.rows.map((row) => row.payment_id).filter((value) => typeof value === "string" && value.trim()))] as string[];
+  const chunks = <T,>(items: T[]) => Array.from({ length: Math.ceil(items.length / 100) }, (_, i) => items.slice(i * 100, i * 100 + 100));
+  const [linkedParts, paymentParts] = await Promise.all([
+    Promise.all(chunks(refs).map(async (part) => {
+      const { data: found, error } = await db.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,reference").in("reference", part).limit(1000);
+      if (error) throw new Error("Could not load expenses.");
+      return (found ?? []) as any[];
+    })),
+    Promise.all(chunks(paymentIds).map(async (part) => {
+      const { data: found, error } = await db.from("payments").select("id,status,amount,net_collected,refunded_amount,notes").in("id", part).limit(1000);
+      if (error) throw new Error("Could not load expenses.");
+      return (found ?? []) as any[];
+    })),
+  ]);
+  const linked = linkedParts.flat();
+  const tollPayments = paymentParts.flat();
+
+  // readExpensePage also puts its manual expense rows in the dedupe pool. Those rows are dated inside
+  // [from, through], and the dedupe scan above already reads every tolls/parking expense from 14 days
+  // before to 14 days after, so the amount-and-date matches are the same. A reference match can be an
+  // expense of any category: inside the period it came from the expense scan, outside it only from the
+  // linked lookup, which has no date filter and is read here too. So the pool matches are identical.
+  const assembled = assembleLedger({
+    expenses: [],
+    tolls: tolls.rows,
+    tollPayments,
+    reimbursements: [],
+    dedupeExpenses: [...dedupe.rows, ...linked],
+    feeTxns: null,
+    feeWindow: null,
+    tollsCapped: tolls.capped || dedupe.capped,
+    today: etYmd(deps.now ?? new Date()),
+    filters: {
+      from: data.from,
+      through: data.through,
+      vehicleId: data.vehicleId,
+    },
+  });
+  return {
+    tollsCents: assembled.tollsCents,
+    tollsByMonth: assembled.tollsByMonth,
+    tollsByDay: assembled.tollsByDay ?? null,
+  };
+}
+
 async function hydrate(db: Db, rows: LedgerDraft[]): Promise<ExpensePageRow[]> {
   const vehIds = [...new Set(rows.map((r) => r.vehicle_id).filter(Boolean))] as string[];
   const venIds = [...new Set(rows.map((r) => r.vendor_id).filter(Boolean))] as string[];

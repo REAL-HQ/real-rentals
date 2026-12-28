@@ -177,10 +177,13 @@ export async function loadOwnerPnlDirectory(
     : finance.data.map((row) => ({ vehicleId: row.vehicle_id, priceCents: purchaseCents(row.purchase_price) }));
   const people = peopleFrom(applications, rentals);
   // Deals on record (empty until migration 0033 is applied), so receivables match Payments.
-  const deals = await import("@/lib/deal-records.server").then(({ loadActiveDeals }) => loadActiveDeals(supabase)).catch(() => []);
-  // Damage Waiver choices on signed agreements, for Weekly Rate's "Incl. $35 Waiver" line. Display only:
-  // a failed read leaves the line off and changes no figure.
-  const waivers = await loadAgreementWaivers(supabase, signal);
+  // Deals and agreement waivers are independent reads: run them together instead of one after the other.
+  const [deals, waivers] = await Promise.all([
+    import("@/lib/deal-records.server").then(({ loadActiveDeals }) => loadActiveDeals(supabase)).catch(() => []),
+    // Damage Waiver choices on signed agreements, for Weekly Rate's "Incl. $35 Waiver" line. Display only:
+    // a failed read leaves the line off and changes no figure.
+    loadAgreementWaivers(supabase, signal),
+  ]);
   return {
     dailyPlans,
     deals,
