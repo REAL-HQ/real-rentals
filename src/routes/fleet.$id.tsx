@@ -9,7 +9,7 @@ import { galleryFallbackUrl } from "@/lib/gallery-photo";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
 import { representativePhoto } from "@/lib/marketing-fleet";
 import { PublicAvailabilityBadge } from "@/components/site/PublicAvailability";
-import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { publicOverlayStatusClass, publicOverlayStatusLabel } from "@/lib/public-overlay-badges";
 import { VehicleSpecGrid, fuelKind } from "@/components/site/VehicleSpecGrid";
 import { PUBLIC_AVAILABILITY_ENABLED, publicAvailability } from "@/lib/public-availability";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
@@ -365,7 +365,12 @@ function ListingGallery({
       />
       {status ? (
         <div className="absolute left-3 top-3 z-10">
-          <VehicleStatusBadge status={status} className="shadow-sm" />
+          <span
+            data-vehicle-status={status.trim().toLowerCase().replace(/\s+/g, "_") || "unknown"}
+            className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${publicOverlayStatusClass(status)}`}
+          >
+            {publicOverlayStatusLabel(status)}
+          </span>
         </div>
       ) : null}
       {hasGallery ? (
