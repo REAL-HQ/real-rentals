@@ -3,6 +3,14 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { ariaSortValue, type SortDir } from "@/lib/admin-table-sort";
 import { cn } from "@/lib/utils";
 
+/**
+ * Admin tables center every column under its header (styles.css), except vehicle title columns,
+ * which stay left. A header whose label is a vehicle title column marks itself so.
+ */
+export function isVehicleTitleLabel(label: string): boolean {
+  return /^vehicles?(\s*(&|and|\/)\s*renters?)?$/i.test(label.trim());
+}
+
 export function SortHeaderButton({
   label,
   active,
@@ -66,6 +74,7 @@ export function SortableColumnHeader({
 } & Omit<ThHTMLAttributes<HTMLTableCellElement>, "align" | "onClick" | "dir">) {
   return (
     <th
+      data-rr-align={isVehicleTitleLabel(label) ? "left" : undefined}
       {...rest}
       scope="col"
       aria-sort={ariaSortValue(active, dir)}

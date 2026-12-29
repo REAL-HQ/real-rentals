@@ -536,3 +536,48 @@ table th,
 table td {
   vertical-align: top;
 }
+
+/* Admin table columns centered under their headers (Dolmar, Dec 28 2026).
+   Pure CSS, no script: inside the back office (html.admin-scale) every table header label and
+   body / total cell is centered horizontally, and the text-left / text-right utilities inside
+   cells give way (these rules are unlayered on purpose, so they win over Tailwind utilities).
+   Exceptions:
+   - vehicle title columns (the shared VehicleCell / VehicleRenterCell with the photo, title and
+     plate) stay left: any cell holding one, its column's header and total cells (found by column
+     position, first three columns), and a first-column spanning total label in that table, plus
+     anything marked data-rr-align="left" (SortableColumnHeader marks "Vehicle" headers);
+   - the "#" row-number column and the trailing actions column keep their own alignment
+     (data-rr-align="keep", or aria-label "Row Number" / "Actions" on the header, or an empty last header).
+   Only horizontal alignment changes: the Dec 26 top alignment above stays. */
+html.admin-scale table :is(th, td) {
+  text-align: center;
+}
+html.admin-scale table :is(th, td)[data-rr-align="left"],
+html.admin-scale table td:has(:is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])),
+html.admin-scale table:has(> tbody > tr > td:nth-child(1) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(1),
+html.admin-scale table:has(> tbody > tr > td:nth-child(2) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(2),
+html.admin-scale table:has(> tbody > tr > td:nth-child(3) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(3),
+html.admin-scale table:has(> tbody > tr > td :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(tbody, tfoot) > tr > td:first-child[colspan]:not([colspan="1"]) {
+  text-align: left;
+}
+html.admin-scale table :is(th, td)[data-rr-align="keep"],
+html.admin-scale table th:is([aria-label="Actions" i], [aria-label="Row Actions" i], [aria-label="Row Number" i]),
+html.admin-scale table:has(> thead > tr > th:last-child:is([aria-label="Actions" i], :empty)) > :is(thead, tbody, tfoot) > tr > :is(th, td):last-child:not(:first-child),
+html.admin-scale table:has(> thead > tr > th:first-child[aria-label="Row Number" i]) > :is(tbody, tfoot) > tr > td:first-child {
+  text-align: revert-layer;
+}
+html.admin-scale table :is(th, td) :is(.text-left, .text-right, .text-start, .text-end) {
+  text-align: inherit;
+}
+/* Inside centered cells, rows and pills that were packed to one side (a name beside its badges,
+   a dropdown pill, a sort header button stretched to full width) center as a group. Rows that
+   spread their items (justify-between and the like) and stacks that stretch keep their layout. */
+html.admin-scale table :is(th, td):not([data-rr-align="left"], :has(:is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])), table:has(> tbody > tr > td:nth-child(1) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(1), table:has(> tbody > tr > td:nth-child(2) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(2), table:has(> tbody > tr > td:nth-child(3) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(3), table:has(> tbody > tr > td :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(tbody, tfoot) > tr > td:first-child[colspan]:not([colspan="1"]), [data-rr-align="keep"], th:is([aria-label="Actions" i], [aria-label="Row Actions" i], [aria-label="Row Number" i]), table:has(> thead > tr > th:last-child:is([aria-label="Actions" i], :empty)) > :is(thead, tbody, tfoot) > tr > :last-child:not(:first-child), table:has(> thead > tr > th:first-child[aria-label="Row Number" i]) > :is(tbody, tfoot) > tr > td:first-child) :is(.flex, .inline-flex):not(.flex-col, .flex-col-reverse, .justify-between, .justify-around, .justify-evenly) {
+  justify-content: center;
+}
+html.admin-scale table :is(th, td):not([data-rr-align="left"], :has(:is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])), table:has(> tbody > tr > td:nth-child(1) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(1), table:has(> tbody > tr > td:nth-child(2) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(2), table:has(> tbody > tr > td:nth-child(3) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(3), table:has(> tbody > tr > td :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(tbody, tfoot) > tr > td:first-child[colspan]:not([colspan="1"]), [data-rr-align="keep"], th:is([aria-label="Actions" i], [aria-label="Row Actions" i], [aria-label="Row Number" i]), table:has(> thead > tr > th:last-child:is([aria-label="Actions" i], :empty)) > :is(thead, tbody, tfoot) > tr > :last-child:not(:first-child), table:has(> thead > tr > th:first-child[aria-label="Row Number" i]) > :is(tbody, tfoot) > tr > td:first-child) :is(.flex, .inline-flex):is(.flex-col, .flex-col-reverse):is(.items-start, .items-end) {
+  align-items: center;
+}
+html.admin-scale table :is(th, td):not([data-rr-align="left"], :has(:is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])), table:has(> tbody > tr > td:nth-child(1) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(1), table:has(> tbody > tr > td:nth-child(2) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(2), table:has(> tbody > tr > td:nth-child(3) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(3), table:has(> tbody > tr > td :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(tbody, tfoot) > tr > td:first-child[colspan]:not([colspan="1"]), [data-rr-align="keep"], th:is([aria-label="Actions" i], [aria-label="Row Actions" i], [aria-label="Row Number" i]), table:has(> thead > tr > th:last-child:is([aria-label="Actions" i], :empty)) > :is(thead, tbody, tfoot) > tr > :last-child:not(:first-child), table:has(> thead > tr > th:first-child[aria-label="Row Number" i]) > :is(tbody, tfoot) > tr > td:first-child) :is(.w-fit, .w-max, [class*="max-w-"]):not(.inline-block, .inline-flex, .inline) {
+  margin-inline: auto;
+}
