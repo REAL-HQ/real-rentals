@@ -34,7 +34,12 @@ export function ledgerPolicyFrom(raw: unknown): LedgerPolicy {
 }
 
 export type LedgerWaiver = { dueDate: string; waivedThrough: string | null; byEmail?: string | null; at?: string | null; reason?: string | null };
-export type LedgerDeal = { from: string; through: string };
+/**
+ * Days no fee accrues on. A plain window is a payment deal (the fee is paused). A window with
+ * `waiver` is a standing or range Waiver deal line covering late fees (deal-late-fees.ts): those
+ * days read Waived, the same as a staff waiver, so a day covered by both is waived once.
+ */
+export type LedgerDeal = { from: string; through: string; waiver?: { reason: string | null } | null };
 /** A deal that limits the week's fees to N chargeable days (rent_late_fee_caps). Waived and deal days do not count toward N. */
 export type LedgerCap = { dueDate: string; maxDays: number };
 export type LedgerForgiveness = {
@@ -145,6 +150,12 @@ export function buildLedgerWeek(args: {
     if (waiver) {
       fees.push({ id, dueDate: due, feeDate, day, amount: policy.daily, paid: 0, forgiven: 0, open: 0, status: "waived",
         credits: [{ kind: "waived", amount: policy.daily, byEmail: waiver.byEmail ?? null, at: waiver.at ?? null, reason: waiver.reason ?? null }] });
+      continue;
+    }
+    const dealWaiver = (args.deals ?? []).find((d) => d.waiver && feeDate >= d.from && feeDate <= d.through) ?? null;
+    if (dealWaiver) {
+      fees.push({ id, dueDate: due, feeDate, day, amount: policy.daily, paid: 0, forgiven: 0, open: 0, status: "waived",
+        credits: [{ kind: "waived", amount: policy.daily, byEmail: null, at: null, reason: dealWaiver.waiver?.reason ?? null }] });
       continue;
     }
     if ((args.deals ?? []).some((d) => feeDate >= d.from && feeDate <= d.through)) {

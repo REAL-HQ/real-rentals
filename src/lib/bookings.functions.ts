@@ -668,6 +668,11 @@ export type BookingDetail = {
       netCollected: number | null;
       notes?: string | null;
     }>;
+    /**
+     * This rental's daily rent plan (app_settings.daily_rent_plans), active or ended, so the
+     * Payments tab settles each daily row by its own day, the way the Payments page does.
+     */
+    dailyPlan?: import("@/lib/rent-standing").DailyRentPlan | null;
     charges: Array<{
       id: string;
       chargeType: string | null;
@@ -970,8 +975,18 @@ export const getBooking = createServerFn({ method: "POST" })
       }));
       paymentCount = payments.length;
       chargeCount = chargeRows.length;
+      // The same plan read the Payments page and the ledger use; no plan readable = weekly rules.
+      let dailyPlan: import("@/lib/rent-standing").DailyRentPlan | null = null;
+      try {
+        const { loadDailyRentPlans } = await import("@/lib/daily-rent-plans.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        dailyPlan = (await loadDailyRentPlans(supabaseAdmin)).get(String(data.rentalId)) ?? null;
+      } catch {
+        dailyPlan = null;
+      }
       money = {
         payments,
+        dailyPlan,
         charges: chargeRows,
         deposit: {
           amount: rental.deposit_amount == null ? null : Number(rental.deposit_amount),

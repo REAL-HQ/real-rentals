@@ -2,9 +2,13 @@
  * Overview fixed costs for one period. Pure.
  *
  * Fleet commercial insurance is split each day across the cars the policy
- * covers that day. A rental-scoped renter policy is prorated over the rental's
- * days in the period and split across cars by swap date. An onboarding car
- * carries no Overview fixed cost; its share stays in the fleet total as overhead.
+ * covers that day. A rental-scoped renter policy is a monthly bill, the way
+ * Monthly Fixed counts it: every month the policy is in force (the month the
+ * rental starts through the month it ends) it is charged for every day. Days the
+ * renter has a car go to that car, split by swap date; days before the rental
+ * starts, after it ends, or with no car go to overhead, so By Vehicle plus
+ * overhead equals Monthly Fixed. An onboarding car carries no Overview fixed
+ * cost; its share stays in the fleet total as overhead.
  */
 import { etDay } from "@/lib/money-rules";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
@@ -25,6 +29,11 @@ function daysInMonth(month: string): number {
   const year = Number(month.slice(0, 4));
   const mon = Number(month.slice(5, 7));
   return new Date(Date.UTC(year, mon, 0)).getUTCDate();
+}
+
+function monthEndOf(ymd: string): string {
+  const month = ymd.slice(0, 7);
+  return `${month}-${String(daysInMonth(month)).padStart(2, "0")}`;
 }
 
 function addDay(ymd: string): string {
@@ -114,6 +123,8 @@ export function periodFixedCosts(input: {
   for (const car of input.cars) byCar[car.vehicleId] = { commercial: 0, renter: 0, gps: 0 };
   let overheadCommercial = 0;
   let overheadGps = 0;
+  // Every renter policy day in the period; the days not on a car (before the rental, after it, onboarding) are overhead.
+  let renterRaw = 0;
   const dailyFleet = input.fleetMonthly / dim;
   for (let day = input.from; day <= input.through; day = addDay(day)) {
     if (day.slice(0, 7) !== input.month) continue;
@@ -130,14 +141,17 @@ export function periodFixedCosts(input: {
     for (const policy of input.renterPolicies) {
       const rental = input.rentals.find((r) => r.id === policy.rentalId);
       if (!rental) continue;
-      const start = rental.startDate && rental.startDate > `${input.month}-01` ? rental.startDate : `${input.month}-01`;
-      const end = rental.endDate && rental.endDate < input.through ? rental.endDate : input.through;
-      if (day < start || day > end) continue;
-      const vehicleId = vehicleOnRentalDay(rental, day, input.swaps);
+      // In force from the 1st of the month the rental starts through the end of the month it ends.
+      const startDay = rental.startDate ? String(rental.startDate).slice(0, 10) : null;
+      const endDay = rental.endDate ? String(rental.endDate).slice(0, 10) : null;
+      if (startDay && day < `${startDay.slice(0, 7)}-01`) continue;
+      if (endDay && day > monthEndOf(endDay)) continue;
+      const onRental = (!startDay || day >= startDay) && (!endDay || day <= endDay);
+      const vehicleId = onRental ? vehicleOnRentalDay(rental, day, input.swaps) : null;
       const daily = policy.monthly / dim;
       const car = vehicleId ? input.cars.find((c) => c.vehicleId === vehicleId) : undefined;
+      renterRaw += daily;
       if (car && !isOnboardingVehicle(car.status) && byCar[vehicleId!]) byCar[vehicleId!]!.renter += daily;
-      else overheadCommercial += daily;
     }
   }
   let spare = input.spareMonthly;
@@ -162,6 +176,9 @@ export function periodFixedCosts(input: {
   for (const id of Object.keys(byCar)) {
     byCar[id] = { commercial: round2(byCar[id]!.commercial), renter: round2(byCar[id]!.renter), gps: byCar[id]!.gps };
   }
+  // Cents rounding on the cars never moves the renter policies off their bill: the remainder sits in overhead.
+  const renterOnCars = Object.keys(byCar).reduce((s, id) => s + byCar[id]!.renter, 0);
+  const renterOverhead = round2(round2(renterRaw) - round2(renterOnCars));
   const commercialIds = Object.keys(byCar);
   const commercialSum = commercialIds.reduce((s, id) => s + byCar[id]!.commercial, 0) + overheadCommercial;
   const fleetTarget = round2(input.fleetMonthly * ((() => {
@@ -174,7 +191,7 @@ export function periodFixedCosts(input: {
     const last = commercialIds.find((id) => byCar[id]!.commercial > 0) ?? commercialIds[0]!;
     byCar[last]!.commercial = round2(byCar[last]!.commercial + drift);
   }
-  return { byCar, overheadCommercial: round2(overheadCommercial), overheadGps: round2(overheadGps), spare: round2(spare) };
+  return { byCar, overheadCommercial: round2(overheadCommercial + renterOverhead), overheadGps: round2(overheadGps), spare: round2(spare) };
 }
 
 export function fleetPolicyMonthly(items: readonly FixedCostItem[]): { monthly: number; notes: string | null } {

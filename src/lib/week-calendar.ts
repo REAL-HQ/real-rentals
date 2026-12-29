@@ -776,7 +776,8 @@ export function buildRangeCalendar(input: {
     if (p.rentalId && activeIds.has(p.rentalId)) continue;
     const kind = chargeKindOf(p);
     if (kind === "rent" || kind === "reservation" || kind === "deposit") continue;
-    if (NOT_BILLED_STATUSES.has(String(p.status ?? "").toLowerCase()) || COLLECTED_STATUSES.has(String(p.status ?? "").toLowerCase())) continue;
+    // Collections and Recovery balances are never expected revenue (NOT_EXPECTED, as rental-ledger.ts and payments-cashflow.ts skip them).
+    if (NOT_EXPECTED.has(statusOf(p)) || PAID.has(statusOf(p))) continue;
     const d = String(p.dueDate ?? "").slice(0, 10);
     if (!d || d < from || d > through) continue;
     const amount = money(p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue));

@@ -160,6 +160,15 @@ export async function readRentalLedger(admin: Admin, rentalId: string, today: st
   for (const due of owingDues) weeks.push({ dueDate: due, asOf: today, owing: true, paymentId: rowFor(due)?.id ?? null });
   // Recently paid weeks with fees, a waiver or forgiveness on them: shown as history (Paid / Forgiven), never forgivable.
   const credited = new Set<string>([...(ctx.waiversBy.get(rentalId) ?? []).map((w) => w.dueDate), ...(ctx.forgivenessBy.get(rentalId) ?? []).map((f) => f.dueDate)]);
+  // A week paid late inside a Waiver deal (deal-late-fees.ts) is history too, the same as one with a staff waiver row,
+  // so the card reads the same with or without per-day rent_late_fee_waivers rows for those days.
+  const waiverWindows = (ctx.dealsBy.get(rentalId) ?? []).filter((d) => d.waiver);
+  for (const p of rentRows) {
+    if (!SETTLED.includes(String(p.status))) continue;
+    const due = String(p.due_date).slice(0, 10);
+    const paidOn = String(p.paid_date ?? "").slice(0, 10);
+    if (paidOn > due && waiverWindows.some((w) => w.from <= paidOn && w.through > due)) credited.add(due);
+  }
   const recorded = recordedLateFeesByWeek(payRows, weeklyRate);
   for (const [due, amount] of recorded) {
     if (owingDues.has(due) || !(amount > 0)) continue;

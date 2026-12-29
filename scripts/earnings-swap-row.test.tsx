@@ -292,7 +292,7 @@ describe("swap-row goal and day consistency", () => {
     expect(days.get(EP79AY)?.has("2026-12-23")).toBe(true);
   });
 
-  test("renter insurance is on one car each day, and the two cars add up to the rental's days", () => {
+  test("renter insurance is on one car each day, the two cars add up to the rental's days, and the rest of the month is overhead", () => {
     const period = periodFixedCosts({
       month: "2026-12",
       from: FROM,
@@ -318,7 +318,9 @@ describe("swap-row goal and day consistency", () => {
     expect(Math.round(kameron * 100)).toBe(Math.round(310 * (17 / 31) * 100));
     expect(period.byCar[ED40NC]!.renter).toBeGreaterThan(0);
     expect(period.byCar[EP45AY]!.renter).toBeGreaterThan(0);
-    expect(period.overheadCommercial).toBe(0);
+    // Dec 1-14, before Kameron's rental starts, is still a billed policy day: overhead, so cars + overhead = Monthly Fixed.
+    expect(period.overheadCommercial).toBe(Math.round(310 * (14 / 31) * 100) / 100);
+    expect(Math.round((lisette + kameron + period.overheadCommercial) * 100)).toBe(62_000);
   });
 
   test("each car's goal stays prorated by in-fleet days, and short/over matches Projected Net minus that goal", () => {

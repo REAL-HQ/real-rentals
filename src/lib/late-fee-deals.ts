@@ -46,7 +46,8 @@ export function lateFeeDealChips(args: {
   const chips: LateFeeDealChip[] = [];
 
   // Paused: a deal open today. The latest end date wins when two overlap.
-  const open = args.deals.filter((d) => d.from <= args.today && args.today <= d.through);
+  // A Waiver deal line (deal-late-fees.ts) is a waiver, not a pause: it reads Waived below.
+  const open = args.deals.filter((d) => !d.waiver && d.from <= args.today && args.today <= d.through);
   if (open.length) {
     const through = open.map((d) => d.through).sort().at(-1)!;
     chips.push({ kind: "paused", label: `Paused Until ${dealDate(through)}`, title: "An approved payment deal is open, so no new late fees add up until then." });
@@ -54,7 +55,10 @@ export function lateFeeDealChips(args: {
 
   // Waived: whole weeks, windows that reach today or later, and days already past.
   const mine = args.waivers.filter((w) => dues.includes(String(w.dueDate).slice(0, 10)));
-  if (mine.length) {
+  const standing = args.deals.some((d) => d.waiver && d.from <= args.today && args.today <= d.through);
+  if (standing) {
+    chips.push({ kind: "waived", label: "Waived All", title: "A Waiver deal waives every late fee while it is open." });
+  } else if (mine.length) {
     const whole = mine.some((w) => w.waivedThrough == null);
     const future = mine.map((w) => (w.waivedThrough ? String(w.waivedThrough).slice(0, 10) : null)).filter((d): d is string => !!d && d >= args.today).sort();
     if (whole) {
