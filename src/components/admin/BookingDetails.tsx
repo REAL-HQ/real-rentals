@@ -865,12 +865,14 @@ function dueTodayOpen(p: { status?: string | null; dueDate?: string | null; type
 function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, string> }) {
   const payments = withDealRows(d, moved);
   const peers = payments.map((row) => standingFromPayment(row));
+  // A daily-plan row is settled only by money for its own day (rent-standing.ts), as on the Payments page.
+  const coverOpts = { dailyPlan: d.money?.dailyPlan ?? null };
   const sortedPayments = useTableSort(payments, {
     type: { kind: "status", get: (p) => p.type },
     due: { kind: "date", get: (p) => p.dueDate },
     paid: {
       kind: "date",
-      get: (p) => p.paidDate ?? coveredRentDisplay(standingFromPayment(p), peers).coveredOn,
+      get: (p) => p.paidDate ?? coveredRentDisplay(standingFromPayment(p), peers, coverOpts).coveredOn,
     },
     amount: { kind: "number", get: (p) => p.amount, firstDir: "desc" },
     lateFee: {
@@ -882,7 +884,7 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
       kind: "number",
       firstDir: "desc",
       get: (p) => {
-        const cover = coveredRentDisplay(standingFromPayment(p), peers);
+        const cover = coveredRentDisplay(standingFromPayment(p), peers, coverOpts);
         if (cover.statusLabel === "Paid" || p.status === "paid") return 0;
         return displayRowBalance(
           {
@@ -901,7 +903,7 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
     },
     status: {
       kind: "status",
-      get: (p) => coveredRentDisplay(standingFromPayment(p), peers).statusLabel ?? p.status,
+      get: (p) => coveredRentDisplay(standingFromPayment(p), peers, coverOpts).statusLabel ?? p.status,
     },
   });
   const m = d.money;
@@ -952,7 +954,7 @@ function Money({ d, moved }: { d: BookingDetail; moved?: ReadonlyMap<string, str
               {sortedPayments.rows.map((p) => {
                 const lateFee = unpaidLateFeeOnPayment({ status: p.status, lateFees: p.lateFees });
                 const peers = m.payments.map((row) => standingFromPayment(row));
-                const cover = coveredRentDisplay(standingFromPayment(p), peers);
+                const cover = coveredRentDisplay(standingFromPayment(p), peers, coverOpts);
                 const statusLabel = cover.statusLabel ?? titleCase(p.status) ?? "—";
                 const outstanding = cover.statusLabel === "Paid" || p.status === "paid"
                   ? 0
