@@ -779,8 +779,8 @@ function FleetVehicles({
             </thead>
             <tbody>
               {sortedVehicles.rows.map((v, index) => (
-                <tr key={v.id} className="group border-t border-border align-top cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
-                  <td className="w-10 px-3 py-2 align-top tabular-nums text-muted-foreground">{rowNumber(index)}</td>
+                <tr key={v.id} className="group border-t border-border cursor-pointer hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:bg-[#FAFAFB] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D03020]/40 transition-colors" {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}>
+                  <td className="w-10 px-3 py-2 align-middle tabular-nums text-muted-foreground">{rowNumber(index)}</td>
                   <td className="px-3 py-2.5 min-w-0 max-w-[22rem] align-top">
                     <div className="flex min-w-0 items-center gap-2">
                       <div className="min-w-0 flex-1">
@@ -793,13 +793,13 @@ function FleetVehicles({
                       {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
                     </div>
                   </td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums" data-vehicle-year>{v.year ?? <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap"><Rate v={v} /></td>
-                  <td className="px-2 py-2 align-top whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap tabular-nums" data-vehicle-year>{v.year ?? <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap"><Rate v={v} /></td>
+                  <td className="px-2 py-2 align-middle whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
                     <VehicleListingActions
                       layout="row"
                       unlisted={v.status === "archived"}

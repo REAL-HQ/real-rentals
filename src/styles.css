@@ -537,6 +537,15 @@ table td {
   vertical-align: top;
 }
 
+/* Vehicles list only (Dolmar, Dec 29 2026): Year, Color, Type, Readiness, Availability, Weekly Rate,
+   plus the # and actions cells, sit in the vertical middle of each tall row. The Vehicle column keeps
+   its top alignment. The Dec 26 rule above is unlayered and beats the align-middle utility, so these
+   cells are marked align-middle and this scoped, unlayered rule gives them vertical-align: middle.
+   No other table is affected. */
+html.admin-scale [data-vehicles-table-scroller] > table > tbody > tr > td.align-middle {
+  vertical-align: middle;
+}
+
 /* Admin table columns centered under their headers (Dolmar, Dec 28 2026).
    Pure CSS, no script: inside the back office (html.admin-scale) every table header label and
    body / total cell is centered horizontally, and the text-left / text-right utilities inside

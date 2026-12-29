@@ -1,6 +1,6 @@
 // Vehicles list: a sortable Year column sits between Vehicle and Color
 // (Dolmar, Dec 28 2026). Year sorts numerically, missing years stay last,
-// and every cell in the row is top-aligned with the Vehicle title line.
+// and (Dec 29 2026) every cell except the Vehicle column is vertically centered in the row.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { sortRows, toggleColumnSort, type ColumnSort } from "../src/lib/admin-table-sort";
@@ -48,14 +48,34 @@ describe("Vehicles list Year column", () => {
     expect(body).toMatch(/<td className="[^"]*whitespace-nowrap tabular-nums" data-vehicle-year>\{v\.year \?\? <span className="text-muted-foreground">—<\/span>\}<\/td>/);
   });
 
-  test("every body cell is top-aligned so it lines up with the Vehicle title line", () => {
+  test("every body cell except the Vehicle column is vertically centered in the row", () => {
     const body = table.slice(table.indexOf("<tbody"));
     const row = body.match(/<tr key=\{v\.id\} className="([^"]+)"/);
-    expect(row?.[1].split(/\s+/)).toContain("align-top");
+    expect(row?.[1].split(/\s+/)).not.toContain("align-top");
     const cells = [...body.matchAll(/<td\b[^>]*>/g)].map((m) => m[0]);
     expect(cells.length).toBe(9);
-    for (const cell of cells) expect(cell).toContain("align-top");
-    expect(body).not.toContain("align-middle");
+    // Column 2 is the Vehicle title cell: it keeps its top alignment.
+    expect(cells[1]).toContain("align-top");
+    expect(cells[1]).not.toContain("align-middle");
+    for (const i of [0, 2, 3, 4, 5, 6, 7, 8]) {
+      expect(cells[i]).toContain("align-middle");
+      expect(cells[i]).not.toContain("align-top");
+    }
+  });
+
+  test("a scoped unlayered rule makes those align-middle cells win over the global top alignment", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    const rule = css.match(/html\.admin-scale \[data-vehicles-table-scroller\] > table > tbody > tr > td\.align-middle \{([^}]*)\}/);
+    expect(rule).toBeTruthy();
+    expect(rule![1]).toMatch(/vertical-align:\s*middle;/);
+    // The rule sits outside any @layer, and after the global top rule, so it applies.
+    const before = css.slice(0, css.indexOf(rule![0]));
+    const opens = (before.match(/\{/g) ?? []).length;
+    const closes = (before.match(/\}/g) ?? []).length;
+    expect(opens).toBe(closes);
+    expect(css.indexOf(rule![0])).toBeGreaterThan(css.search(/table th,\s*table td \{\s*vertical-align: top;/));
+    // Other tables keep the Dec 26 top alignment.
+    expect(css).toMatch(/table th,\s*table td \{\s*vertical-align: top;/);
   });
 
   test("the table has no colSpan rows that could drift from the column count", () => {
