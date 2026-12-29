@@ -27,6 +27,8 @@ export type VehicleListRow = {
   make: string | null;
   model: string | null;
   trim: string | null;
+  /** Used only to mark hybrid cars in the Vehicles list title. */
+  fuel_type?: string | null;
   color: string | null;
   license_plate: string | null;
   gps_provider?: string | null;
