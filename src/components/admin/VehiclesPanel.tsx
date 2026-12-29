@@ -3,7 +3,6 @@ import { rowOpenProps, rowHref } from "@/lib/row-click";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
-import { vehicleSortText } from "@/lib/admin-table-sort";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
@@ -40,6 +39,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { VehicleListingActions } from "./VehicleListingActions";
 import { restoreVehicle } from "@/lib/vehicles.functions";
 import { displayVehicleWord } from "@/lib/display-normalize";
+import { vehiclesListModel, vehiclesListTitle } from "@/lib/vehicles-list-title";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { EmptyState } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
@@ -82,6 +82,11 @@ function vehicleName(v: VehicleListRow) {
   return [v.year, displayVehicleWord(v.make ?? ""), displayVehicleWord(v.model ?? "")].filter(Boolean).join(" ");
 }
 
+/** Cards view title: keeps the year (Cards has no Year column) and adds "Hybrid" for hybrid cars. */
+function vehicleCardName(v: VehicleListRow) {
+  return vehiclesListTitle(v, { includeYear: true }, displayVehicleWord) || vehicleName(v);
+}
+
 /** Icon-only copy control used next to the shared plate / VIN line. */
 function CopyVinButton({ vin }: { vin: string }) {
   return (
@@ -112,10 +117,13 @@ function VehicleListCell({
   vehicle,
   titleExtra,
   after,
+  omitYear = false,
 }: {
   vehicle: VehicleListRow;
   titleExtra?: React.ReactNode;
   after?: React.ReactNode;
+  /** Desktop Vehicles list: the Year column shows the year, so the title leaves it out. */
+  omitYear?: boolean;
 }) {
   const loadMedia = useServerFn(listVehicleMedia);
   const staffPath = vehicle.thumbnailPath ?? null;
@@ -147,7 +155,13 @@ function VehicleListCell({
     <>
       <VehicleCell
         vehicleId={vehicle.id}
-        vehicle={{ year: vehicle.year, make: vehicle.make, model: vehicle.model, plate: vehicle.license_plate, vin: vehicle.vin }}
+        vehicle={{
+          year: omitYear ? null : vehicle.year,
+          make: vehicle.make,
+          model: vehiclesListModel(vehicle, displayVehicleWord) || vehicle.model,
+          plate: vehicle.license_plate,
+          vin: vehicle.vin,
+        }}
         compactPlateVin
         thumbnailPath={staffPath}
         onThumbClick={staffPath ? openPhotos : undefined}
@@ -394,7 +408,9 @@ function FleetVehicles({
     else if (result?.fleetTotal != null) onFleetTotal?.(result.fleetTotal);
   }, [onFleetTotal, result?.fleetTotal]);
   const sortedVehicles = useTableSort(rows, {
-    vehicle: { kind: "text", get: (v) => vehicleSortText(v) },
+    // Sort by make and model, then by year, so hybrids stay with the same model
+    // in year order instead of being pushed after every non-hybrid of that model.
+    vehicle: { kind: "text", get: (v) => [displayVehicleWord(v.make ?? ""), displayVehicleWord(v.model ?? ""), v.year ?? ""].filter(Boolean).join(" ") },
     year: { kind: "number", get: (v) => v.year },
     color: { kind: "text", get: (v) => v.color },
     type: { kind: "text", get: (v) => (v.body_type ? bodyTypeLabel(v.body_type) : null) },
@@ -497,7 +513,7 @@ function FleetVehicles({
                   {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
                 </div>
               ) : (
-                <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
+                <div className="mt-0.5 truncate text-[17px] font-semibold tracking-tight">{vehicleCardName(v)}{reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}</div>
               )}
               <dl className="mt-2.5 grid grid-cols-[44px_1fr] items-center gap-y-0.5 text-[13px] leading-6">
                 <dt className="text-muted-foreground">Type</dt>
@@ -770,6 +786,7 @@ function FleetVehicles({
                       <div className="min-w-0 flex-1">
                         <VehicleListCell
                           vehicle={v}
+                          omitYear
                           after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
                         />
                       </div>
