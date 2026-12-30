@@ -1429,10 +1429,17 @@ async function persistReviewedGaps(
     .is("end_date", null)
     .limit(1);
   const datesFromRental = Array.isArray(openRental) && openRental.length > 0;
+  let staffConfirmedStart: string | null = null;
+  try {
+    const t = await admin.from("staff_terms_confirmations").select("start_date").eq("application_id", applicationId).order("clicked_at", { ascending: false }).limit(1);
+    const v = t?.data?.[0]?.start_date;
+    staffConfirmedStart = typeof v === "string" ? v.slice(0, 10) : null;
+  } catch { /* optional table */ }
   const applied = recordFillsFromDetails(source as Record<string, unknown>, vehicle, details, {
     datesFromRental,
     startIso: (source.contract_start_date as string | null) ?? null,
     endIso: (source.contract_end_date as string | null) ?? null,
+    staffConfirmedStart,
   });
   for (const fill of applied) {
     if (fill.table === "vehicles" && fill.column === "vin") {

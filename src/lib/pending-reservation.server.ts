@@ -44,22 +44,63 @@ function etToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 }
 
-/** Hold start: signed-agreement / staff terms day, else the contract start, else today (ET). */
-async function holdStartDate(admin: Admin, applicationId: string, contractStart: unknown): Promise<string> {
+function isoDay(v: unknown): string | null {
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
+}
+
+function timeOf(v: unknown): number | null {
+  const t = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? t : null;
+}
+
+/**
+ * Hold start: the latest staff-confirmed terms day when those terms were
+ * confirmed after the signed agreement was sent; otherwise the signed
+ * agreement day, then the staff terms day, then the contract start, then
+ * today (ET).
+ *
+ * Also, when the contract start still equals the staff-confirmed day, that
+ * confirmed day wins over a different day on the signed agreement.
+ *
+ * Nicole St Amour, Dec 29 2026: FLEET assigned Dec 30 at 1:02 PM ET, Rosa
+ * confirmed Dec 29 at 1:14 PM ET, then the agreement was sent from the admin
+ * with Dec 30 at 1:18 PM ET and wrote Dec 30 onto the contract start. The
+ * staff confirmation came BEFORE the agreement, so the newer-terms rule alone
+ * would still pick Dec 30. agreement-fills.ts now keeps the confirmed
+ * contract start, and the contract-start check above then keeps Dec 29.
+ */
+export async function holdStartDate(admin: Admin, applicationId: string, contractStart: unknown): Promise<string> {
+  let agreementDay: string | null = null;
+  let agreementAt: number | null = null;
   try {
-    const ag = await admin.from("agreements").select("merge_data,status,signed_at,voided_at").eq("application_id", applicationId).eq("status", "signed").limit(10);
+    const ag = await admin.from("agreements").select("merge_data,status,signed_at,voided_at,created_at,sent_at").eq("application_id", applicationId).eq("status", "signed").limit(10);
     const signed = ((ag?.data ?? []) as any[]).filter((a) => a.signed_at && !a.voided_at);
     const { isoFromDateLabel } = await import("@/lib/date-format");
     for (const a of signed) {
       const iso = isoFromDateLabel(a.merge_data?.start_date);
-      if (iso) return iso;
+      if (iso) {
+        agreementDay = iso;
+        // The send time is when the agreement's start date was chosen.
+        agreementAt = timeOf(a.sent_at) ?? timeOf(a.created_at) ?? timeOf(a.signed_at);
+        break;
+      }
     }
   } catch { /* fall through */ }
+  let termsDay: string | null = null;
+  let termsAt: number | null = null;
   try {
-    const terms = await admin.from("staff_terms_confirmations").select("start_date").eq("application_id", applicationId).order("clicked_at", { ascending: false }).limit(1);
-    const fromTerms = terms?.data?.[0]?.start_date;
-    if (typeof fromTerms === "string" && /^\d{4}-\d{2}-\d{2}/.test(fromTerms)) return String(fromTerms).slice(0, 10);
+    const terms = await admin.from("staff_terms_confirmations").select("start_date,clicked_at").eq("application_id", applicationId).order("clicked_at", { ascending: false }).limit(1);
+    const row = terms?.data?.[0];
+    termsDay = isoDay(row?.start_date);
+    termsAt = timeOf(row?.clicked_at);
   } catch { /* optional table */ }
+
+  if (termsDay && agreementDay && termsAt != null && agreementAt != null && termsAt > agreementAt) return termsDay;
+  // The contract start still holds the staff-confirmed day, so a different
+  // day on the signed agreement did not replace the confirmed terms.
+  if (termsDay && agreementDay && termsDay !== agreementDay && isoDay(contractStart) === termsDay) return termsDay;
+  if (agreementDay) return agreementDay;
+  if (termsDay) return termsDay;
   if (typeof contractStart === "string" && /^\d{4}-\d{2}-\d{2}/.test(contractStart)) return contractStart.slice(0, 10);
   return etToday();
 }

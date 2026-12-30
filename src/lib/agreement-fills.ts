@@ -73,7 +73,7 @@ export function recordFillsFromDetails(
     | "insuranceCarrier"
     | "insurancePolicy"
   >,
-  ctx: { datesFromRental: boolean; startIso: string | null; endIso: string | null },
+  ctx: { datesFromRental: boolean; startIso: string | null; endIso: string | null; staffConfirmedStart?: string | null },
 ): AppliedFill[] {
   const applied: AppliedFill[] = [];
   const id = String(app.id ?? "");
@@ -143,9 +143,21 @@ export function recordFillsFromDetails(
     // must be updated; leaving it is how confirmation texts printed the old day.
     // End dates were already filled when blank; start dates now follow the same
     // send, including when a valid but different start is already on file.
-    if (isoOk(startDate, 2020, 2035) && startDate !== clean(ctx.startIso))
+    // Staff already confirmed this start with the applicant (Confirm Terms)
+    // and the contract start still holds it. A different day on the reviewed
+    // agreement is then the stale one (for example FLEET's earlier assignment
+    // day left in an open Prepare Agreement dialog), so it does not replace
+    // the confirmed start or its end date.
+    const confirmed = clean(ctx.staffConfirmedStart).slice(0, 10);
+    const confirmedHolds =
+      isoOk(confirmed, 2020, 2035) &&
+      confirmed === clean(ctx.startIso).slice(0, 10) &&
+      isoOk(startDate, 2020, 2035) &&
+      startDate !== confirmed;
+    if (!confirmedHolds && isoOk(startDate, 2020, 2035) && startDate !== clean(ctx.startIso))
       put("contract_start_date", startDate);
     if (
+      !confirmedHolds &&
       isoOk(endDate, 2020, 2035) &&
       endDate !== clean(ctx.endIso) &&
       (!isoOk(startDate, 2020, 2035) || endDate > startDate) &&
