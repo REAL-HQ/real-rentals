@@ -14,7 +14,7 @@
  */
 import { periodDays } from "@/lib/accounting-filters";
 import { vehicleTablePeriod, vehicleTableScope, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
-import { MONTH_LABELS, earningsAccountingWindow, earningsPeriodWindow, earningsSelectionFromRange, earningsYearOptions, formatEarningsDate, formatEarningsSpan } from "@/lib/earnings-hub";
+import { MONTH_LABELS, earningsAccountingWindow, earningsPeriodWindow, earningsSelectionFromRange, earningsLookaheadEnd, earningsPageYearOptions, formatEarningsDate, formatEarningsSpan } from "@/lib/earnings-hub";
 import { PNL_PRESETS, type PnlPreset } from "@/lib/owner-pnl-range";
 import { clampWeek, earningsWeekDates, earningsWeekLabel, earningsWeekOptionsForYear, earningsWeekWindow, earningsWeekYear, isDay, weekStartOf } from "@/lib/earnings-week";
 
@@ -114,7 +114,7 @@ export function earningsScopeFromRange(from: string, through: string, today: str
 export function earningsPageScope(search: EarningsPageSearchInput, today: string): EarningsPageScope {
   const base = defaultEarningsPageScope(today);
   const vehicleId = uuid(search.car) || uuid(search.vcar);
-  const years = earningsYearOptions(today);
+  const years = earningsPageYearOptions(today);
   const knownYear = (year: number | null) => (year === null ? null : years.includes(year) ? year : base.year);
   const done = (pick: Pick<EarningsPageScope, "year" | "month">): EarningsPageScope => {
     const year = knownYear(pick.year);
@@ -312,9 +312,34 @@ export function breakdownGrainLabel(grain: BreakdownGrain): string {
  */
 export function earningsYearChoices(activityYears: readonly number[] | null | undefined, selectedYear: number | null, today: string): number[] {
   const current = Number(today.slice(0, 4));
+  // The look-ahead years (earningsLookaheadEnd) are always listed: every month of them is a projection.
+  const end = earningsLookaheadEnd(today);
+  const last = end ? Number(end.slice(0, 4)) : current;
   const years = new Set<number>(activityYears ?? []);
-  if (Number.isInteger(current)) years.add(current);
+  if (Number.isInteger(current)) for (let year = current; year <= last; year++) years.add(year);
   if (selectedYear !== null && Number.isInteger(selectedYear)) years.add(selectedYear);
-  return [...years].filter((year) => Number.isInteger(current) ? year <= current : true).sort((a, b) => b - a);
+  return [...years].filter((year) => Number.isInteger(current) ? year <= last : true).sort((a, b) => b - a);
 }
 
+
+/** Week mode's Year list: only years that have started (a week is never ahead of today). */
+export function earningsWeekYearChoices(years: readonly number[], today: string): number[] {
+  const current = Number(today.slice(0, 4));
+  return years.filter((year) => year <= current);
+}
+
+/**
+ * A month or a year that has not started (its 1st is after today): a look-ahead period. Nothing is
+ * collected or spent in it yet, so its figures are projections only: Upcoming from the schedule and the
+ * fixed costs ahead (earnings-lookahead.ts). Never a week, never All Years.
+ */
+export function isAheadScope(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): boolean {
+  return !scope.week && scope.year !== null && earningsPageWindow(scope, today) === null;
+}
+
+/** What the page reads: the period itself, or for a look-ahead period the current month (its cars, fixed-cost setup and reserve). */
+export function earningsPageReadWindow(scope: Pick<EarningsPageScope, "year" | "month"> & { week?: string | null }, today: string): EarningsPageWindow | null {
+  const own = earningsPageWindow(scope, today);
+  if (own || !isAheadScope(scope, today)) return own;
+  return earningsPageWindow(defaultEarningsPageScope(today), today);
+}

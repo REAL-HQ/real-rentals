@@ -1,3 +1,4 @@
+import { aheadCarRow, aheadFixedCents } from "@/lib/earnings-lookahead";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -233,6 +234,8 @@ export type CarPeriodControl = {
   vehicleId: string;
   /** True when the chosen month has not started, so there is nothing to read. */
   future: boolean;
+  /** A look-ahead period (earnings-lookahead.ts): Revenue reads Upcoming and Fixed Costs the fixed costs ahead. */
+  ahead?: boolean;
   /** The period in view: its label, whether it is still running, and what Projected Net is scaled to. */
   period?: VehiclePeriodInfo;
   /** Eastern Time today, for the All Time projection. */
@@ -308,6 +311,7 @@ export function OwnerPnlReport({
   // The By Vehicle table reads its own month or year when it has one; every other report keeps `view`.
   const carView = carPeriod ? carPeriod.view : view;
   const carPick = carPeriod?.vehicleId ?? "";
+  const ahead = !!carPeriod?.ahead;
   const period = carPeriod?.period ?? null;
   const periodToday = carPeriod?.today;
   const fleetGoalCents = carPeriod?.fleetGoalCents ?? null;
@@ -337,10 +341,11 @@ export function OwnerPnlReport({
       };
     });
     // One row per booking: a renter who swapped off a car keeps it, a later renter gets a row of their own (Dolmar, Dec 29 2026).
-    const booked = (carView ?? view).preset === "all_time" ? rows.map((row) => ({ ...row, vehicleId: row.id })) : splitBookingRows(rows);
+    const shown = ahead ? rows.map((row) => aheadCarRow(row)) : rows;
+    const booked = (carView ?? view).preset === "all_time" ? shown.map((row) => ({ ...row, vehicleId: row.id })) : splitBookingRows(shown);
     // A renter's swap cars stay next to each other under every sort (Dolmar, Dec 26 2026).
     return groupSwapRows(sortCars(searchCarRows(booked, q, vehicleText), sort, sortDesc));
-  }, [statement, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince, carView, view]);
+  }, [statement, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince, carView, view, ahead]);
   // Archived Vehicles and Company Costs are not cars, so a search hides them (and Total then sums what is shown).
   const searching = q.trim() !== "";
   const archivedRow = !searching && !carPick ? statement?.archived ?? null : null;
@@ -524,7 +529,7 @@ export function OwnerPnlReport({
                     <tr>
                       <SortHead label="Vehicle" help={VEHICLE_COLUMN_HELP} active={sort === "label"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("label")} pad="px-1.5" />
                       <SortHead wrap label="Weekly Rate" help={WEEKLY_RATE_HELP} align="center" active={sort === "weeklyRate"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("weeklyRate")} pad={cellPad} />
-                      <SortHead label="Revenue" align="center" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
+                      <SortHead label={ahead ? "Upcoming" : "Revenue"} align="center" active={sort === "revenueCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("revenueCents")} pad={cellPad} />
                       <SortHead label="Expenses" help={EXPENSES_HELP} align="center" active={sort === "expenseCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("expenseCents")} pad={cellPad} />
                       {showFixed ? <SortHead wrap label="Fixed Costs" sub={period?.from ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(period.from.slice(5, 7)) - 1] : null} help={fixedColumnHelp(period)} align="center" active={sort === "fixedCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("fixedCents")} pad={cellPad} /> : null}
                       <SortHead label="Fees" help={FEES_COLUMN_HELP} align="center" active={sort === "feesCents"} dir={sortDesc ? "desc" : "asc"} onClick={() => toggleSort("feesCents")} pad={cellPad} />
@@ -604,7 +609,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td>
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-company-expenses"><BreakdownCell title="Company Costs" amount={money(companyRow.metrics.companyCents)} breakdown={companyBreakdown(companyRow)} /></td>
-                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>{companyRow.metrics.fixedCents ? money(companyRow.metrics.fixedCents) : "-"}</td> : null}
+                        {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>{(ahead ? aheadFixedCents(companyRow.metrics) : companyRow.metrics.fixedCents) ? money(ahead ? aheadFixedCents(companyRow.metrics) : companyRow.metrics.fixedCents) : "-"}</td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-company-fees">{money(companyRow.metrics.feesCents)}</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} /> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-company-net"><ActualNetCell cents={companyRow.metrics.actualNetCents} /></td>
@@ -625,9 +630,9 @@ export function OwnerPnlReport({
                           </span>
                         )}
                       </td>
-                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-revenue">{money(totalMetrics.revenueCents)}</td>
+                      <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-revenue">{money(ahead ? totalMetrics.projectedRevenueCents : totalMetrics.revenueCents)}</td>
                       <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-expenses" title={totalMetrics.companyCents ? `Vehicle expenses ${money(totalMetrics.vehicleExpenseCents)} plus Company Costs ${money(totalMetrics.companyCents)}. With Fixed Costs and Fees this is the Expenses card: ${money(totalMetrics.expensesCents)}.` : undefined}>{money(totalMetrics.vehicleExpenseCents + totalMetrics.companyCents)}</td>
-                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-fixed">{money(totalMetrics.fixedCents)}</td> : null}
+                      {showFixed ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-fixed">{money(ahead ? aheadFixedCents(totalMetrics) : totalMetrics.fixedCents)}</td> : null}
                       <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-fees">{money(totalMetrics.feesCents)}</td>
                       {/* A fleet payback would need every car's purchase price; several have none, so it is left blank. */}
                       {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-total-payback" /> : null}

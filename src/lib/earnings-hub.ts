@@ -572,6 +572,30 @@ export function earningsYearOptions(today: string, firstYear = 2025): number[] {
   return out;
 }
 
+/**
+ * Earnings look-ahead (Dolmar, Dec 30 2026: "how can i look ahead so i can see projected for the month(s) ahead").
+ * Upcoming and the fixed costs still ahead run through Dec 31 of the year that holds today + 12 months, so the
+ * Year picker lists that year and every month of it is a projection.
+ */
+export const EARNINGS_LOOKAHEAD_MONTHS = 12;
+
+/** The last day projected: Dec 31 of the year holding today + 12 months ("2027-12-31" on Dec 30 2026). Null for a bad date. */
+export function earningsLookaheadEnd(today: string): string | null {
+  if (!YMD.test(today)) return null;
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  return String(year + Math.floor((month - 1 + EARNINGS_LOOKAHEAD_MONTHS) / 12)) + "-12-31";
+}
+
+/** The Earnings Overview Year list, newest first: the look-ahead years, then this year back to the first year with records. */
+export function earningsPageYearOptions(today: string, firstYear = 2025): number[] {
+  const end = earningsLookaheadEnd(today);
+  const current = Number(today.slice(0, 4));
+  const ahead: number[] = [];
+  if (end && Number.isInteger(current)) for (let y = Number(end.slice(0, 4)); y > current; y--) ahead.push(y);
+  return [...ahead, ...earningsYearOptions(today, firstYear)];
+}
+
 /** A round top for the chart axis, with four even steps: $10k, $2.5k ... */
 export function chartScale(maxCents: number): { maxCents: number; ticks: number[] } {
   const dollars = Math.max(0, maxCents) / 100;
