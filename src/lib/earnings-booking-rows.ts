@@ -83,7 +83,15 @@ export function splitBookingRows<T extends BookingSplitRow>(rows: readonly T[]):
     const fp = car.fixedParts;
     const gps = byDays(fp?.gpsCents ?? 0);
     const commercial = byDays(fp?.commercialCents ?? 0);
-    const renter = byDays(fp?.renterCents ?? 0);
+    // A rental-scoped fixed cost (a Renter Policy) goes to that rental's own row only. Whatever renter
+    // insurance is not one of these bookings' own policies keeps the days-rented share.
+    const renterTotal = fp?.renterCents ?? 0;
+    const ownPolicy = bookings.map((b) => b.renterPolicyCents);
+    const ownKnown = ownPolicy.every((c) => typeof c === "number");
+    const ownSum = ownKnown ? ownPolicy.reduce((a, c) => a + (c ?? 0), 0) : 0;
+    const renter = ownKnown && ownSum <= renterTotal
+      ? byDays(renterTotal - ownSum).map((c, i) => c + (ownPolicy[i] ?? 0))
+      : byDays(renterTotal);
     const reserve = byDays(fp?.reserveCents ?? 0);
     const fixedLoose = byDays(p.fixedCents - ((fp?.gpsCents ?? 0) + (fp?.commercialCents ?? 0) + (fp?.renterCents ?? 0)));
     const goal = car.projected ? shareCents(car.projected.goalCents, booked, currentAt) : null;

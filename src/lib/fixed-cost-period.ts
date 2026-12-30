@@ -97,6 +97,11 @@ export type PeriodFixed = {
   overheadCommercial: number;
   overheadGps: number;
   spare: number;
+  /**
+   * Each rental-scoped renter policy's share of its car's renter cost, in dollars: byCarRental[vehicleId][rentalId].
+   * The rentals on a car add up to byCar[vehicleId].renter (largest remainder on the cents).
+   */
+  byCarRental: Record<string, Record<string, number>>;
 };
 
 /**
@@ -125,6 +130,7 @@ export function periodFixedCosts(input: {
   let overheadGps = 0;
   // Every renter policy day in the period; the days not on a car (before the rental, after it, onboarding) are overhead.
   let renterRaw = 0;
+  const rentalRaw: Record<string, Record<string, number>> = {};
   const dailyFleet = input.fleetMonthly / dim;
   for (let day = input.from; day <= input.through; day = addDay(day)) {
     if (day.slice(0, 7) !== input.month) continue;
@@ -151,7 +157,11 @@ export function periodFixedCosts(input: {
       const daily = policy.monthly / dim;
       const car = vehicleId ? input.cars.find((c) => c.vehicleId === vehicleId) : undefined;
       renterRaw += daily;
-      if (car && !isOnboardingVehicle(car.status) && byCar[vehicleId!]) byCar[vehicleId!]!.renter += daily;
+      if (car && !isOnboardingVehicle(car.status) && byCar[vehicleId!]) {
+        byCar[vehicleId!]!.renter += daily;
+        const mine = (rentalRaw[vehicleId!] ??= {});
+        mine[policy.rentalId] = (mine[policy.rentalId] ?? 0) + daily;
+      }
     }
   }
   let spare = input.spareMonthly;
@@ -191,7 +201,20 @@ export function periodFixedCosts(input: {
     const last = commercialIds.find((id) => byCar[id]!.commercial > 0) ?? commercialIds[0]!;
     byCar[last]!.commercial = round2(byCar[last]!.commercial + drift);
   }
-  return { byCar, overheadCommercial: round2(overheadCommercial + renterOverhead), overheadGps: round2(overheadGps), spare: round2(spare) };
+  const byCarRental: PeriodFixed["byCarRental"] = {};
+  for (const [vehicleId, mine] of Object.entries(rentalRaw)) {
+    const ids = Object.keys(mine);
+    const target = Math.round((byCar[vehicleId]?.renter ?? 0) * 100);
+    const raw = ids.map((id) => Math.max(0, mine[id]!) * 100);
+    const sum = raw.reduce((a, b) => a + b, 0);
+    const scaled = sum > 0 ? raw.map((v) => (v / sum) * target) : raw.map(() => 0);
+    const out = scaled.map(Math.floor);
+    let left = target - out.reduce((a, b) => a + b, 0);
+    const order = scaled.map((v, i) => ({ i, r: v - Math.floor(v) })).sort((a, b) => b.r - a.r || a.i - b.i);
+    for (let k = 0; left > 0 && order.length; k = (k + 1) % order.length, left -= 1) out[order[k]!.i]! += 1;
+    byCarRental[vehicleId] = Object.fromEntries(ids.map((id, i) => [id, out[i]! / 100]));
+  }
+  return { byCar, byCarRental, overheadCommercial: round2(overheadCommercial + renterOverhead), overheadGps: round2(overheadGps), spare: round2(spare) };
 }
 
 export function fleetPolicyMonthly(items: readonly FixedCostItem[]): { monthly: number; notes: string | null } {

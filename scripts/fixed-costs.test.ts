@@ -932,7 +932,7 @@ describe("Below shows how far under the goal (Dolmar t851u) and Rent shows the w
     expect(panel).not.toContain("Under</");
     expect(panel).toContain('data-testid="fixed-cost-rent-weekly"');
     expect(panel).toContain("{wholeDollars(car.expectedRevenue)}{C.perMonth}");
-    expect(panel).toContain("{wholeDollars(car.listedWeeklyRate)}{C.perWeek}");
+    expect(panel).toContain("{wholeDollars(car.weeklyRate)}{C.perWeek}");
     expect(panel).toContain("{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}");
     expect(FIXED_COSTS_COPY.goalBelowTip).toBe("below goal");
     expect(FIXED_COSTS_COPY.perMonth).toBe("/mo");

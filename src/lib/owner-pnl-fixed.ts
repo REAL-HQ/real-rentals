@@ -175,6 +175,8 @@ export type FixedMonth = FixedSegment & { cars: FixedMonthCar[] };
 export type FixedForWindow = {
   line: FixedLineCents;
   byCar: Record<string, FixedLineCents>;
+  /** Renter Insurance cents on each car by the rental whose policy it is: byCarRental[vehicleId][rentalId]. */
+  byCarRental: Record<string, Record<string, number>>;
   months: FixedMonth[];
 };
 
@@ -199,6 +201,7 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
 
   return function fixedFor(window: Pick<OwnerPnlWindow, "from" | "through">, revenueKnown: boolean, vehicleId: string | null): FixedForWindow {
     const byCar: Record<string, FixedLineCents> = {};
+    const byCarRental: Record<string, Record<string, number>> = {};
     const months: FixedMonth[] = [];
     let line = ZERO_FIXED_LINE;
     // A month still running is read through today: its fixed costs are already in full (booked on the 1st), its reserve is by the day.
@@ -249,6 +252,11 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
         };
         carLine.totalCents = carLine.commercialCents + carLine.renterCents + carLine.gpsCents + carLine.reserveCents;
         byCar[car.vehicleId] = addFixedLines(byCar[car.vehicleId] ?? ZERO_FIXED_LINE, carLine);
+        const mine = priced ? period?.byCarRental[car.vehicleId] : undefined;
+        if (mine) {
+          const into = (byCarRental[car.vehicleId] ??= {});
+          for (const [rentalId, dollars] of Object.entries(mine)) into[rentalId] = (into[rentalId] ?? 0) + cents(dollars);
+        }
         line = addFixedLines(line, carLine);
       }
       if (!vehicleId && seg.costFraction) {
@@ -259,6 +267,6 @@ export function makeFixedCalculator(input: { basis: FixedPnlBasis; directory: Ow
       }
       months.push({ ...seg, cars: monthCars });
     }
-    return { line, byCar, months };
+    return { line, byCar, byCarRental, months };
   };
 }

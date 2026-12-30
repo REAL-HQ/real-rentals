@@ -42,6 +42,14 @@ import {
   withTrackerCount,
 } from "@/lib/fixed-costs";
 
+/** "Incl. $35 Waiver": the Damage Waiver part of a booking's weekly rate, as By Vehicle prints it. */
+export function waiverText(waiverWeekly: number | null | undefined): string | null {
+  if (waiverWeekly == null || !Number.isFinite(waiverWeekly) || waiverWeekly <= 0) return null;
+  const cents = Math.round(waiverWeekly * 100);
+  const amount = cents % 100 === 0 ? `${cents / 100}` : (cents / 100).toFixed(2);
+  return `Incl. $${amount} Waiver`;
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 import { LinkedVehicleCell } from "./VehicleCell";
 import { vehicleSortText } from "@/lib/admin-table-sort";
@@ -474,9 +482,14 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                           <span className="block whitespace-nowrap" title={car.rentSource === "monthly" ? `${money(car.expectedRevenue)} ${C.rentMonthly}` : `${money(car.expectedRevenue)} ${C.rentFromWeekly}`}>{wholeDollars(car.expectedRevenue)}{C.perMonth}</span>
                         )}
                         {car.rentSource === "monthly" ? (
-                          car.listedWeeklyRate != null ? <span className="block whitespace-nowrap text-[11px] text-[#55555E]" data-testid="fixed-cost-rent-weekly" title={money(car.listedWeeklyRate)}>{wholeDollars(car.listedWeeklyRate)}{C.perWeek}</span> : null
+                          car.weeklyRate != null ? (
+                            <span className="block whitespace-nowrap text-[11px] text-[#55555E]" data-testid="fixed-cost-rent-weekly" title={money(car.weeklyRate)}>
+                              {wholeDollars(car.weeklyRate)}{C.perWeek}
+                              {waiverText(car.waiverWeekly) ? <span className="block whitespace-nowrap" data-testid="fixed-cost-rent-waiver">{waiverText(car.waiverWeekly)}</span> : null}
+                            </span>
+                          ) : null
                         ) : car.rentSource === "weekly" && car.weeklyRate != null ? (
-                          <span className="block whitespace-nowrap text-[11px]" style={{ color: STATUS_TEXT.yellow }} data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}</span>
+                          <span className="block whitespace-nowrap text-[11px]" style={{ color: STATUS_TEXT.yellow }} data-testid="fixed-cost-rent-source" title={`${money(car.weeklyRate)} / wk, ${C.rentFromWeekly}`}>{C.fromWeekly} {wholeDollars(car.weeklyRate)}{C.perWeek}{waiverText(car.waiverWeekly) ? <span className="block whitespace-nowrap" data-testid="fixed-cost-rent-waiver">{waiverText(car.waiverWeekly)}</span> : null}</span>
                         ) : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{car.gps == null ? "-" : car.gps === 0 ? C.noGps : money(car.gps)}</td>

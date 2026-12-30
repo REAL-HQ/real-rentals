@@ -80,6 +80,8 @@ export type LedgerRental = {
   autopayNextChargeOn?: string | null;
   /** Final balance left after a return (rentals.balance_due_cents). */
   balanceDueCents?: number | string | null;
+  /** rentals.reservation_deposit_status: "applied" when the Reservation Fee was credited to week 1. */
+  reservationDepositStatus?: string | null;
 };
 
 const str = (v: unknown): string | null => (v == null ? null : String(v));
@@ -123,6 +125,7 @@ export function ledgerRentalFromRow(r: Record<string, unknown>): LedgerRental {
     stripeSubscriptionId: str(r.stripe_subscription_id),
     autopayNextChargeOn: str(r.autopay_next_charge_on),
     balanceDueCents: (r.balance_due_cents as number | string | null) ?? null,
+    reservationDepositStatus: str(r.reservation_deposit_status),
   };
 }
 
@@ -131,7 +134,7 @@ export const LEDGER_PAYMENT_COLUMNS =
   "id,rental_id,driver_id,vehicle_id,type,reason,notes,status,amount,balance_due,late_fees,net_collected,refunded_amount,due_date,paid_date,stripe_paid_at,created_at,stripe_invoice_id,stripe_payment_intent_id,failure_reason";
 /** Columns every ledger read selects from rentals. */
 export const LEDGER_RENTAL_COLUMNS =
-  "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents";
+  "id,status,driver_id,application_id,vehicle_id,start_date,end_date,weekly_rate,next_payment_due,autopay_active,stripe_subscription_id,autopay_next_charge_on,balance_due_cents,reservation_deposit_status";
 
 // ---------------------------------------------------------------------------
 // Charge kinds
