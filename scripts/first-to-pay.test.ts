@@ -32,8 +32,11 @@ const HOLDING = ["pending_reservation", "reserved", "on_hold", "active"];
 function fakeDb(seed: Record<string, Row[]> = {}) {
   const state: Record<string, Row[]> = JSON.parse(JSON.stringify(seed));
   const conflicts: string[] = [];
+  const flags = { oldSourceCheck: false };
   function violates(table: string, row: Row, rows: Row[], self?: Row): string | null {
     if (table === "rentals" && HOLDING.includes(row.status) && rows.some((r) => r !== self && r.vehicle_id === row.vehicle_id && HOLDING.includes(r.status))) return "rentals_one_holding_per_vehicle_idx";
+    if (table === "application_waitlist_holds" && !row.removed_at && rows.some((r) => r !== self && !r.removed_at && r.application_id === row.application_id)) return "application_waitlist_holds_one_active";
+    if (table === "waitlist_car_available_jobs" && rows.some((r) => r !== self && r.application_id === row.application_id && r.opening_key === row.opening_key)) return "waitlist_car_available_jobs_one_per_opening";
     if (table === "car_taken_notice_jobs" && rows.some((r) => r !== self && r.agreement_id === row.agreement_id)) return "car_taken_notice_jobs_one_per_agreement";
     return null;
   }
@@ -64,6 +67,9 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
       const rows = state[table];
       if (op === "insert") {
         const row = { id: payload.id ?? `${table}-${++seq}`, ...payload };
+        if (table === "application_waitlist_holds" && flags.oldSourceCheck && !["manual", "auto_capacity"].includes(row.source ?? "manual")) {
+          return { data: null, error: { code: "23514", message: 'new row for relation "application_waitlist_holds" violates check constraint "application_waitlist_holds_source_check"' } };
+        }
         const bad = violates(table, row, rows);
         if (bad) { conflicts.push(bad); return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint "${bad}"` } }; }
         rows.push(row);
@@ -83,7 +89,7 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
     }
     return q;
   }
-  return { from, state, conflicts };
+  return { from, state, conflicts, flags };
 }
 
 const CAR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -126,25 +132,18 @@ function world(opts: { switchOn?: boolean; extraCar?: boolean; paid?: string[] }
 }
 
 const NO_STRIPE = { stripe: null } as const;
+const nameOf = (db: any, id: string) => db.state.applications.find((a: any) => a.id === id)?.full_name ?? null;
 
 describe("the text", () => {
-  test("both variants: plain, Reservation Fee, signed Real Rentals, no dashes, no insurer, no plate", () => {
-    const withCars = FTP.carTakenSms(1);
-    const noCars = FTP.carTakenSms(0);
-    const many = FTP.carTakenSms(3);
-    expect(withCars).toBe("Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is no longer available. But don't worry, we have another car available for you! If you still want to move forward and reserve it, just reply here and we'll send you an updated agreement. Don't let this one get away! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.");
-    expect(noCars).toBe("Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is no longer available. We don't have another car open right now. If you still want to move forward, just reply here and we'll send you an updated agreement as soon as a car opens up. Be ready to move fast next time! Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.");
-    expect(many).toContain("we have 3 other cars available for you!");
-    expect(many).toContain("reserve one of them, just reply here");
-    // Says someone else paid first and nothing about who; fits in 3 text segments (153 characters each).
-    expect(withCars).toContain("Another driver beat you to it and paid the Reservation Fee first");
-    for (const t of [withCars, noCars, many]) {
-      expect(t.startsWith("Real Rentals:")).toBe(true);
-      expect(t).toContain("Reservation Fee");
-      expect(t).not.toMatch(/deposit|\u2014|\u2013|kill|GPS|tracker|Progressive|Geico|broker|TEST01/i);
-      expect(t.length).toBeLessThanOrEqual(459);
+  test("Dolmar's approved Car Taken text (Dec 29 2026): first name, first come first served, no position, STOP line", () => {
+    const named = FTP.carTakenSms("Bea Hart");
+    const none = FTP.carTakenSms(null);
+    expect(named).toBe("Hi Bea, it's Real Rentals. Sorry, the car you applied for was just rented by someone else. Good news: we're adding more cars and SUVs soon. If you're still interested, we'll keep you on our waitlist and text you when one is ready. It's first come, first served, so the first approved renter to sign and pay the $50 reservation fee gets it, and that fee goes toward your first week's rent. Reply STOP to opt out.");
+    expect(none.startsWith("Hi there, it's Real Rentals.")).toBe(true);
+    for (const t of [named, none]) {
+      expect(t).not.toMatch(/deposit|\u2014|kill|GPS|tracker|Progressive|Geico|broker|TEST01|autopay|card on file|#\s?\d|first in line|waitlist order/i);
+      expect(t.endsWith("Reply STOP to opt out.")).toBe(true);
     }
-    expect(noCars).not.toContain("another car available");
   });
 });
 
@@ -233,19 +232,19 @@ describe("after the winner pays", () => {
     expect(first.queued).toBe(2);
     expect(db.state.car_taken_notice_jobs).toHaveLength(2);
     expect(sent).toHaveLength(2);
-    expect(sent[0].body).toBe(FTP.carTakenSms(0));
+    expect(sent[0].body).toBe(FTP.carTakenSms(nameOf(db, sent[0].applicationId)));
     const again = await settleCarTaken(db, { vehicleId: CAR, winnerApplicationId: A, winnerRentalId: "r-a" }, { now: DAY, ...NO_STRIPE, sendSms });
     expect(again.queued).toBe(0);
     expect(db.state.car_taken_notice_jobs).toHaveLength(2);
     expect(sent).toHaveLength(2);
   });
 
-  test("the other-car line appears when another car is Available", async () => {
+  test("the Car Taken text never names another car or plate", async () => {
     const db = fakeDb(world({ switchOn: true, extraCar: true }));
     db.state.rentals.push({ id: "r-a", vehicle_id: CAR, application_id: A, driver_id: UA, status: "pending_reservation" });
     const sent: any[] = [];
     await settleCarTaken(db, { vehicleId: CAR, winnerApplicationId: A, winnerRentalId: "r-a" }, { now: DAY, ...NO_STRIPE, sendSms: async (_a, m) => { sent.push(m); return true; } });
-    expect(sent[0].body).toBe(FTP.carTakenSms(1));
+    expect(sent[0].body).toBe(FTP.carTakenSms(nameOf(db, sent[0].applicationId)));
     expect(sent[0].body).not.toContain("TEST02");
   });
 
@@ -291,10 +290,10 @@ describe("send window", () => {
     const late = await processCarTakenNotices(db, { now: NIGHT, sendSms, gate: "send" });
     expect(late.sent).toBe(0);
     const morning = new Date("2026-11-30T13:05:00.000Z");
-    const out = await processCarTakenNotices(db, { now: morning, sendSms, gate: "send", countOtherCars: async () => 0 });
+    const out = await processCarTakenNotices(db, { now: morning, sendSms, gate: "send" });
     expect(out.sent).toBe(2);
     expect(sent).toHaveLength(2);
-    expect(db.state.car_taken_notice_jobs.every((j) => j.sent_at && j.body === FTP.carTakenSms(0))).toBe(true);
+    expect(db.state.car_taken_notice_jobs.every((j) => j.sent_at && j.body === FTP.carTakenSms(nameOf(db, j.application_id)))).toBe(true);
     const twice = await processCarTakenNotices(db, { now: morning, sendSms, gate: "send" });
     expect(twice.sent).toBe(0);
   });
@@ -369,11 +368,11 @@ describe("staff view and switch", () => {
     expect(FTP.summarizeSameCar({ agreements: [{ id: "x", application_id: A, vehicle_id: CAR, status: "sent", sent_at: SENT, metadata: {} }], names: {}, winnerApplicationId: null, now: DAY }).show).toBe(false);
   });
 
-  test("Back Office > Automations has Car Taken Text, Off by default, with both texts", () => {
+  test("Back Office > Automations has Car Taken Text, Off by default, with name and no-name previews", () => {
     const def = AUTOMATIONS.find((a) => a.key === FTP.CAR_TAKEN_AUTOMATION_KEY)!;
     expect(def.title).toBe("Car Taken Text");
     expect(isDefaultOff(def.key)).toBe(true);
-    expect(def.smsPreviews?.map((p) => p.body)).toEqual([FTP.carTakenSms(1), FTP.carTakenSms(0)]);
+    expect(def.smsPreviews?.map((p) => p.body)).toEqual([FTP.carTakenSms("Jordan Smith"), FTP.carTakenSms(null)]);
     expect(isBotOutreachKind(FTP.CAR_TAKEN_SMS_KIND)).toBe(true);
     expect(readFileSync("src/routes/api/public/cron/automations.ts", "utf8")).toContain("processCarTakenNotices");
     expect(readFileSync("src/components/admin/AutomationsCatalog.tsx", "utf8")).toContain("data-sms-preview");
@@ -384,5 +383,166 @@ describe("staff view and switch", () => {
     expect(sql).toContain("DROP INDEX IF EXISTS public.applications_one_approved_per_vehicle");
     expect(sql).toContain("rentals_one_holding_per_vehicle_idx");
     expect(sql).toContain("car_taken_notice_jobs_one_per_agreement");
+  });
+});
+
+// ---- Car Taken waitlist follow-up (Dolmar, Dec 29 2026) ----------------------
+const WT = await import("../src/lib/waitlist-texts");
+const FC = await import("../src/lib/fleet-capacity");
+const { queueCarAvailableTexts, processCarAvailableTexts } = await import("../src/lib/fleet-capacity.server");
+
+describe("waitlist text templates", () => {
+  test("fills {First Name} with the first name, or Hi there with none", () => {
+    expect(WT.fillWaitlistText(WT.CAR_TAKEN_TEXT_DEFAULT, "  Selena Levene-Burke ")).toMatch(/^Hi Selena, it's Real Rentals\. Sorry/);
+    expect(WT.fillWaitlistText(WT.CAR_TAKEN_TEXT_DEFAULT, "")).toMatch(/^Hi there, it's Real Rentals\. Sorry/);
+    expect(WT.fillWaitlistText(WT.CAR_TAKEN_TEXT_DEFAULT, null)).toMatch(/^Hi there, it's Real Rentals\./);
+    expect(WT.fillWaitlistText(WT.CAR_AVAILABLE_TEXT_DEFAULT, "Tim Lawrence")).toBe("Hi Tim, it's Real Rentals. Good news: a car just opened up! It's first come, first served, so the first approved renter to sign and pay the $50 reservation fee gets it, and that fee goes toward your first week's rent. Reply here if you're still interested and we'll send your agreement. Reply STOP to opt out.");
+  });
+  test("a saved template is used; a bad one falls back to the default", () => {
+    const saved = "Hi {First Name}, it's Real Rentals. That car is gone, sorry. Reply STOP to opt out.";
+    expect(FTP.carTakenSms("Anis Denden", saved)).toBe("Hi Anis, it's Real Rentals. That car is gone, sorry. Reply STOP to opt out.");
+    expect(FTP.carTakenSms("Anis Denden", "You're #2 in line. Reply STOP to opt out.")).toBe(FTP.carTakenSms("Anis Denden"));
+    expect(WT.mergeWaitlistTextTemplates({ carTaken: saved, carAvailable: "no stop line" })).toEqual({ carTaken: saved, carAvailable: WT.CAR_AVAILABLE_TEXT_DEFAULT });
+  });
+  test("save rules refuse a position, autopay, an em dash, a missing STOP line or an unknown token", () => {
+    expect(WT.waitlistTextProblem(WT.CAR_TAKEN_TEXT_DEFAULT)).toBeNull();
+    expect(WT.waitlistTextProblem(WT.CAR_AVAILABLE_TEXT_DEFAULT)).toBeNull();
+    expect(WT.waitlistTextProblem("You're #3. Reply STOP to opt out.")).toMatch(/position/);
+    expect(WT.waitlistTextProblem("You're first in line. Reply STOP to opt out.")).toMatch(/position/);
+    expect(WT.waitlistTextProblem("Autopay is on. Reply STOP to opt out.")).toMatch(/autopay/);
+    expect(WT.waitlistTextProblem("Hi \u2014 there. Reply STOP to opt out.")).toMatch(/em dash/);
+    expect(WT.waitlistTextProblem("Hi there.")).toMatch(/STOP/);
+    expect(WT.waitlistTextProblem("Hi {first_name}. Reply STOP to opt out.")).toMatch(/Unknown token/);
+  });
+  test("processCarTakenNotices uses the saved Car Taken template with the first name", async () => {
+    const db = fakeDb(world({ switchOn: true }));
+    db.state.app_settings.push({ key: WT.WAITLIST_TEXT_TEMPLATES_KEY, value: { carTaken: "Hi {First Name}, it's Real Rentals. Custom. Reply STOP to opt out." } });
+    db.state.rentals.push({ id: "r-a", vehicle_id: CAR, application_id: A, driver_id: UA, status: "pending_reservation" });
+    const sent: any[] = [];
+    await settleCarTaken(db, { vehicleId: CAR, winnerApplicationId: A, winnerRentalId: "r-a" }, { now: DAY, ...NO_STRIPE, sendSms: async (_a, m) => { sent.push(m); return true; } });
+    expect(sent.map((m) => m.body).sort()).toEqual(["Hi Bea, it's Real Rentals. Custom. Reply STOP to opt out.", "Hi Cy, it's Real Rentals. Custom. Reply STOP to opt out."]);
+  });
+});
+
+describe("Car Taken applicants join the waitlist", () => {
+  test("each loser gets one car_taken hold, stays Approved, no joined notice; a re-run adds nothing", async () => {
+    const db = fakeDb(world({ switchOn: false }));
+    db.state.rentals.push({ id: "r-a", vehicle_id: CAR, application_id: A, driver_id: UA, status: "pending_reservation" });
+    const r = await settleCarTaken(db, { vehicleId: CAR, winnerApplicationId: A, winnerRentalId: "r-a" }, { now: DAY, ...NO_STRIPE });
+    expect(r.waitlisted.sort()).toEqual([B, C]);
+    const holds = db.state.application_waitlist_holds;
+    expect(holds.map((h) => [h.application_id, h.source, h.added_by ?? null]).sort()).toEqual([[B, "car_taken", null], [C, "car_taken", null]]);
+    expect(holds.some((h) => h.application_id === A)).toBe(false);
+    expect(db.state.applications.filter((a) => a.id !== A).every((a) => a.status === "approved")).toBe(true);
+    expect(db.state.waitlist_notice_jobs ?? []).toHaveLength(0);
+    const again = await settleCarTaken(db, { vehicleId: CAR, winnerApplicationId: A, winnerRentalId: "r-a" }, { now: DAY, ...NO_STRIPE });
+    expect(again.waitlisted).toEqual([]);
+    expect(db.state.application_waitlist_holds).toHaveLength(2);
+  });
+  test("an open hold or a holding rental is never doubled", async () => {
+    const db = fakeDb(world({ switchOn: false }));
+    db.state.rentals.push({ id: "r-a", vehicle_id: CAR, application_id: A, driver_id: UA, status: "pending_reservation" });
+    db.state.application_waitlist_holds = [{ id: "h-b", application_id: B, source: "manual", added_by: UA, removed_at: null }];
+    db.state.rentals.push({ id: "r-c", vehicle_id: CAR2, application_id: C, driver_id: UC, status: "reserved" });
+    const out = await (await import("../src/lib/first-to-pay.server")).enrollCarTakenWaitlist(db, B, DAY);
+    expect(out).toBe("already_held");
+    expect(await (await import("../src/lib/first-to-pay.server")).enrollCarTakenWaitlist(db, C, DAY)).toBe("renting");
+    expect(db.state.application_waitlist_holds).toHaveLength(1);
+  });
+  test("before the migration the CHECK refuses car_taken: logged, falls back to auto_capacity", async () => {
+    const db = fakeDb(world({ switchOn: false }));
+    db.flags.oldSourceCheck = true;
+    db.state.rentals.push({ id: "r-a", vehicle_id: CAR, application_id: A, driver_id: UA, status: "pending_reservation" });
+    const r = await settleCarTaken(db, { vehicleId: CAR, winnerApplicationId: A, winnerRentalId: "r-a" }, { now: DAY, ...NO_STRIPE });
+    expect(r.waitlisted.sort()).toEqual([B, C]);
+    expect(db.state.application_waitlist_holds.every((h) => h.source === "auto_capacity")).toBe(true);
+  });
+});
+
+describe("Car Available text to the waitlist", () => {
+  const ON = { switchOn: false };
+  function wl() {
+    const db = fakeDb(world(ON));
+    db.state.application_waitlist_holds = [
+      { id: "h-b", application_id: B, source: "car_taken", added_by: null, removed_at: null },
+      { id: "h-c", application_id: C, source: "auto_capacity", added_by: null, removed_at: null },
+      { id: "h-a", application_id: A, source: "manual", added_by: UA, removed_at: "2026-11-01T00:00:00Z", removed_by: UA },
+    ];
+    db.state.waitlist_car_available_jobs = [];
+    return db;
+  }
+  test("switch is a new Automations card, Off by default, with no-position previews", () => {
+    const def = AUTOMATIONS.find((a) => a.key === FC.WAITLIST_CAR_AVAILABLE_AUTOMATION_KEY)!;
+    expect(def.title).toBe("Waitlist Car Available Text");
+    expect(isDefaultOff(def.key)).toBe(true);
+    expect(def.smsPreviews?.map((p) => p.body)).toEqual([WT.fillWaitlistText(WT.CAR_AVAILABLE_TEXT_DEFAULT, "Jordan Smith"), WT.fillWaitlistText(WT.CAR_AVAILABLE_TEXT_DEFAULT, null)]);
+    expect(isBotOutreachKind(FC.WAITLIST_CAR_AVAILABLE_SMS_KIND)).toBe(true);
+    expect(readFileSync("src/routes/api/public/cron/automations.ts", "utf8")).toContain("processCarAvailableTexts");
+  });
+  test("switch Off: nothing queued or sent", async () => {
+    const db = wl();
+    const out = await queueCarAvailableTexts(db, { openingKey: "car:1", now: DAY, gate: "off", sendSms: async () => { throw new Error("sent while off"); } });
+    expect(out.queued).toBe(0);
+    expect(db.state.waitlist_car_available_jobs).toHaveLength(0);
+    const p = await processCarAvailableTexts(db, { now: DAY, gate: "off" });
+    expect(p.sent).toBe(0);
+  });
+  test("everyone with an open hold gets one text at once; the same opening never resends", async () => {
+    const db = wl();
+    const sent: any[] = [];
+    const sendSms = async (_a: any, m: any) => { sent.push(m); return true; };
+    const first = await queueCarAvailableTexts(db, { openingKey: "car:1", vehicleId: CAR, now: DAY, gate: "send", sendSms });
+    expect(first.queued).toBe(2);
+    expect(sent.map((m) => m.applicationId).sort()).toEqual([B, C]);
+    expect(sent.find((m) => m.applicationId === B).body).toBe(WT.fillWaitlistText(WT.CAR_AVAILABLE_TEXT_DEFAULT, "Bea Long"));
+    const again = await queueCarAvailableTexts(db, { openingKey: "car:1", vehicleId: CAR, now: DAY, gate: "send", sendSms });
+    expect(again.queued).toBe(0);
+    expect(again.skipped.map((x) => x.reason)).toEqual(["already_queued", "already_queued"]);
+    expect(await processCarAvailableTexts(db, { now: DAY, gate: "send", sendSms })).toMatchObject({ sent: 0 });
+    expect(sent).toHaveLength(2);
+    for (const m of sent) expect(m.body).not.toMatch(/#\s?\d|first in line|waitlist order|position/i);
+  });
+  test("no consent or already renting is skipped; at night it waits for 8 AM ET", async () => {
+    const db = wl();
+    db.state.applications.find((a) => a.id === B)!.sms_consent = false;
+    const sent: any[] = [];
+    const sendSms = async (_a: any, m: any) => { sent.push(m); return true; };
+    const out = await queueCarAvailableTexts(db, { openingKey: "car:2", now: NIGHT, gate: "send", sendSms });
+    expect(out.skipped.map((x) => x.reason)).toEqual(["no_sms_consent"]);
+    expect(sent).toHaveLength(0);
+    expect(db.state.waitlist_car_available_jobs.map((j) => j.scheduled_for)).toEqual([NEXT_8AM]);
+    const morning = new Date("2026-11-30T13:05:00.000Z");
+    expect((await processCarAvailableTexts(db, { now: morning, gate: "send", sendSms })).sent).toBe(1);
+    db.state.rentals.push({ id: "r-c", vehicle_id: CAR, application_id: C, driver_id: UC, status: "active" });
+    const next = await queueCarAvailableTexts(db, { openingKey: "car:3", now: DAY, gate: "send", sendSms });
+    expect(next.skipped.map((x) => x.reason).sort()).toEqual(["no_sms_consent", "renting"]);
+  });
+  test("missing table (migration not applied) queues nothing and does not throw", async () => {
+    const db = wl();
+    const real = db.from;
+    (db as any).from = (t: string) => t === "waitlist_car_available_jobs"
+      ? { insert: () => Promise.resolve({ data: null, error: { code: "42P01", message: 'relation "waitlist_car_available_jobs" does not exist' } }) }
+      : real(t);
+    const out = await queueCarAvailableTexts(db, { openingKey: "car:4", now: DAY, gate: "send", sendSms: async () => true });
+    expect(out.queued).toBe(0);
+    expect(out.skipped.every((x) => x.reason === "migration_missing")).toBe(true);
+  });
+});
+
+describe("first come, first served everywhere", () => {
+  test("no renter text, preview or card note gives a waitlist position", () => {
+    const texts = [
+      WT.CAR_TAKEN_TEXT_DEFAULT, WT.CAR_AVAILABLE_TEXT_DEFAULT,
+      FTP.carTakenSms("Jordan Smith"), FTP.carTakenSms(null),
+      FC.waitlistJoinedSms(4), FC.waitlistJoinedPlain(4),
+      FC.waitlistJoinedEmailHtml({ fullName: "Jo Ann", position: 4, companyPhone: "x" }).html.replace(/<[^>]+>/g, " ").replace(/&#\d+;/g, "'"),
+      ...AUTOMATIONS.flatMap((a) => (a.smsPreviews ?? []).map((p) => p.body)),
+    ];
+    for (const t of texts) expect(t).not.toMatch(/#\s?\d|first in line|waitlist order|spot number/i);
+    for (const key of ["car_taken_notice", "waitlist_joined_notice", "waitlist_car_available"]) {
+      const def = AUTOMATIONS.find((a) => a.key === key)!;
+      expect(def.note ?? "").not.toMatch(/spot number|#\s?\d|waitlist order/i);
+    }
+    expect(FC.vehicleAvailableAlertCopy({ vehicleLabel: "Car", count: 2, waitlist: [{ position: 1, name: "A B" }, { position: 2, name: "C D" }] }).lines.join(" ")).not.toMatch(/#\d/);
   });
 });

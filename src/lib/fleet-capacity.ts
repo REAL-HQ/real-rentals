@@ -97,19 +97,28 @@ export const WAITLIST_JOINED_EMAIL_WORKFLOW = "application_waitlist_joined";
 export const WAITLIST_JOINED_AUTOMATION_KEY = "waitlist_joined_notice";
 export const WAITLIST_JOINED_SMS_KIND = "waitlist_joined";
 
-export function waitlistJoinedPlain(position: number): string {
-  const n = Number.isInteger(position) && position > 0 ? position : 1;
-  return `No cars are available right now, but you're #${n} on our waitlist. You'll be the first contacted when a car comes back or we add one to the fleet.`;
+/** Car Available text to everyone on the waitlist (Dolmar, Dec 29 2026). Default Off. */
+export const WAITLIST_CAR_AVAILABLE_AUTOMATION_KEY = "waitlist_car_available";
+export const WAITLIST_CAR_AVAILABLE_SMS_KIND = "waitlist_car_available";
+export const WAITLIST_CAR_AVAILABLE_JOBS_TABLE = "waitlist_car_available_jobs";
+
+/** One key per opening: the car (or fleet) and the minute capacity left 0. */
+export function carOpeningKey(vehicleId: string | null | undefined, at: Date): string {
+  return `${vehicleId || "fleet"}:${at.toISOString().slice(0, 16)}`;
+}
+
+export function waitlistJoinedPlain(_position?: number): string {
+  return "No cars are available right now, but you're on our waitlist. We'll reach out when a car comes back or we add one to the fleet. It's first come, first served, so the first approved renter to sign and pay the $50 reservation fee gets it, and that fee goes toward your first week's rent.";
 }
 
 /**
- * The waitlist text (fun version, Dolmar t859u). The email keeps
+ * The waitlist text (fun version, Dolmar t859u). First come, first served
+ * (Dolmar, Dec 29 2026): never a position number or "waitlist order". The email keeps
  * waitlistJoinedPlain as its body; the text adds the company name and the
  * STOP line, which the plain sentence never had.
  */
-export function waitlistJoinedSms(position: number): string {
-  const n = Number.isInteger(position) && position > 0 ? position : 1;
-  return `REAL RENTALS: Good news, you're #${n} on our waitlist! All our cars are out on the road right now, but we'll reach out in waitlist order as soon as one comes back or we add one to the fleet. Reply STOP to opt out.`;
+export function waitlistJoinedSms(_position?: number): string {
+  return "REAL RENTALS: Good news, you're on our waitlist! All our cars are out on the road right now, but we'll text you as soon as one comes back or we add one to the fleet. It's first come, first served, so the first approved renter to sign and pay the $50 reservation fee gets it. Reply STOP to opt out.";
 }
 
 export function waitlistJoinedEmailHtml(input: {
@@ -159,7 +168,7 @@ export function vehicleAvailableAlertCopy(input: {
       ? "1 approved applicant is on the waitlist."
       : `${input.count} approved applicants are on the waitlist.`;
   const lines = input.waitlist.length
-    ? input.waitlist.map((w) => `#${w.position} ${String(w.name ?? "").trim() || "Applicant"}`)
+    ? input.waitlist.map((w) => String(w.name ?? "").trim() || "Applicant")
     : ["The approved waitlist is empty."];
   return { title, status, lines };
 }

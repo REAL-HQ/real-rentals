@@ -97,22 +97,23 @@ describe("approved waitlist positions", () => {
 });
 
 describe("joined copy", () => {
-  test("uses Dolmar's wording and the spot number", () => {
+  test("first come, first served (Dolmar, Dec 29 2026): no spot number, no waitlist order", () => {
     const plain = waitlistJoinedPlain(3);
     expect(plain).toBe(
-      "No cars are available right now, but you're #3 on our waitlist. You'll be the first contacted when a car comes back or we add one to the fleet.",
+      "No cars are available right now, but you're on our waitlist. We'll reach out when a car comes back or we add one to the fleet. It's first come, first served, so the first approved renter to sign and pay the $50 reservation fee gets it, and that fee goes toward your first week's rent.",
     );
     const email = waitlistJoinedEmailHtml({ fullName: "Shi Cala", position: 3, companyPhone: "(888) 000-0000" });
     expect(email.subject).toBe("You're on the REAL RENTALS waitlist");
     expect(email.html).toContain("Hi Shi");
-    expect(email.html).toContain("#3");
+    expect(email.html.replace(/<[^>]+>/g, " ").replace(/&#\d+;/g, "'")).not.toMatch(/#\s?\d/);
     expect(email.html).not.toContain("<script>");
   });
-  test("the text has the brand and STOP line; the email keeps the plain sentence (t859u)", () => {
+  test("the text has the brand and STOP line, no position; the email keeps the plain sentence (t859u)", () => {
     const sms = waitlistJoinedSms(3);
     expect(sms).toBe(
-      "REAL RENTALS: Good news, you're #3 on our waitlist! All our cars are out on the road right now, but we'll reach out in waitlist order as soon as one comes back or we add one to the fleet. Reply STOP to opt out.",
+      "REAL RENTALS: Good news, you're on our waitlist! All our cars are out on the road right now, but we'll text you as soon as one comes back or we add one to the fleet. It's first come, first served, so the first approved renter to sign and pay the $50 reservation fee gets it. Reply STOP to opt out.",
     );
+    expect(sms).not.toMatch(/#\s?\d|waitlist order|first in line/i);
     expect(sms.length).toBeLessThanOrEqual(306);
     expect(waitlistJoinedEmailHtml({ fullName: "Shi Cala", position: 3, companyPhone: "x" }).html).not.toContain("Reply STOP");
     const server = readFileSync("src/lib/fleet-capacity.server.ts", "utf8");
@@ -145,7 +146,7 @@ describe("vehicle available contract", () => {
       ],
     });
     expect(copy.title).toBe("AVAILABLE: RR-002, 2013 Ford Fusion - Call The Waitlist");
-    expect(copy.lines).toEqual(["#1 Briana Palmer", "#2 Xiomara Ramirez"]);
+    expect(copy.lines).toEqual(["Briana Palmer", "Xiomara Ramirez"]);
     expect(JSON.stringify(copy)).not.toMatch(/\d{3}[\s.-]?\d{3}[\s.-]?\d{4}/);
   });
 });

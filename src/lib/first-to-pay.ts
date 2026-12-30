@@ -9,6 +9,8 @@
  * first-to-pay.server.ts. See docs/first-to-pay.md.
  */
 
+import { CAR_TAKEN_TEXT_DEFAULT, fillWaitlistText, waitlistTextProblem } from "@/lib/waitlist-texts";
+
 /** Back Office > Automations switch for the Car Taken text. Default Off. */
 export const CAR_TAKEN_AUTOMATION_KEY = "car_taken_notice";
 /** outbound_messages kind for the text (a bot outreach kind: staff text pause holds it). */
@@ -88,31 +90,20 @@ export function inSameCarRace(a: AgreementLike, now: Date = new Date()): boolean
 }
 
 /**
- * The text each other agreement holder gets. Plain wording, no dashes, says
- * Reservation Fee (never deposit), never names an insurer, broker or tracking
- * provider, no plates and no other renter's details.
- *
- * otherCars = Available cars with a listed rate and no hold, not counting the
- * car that was just taken. 0 uses the variant without the other-car line.
+ * The Car Taken text (Dolmar, Dec 29 2026). The wording is the editable
+ * Car Taken template under Settings, Automations (waitlist-texts.ts), with
+ * {First Name} filled at send time. No first name gives "Hi there, it's
+ * Real Rentals." First come, first served: never a waitlist position.
  */
-export function carTakenSms(otherCars: number): string {
-  const n = Number.isFinite(otherCars) && otherCars > 0 ? Math.floor(otherCars) : 0;
-  // Plain characters only: an emoji would switch the text to a smaller segment size.
-  const head = "Real Rentals: Uh oh! Another driver beat you to it and paid the Reservation Fee first, so the car in your agreement is no longer available.";
-  const tail = "Once the Reservation Fee is paid, we set up insurance in your name and schedule your pickup. Reply STOP to opt out.";
-  if (n === 0) {
-    return `${head} We don't have another car open right now. If you still want to move forward, just reply here and we'll send you an updated agreement as soon as a car opens up. Be ready to move fast next time! ${tail}`;
-  }
-  const have = n === 1 ? "But don't worry, we have another car available for you!" : `But don't worry, we have ${n} other cars available for you!`;
-  const which = n === 1 ? "it" : "one of them";
-  // No reply keyword such as YES: carriers treat YES as an opt-in keyword.
-  return `${head} ${have} If you still want to move forward and reserve ${which}, just reply here and we'll send you an updated agreement. Don't let this one get away! ${tail}`;
+export function carTakenSms(fullName?: string | null, template?: string | null): string {
+  const t = template && !waitlistTextProblem(template) ? template : CAR_TAKEN_TEXT_DEFAULT;
+  return fillWaitlistText(t, fullName ?? null);
 }
 
-/** Sample texts for the Automations card (both variants). */
+/** Sample texts for the Automations card. */
 export const CAR_TAKEN_SMS_PREVIEWS: { label: string; body: string }[] = [
-  { label: "Other Cars", body: carTakenSms(1) },
-  { label: "No Cars", body: carTakenSms(0) },
+  { label: "With Name", body: carTakenSms("Jordan Smith") },
+  { label: "No Name", body: carTakenSms(null) },
 ];
 
 /** "Dec 24, 2026" in Eastern time. */

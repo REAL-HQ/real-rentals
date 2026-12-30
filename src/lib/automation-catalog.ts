@@ -23,6 +23,7 @@
 // notifications.alert_on_new / alert_on_complete fields Settings already had.
 
 import { CAR_TAKEN_SMS_PREVIEWS } from "@/lib/first-to-pay";
+import { WAITLIST_CAR_AVAILABLE_SMS_PREVIEWS } from "@/lib/waitlist-texts";
 
 export const AUTOMATION_CONTROLS_KEY = "automation_controls";
 
@@ -719,14 +720,14 @@ export const AUTOMATIONS: AutomationDef[] = [
     control: { kind: "setting" },
     previews: [],
     defaultOn: false,
-    note: "Off until turned on. Tells them no cars are available, their spot number, and that they will be first contacted when a car comes back or we add one. Never awards a car. Staff alerts when a car opens up are a separate Team Alert switch.",
+    note: "Off until turned on. Tells them no cars are available, that they are on the waitlist, and that it's first come, first served when a car comes back or we add one. Never gives a waitlist position. Never awards a car. Staff alerts when a car opens up are a separate Team Alert switch.",
   },
   {
     key: "car_taken_notice",
     title: "Car Taken Text",
     audience: "Applicants",
     channels: ["SMS"],
-    trigger: "Several agreements went out on the same car and one applicant paid the Reservation Fee first. Everyone else who had an agreement on that car gets this text, once.",
+    trigger: "Several agreements went out on the same car and one applicant paid the Reservation Fee first. Everyone else who had an agreement on that car is put on the waitlist and gets this text, once.",
     cadence: "Once per agreement, right after the winning payment. Texts wait for 8 AM to 9 PM ET.",
     emailWorkflows: [],
     cronJob: "automations-every-5-min",
@@ -734,7 +735,22 @@ export const AUTOMATIONS: AutomationDef[] = [
     previews: [],
     smsPreviews: CAR_TAKEN_SMS_PREVIEWS,
     defaultOn: false,
-    note: "Off until turned on. Off still marks their agreements Car Taken and frees them for another car; only the text is skipped (turning it on later does not send old ones). The other-car line uses the count of Available cars at send time; with none, the No Cars version goes out. Needs text consent, respects STOP, DNC, Blacklist and Pause Bots When Staff Text. Never names a plate, another renter or an insurance company. Skips anyone who already paid (staff get a Reservation Fee Paid After Car Taken alert instead). Needs migration 20261129220000_first_to_pay_reservations.sql.",
+    note: "Off until turned on. Off still marks their agreements Car Taken, frees them for another car and puts them on the waitlist; only the text is skipped (turning it on later does not send old ones). Wording is the Car Taken text under Waitlist Texts, with their first name filled in. First come, first served: never a waitlist position. Needs text consent, respects STOP, DNC, Blacklist and Pause Bots When Staff Text. Never names a plate, another renter or an insurance company. Skips anyone who already paid (staff get a Reservation Fee Paid After Car Taken alert instead). Needs migration 20261129220000_first_to_pay_reservations.sql.",
+  },
+  {
+    key: "waitlist_car_available",
+    title: "Waitlist Car Available Text",
+    audience: "Applicants",
+    channels: ["SMS"],
+    trigger: "Available cars go from none to at least one (a car comes back or is added to the fleet). Everyone on the waitlist gets this text at the same time.",
+    cadence: "Once per person per opening. Texts wait for 8 AM to 9 PM ET.",
+    emailWorkflows: [],
+    cronJob: "automations-every-5-min",
+    control: { kind: "setting" },
+    previews: [],
+    smsPreviews: WAITLIST_CAR_AVAILABLE_SMS_PREVIEWS,
+    defaultOn: false,
+    note: "Off until turned on. Wording is the Car Available text under Waitlist Texts, with their first name filled in. First come, first served: never a waitlist position. Needs text consent, respects STOP, DNC, Blacklist and Pause Bots When Staff Text. Skips anyone already renting or holding a car. Never awards a car. Needs migration 20261229210000_waitlist_car_taken.sql.",
   },
   {
     key: "staff_text_pause",

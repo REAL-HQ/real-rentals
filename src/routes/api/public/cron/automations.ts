@@ -149,5 +149,13 @@ async function handle(request: Request): Promise<Response> {
   } catch (err) {
     console.error("[first-to-pay] cron failed", err);
   }
-  return Response.json({ ok: true, ...result, heldNotices, missingItems, missingItemsAutoClose, rateAmendments, creditRetry, licenseAutoRead, leadAlertSweep, reservationFeeHolds, reservationFeeCredits, waitlistNotices, carTakenNotices });
+  // Waitlist Car Available texts (switch waitlist_car_available, default Off, 8 AM to 9 PM ET).
+  let carAvailableTexts: unknown = null;
+  try {
+    const { processCarAvailableTexts } = await import("@/lib/fleet-capacity.server");
+    carAvailableTexts = await processCarAvailableTexts(supabaseAdmin);
+  } catch (err) {
+    console.error("[capacity-waitlist] car available cron failed", err);
+  }
+  return Response.json({ ok: true, ...result, carAvailableTexts, heldNotices, missingItems, missingItemsAutoClose, rateAmendments, creditRetry, licenseAutoRead, leadAlertSweep, reservationFeeHolds, reservationFeeCredits, waitlistNotices, carTakenNotices });
 }
