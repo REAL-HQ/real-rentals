@@ -50,11 +50,15 @@ export function previousRentersLabel(count: number): string | null {
   return `+${count} prev`;
 }
 
-function rentalEnd(rental: Pick<OwnerRentalLink, "status" | "endDate">, today: string): string | null {
+function rentalEnd(rental: Pick<OwnerRentalLink, "status" | "endDate" | "startDate">, today: string): string | null {
   const end = day(rental.endDate);
   if (end) return end;
   const status = String(rental.status ?? "").trim().toLowerCase();
-  if (status === "active" || status === "rented" || !status) return today;
+  if (status === "active" || status === "rented" || !status) {
+    // An open booking that starts after today still holds the car from its first day, so it is not dropped.
+    const start = day(rental.startDate);
+    return start && start > today ? start : today;
+  }
   return null;
 }
 
@@ -177,5 +181,78 @@ export function periodRentersByCar(
       previousNames: previous.map((row) => row.name),
     });
   }
+  return out;
+}
+
+/** One booking on one car in the period: the By Vehicle table gives each its own row. */
+export type PeriodBooking = {
+  rentalId: string;
+  name: string;
+  applicationId: string | null;
+  /** First and last day on this car (the last day is today for an open booking that started). */
+  from: string;
+  through: string;
+  /** Last day on this car the period holds, counting the days still ahead of an open booking. */
+  bookedThrough: string;
+  active: boolean;
+  /** Time on this car, as the shared Vehicle & Renter cell shows it. */
+  tenure: string | null;
+};
+
+/**
+ * Every booking that had each car in [from, through], one per rental, keyed by car. A renter who swapped
+ * off a car keeps their own booking on it; a later renter on the same car is a separate booking.
+ */
+export function periodBookingsByCar(
+  directory: Pick<OwnerPnlDirectory, "rentals" | "people" | "swaps">,
+  from: string,
+  through: string,
+  today: string,
+): Map<string, PeriodBooking[]> {
+  const swaps = directory.swaps ?? [];
+  const periodHasToday = from <= today && today <= through;
+  const out = new Map<string, PeriodBooking[]>();
+  for (const rental of directory.rentals) {
+    const name = personName(directory, rental);
+    if (!name) continue;
+    const start = day(rental.startDate);
+    if (!start) continue;
+    const ran = rentalRan(rental.status);
+    const holding = periodHasToday && (HOLDING_RENTAL_STATUSES as readonly string[]).includes(String(rental.status ?? "").trim().toLowerCase());
+    if (!ran && !holding) continue;
+    const end = ran ? rentalEnd(rental, today) : (start <= today ? today : start);
+    if (!end) continue;
+    const spans = ran
+      ? occupancySpans(rental, swaps, today)
+      : (rental.vehicleId ? [{ vehicleId: rental.vehicleId, from: start, through: end < start ? start : end }] : []);
+    const status = String(rental.status ?? "").trim().toLowerCase();
+    const active = status === "active" || status === "rented";
+    const open = !day(rental.endDate) && (active || holding);
+    spans.forEach((span, index) => {
+      const lastSpan = index === spans.length - 1;
+      const bookedThrough = open && lastSpan ? (through > span.through ? through : span.through) : span.through;
+      if (!overlaps(span.from, bookedThrough, from, through)) return;
+      const list = out.get(span.vehicleId) ?? [];
+      const prior = list.find((row) => row.rentalId === rental.id);
+      if (prior) {
+        if (span.from < prior.from) prior.from = span.from;
+        if (span.through > prior.through) prior.through = span.through;
+        if (bookedThrough > prior.bookedThrough) prior.bookedThrough = bookedThrough;
+        return;
+      }
+      list.push({
+        rentalId: rental.id,
+        name,
+        applicationId: rental.applicationId ?? null,
+        from: span.from,
+        through: span.through,
+        bookedThrough,
+        active: active && lastSpan,
+        tenure: formatRentalDurationForVehicle(rental, span.vehicleId, swaps, today),
+      });
+      out.set(span.vehicleId, list);
+    });
+  }
+  for (const list of out.values()) list.sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name));
   return out;
 }

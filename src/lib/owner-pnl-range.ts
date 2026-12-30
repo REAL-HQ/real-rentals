@@ -11,7 +11,7 @@ import { buildReserveBalance, type ReserveBalance, type ReserveCarBalance, type 
 import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalculator, netAfterReserve, netWithLedgerTolls, reserveSetAside, type FixedForWindow, type FixedLineCents, type FixedMonth, type FixedPnlBasis } from "@/lib/owner-pnl-fixed";
 import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
-import { periodRentersByCar, type PeriodRenter } from "@/lib/by-vehicle-renter";
+import { periodBookingsByCar, periodRentersByCar, type PeriodBooking, type PeriodRenter } from "@/lib/by-vehicle-renter";
 import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
 import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
@@ -76,6 +76,27 @@ export type PnlFilter = {
   driverId?: string | null;
   source?: OwnerIncomeSource | null;
   category?: string | null;
+};
+
+/** One booking on a car in the period, for its own By Vehicle row (lib/earnings-booking-rows.ts). */
+export type PnlCarBooking = {
+  rentalId: string;
+  renter: PeriodRenter;
+  /** Income this rental paid that counts on this car in the period. */
+  revenueCents: number;
+  /** Days this rental had the car in the period through today: the share for expenses, fixed costs and fees. */
+  daysRented: number;
+  /** Days this rental holds the car in the period, days still ahead included: the share of the period's goal. */
+  bookedDays: number;
+  weeklyRate: number | null;
+  weeklyRateSource: "rental" | "listed" | null;
+  weeklyRateCount: number;
+  waiverWeekly: number | null;
+  firstRentedDayInRange: string | null;
+  /** The swap mark when this rental swapped off (or onto) the car in the period. */
+  periodSwap: PeriodSwapMark | null;
+  /** The booking that holds the car now or most recently: it carries what is still owed and still ahead. */
+  current: boolean;
 };
 
 export type PnlCarRow = {
@@ -165,6 +186,12 @@ export type PnlCarRow = {
    * In: the renter arrived. Null when the car was not in a swap in the range.
    */
   periodSwap?: PeriodSwapMark | null;
+  /**
+   * Two or more bookings had this car in the period (a renter who swapped off it, a new renter after
+   * them). By Vehicle shows each as its own row; the car row stays whole for ROI, the chart and totals.
+   * Absent when one booking or none had the car.
+   */
+  bookings?: PnlCarBooking[];
   /** vehicles.status today (maintenance, available, ...). Labels the line under the plate when nobody has the car. */
   vehicleStatus?: string | null;
   /** vehicles.created_at as an Eastern day. Overview prorates a mid-month addition from this day. */
@@ -615,12 +642,72 @@ export function buildOwnerPnlView(input: {
   const currentRenters = currentRenterByCar(directory);
   const periodRenters = periodRentersByCar(directory, input.range.current.from, input.range.current.through, input.today);
   const periodSwaps = periodSwapsByCar(directory, input.range.current.from, input.range.current.through);
+  const periodBookings = periodBookingsByCar(directory, input.range.current.from, input.range.current.through, input.today);
+  const listedRateOf = Object.fromEntries((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
+  const bookingsFor = (id: string, incomeByRental: Record<string, number> | undefined): PnlCarBooking[] | undefined => {
+    const found: PeriodBooking[] = [...(periodBookings.get(id) ?? [])];
+    // Money a rental paid on this car with no day on it in the period (a reservation fee, say) is still its booking.
+    for (const [rentalId, cents] of Object.entries(incomeByRental ?? {})) {
+      if (!rentalId || !cents || found.some((row) => row.rentalId === rentalId)) continue;
+      const rental = rentalsById.get(rentalId);
+      const name = rental ? (peopleNames.get(rental.driverId ?? "") || peopleNames.get(rental.applicationId ?? "") || "") : "";
+      if (!rental || !name) continue;
+      const start = String(rental.startDate ?? "").slice(0, 10) || input.range.current.from;
+      found.push({ rentalId, name, applicationId: rental.applicationId ?? null, from: start, through: start, bookedThrough: start, active: false, tenure: null });
+    }
+    if (found.length < 2) return undefined;
+    const clipFrom = input.range.current.from;
+    const clipThrough = input.range.current.through;
+    const rows = found.map((booking) => {
+      const rental = rentalsById.get(booking.rentalId);
+      const { days, rates } = rental
+        ? rentedDaysAndRates(
+          [{ id: rental.id, vehicle_id: rental.vehicleId, status: rental.status, start_date: rental.startDate, end_date: rental.endDate, weekly_rate: rental.weeklyRate }],
+          { from: clipFrom, through: clipThrough },
+          input.today,
+          directory.swaps ?? [],
+          listedRateOf,
+        )
+        : { days: new Map<string, Set<string>>(), rates: new Map() };
+      const dayList = [...(days.get(id) ?? [])].sort();
+      const rated = weeklyRateOf(rates.get(id), undefined);
+      const ownRate = Number(rental?.weeklyRate);
+      const rate = rated.weeklyRate != null
+        ? rated
+        : Number.isFinite(ownRate) && ownRate > 0 ? { weeklyRate: ownRate, weeklyRateSource: "rental" as const, weeklyRateCount: 1 } : rated;
+      const bookedFrom = booking.from > clipFrom ? booking.from : clipFrom;
+      const bookedTo = booking.bookedThrough < clipThrough ? booking.bookedThrough : clipThrough;
+      const swap = periodSwaps.get(id);
+      return {
+        rentalId: booking.rentalId,
+        renter: { name: booking.name, applicationId: booking.applicationId, rentalId: booking.rentalId, tenure: booking.tenure, previousCount: 0, previousNames: [] },
+        revenueCents: incomeByRental?.[booking.rentalId] ?? 0,
+        daysRented: dayList.length,
+        bookedDays: bookedTo >= bookedFrom ? dayCount(bookedFrom, bookedTo) : 0,
+        weeklyRate: rate.weeklyRate,
+        weeklyRateSource: rate.weeklyRateSource,
+        weeklyRateCount: rate.weeklyRateCount,
+        waiverWeekly: rate.weeklyRate != null ? waiverWeeklyFor(directory.waivers, rental ?? null) : null,
+        firstRentedDayInRange: dayList[0] ?? null,
+        periodSwap: swap && swap.rentalId === booking.rentalId ? swap : null,
+        current: false,
+        active: booking.active,
+        from: booking.from,
+        bookedThrough: booking.bookedThrough,
+      };
+    });
+    const current = rows.filter((row) => row.active).sort((a, b) => b.from.localeCompare(a.from))[0]
+      ?? rows.slice().sort((a, b) => b.bookedThrough.localeCompare(a.bookedThrough) || b.from.localeCompare(a.from))[0]!;
+    current.current = true;
+    return rows.map(({ active: _active, from: _from, bookedThrough: _through, ...row }) => row);
+  };
   const firstRentals = firstRentalByCar(directory.rentals, input.today);
   const currentFees = carFeesOn ? feeSplit(input.range.current) : null;
   // All-time Stripe fees per car, so All Time's Actual Net and Payback % take off the same fees (whole company, like the other all-time figures).
   const allTimeFees = input.allTimeRevenueKnown ? feeSplit(input.range.allTime) : { ok: false as const };
   const rentalsById = new Map(directory.rentals.map((rental) => [rental.id, rental]));
   const rentalOf = (rentalId: string | null | undefined) => (rentalId ? rentalsById.get(rentalId) ?? null : null);
+  const peopleNames = new Map((directory.people ?? []).map((person) => [person.driverId, person.name.trim()]));
   const cars: PnlCarRow[] = [...ids].filter((id) => id && id !== "none").flatMap((id) => {
     if (filter.vehicleId && id !== filter.vehicleId) return [];
     const rangeRow = rangeRows.get(id);
@@ -667,6 +754,7 @@ export function buildOwnerPnlView(input: {
       currentRenter: currentRenters.get(id) ?? null,
       periodRenter: periodRenters.get(id) ?? null,
       periodSwap: periodSwaps.get(id) ?? null,
+      ...(() => { const bookings = bookingsFor(id, rangeRow?.incomeByRental); return bookings ? { bookings } : {}; })(),
       vehicleStatus: vehicle?.status ?? null,
       createdAt: vehicle?.createdAt ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),

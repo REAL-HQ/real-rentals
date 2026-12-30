@@ -29,6 +29,7 @@ import { RESERVE_COLUMN_HELP, reserveRowTip } from "@/lib/reserve-balance";
 import { partialMonthGoalReason } from "@/lib/partial-month-goal";
 import { swapCellText, swapProjectedTip, type PeriodSwapMark } from "@/lib/earnings-swap-row";
 import { groupSwapRows } from "@/lib/earnings-swap-group";
+import { rowVehicleId, splitBookingRows } from "@/lib/earnings-booking-rows";
 import { monthsText, projectionFactor, scaleProjected, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
 import { isOnboardingVehicle, overviewMonthShare, vehicleCreatedDay } from "@/lib/overview-car-share";
 import { STATUS_BAND, STATUS_ON_FILL, STATUS_TEXT } from "@/lib/status-colors";
@@ -335,9 +336,11 @@ export function OwnerPnlReport({
         parts,
       };
     });
+    // One row per booking: a renter who swapped off a car keeps it, a later renter gets a row of their own (Dolmar, Dec 29 2026).
+    const booked = (carView ?? view).preset === "all_time" ? rows.map((row) => ({ ...row, vehicleId: row.id })) : splitBookingRows(rows);
     // A renter's swap cars stay next to each other under every sort (Dolmar, Dec 26 2026).
-    return groupSwapRows(sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc));
-  }, [statement, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince]);
+    return groupSwapRows(sortCars(searchCarRows(booked, q, vehicleText), sort, sortDesc));
+  }, [statement, carPick, sort, sortDesc, q, vehicleText, period, periodToday, fleetGoalCents, fixedSince, carView, view]);
   // Archived Vehicles and Company Costs are not cars, so a search hides them (and Total then sums what is shown).
   const searching = q.trim() !== "";
   const archivedRow = !searching && !carPick ? statement?.archived ?? null : null;
@@ -553,7 +556,7 @@ export function OwnerPnlReport({
                         {/* Wide enough for the three-line Vehicle stack in every view; a longer name still ends in an ellipsis rather than pushing the table past the screen. */}
                         <td className={`min-w-0 ${allTime ? "pl-1.5 pr-0.5" : cellPad} py-3 ${allTime ? "max-w-[15rem]" : "max-w-[18rem]"}`}>
                           <LinkedVehicleCell
-                            vehicleId={row.id}
+                            vehicleId={rowVehicleId(row)}
                             fallback={{ label: row.label, year: row.year, make: row.make, model: row.model, plate: row.plate, vinLast6: row.vinLast6 }}
                             thumbnailPath={row.thumbnailPath ?? null}
                             compactPlateVin
@@ -568,7 +571,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-fees">{row.feesCents == null ? "-" : money(row.metrics.feesCents)}</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-payback">{row.paybackPct === null ? "-" : `${row.paybackPct}%`}</td> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-car-net"><ActualNetCell cents={row.netCents} period={period} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} createdAt={row.createdAt} periodSwap={row.periodSwap} swapTip={swapTipFor(row, statement?.cars ?? [])} /></td> : null}
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-car-projected"><ProjectedNetCell projected={row.projected} period={period} metrics={row.metrics} firstRentedDay={row.firstRentedDayInRange} createdAt={row.createdAt} periodSwap={row.periodSwap} swapTip={swapTipFor(row, [...cars.rows.map((shown) => ({ car: shown, metrics: shown.metrics })), ...(statement?.cars ?? [])])} /></td> : null}
                         {showReserve ? (
                           <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-car-reserve" title={row.reserve ? reserveRowTip(row.reserve, money) : undefined}>
                             <span className="cursor-help underline decoration-dotted decoration-[#B4B4BC] underline-offset-4" style={{ color: (row.reserveBalanceCents ?? 0) > 0 ? STATUS_TEXT.green : undefined }}>{money(row.reserveBalanceCents ?? 0)}</span>
@@ -862,8 +865,8 @@ export function CurrentRenter({ renter }: { renter: PeriodRenter | PnlCarRow["cu
 }
 
 /** By Vehicle search: the car (label, plate, VIN last 6, number) or a renter who had it. */
-export function searchCarRows<T extends { id: string | null; label: string; plate?: string | null; vinLast6?: string | null; currentRenter?: { name: string } | null; periodRenter?: { name: string; previousNames?: string[] } | null }>(rows: readonly T[], q: string | null | undefined, vehicles?: Map<string, string>): T[] {
-  return searchRows(rows, q, (row) => `${row.label} ${row.plate ?? ""} ${row.vinLast6 ?? ""} ${(row.id && vehicles?.get(row.id)) || ""} ${row.periodRenter?.name ?? row.currentRenter?.name ?? ""} ${(row.periodRenter?.previousNames ?? []).join(" ")}`);
+export function searchCarRows<T extends { id: string | null; vehicleId?: string | null; label: string; plate?: string | null; vinLast6?: string | null; currentRenter?: { name: string } | null; periodRenter?: { name: string; previousNames?: string[] } | null }>(rows: readonly T[], q: string | null | undefined, vehicles?: Map<string, string>): T[] {
+  return searchRows(rows, q, (row) => `${row.label} ${row.plate ?? ""} ${row.vinLast6 ?? ""} ${((row.vehicleId || row.id) && vehicles?.get((row.vehicleId || row.id)!)) || ""} ${row.periodRenter?.name ?? row.currentRenter?.name ?? ""} ${(row.periodRenter?.previousNames ?? []).join(" ")}`);
 }
 
 /**

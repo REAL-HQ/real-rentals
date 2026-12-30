@@ -208,6 +208,6 @@ describe("By Vehicle table", () => {
     expect(searchCarRows(rows, "Prior").map((r) => r.id)).toEqual(["v1"]);
     expect(searchCarRows(rows, "").length).toBe(2);
     expect(panel).toContain("(statement?.cars ?? []).filter((row) => !carPick || row.car.id === carPick)");
-    expect(panel).toContain("sortCars(searchCarRows(rows, q, vehicleText), sort, sortDesc)");
+    expect(panel).toContain("sortCars(searchCarRows(booked, q, vehicleText), sort, sortDesc)");
   });
 });

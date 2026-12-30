@@ -128,6 +128,11 @@ export type OwnerVehicleRow = {
   refundsCents: number;
   expenseCents: number;
   netCents: number;
+  /**
+   * Income by the rental that paid it, so Earnings > By Vehicle can give each booking on the car its own
+   * row. The "" key holds income that names no rental. Sums to incomeCents.
+   */
+  incomeByRental?: Record<string, number>;
 };
 export type OwnerUnmatched = { id: string; method: string | null; reason: string };
 export type OwnerCoverage = "complete" | "partial" | "unavailable";
@@ -602,6 +607,38 @@ export function fillChargeIdsFromDirectory<T extends Pick<OwnerCharge, "paymentI
   });
 }
 
+/**
+ * The rental a counted Stripe charge paid, for the By Vehicle booking rows. Linked payments first
+ * (named ids, PaymentIntent, charge or invoice), then the charge's renter hint, then the one rental of
+ * the subscription or customer that had the charged car that day. Null when nothing names one rental.
+ */
+export function chargeRentalId(charge: OwnerCharge, payments: readonly OwnerPaymentLink[], rentals: readonly OwnerRentalLink[], vehicleId: string, swaps: readonly VehicleSwapLink[] = []): string | null {
+  const named = new Set((charge.paymentIds ?? []).filter(Boolean));
+  const linked = payments.filter((payment) => (
+    named.has(payment.id)
+    || (charge.paymentIntentId && payment.paymentIntentId === charge.paymentIntentId)
+    || (payment.chargeId && payment.chargeId === charge.id)
+    || (charge.invoiceId && payment.invoiceId === charge.invoiceId)
+  ));
+  const fromPayments = new Set(linked.map((payment) => payment.rentalId).filter((id): id is string => !!id));
+  if (fromPayments.size === 1) return [...fromPayments][0]!;
+  if (fromPayments.size > 1) return null;
+  const hinted = referenceText(charge.renterHint?.rentalId);
+  if (hinted && rentals.some((rental) => rental.id === hinted)) return hinted;
+  const day = etYmd(new Date(charge.created * 1000));
+  const candidates = rentals.filter((rental) => (
+    (charge.subscriptionId && rental.subscriptionId === charge.subscriptionId)
+    || (charge.customerId && rental.customerId === charge.customerId)
+  ) && rentalVehicleOnDay(rental, day, swaps) === vehicleId);
+  return candidates.length === 1 ? candidates[0]!.id : null;
+}
+
+function rentalIncomeRecord(byRental: Map<string, number> | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [rentalId, cents] of byRental ?? []) out[rentalId] = cents;
+  return out;
+}
+
 export function decideCharge(charge: OwnerCharge, payments: OwnerPaymentLink[], rentals: OwnerRentalLink[], swaps: readonly VehicleSwapLink[] = []): ChargeDecision {
   const namedIds = (charge.paymentIds ?? []).filter(Boolean);
   if (namedIds.length) {
@@ -808,6 +845,12 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
   let undatedPayments = 0;
   const sourceTotals = new Map<OwnerIncomeSource, number>(OWNER_INCOME_SOURCES.map((row) => [row.source, 0]));
   const incomeByVehicle = new Map<string, number>();
+  const incomeByVehicleRental = new Map<string, Map<string, number>>();
+  const addRentalIncome = (vehicleId: string, rentalId: string | null | undefined, cents: number) => {
+    const byRental = incomeByVehicleRental.get(vehicleId) ?? new Map<string, number>();
+    byRental.set(rentalId ?? "", (byRental.get(rentalId ?? "") ?? 0) + cents);
+    incomeByVehicleRental.set(vehicleId, byRental);
+  };
   const verifiedCharges = input.charges.filter((charge) => charge.succeeded && charge.currency === "usd" && Number.isSafeInteger(charge.amountCents) && charge.amountCents >= 0 && charge.created >= window.gte && charge.created < window.lt);
   const addIncome = (cents: number, source: OwnerIncomeSource, vehicleId: string) => {
     const next = revenue + cents;
@@ -851,6 +894,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
       continue;
     }
     addIncome(counted, "stripe", decision.vehicleId);
+    addRentalIncome(decision.vehicleId, chargeRentalId(charge, input.payments, input.rentals, decision.vehicleId, swaps), counted);
     countedChargeIds.add(charge.id);
   }
 
@@ -927,6 +971,7 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     const vehicleId = vehicleOf(payment) ?? "";
     if (!(netCents === 0 && collectedCents > 0)) input.onLine?.({ kind: "payment", id: payment.id, date: place.date, amountCents: netCents, source, vehicleId: vehicleId || null, status: "counted" });
     addIncome(netCents, source, vehicleId);
+    addRentalIncome(vehicleId, payment.rentalId, netCents);
     recordedIncome.push({ id: payment.id, vehicleId });
   }
   if (undatedPayments) notes.push(`${undatedPayments} paid ${undatedPayments === 1 ? "payment has" : "payments have"} no paid date, so ${undatedPayments === 1 ? "it is" : "they are"} not in this month.`);
@@ -995,13 +1040,13 @@ export function buildOwnerPnlMonth(input: OwnerPnlDirectory & {
     : [];
   const vehicleIds = new Set<string>([...incomeByVehicle.keys(), ...expenseByVehicle.keys(), ...refundsByVehicle.keys()]);
   const vehicles = revenueComplete && expensesComplete && refundsComplete
-    ? [...vehicleIds].map((id) => {
+    ? [...vehicleIds].map((id): OwnerVehicleRow | null => {
       const income = incomeByVehicle.get(id) ?? 0;
       const expense = expenseByVehicle.get(id) ?? 0;
       const refund = refundsByVehicle.get(id) ?? 0;
       const rowNet = income - refund - expense;
       return Number.isSafeInteger(rowNet)
-        ? { id: id || "none", label: vehicleLabel(vehicleDirectory.get(id), id), incomeCents: income, refundsCents: refund, expenseCents: expense, netCents: rowNet }
+        ? { id: id || "none", label: vehicleLabel(vehicleDirectory.get(id), id), incomeCents: income, refundsCents: refund, expenseCents: expense, netCents: rowNet, incomeByRental: rentalIncomeRecord(incomeByVehicleRental.get(id)) }
         : null;
     }).filter((row): row is OwnerVehicleRow => row !== null).sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
     : [];
