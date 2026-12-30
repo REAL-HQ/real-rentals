@@ -33,6 +33,7 @@ import {
   type WeekDay,
   type WeekItemStatus,
 } from "@/lib/week-calendar";
+import type { MonthWeekProjectedNet, WeekProjectedNet } from "@/lib/week-projected-net";
 import { vehicleSortText } from "@/lib/admin-table-sort";
 import { useTableSort } from "@/lib/use-table-sort";
 import { SortableColumnHeader } from "../SortableColumnHeader";
@@ -343,7 +344,7 @@ export function WeekCalendarView({
               </div>
             ) : <div className="mt-2 text-[12px] text-[#8A8A93]">Loading</div>
           ) : span === "month" ? (
-            <MonthGrid days={cal?.days ?? null} who={who} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} onOpenDayView={onOpenDayView} />
+            <MonthGrid days={cal?.days ?? null} projected={cal ? ready?.weekProjectedNet ?? null : null} who={who} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} onOpenDayView={onOpenDayView} />
           ) : (
             <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="week-calendar-scroll">
               <div className="grid min-w-[880px] grid-cols-7 items-stretch lg:min-w-0" data-testid="week-calendar-days">
@@ -390,7 +391,7 @@ export function WeekCalendarView({
 /** Below this grid width the Week Total column would squeeze the day cells, so each week gets a thin bar under its row instead. */
 const WEEK_TOTAL_COLUMN_MIN_GRID = 1310;
 
-function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { days: WeekDay[] | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void; onAddPayment?: (date: string) => void; onOpenDayView?: (date: string) => void }) {
+function MonthGrid({ days, projected = null, who, onOpenPayment, onAddPayment, onOpenDayView }: { days: WeekDay[] | null; projected?: MonthWeekProjectedNet | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void; onAddPayment?: (date: string) => void; onOpenDayView?: (date: string) => void }) {
   const first = days?.[0]?.date;
   const lead = first ? new Date(`${first}T12:00:00Z`).getUTCDay() : 0;
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -409,6 +410,8 @@ function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { 
   }, [days]);
   const columnMode = gridWidth == null || gridWidth >= WEEK_TOTAL_COLUMN_MIN_GRID;
   const weeks = days ? monthWeekTotals(days, lead) : [];
+  const projectedFor = (week: number): WeekProjectedNet | null =>
+    days && projected && projected.month === days[0]!.date.slice(0, 7) ? projected.weeks.find((w) => w.week === week) ?? null : null;
   const tail = days ? (7 - ((lead + days.length) % 7)) % 7 : 0;
   const cols = columnMode ? "grid-cols-[repeat(7,minmax(0,1fr))_minmax(0,128px)]" : "grid-cols-7";
   const head = "px-1 text-[11px] font-semibold text-[#55555E]";
@@ -436,7 +439,7 @@ function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { 
                 {Array.from({ length: tailPads }, (_, i) => (
                   <div key={`tail-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad-end" />
                 ))}
-                {columnMode ? <WeekTotalCell week={week} /> : <WeekTotalBar week={week} />}
+                {columnMode ? <WeekTotalCell week={week} projected={projectedFor(week.week)} /> : <WeekTotalBar week={week} projected={projectedFor(week.week)} />}
               </Fragment>
             );
           })
@@ -562,7 +565,30 @@ function splitWeekExtra(label: string): readonly [string, string] | undefined {
   return match ? [match[1], match[2]] : undefined;
 }
 
-function WeekTotalCell({ week }: { week: MonthWeekTotal }) {
+const projectedUsd = (cents: number) => usd(cents / 100);
+
+/** Projected Net strip at the bottom of a Week Total cell. */
+function WeekProjectedNetStrip({ projected }: { projected: WeekProjectedNet }) {
+  const negative = projected.projectedNetCents < 0;
+  return (
+    <div
+      className="-mx-2 -mb-2 mt-auto flex w-[calc(100%+16px)] min-w-0 flex-col items-center self-stretch border-t border-[#BFDBFE] bg-[#EFF6FF] px-2 pb-1.5 pt-1 text-center"
+      data-testid="week-projected-net"
+    >
+      <WeekTotalLine text="Projected Net" className="text-[11px] font-semibold text-[#1D4ED8]" testId="week-projected-net-label" />
+      <WeekTotalLine
+        text={projectedUsd(projected.projectedNetCents)}
+        className={"text-[15px] font-bold leading-tight " + (negative ? "text-[#DC2626]" : "text-[#1D4ED8]")}
+        testId="week-projected-net-amount"
+      />
+      {projected.notes.map((note) => (
+        <WeekTotalLine key={note.label} text={note.label} className="text-[10px] font-medium text-[#1D4ED8]" testId="week-projected-net-note" />
+      ))}
+    </div>
+  );
+}
+
+function WeekTotalCell({ week, projected = null }: { week: MonthWeekTotal; projected?: WeekProjectedNet | null }) {
   return (
     <div
       className="relative flex min-h-[148px] min-w-0 flex-col items-center justify-center gap-0.5 self-stretch border border-[#86EFAC] bg-[#DCFCE7] px-2 py-2 text-center"
@@ -605,11 +631,12 @@ function WeekTotalCell({ week }: { week: MonthWeekTotal }) {
           testId="week-total-upcoming"
         />
       ) : null}
+      {projected ? <WeekProjectedNetStrip projected={projected} /> : null}
     </div>
   );
 }
 
-function WeekTotalBar({ week }: { week: MonthWeekTotal }) {
+function WeekTotalBar({ week, projected = null }: { week: MonthWeekTotal; projected?: WeekProjectedNet | null }) {
   return (
     <div
       className="col-span-7 flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 border border-[#86EFAC] bg-[#DCFCE7] px-3 py-1 text-[12px]"
@@ -623,6 +650,15 @@ function WeekTotalBar({ week }: { week: MonthWeekTotal }) {
       ))}
       {week.overdue > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#DC2626]">· {usd(week.overdue)} Overdue</span> : null}
       {week.upcoming > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#A16207]">· {usd(week.upcoming)} Upcoming</span> : null}
+      {projected ? (
+        <span className="ml-1 inline-flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-center" data-testid="week-projected-net">
+          <span className="font-semibold text-[#1D4ED8]">Projected Net</span>
+          <span className={"whitespace-nowrap font-bold tabular-nums " + (projected.projectedNetCents < 0 ? "text-[#DC2626]" : "text-[#1D4ED8]")} data-testid="week-projected-net-amount">{projectedUsd(projected.projectedNetCents)}</span>
+          {projected.notes.map((note) => (
+            <span key={note.label} className="whitespace-nowrap font-medium tabular-nums text-[#1D4ED8]" data-testid="week-projected-net-note">{note.label}</span>
+          ))}
+        </span>
+      ) : null}
     </div>
   );
 }

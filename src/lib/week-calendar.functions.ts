@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { LEDGER_PAYMENT_COLUMNS, ledgerPaymentFromRow, ledgerRentalFromRow, ledgerToday, type LedgerPayment } from "@/lib/rental-ledger";
 import { addDays } from "@/lib/money-rules";
+import type { MonthWeekProjectedNet } from "@/lib/week-projected-net";
 import { buildRangeCalendar, revenueRange, revenueSpanOf, type RevenueSpan, type WeekCalendar } from "@/lib/week-calendar";
 
 export type WeekRenter = { name: string; applicationId: string | null; vehicleId: string | null };
@@ -16,6 +17,8 @@ export type WeekCalendarResponse = {
    * (renter-lookup.ts, t902u).
    */
   payers: Record<string, WeekRenter>;
+  /** Month span only: Projected Net per week row, adding up to the Earnings Projected Net for the month. */
+  weekProjectedNet?: MonthWeekProjectedNet | null;
 };
 
 /**
@@ -112,5 +115,14 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
         payers[a.id] = { name: (a.full_name ?? "").trim() || "Renter", applicationId: a.id, vehicleId: null };
       }
     }
-    return { calendar, rentals, payers };
+    let weekProjectedNet: MonthWeekProjectedNet | null = null;
+    if (span === "month") {
+      try {
+        const { loadMonthWeekProjectedNet } = await import("@/lib/week-projected-net.server");
+        weekProjectedNet = await loadMonthWeekProjectedNet(from.slice(0, 7));
+      } catch (error) {
+        console.error("[week-calendar] week Projected Net could not be read", error);
+      }
+    }
+    return { calendar, rentals, payers, ...(span === "month" ? { weekProjectedNet } : {}) };
   });
