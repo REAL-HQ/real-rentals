@@ -129,6 +129,11 @@ export type WeekDay = {
   renters: number;
   scheduled: WeekScheduledItem[];
   received: WeekCollectedItem[];
+  /**
+   * Cash actually received on this day (paid date), through today, including toll and ticket
+   * principal. Same basis as totals.collected, the header Collected. Month Week Totals add this.
+   */
+  cashReceived?: number;
 };
 
 export type WeekCalendar = {
@@ -799,7 +804,9 @@ export function buildRangeCalendar(input: {
   for (let date = from; date <= through; date = addDays(date, 1)) {
     const s = scheduled.filter((x) => x.date === date).sort((a, b) => a.rentalId.localeCompare(b.rentalId) || CHARGE_KINDS.indexOf(a.kind) - CHARGE_KINDS.indexOf(b.kind));
     const c = received.filter((x) => x.date === date);
+    const k = cash.filter((x) => x.date === date);
     days.push({
+      cashReceived: money(k.reduce((t, x) => t + x.amount, 0)),
       date,
       isToday: date === today,
       isPast: date < today,
@@ -916,7 +923,7 @@ export type MonthWeekTotal = {
   daysInMonth: number;
   /** Days of this week (inside the month) with collected money, the "N Days" count. */
   collectedDays: number;
-  /** Sum of the same per-day collected amounts the day "+$X Paid" pills show. */
+  /** Cash actually received on this week days (paid date), the same basis as the header Collected the day "+$X Paid" pills show. */
   collected: number;
   /** Unpaid overdue money on this week's days. */
   overdue: number;
@@ -940,7 +947,7 @@ export function monthWeekTotals(days: readonly WeekDay[], lead: number): MonthWe
     row.through = day.date;
     row.daysInMonth += 1;
     if (day.collected > 0.004) row.collectedDays += 1;
-    row.collected += day.collected;
+    row.collected += day.cashReceived ?? day.collected;
     for (const item of day.scheduled) {
       if (item.status === "paid") continue;
       const unpaid = unpaidPortion(item);

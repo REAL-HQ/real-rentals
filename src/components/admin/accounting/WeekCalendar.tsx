@@ -388,7 +388,7 @@ export function WeekCalendarView({
 }
 
 /** Below this grid width the Week Total column would squeeze the day cells, so each week gets a thin bar under its row instead. */
-const WEEK_TOTAL_COLUMN_MIN_GRID = 1180;
+const WEEK_TOTAL_COLUMN_MIN_GRID = 1310;
 
 function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { days: WeekDay[] | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void; onAddPayment?: (date: string) => void; onOpenDayView?: (date: string) => void }) {
   const first = days?.[0]?.date;
@@ -431,10 +431,10 @@ function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { 
                 ))}
                 {rowDays.map((d) => {
                   const col = (lead + days.indexOf(d)) % 7;
-                  return <DayTile key={d.date} day={d} who={who} compact tightPad={columnMode} edge={col === 0 ? "start" : col === 6 && !columnMode ? "end" : null} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} onOpenDayView={onOpenDayView} />;
+                  return <DayTile key={d.date} day={d} who={who} compact edge={col === 0 ? "start" : col === 6 && !columnMode ? "end" : null} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} onOpenDayView={onOpenDayView} />;
                 })}
                 {Array.from({ length: tailPads }, (_, i) => (
-                  <div key={`tail-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad" />
+                  <div key={`tail-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad-end" />
                 ))}
                 {columnMode ? <WeekTotalCell week={week} /> : <WeekTotalBar week={week} />}
               </Fragment>
@@ -495,7 +495,6 @@ function DayTile({
   day,
   who,
   compact = false,
-  tightPad = false,
   edge = null,
   onOpenPayment,
   onAddPayment,
@@ -504,8 +503,6 @@ function DayTile({
   day: WeekDay;
   who: (rentalId: string | null, driverId?: string | null) => WeekRenter;
   compact?: boolean;
-  /** Month view with the Week Total column: slightly tighter side padding so renter names keep their room. */
-  tightPad?: boolean;
   edge?: "start" | "end" | null;
   onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
   onAddPayment?: (date: string) => void;
@@ -524,7 +521,7 @@ function DayTile({
     : undefined;
   return (
     <div
-      className={`group flex min-h-[148px] min-w-0 flex-col self-stretch border border-[#EDEDF0] bg-white ${compact && tightPad ? "px-1" : "px-2"} py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
+      className={`group flex min-h-[148px] min-w-0 flex-col self-stretch border border-[#EDEDF0] bg-white px-2 py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
       style={radius}
       data-testid={`week-day-${day.date}`}
       data-today={day.isToday ? "true" : undefined}
