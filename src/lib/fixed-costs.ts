@@ -1,5 +1,8 @@
 // Fixed Costs: monthly insurance and GPS tracker tally. Pure, no I/O.
 import { etDay } from "@/lib/money-rules";
+import { bookingWeeklyRate } from "@/lib/booking-weekly-rate";
+import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
+import type { AgreementWaiverLink } from "@/lib/owner-pnl";
 //
 // Rows are computed live from vehicles, active rentals and the cost lines in
 // fixed_cost_items, so a new car or renter appears at once. Anything that
@@ -327,6 +330,7 @@ export type FixedCostRental = {
   renter: string | null;
   /** The rental's weekly rate. */
   weekly_rate?: number | null;
+  application_id?: string | null;
 };
 
 export type FixedCostRowStatus = "set" | "default" | "missing" | "fleet" | "rental_ended" | "archived";
@@ -408,6 +412,8 @@ export type FixedCostCar = {
   weeklyRate: number | null;
   /** The car's own weekly rate (vehicles.weekly_rate). Null when it is not set. */
   listedWeeklyRate: number | null;
+  /** The Damage Waiver inside the booking's weekly rate ("Incl. $35 Waiver"), as By Vehicle shows it. Display only. */
+  waiverWeekly?: number | null;
   /** The car's set monthly price, when one is set. */
   monthlyRate: number | null;
   /** Where Rent comes from: the car's monthly price, or weeklyRate x 52 / 12 when no monthly price is set. */
@@ -552,6 +558,8 @@ export function buildFixedCosts(input: {
   rentals: FixedCostRental[];
   items: FixedCostItem[];
   overrides?: Record<string, CarOverride>;
+  /** Damage Waiver choices on signed agreements, for the "Incl. $35 Waiver" line. Display only. */
+  waivers?: readonly AgreementWaiverLink[];
   /** The Owner's saved fleet-wide monthly net goal per car. Omitted: NET_GOAL_PER_CAR. */
   goal?: number;
 }): FixedCostsReport {
@@ -682,7 +690,7 @@ export function buildFixedCosts(input: {
   const spareRows = rows.filter((r) => r.trackerCount !== undefined);
   const spareCount = spareRows.some((r) => r.trackerCount == null) ? null : spareRows.reduce((sum, r) => sum + (r.trackerCount ?? 0), 0);
   const netGoal = cleanNetGoal(input.goal ?? NET_GOAL_PER_CAR);
-  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {}, input.today).map((c) => ({ ...c, fleetGoal: netGoal }));
+  const cars = buildCars(rows, input.vehicles, insured, input.overrides ?? {}, input.today, input.waivers ?? []).map((c) => ({ ...c, fleetGoal: netGoal }));
   const reserveMonthly = round2(cars.reduce((sum, c) => sum + c.reserve, 0));
   return {
     today: input.today,
@@ -884,7 +892,7 @@ export function goalStatusLabel(status: CarNetStatus | null | undefined): string
  * carries one, installed or not; spare trackers stay fleet overhead), and the maintenance reserve. A car that is not in the
  * fleet is left out. Archived cars with a bill still show in the line tables.
  */
-function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[], overrides: Record<string, CarOverride>, today: string): FixedCostCar[] {
+function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: FixedCostRental[], overrides: Record<string, CarOverride>, today: string, waivers: readonly AgreementWaiverLink[] = []): FixedCostCar[] {
   const fleet = vehicles.filter(isInFleet);
   const fleetLines = (kind: FixedCostKind) => rows.filter((r) => r.kind === kind && r.target.scope === "fleet");
   const fleetTotal = (kind: FixedCostKind) => round2(fleetLines(kind).reduce((sum, r) => sum + (r.monthly ?? 0), 0));
@@ -914,7 +922,11 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
     const reserve = ov?.reserve != null && Number.isFinite(ov.reserve) && ov.reserve >= 0 ? round2(ov.reserve) : round2(MAINTENANCE_RESERVE_PER_CAR * reserveShare);
     const goalOverride = ov?.goal != null && Number.isFinite(ov.goal) && ov.goal >= 0 ? round2(ov.goal) : null;
     const rental = insured.find((r) => r.vehicle_id === v.id);
-    const weeklyRate = positiveRate(rental?.weekly_rate) ?? positiveRate(v.weekly_rate);
+    // The booking's weekly rate, the same rule as Earnings > By Vehicle (bookingWeeklyRate): the active
+    // rental's rate, else the car's listed rate.
+    const weeklyRate = bookingWeeklyRate(undefined, rental ? { weeklyRate: rental.weekly_rate } : null, v.weekly_rate).weeklyRate;
+    const fromRental = bookingWeeklyRate(undefined, rental ? { weeklyRate: rental.weekly_rate } : null, v.weekly_rate).fromRental;
+    const waiverWeekly = fromRental && rental ? waiverWeeklyFor(waivers, { id: rental.id, applicationId: rental.application_id ?? null }) : null;
     const rent = carMonthlyRent(v, weeklyRate);
     return {
       vehicleId: v.id,
@@ -922,6 +934,7 @@ function buildCars(rows: FixedCostRow[], vehicles: FixedCostVehicle[], insured: 
       renter: rental?.renter ?? null,
       weeklyRate,
       listedWeeklyRate: positiveRate(v.weekly_rate),
+      waiverWeekly,
       monthlyRate: rent.monthlyRate,
       rentSource: rent.source,
       expectedRevenue: rent.amount,

@@ -52,7 +52,17 @@ export async function loadFixedCostsReport(options: { skipInsuranceFollowUps?: b
     status: r.status,
     renter: r.application_id ? names.get(r.application_id) ?? null : null,
     weekly_rate: r.weekly_rate == null ? null : Number(r.weekly_rate),
+    application_id: r.application_id ?? null,
   }));
+  // Damage Waiver choices, for the Weekly Rate's "Incl. $35 Waiver" line. Display only: a failed read leaves it off.
+  let waivers: import("./owner-pnl").AgreementWaiverLink[] = [];
+  try {
+    const { waiverFromAgreement } = await import("./by-vehicle-waiver");
+    const wq = await supabaseAdmin.from("agreements").select("rental_id,application_id,signed_at,damage_waiver:merge_data->>damage_waiver,billing:merge_data->>_billing").eq("status", "signed").is("voided_at", null).limit(FETCH_LIMIT);
+    if (!wq.error && wq.data) waivers = (wq.data as { rental_id: string | null; application_id: string | null; signed_at: string | null; damage_waiver: unknown; billing: unknown }[]).map((row) => waiverFromAgreement(row));
+  } catch {
+    waivers = [];
+  }
   const report = buildFixedCosts({
     today: easternToday(),
     vehicles: ((vehiclesQ.data ?? []) as FixedCostVehicle[]).map((v) => ({ ...v, weekly_rate: v.weekly_rate == null ? null : Number(v.weekly_rate) })),
@@ -60,6 +70,7 @@ export async function loadFixedCostsReport(options: { skipInsuranceFollowUps?: b
     items: items.map((i) => ({ ...i, amount: Number(i.amount) })),
     overrides,
     goal,
+    waivers,
   });
   // The Owner P&L only needs the cost totals, so it skips the advisory Check Policy follow-ups.
   if (!setupNeeded && !options.skipInsuranceFollowUps) {

@@ -15,7 +15,8 @@ import { periodBookingsByCar, periodRentersByCar, type PeriodBooking, type Perio
 import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
 import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
-import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
+import { rentedDaysAndRates } from "@/lib/fleet-performance";
+import { bookingWeeklyRate } from "@/lib/booking-weekly-rate";
 import type { WeeklyRateFact, WeeklyRateSlot } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
@@ -99,6 +100,11 @@ export type PnlCarBooking = {
   periodSwap: PeriodSwapMark | null;
   /** The booking that holds the car now or most recently: it carries what is still owed and still ahead. */
   current: boolean;
+  /**
+   * This booking's own rental-scoped fixed cost (its Renter Policy) charged to this car in the period, in cents.
+   * Its By Vehicle row carries it; car-level fixed costs keep the days-rented share. Set when Fixed Costs are on.
+   */
+  renterPolicyCents?: number;
 };
 
 export type PnlCarRow = {
@@ -194,6 +200,8 @@ export type PnlCarRow = {
    * Absent when one booking or none had the car.
    */
   bookings?: PnlCarBooking[];
+  /** Renter Insurance cents on this car by the rental whose policy it is. Set when Fixed Costs are on. */
+  renterPolicyByRental?: Record<string, number>;
   /** vehicles.status today (maintenance, available, ...). Labels the line under the plate when nobody has the car. */
   vehicleStatus?: string | null;
   /** vehicles.created_at as an Eastern day. Overview prorates a mid-month addition from this day. */
@@ -762,13 +770,19 @@ export function buildOwnerPnlView(input: {
         refundsCents: refund,
         fixedCents: fixedCar,
         fixedParts: { gpsCents: fixedLine?.gpsCents ?? 0, commercialCents: fixedLine?.commercialCents ?? 0, renterCents: fixedLine?.renterCents ?? 0, reserveCents: fixedLine?.reserveCents ?? 0 },
+        ...(fxCurrent?.byCarRental?.[id] ? { renterPolicyByRental: fxCurrent.byCarRental[id] } : {}),
         ...(fixedCarsById.get(id) ? { fixedMonthly: fixedMonthlyCents(fixedCarsById.get(id)!) } : {}),
       } : {}),
       expenseParts,
       currentRenter: currentRenters.get(id) ?? null,
       periodRenter: periodRenters.get(id) ?? null,
       periodSwap: periodSwaps.get(id) ?? null,
-      ...(() => { const bookings = bookingsFor(id, rangeRow?.incomeByRental); return bookings ? { bookings } : {}; })(),
+      ...(() => {
+        const bookings = bookingsFor(id, rangeRow?.incomeByRental);
+        if (!bookings) return {};
+        const mine = fxCurrent?.byCarRental?.[id];
+        return { bookings: mine ? bookings.map((b) => ({ ...b, renterPolicyCents: mine[b.rentalId] ?? 0 })) : bookings };
+      })(),
       vehicleStatus: vehicle?.status ?? null,
       createdAt: vehicle?.createdAt ?? null,
       ...(fleetIds ? { inFleet: fleetIds.has(id) } : {}),
@@ -1611,21 +1625,4 @@ function fixedMonthlyCents(car: { gps: number | null; roamly: number | null; ren
 }
 
 
-/**
- * The Weekly Rate on a By Vehicle row, one rule for car rows and booking rows (Dolmar, Dec 29 2026):
- * the day-weighted rate the renter had on this car in the period (rentedDaysAndRates keeps a car a
- * renter swapped off on its own rate), else the rate of the booking that holds the car but has not
- * had a day yet, else the car's listed rate. fromRental: the rate came from a rental, so it can hold
- * a waiver.
- */
-export function bookingWeeklyRate(
-  slot: WeeklyRateSlot | undefined,
-  rental: { weeklyRate?: unknown } | null | undefined,
-  listedRate: unknown,
-): WeeklyRateFact & { fromRental: boolean } {
-  const rated = weeklyRateOf(slot, undefined);
-  if (rated.weeklyRate != null) return { ...rated, fromRental: true };
-  const own = Number(rental?.weeklyRate);
-  if (rental && Number.isFinite(own) && own > 0) return { weeklyRate: own, weeklyRateSource: "rental", weeklyRateCount: 1, fromRental: true };
-  return { ...weeklyRateOf(undefined, listedRate), fromRental: false };
-}
+export { bookingWeeklyRate } from "@/lib/booking-weekly-rate";

@@ -9,6 +9,7 @@ import {
   collectedRevenueInRange,
   expectedInRange,
   fleetOverdue,
+  scheduledWeekRentAmount,
   fleetOverdueItemCount,
   overdueRows,
   rowBalance,
@@ -246,6 +247,55 @@ function yearMonths(today: string): { key: string; from: string; through: string
   });
 }
 
+/**
+ * Paid Reservation Fees credited to week 1, for active rentals whose first week falls in [today, through]:
+ * the part of that fee still inside Upcoming after the week's own rent payments. Per rental, never below
+ * zero: week-1 rent still expected in the window, minus rent already collected for days due in the window.
+ */
+function creditedReservationTowardUpcoming(args: {
+  today: string;
+  through: string;
+  rentals: readonly LedgerRental[];
+  payments: readonly LedgerPayment[];
+  dailyPlans: ReadonlyMap<string, DailyRentPlan> | null;
+  deals: readonly DealRecord[] | null;
+}): number {
+  let total = 0;
+  for (const rental of args.rentals) {
+    if (String(rental.reservationDepositStatus ?? "").toLowerCase() !== "applied") continue;
+    const start = String(rental.startDate ?? "").slice(0, 10);
+    if (!start || start < args.today || start > args.through) continue;
+    const mine = args.payments.filter((p) => p.rentalId === rental.id);
+    const fee = mine
+      .filter((p) => chargeKindOf(p) === "reservation" && String(p.status ?? "").toLowerCase() === "paid" && !/\bkept:/.test(String(p.notes ?? "")))
+      .reduce((sum, p) => sum + Math.max(0, Number(p.amount ?? 0) - Number(p.refundedAmount ?? 0)), 0);
+    if (!(fee > 0.004)) continue;
+    const plan = args.dailyPlans?.get(rental.id) ?? null;
+    // Week 1 rent as Upcoming expects it. A week-1 bill already written net of the fee (the $335 pickup
+    // balance on a $385 week) has the credit in it, so only the part of the fee not already taken off
+    // that bill is subtracted here: the credit counts once.
+    const weekly = Number(rental.weeklyRate ?? 0);
+    const rentRows = mine.filter((p) => chargeKindOf(p) === "rent");
+    const week1Expected = weekly > 0 ? scheduledWeekRentAmount({ rental, weekDate: start, rentRows, payments: mine, plan }).amount : 0;
+    const alreadyOff = Math.max(0, weekly - week1Expected);
+    const credit = Math.max(0, fee - alreadyOff);
+    if (!(credit > 0.004)) continue;
+    const expected = expectedForRental({ today: args.today, rental, payments: args.payments, from: args.today, through: args.through, dailyPlan: plan, deals: args.deals }).total;
+    const collected = collectedFullInRange(
+      mine.filter((p) => {
+        const kind = chargeKindOf(p);
+        if (kind === "reservation" || kind === "deposit") return false;
+        const due = String(p.dueDate ?? "").slice(0, 10);
+        return due >= args.today && due <= args.through;
+      }),
+      "0000-01-01",
+      args.today,
+    ).total;
+    total += Math.max(0, Math.min(credit, expected - collected));
+  }
+  return total;
+}
+
 export function rentalDurationLabel(start?: string | null, end?: string | null, today?: string, status?: string | null): string | null {
   if (status) return formatRentalDurationForRental({ status, start_date: start, end_date: end }, today);
   return formatRentalDuration(start, end, today);
@@ -325,6 +375,10 @@ export function buildPaymentsCashflowSummary(input: {
     today,
   ).total;
   upcoming = money(Math.max(0, upcoming - collectedTowardUpcoming));
+  // A Reservation Fee credited to week 1 counts toward that week's rent (Dolmar: the $50 is credited to
+  // week 1). Expected keeps the full week, and the fee itself is never subtracted above, so take off the
+  // part of week 1 the fee covers and that rent payments have not already paid.
+  upcoming = money(Math.max(0, upcoming - creditedReservationTowardUpcoming({ today, through: month.through, rentals: activeRentals, payments: ledgerPayments, dailyPlans: input.dailyPlans ?? null, deals: input.deals ?? null })));
 
   const overdue = fleetOverdue(snapshot.rentals, ledgerPayments, input.coveredIds ?? new Set(), today, input.deals ?? null);
   const overdueItems = fleetOverdueItemCount(snapshot.rentals, ledgerPayments, input.coveredIds ?? new Set(), today, input.deals ?? null);

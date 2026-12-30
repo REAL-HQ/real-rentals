@@ -23,6 +23,8 @@ const cents = (dollars: number) => Math.round(dollars * 100);
 function billLabel(row: FixedCostRow): string {
   const provider = row.provider?.trim();
   const label = row.label?.trim();
+  // A label that already starts with its provider ("Roamly Fleet Policy") is shown as it is, not "Roamly Roamly Fleet Policy".
+  if (provider && label && label.toLowerCase().startsWith(provider.toLowerCase()) && (label.length === provider.length || /\s/.test(label.charAt(provider.length)))) return label;
   if (provider && label && provider.toLowerCase() !== label.toLowerCase()) return `${provider} ${label}`;
   return provider || label || (row.kind === "gps" ? "GPS" : "Insurance");
 }
