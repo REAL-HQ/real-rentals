@@ -15,7 +15,8 @@ import { periodBookingsByCar, periodRentersByCar, type PeriodBooking, type Perio
 import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
 import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
-import { rentedDaysAndRates, weeklyRateOf, type WeeklyRateFact, type WeeklyRateSlot } from "@/lib/fleet-performance";
+import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
+import type { WeeklyRateFact, WeeklyRateSlot } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
