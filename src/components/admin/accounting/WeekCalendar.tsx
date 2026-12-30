@@ -466,6 +466,9 @@ function WeekTotalCell({ week }: { week: MonthWeekTotal }) {
     >
       <div className="whitespace-nowrap text-[19px] font-bold leading-tight tabular-nums text-[#15803D]" data-testid="week-total-amount">{usd(week.collected)}</div>
       <div className="whitespace-nowrap text-[11px] font-medium text-[#15803D]" data-testid="week-total-days">Collected · {weekDaysLabel(week)}</div>
+      {week.extras.map((extra) => (
+        <div key={extra.kind + extra.date} className="whitespace-nowrap text-[11px] font-medium tabular-nums text-[#636366]" data-testid="week-total-extra">{extra.label}</div>
+      ))}
       {week.overdue > 0.004 ? (
         <div className="whitespace-nowrap text-[11px] font-semibold tabular-nums text-[#DC2626]" data-testid="week-total-overdue">{usd(week.overdue)} Overdue</div>
       ) : null}
@@ -485,6 +488,9 @@ function WeekTotalBar({ week }: { week: MonthWeekTotal }) {
       <span className="font-semibold text-[#15803D]">Week Total</span>
       <span className="whitespace-nowrap text-[15px] font-bold tabular-nums text-[#15803D]">{usd(week.collected)}</span>
       <span className="whitespace-nowrap font-medium text-[#15803D]">· Collected · {weekDaysLabel(week)}</span>
+      {week.extras.map((extra) => (
+        <span key={extra.kind + extra.date} className="whitespace-nowrap font-medium tabular-nums text-[#636366]" data-testid="week-total-extra">· {extra.label}</span>
+      ))}
       {week.overdue > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#DC2626]">· {usd(week.overdue)} Overdue</span> : null}
       {week.upcoming > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#A16207]">· {usd(week.upcoming)} Upcoming</span> : null}
     </div>

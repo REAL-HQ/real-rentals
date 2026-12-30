@@ -134,7 +134,22 @@ export type WeekDay = {
    * principal. Same basis as totals.collected, the header Collected. Month Week Totals add this.
    */
   cashReceived?: number;
+  /**
+   * Cash received on this day (paid date) for a due date outside the displayed month.
+   * It is in the header Collected but on no day pill of this month. Month Week Totals add it
+   * to the week it was received in, labeled "Incl. $X For <due date>".
+   */
+  outsideDueCash?: WeekOutsideItem[];
+  /**
+   * Money credited to this day (due date) that was received outside the displayed month.
+   * It is on this day's pill but not in the header Collected. Month Week Totals take it
+   * off the week of the due day, labeled "Excl. $X Paid <paid date>".
+   */
+  outsidePaidCredit?: WeekOutsideItem[];
 };
+
+/** One payment that crosses the displayed month boundary between its due date and its paid date. */
+export type WeekOutsideItem = { amount: number; dueDate: string | null; paidDay: string };
 
 export type WeekCalendar = {
   today: string;
@@ -805,7 +820,15 @@ export function buildRangeCalendar(input: {
     const s = scheduled.filter((x) => x.date === date).sort((a, b) => a.rentalId.localeCompare(b.rentalId) || CHARGE_KINDS.indexOf(a.kind) - CHARGE_KINDS.indexOf(b.kind));
     const c = received.filter((x) => x.date === date);
     const k = cash.filter((x) => x.date === date);
+    const outsideDueCash = k
+      .filter((x) => !!x.dueDate && (x.dueDate < from || x.dueDate > through))
+      .map((x) => ({ amount: x.amount, dueDate: x.dueDate, paidDay: x.paidDay }));
+    const outsidePaidCredit = c
+      .filter((x) => !!x.paidDay && (x.paidDay < from || x.paidDay > through))
+      .map((x) => ({ amount: x.amount, dueDate: x.dueDate, paidDay: x.paidDay }));
     days.push({
+      ...(outsideDueCash.length ? { outsideDueCash } : {}),
+      ...(outsidePaidCredit.length ? { outsidePaidCredit } : {}),
       cashReceived: money(k.reduce((t, x) => t + x.amount, 0)),
       date,
       isToday: date === today,
@@ -913,6 +936,15 @@ export function dayCashBadges(day: Pick<WeekDay, "collected" | "remaining" | "sc
   return badges;
 }
 
+export type MonthWeekExtra = {
+  kind: "incl" | "excl";
+  amount: number;
+  /** Due date for "incl", paid date for "excl". */
+  date: string;
+  /** "Incl. $100 For Nov 30" or "Excl. $100 Paid Dec 3". */
+  label: string;
+};
+
 export type MonthWeekTotal = {
   /** Sunday-start week index within the displayed month grid (0 = first row). */
   week: number;
@@ -923,31 +955,57 @@ export type MonthWeekTotal = {
   daysInMonth: number;
   /** Days of this week (inside the month) with collected money, the "N Days" count. */
   collectedDays: number;
-  /** Cash actually received on this week days (paid date), the same basis as the header Collected the day "+$X Paid" pills show. */
+  /** Sum of this week's day "+$X Paid" pills, plus Incl extras, minus Excl extras. */
   collected: number;
+  /** Sum of this week's day "+$X Paid" pills (due-date basis). */
+  pills: number;
+  /** Labeled money that crosses the month boundary between due date and paid date. */
+  extras: MonthWeekExtra[];
   /** Unpaid overdue money on this week's days. */
   overdue: number;
   /** Still-due (not overdue) money on this week's days. */
   upcoming: number;
 };
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function shortMonthDay(date: string): string {
+  const [, m, d] = date.split("-").map(Number);
+  return MONTHS_SHORT[(m ?? 1) - 1] + " " + d;
+}
+function extraAmount(amount: number): string {
+  const cents = Math.round(amount * 100);
+  return cents % 100 === 0 ? "$" + (cents / 100).toLocaleString("en-US") : usdExact(amount);
+}
+
 /**
- * Payments Month calendar: one Week Total per week row. Collected adds the same
- * `day.collected` the day pills render, so a week total is exactly what the days show.
+ * Payments Month calendar: one Week Total per week row. The total starts from the same
+ * day.collected the day pills render, so a week equals the sum of its pills. Cash received
+ * in the month for a due outside it is added to the week it arrived in ("Incl."), and money
+ * due in the month but received outside it is taken off the week of its due day ("Excl."),
+ * so the week totals sum exactly to the header Collected.
  */
 export function monthWeekTotals(days: readonly WeekDay[], lead: number): MonthWeekTotal[] {
   const out: MonthWeekTotal[] = [];
+  const incl = new Map<number, Map<string, number>>();
+  const excl = new Map<number, Map<string, number>>();
+  const add = (map: Map<number, Map<string, number>>, week: number, date: string, amount: number) => {
+    const m = map.get(week) ?? new Map<string, number>();
+    m.set(date, (m.get(date) ?? 0) + amount);
+    map.set(week, m);
+  };
   days.forEach((day, i) => {
     const week = Math.floor((lead + i) / 7);
     let row = out[week];
     if (!row) {
-      row = { week, from: day.date, through: day.date, daysInMonth: 0, collectedDays: 0, collected: 0, overdue: 0, upcoming: 0 };
+      row = { week, from: day.date, through: day.date, daysInMonth: 0, collectedDays: 0, collected: 0, pills: 0, extras: [], overdue: 0, upcoming: 0 };
       out[week] = row;
     }
     row.through = day.date;
     row.daysInMonth += 1;
     if (day.collected > 0.004) row.collectedDays += 1;
-    row.collected += day.cashReceived ?? day.collected;
+    row.pills += day.collected;
+    for (const x of day.outsideDueCash ?? []) add(incl, week, x.dueDate ?? x.paidDay, x.amount);
+    for (const x of day.outsidePaidCredit ?? []) add(excl, week, x.paidDay, x.amount);
     for (const item of day.scheduled) {
       if (item.status === "paid") continue;
       const unpaid = unpaidPortion(item);
@@ -956,12 +1014,24 @@ export function monthWeekTotals(days: readonly WeekDay[], lead: number): MonthWe
       else row.upcoming += unpaid;
     }
   });
-  return out.filter(Boolean).map((row) => ({
-    ...row,
-    collected: money(row.collected),
-    overdue: money(row.overdue),
-    upcoming: money(row.upcoming),
-  }));
+  return out.filter(Boolean).map((row) => {
+    const extras: MonthWeekExtra[] = [];
+    for (const [date, amount] of [...(incl.get(row.week) ?? new Map<string, number>())].sort()) {
+      if (amount > 0.004) extras.push({ kind: "incl", amount: money(amount), date, label: "Incl. " + extraAmount(amount) + " For " + shortMonthDay(date) });
+    }
+    for (const [date, amount] of [...(excl.get(row.week) ?? new Map<string, number>())].sort()) {
+      if (amount > 0.004) extras.push({ kind: "excl", amount: money(amount), date, label: "Excl. " + extraAmount(amount) + " Paid " + shortMonthDay(date) });
+    }
+    const extra = extras.reduce((t, e) => t + (e.kind === "incl" ? e.amount : -e.amount), 0);
+    return {
+      ...row,
+      pills: money(row.pills),
+      extras,
+      collected: money(row.pills + extra),
+      overdue: money(row.overdue),
+      upcoming: money(row.upcoming),
+    };
+  });
 }
 
 export function periodProgress(projected: number, collected: number): { remaining: number; pct: number } {
