@@ -498,14 +498,25 @@ export function applyDealsToLedger(base: RentalLedger, deals: readonly DealRecor
   let rentStatus: RentDueStatus = base.rentStatus;
   // A rental on autopay with its charge due today stays Upcoming until the day ends (the base ledger's chip).
   const autopayHolds = !!base.autopay && ["upcoming", "billed"].includes(base.rentStatus);
-  if (charges.some((c) => c.overdue && c.kind === "rent")) rentStatus = "overdue";
+  if (charges.some((c) => c.overdue && c.kind === "rent")) {
+    // Judged per due date: when the base ledger reads the oldest owed day as a failed charge,
+    // the Due cell keeps that Failed label instead of switching to Overdue under a deal.
+    rentStatus = base.rentStatus === "failed" && base.nextRentDue && base.nextRentDue < today ? "failed" : "overdue";
+  }
   else if (autopayHolds) rentStatus = base.rentStatus;
   else if (charges.some((c) => (c.dueDate ?? today) === today)) rentStatus = "due_today";
   // The chip is about rent: a fee owed on a later day (Damon's Dec 19 late fee) keeps Upcoming.
   else if (charges.some((c) => c.kind === "rent" && c.amount > 0.004)) rentStatus = "due";
   else if (["overdue", "failed", "due", "due_today"].includes(base.rentStatus)) rentStatus = upcoming ? "upcoming" : "paid";
-  // A rent charge due today (not overdue) is the next rent due, as the base ledger reads it.
-  const nextRent = charges.find((c) => c.kind === "rent" && !c.overdue && c.dueDate === today) ? { date: today } : future.find((i) => i.kind === "rent") ?? null;
+  // The Due column names the oldest rent still owed, as the base ledger does: an earlier unpaid
+  // day stays the due date (Regina, Dec 29 2026: Dec 28 is owed, so the Due cell reads Dec 28).
+  // Only when no rent is overdue is a rent charge due today the next rent due.
+  const oldestOverdueRent = charges.filter((c) => c.kind === "rent" && c.overdue && c.dueDate).map((c) => c.dueDate as string).sort()[0] ?? null;
+  const nextRent = oldestOverdueRent
+    ? null
+    : charges.find((c) => c.kind === "rent" && !c.overdue && c.dueDate === today)
+      ? { date: today }
+      : future.find((i) => i.kind === "rent") ?? null;
   return {
     ...base,
     charges,
