@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ledgerToday, weekStartOf } from "@/lib/rental-ledger";
-import { buildEarningsOutlook, type EarningsOutlook } from "@/lib/earnings-outlook";
+import { buildEarningsOutlookAhead, type EarningsOutlook } from "@/lib/earnings-outlook";
+import { earningsLookaheadEnd } from "@/lib/earnings-hub";
 
 // Upcoming and Overdue for the Earnings hub (plan step 2). Owner tier, like the
 // hub. Reads the same rows as the Payments snapshot (ledger-rows.server.ts) so
@@ -22,5 +23,6 @@ export const getEarningsOutlook = createServerFn({ method: "POST" })
     // Reserved rentals and scheduled one-off charges: expected, not on an active schedule yet.
     const { loadExpectedRows } = await import("@/lib/expected-charges.server");
     const { reservedRows, reservedPayments, scheduledCharges, tollCharges } = await loadExpectedRows(supabaseAdmin);
-    return buildEarningsOutlook({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges, tollCharges, deals });
+    // Through the look-ahead end (Dec 31 of the year holding today + 12 months) so the months ahead are projected.
+    return buildEarningsOutlookAhead({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges, tollCharges, deals }, earningsLookaheadEnd(today));
   });

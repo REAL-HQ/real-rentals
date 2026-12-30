@@ -1,3 +1,4 @@
+import { lookaheadView } from "@/lib/earnings-lookahead";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { STATUS_CARD, STATUS_ON_FILL } from "@/lib/status-colors";
@@ -161,7 +162,9 @@ export function EarningsHubHeader({
   const weekMode = !!week;
   // Week mode: the chart's twelve weeks (ending this week, or reaching back to an older selected week).
   const weekStarts = useMemo(() => (weekMode ? chartWeekStarts(week, day) : []), [weekMode, week, day]);
-  const span = weekMode ? chartWeekSpan(weekStarts, day) : year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day);
+  // A look-ahead year (earnings-lookahead.ts) reads the current month for its cars and fixed costs; every month of it is a projection.
+  const yearAhead = !weekMode && year !== null && year > thisYear;
+  const span = weekMode ? chartWeekSpan(weekStarts, day) : year === null ? { from: `${firstListedYear}-01-01`, through: day } : earningsYearWindow(year, day) ?? (yearAhead ? { from: `${day.slice(0, 7)}-01`, through: day } : null);
   // The chart's Revenue and Expenses and its Upcoming and Overdue refresh on one tick and show together (money-refresh.ts).
   const moneyTick = useMoneyRefreshTick();
   const pnlRead = useOwnerPnlView({
@@ -179,7 +182,7 @@ export function EarningsHubHeader({
   }, !!span);
   const outlookLive = useEarningsOutlook(!!span, day, moneyTick);
   const shownPair = useShownPair({ key: pnlRead.key, pnl: pnlRead.view, outlook: outlookLive.data }, pnlRead.refreshing || outlookLive.refreshing);
-  const read = { ...pnlRead, view: shownPair.pnl ? withoutVehiclePurchaseExpenses(shownPair.pnl) : shownPair.pnl };
+  const read = { ...pnlRead, view: shownPair.pnl ? (yearAhead ? lookaheadView(withoutVehiclePurchaseExpenses(shownPair.pnl)) : withoutVehiclePurchaseExpenses(shownPair.pnl)) : shownPair.pnl };
   const outlookRead = { ...outlookLive, data: shownPair.outlook };
   // The years on the chart: the selected year, or under All Years every year from the first one with data.
   const chartYears = useMemo<number[]>(() => {
@@ -355,12 +358,12 @@ export function EarningsHubView({
   // Week mode: "Earned This Week", or "Earned Dec 13 \u2013 Dec 19" for another week.
   const earnedTitle = weekMode ? `Earned ${earningsWeekTitle(week, day)}`
     : year === null ? "Earned In All Years" : monthLabel ? `Earned In ${monthLabel} ${year}` : `Earned In ${year}`;
-  // A month that has not started yet has nothing to read: its tiles are $0.
+  // A month or year that has not started: the look-ahead figures when the page passes them, else $0.
   const futureMonth = !weekMode && year !== null && earningsPageWindow({ year, month }, day) === null;
   // The date line under the cards always names the period the bar selects.
   const periodText = earningsPageDates({ year, month, week }, day);
   const selectedKey = weekMode ? week : year !== null && month != null ? `${year}-${String(month).padStart(2, "0")}` : null;
-  const periodKpis = futureMonth ? { revenueCents: 0, expensesCents: 0, profitCents: 0, refundsCents: 0 } : kpis;
+  const periodKpis = futureMonth && !kpis ? { revenueCents: 0, expensesCents: 0, profitCents: 0, refundsCents: 0 } : kpis;
   // The headline is the period's Revenue: the same figure as the Revenue card and the By Vehicle total.
   const periodEarned = !futureMonth && periodKpis && periodKpis.revenueCents != null ? periodKpis.revenueCents : futureMonth ? 0 : null;
   // Until the period read arrives: the year read's own total (a year) or that month's collected (a month).
@@ -378,7 +381,8 @@ export function EarningsHubView({
             <span className="inline-flex items-center gap-1.5 text-[18px] font-semibold text-[#55555E] sm:text-[20px]">
               {earnedTitle}
               <HelpTip label={earnedTitle} help={CHART_NOTE} />
-              <EarningsMismatch ready={!loading && !kpisLoading} from={weekMode && week ? week : month != null && year != null ? `${year}-${String(month).padStart(2, "0")}-01` : `${day.slice(0, 4)}-01-01`} through={day} />
+              {/* The consistency check compares recorded money; a period that has not started has none. */}
+              {futureMonth ? null : <EarningsMismatch ready={!loading && !kpisLoading} from={weekMode && week ? week : month != null && year != null ? `${year}-${String(month).padStart(2, "0")}-01` : `${day.slice(0, 4)}-01-01`} through={day} />}
             </span>
           </div>
           <p className={`mt-2 text-[13px] ${problem ? "text-[#D03020]" : "text-[#55555E]"}`} data-testid="earnings-hub-sub">{subtitle}</p>
@@ -412,7 +416,7 @@ export function EarningsHubView({
         })}
       </div>
 
-      <KpiRow allYears={year === null} period={futureMonth ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={weekMode ? null : month} outlook={weekMode ? null : outlook} outlookFailed={outlookFailed} onPayments={onPayments} collectionsCents={collectionsCents} />
+      <KpiRow allYears={year === null} period={futureMonth && !kpis ? null : period} reserve={reserve ?? null} reserveLoading={!!reserveLoading} kpis={periodKpis} loading={futureMonth ? false : kpisLoading} month={weekMode ? null : month} outlook={weekMode ? null : outlook} outlookFailed={outlookFailed} onPayments={onPayments} collectionsCents={collectionsCents} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1" data-testid="earnings-hub-footer">
         {periodText ? <p className="text-[12px] text-[#8A8A93]" data-testid="earnings-hub-period">{periodText}</p> : null}
         <button

@@ -80,6 +80,11 @@ export type OutlookEntry = {
 
 export type EarningsOutlook = {
   today: string;
+  /**
+   * Look-ahead (earnings-hub earningsLookaheadEnd): the entries also hold Upcoming due after upcomingThrough,
+   * through this day. Every total on this object still covers upcomingFrom through upcomingThrough only.
+   */
+  aheadThrough?: string;
   /** Upcoming runs from this day (today) through Dec 31 of today's year. */
   upcomingFrom: string;
   upcomingThrough: string;
@@ -157,6 +162,8 @@ export function buildEarningsOutlook(input: {
    * (its dated items, the deal decides and a Stripe pause does not); every other rental as before.
    */
   deals?: readonly DealRecord[] | null;
+  /** Project Upcoming through this day instead (YYYY-MM-DD). Only a later day than the default end counts. */
+  through?: string | null;
 }): EarningsOutlook {
   const { today } = input;
   const plans = input.dailyPlans ?? new Map<string, DailyRentPlan>();
@@ -173,7 +180,8 @@ export function buildEarningsOutlook(input: {
   // Month, year and All Time scopes end in December, so they still leave January out.
   const yearEnd = `${today.slice(0, 4)}-12-31`;
   const weekEnd = addDaysISO(weekStartOf(today), 6);
-  const upcomingThrough = weekEnd > yearEnd ? weekEnd : yearEnd;
+  const defaultThrough = weekEnd > yearEnd ? weekEnd : yearEnd;
+  const upcomingThrough = input.through && /^\d{4}-\d{2}-\d{2}$/.test(input.through) && input.through > defaultThrough ? input.through : defaultThrough;
   const map = new Map<string, OutlookEntry>();
   // `when` is the due day (YYYY-MM-DD) or, when only the month is known, YYYY-MM. Entries are kept per day so a week can read its own.
   const add = (when: string, vehicleId: string | null, field: "upcomingCents" | "overdueCents" | "reimbursableCents", amount: number, driverId: string | null = null, closed = false) => {
@@ -245,7 +253,7 @@ export function buildEarningsOutlook(input: {
         // Daily plan days, one month at a time.
         let d = [tomorrow, plan.startsOn, rental.startDate ?? tomorrow].sort().at(-1)!;
         const last = [upcomingThrough, plan.endsOn ?? upcomingThrough, rental.endDate ?? upcomingThrough].sort()[0]!;
-        for (let i = 0; i < 400 && d <= last; i++, d = addDaysISO(d, 1)) {
+        for (let i = 0; i < 1200 && d <= last; i++, d = addDaysISO(d, 1)) {
           if (isRentPaused(pauses, rental.id, d, today)) { pausedCents += cents(plan.dailyRate ?? 0); continue; }
           const row = mine.find((p) => String(p.dueDate ?? "").slice(0, 10) === d && String(p.type ?? "rent").toLowerCase() === "rent");
           const billed = row ? Number(row.amount ?? 0) + Number(row.lateFees ?? 0) : (plan.dailyRate ?? 0);
@@ -538,3 +546,19 @@ export function outlookForYears(outlook: EarningsOutlook | null | undefined, yea
   return { upcomingByMonth, overdueByMonth, upcomingCents: sum(upcomingByMonth), overdueCents: sum(overdueByMonth) };
 }
 
+
+/**
+ * The outlook plus the look-ahead months (Dolmar, Dec 30 2026). The outlook is built exactly as before, so every
+ * figure through Dec 31 (or this week's Saturday) is unchanged; a second build with the same rows runs the schedule
+ * through aheadThrough and only its Upcoming due after that end is added. Overdue is owed now, so it is never ahead.
+ */
+export function buildEarningsOutlookAhead(input: Parameters<typeof buildEarningsOutlook>[0], aheadThrough: string | null | undefined): EarningsOutlook {
+  const base = buildEarningsOutlook({ ...input, through: null });
+  if (!aheadThrough || aheadThrough <= base.upcomingThrough) return base;
+  const ahead = buildEarningsOutlook({ ...input, through: aheadThrough });
+  const end = base.upcomingThrough;
+  const later = ahead.entries
+    .filter((e) => e.upcomingCents > 0 && (e.day ? e.day > end : e.month > end.slice(0, 7)))
+    .map((e): OutlookEntry => ({ month: e.month, ...(e.day ? { day: e.day } : {}), vehicleId: e.vehicleId, ...(e.driverId ? { driverId: e.driverId } : {}), upcomingCents: e.upcomingCents, overdueCents: 0, ...(e.unassigned ? { unassigned: true } : {}) }));
+  return { ...base, entries: [...base.entries, ...later], aheadThrough };
+}
