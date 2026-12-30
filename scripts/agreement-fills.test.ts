@@ -155,3 +155,21 @@ if (fail) {
   process.exit(1);
 }
 console.log("\nagreement fills ok");
+
+// Nicole St Amour, Dec 29 2026: Rosa confirmed Dec 29 and the contract start
+// held it; the reviewed agreement still carried FLEET's Dec 30.
+const nicoleApp = { ...app, contract_start_date: "2026-12-29", contract_end_date: "2027-01-26" };
+const nicoleDetails = { ...details, startDate: "2026-12-30", endDate: "2027-01-27" };
+const kept = recordFillsFromDetails(nicoleApp, vehicle, nicoleDetails, {
+  datesFromRental: false, startIso: "2026-12-29", endIso: "2027-01-26", staffConfirmedStart: "2026-12-29",
+});
+ok(!kept.some((g) => g.column === "contract_start_date"), "a stale reviewed start does not replace the staff-confirmed contract start");
+ok(!kept.some((g) => g.column === "contract_end_date"), "the confirmed end date is kept with it");
+const noConfirm = recordFillsFromDetails(nicoleApp, vehicle, nicoleDetails, {
+  datesFromRental: false, startIso: "2026-12-29", endIso: "2027-01-26", staffConfirmedStart: null,
+});
+ok(noConfirm.some((g) => g.column === "contract_start_date" && g.value === "2026-12-30"), "without a staff confirmation the reviewed start still updates the contract start");
+const confirmDiffers = recordFillsFromDetails(nicoleApp, vehicle, nicoleDetails, {
+  datesFromRental: false, startIso: "2026-12-29", endIso: "2027-01-26", staffConfirmedStart: "2026-12-28",
+});
+ok(confirmDiffers.some((g) => g.column === "contract_start_date" && g.value === "2026-12-30"), "a staff confirmation that does not match the contract start does not block the reviewed start");
