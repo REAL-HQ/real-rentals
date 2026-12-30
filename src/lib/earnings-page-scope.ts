@@ -14,7 +14,7 @@
  */
 import { periodDays } from "@/lib/accounting-filters";
 import { vehicleTablePeriod, vehicleTableScope, type VehicleTablePeriod } from "@/lib/by-vehicle-period";
-import { MONTH_LABELS, earningsAccountingWindow, earningsPeriodWindow, earningsSelectionFromRange, earningsLookaheadEnd, earningsPageYearOptions, formatEarningsDate, formatEarningsSpan } from "@/lib/earnings-hub";
+import { MONTH_LABELS, earningsAccountingWindow, earningsMonthEnd, earningsPeriodWindow, earningsSelectionFromRange, earningsLookaheadEnd, earningsPageYearOptions, formatEarningsDate, formatEarningsSpan } from "@/lib/earnings-hub";
 import { PNL_PRESETS, type PnlPreset } from "@/lib/owner-pnl-range";
 import { clampWeek, earningsWeekDates, earningsWeekLabel, earningsWeekOptionsForYear, earningsWeekWindow, earningsWeekYear, isDay, weekStartOf } from "@/lib/earnings-week";
 
@@ -224,7 +224,11 @@ export function earningsPageDates(scope: Pick<EarningsPageScope, "year" | "month
   const window = earningsPageWindow(scope, today);
   if (window && window.preset === "custom") return formatEarningsSpan(window.from, window.through);
   const logical = earningsPeriodWindow(scope.year, scope.month, today);
-  return logical ? formatEarningsSpan(logical.from, logical.through) : "";
+  if (logical) return formatEarningsSpan(logical.from, logical.through);
+  // A look-ahead month or year: all of it.
+  if (scope.month === null) return formatEarningsSpan(String(scope.year) + "-01-01", String(scope.year) + "-12-31");
+  const end = earningsMonthEnd(scope.year, scope.month);
+  return end ? formatEarningsSpan(end.slice(0, 8) + "01", end) : "";
 }
 
 /** "Dec 2026", "2026", "All Years". */

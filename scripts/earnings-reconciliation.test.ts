@@ -342,10 +342,11 @@ describe("the leftovers", () => {
 
   test("the Year list offers only years with activity, plus the current and the selected year", () => {
     expect(view("all_time", undefined, undefined, null).activityYears).toEqual([2026]);
-    expect(earningsYearChoices([2026], 2026, TODAY)).toEqual([2026]);
-    expect(earningsYearChoices([2024, 2026], 2026, TODAY)).toEqual([2026, 2024]);
-    expect(earningsYearChoices(undefined, 2026, TODAY)).toEqual([2026]);
-    expect(earningsYearChoices([2026], 2025, TODAY)).toEqual([2026, 2025]);
+    // The look-ahead year (today + 12 months) is always listed too.
+    expect(earningsYearChoices([2026], 2026, TODAY)).toEqual([2027, 2026]);
+    expect(earningsYearChoices([2024, 2026], 2026, TODAY)).toEqual([2027, 2026, 2024]);
+    expect(earningsYearChoices(undefined, 2026, TODAY)).toEqual([2027, 2026]);
+    expect(earningsYearChoices([2026], 2025, TODAY)).toEqual([2027, 2026, 2025]);
     expect(earningsYearChoices([2026], null, TODAY)).not.toContain(2025);
   });
 });

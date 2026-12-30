@@ -426,10 +426,10 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [pageScope, day, filters.renterId, filters.source, filters.category, kpiKeys.join(",")]);
   // On Overview the figure is already scoped: $0 with a filter on. Elsewhere it is the ledger's own total, as before.
-  const sharedTolls = !tollsNow ? undefined : ownerOverview ? scopeTollCents(earningsScope, tollsNow.cents) : tollsNow.cents;
+  // A look-ahead period has no tolls or tickets of its own yet.
+  const sharedTolls = ownerAhead ? 0 : !tollsNow ? undefined : ownerOverview ? scopeTollCents(earningsScope, tollsNow.cents) : tollsNow.cents;
   const statement = useMemo(
-    // A look-ahead period has no tolls or tickets of its own yet.
-    () => (ownerOverview && !ownerFuture && earningsView && (tollsNow || ownerAhead) ? buildEarningsStatement({ view: earningsView, tollsCents: ownerAhead ? 0 : sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
+    () => (ownerOverview && !ownerFuture && earningsView && (tollsNow || ownerAhead) ? buildEarningsStatement({ view: earningsView, tollsCents: sharedTolls, outlook: outlookRead.data, scope: earningsScope }) : null),
     [ownerOverview, ownerFuture, ownerAhead, earningsView, tollsNow, sharedTolls, outlookRead.data, earningsScope],
   );
   const breakdownTolls = useMemo(
@@ -753,7 +753,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
 
       {state.view === "overview" && source === "owner_pnl" && (
         ownerFuture ? <p className="text-sm text-[#55555E]" data-testid="pnl-future-period">This Period Has Not Started Yet</p>
-          : earningsView ? <OwnerPnlReport view={earningsView} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={ownerAhead ? 0 : sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onExportRows={(pill, rows) => { pillRowsOnScreen.current = { pill, rows }; }} />
+          : earningsView ? <OwnerPnlReport view={earningsView} pnlView={state.report as PnlViewId} q={q} vehicleText={vehicleText} tollsCents={sharedTolls} grain={grain} {...(carPeriod ? { carPeriod } : {})} {...(statement ? { statement, earningsScope, breakdownTolls } : {})} onExportRows={(pill, rows) => { pillRowsOnScreen.current = { pill, rows }; }} />
           : owner.loading ? <p className="text-sm text-[#55555E]">Loading</p>
           : owner.problem ? <p className="text-sm text-[#D03020]">{owner.problem}</p>
           : owner.response?.status === "unavailable" ? <p className="text-sm text-[#D03020]">{owner.response.reason}</p>
