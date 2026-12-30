@@ -115,7 +115,7 @@ export async function loadOwnerPnlDirectory(
       return query;
     }, signal),
     readPages(async (cursor) => {
-      let query = supabase.from("vehicles").select("id,year,make,model,license_plate,vin,status,created_at").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("vehicles").select("id,year,make,model,license_plate,vin,status,created_at,weekly_rate").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
@@ -141,13 +141,14 @@ export async function loadOwnerPnlDirectory(
     // falls through to the rental's current vehicle.
     (async (): Promise<NonNullable<OwnerPnlDirectory["swaps"]>> => {
       try {
-        const swapRes = await supabase.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,status").eq("status", "completed").limit(OWNER_DIRECTORY_PAGE);
+        const swapRes = await supabase.from("rental_vehicle_swaps").select("rental_id,from_vehicle_id,to_vehicle_id,completed_at,weekly_rate,status").eq("status", "completed").limit(OWNER_DIRECTORY_PAGE);
         if (swapRes.error || !swapRes.data) return [];
         return swapRes.data.map((row) => ({
           rentalId: row.rental_id,
           fromVehicleId: row.from_vehicle_id,
           toVehicleId: row.to_vehicle_id,
           completedAt: row.completed_at,
+          weeklyRate: row.weekly_rate ?? null,
         }));
       } catch {
         return [];
@@ -213,7 +214,7 @@ export async function loadOwnerPnlDirectory(
       reason: row.reason, notes: row.notes, netCollected: row.net_collected,
     })),
     vehicles: vehicles.map((row) => ({
-      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin, status: row.status ?? null, createdAt: row.created_at ?? null,
+      id: row.id, year: row.year, make: row.make, model: row.model, licensePlate: row.license_plate, vin: row.vin, status: row.status ?? null, createdAt: row.created_at ?? null, weeklyRate: row.weekly_rate ?? null,
     })),
     refunds: refunds.map((row) => ({
       id: row.id, amount: row.amount, status: row.status, createdAt: row.created_at, paymentIds: row.payment_ids ?? [],

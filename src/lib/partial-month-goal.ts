@@ -9,7 +9,7 @@
  * Pure, so it runs in tests and in the browser.
  */
 import { formatDateUs } from "./fixed-costs";
-import { etDay, addDays } from "./money-rules";
+import { etDay, addDays, etToday } from "./money-rules";
 import { vehicleCreatedDay } from "./overview-car-share";
 
 /** Rentals that ran (the car was out). Same rule as Earnings days rented. */
@@ -146,15 +146,19 @@ export function carPartialMonthStart(input: {
   return candidates.sort()[0] ?? null;
 }
 
-/** "Started Dec 15": the line under the goal gap. */
-export function partialMonthCellText(startedOn: string): string {
+/** "Started Dec 15": the line under the goal gap. "Starts Dec 30" while that day is still ahead. */
+export function partialMonthCellText(startedOn: string, today?: string | null): string {
   const full = formatDateUs(startedOn);
-  return `Started ${full.replace(/, \d{4}$/, "")}`;
+  return `${startsLater(startedOn, today) ? "Starts" : "Started"} ${full.replace(/, \d{4}$/, "")}`;
 }
 
 /** The hover sentence. Plain words, no dollar figures. */
-export function partialMonthTip(startedOn: string): string {
-  return `Reason: Started mid-month on ${formatDateUs(startedOn)}, so this car does not have a full month of income.`;
+export function partialMonthTip(startedOn: string, today?: string | null): string {
+  return `Reason: ${startsLater(startedOn, today) ? "Starts" : "Started"} mid-month on ${formatDateUs(startedOn)}, so this car does not have a full month of income.`;
+}
+
+function startsLater(startedOn: string, today?: string | null): boolean {
+  return startedOn > (today || etToday());
 }
 
 export type PartialMonthGoalReason = { startedOn: string; cellText: string; tip: string };
@@ -173,6 +177,8 @@ export function partialMonthGoalReason(input: {
   createdAt?: string | null | undefined;
   netCents: number | null | undefined;
   goalCents: number | null | undefined;
+  /** Eastern today. A start after today reads "Starts". Defaults to now. */
+  today?: string | null | undefined;
 }): PartialMonthGoalReason | null {
   const { period, netCents, goalCents } = input;
   if (!period || period.kind !== "month" || !period.from || !period.end) return null;
@@ -184,5 +190,5 @@ export function partialMonthGoalReason(input: {
     through: period.end,
   });
   if (!startedOn) return null;
-  return { startedOn, cellText: partialMonthCellText(startedOn), tip: partialMonthTip(startedOn) };
+  return { startedOn, cellText: partialMonthCellText(startedOn, input.today), tip: partialMonthTip(startedOn, input.today) };
 }

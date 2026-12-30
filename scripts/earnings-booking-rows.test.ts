@@ -8,6 +8,7 @@ import { buildOwnerPnlView, resolvePnlRange, type PnlCarRow } from "../src/lib/o
 import type { OwnerPnlDirectory } from "../src/lib/owner-pnl";
 import { earningsMetrics, type MetricParts } from "../src/lib/earnings-metrics";
 import { rowVehicleId, shareCents, splitBookingRows } from "../src/lib/earnings-booking-rows";
+import { partialMonthGoalReason } from "../src/lib/partial-month-goal";
 
 const TODAY = "2026-12-29";
 const people = [
@@ -129,5 +130,52 @@ describe("splitBookingRows", () => {
     expect(rows[0]!.id).toBe("vB");
     expect(shareCents(1001, [1, 1, 1], 0).reduce((a, b) => a + b, 0)).toBe(1001);
     expect(shareCents(-500, [0, 0], 1)).toEqual([0, -500]);
+  });
+});
+
+
+describe("booking rows build every field the way a one-booking car row does (Dolmar, Dec 29 2026)", () => {
+  // Live shape: the swap row holds the new car's rate, vehicles.weekly_rate the old car's listed rate.
+  const priced: OwnerPnlDirectory = {
+    ...directory,
+    swaps: [
+      { rentalId: "r1", fromVehicleId: "vA", toVehicleId: "vB", completedAt: "2026-12-23T15:00:00Z", weeklyRate: "350.00" },
+      { rentalId: "r3", fromVehicleId: "vC", toVehicleId: "vD", completedAt: "2026-12-20T15:00:00Z", weeklyRate: "400.00" },
+    ],
+    vehicles: directory.vehicles!.map((vehicle) => ({ ...vehicle, weeklyRate: vehicle.id === "vD" ? "400" : "350" })),
+  };
+  const build = (dir: OwnerPnlDirectory) => buildOwnerPnlView({ directory: dir, charges: [], feeTxns: [], range: { preset: "this_month", ...range }, filter: {}, today: TODAY, revenueKnown: true, allTimeRevenueKnown: true })!;
+  const split = splitBookingRows(build(priced).cars.map((row) => asStatementRow(row)));
+  const rowOf = (vehicleId: string, rentalId: string) => split.find((row) => rowVehicleId(row) === vehicleId && row.bookingRentalId === rentalId)!;
+
+  test("a Returned row shows the rate on that car, not the rental's rate after the swap", () => {
+    expect(rowOf("vC", "r3").weeklyRate).toBe(350);
+    expect(rowOf("vC", "r3").periodSwap?.role).toBe("out");
+    expect(build(priced).cars.find((row) => row.id === "vD")!.weeklyRate).toBe(400);
+    expect(rowOf("vA", "r1").weeklyRate).toBe(350);
+  });
+
+  test("a booking that starts after today has a duration and a Starts line", () => {
+    const nicole = rowOf("vC", "r4");
+    expect(nicole.periodRenter?.tenure).toBe("0 days");
+    expect(nicole.firstRentedDayInRange).toBe("2026-12-30");
+    const reason = partialMonthGoalReason({ period: { kind: "month", from: "2026-12-01", end: "2026-12-31" }, firstRentedDay: nicole.firstRentedDayInRange, netCents: 0, goalCents: 100, today: TODAY });
+    expect(reason?.cellText).toBe("Starts Dec 30");
+    const shelbi = rowOf("vA", "r2");
+    expect(shelbi.periodRenter?.tenure).toBe("0 days");
+    expect(partialMonthGoalReason({ period: { kind: "month", from: "2026-12-01", end: "2026-12-31" }, firstRentedDay: shelbi.firstRentedDayInRange, netCents: 0, goalCents: 100, today: TODAY })?.cellText).toBe("Started Dec 29");
+  });
+
+  test("a booking row matches the row the same booking gets when it is alone on the car", () => {
+    for (const [vehicleId, rentalId, other] of [["vA", "r2", "r1"], ["vC", "r4", "r3"]] as const) {
+      const alone = build({ ...priced, rentals: priced.rentals.filter((r) => r.id !== other), payments: priced.payments.filter((p) => p.rentalId !== other), swaps: priced.swaps!.filter((s) => s.rentalId !== other) }).cars.find((row) => row.id === vehicleId)!;
+      const row = rowOf(vehicleId, rentalId);
+      expect(row.periodRenter?.name).toBe(alone.periodRenter?.name);
+      expect(row.periodRenter?.tenure).toBe(alone.periodRenter?.tenure);
+      expect(row.weeklyRate).toBe(alone.weeklyRate);
+      expect(row.weeklyRateSource).toBe(alone.weeklyRateSource);
+      expect(row.waiverWeekly ?? null).toEqual(alone.waiverWeekly ?? null);
+      expect(row.firstRentedDayInRange).toBe(alone.firstRentedDayInRange);
+    }
   });
 });
