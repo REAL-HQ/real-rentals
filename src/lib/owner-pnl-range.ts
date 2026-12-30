@@ -12,9 +12,10 @@ import { excludeCoveredExpenses, fixedSegments, ledgerTollCents, makeFixedCalcul
 import { formatDateUs, projectedCarNet, type ProjectedCarNet } from "@/lib/fixed-costs";
 import { vinLast6 } from "@/lib/vehicle-label";
 import { periodBookingsByCar, periodRentersByCar, type PeriodBooking, type PeriodRenter } from "@/lib/by-vehicle-renter";
+import { formatRentalDurationForVehicle } from "@/lib/rental-duration";
 import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import { HOLDING_RENTAL_STATUSES } from "@/lib/first-to-pay";
-import { rentedDaysAndRates, weeklyRateOf } from "@/lib/fleet-performance";
+import { rentedDaysAndRates, weeklyRateOf, type WeeklyRateFact, type WeeklyRateSlot } from "@/lib/fleet-performance";
 import { validFinanceDate } from "@/lib/unified-finance";
 import { capitalCentsFromExpenseGroups } from "@/lib/vehicle-purchase-expense";
 import { isOnboardingVehicle } from "@/lib/overview-car-share";
@@ -630,12 +631,24 @@ export function buildOwnerPnlView(input: {
   const spanDays = dayCount(input.range.current.from, input.range.current.through);
   // Projected Net / Mo: one row per fleet car, straight from the Fixed Costs basis this read already loaded.
   const projectedByCar = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, projectedCarNet(car)]));
+  // The listed rate the shared Weekly Rate rule reads for a car a renter swapped off: the Fixed Costs
+  // basis when loaded, else vehicles.weekly_rate. Car rows and booking rows use this one map.
+  const rateRuleListed: Record<string, unknown> = {
+    ...Object.fromEntries((directory.vehicles ?? []).filter((vehicle) => vehicle.weeklyRate != null).map((vehicle) => [vehicle.id, vehicle.weeklyRate])),
+    ...Object.fromEntries((fixedBasis?.cars ?? []).filter((car) => car.listedWeeklyRate != null).map((car) => [car.vehicleId, car.listedWeeklyRate])),
+  };
+  const monthSwaps: MonthSwap[] = (directory.swaps ?? []).map((swap): MonthSwap => ({
+    rentalId: swap.rentalId,
+    fromVehicleId: swap.fromVehicleId,
+    toVehicleId: swap.toVehicleId,
+    completedAt: swap.completedAt,
+  }));
   const { rates: rentalRates } = rentedDaysAndRates(
     directory.rentals.map((r) => ({ id: r.id, vehicle_id: r.vehicleId, status: r.status, start_date: r.startDate, end_date: r.endDate, weekly_rate: r.weeklyRate })),
     { from: input.range.current.from, through: input.range.current.through },
     input.today,
     directory.swaps ?? [],
-    Object.fromEntries((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate])),
+    rateRuleListed,
   );
   const listedRates = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
   const fixedCarsById = new Map((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car]));
@@ -643,7 +656,7 @@ export function buildOwnerPnlView(input: {
   const periodRenters = periodRentersByCar(directory, input.range.current.from, input.range.current.through, input.today);
   const periodSwaps = periodSwapsByCar(directory, input.range.current.from, input.range.current.through);
   const periodBookings = periodBookingsByCar(directory, input.range.current.from, input.range.current.through, input.today);
-  const listedRateOf = Object.fromEntries((fixedBasis?.cars ?? []).map((car) => [car.vehicleId, car.listedWeeklyRate]));
+  const listedRateOf = rateRuleListed;
   const bookingsFor = (id: string, incomeByRental: Record<string, number> | undefined): PnlCarBooking[] | undefined => {
     const found: PeriodBooking[] = [...(periodBookings.get(id) ?? [])];
     // Money a rental paid on this car with no day on it in the period (a reservation fee, say) is still its booking.
@@ -653,7 +666,7 @@ export function buildOwnerPnlView(input: {
       const name = rental ? (peopleNames.get(rental.driverId ?? "") || peopleNames.get(rental.applicationId ?? "") || "") : "";
       if (!rental || !name) continue;
       const start = String(rental.startDate ?? "").slice(0, 10) || input.range.current.from;
-      found.push({ rentalId, name, applicationId: rental.applicationId ?? null, from: start, through: start, bookedThrough: start, active: false, tenure: null });
+      found.push({ rentalId, name, applicationId: rental.applicationId ?? null, from: start, through: start, bookedThrough: start, active: false, tenure: formatRentalDurationForVehicle(rental, id, directory.swaps ?? [], input.today) });
     }
     if (found.length < 2) return undefined;
     const clipFrom = input.range.current.from;
@@ -670,11 +683,7 @@ export function buildOwnerPnlView(input: {
         )
         : { days: new Map<string, Set<string>>(), rates: new Map() };
       const dayList = [...(days.get(id) ?? [])].sort();
-      const rated = weeklyRateOf(rates.get(id), undefined);
-      const ownRate = Number(rental?.weeklyRate);
-      const rate = rated.weeklyRate != null
-        ? rated
-        : Number.isFinite(ownRate) && ownRate > 0 ? { weeklyRate: ownRate, weeklyRateSource: "rental" as const, weeklyRateCount: 1 } : rated;
+      const rate = bookingWeeklyRate(rates.get(id), rental ?? null, undefined);
       const bookedFrom = booking.from > clipFrom ? booking.from : clipFrom;
       const bookedTo = booking.bookedThrough < clipThrough ? booking.bookedThrough : clipThrough;
       const swap = periodSwaps.get(id);
@@ -687,8 +696,12 @@ export function buildOwnerPnlView(input: {
         weeklyRate: rate.weeklyRate,
         weeklyRateSource: rate.weeklyRateSource,
         weeklyRateCount: rate.weeklyRateCount,
-        waiverWeekly: rate.weeklyRate != null ? waiverWeeklyFor(directory.waivers, rental ?? null) : null,
-        firstRentedDayInRange: dayList[0] ?? null,
+        waiverWeekly: rate.fromRental ? waiverWeeklyFor(directory.waivers, rental ?? null) : null,
+        // The same rule as a car row, keyed to this booking alone, so a booking that starts later in the
+        // period still has its start day (the Projected Net "Starts" line).
+        firstRentedDayInRange: (rental
+          ? firstRentedDayInRange([rental], id, clipFrom, clipThrough, monthSwaps)
+          : null) ?? dayList[0] ?? (booking.from >= clipFrom && booking.from <= clipThrough ? booking.from : null),
         periodSwap: swap && swap.rentalId === booking.rentalId ? swap : null,
         current: false,
         active: booking.active,
@@ -764,16 +777,11 @@ export function buildOwnerPnlView(input: {
         id,
         input.range.current.from,
         input.range.current.through,
-        (directory.swaps ?? []).map((swap): MonthSwap => ({
-          rentalId: swap.rentalId,
-          fromVehicleId: swap.fromVehicleId,
-          toVehicleId: swap.toVehicleId,
-          completedAt: swap.completedAt,
-        })),
+        monthSwaps,
       ),
-      ...weeklyRateOf(rentalRates.get(id), listedRates.get(id)),
+      ...(() => { const { fromRental: _fromRental, ...rate } = bookingWeeklyRate(rentalRates.get(id), rentalOf(periodRenters.get(id)?.rentalId), listedRates.get(id)); return rate; })(),
       // Only a rental rate holds a waiver; a listed rate is the car's base price.
-      waiverWeekly: rentalRates.get(id) ? waiverWeeklyFor(directory.waivers, rentalOf(periodRenters.get(id)?.rentalId)) : null,
+      waiverWeekly: bookingWeeklyRate(rentalRates.get(id), rentalOf(periodRenters.get(id)?.rentalId), listedRates.get(id)).fromRental ? waiverWeeklyFor(directory.waivers, rentalOf(periodRenters.get(id)?.rentalId)) : null,
       ...(reserveBalance?.known ? { reserveBalanceCents: reserveBalance.byCar[id]?.balanceCents ?? 0, reserve: reserveBalance.byCar[id] ?? { setAsideCents: 0, spentCents: 0, paidFromRevenueCents: 0, balanceCents: 0 } } : {}),
       ...(projectedByCar.has(id) && !isOnboardingVehicle(vehicle?.status) ? { projectedNetCents: projectedByCar.get(id)!.netCents, projected: projectedByCar.get(id)! } : {}),
       daysRented: rented,
@@ -1599,4 +1607,24 @@ function csvField(value: string): string {
 /** A Fixed Costs car's configured monthly lines in cents. Display only. */
 function fixedMonthlyCents(car: { gps: number | null; roamly: number | null; renterPolicy: number }): { gpsCents: number; commercialCents: number; renterCents: number } {
   return { gpsCents: Math.round((car.gps ?? 0) * 100), commercialCents: Math.round((car.roamly ?? 0) * 100), renterCents: Math.round(car.renterPolicy * 100) };
+}
+
+
+/**
+ * The Weekly Rate on a By Vehicle row, one rule for car rows and booking rows (Dolmar, Dec 29 2026):
+ * the day-weighted rate the renter had on this car in the period (rentedDaysAndRates keeps a car a
+ * renter swapped off on its own rate), else the rate of the booking that holds the car but has not
+ * had a day yet, else the car's listed rate. fromRental: the rate came from a rental, so it can hold
+ * a waiver.
+ */
+export function bookingWeeklyRate(
+  slot: WeeklyRateSlot | undefined,
+  rental: { weeklyRate?: unknown } | null | undefined,
+  listedRate: unknown,
+): WeeklyRateFact & { fromRental: boolean } {
+  const rated = weeklyRateOf(slot, undefined);
+  if (rated.weeklyRate != null) return { ...rated, fromRental: true };
+  const own = Number(rental?.weeklyRate);
+  if (rental && Number.isFinite(own) && own > 0) return { weeklyRate: own, weeklyRateSource: "rental", weeklyRateCount: 1, fromRental: true };
+  return { ...weeklyRateOf(undefined, listedRate), fromRental: false };
 }

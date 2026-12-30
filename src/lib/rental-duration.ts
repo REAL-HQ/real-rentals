@@ -122,7 +122,10 @@ export function formatRentalDurationForRental(
   today?: string | null,
 ): string | null {
   if (!rental || !rentalShowsDuration(rental.status)) return null;
-  return formatRentalDurationDays(daysBetween(rentalStart(rental), rentalDurationThrough(rental, today)));
+  const start = rentalStart(rental);
+  const through = rentalDurationThrough(rental, today);
+  // Not started yet: 0 days, the same as a booking that started today.
+  return formatRentalDurationDays(daysBetween(start, start && through && through < start ? start : through));
 }
 
 export type DurationSwap = {
@@ -187,7 +190,8 @@ export function vehicleStayWindow(
   const mine = completedSwapsFor(rental.id, swaps);
   if (!target || !mine.length) {
     if (target && rentalVehicleId(rental) && rentalVehicleId(rental) !== target) return null;
-    return { from: start, through: rentalThrough };
+    // Not started yet (starts after today): 0 days, the same as a booking that started today.
+    return { from: start, through: rentalThrough < start ? start : rentalThrough };
   }
   let vehicle = swapFromId(mine[0]!) ?? rentalVehicleId(rental);
   let from = start;

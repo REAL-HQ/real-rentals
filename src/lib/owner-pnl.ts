@@ -79,6 +79,8 @@ export type VehicleSwapLink = {
   fromVehicleId: string | null;
   toVehicleId: string | null;
   completedAt: string | null;
+  /** rental_vehicle_swaps.weekly_rate: the rate on the car the renter swapped into. The shared Weekly Rate rule (rentedDaysAndRates) uses it to keep the old car on its own rate. */
+  weeklyRate?: number | string | null;
 };
 export type OwnerVehicleRef = {
   id: string;
@@ -91,6 +93,8 @@ export type OwnerVehicleRef = {
   status?: string | null;
   /** vehicles.created_at. Overview prorates a mid-month addition from this day. */
   createdAt?: string | null;
+  /** vehicles.weekly_rate: the car's listed rate. The rate a renter paid on it before a swap changed their rate. */
+  weeklyRate?: number | string | null;
 };
 export type OwnerIncomeSource = "stripe" | "cash_app" | "zelle" | "venmo" | "wire" | "cash" | "other";
 export const OWNER_INCOME_SOURCES: readonly { source: OwnerIncomeSource; label: string }[] = [
