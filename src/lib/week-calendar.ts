@@ -906,6 +906,57 @@ export function dayCashBadges(day: Pick<WeekDay, "collected" | "remaining" | "sc
   return badges;
 }
 
+export type MonthWeekTotal = {
+  /** Sunday-start week index within the displayed month grid (0 = first row). */
+  week: number;
+  /** First and last displayed day of this week row (days inside the month only). */
+  from: string;
+  through: string;
+  /** Days of this week that fall inside the displayed month. */
+  daysInMonth: number;
+  /** Days of this week (inside the month) with collected money, the "N Days" count. */
+  collectedDays: number;
+  /** Sum of the same per-day collected amounts the day "+$X Paid" pills show. */
+  collected: number;
+  /** Unpaid overdue money on this week's days. */
+  overdue: number;
+  /** Still-due (not overdue) money on this week's days. */
+  upcoming: number;
+};
+
+/**
+ * Payments Month calendar: one Week Total per week row. Collected adds the same
+ * `day.collected` the day pills render, so a week total is exactly what the days show.
+ */
+export function monthWeekTotals(days: readonly WeekDay[], lead: number): MonthWeekTotal[] {
+  const out: MonthWeekTotal[] = [];
+  days.forEach((day, i) => {
+    const week = Math.floor((lead + i) / 7);
+    let row = out[week];
+    if (!row) {
+      row = { week, from: day.date, through: day.date, daysInMonth: 0, collectedDays: 0, collected: 0, overdue: 0, upcoming: 0 };
+      out[week] = row;
+    }
+    row.through = day.date;
+    row.daysInMonth += 1;
+    if (day.collected > 0.004) row.collectedDays += 1;
+    row.collected += day.collected;
+    for (const item of day.scheduled) {
+      if (item.status === "paid") continue;
+      const unpaid = unpaidPortion(item);
+      if (!(unpaid > 0.004)) continue;
+      if (item.status === "overdue") row.overdue += unpaid;
+      else row.upcoming += unpaid;
+    }
+  });
+  return out.filter(Boolean).map((row) => ({
+    ...row,
+    collected: money(row.collected),
+    overdue: money(row.overdue),
+    upcoming: money(row.upcoming),
+  }));
+}
+
 export function periodProgress(projected: number, collected: number): { remaining: number; pct: number } {
   const remaining = Math.max(0, money(projected - collected));
   const pct = projected > 0.004 ? Math.round((collected / projected) * 100) : 0;

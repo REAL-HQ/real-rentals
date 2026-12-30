@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, X } from "lucide-react";
@@ -16,6 +16,7 @@ import {
   dayCalendarRows,
   dayCashBadges,
   monthDay,
+  monthWeekTotals,
   morePaymentsLabel,
   periodProgress,
   createPeriodRefresh,
@@ -25,6 +26,7 @@ import {
   shiftRevenueAnchor,
   weekdayShort,
   type DayCalendarRow,
+  type MonthWeekTotal,
   type RevenueSpan,
   type WeekAppliedPayment,
   type WeekCollectedItem,
@@ -385,24 +387,59 @@ export function WeekCalendarView({
   );
 }
 
+/** Below this grid width the Week Total column would squeeze the day cells, so each week gets a thin bar under its row instead. */
+const WEEK_TOTAL_COLUMN_MIN_GRID = 1180;
+
 function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { days: WeekDay[] | null; who: (rentalId: string | null, driverId?: string | null) => WeekRenter; onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void; onAddPayment?: (date: string) => void; onOpenDayView?: (date: string) => void }) {
   const first = days?.[0]?.date;
   const lead = first ? new Date(`${first}T12:00:00Z`).getUTCDay() : 0;
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [gridWidth, setGridWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const zoom = Number((getComputedStyle(document.documentElement) as CSSStyleDeclaration & { zoom?: string }).zoom) || 1;
+      setGridWidth(el.getBoundingClientRect().width / zoom);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [days]);
+  const columnMode = gridWidth == null || gridWidth >= WEEK_TOTAL_COLUMN_MIN_GRID;
+  const weeks = days ? monthWeekTotals(days, lead) : [];
+  const tail = days ? (7 - ((lead + days.length) % 7)) % 7 : 0;
+  const cols = columnMode ? "grid-cols-[repeat(7,minmax(0,1fr))_minmax(0,128px)]" : "grid-cols-7";
+  const head = "px-1 text-[11px] font-semibold text-[#55555E]";
   return (
-    <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="revenue-month-grid">
-      <div className="grid min-w-[880px] grid-cols-7 items-stretch lg:min-w-0">
+    <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-testid="revenue-month-grid" data-week-total={columnMode ? "column" : "bar"}>
+      <div ref={gridRef} className={`grid min-w-[880px] ${cols} items-stretch lg:min-w-0`}>
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name) => (
-          <div key={name} className="px-1 text-[11px] font-semibold text-[#55555E]">{name}</div>
+          <div key={name} className={head}>{name}</div>
         ))}
+        {columnMode ? <div className={`${head} text-center`} data-testid="week-total-header">Week Total</div> : null}
         {days
-          ? (
-            <>
-              {Array.from({ length: lead }, (_, i) => (
-                <div key={`lead-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad" />
-              ))}
-              {days.map((d, i) => <DayTile key={d.date} day={d} who={who} compact edge={((lead + i) % 7 === 0) ? "start" : ((lead + i) % 7 === 6) ? "end" : null} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} onOpenDayView={onOpenDayView} />)}
-            </>
-          )
+          ? weeks.map((week, w) => {
+            const rowDays = days.filter((d) => d.date >= week.from && d.date <= week.through);
+            const leadPads = w === 0 ? lead : 0;
+            const tailPads = w === weeks.length - 1 ? tail : 0;
+            return (
+              <Fragment key={`week-${w}`}>
+                {Array.from({ length: leadPads }, (_, i) => (
+                  <div key={`lead-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad" />
+                ))}
+                {rowDays.map((d) => {
+                  const col = (lead + days.indexOf(d)) % 7;
+                  return <DayTile key={d.date} day={d} who={who} compact tightPad={columnMode} edge={col === 0 ? "start" : col === 6 && !columnMode ? "end" : null} onOpenPayment={onOpenPayment} onAddPayment={onAddPayment} onOpenDayView={onOpenDayView} />;
+                })}
+                {Array.from({ length: tailPads }, (_, i) => (
+                  <div key={`tail-${i}`} aria-hidden="true" className="min-h-16 bg-[#FAFAFB]" data-testid="revenue-month-pad" />
+                ))}
+                {columnMode ? <WeekTotalCell week={week} /> : <WeekTotalBar week={week} />}
+              </Fragment>
+            );
+          })
           : Array.from({ length: 35 }, (_, i) => (
             <div key={i} className="border border-[#EDEDF0] px-3 py-3" aria-busy="true" data-testid="week-day-loading">
               <div className="h-3 w-10 animate-pulse rounded bg-[#F0F0F2]" />
@@ -415,10 +452,50 @@ function MonthGrid({ days, who, onOpenPayment, onAddPayment, onOpenDayView }: { 
   );
 }
 
+function weekDaysLabel(week: MonthWeekTotal): string {
+  return `${week.collectedDays} ${week.collectedDays === 1 ? "Day" : "Days"}`;
+}
+
+function WeekTotalCell({ week }: { week: MonthWeekTotal }) {
+  return (
+    <div
+      className="flex min-h-[148px] min-w-0 flex-col items-center justify-center gap-0.5 self-stretch border border-[#86EFAC] bg-[#DCFCE7] px-2 py-2 text-center"
+      data-testid={`week-total-${week.from}`}
+      data-week-from={week.from}
+      data-week-through={week.through}
+    >
+      <div className="whitespace-nowrap text-[19px] font-bold leading-tight tabular-nums text-[#15803D]" data-testid="week-total-amount">{usd(week.collected)}</div>
+      <div className="whitespace-nowrap text-[11px] font-medium text-[#15803D]" data-testid="week-total-days">Collected · {weekDaysLabel(week)}</div>
+      {week.overdue > 0.004 ? (
+        <div className="whitespace-nowrap text-[11px] font-semibold tabular-nums text-[#DC2626]" data-testid="week-total-overdue">{usd(week.overdue)} Overdue</div>
+      ) : null}
+      {week.upcoming > 0.004 ? (
+        <div className="whitespace-nowrap text-[11px] font-semibold tabular-nums text-[#A16207]" data-testid="week-total-upcoming">{usd(week.upcoming)} Upcoming</div>
+      ) : null}
+    </div>
+  );
+}
+
+function WeekTotalBar({ week }: { week: MonthWeekTotal }) {
+  return (
+    <div
+      className="col-span-7 flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 border border-[#86EFAC] bg-[#DCFCE7] px-3 py-1 text-[12px]"
+      data-testid={`week-total-bar-${week.from}`}
+    >
+      <span className="font-semibold text-[#15803D]">Week Total</span>
+      <span className="whitespace-nowrap text-[15px] font-bold tabular-nums text-[#15803D]">{usd(week.collected)}</span>
+      <span className="whitespace-nowrap font-medium text-[#15803D]">· Collected · {weekDaysLabel(week)}</span>
+      {week.overdue > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#DC2626]">· {usd(week.overdue)} Overdue</span> : null}
+      {week.upcoming > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#A16207]">· {usd(week.upcoming)} Upcoming</span> : null}
+    </div>
+  );
+}
+
 function DayTile({
   day,
   who,
   compact = false,
+  tightPad = false,
   edge = null,
   onOpenPayment,
   onAddPayment,
@@ -427,6 +504,8 @@ function DayTile({
   day: WeekDay;
   who: (rentalId: string | null, driverId?: string | null) => WeekRenter;
   compact?: boolean;
+  /** Month view with the Week Total column: slightly tighter side padding so renter names keep their room. */
+  tightPad?: boolean;
   edge?: "start" | "end" | null;
   onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
   onAddPayment?: (date: string) => void;
@@ -445,7 +524,7 @@ function DayTile({
     : undefined;
   return (
     <div
-      className={`group flex min-h-[148px] min-w-0 flex-col self-stretch border border-[#EDEDF0] bg-white px-2 py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
+      className={`group flex min-h-[148px] min-w-0 flex-col self-stretch border border-[#EDEDF0] bg-white ${compact && tightPad ? "px-1" : "px-2"} py-2 ${day.isToday ? "relative z-[1] bg-[#FFF8F7]" : ""}`}
       style={radius}
       data-testid={`week-day-${day.date}`}
       data-today={day.isToday ? "true" : undefined}
