@@ -16,6 +16,9 @@
  *      staff or FLEET can assign another car and send an updated agreement;
  *   3. turns off their open Reservation Fee Checkout (a completed one is left
  *      for the webhook) and marks that unpaid fee row expired;
+ *   3b. puts them on the waitlist (application_waitlist_holds, source
+ *      car_taken) unless they already have an open hold or a holding
+ *      rental. Application stays Approved. No Waitlist Joined Notice;
  *   4. queues one Car Taken text per holder (car_taken_notice_jobs) when the
  *      Automations switch car_taken_notice is on, consent is on file and the
  *      fee is not already paid. Texts go out 8 AM to 9 PM ET only.
@@ -60,6 +63,8 @@ export type SettleResult = {
   winnerApplicationId: string | null;
   marked: string[];
   queued: number;
+  /** Applicants put on the waitlist by this settle. */
+  waitlisted: string[];
   skipped: { agreementId: string; reason: string }[];
 };
 
@@ -163,6 +168,42 @@ async function feeRowFor(admin: Admin, applicationId: string, agreementId: strin
   return ((res?.data ?? []) as any[]).find((p) => p.status !== "void") ?? null;
 }
 
+const WAITLIST_HOLD_RENTAL_STATUSES = ["active", "pending_reservation", "reserved", "on_hold"];
+
+/**
+ * Put a Car Taken applicant on the waitlist. Skips anyone with an open hold
+ * or a holding rental. Source car_taken needs migration
+ * 20261229210000_waitlist_car_taken.sql; until it is applied the CHECK
+ * refuses car_taken, so we log and fall back to auto_capacity (manual needs
+ * a staff added_by, which this path does not have). Never throws.
+ */
+export async function enrollCarTakenWaitlist(admin: Admin, applicationId: string, now: Date): Promise<"added" | "already_held" | "renting" | "failed"> {
+  try {
+    const held = await admin.from("application_waitlist_holds").select("id").eq("application_id", applicationId).is("removed_at", null).limit(1);
+    if (((held?.data ?? []) as any[]).length) return "already_held";
+    const rent = await admin.from("rentals").select("id").eq("application_id", applicationId).in("status", WAITLIST_HOLD_RENTAL_STATUSES).limit(1);
+    if (((rent?.data ?? []) as any[]).length) return "renting";
+    const row = { application_id: applicationId, added_at: now.toISOString() };
+    const first = await admin.from("application_waitlist_holds").insert({ ...row, source: "car_taken" });
+    if (!first?.error) return "added";
+    if (String(first.error.code ?? "") === "23505") return "already_held";
+    const msg = String(first.error.message ?? "") + String(first.error.code ?? "");
+    if (/check constraint|23514|source_check|manual_actor_check/i.test(msg)) {
+      console.warn("[first-to-pay] car_taken waitlist source not migrated yet; using auto_capacity", applicationId);
+      const fb = await admin.from("application_waitlist_holds").insert({ ...row, source: "auto_capacity" });
+      if (!fb?.error) return "added";
+      if (String(fb.error.code ?? "") === "23505") return "already_held";
+      console.error("[first-to-pay] waitlist fallback insert failed", fb.error.message);
+      return "failed";
+    }
+    console.error("[first-to-pay] waitlist insert failed", first.error.message);
+    return "failed";
+  } catch (e) {
+    console.error("[first-to-pay] waitlist enroll failed", (e as Error)?.message ?? e);
+    return "failed";
+  }
+}
+
 async function gateNow(admin: Admin, deps: SettleDeps): Promise<"send" | "off" | "held"> {
   if (deps.gate) return deps.gate;
   const { gateFor, loadAutomationControls } = await import("@/lib/automation-controls.server");
@@ -179,7 +220,7 @@ export async function settleCarTaken(
   deps: SettleDeps = {},
 ): Promise<SettleResult> {
   const now = deps.now ?? new Date();
-  const out: SettleResult = { vehicleId: input.vehicleId, winnerApplicationId: input.winnerApplicationId, marked: [], queued: 0, skipped: [] };
+  const out: SettleResult = { vehicleId: input.vehicleId, winnerApplicationId: input.winnerApplicationId, marked: [], queued: 0, waitlisted: [], skipped: [] };
   if (!input.vehicleId) return out;
 
   // Only a real winner settles: the holding rental must be the winner's.
@@ -222,6 +263,10 @@ export async function settleCarTaken(
 
     // 2. Free the applicant to get another car.
     await admin.from("applications").update({ vehicle_id: null }).eq("id", app.id).eq("vehicle_id", input.vehicleId);
+
+    // 2b. Waitlist them (first come, first served; no position is ever sent).
+    const wl = await enrollCarTakenWaitlist(admin, String(app.id), now);
+    if (wl === "added") out.waitlisted.push(String(app.id));
 
     // 3. Turn off their open Reservation Fee link.
     const fee = await feeRowFor(admin, String(app.id), String(ag.id));
@@ -296,7 +341,8 @@ async function defaultSendSms(admin: Admin, input: { applicationId: string; vehi
 /**
  * Send queued Car Taken texts that are due. Outside 8 AM to 9 PM ET a due job
  * is moved to the next 8 AM instead. The switch is checked again here, so Off
- * sends nothing. The other-car line is worked out at send time.
+ * sends nothing. The wording is the saved Car Taken template with the
+ * applicant's first name filled at send time.
  */
 export async function processCarTakenNotices(
   admin: Admin,
@@ -322,7 +368,8 @@ export async function processCarTakenNotices(
   if (!Array.isArray(jobs) || !jobs.length) return out;
 
   const send = opts.sendSms ?? defaultSendSms;
-  const count = opts.countOtherCars ?? ((vehicleId: string) => countOtherAvailableCars(admin, vehicleId));
+  const { loadWaitlistTextTemplates } = await import("@/lib/waitlist-texts.server");
+  const templates = await loadWaitlistTextTemplates(admin);
   for (const job of jobs) {
     if (!withinTextingHours(now)) {
       await admin.from(CAR_TAKEN_JOBS_TABLE).update({ scheduled_for: nextTextingWindowStart(now).toISOString() }).eq("id", job.id).is("sent_at", null);
@@ -337,15 +384,15 @@ export async function processCarTakenNotices(
       .is("sent_at", null)
       .select("id");
     if (claim?.error || !((claim?.data ?? []) as any[]).length) { out.skipped += 1; continue; }
-    const others = await count(String(job.vehicle_id));
-    const body = carTakenSms(others);
+    const app = await admin.from("applications").select("full_name").eq("id", job.application_id).maybeSingle();
+    const body = carTakenSms(app?.data?.full_name ?? null, templates.carTaken);
     const ok = await send(admin, { applicationId: String(job.application_id), vehicleId: String(job.vehicle_id), body });
     if (ok) {
-      await admin.from(CAR_TAKEN_JOBS_TABLE).update({ body, other_cars: others }).eq("id", job.id);
+      await admin.from(CAR_TAKEN_JOBS_TABLE).update({ body }).eq("id", job.id);
       out.sent += 1;
     } else {
       // Not resent automatically: the outcome of a failed provider call is unknown.
-      await admin.from(CAR_TAKEN_JOBS_TABLE).update({ error: "send_failed", body, other_cars: others }).eq("id", job.id);
+      await admin.from(CAR_TAKEN_JOBS_TABLE).update({ error: "send_failed", body }).eq("id", job.id);
       out.failed += 1;
     }
   }

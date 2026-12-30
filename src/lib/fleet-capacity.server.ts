@@ -15,6 +15,10 @@ import {
   WAITLIST_JOINED_AUTOMATION_KEY,
   WAITLIST_JOINED_EMAIL_WORKFLOW,
   WAITLIST_JOINED_SMS_KIND,
+  WAITLIST_CAR_AVAILABLE_AUTOMATION_KEY,
+  WAITLIST_CAR_AVAILABLE_JOBS_TABLE,
+  WAITLIST_CAR_AVAILABLE_SMS_KIND,
+  carOpeningKey,
   assignQueuePositions,
   countFleetCapacity,
   nextTextingWindowStart,
@@ -187,6 +191,11 @@ export async function applyCapacitySideEffects(
   if (before === 0 && after != null && after > 0) {
     out.opened = true;
     await notifyCarAvailable(admin, { vehicleId: opts.vehicleId ?? null, now });
+    try {
+      await queueCarAvailableTexts(admin, { openingKey: carOpeningKey(opts.vehicleId ?? null, now), vehicleId: opts.vehicleId ?? null, now });
+    } catch (e) {
+      console.error("[capacity-waitlist] car available texts failed", (e as Error)?.message ?? e);
+    }
   }
   return out;
 }
@@ -369,7 +378,7 @@ async function releaseHold(admin: Admin, applicationId: string, removedBy: strin
     .from("application_waitlist_holds")
     .update({ removed_at: removedAt })
     .eq("application_id", applicationId)
-    .eq("source", "auto_capacity")
+    .in("source", ["auto_capacity", "car_taken"])
     .is("removed_at", null)
     .select("id");
   if (auto.error) {
@@ -588,6 +597,150 @@ export async function notifyCarAvailable(
     }
   }
   return { alert: alertOut.status, webhook: webhookId };
+}
+
+// ---- Car Available text to the waitlist -------------------------------------
+// When assignable capacity goes from 0 to more than 0, everyone with an open
+// waitlist hold gets one text at once (no position, first come, first served).
+// Switch waitlist_car_available (default Off). One job per hold per opening
+// (unique application_id + opening_key), 8 AM to 9 PM ET, consent, STOP and
+// DNC are checked by sendSms(requireConsent). Table from migration
+// 20261229210000_waitlist_car_taken.sql; missing table = nothing queued.
+
+export type SendCarAvailableSms = (admin: Admin, input: { applicationId: string; body: string; vehicleId: string | null }) => Promise<boolean>;
+
+const CAR_AVAILABLE_NO_HOLD_RENTALS = ["active", "pending_reservation", "reserved", "on_hold"];
+
+async function carAvailableGate(admin: Admin, gate?: "send" | "off" | "held"): Promise<"send" | "off" | "held"> {
+  if (gate) return gate;
+  const { gateFor, loadAutomationControls } = await import("@/lib/automation-controls.server");
+  return gateFor(await loadAutomationControls(admin), WAITLIST_CAR_AVAILABLE_AUTOMATION_KEY);
+}
+
+export async function queueCarAvailableTexts(
+  admin: Admin,
+  opts: { openingKey: string; vehicleId?: string | null; now?: Date; gate?: "send" | "off" | "held"; sendSms?: SendCarAvailableSms; sendNow?: boolean },
+): Promise<{ queued: number; skipped: { applicationId: string; reason: string }[]; gate: string }> {
+  const now = opts.now ?? new Date();
+  const out = { queued: 0, skipped: [] as { applicationId: string; reason: string }[], gate: "send" };
+  const gate = await carAvailableGate(admin, opts.gate);
+  out.gate = gate;
+  if (gate !== "send") return out;
+  const holds = await admin.from("application_waitlist_holds").select("id,application_id").is("removed_at", null);
+  const holdRows = (holds?.data ?? []) as any[];
+  if (holds?.error || !holdRows.length) return out;
+  const ids = [...new Set(holdRows.map((h) => String(h.application_id)))];
+  const [appsRes, rentRes] = await Promise.all([
+    admin.from("applications").select("id,phone,sms_consent,deleted_at").in("id", ids),
+    admin.from("rentals").select("id,application_id").in("application_id", ids).in("status", CAR_AVAILABLE_NO_HOLD_RENTALS),
+  ]);
+  const apps = new Map<string, any>(((appsRes?.data ?? []) as any[]).map((a) => [String(a.id), a]));
+  const renting = new Set(((rentRes?.data ?? []) as any[]).map((r) => String(r.application_id)));
+  const scheduled = withinTextingHours(now) ? now : nextTextingWindowStart(now);
+  const queuedIds: string[] = [];
+  for (const id of ids) {
+    const app = apps.get(id);
+    if (!app || app.deleted_at) { out.skipped.push({ applicationId: id, reason: "no_applicant" }); continue; }
+    if (renting.has(id)) { out.skipped.push({ applicationId: id, reason: "renting" }); continue; }
+    if (!app.phone || app.sms_consent !== true) { out.skipped.push({ applicationId: id, reason: "no_sms_consent" }); continue; }
+    const ins = await admin.from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE).insert({
+      application_id: id,
+      opening_key: opts.openingKey,
+      vehicle_id: opts.vehicleId ?? null,
+      scheduled_for: scheduled.toISOString(),
+    });
+    if (ins?.error) {
+      const code = String(ins.error.code ?? "");
+      const why = code === "23505" ? "already_queued" : MISSING.test(String(ins.error.message ?? "") + code) || code === "42P01" || code === "PGRST205" ? "migration_missing" : "queue_failed";
+      if (why === "queue_failed") console.error("[capacity-waitlist] car available enqueue failed", ins.error.message);
+      out.skipped.push({ applicationId: id, reason: why });
+      continue;
+    }
+    out.queued += 1;
+    queuedIds.push(id);
+  }
+  if (queuedIds.length && opts.sendNow !== false) {
+    await processCarAvailableTexts(admin, { now, gate: opts.gate, sendSms: opts.sendSms, applicationIds: queuedIds });
+  }
+  return out;
+}
+
+async function defaultSendCarAvailableSms(admin: Admin, input: { applicationId: string; body: string; vehicleId: string | null }): Promise<boolean> {
+  const { data: app } = await admin.from("applications").select("id,phone,sms_consent").eq("id", input.applicationId).maybeSingle();
+  if (!app?.phone || app.sms_consent !== true) return false;
+  const { sendSms } = await import("@/lib/sms.server");
+  try {
+    const res = await sendSms({
+      to: app.phone,
+      body: input.body,
+      kind: WAITLIST_CAR_AVAILABLE_SMS_KIND,
+      applicationId: input.applicationId,
+      vehicleId: input.vehicleId,
+      requireConsent: true,
+    });
+    return !!res?.ok;
+  } catch (e) {
+    console.error("[capacity-waitlist] car available sms failed", (e as Error)?.message ?? e);
+    return false;
+  }
+}
+
+/** Send due Car Available texts. Outside 8 AM to 9 PM ET a job moves to the next 8 AM. Off sends nothing. */
+export async function processCarAvailableTexts(
+  admin: Admin,
+  opts: { now?: Date; gate?: "send" | "off" | "held"; sendSms?: SendCarAvailableSms; applicationIds?: string[] } = {},
+): Promise<{ sent: number; failed: number; deferred: number; skipped: number }> {
+  const now = opts.now ?? new Date();
+  const out = { sent: 0, failed: 0, deferred: 0, skipped: 0 };
+  const gate = await carAvailableGate(admin, opts.gate);
+  if (gate !== "send") return { ...out, skipped: 1 };
+  let q = admin
+    .from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE)
+    .select("id,application_id,vehicle_id,opening_key,scheduled_for")
+    .is("sent_at", null)
+    .is("cancelled_at", null)
+    .lte("scheduled_for", now.toISOString());
+  if (opts.applicationIds?.length) q = q.in("application_id", opts.applicationIds);
+  const { data: jobs, error } = await q.limit(100);
+  if (error) {
+    if (!MISSING.test(String(error.message ?? "") + String(error.code ?? "")) && !/42P01|PGRST205/.test(String(error.code ?? ""))) {
+      console.error("[capacity-waitlist] car available read failed", error.message);
+    }
+    return out;
+  }
+  if (!Array.isArray(jobs) || !jobs.length) return out;
+  const { loadWaitlistTextTemplates } = await import("@/lib/waitlist-texts.server");
+  const { fillWaitlistText } = await import("@/lib/waitlist-texts");
+  const templates = await loadWaitlistTextTemplates(admin);
+  const send = opts.sendSms ?? defaultSendCarAvailableSms;
+  for (const job of jobs) {
+    if (!withinTextingHours(now)) {
+      await admin.from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE).update({ scheduled_for: nextTextingWindowStart(now).toISOString() }).eq("id", job.id).is("sent_at", null);
+      out.deferred += 1;
+      continue;
+    }
+    // Still on the waitlist? A closed hold cancels the text.
+    const hold = await admin.from("application_waitlist_holds").select("id").eq("application_id", job.application_id).is("removed_at", null).limit(1);
+    if (!((hold?.data ?? []) as any[]).length) {
+      await admin.from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE).update({ cancelled_at: now.toISOString(), error: "hold_closed" }).eq("id", job.id).is("sent_at", null);
+      out.skipped += 1;
+      continue;
+    }
+    // Claim first so two runs never send twice.
+    const claim = await admin.from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE).update({ sent_at: now.toISOString(), error: null }).eq("id", job.id).is("sent_at", null).select("id");
+    if (claim?.error || !((claim?.data ?? []) as any[]).length) { out.skipped += 1; continue; }
+    const app = await admin.from("applications").select("full_name").eq("id", job.application_id).maybeSingle();
+    const body = fillWaitlistText(templates.carAvailable, app?.data?.full_name ?? null);
+    const ok = await send(admin, { applicationId: String(job.application_id), body, vehicleId: job.vehicle_id ?? null });
+    if (ok) {
+      await admin.from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE).update({ body }).eq("id", job.id);
+      out.sent += 1;
+    } else {
+      await admin.from(WAITLIST_CAR_AVAILABLE_JOBS_TABLE).update({ body, error: "send_failed" }).eq("id", job.id);
+      out.failed += 1;
+    }
+  }
+  return out;
 }
 
 /** Stamp applications.approved_at when the column exists. Never blocks approval. */
