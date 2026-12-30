@@ -26,6 +26,7 @@ function stripCar(car: PnlCarRow): PnlCarRow {
     expenseCents: car.expenseCents - capital,
     netCents: car.netCents + capital,
     expenseParts: (car.expenseParts ?? []).filter((row) => !isVehicleCapitalExpense(row.category)),
+    ...(car.bookings ? { bookings: car.bookings.map((b) => (b.ownExpenseParts ? { ...b, ownExpenseParts: b.ownExpenseParts.filter((row) => !isVehicleCapitalExpense(row.category)) } : b)) } : {}),
   };
 }
 

@@ -29,6 +29,7 @@ import { passThroughByPayment, revenueCentsOfCollected } from "@/lib/pass-throug
 import {
   OWNER_INCOME_SOURCES,
   buildOwnerPnlMonth,
+  type OwnerExpenseEvent,
   categoryLabel,
   chargeRevenueCents,
   currentEtMonth,
@@ -105,6 +106,12 @@ export type PnlCarBooking = {
    * Its By Vehicle row carries it; car-level fixed costs keep the days-rented share. Set when Fixed Costs are on.
    */
   renterPolicyCents?: number;
+  /**
+   * One-time expenses of this car that belong to this booking, by category, in cents: an expense tied to this
+   * rental (rental_id), else one dated on a day this booking had the car. Its By Vehicle row carries them;
+   * recurring expenses and anything no booking can claim keep the days-rented share.
+   */
+  ownExpenseParts?: { category: string; cents: number }[];
 };
 
 export type PnlCarRow = {
@@ -555,11 +562,15 @@ export function buildOwnerPnlView(input: {
   const lines: OwnerRevenueLine[] = [];
   // By Vehicle > Expenses breakdown: the same expense events the car totals are added from.
   const partsByCar = new Map<string, Map<string, number>>();
+  const eventsByCar = new Map<string, OwnerExpenseEvent[]>();
   const currentRaw = buildOwnerPnlMonth({
     onExpense: (event) => {
       const slot = partsByCar.get(event.vehicleId) ?? new Map<string, number>();
       slot.set(event.category, (slot.get(event.category) ?? 0) + event.cents);
       partsByCar.set(event.vehicleId, slot);
+      const list = eventsByCar.get(event.vehicleId) ?? [];
+      list.push(event);
+      eventsByCar.set(event.vehicleId, list);
     },
     ...narrowed,
     month: input.range.current.month,
@@ -666,6 +677,8 @@ export function buildOwnerPnlView(input: {
   const periodSwaps = periodSwapsByCar(directory, input.range.current.from, input.range.current.through);
   const periodBookings = periodBookingsByCar(directory, input.range.current.from, input.range.current.through, input.today);
   const listedRateOf = rateRuleListed;
+  // Each booking's days on each car, for placing a one-time expense on the booking that had the car that day.
+  const heldSpans = new Map<string, Map<string, { from: string; through: string }[]>>();
   const bookingsFor = (id: string, incomeByRental: Record<string, number> | undefined): PnlCarBooking[] | undefined => {
     const found: PeriodBooking[] = [...(periodBookings.get(id) ?? [])];
     // Money a rental paid on this car with no day on it in the period (a reservation fee, say) is still its booking.
@@ -678,6 +691,7 @@ export function buildOwnerPnlView(input: {
       found.push({ rentalId, name, applicationId: rental.applicationId ?? null, from: start, through: start, bookedThrough: start, active: false, tenure: formatRentalDurationForVehicle(rental, id, directory.swaps ?? [], input.today) });
     }
     if (found.length < 2) return undefined;
+    heldSpans.set(id, new Map(found.map((booking) => [booking.rentalId, [{ from: booking.from, through: booking.through }]])));
     const clipFrom = input.range.current.from;
     const clipThrough = input.range.current.through;
     const rows = found.map((booking) => {
@@ -722,6 +736,34 @@ export function buildOwnerPnlView(input: {
       ?? rows.slice().sort((a, b) => b.bookedThrough.localeCompare(a.bookedThrough) || b.from.localeCompare(a.from))[0]!;
     current.current = true;
     return rows.map(({ active: _active, from: _from, bookedThrough: _through, ...row }) => row);
+  };
+  /**
+   * One-time car expenses on each booking of a split car (Dolmar, Dec 30 2026: a tow from a previous renter's
+   * time must not land on the new renter). An expense tied to a rental goes to that rental's booking on this car.
+   * Otherwise it goes to the booking that had the car on its day. Recurring expenses, and expenses no booking
+   * on this car can claim, stay out and keep the days-rented share.
+   */
+  const ownExpensesFor = (id: string, bookings: readonly PnlCarBooking[]): Record<string, { category: string; cents: number }[]> | null => {
+    const spans = heldSpans.get(id);
+    if (!spans || bookings.length < 2) return null;
+    const ids = new Set(bookings.map((b) => b.rentalId));
+    const out: Record<string, { category: string; cents: number }[]> = {};
+    for (const event of eventsByCar.get(id) ?? []) {
+      if (event.recurring || !event.cents) continue;
+      let owner: string | null = null;
+      if (event.rentalId && ids.has(event.rentalId)) owner = event.rentalId;
+      else {
+        const holders = [...ids].filter((rentalId) => (spans.get(rentalId) ?? []).some((span) => span.from <= event.date && event.date <= span.through));
+        if (holders.length === 1) owner = holders[0]!;
+      }
+      if (!owner) continue;
+      const list = out[owner] ?? [];
+      const part = list.find((row) => row.category === event.category);
+      if (part) part.cents += event.cents;
+      else list.push({ category: event.category, cents: event.cents });
+      out[owner] = list;
+    }
+    return out;
   };
   const firstRentals = firstRentalByCar(directory.rentals, input.today);
   const currentFees = carFeesOn ? feeSplit(input.range.current) : null;
@@ -781,7 +823,9 @@ export function buildOwnerPnlView(input: {
         const bookings = bookingsFor(id, rangeRow?.incomeByRental);
         if (!bookings) return {};
         const mine = fxCurrent?.byCarRental?.[id];
-        return { bookings: mine ? bookings.map((b) => ({ ...b, renterPolicyCents: mine[b.rentalId] ?? 0 })) : bookings };
+        const withPolicy = mine ? bookings.map((b) => ({ ...b, renterPolicyCents: mine[b.rentalId] ?? 0 })) : bookings;
+        const own = ownExpensesFor(id, withPolicy);
+        return { bookings: own ? withPolicy.map((b) => ({ ...b, ownExpenseParts: own[b.rentalId] ?? [] })) : withPolicy };
       })(),
       vehicleStatus: vehicle?.status ?? null,
       createdAt: vehicle?.createdAt ?? null,
