@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, X } from "lucide-react";
@@ -456,24 +456,154 @@ function weekDaysLabel(week: MonthWeekTotal): string {
   return `${week.collectedDays} ${week.collectedDays === 1 ? "Day" : "Days"}`;
 }
 
+const useFitLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** Fit long amounts and details inside the Week Total column, leaving the day cells unchanged. */
+function WeekTotalLine({
+  text,
+  parts,
+  className,
+  testId,
+}: {
+  text: string;
+  parts?: readonly [string, string];
+  className: string;
+  testId: string;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState<{ size?: number; split: boolean }>({ split: false });
+  const firstPart = parts?.[0];
+  const secondPart = parts?.[1];
+
+  useFitLayoutEffect(() => {
+    const el = ref.current;
+    const cell = el?.parentElement;
+    if (!el || !cell) return;
+    const measure = () => {
+      const cellStyle = getComputedStyle(cell);
+      const cellWidth = cell.getBoundingClientRect().width;
+      if (cellWidth <= 0) return;
+      const padding = Number.parseFloat(cellStyle.paddingLeft);
+      const border = Number.parseFloat(cellStyle.borderLeftWidth);
+      const cssWidth = Number.parseFloat(cellStyle.width);
+      const outer =
+        cellStyle.boxSizing === "border-box" ? cssWidth : cssWidth + 2 * (padding + border);
+      const scale = cellWidth / outer;
+      const available = cellWidth - 2 * (padding + border) * scale;
+      const saved = el.style.fontSize;
+      el.style.fontSize = "";
+      const base = Number.parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = saved;
+
+      const widthOf = (value: string) => {
+        const probe = document.createElement("span");
+        probe.setAttribute("aria-hidden", "true");
+        probe.style.cssText =
+          "position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;";
+        probe.style.fontSize = base + "px";
+        probe.textContent = value;
+        el.appendChild(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return width;
+      };
+
+      // Detail lines may use part of the padding, keeping 5 CSS px inside
+      // each border. This preserves the existing month-boundary notes.
+      let limit = available;
+      if (firstPart != null) {
+        limit += 2 * Math.max(0, padding - 5) * scale;
+      }
+      let width = widthOf(text);
+      let split = false;
+      if (
+        firstPart != null &&
+        secondPart != null &&
+        width > limit + 0.1 &&
+        (base * limit) / width < 10.5
+      ) {
+        split = true;
+        width = Math.max(widthOf(firstPart), widthOf(secondPart));
+      }
+      const size = width > limit + 0.1 ? Math.floor(((base * limit) / width) * 10) / 10 : undefined;
+      setFit((prev) => (prev.size === size && prev.split === split ? prev : { size, split }));
+    };
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(cell);
+    document.fonts?.addEventListener("loadingdone", measure);
+    return () => {
+      ro?.disconnect();
+      document.fonts?.removeEventListener("loadingdone", measure);
+    };
+  }, [text, firstPart, secondPart]);
+
+  return (
+    <div
+      ref={ref}
+      className={"whitespace-nowrap tabular-nums " + className}
+      style={fit.size != null ? { fontSize: fit.size + "px" } : undefined}
+      data-testid={testId}
+    >
+      {fit.split && parts ? (
+        <>
+          <span className="block">{parts[0]} </span>
+          <span className="block">{parts[1]}</span>
+        </>
+      ) : (
+        text
+      )}
+    </div>
+  );
+}
+
+function splitWeekExtra(label: string): readonly [string, string] | undefined {
+  const match = label.match(/^(.*) ((?:For|Paid) .+)$/);
+  return match ? [match[1], match[2]] : undefined;
+}
+
 function WeekTotalCell({ week }: { week: MonthWeekTotal }) {
   return (
     <div
-      className="flex min-h-[148px] min-w-0 flex-col items-center justify-center gap-0.5 self-stretch border border-[#86EFAC] bg-[#DCFCE7] px-2 py-2 text-center"
+      className="relative flex min-h-[148px] min-w-0 flex-col items-center justify-center gap-0.5 self-stretch border border-[#86EFAC] bg-[#DCFCE7] px-2 py-2 text-center"
       data-testid={`week-total-${week.from}`}
       data-week-from={week.from}
       data-week-through={week.through}
     >
-      <div className="whitespace-nowrap text-[19px] font-bold leading-tight tabular-nums text-[#15803D]" data-testid="week-total-amount">{usd(week.collected)}</div>
-      <div className="whitespace-nowrap text-[11px] font-medium text-[#15803D]" data-testid="week-total-days">Collected · {weekDaysLabel(week)}</div>
+      <WeekTotalLine
+        text={usd(week.collected)}
+        className="text-[19px] font-bold leading-tight text-[#15803D]"
+        testId="week-total-amount"
+      />
+      <WeekTotalLine
+        text={"Collected · " + weekDaysLabel(week)}
+        className="text-[11px] font-medium text-[#15803D]"
+        testId="week-total-days"
+      />
       {week.extras.map((extra) => (
-        <div key={extra.kind + extra.date} className="whitespace-nowrap text-[11px] font-medium tabular-nums text-[#636366]" data-testid="week-total-extra">{extra.label}</div>
+        <WeekTotalLine
+          key={extra.kind + extra.date}
+          text={extra.label}
+          parts={splitWeekExtra(extra.label)}
+          className="text-[11px] font-medium text-[#636366]"
+          testId="week-total-extra"
+        />
       ))}
       {week.overdue > 0.004 ? (
-        <div className="whitespace-nowrap text-[11px] font-semibold tabular-nums text-[#DC2626]" data-testid="week-total-overdue">{usd(week.overdue)} Overdue</div>
+        <WeekTotalLine
+          text={usd(week.overdue) + " Overdue"}
+          parts={[usd(week.overdue), "Overdue"]}
+          className="text-[11px] font-semibold text-[#DC2626]"
+          testId="week-total-overdue"
+        />
       ) : null}
       {week.upcoming > 0.004 ? (
-        <div className="whitespace-nowrap text-[11px] font-semibold tabular-nums text-[#A16207]" data-testid="week-total-upcoming">{usd(week.upcoming)} Upcoming</div>
+        <WeekTotalLine
+          text={usd(week.upcoming) + " Upcoming"}
+          parts={[usd(week.upcoming), "Upcoming"]}
+          className="text-[11px] font-semibold text-[#A16207]"
+          testId="week-total-upcoming"
+        />
       ) : null}
     </div>
   );
