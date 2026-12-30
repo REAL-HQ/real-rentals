@@ -4,8 +4,10 @@
  * own row with its own renter, time on the car, rate and figures. The car row stays whole everywhere else
  * (ROI, the chart, fixed-cost totals), and the booking rows always add up to it, so Total never moves.
  *
- * Revenue follows the rental each payment names. Expenses, fixed costs, fees and refunds follow the days
- * each booking had the car (all of it to the current booking when nobody had a day yet). What is still
+ * Revenue follows the rental each payment names. A one-time expense goes to the booking it is tied to
+ * (rental_id), else to the booking that had the car on its day (Dolmar, Dec 30 2026). Recurring expenses,
+ * expenses no booking can claim, fixed costs, fees and refunds follow the days each booking had the car
+ * (all of it to the current booking when nobody had a day yet). What is still
  * owed or still ahead stays with the booking that holds the car now. The goal is shared by booked days.
  *
  * The row that keeps the car's id is the booking named by the car's swap mark (so the Swap / Returned
@@ -78,7 +80,17 @@ export function splitBookingRows<T extends BookingSplitRow>(rows: readonly T[]):
     const reimbursable = byDays(p.reimbursableCents);
     const company = byDays(p.companyCents);
     // Expenses by category, then whatever the categories do not hold, so each row's popover adds up.
-    const categoryShares = (car.expenseParts ?? []).map((part) => byDays(part.cents));
+    // One-time expenses owned by a booking go to its row; the rest of each category keeps the days share.
+    const ownParts = bookings.map((b) => b.ownExpenseParts);
+    const ownExpKnown = ownParts.every((list) => Array.isArray(list));
+    const categoryShares = (car.expenseParts ?? []).map((part) => {
+      if (!ownExpKnown) return byDays(part.cents);
+      const own = ownParts.map((list) => (list ?? []).filter((row) => row.category === part.category).reduce((a, row) => a + row.cents, 0));
+      const ownSum = own.reduce((a, b) => a + b, 0);
+      const fits = part.cents >= 0 ? ownSum >= 0 && ownSum <= part.cents : ownSum <= 0 && ownSum >= part.cents;
+      if (!fits) return byDays(part.cents);
+      return byDays(part.cents - ownSum).map((c, i) => c + own[i]!);
+    });
     const expenseLoose = byDays(p.vehicleExpenseCents - (car.expenseParts ?? []).reduce((a, part) => a + part.cents, 0));
     const fp = car.fixedParts;
     const gps = byDays(fp?.gpsCents ?? 0);

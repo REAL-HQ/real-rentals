@@ -91,7 +91,7 @@ export async function loadOwnerPnlDirectory(
   // page, a page over the cap, and an id that is missing or out of order.
   const [expenses, maintenance, rentals, payments, vehicles, applications, refunds, finance, swaps, reimbursementRows, dailyPlans, tollRows] = await Promise.all([
     readPages(async (cursor) => {
-      let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
+      let query = supabase.from("vehicle_expenses").select("id,vehicle_id,category,amount,incurred_on,maintenance_record_id,rental_id,is_recurring").order("id", { ascending: true }).limit(OWNER_DIRECTORY_PAGE);
       if (cursor) query = query.gt("id", cursor);
       if (signal) query = query.abortSignal(signal);
       return query;
@@ -193,6 +193,7 @@ export async function loadOwnerPnlDirectory(
     expenses: expenses.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, category: row.category, amount: row.amount,
       incurredOn: row.incurred_on, maintenanceRecordId: row.maintenance_record_id,
+      rentalId: row.rental_id ?? null, isRecurring: row.is_recurring === true,
     })),
     maintenance: maintenance.map((row) => ({
       id: row.id, vehicleId: row.vehicle_id, category: row.category, companyShare: row.company_share,
