@@ -28,8 +28,12 @@ describe("insurance display names", () => {
     expect(insuranceCarrierDisplay(null, "fleet")).toBeNull();
   });
 
-  test("leaves GPS costs alone", () => {
-    expect(fixedCostDisplayLabel({ kind: "gps", label: "Spare Trackers", provider: "One Step GPS", scope: "fleet" })).toBe("Spare Trackers");
+  test("shows active and spare GPS tracker names and keeps custom GPS labels", () => {
+    expect(fixedCostDisplayLabel({ kind: "gps", label: "Spare Trackers", provider: "One Step GPS", scope: "fleet" })).toBe("Spare GPS Trackers");
+    expect(fixedCostDisplayLabel({ kind: "gps", label: "Default GPS", provider: "One Step GPS", scope: "default" })).toBe("Active GPS Trackers");
+    expect(fixedCostDisplayLabel({ kind: "gps", label: "Spare Trackers (4)" })).toBe("Spare GPS Trackers (4)");
+    expect(fixedCostDisplayLabel({ kind: "gps", label: "Custom Tracker Plan" })).toBe("Custom Tracker Plan");
+    expect(fixedCostDisplayLabel({ kind: "gps", label: null }, "Fleet Line")).toBe("Fleet Line");
     expect(fixedCostDisplayLabel({ kind: "insurance", label: "Renter Policy", target: { scope: "rental" }, sourceScope: "vehicle" })).toBe("Fleet Insurance");
   });
 
@@ -49,7 +53,7 @@ describe("insurance display names", () => {
     expect(cash.bills.map((b) => [b.key, b.label, b.monthlyCents])).toEqual([
       ["insurance:roamly fleet policy", "Fleet Insurance", 74850],
       ["insurance:bristol west renter policy", "Renters Insurance", 15025],
-      ["gps:one step gps spare trackers", "One Step GPS Spare Trackers", 8370],
+      ["gps:one step gps spare trackers", "Spare GPS Trackers", 8370],
       ["insurance:other carrier renter policy", "Renters Insurance", 2000],
     ]);
     expect(JSON.stringify(rows)).toBe(before);
@@ -93,7 +97,36 @@ describe("insurance display names", () => {
 
   test("uses generic names in the By Vehicle breakdown", () => {
     const b = fixedCostBreakdown({ fixedCents: 600, fixedParts: { gpsCents: 100, commercialCents: 200, renterCents: 300, reserveCents: 0 } } as any);
-    expect(b?.lines.map((l) => [l.label, l.cents])).toEqual([["GPS", 100], ["Fleet Insurance", 200], ["Renters Insurance", 300]]);
+    expect(b?.lines.map((l) => [l.label, l.cents])).toEqual([["Active GPS Trackers", 100], ["Fleet Insurance", 200], ["Renters Insurance", 300]]);
     expect(b?.totalCents).toBe(600);
+  });
+
+  test("renames GPS bills without changing stored data or grouping", async () => {
+    const rows = [
+      { kind: "gps", target: { scope: "vehicle" }, label: "Default GPS", provider: "One Step GPS", monthly: 13.95, nextDueOn: "2026-12-24" },
+      { kind: "gps", target: { scope: "vehicle" }, label: "Default GPS", provider: "One Step GPS", monthly: 13.95, nextDueOn: "2026-12-24" },
+      { kind: "gps", target: { scope: "fleet" }, label: "Spare Trackers", provider: "One Step GPS", monthly: 83.7, nextDueOn: "2026-12-24" },
+    ].map((r) => Object.freeze(r)) as unknown as FixedCostRow[];
+    const cash = monthlyFixedCash({ rows, totals: { grandMonthly: 111.6 } } as Pick<FixedCostsReport, "rows" | "totals">);
+    expect(cash.bills.map((b) => [b.key, b.label, b.monthlyCents])).toEqual([
+      ["gps:one step gps spare trackers", "Spare GPS Trackers", 8370],
+      ["gps:one step gps default gps", "Active GPS Trackers", 2790],
+    ]);
+    expect(cash.totalCents).toBe(11160);
+    expect(rows.map((r) => r.label)).toEqual(["Default GPS", "Default GPS", "Spare Trackers"]);
+
+    const expenses = ["Default GPS", "One Step GPS Spare Trackers", "GPS Install"].map((description, i) => Object.freeze({
+      id: "g" + i, incurred_on: "2026-11-16", vehicle_label: null, vehicle_plate: null, vehicle_vin: null,
+      category: "gps", source_label: "Manual", vendor_name: "One Step GPS", description,
+      payment_method: "ACH", reference: null, amount: 10, receipt_path: null,
+    }));
+    expect(expenses.map((e) => expenseDescriptionDisplay(e))).toEqual(["Active GPS Trackers", "Spare GPS Trackers", "GPS Install"]);
+    const params: LedgerParams = { from: "2026-11-01", through: "2026-11-30", vehicleId: "", category: "", vendorId: "", status: "", source: "", q: "", sort: "date", dir: "desc", page: 1 };
+    const csv = await ledgerCsv(async () => ({ rows: expenses, pages: 1 }) as any, params);
+    expect(csv).toContain("Active GPS Trackers");
+    expect(csv).toContain("Spare GPS Trackers");
+    expect(csv).not.toContain("Default GPS");
+    expect(expenses[0]!.description).toBe("Default GPS");
+    expect(expenseDescriptionDisplay({ category: "other", description: "Default GPS" })).toBe("Default GPS");
   });
 });

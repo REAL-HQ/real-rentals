@@ -56,7 +56,21 @@ export type FixedCostLabelInput = {
   target?: { scope?: string | null } | null;
 };
 
+export const ACTIVE_GPS_TRACKERS = "Active GPS Trackers";
+export const SPARE_GPS_TRACKERS = "Spare GPS Trackers";
+export const ALL_GPS_TRACKERS = ACTIVE_GPS_TRACKERS + " And " + SPARE_GPS_TRACKERS;
+
+/** Display name for the two standard GPS bills. Custom GPS labels stay as entered. */
+export function gpsDisplayLabel(label: string | null | undefined): string | null {
+  const value = String(label ?? "").trim();
+  if (/^(?:(?:One Step(?: GPS)?|GPS)\s+)?Default GPS$/i.test(value)) return ACTIVE_GPS_TRACKERS;
+  const spare = /^(?:(?:One Step(?: GPS)?|GPS)\s+)?Spare Trackers(?:\s*\((\d+)\))?$/i.exec(value);
+  if (spare) return SPARE_GPS_TRACKERS + (spare[1] ? " (" + spare[1] + ")" : "");
+  return null;
+}
+
 export function fixedCostDisplayLabel(row: FixedCostLabelInput, fallback = ""): string {
+  if (row.kind === "gps") return gpsDisplayLabel(row.label) ?? (row.label || fallback);
   if (row.kind === "insurance") {
     return insuranceDisplayName({
       provider: row.provider,
@@ -92,6 +106,10 @@ export function isInsuranceExpense(row: { category?: string | null }): boolean {
 /** Display text for an expense description. Never use this to fill an edit form. */
 export function expenseDescriptionDisplay(row: InsuranceExpenseInput): string {
   const description = row.description ?? "";
+  if (String(row.category ?? "").trim().toLowerCase() === "gps") {
+    const gps = gpsDisplayLabel(description);
+    if (gps) return gps;
+  }
   const ctx = expenseContext(row);
   if (!ctx.insuranceContext) return hideInsuranceNames(description);
   const name = insuranceDisplayName({ provider: ctx.provider, scope: ctx.scope, label: description });

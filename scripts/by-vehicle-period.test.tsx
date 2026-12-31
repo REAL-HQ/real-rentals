@@ -215,7 +215,7 @@ describe("cell breakdowns add up to the cell", () => {
       for (const row of v.cars) {
         const b = fixedCostBreakdown(row);
         expect(b, `${name} ${row.id}`).not.toBeNull();
-        expect(b!.lines.map((line) => line.label)).toEqual(["GPS", "Fleet Insurance", "Renters Insurance"]);
+        expect(b!.lines.map((line) => line.label)).toEqual(["Active GPS Trackers", "Fleet Insurance", "Renters Insurance"]);
         expect(sumLines(b!.lines)).toBe(row.fixedCents!);
         expect(b!.totalCents).toBe(row.fixedCents!);
         // Reserve has its own column: it is not a line, a total or a note here.
@@ -265,7 +265,7 @@ describe("cell breakdowns add up to the cell", () => {
 
   test("the popover lists the lines and the total, with no Reserve line or note", () => {
     const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={fixedCostBreakdown(car(views.nov, "v1"), { from: "2026-11-01", end: "2026-11-30", since: "2026-11-01", today: "2026-12-08" })!} />);
-    for (const text of ["Fixed Costs", "GPS", "$20.00", "Fleet Insurance", "$100.00", "Renters Insurance", "$0.00", "Total", "$120.00"]) expect(html).toContain(text);
+    for (const text of ["Fixed Costs", "Active GPS Trackers", "$20.00", "Fleet Insurance", "$100.00", "Renters Insurance", "$0.00", "Total", "$120.00"]) expect(html).toContain(text);
     // A finished month is the monthly amount: no share line, no "of $X/mo".
     for (const text of ["Reserve", "Set aside", "Not a cost", "Share", "/mo"]) expect(html).not.toContain(text);
     expect(html).not.toContain("pnl-breakdown-aside");
@@ -282,7 +282,7 @@ describe("cell breakdowns add up to the cell", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain("<TooltipContent side=\"bottom\" align=\"center\" className={BREAKDOWN_POPOVER_CLASS}>");
     const html = renderToStaticMarkup(<BreakdownList title="Fixed Costs" breakdown={fixedCostBreakdown(car(views.month, "v1"), { from: "2026-12-01", end: "2026-12-31", since: "2026-11-01", today: "2026-12-08" })!} />);
-    for (const label of ["GPS", "Fleet Insurance", "Renters Insurance", "Total"]) expect(html).toContain(`<dt class="whitespace-nowrap">${label}</dt>`);
+    for (const label of ["Active GPS Trackers", "Fleet Insurance", "Renters Insurance", "Total"]) expect(html).toContain(`<dt class="whitespace-nowrap">${label}</dt>`);
     expect(html.match(/<dd class="whitespace-nowrap text-right tabular-nums/g)?.length).toBe(4);
     // No day-share wording anywhere in the popover.
     expect(html).not.toMatch(/\bDays?\b|Share|Prorat/i);

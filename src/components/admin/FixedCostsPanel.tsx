@@ -279,7 +279,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   const all = summary.total;
   // Search filters the rows of the open tab. Totals always stay full-fleet.
   const carHits = report.cars.map((_, i) => i).filter((i) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: report.cars[i].vehicle, renter: report.cars[i].renter })));
-  const rowHits = (rows: FixedCostRow[]) => rows.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter, label: r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.label, provider: r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.provider })));
+  const rowHits = (rows: FixedCostRow[]) => rows.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter, label: r.kind === "insurance" || (r.kind === "gps" && r.label) ? fixedCostDisplayLabel(r) : r.label, provider: r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.provider })));
   const followUps = report.insurance?.followUps ?? [];
   const notTrackedIds = new Set(followUps.filter((f) => f.notTracked).map((f) => f.rentalId));
   const noPolicyAll = report.rentersWithoutPolicy.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter })));

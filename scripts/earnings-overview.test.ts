@@ -64,7 +64,7 @@ describe("statement rows", () => {
     expect(onlyFixed).not.toContain("fixed");
     expect(onlyFixed).not.toContain("commercial");
     const open = visibleStatementRows(rows, { showZeros: false, expandedIds: ["expenses", "fixed"] }).map((row) => row.label);
-    expect(open).toEqual(["Revenue", "Car Costs", "Fixed Costs", "Fleet Insurance", "Renters Insurance", "GPS", "Fees", "Net", "Reserve Set-Aside", "Net After Reserve"]);
+    expect(open).toEqual(["Revenue", "Car Costs", "Fixed Costs", "Fleet Insurance", "Renters Insurance", "Active GPS Trackers And Spare GPS Trackers", "Fees", "Net", "Reserve Set-Aside", "Net After Reserve"]);
     const reserve = rows.find((row) => row.id === "reserve");
     const after = rows.find((row) => row.id === "net_after_reserve");
     expect(reserve).toMatchObject({ label: "Reserve Set-Aside", current: 50, parentId: null });

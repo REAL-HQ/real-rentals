@@ -613,7 +613,7 @@ export function OwnerPnlReport({
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} data-testid="pnl-company-fees">{money(companyRow.metrics.feesCents)}</td>
                         {allTime ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} /> : null}
                         <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("green")} data-band="green" data-testid="pnl-company-net"><ActualNetCell cents={companyRow.metrics.actualNetCents} /></td>
-                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare Trackers for months not started yet" /></td> : null}
+                        {showProjected ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`} style={columnBand("yellow")} data-band="yellow" data-testid="pnl-company-projected"><SpecialProjected metrics={companyRow.metrics} aheadLabel="Spare GPS Trackers for months not started yet" /></td> : null}
                         {showReserve ? <td className={`${cellPad} py-3 text-center tabular-nums whitespace-nowrap`}>-</td> : null}
                       </tr>
                     ) : null}

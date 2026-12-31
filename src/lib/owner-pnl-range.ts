@@ -53,7 +53,7 @@ import {
   type OwnerRevenueLine,
   type VehicleSwapLink,
 } from "@/lib/owner-pnl";
-import { FLEET_INSURANCE, RENTERS_INSURANCE } from "@/lib/insurance-labels";
+import { ALL_GPS_TRACKERS, FLEET_INSURANCE, RENTERS_INSURANCE } from "@/lib/insurance-labels";
 
 /**
  * Richer Owner P&L over an Eastern Time range.
@@ -994,7 +994,7 @@ export function buildOwnerPnlView(input: {
     "All-time figures show only under All Time. The CSV keeps whole-company all-time columns, which ignore the filters.",
   ];
   if (fixedBasis) {
-    notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, each month in full from the 1st. Commercial insurance, GPS, and Spare Trackers are company costs split across the cars.`);
+    notes.push(`Fixed Costs count from ${formatDateUs(fixedBasis.since)}, each month in full from the 1st. Commercial insurance, Active GPS Trackers, and Spare GPS Trackers are company costs split across the cars.`);
     notes.push("The reserve set-aside is not an expense and does not lower Net. It is shown below Net. Real repairs still show in Expenses.");
     if (coveredExpenses && coveredExpenses.excludedCount > 0) notes.push(`${coveredExpenses.excludedCount} recorded GPS ${coveredExpenses.excludedCount === 1 ? "expense is" : "expenses are"} left out of Expenses because Fixed Costs already charge a tracker fee to every car. Recorded Insurance expenses stay in Expenses.`);
     if (!fixedOn) notes.push("A renter, source, or category filter is on, so this net does not subtract Fixed Costs.");
@@ -1092,7 +1092,7 @@ export function ownerPnlViewCsv(view: OwnerPnlView, tollsCents?: number | null):
       ["Fixed Costs", (l) => reserveSetAside(l).expenseCents],
       [FLEET_INSURANCE, (l) => l.commercialCents],
       [RENTERS_INSURANCE, (l) => l.renterCents],
-      ["GPS", (l) => l.gpsCents],
+      [ALL_GPS_TRACKERS, (l) => l.gpsCents],
     ];
     return rows.map(([label, pick]) => [label, fxCell(fx.current, pick), fxCell(fx.previous, pick), change(pick)]);
   };
