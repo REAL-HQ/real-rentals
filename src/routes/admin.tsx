@@ -102,9 +102,13 @@ import type { SearchKind } from "@/components/admin/admin-search";
 import { legacyDriverRecordId } from "@/lib/admin-record-links";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { loadWithChunkReload } from "@/lib/chunk-reload";
+import { AdminTabBoundary } from "@/components/admin/AdminTabBoundary";
 
 function lazyNamed<T extends ComponentType<any>>(load: () => Promise<T>) {
-  return lazy(() => load().then((component) => ({ default: component })));
+  // A tab opened from a page loaded before the last publish refreshes once
+  // instead of showing "This Page Didn't Load" (Dec 30 2026).
+  return lazy(() => loadWithChunkReload(load).then((component) => ({ default: component })));
 }
 
 function AdminTabFallback() {
@@ -1254,6 +1258,7 @@ function Admin() {
 
           <main data-admin-main className={`flex-1 min-w-0 ${shellSpace.gutter} pb-4 md:pb-8 pt-2`}>
             {DAILY_PLAN_TABS.has(tab) && <DailyPlansWarning />}
+            <AdminTabBoundary tab={tab}>
             <Suspense fallback={<AdminTabFallback />}>
             {tab === "overview" && <OverviewPanel canSeeCollections={tierAllows(tier, "manager")} tier={tier} />}
             {TODAYS_OPS_ENABLED && tab === "todays_ops" && <TodaysOps />}
@@ -1307,6 +1312,7 @@ function Admin() {
             {DEPOSIT_LEDGER_ENABLED && tab === "deposit_ledger" && <DepositLedgerPanel />}
             {tab === "settings" && <SettingsWorkspace tier={tier} section={search.section ?? null} />}
             </Suspense>
+            </AdminTabBoundary>
           </main>
         </div>
       </div>
