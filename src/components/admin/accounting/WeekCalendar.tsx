@@ -567,20 +567,90 @@ function splitWeekExtra(label: string): readonly [string, string] | undefined {
 
 const projectedUsd = (cents: number) => usd(cents / 100);
 
-/** Projected Net strip at the bottom of a Week Total cell. */
-function WeekProjectedNetStrip({ projected }: { projected: WeekProjectedNet }) {
+/** Projected Net pill inside the green Week Total cell (Dolmar, Dec 30 2026). */
+function WeekProjectedNetPill({ projected }: { projected: WeekProjectedNet }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState<{ size?: number; split: boolean }>({ split: false });
+  const amount = projectedUsd(projected.projectedNetCents);
+  const text = "Projected Net " + amount;
   const negative = projected.projectedNetCents < 0;
+
+  useFitLayoutEffect(() => {
+    const pill = ref.current;
+    const cell = pill?.parentElement;
+    if (!pill || !cell) return;
+    const measure = () => {
+      const cellStyle = getComputedStyle(cell);
+      const cellWidth = cell.getBoundingClientRect().width;
+      if (cellWidth <= 0) return;
+      const padding = Number.parseFloat(cellStyle.paddingLeft);
+      const border = Number.parseFloat(cellStyle.borderLeftWidth);
+      const cssWidth = Number.parseFloat(cellStyle.width);
+      const outer = cellStyle.boxSizing === "border-box" ? cssWidth : cssWidth + 2 * (padding + border);
+      const scale = cellWidth / outer;
+      // Room inside the cell's padding, less the pill's own padding and border.
+      const pillStyle = getComputedStyle(pill);
+      const pillInset = Number.parseFloat(pillStyle.paddingLeft) + Number.parseFloat(pillStyle.paddingRight) + Number.parseFloat(pillStyle.borderLeftWidth) + Number.parseFloat(pillStyle.borderRightWidth);
+      const available = cellWidth - 2 * (padding + border) * scale - pillInset * scale;
+      const label = pill.querySelector<HTMLElement>("[data-pill-measure]") ?? pill;
+      const saved = label.style.fontSize;
+      label.style.fontSize = "";
+      const base = Number.parseFloat(getComputedStyle(label).fontSize);
+      label.style.fontSize = saved;
+      const widthOf = (value: string) => {
+        const probe = document.createElement("span");
+        probe.setAttribute("aria-hidden", "true");
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;";
+        probe.style.fontSize = base + "px";
+        probe.textContent = value;
+        pill.appendChild(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return width;
+      };
+      let split = false;
+      let width = widthOf(text);
+      if (width > available + 0.1 && (base * available) / width < 10.5) {
+        split = true;
+        width = Math.max(widthOf("Projected Net"), widthOf(amount));
+      }
+      const size = width > available + 0.1 ? Math.floor(((base * available) / width) * 10) / 10 : undefined;
+      setFit((prev) => (prev.size === size && prev.split === split ? prev : { size, split }));
+    };
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(cell);
+    document.fonts?.addEventListener("loadingdone", measure);
+    return () => {
+      ro?.disconnect();
+      document.fonts?.removeEventListener("loadingdone", measure);
+    };
+  }, [text, amount]);
+
+  const amountColor = negative ? "text-[#DC2626]" : "text-[#1D4ED8]";
   return (
     <div
-      className="-mx-2 -mb-2 mt-auto flex w-[calc(100%+16px)] min-w-0 flex-col items-center self-stretch border-t border-[#BFDBFE] bg-[#EFF6FF] px-2 pb-1.5 pt-1 text-center"
+      ref={ref}
+      className="mt-1 flex max-w-full min-w-0 flex-col items-center rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-center"
       data-testid="week-projected-net"
     >
-      <WeekTotalLine text="Projected Net" className="text-[11px] font-semibold text-[#1D4ED8]" testId="week-projected-net-label" />
-      <WeekTotalLine
-        text={projectedUsd(projected.projectedNetCents)}
-        className={"text-[15px] font-bold leading-tight " + (negative ? "text-[#DC2626]" : "text-[#1D4ED8]")}
-        testId="week-projected-net-amount"
-      />
+      <div
+        data-pill-measure=""
+        className="whitespace-nowrap text-[11px] font-semibold leading-tight tabular-nums text-[#1D4ED8]"
+        style={fit.size != null ? { fontSize: fit.size + "px" } : undefined}
+      >
+        {fit.split ? (
+          <>
+            <span className="block" data-testid="week-projected-net-label">Projected Net</span>
+            <span className={"block font-bold " + amountColor} data-testid="week-projected-net-amount">{amount}</span>
+          </>
+        ) : (
+          <>
+            <span data-testid="week-projected-net-label">Projected Net</span>{" "}
+            <span className={"font-bold " + amountColor} data-testid="week-projected-net-amount">{amount}</span>
+          </>
+        )}
+      </div>
       {projected.notes.map((note) => (
         <WeekTotalLine key={note.label} text={note.label} className="text-[10px] font-medium text-[#1D4ED8]" testId="week-projected-net-note" />
       ))}
@@ -631,7 +701,7 @@ function WeekTotalCell({ week, projected = null }: { week: MonthWeekTotal; proje
           testId="week-total-upcoming"
         />
       ) : null}
-      {projected ? <WeekProjectedNetStrip projected={projected} /> : null}
+      {projected ? <WeekProjectedNetPill projected={projected} /> : null}
     </div>
   );
 }
@@ -651,7 +721,7 @@ function WeekTotalBar({ week, projected = null }: { week: MonthWeekTotal; projec
       {week.overdue > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#DC2626]">· {usd(week.overdue)} Overdue</span> : null}
       {week.upcoming > 0.004 ? <span className="whitespace-nowrap font-semibold tabular-nums text-[#A16207]">· {usd(week.upcoming)} Upcoming</span> : null}
       {projected ? (
-        <span className="ml-1 inline-flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-center" data-testid="week-projected-net">
+        <span className="ml-1 inline-flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-center" data-testid="week-projected-net">
           <span className="font-semibold text-[#1D4ED8]">Projected Net</span>
           <span className={"whitespace-nowrap font-bold tabular-nums " + (projected.projectedNetCents < 0 ? "text-[#DC2626]" : "text-[#1D4ED8]")} data-testid="week-projected-net-amount">{projectedUsd(projected.projectedNetCents)}</span>
           {projected.notes.map((note) => (
