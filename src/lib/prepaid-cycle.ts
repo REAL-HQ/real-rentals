@@ -110,3 +110,26 @@ export function prepaidShiftParams(sub: PayEarlySub, trialEnd: number, weeks: st
     metadata: { ...(sub.metadata ?? {}), prepaid_weeks: weeks.join(",").slice(0, 450), prepaid_payment: paymentId },
   };
 }
+
+/**
+ * One paid rent row that pays several weeks (a $700 link for two weeks is recorded
+ * as one row due on the first week) counts toward each week it pays, oldest first,
+ * the same order allocateRentPayment uses. Without this the second week reads unpaid
+ * and autopay would charge it (Stripe test mode, Dec 31 2026). Other rows unchanged.
+ */
+export function spreadMultiWeekRows<T extends { amount?: unknown; type?: unknown; status?: unknown; due_date?: unknown; refunded_amount?: unknown; stripe_invoice_id?: unknown }>(rows: readonly T[], weeklyRate: number, maxWeeks = PREPAID_MAX_WEEKS): T[] {
+  const rate = Number(weeklyRate);
+  if (!(rate > 0)) return [...rows];
+  const out: T[] = [];
+  for (const r of rows) {
+    const kept = Number(r.amount ?? 0) - Number(r.refunded_amount ?? 0);
+    const due = typeof r.due_date === "string" ? r.due_date.slice(0, 10) : "";
+    if (String(r.status ?? "") !== "paid" || String(r.type ?? "rent") !== "rent" || !/^\d{4}-\d{2}-\d{2}$/.test(due) || kept < 2 * rate - 0.005) { out.push(r); continue; }
+    const weeks = Math.min(maxWeeks, Math.floor((kept + 0.005) / rate));
+    for (let i = 0; i < weeks; i++) {
+      const last = i === weeks - 1;
+      out.push({ ...r, due_date: addDaysIso(due, 7 * i), amount: last ? Math.round((kept - rate * (weeks - 1)) * 100) / 100 : rate, refunded_amount: 0, stripe_invoice_id: i === 0 ? r.stripe_invoice_id : null });
+    }
+  }
+  return out;
+}

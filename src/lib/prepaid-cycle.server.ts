@@ -3,7 +3,7 @@
 // Prepaid Week Skips Autopay (prepaid_link_autopay_shift), Off by default.
 // Never throws: a Stripe or database error leaves the payment recorded and
 // sends staff one bell to hold the week by hand.
-import { PREPAID_SHIFT_SWITCH_KEY, pendingRenewal, prepaidCyclePlan, prepaidShiftParams, type PendingRenewal, type PrepaidPlan } from "@/lib/prepaid-cycle";
+import { PREPAID_SHIFT_SWITCH_KEY, pendingRenewal, prepaidCyclePlan, prepaidShiftParams, spreadMultiWeekRows, type PendingRenewal, type PrepaidPlan } from "@/lib/prepaid-cycle";
 import { payEarlyDate, type PayEarlySub } from "@/lib/pay-early";
 import { isRentPeriodCovered } from "@/lib/rent-period-covered";
 import { easternDateOf } from "@/lib/rent-reminders";
@@ -54,7 +54,8 @@ export async function applyPrepaidCycle(
     }
     const pays = await admin.from("payments").select("id, amount, status, type, due_date, stripe_invoice_id, refunded_amount").eq("rental_id", rental.id);
     if (pays?.error) return { status: "error", error: "payments read failed" };
-    const rows: any[] = pays?.data ?? [];
+    // A multi-week link is one row; count it toward every week it pays.
+    const rows: any[] = spreadMultiWeekRows(pays?.data ?? [], weeklyRate);
     const pending = pendingRenewal(invoices);
     const plan = prepaidCyclePlan({
       sub,
