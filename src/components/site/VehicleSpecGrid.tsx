@@ -1,5 +1,5 @@
 import { Car, DoorOpen, Fuel, Leaf, Users, Zap, type LucideIcon } from "lucide-react";
-import { displayVehicleWord } from "@/lib/display-normalize";
+import { normalizeDisplayText } from "@/lib/display-normalize";
 
 export type VehicleFuelKind = "gas" | "hybrid" | "ev";
 
@@ -16,7 +16,9 @@ export function fuelKind(value: string | null | undefined): VehicleFuelKind {
 export function displayBodyType(value: string | null | undefined): string {
   const raw = (value ?? "").trim();
   if (!raw || raw === "—") return "—";
-  return displayVehicleWord(raw);
+  // Body type is a stored code ("suv", "sedan"), not typed text: keep its previous display casing.
+  const v = raw === raw.toLowerCase() && /[a-z]/.test(raw) ? raw.toUpperCase() : raw;
+  return normalizeDisplayText(v);
 }
 
 export function VehicleSpecGrid({

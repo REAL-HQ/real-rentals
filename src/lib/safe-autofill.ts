@@ -74,7 +74,7 @@ export function normalizeAutoValue(field: string, raw: string, vehicle: { model?
       if (["sedan", "coupe", "convertible"].includes(String(vehicle.body_type ?? "")) && n > 6) return null;
       return n;
     }
-    case "trim": return /^[A-Za-z0-9][A-Za-z0-9 .\-/+]{0,29}$/.test(v) ? normalizeDisplayField("trim", v) : null;
+    case "trim": return /^[A-Za-z0-9][A-Za-z0-9 .\-/+]{0,29}$/.test(v) ? v : null;
     default: return null;
   }
 }
