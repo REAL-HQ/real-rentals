@@ -990,6 +990,160 @@ function pickupBalanceNote(invoice: any, subscriptionId: string | null): string 
   return 'Recorded from Stripe (subscription ' + (subscriptionId ?? 'unknown') + ' first invoice' + num + '); rental was not active yet, so no renter notice was sent.';
 }
 
+
+/**
+ * A paid rent invoice whose payments row was already paid before invoice.paid ran
+ * (payment_intent.succeeded lands about a second earlier on daily invoices and marks
+ * the row paid), or a replay. Still bring the rental in step: next_payment_due moves
+ * to the day after the billed day (daily) or period end + 7 (weekly), forward only,
+ * and payment_status is read from the whole ledger. Idempotent: safe for either
+ * event order and for duplicate deliveries. Never throws.
+ */
+async function syncRentalAfterPaidInvoice(admin: any, rentalId: string | null | undefined, invoice: any): Promise<void> {
+  if (!rentalId || !invoice) return;
+  try {
+    const { nextDueAfterPaidInvoice, forwardOnlyNextDue } = await import('@/lib/webhook-rental-sync');
+    const candidate = nextDueAfterPaidInvoice(invoice);
+    if (candidate) {
+      const cur = must(await admin.from('rentals').select('id, next_payment_due').eq('id', rentalId).maybeSingle());
+      if (cur.data) {
+        const next = forwardOnlyNextDue(cur.data.next_payment_due, candidate);
+        if (next) must(await admin.from('rentals').update({ next_payment_due: next }).eq('id', rentalId));
+      }
+    }
+    if (invoiceCadence(invoice) === 'daily') {
+      const { ensureDailyPlanForCharge } = await import('@/lib/daily-rent-plans.server');
+      await ensureDailyPlanForCharge(admin, { rentalId, rate: dailyRateOf(invoice), day: invoiceBillDay(invoice), subscriptionId: subscriptionIdOfInvoice(invoice) });
+    }
+    await refreshPaymentStatusFromLedger(admin, rentalId);
+  } catch (err) {
+    console.error('[payments] rental sync after paid invoice failed', err);
+  }
+}
+
+/**
+ * payment_intent.succeeded settled rows: when a settled row is a subscription
+ * invoice's rent row, sync its rental the same way invoice.paid does. The invoice
+ * is read from Stripe for its cadence and period. Never throws.
+ */
+async function syncRentalsForSettledIntent(pi: any, env: StripeEnv): Promise<void> {
+  try {
+    const admin: any = getSupabase();
+    const ids = String(pi?.metadata?.paymentIds ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+    const cols = 'id, rental_id, type, status, stripe_invoice_id';
+    const found = new Map<string, any>();
+    if (ids.length) for (const row of (must(await admin.from('payments').select(cols).in('id', ids)).data ?? []) as any[]) found.set(row.id, row);
+    if (pi?.id) for (const row of (must(await admin.from('payments').select(cols).eq('stripe_payment_intent_id', pi.id)).data ?? []) as any[]) found.set(row.id, row);
+    const rows = [...found.values()].filter((row) => row.rental_id && row.stripe_invoice_id && String(row.status) === 'paid' && String(row.type ?? 'rent') === 'rent');
+    if (!rows.length) return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const done = new Set<string>();
+    for (const row of rows) {
+      const key = `${row.rental_id}|${row.stripe_invoice_id}`;
+      if (done.has(key)) continue;
+      done.add(key);
+      const invoice = await stripe.invoices.retrieve(String(row.stripe_invoice_id), { expand: ['lines'] });
+      if (!invoice || String(invoice.status ?? 'paid') !== 'paid') continue;
+      const { isLateFeeAddonInvoice } = await import('@/lib/webhook-rental-sync');
+      if (isLateFeeAddonInvoice(invoice)) continue;
+      await syncRentalAfterPaidInvoice(admin, row.rental_id, invoice);
+    }
+  } catch (err) {
+    console.error('[payments] rental sync after payment intent failed', err);
+  }
+}
+
+/**
+ * A separate late-fee-only invoice (metadata reason late_fee_addon, e.g. Heather
+ * Bell B2GPF4RB-0005) was paid. Never a rent row. Recorded the way the ledger counts
+ * separately paid late fees: one paid row of type late_fee, keyed by the invoice id
+ * (unique), so duplicate events and the matching payment_intent never insert twice.
+ * The referenced rent row's late_fees (line metadata payment_row) drops by the paid
+ * amount, never below 0, and its balance_due drops by the same amount, so the fee is
+ * not owed twice. Returns true when the invoice was a late-fee add-on.
+ */
+async function settleLateFeeAddonInvoice(invoice: any, receipts: ReturnType<typeof extractPaymentReceiptFields>, matchedRentalId: string | null): Promise<boolean> {
+  const sync = await import('@/lib/webhook-rental-sync');
+  if (!sync.isLateFeeAddonInvoice(invoice)) return false;
+  const admin: any = getSupabase();
+  const invoiceId = String(invoice.id);
+  const targetId = sync.lateFeeAddonTargetRow(invoice);
+  let target: any = null;
+  if (targetId) target = must(await admin.from('payments').select('id, rental_id, driver_id, vehicle_id, status, amount, late_fees, balance_due, due_date, notes').eq('id', targetId).maybeSingle()).data ?? null;
+  const rentalId = target?.rental_id ?? sync.lateFeeAddonRentalId(invoice) ?? matchedRentalId;
+  if (!rentalId) {
+    console.error('[payments] late fee add-on invoice has no rental', invoiceId);
+    return true;
+  }
+  const paid = sync.lateFeeAddonPaidDollars(invoice);
+  const existing = must(await admin.from('payments').select('id').eq('stripe_invoice_id', invoiceId).limit(1)).data ?? [];
+  const marker = `late_fee_addon:${invoiceId}`;
+  if (!existing.length) {
+    const rental = must(await admin.from('rentals').select('application_id, vehicle_id').eq('id', rentalId).maybeSingle()).data;
+    const ins = await admin.from('payments').insert({
+      rental_id: rentalId,
+      driver_id: target?.driver_id ?? rental?.application_id ?? null,
+      vehicle_id: target?.vehicle_id ?? rental?.vehicle_id ?? null,
+      type: 'late_fee',
+      reason: 'Late Fee',
+      amount: paid,
+      late_fees: 0,
+      balance_due: 0,
+      status: 'paid',
+      notified_status: 'paid',
+      due_date: target?.due_date ?? (String(invoice?.metadata?.due_date ?? '').slice(0, 10) || null),
+      paid_date: paidDateOf(invoice, receipts) ?? today(),
+      notes: `Late fees paid on their own by Stripe invoice ${invoice.number ?? invoiceId}${target ? ` for payment row ${target.id}` : ''}. ${marker}`,
+      stripe_invoice_id: invoiceId,
+      stripe_invoice_number: invoice.number ?? null,
+      ...(receipts.stripe_payment_intent_id ? { stripe_payment_intent_id: receipts.stripe_payment_intent_id } : {}),
+      ...(receipts.stripe_charge_id ? { stripe_charge_id: receipts.stripe_charge_id } : {}),
+    });
+    // A duplicate delivery that lost the insert race hits the unique invoice index: already recorded.
+    if (ins?.error && String(ins.error.code ?? '') !== '23505') throw new Error(ins.error.message ?? 'late fee insert failed');
+  }
+  // Take the paid fees off the referenced row once (the marker on its notes).
+  if (target && paid > 0 && !String(target.notes ?? '').includes(marker)) {
+    const before = Math.max(0, Number(target.late_fees ?? 0));
+    const applied = Math.min(before, paid);
+    if (applied > 0) {
+      const patch: Record<string, unknown> = {
+        late_fees: Math.round((before - applied) * 100) / 100,
+        notes: `${String(target.notes ?? '').trim()} [${marker} paid ${applied.toFixed(2)}]`.trim().slice(0, 2000),
+      };
+      if (target.balance_due != null && target.balance_due !== '') patch.balance_due = Math.max(0, Math.round((Number(target.balance_due) - applied) * 100) / 100);
+      must(await admin.from('payments').update(patch).eq('id', target.id).neq('status', 'paid').neq('status', 'refunded'));
+    }
+  }
+  await refreshPaymentStatusFromLedger(admin, rentalId);
+  return true;
+}
+
+/** payment_intent.succeeded for a late-fee add-on invoice: settle it the same way. Never throws. */
+async function settleLateFeeAddonFromIntent(pi: any, env: StripeEnv): Promise<void> {
+  try {
+    if (!pi?.id) return;
+    // App-created collection intents name their rows; they never pay a late-fee add-on invoice.
+    if (pi?.metadata?.paymentIds || pi?.metadata?.rentalId) return;
+    const admin: any = getSupabase();
+    const already = must(await admin.from('payments').select('id, type, stripe_invoice_id').eq('stripe_payment_intent_id', pi.id).limit(1)).data ?? [];
+    if (already.some((r: any) => String(r.type) === 'late_fee')) return;
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    if (!stripe.invoicePayments?.list) return;
+    const list = await stripe.invoicePayments.list({ payment: { type: 'payment_intent', payment_intent: String(pi.id) }, limit: 1 });
+    const invRef = list?.data?.[0]?.invoice;
+    const invId = typeof invRef === 'string' ? invRef : invRef?.id;
+    if (!invId) return;
+    const invoice = await stripe.invoices.retrieve(String(invId), { expand: ['lines'] });
+    const { isLateFeeAddonInvoice } = await import('@/lib/webhook-rental-sync');
+    if (!isLateFeeAddonInvoice(invoice) || String(invoice.status) !== 'paid') return;
+    const receipts = await receiptsWithInvoicePayment(invoice, env);
+    await settleLateFeeAddonInvoice(invoice, { ...receipts, stripe_payment_intent_id: receipts.stripe_payment_intent_id ?? String(pi.id) }, null);
+  } catch (err) {
+    console.error('[payments] late fee add-on intent check failed', err);
+  }
+}
+
 async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed', opts: { outOfBand?: boolean; env?: StripeEnv } = {}) {
   // Paid outside Stripe: no receipt, no welcome, never a second paid row for a paid day,
   // and the rental's status comes from the whole ledger (invoice-out-of-band.ts).
@@ -1003,6 +1157,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   const env = opts.env ?? 'live';
   const receipts = await receiptsWithInvoicePayment(invoice, env);
   invoice = await invoiceWithLines(invoice, env);
+  // A separate late-fee-only invoice pays late fees, never rent: one paid late_fee row, never a rent row.
+  // Before matching, so a closed rental's invoice is still applied to its own row.
+  if (status === 'paid' && await settleLateFeeAddonInvoice(invoice, receipts, null)) return;
   // 1. Stripe auto-link (PR 360): tie this customer / subscription to its
   // rental by metadata (rentalId / applicationId), then by customer id. Only
   // fills empty columns; a different subscription is never overwritten.
@@ -1078,6 +1235,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
     const prior = (await existingInvoicePayments(admin, invoice, receipts)).filter((row) => row.stripe_invoice_id !== invoice.id);
     if (prior.length) {
       await fillPaymentNulls(admin, prior, receiptValues(invoice, receipts, subscriptionId));
+      if (status === 'paid' && rental && prior.some((row) => String(row.status) === 'paid')) await syncRentalAfterPaidInvoice(admin, rental.id, invoice);
       return;
     }
   }
@@ -1196,6 +1354,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
         }
       }
     }
+    if (status === 'paid') await syncRentalAfterPaidInvoice(admin, rental.id, invoice);
     return;
   }
 
@@ -1557,6 +1716,8 @@ async function handleVerifiedPaymentEvent(event: { type: string; created?: numbe
       break;
     case 'payment_intent.succeeded':
       await upsertPaymentFromPaymentIntent(event.data.object, 'paid', env, event.created);
+      await syncRentalsForSettledIntent(event.data.object, env);
+      await settleLateFeeAddonFromIntent(event.data.object, env);
       await holdReservationAfterFee(event.data.object);
       if (event.data.object?.metadata?.reason === 'add_driver') {
         // Moves the Add Driver request to Paid once its $100 row is paid. Never throws.
