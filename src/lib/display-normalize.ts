@@ -72,11 +72,13 @@ export function normalizeDisplayField<T>(field: string, value: T): T {
   return normalizeDisplayText(value) as unknown as T;
 }
 
-/** Display-only title for cards: also fixes all-lowercase input ("ford fusion" → "Ford Fusion"). Never used for identifiers. */
+/**
+ * Display text for vehicle make/model/trim (and color/body type): shown exactly
+ * as entered, in any case (Dolmar, Dec 30 2026: "MKX" stays "MKX", never "Mkx").
+ * Only surrounding whitespace is trimmed. Never used for identifiers.
+ */
 export function displayVehicleWord(value: string): string {
-  const s = value.trim();
-  if (s && s === s.toLowerCase() && /[a-z]/.test(s)) return normalizeDisplayText(s.toUpperCase());
-  return normalizeDisplayText(s);
+  return value.trim();
 }
 
 /** Display-only person name: "khalique branch" → "Khalique Branch", "Tamika lyde" → "Tamika Lyde". Words with intentional mixed case ("McDonald", "DeLa Cruz") are left alone. Never used for identifiers. */

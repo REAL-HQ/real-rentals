@@ -511,8 +511,8 @@ export const applyImportDecisions = createServerFn({ method: "POST" })
             });
             continue;
           }
-          // Display-only re-casing for descriptive fields; raw text stays in provenance.
-          toWrite[f] = normalizeDisplayField(f, val); written.push(c);
+          // Make/model/trim are stored as entered (Dolmar, Dec 30 2026); color keeps its code mapping.
+          toWrite[f] = f === "make" || f === "model" || f === "trim" ? val : normalizeDisplayField(f, val); written.push(c);
         }
 
         // Mileage is never written straight onto the car: it becomes a dated,
@@ -528,7 +528,7 @@ export const applyImportDecisions = createServerFn({ method: "POST" })
           const priced = await resolveForCreate(typeof toWrite.body_type === "string" ? toWrite.body_type : null, {});
           const row: Record<string, unknown> = {
             ...toWrite, vin: fresh.vin,
-            year: coerce("year", entry.fields.year!.value), make: normalizeDisplayText(String(entry.fields.make!.value)), model: normalizeDisplayText(String(entry.fields.model!.value)),
+            year: coerce("year", entry.fields.year!.value), make: String(entry.fields.make!.value).trim(), model: String(entry.fields.model!.value).trim(),
             weekly_rate: priced.weekly_rate, monthly_rate: priced.monthly_rate, deposit: priced.deposit,
             status: "onboarding",
             // unit_number assigned by the vehicles_assign_unit_number trigger.
@@ -908,7 +908,7 @@ export const getVehicleSuggestions = createServerFn({ method: "POST" })
           continue;
         }
         const row = {
-          ...source, field: c.field, label: c.label, current: c.current, proposed: normalizeDisplayField(c.field, c.proposed),
+          ...source, field: c.field, label: c.label, current: c.current, proposed: c.field === "make" || c.field === "model" || c.field === "trim" ? c.proposed : normalizeDisplayField(c.field, c.proposed),
           confidence: c.confidence, risk: c.risk, kind: c.kind,
           // Safe = blank, non-sensitive field, read from PAPERWORK. VIN, plate,
           // title, finance and mileage always need individual confirmation —
