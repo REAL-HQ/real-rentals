@@ -32,6 +32,7 @@ import { ExpenseFields } from "./ExpenseFields";
 import { ReceiptViewer } from "./ReceiptViewer";
 import { money } from "./labels";
 import { STATUS_TEXT } from "@/lib/status-colors";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 let seq = 0;
 const newKey = () => `d${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -261,7 +262,7 @@ export function AddExpenseModal({ vehicles, vendors, onClose }: { vehicles: Expe
                     {dupes?.key === current.key ? (
                       <div className="mb-3 rounded-lg border border-[#F5C2BD] bg-[#FFF5F4] p-3 text-[12px] text-[#111114]" data-testid="expense-duplicate">
                         <p className="font-medium text-[#D03020]">Possible Duplicate</p>
-                        {dupes.rows.map((r) => <p key={r.id} className="mt-1">{formatDateUs(r.incurred_on)} · {money(r.amount)} · {r.description}</p>)}
+                        {dupes.rows.map((r) => <p key={r.id} className="mt-1">{formatDateUs(r.incurred_on)} · {money(r.amount)} · {hideInsuranceNames(r.description)}</p>)}
                         <p className="mt-1 text-[#55555E]">Press Save Again To Save Anyway.</p>
                       </div>
                     ) : null}

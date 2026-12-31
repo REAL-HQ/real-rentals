@@ -16,6 +16,7 @@ import { ExpenseFields, EXPENSE_METHOD_OPTIONS } from "./ExpenseFields";
 import { ReceiptViewer, keyBelongsToControl } from "./ReceiptViewer";
 import { expenseCategoryLabel, methodLabel, money } from "./labels";
 import { ledgerRequest, type LedgerParams } from "./ExpenseLedger";
+import { expenseDescriptionDisplay, expenseInsuranceText, expenseVendorDisplay } from "@/lib/insurance-labels";
 
 export function fieldsFromRow(r: ExpensePageRow): ExpenseDraftFields {
   return {
@@ -222,19 +223,19 @@ export function ExpenseDetailsModal({
                 <>
                   <div className="mb-3">
                     <p className="whitespace-nowrap text-[24px] font-semibold tabular-nums text-[#111114]" data-testid="details-amount">{money(row.amount)}</p>
-                    <p className="text-[13px] text-[#55555E]">{row.description}</p>
+                    <p className="text-[13px] text-[#55555E]">{expenseDescriptionDisplay(row)}</p>
                   </div>
                   <dl>
                     <DetailRow label="Vehicle"><LinkedVehicleCell vehicleId={row.vehicle_id} size="sm" fallback={{ label: row.vehicle_label ?? null, plate: row.vehicle_plate, vin: row.vehicle_vin }} /></DetailRow>
                     <DetailRow label="Date">{formatDateUs(row.incurred_on)}</DetailRow>
                     <DetailRow label="Category">{expenseCategoryLabel(row.category)}</DetailRow>
                     <DetailRow label="Source">{row.source_label || "Manual"}</DetailRow>
-                    {row.status_note ? <DetailRow label="Status">{row.status_note}</DetailRow> : null}
-                    <DetailRow label="Vendor">{vendorName ?? "-"}</DetailRow>
+                    {row.status_note ? <DetailRow label="Status">{expenseInsuranceText(row, row.status_note)}</DetailRow> : null}
+                    <DetailRow label="Vendor">{expenseVendorDisplay(row, vendorName) ?? "-"}</DetailRow>
                     <DetailRow label="Method">{EXPENSE_METHOD_OPTIONS.find((m) => m.value === row.payment_method)?.label ?? methodLabel(row.payment_method)}</DetailRow>
-                    <DetailRow label="Reference">{row.reference || "-"}</DetailRow>
-                    <DetailRow label="Notes">{row.notes || "-"}</DetailRow>
-                    <DetailRow label="Receipt">{row.receipt_name ?? "None"}</DetailRow>
+                    <DetailRow label="Reference">{expenseInsuranceText(row, row.reference) || "-"}</DetailRow>
+                    <DetailRow label="Notes">{expenseInsuranceText(row, row.notes) || "-"}</DetailRow>
+                    <DetailRow label="Receipt">{expenseInsuranceText(row, row.receipt_name) ?? "None"}</DetailRow>
                   </dl>
                 </>
               )}

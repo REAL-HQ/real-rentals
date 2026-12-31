@@ -347,7 +347,7 @@ describe("Monthly Fixed cash needed", () => {
     const cash = monthlyFixedCash(report);
     expect(cash.totalCents).toBe(Math.round(report.totals.grandMonthly * 100));
     expect(cash.bills.reduce((sum, bill) => sum + bill.monthlyCents, 0)).toBe(cash.totalCents);
-    expect(cash.bills.some((bill) => bill.label.includes("Roamly") && bill.monthlyCents === 66640)).toBe(true);
+    expect(cash.bills.some((bill) => bill.label === "Fleet Insurance" && bill.key.includes("roamly") && bill.monthlyCents === 66640)).toBe(true);
     expect(monthlyFixedDueText([1])).toBe("Due The 1st");
     expect(monthlyFixedDueText([27, 30])).toBe("Due The 27th & 30th");
     const panel = readFileSync(new URL("../src/components/admin/accounting/AccountingPanel.tsx", import.meta.url), "utf8");

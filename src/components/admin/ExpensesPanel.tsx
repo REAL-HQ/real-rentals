@@ -51,6 +51,7 @@ import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT, formatVehicleLabel } from "@/lib/vehicle-label";
 import { EXPENSES_CHANGED_EVENT, EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 import { STATUS_TEXT } from "@/lib/status-colors";
+import { expenseDescriptionDisplay, expenseInsuranceText, expenseVendorDisplay } from "@/lib/insurance-labels";
 
 function ExpenseReceiptThumb({ url }: { url: string }) {
   const [failed, setFailed] = useState(false);
@@ -414,7 +415,7 @@ export function Ledger({
   });
 
   async function onDelete(r: Expense) {
-    if (!confirm(`Delete this ${r.category} expense of ${money2(r.amount)}?\n\n${r.description}`)) return;
+    if (!confirm(`Delete this ${r.category} expense of ${money2(r.amount)}?\n\n${expenseDescriptionDisplay(r)}`)) return;
     await del({ data: { id: r.id } });
     toast.success("Deleted");
     notifyExpensesChanged(r.id);
@@ -502,7 +503,7 @@ export function Ledger({
                   </td>
                   <td className="px-4 py-3">{row.vehicleId ? <LinkedVehicleCell vehicleId={row.vehicleId} fallback={{ label: row.vehicleLabel }} /> : row.vehicleLabel}</td>
                   <td className="px-4 py-3">{categoryLabel(row.category)}</td>
-                  <td className="px-4 py-3">{row.description}</td>
+                  <td className="px-4 py-3">{expenseDescriptionDisplay(row)}</td>
                   <td className="px-4 py-3 text-right tabular-nums font-medium">{row.amountText}</td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">Missing</td>
                 </tr>
@@ -551,9 +552,9 @@ export function Ledger({
                     {EXPENSE_CATEGORIES.find((c) => c.value === r.category)?.label ?? categoryLabel(r.category)}
                   </td>
                   <td className="px-4 py-3">
-                    {r.description}
+                    {expenseDescriptionDisplay(r)}
                     {r.vendor_name && (
-                      <span className="block text-xs text-muted-foreground">{r.vendor_name}</span>
+                      <span className="block text-xs text-muted-foreground">{expenseVendorDisplay(r, r.vendor_name)}</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums font-medium">{money2(r.amount)}</td>
@@ -563,7 +564,7 @@ export function Ledger({
                         href={r.receipt_url}
                         target="_blank"
                         rel="noreferrer"
-                        title={r.receipt_name ?? "Receipt"}
+                        title={expenseInsuranceText(r, r.receipt_name) ?? "Receipt"}
                         data-testid="expense-receipt-link"
                         className="inline-flex items-center gap-1.5 text-xs text-[#D03020] underline"
                       >

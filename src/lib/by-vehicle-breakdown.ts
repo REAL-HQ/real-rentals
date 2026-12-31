@@ -3,6 +3,7 @@
  * Pure. Every list adds up to the cell it explains. The Fixed Costs lines are full monthly amounts; the reserve set-aside has its own column and is never shown here.
  */
 import type { PnlCarRow } from "@/lib/owner-pnl-range";
+import { FLEET_INSURANCE, RENTERS_INSURANCE } from "@/lib/insurance-labels";
 
 export type BreakdownLine = {
   label: string;
@@ -84,8 +85,8 @@ export function fixedCostBreakdown(row: Pick<PnlCarRow, "fixedCents" | "fixedPar
   const line = (label: string, cents: number, monthlyCents: number | undefined): BreakdownLine => (monthlyCents === undefined ? { label, cents } : { label, cents, monthlyCents });
   const lines: BreakdownLine[] = [
     line("GPS", row.fixedParts.gpsCents, monthly?.gpsCents),
-    line("Commercial Insurance", row.fixedParts.commercialCents, monthly?.commercialCents),
-    line("Renter Insurance", row.fixedParts.renterCents, monthly?.renterCents),
+    line(FLEET_INSURANCE, row.fixedParts.commercialCents, monthly?.commercialCents),
+    line(RENTERS_INSURANCE, row.fixedParts.renterCents, monthly?.renterCents),
   ];
   const shareLabel = fixedShareLabel(span);
   return { lines, totalCents: row.fixedCents ?? 0, ...(shareLabel ? { shareLabel } : {}) };

@@ -605,7 +605,7 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("CSV carries the Fixed Costs lines only when they are on", () => {
     const csv = ownerPnlViewCsv(view());
-    for (const label of ["Fixed Costs,", "Commercial Insurance,", "Renter Insurance,", "GPS,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    for (const label of ["Fixed Costs,", "Fleet Insurance,", "Renters Insurance,", "GPS,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
     expect(csv).not.toContain("Maintenance Reserve");
     expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
   });
@@ -629,7 +629,7 @@ describe("Fixed Costs on the Owner P&L", () => {
   test("the P&L panel shows the lines and dates without dashes", () => {
     const panel = readFileSync(new URL("../src/components/admin/OwnerPnlPanel.tsx", import.meta.url), "utf8");
     const lines = readFileSync(new URL("../src/lib/earnings-overview.ts", import.meta.url), "utf8");
-    for (const text of ["Commercial Insurance", "Renter Insurance", "Reserve Set-Aside"]) expect(lines).toContain(text);
+    for (const text of ['line("commercial", FLEET_INSURANCE', 'line("renter_insurance", RENTERS_INSURANCE', "Reserve Set-Aside"]) expect(lines).toContain(text);
     expect(panel).toContain('data-testid="pnl-statement"');
     expect(panel).not.toContain("Revenue Vs Expenses");
     // t918u: the range is one compact line on the Accounting summary line, built by compactRange.
@@ -641,21 +641,21 @@ describe("Fixed Costs on the Owner P&L", () => {
 });
 
 describe("insurance labels (Dolmar, Nov 28 2026)", () => {
-  test("Fixed Costs says Commercial Insurance and Renter Insurance, never the insurer name", async () => {
+  test("Fixed Costs says Fleet Insurance and Renters Insurance, never the insurer name", async () => {
     const { FIXED_COSTS_COPY } = await import("../src/lib/fixed-costs");
-    expect(FIXED_COSTS_COPY.roamlyTotal).toBe("Commercial Insurance");
-    expect(FIXED_COSTS_COPY.roamly).toBe("Commercial Insurance");
-    expect(FIXED_COSTS_COPY.renterTotal).toBe("Renter Insurance");
-    expect(FIXED_COSTS_COPY.renterPolicy).toBe("Renter Insurance");
-    expect(FIXED_COSTS_COPY.noRenterPolicies).toBe("No Renter Insurance Yet");
+    expect(FIXED_COSTS_COPY.roamlyTotal).toBe("Fleet Insurance");
+    expect(FIXED_COSTS_COPY.roamly).toBe("Fleet Insurance");
+    expect(FIXED_COSTS_COPY.renterTotal).toBe("Renters Insurance");
+    expect(FIXED_COSTS_COPY.renterPolicy).toBe("Renters Insurance");
+    expect(FIXED_COSTS_COPY.noRenterPolicies).toBe("No Renters Insurance Yet");
     const copy = Object.values(FIXED_COSTS_COPY).join(" | ");
     expect(copy).not.toMatch(/Roamly/i);
     expect(copy).not.toMatch(/Renter Polic/);
   });
-  test("the P&L Fixed Costs rows say Renter Insurance", () => {
+  test("the P&L Fixed Costs rows say Renters Insurance", () => {
     for (const file of ["src/lib/earnings-overview.ts", "src/lib/owner-pnl-range.ts"]) {
       const src = readFileSync(file, "utf8");
-      expect(src).toContain('"Renter Insurance"');
+      expect(src).toContain("RENTERS_INSURANCE");
       expect(src).not.toContain('"Renter Policy"');
       expect(src).not.toMatch(/Roamly/);
     }
@@ -713,7 +713,7 @@ describe("monthly budget page (Dolmar, Nov 28 2026)", () => {
     const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
     const head = panel.slice(panel.indexOf('data-testid="fixed-cost-columns"'), panel.indexOf("</thead>", panel.indexOf('data-testid="fixed-cost-columns"')));
     const cols = [...head.matchAll(/\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY]);
-    expect(cols).toEqual(["Vehicle", "Renter", "Rent", "GPS", "Insurance (Commercial)", "Insurance (Renter)", "Reserve (Maintenance)", "Monthly Cost", "Projected Profit", "Goal"]);
+    expect(cols).toEqual(["Vehicle", "Renter", "Rent", "GPS", "Fleet Insurance", "Renters Insurance", "Reserve (Maintenance)", "Monthly Cost", "Projected Profit", "Goal"]);
     expect(panel).not.toContain("{C.expenses}");
     expect(panel).not.toContain("{C.net}");
     expect(panel).not.toContain("aria-label={C.month}");
@@ -757,9 +757,9 @@ describe("Fixed Costs top cards (Dolmar, Nov 29 2026)", () => {
     expect((row.match(/label=\{C\.monthlyCost\}/g) ?? []).length).toBe(2);
     expect(FIXED_COSTS_COPY.monthlyCost).toBe("Monthly Cost");
   });
-  test("row 2 is GPS, Commercial Insurance, Renter Insurance and Reserve, 2 x 2 on mobile", () => {
+  test("row 2 is GPS, Fleet Insurance, Renters Insurance and Reserve, 2 x 2 on mobile", () => {
     const row = block("fixed-costs-parts");
-    expect([...row.matchAll(/<Total [^\n]*?label=\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY])).toEqual(["GPS", "Commercial Insurance", "Renter Insurance", "Reserve"]);
+    expect([...row.matchAll(/<Total [^\n]*?label=\{C\.(\w+)\}/g)].map((m) => FIXED_COSTS_COPY[m[1] as keyof typeof FIXED_COSTS_COPY])).toEqual(["GPS", "Fleet Insurance", "Renters Insurance", "Reserve"]);
     expect(panel).toContain('className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="fixed-costs-parts"');
     expect((panel.match(/<Total /g) ?? []).length).toBe(6);
   });
@@ -946,7 +946,7 @@ describe("Fixed Costs tabs, search and Vehicles wording (Dolmar t856u, Nov 29 20
   const panel = readFileSync(new URL("../src/components/admin/FixedCostsPanel.tsx", import.meta.url), "utf8");
   const admin = readFileSync(new URL("../src/routes/admin.tsx", import.meta.url), "utf8");
   test("one tab per section, Vehicles first and the default", () => {
-    expect(FIXED_COST_SECTIONS.map((s) => s.label)).toEqual(["Vehicles", "Commercial Insurance", "Renter Insurance", "GPS", "Reserve"]);
+    expect(FIXED_COST_SECTIONS.map((s) => s.label)).toEqual(["Vehicles", "Fleet Insurance", "Renters Insurance", "GPS", "Reserve"]);
     expect(resolveFixedCostSection(undefined)).toBe("vehicles");
     expect(resolveFixedCostSection("")).toBe("vehicles");
     expect(resolveFixedCostSection("nope")).toBe("vehicles");
@@ -1045,7 +1045,7 @@ describe("spare tracker count (Dolmar t857u / t858u, Nov 29 2026)", () => {
     expect([gpsCarsLabelFn(7), sparesLabel(10, true)].filter(Boolean).join(" · ")).toBe("7 Cars · 10 Spares");
     expect(panel).toContain('[gpsCarsLabel(t.gpsCars), sparesLabel(t.spareCount, summary.overheadTotals.gps > 0)].filter(Boolean).join(" · ")');
     expect(panel).toContain("{withTrackerCount(line.label, line.trackerCount)}");
-    expect(panel).toContain("{withTrackerCount(row.label || C.fleetLine, row.trackerCount)}");
+    expect(panel).toContain("{withTrackerCount(fixedCostDisplayLabel(row, C.fleetLine), row.trackerCount)}");
   });
 });
 

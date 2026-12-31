@@ -27,6 +27,7 @@ import { listIncidentChargePrep } from "@/lib/incident-charge-prep.functions";
 import type { IncidentChargePrepRow } from "@/lib/incident-charge-prep";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
+import { insuranceCarrierDisplay, hideInsuranceNames } from "@/lib/insurance-labels";
 
 type VehicleLite = {
   id: string;
@@ -230,7 +231,7 @@ export function IncidentsPanel({ seedIssueId = null, embedded = false }: { seedI
                       {r.location ? ` · ${r.location}` : ""}
                     </p>
                     {r.description ? (
-                      <p className="mt-1.5 text-sm text-[#55555E]">{r.description}</p>
+                      <p className="mt-1.5 text-sm text-[#55555E]">{hideInsuranceNames(r.description, { insuranceContext: true, provider: r.insurance_carrier })}</p>
                     ) : null}
                     <IncidentAgingLine incidentId={r.id} />
                   </div>
@@ -264,7 +265,7 @@ export function IncidentsPanel({ seedIssueId = null, embedded = false }: { seedI
                     {r.claim_number ? (
                       <Fig
                         label="Claim"
-                        text={`${r.claim_number}${r.insurance_carrier ? ` · ${r.insurance_carrier}` : ""}`}
+                        text={`${r.claim_number}${r.insurance_carrier ? ` · ${/bristol|allcom/i.test(r.insurance_carrier) ? insuranceCarrierDisplay(r.insurance_carrier, "rental") : insuranceCarrierDisplay(r.insurance_carrier, "fleet")}` : ""}`}
                       />
                     ) : null}
                     {r.actual_cost > 0 ? (

@@ -7,6 +7,7 @@
 import { formatDateUs } from "@/lib/fixed-costs";
 import { EXPENSES_HELP } from "@/lib/earnings-hub";
 import { ledgerTollCents, netAfterReserve, netWithLedgerTolls, reserveSetAside } from "@/lib/owner-pnl-fixed";
+import { FLEET_INSURANCE, RENTERS_INSURANCE } from "@/lib/insurance-labels";
 
 export type MoneyCell = number | string | null;
 
@@ -125,8 +126,8 @@ export function statementRows(input: StatementInput): StatementRow[] {
       change: prior ? pick(cur) - pick(prior) : null,
     });
     rows.push(line("fixed", "Fixed Costs", since, (l) => reserveSetAside(l).expenseCents, "expenses"));
-    rows.push(line("commercial", "Commercial Insurance", "Split across the cars.", (l) => l.commercialCents, "fixed"));
-    rows.push(line("renter_insurance", "Renter Insurance", "Charged as a fixed cost.", (l) => l.renterCents, "fixed"));
+    rows.push(line("commercial", FLEET_INSURANCE, "Split across the cars.", (l) => l.commercialCents, "fixed"));
+    rows.push(line("renter_insurance", RENTERS_INSURANCE, "Charged as a fixed cost.", (l) => l.renterCents, "fixed"));
     rows.push(line("gps", "GPS", "Monthly fee per car.", (l) => l.gpsCents, "fixed"));
   }
   const feesChange = input.companyFeesCents === null || input.priorCompanyFeesCents === null ? null : input.companyFeesCents - input.priorCompanyFeesCents;

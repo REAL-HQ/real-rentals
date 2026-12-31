@@ -7,6 +7,7 @@ import type { DriverOverview } from "@/lib/driver-overview";
 import type { DriverDashboard } from "@/lib/portal.functions";
 import { portalDate } from "@/lib/portal-topbar";
 import { fmtDate } from "@/lib/date-format";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -128,7 +129,7 @@ export function DriverOverviewPage({ overview, loading, payments, weeksRented, b
           ) : docs.length === 0 ? (
             <EmptyNote>All Documents Are Current</EmptyNote>
           ) : (
-            docs.map((d) => <FeedRow key={d.id} title={d.label} detail={d.detail} dot onClick={() => onNavigate("documents")} />)
+            docs.map((d) => <FeedRow key={d.id} title={hideInsuranceNames(d.label)} detail={hideInsuranceNames(d.detail)} dot onClick={() => onNavigate("documents")} />)
           )}
         </OverviewSection>
       </div>

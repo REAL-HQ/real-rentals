@@ -12,6 +12,7 @@ import { sourcePageNumber } from "@/lib/suggestion-source-file";
 import { loadStaffVehicleDocUrl } from "@/lib/vehicle-doc-url";
 import { SourceDocThumb, SourcePdfPage } from "@/components/admin/SourceDocThumb";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
+import { hideInsuranceNames, vehicleFieldDisplay } from "@/lib/insurance-labels";
 
 type SourceRef = {
   fileName: string;
@@ -444,16 +445,16 @@ export function VehicleSuggestions({ vehicleId, canEdit, onApplied, batchId, inl
                 <div className="min-w-0 flex-1 text-[12px]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-[#111114]">{s.label.replace(/\b\w/g, (c) => c.toUpperCase())}</span>
-                    <span className={s.field === "body_type" ? "text-[#111114]" : "font-mono text-[#111114]"}>{s.field === "body_type" ? bodyTypeLabel(s.proposed) : s.proposed}</span>
+                    <span className={s.field === "body_type" ? "text-[#111114]" : "font-mono text-[#111114]"}>{s.field === "body_type" ? bodyTypeLabel(s.proposed) : vehicleFieldDisplay(s.field, s.proposed)}</span>
                     <span className="rounded-full bg-[#F2F2F4] px-2 py-0.5 text-[10px]">{titleCase(s.confidence)} Confidence</span>
                     {!s.safe && <span className="rounded-full bg-[rgba(255,204,51,0.20)] px-2 py-0.5 text-[10px] text-[#946800]">Confirm Individually</span>}
                     {s.fromPhoto && <span className="rounded-full bg-[rgba(0,122,255,0.12)] px-2 py-0.5 text-[10px] text-[#3730A3]">Read From A Photo</span>}
                   </div>
-                  <div className="text-[#55555E] mt-1">Current: {s.current ?? "Not Set"}</div>
+                  <div className="text-[#55555E] mt-1">Current: {vehicleFieldDisplay(s.field, s.current) ?? "Not Set"}</div>
                   <button type="button" data-testid="suggestion-source-file" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openSource(s); }} className="mt-0.5 inline-flex max-w-full items-center gap-1 text-left text-[#55555E] hover:text-[#111114] hover:underline">
                     <FileText className="h-3 w-3 shrink-0" /> <span className="truncate">{sourceLine(s)}</span>
                   </button>
-                  {(s.evidence.raw || s.evidence.note) && <div className="text-[#55555E] mt-0.5">Evidence: “{s.evidence.raw}”{s.evidence.note ? ` (${s.evidence.note})` : ""}</div>}
+                  {(s.evidence.raw || s.evidence.note) && <div className="text-[#55555E] mt-0.5">Evidence: “{s.field === "insurance_carrier" ? vehicleFieldDisplay(s.field, s.evidence.raw) : hideInsuranceNames(s.evidence.raw)}”{s.evidence.note ? ` (${hideInsuranceNames(s.evidence.note)})` : ""}</div>}
                 </div>
               </label>
             ))}
@@ -463,7 +464,7 @@ export function VehicleSuggestions({ vehicleId, canEdit, onApplied, batchId, inl
                 <div className="font-semibold mb-1 flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5 text-[#946800]" /> Needs Verification — Not Applied</div>
                 {(data.needsVerification ?? []).map((v: any) => (
                   <div key={`${v.proposalId}:${v.field}`} className="text-[#55555E] mb-1">
-                    {titleCase(v.label)}: document shows “{v.proposed}”. {v.note} ({v.fileName}{v.page ? ` · Page ${v.page}` : ""})
+                    {titleCase(v.label)}: document shows “{vehicleFieldDisplay(v.field, v.proposed)}”. {hideInsuranceNames(v.note)} ({hideInsuranceNames(v.fileName)}{v.page ? ` · Page ${v.page}` : ""})
                   </div>
                 ))}
               </div>
@@ -471,7 +472,7 @@ export function VehicleSuggestions({ vehicleId, canEdit, onApplied, batchId, inl
             {data.conflicts.length > 0 && (
               <div className="mt-3 text-[12px]">
                 <div className="font-semibold mb-1">Conflicts — Not Applied</div>
-                {data.conflicts.map((c) => <div key={key(c)} className="text-[#55555E]">{c.label}: on file {c.current}, document says {c.proposed} ({c.fileName})</div>)}
+                {data.conflicts.map((c) => <div key={key(c)} className="text-[#55555E]">{c.label}: on file {vehicleFieldDisplay(c.field, c.current, c.label)}, document says {vehicleFieldDisplay(c.field, c.proposed, c.label)} ({hideInsuranceNames(c.fileName)})</div>)}
               </div>
             )}
             {data.possibleMatches.length > 0 && (

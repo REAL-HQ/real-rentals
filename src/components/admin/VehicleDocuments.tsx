@@ -17,6 +17,7 @@ import {
 } from "@/lib/vehicle-docs.functions";
 import { fmtDate } from "@/lib/date-format";
 import { calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 // Per-vehicle paperwork.
 //
@@ -295,7 +296,7 @@ function DocRow({
         <p className="text-sm font-medium">{type.label}</p>
         {doc ? (
           <p className="text-xs text-muted-foreground truncate">
-            {doc.file_name ?? "On file"}
+            {hideInsuranceNames(doc.file_name) ?? "On file"}
             {doc.expires_at && (
               <>
                 {" · "}

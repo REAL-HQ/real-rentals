@@ -53,6 +53,7 @@ import {
   type OwnerRevenueLine,
   type VehicleSwapLink,
 } from "@/lib/owner-pnl";
+import { FLEET_INSURANCE, RENTERS_INSURANCE } from "@/lib/insurance-labels";
 
 /**
  * Richer Owner P&L over an Eastern Time range.
@@ -1089,8 +1090,8 @@ export function ownerPnlViewCsv(view: OwnerPnlView, tollsCents?: number | null):
     const change = (pick: (l: FixedLineCents) => number) => (fx.current && fx.previous ? centsText(pick(fx.current) - pick(fx.previous)) : "");
     const rows: [string, (l: FixedLineCents) => number][] = [
       ["Fixed Costs", (l) => reserveSetAside(l).expenseCents],
-      ["Commercial Insurance", (l) => l.commercialCents],
-      ["Renter Insurance", (l) => l.renterCents],
+      [FLEET_INSURANCE, (l) => l.commercialCents],
+      [RENTERS_INSURANCE, (l) => l.renterCents],
       ["GPS", (l) => l.gpsCents],
     ];
     return rows.map(([label, pick]) => [label, fxCell(fx.current, pick), fxCell(fx.previous, pick), change(pick)]);

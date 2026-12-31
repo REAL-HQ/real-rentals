@@ -3,6 +3,7 @@ import { etDay } from "@/lib/money-rules";
 import { bookingWeeklyRate } from "@/lib/booking-weekly-rate";
 import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import type { AgreementWaiverLink } from "@/lib/owner-pnl";
+import { FLEET_INSURANCE, RENTERS_INSURANCE, fixedCostDisplayLabel } from "@/lib/insurance-labels";
 //
 // Rows are computed live from vehicles, active rentals and the cost lines in
 // fixed_cost_items, so a new car or renter appears at once. Anything that
@@ -83,7 +84,7 @@ export const FIXED_COSTS_COPY = {
   rentalEnded: "Rental Ended",
   archived: "Archived",
   usesDefault: "Default",
-  fleetPolicy: "Fleet Policy",
+  fleetPolicy: FLEET_INSURANCE,
   setupNeeded: "Setup Needed",
   setupHint: "Fixed Costs needs a database update before costs can be saved.",
   unnamed: "Unnamed Renter",
@@ -98,8 +99,8 @@ export const FIXED_COSTS_COPY = {
   vehicle: "Vehicle",
   status: "Status",
   undatedNote: "lines with no due date are counted at their monthly amount",
-  roamlyTotal: "Commercial Insurance",
-  renterTotal: "Renter Insurance",
+  roamlyTotal: FLEET_INSURANCE,
+  renterTotal: RENTERS_INSURANCE,
   reserveTotal: "Reserve",
   withReserve: "With Reserve",
   /** The reserve is a projected set-aside for maintenance, not money spent (Dolmar, Nov 30 2026). */
@@ -108,8 +109,8 @@ export const FIXED_COSTS_COPY = {
   perCar: "Vehicles",
   perVehicle: "Per Vehicle",
   perCarHint: "Commercial insurance and fleet lines are split evenly across vehicles",
-  roamly: "Commercial Insurance",
-  renterPolicy: "Renter Insurance",
+  roamly: FLEET_INSURANCE,
+  renterPolicy: RENTERS_INSURANCE,
   reserve: "Reserve",
   monthlyCost: "Monthly Cost",
   revenue: "Revenue",
@@ -130,7 +131,7 @@ export const FIXED_COSTS_COPY = {
   split: "Split",
   add: "Add",
   noPolicyYet: "No Policy Yet",
-  noRenterPolicies: "No Renter Insurance Yet",
+  noRenterPolicies: "No Renters Insurance Yet",
   commercialHint: "The commercial insurance policy is split evenly across every vehicle. The policy lists no premium per vehicle.",
   gpsHint: "A tracker fee only for a vehicle with a tracker installed. Trackers not in a vehicle are spares and stay fleet overhead.",
   noGps: "No GPS",
@@ -157,8 +158,8 @@ export const FIXED_COSTS_COPY = {
   colRevenue: "Projected Profit",
   projectedBasis: "Projected Monthly From Current Rates. Not Date Filtered.",
   colGps: "GPS",
-  colCommercial: "Insurance (Commercial)",
-  colRenter: "Insurance (Renter)",
+  colCommercial: FLEET_INSURANCE,
+  colRenter: RENTERS_INSURANCE,
   colReserve: "Reserve (Maintenance)",
   netNote: "Revenue is verified collections for the month. Net is revenue minus Monthly Cost minus other car expenses. The Reserve shrinks as needed, down to $0, to keep a car at its goal, unless an Override sets it. Insurance and GPS bills are not counted twice. Monthly Cost uses today's monthly amounts for every month.",
 } as const;
@@ -213,8 +214,8 @@ export function withTrackerCount(label: string, count: number | null | undefined
 /** Fixed Costs page sections, one tab each (Dolmar t856u, Nov 29 2026). Kept in the URL as &section=. */
 export const FIXED_COST_SECTIONS = [
   { id: "vehicles", label: "Vehicles" },
-  { id: "commercial", label: "Commercial Insurance" },
-  { id: "renter", label: "Renter Insurance" },
+  { id: "commercial", label: FLEET_INSURANCE },
+  { id: "renter", label: RENTERS_INSURANCE },
   { id: "gps", label: "GPS" },
   { id: "reserve", label: "Reserve" },
 ] as const;
@@ -349,6 +350,8 @@ export type FixedCostRow = {
   renter: string | null;
   label: string | null;
   provider: string | null;
+  /** Original scope of the saved line, for its display name only. */
+  sourceScope?: FixedCostScope;
   amount: number | null;
   frequency: FixedCostFrequency | null;
   nextDueOn: string | null;
@@ -513,11 +516,12 @@ function vehicleOf(v: FixedCostVehicle | undefined): FixedCostRow["vehicle"] {
   return { year: v.year, make: v.make, model: v.model, plate: v.license_plate, vin: v.vin };
 }
 
-function priced(item: FixedCostItem, status: FixedCostRowStatus): Pick<FixedCostRow, "itemId" | "label" | "provider" | "amount" | "frequency" | "nextDueOn" | "notes" | "monthly" | "status"> {
+function priced(item: FixedCostItem, status: FixedCostRowStatus): Pick<FixedCostRow, "itemId" | "label" | "provider" | "sourceScope" | "amount" | "frequency" | "nextDueOn" | "notes" | "monthly" | "status"> {
   return {
     itemId: item.id,
     label: item.label,
     provider: item.provider,
+    ...(item.kind === "insurance" && item.scope === "vehicle" ? { sourceScope: item.scope } : {}),
     amount: Number(item.amount),
     frequency: item.frequency,
     nextDueOn: item.next_due_on,
@@ -799,13 +803,13 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
       const commercial = r.kind === "insurance" && r.target.scope === "fleet" ? monthly : 0;
       const renter = r.kind === "insurance" && r.target.scope !== "fleet" ? monthly : 0;
       const plate = r.vehicle?.plate ? ` ${r.vehicle.plate}` : "";
-      const label = r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`;
+      const label = r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`;
       return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly, ...(r.trackerCount !== undefined ? { trackerCount: r.trackerCount } : {}) };
     });
   const add = (f: (l: FixedCostOverheadLine) => number) => round2(overhead.reduce((sum, l) => sum + f(l), 0));
   const fleetCommercial = round2(report.rows.filter((r) => r.kind === "insurance" && r.target.scope === "fleet").reduce((sum, r) => sum + (r.monthly ?? 0), 0));
   const onboardingCommercial = round2(Math.max(0, fleetCommercial - budget.commercial - add((l) => l.commercial)));
-  if (onboardingCommercial > 0) overhead.push({ key: "onboarding-commercial", kind: "insurance", label: "Commercial Insurance", gps: 0, commercial: onboardingCommercial, renter: 0, monthly: onboardingCommercial });
+  if (onboardingCommercial > 0) overhead.push({ key: "onboarding-commercial", kind: "insurance", label: FLEET_INSURANCE, gps: 0, commercial: onboardingCommercial, renter: 0, monthly: onboardingCommercial });
   const overheadTotals = { gps: add((l) => l.gps), commercial: add((l) => l.commercial), renter: add((l) => l.renter), monthly: add((l) => l.monthly) };
   const gps = round2(budget.gps + overheadTotals.gps);
   const commercial = round2(budget.commercial + overheadTotals.commercial);
@@ -1105,7 +1109,7 @@ export const ROW_STATUS_LABELS: Record<FixedCostRowStatus, string> = {
   set: "Set",
   default: "Default",
   missing: "Missing Cost",
-  fleet: "Fleet Policy",
+  fleet: FLEET_INSURANCE,
   rental_ended: "Rental Ended",
   archived: "Archived",
 };

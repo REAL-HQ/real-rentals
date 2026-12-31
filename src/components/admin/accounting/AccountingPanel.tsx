@@ -88,6 +88,7 @@ import { EXPENSE_CATEGORY_OPTIONS, INCOME_SOURCE_OPTIONS, RECEIPT_STATUS_OPTIONS
 import { downloadText, printRows, toCsv, type TableRows } from "./TableBits";
 import { pillExportName } from "@/lib/earnings-pill-export";
 import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 export type AccountingSearchProps = {
   view?: string; sub?: string; report?: string; section?: string; add?: string;
@@ -369,7 +370,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     categories: state.view === "overview" && owner.view
       ? owner.view.options.categories.map((c) => ({ value: c.category, label: c.label }))
       : ledgerView ? [...EXPENSE_CATEGORY_OPTIONS, ...LEDGER_EXTRA_CATEGORIES] : EXPENSE_CATEGORY_OPTIONS,
-    vendors: (ledgerPage?.vendors ?? []).map((v) => ({ value: v.id, label: v.name })),
+    vendors: (ledgerPage?.vendors ?? []).map((v) => ({ value: v.id, label: hideInsuranceNames(v.name) })),
     statuses: collectedView ? REVENUE_STATUS_OPTIONS : RECEIPT_STATUS_OPTIONS,
   };
   const vehicleName = (id: string) => {

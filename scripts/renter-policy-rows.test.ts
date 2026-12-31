@@ -100,8 +100,12 @@ describe("ledger bill label", () => {
       { kind: "insurance", scope: "rental", provider: "Bristol West", label: "Renter Policy", monthly: 100, nextDueOn: "2026-12-30", active: true },
     ] as any;
     const bills = monthlyFixedCash({ rows, totals: { grandMonthly: 848.5 } as any }).bills.map((b) => b.label);
-    expect(bills).toContain("Roamly Fleet Policy");
-    expect(bills).toContain("Bristol West Renter Policy");
+    expect(bills).toContain("Fleet Insurance");
+    expect(bills).toContain("Renters Insurance");
+    expect(bills.join(" | ")).not.toMatch(/Roamly|Bristol West/);
+    const keys = monthlyFixedCash({ rows, totals: { grandMonthly: 848.5 } as any }).bills.map((b) => b.key);
+    expect(keys).toContain("insurance:roamly fleet policy");
+    expect(keys).toContain("insurance:bristol west renter policy");
     expect(bills).not.toContain("Roamly Roamly Fleet Policy");
   });
 });
