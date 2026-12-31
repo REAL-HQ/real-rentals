@@ -605,7 +605,7 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("CSV carries the Fixed Costs lines only when they are on", () => {
     const csv = ownerPnlViewCsv(view());
-    for (const label of ["Fixed Costs,", "Fleet Insurance,", "Renters Insurance,", "GPS,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    for (const label of ["Fixed Costs,", "Fleet Insurance,", "Renters Insurance,", "GPS Trackers,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
     expect(csv).not.toContain("Maintenance Reserve");
     expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
   });
@@ -800,7 +800,7 @@ describe("top cards match the Per Car table (Dolmar t837u, Nov 29 2026)", () => 
     const report = buildFixedCosts({ today: "2026-11-29", vehicles: cars, rentals: [], items });
     const s = fixedCostSummary(report);
     expect(s.budget.gps).toBe(153.45);
-    expect(s.overhead.map((l) => [l.label, l.gps, l.monthly])).toEqual([["Spare Trackers", 83.7, 83.7]]);
+    expect(s.overhead.map((l) => [l.label, l.gps, l.monthly])).toEqual([["Spare GPS Trackers", 83.7, 83.7]]);
     expect(s.total.gps).toBe(237.15);
     expect(s.total.gps).toBe(report.totals.gpsMonthly);
     expect(s.total.commercial).toBe(report.totals.roamlyMonthly);
@@ -813,7 +813,7 @@ describe("top cards match the Per Car table (Dolmar t837u, Nov 29 2026)", () => 
     const gone = V("old", { status: "sold", license_plate: "OLD1" });
     const report = buildFixedCosts({ today: "2026-11-29", vehicles: [...cars, gone], rentals: [], items: [...items, I({ kind: "gps", scope: "vehicle", vehicle_id: "old", amount: 13.95 })] });
     const s = fixedCostSummary(report);
-    expect(s.overhead.map((l) => l.label)).toEqual(["GPS OLD1", "Spare Trackers"]);
+    expect(s.overhead.map((l) => l.label)).toEqual(["GPS OLD1", "Spare GPS Trackers"]);
     expect(s.total.gps).toBe(report.totals.gpsMonthly);
     expect(s.total.withoutReserve).toBe(report.totals.grandMonthly);
   });
@@ -1027,7 +1027,7 @@ describe("spare tracker count (Dolmar t857u / t858u, Nov 29 2026)", () => {
     expect(r.totals.spareCount).toBe(6);
     expect(r.rows.find((x) => x.label === "Spare Trackers")!.trackerCount).toBe(6);
     const s = fixedCostSummary(r);
-    expect(s.overhead.map((l) => [l.label, l.trackerCount])).toEqual([["Spare Trackers", 6]]);
+    expect(s.overhead.map((l) => [l.label, l.trackerCount])).toEqual([["Spare GPS Trackers", 6]]);
     const none = buildFixedCosts({ today: "2026-11-28", vehicles, rentals: [], items: [items[0]] });
     expect(none.totals.spareCount).toBe(0);
   });
