@@ -882,6 +882,30 @@ async function holdDraftForPaidWeek(invoice: any, env: StripeEnv): Promise<void>
 }
 
 /**
+ * Automations → Prepaid Week Skips Autopay. Stripe drafted a weekly renewal for a week
+ * the site already shows paid by a one-time link: mark it paid out of band (no charge).
+ * True when the draft was settled. Never throws.
+ */
+async function settlePrepaidDraft(invoice: any, env: StripeEnv): Promise<boolean> {
+  try {
+    if (!invoice?.id || invoice.status !== 'draft' || invoice.billing_reason !== 'subscription_cycle') return false;
+    if (!(Number(invoice.amount_due ?? 0) > 0) || invoiceCadence(invoice) === 'daily') return false;
+    const subscriptionId = subscriptionIdOfInvoice(invoice);
+    if (!subscriptionId) return false;
+    const admin: any = getSupabase();
+    const rental = ((await admin.from('rentals').select('id').eq('stripe_subscription_id', subscriptionId).eq('status', 'active').limit(1)).data ?? [])[0];
+    if (!rental) return false;
+    const { applyPrepaidCycle } = await import('@/lib/prepaid-cycle.server');
+    const stripe = webhookDeps.stripe ?? createStripeClient(env);
+    const res = await applyPrepaidCycle(admin, stripe, { rentalId: rental.id, paymentId: null });
+    return res.status === 'applied' && res.settled && res.plan.settleInvoiceId === invoice.id;
+  } catch (err) {
+    console.error('[payments] prepaid draft settle failed', err);
+    return false;
+  }
+}
+
+/**
  * Draft renewal invoices can still take lines. Put open late fees on and take
  * renter credits off before Stripe finalizes and charges. Never throws.
  */
@@ -1765,7 +1789,9 @@ async function handleVerifiedPaymentEvent(event: { type: string; created?: numbe
     }
     case 'invoice.created':
       await holdDraftForPaidWeek(event.data.object, env);
-      await syncDraftInvoiceAdjustments(event.data.object, env);
+      // A renewal for a week already paid by link: marked paid out of band, so no late
+      // fee or credit lines go on it. Switch Off by default (prepaid-cycle.ts).
+      if (!(await settlePrepaidDraft(event.data.object, env))) await syncDraftInvoiceAdjustments(event.data.object, env);
       break;
     case 'invoice.payment_failed':
       await upsertPaymentFromInvoice(event.data.object, 'failed', { env });

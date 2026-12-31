@@ -113,10 +113,43 @@ type AutopaySubLike = {
   pause_collection?: unknown;
 };
 
+/** pause_collection.resumes_at (Unix seconds) when the pause ends on its own, else null. */
+export function pauseResumesAt(sub: { pause_collection?: unknown } | null | undefined): number | null {
+  const pc = sub?.pause_collection as { resumes_at?: unknown } | null | undefined;
+  if (!pc || typeof pc !== "object") return null;
+  const at = Number(pc.resumes_at ?? 0);
+  return Number.isFinite(at) && at > 0 ? at : null;
+}
+
+/** Seconds in one billing interval (day / week, times interval_count), or null for anything else. */
+export function billingIntervalSeconds(sub: { items?: { data?: Array<{ price?: { recurring?: { interval?: string | null; interval_count?: number | null } | null } | null; plan?: { interval?: string | null; interval_count?: number | null } | null }> } | null } | null | undefined): number | null {
+  const item = sub?.items?.data?.[0];
+  const r = item?.price?.recurring ?? item?.plan ?? null;
+  const count = Math.max(1, Number(r?.interval_count ?? 1) || 1);
+  if (r?.interval === "week") return 7 * 86400 * count;
+  if (r?.interval === "day") return 86400 * count;
+  return null;
+}
+
+/**
+ * While collection is paused until resumes_at, every renewal before then is voided
+ * (or held as a draft) and not charged. The next real charge is the first period
+ * boundary at or after the resume time (Lisette, Dec 31 2026: period end Jan 1, resumes
+ * Jan 1 12 PM ET, so the Jan 1 renewal is voided and Jan 8 charges). Null when the pause
+ * has no resume date or the interval is unknown.
+ */
+export function nextChargeAtAfterPause(periodEnd: number | null | undefined, resumesAt: number | null, intervalSeconds: number | null): number | null {
+  if (!resumesAt || !intervalSeconds || typeof periodEnd !== "number" || !(periodEnd > 0)) return null;
+  let at = periodEnd;
+  for (let i = 0; i < 520 && at < resumesAt; i++) at += intervalSeconds;
+  return at >= resumesAt ? at : null;
+}
+
 /**
  * Autopay stays On while Stripe is still auto-collecting, including past_due
- * (a failed charge Stripe will retry). Off only when the subscription is
- * canceled, expired, paused, or no longer collecting.
+ * (a failed charge Stripe will retry) and a pause_collection that resumes on its
+ * own (a prepaid or held week). Off only when the subscription is canceled,
+ * expired, paused with no resume date, or no longer collecting.
  *
  * unpaid is On only when collection_method is charge_automatically and
  * pause_collection is not set. incomplete and any other status default Off.
@@ -125,7 +158,9 @@ export function autopayActiveFromSubscription(sub: AutopaySubLike | null | undef
   if (!sub) return false;
   const status = String(sub.status ?? "");
   if (status === "canceled" || status === "incomplete_expired" || status === "paused") return false;
-  if (sub.pause_collection) return false;
+  // A pause with a resume date holds a cycle or two (a prepaid week, an arrangement) and
+  // then Stripe charges again on its own: Autopay stays On. An open-ended pause is Off.
+  if (sub.pause_collection && !pauseResumesAt(sub)) return false;
   if (status === "active" || status === "trialing" || status === "past_due") return true;
   if (status === "unpaid") return sub.collection_method === "charge_automatically";
   return false;
@@ -137,21 +172,27 @@ type SubLike = {
   current_period_end?: number | null;
   cancel_at_period_end?: boolean | null;
   pause_collection?: unknown;
-  items?: { data?: Array<{ current_period_end?: number | null }> } | null;
+  items?: { data?: Array<{ current_period_end?: number | null; price?: { recurring?: { interval?: string | null; interval_count?: number | null } | null } | null; plan?: { interval?: string | null; interval_count?: number | null } | null }> } | null;
 };
 
 /**
  * The ET date a Stripe subscription will next charge, for rentals.autopay_next_charge_on.
- * Trialing: trial_end. Active or past due: the current period end. Null when it will not
- * charge again (canceled, ending at period end, paused, incomplete).
+ * Trialing: trial_end. Active or past due: the current period end. Paused until a resume
+ * date: the first renewal on or after it. Null when it will not charge again (canceled,
+ * ending at period end, paused with no resume date, incomplete).
  */
 export function nextChargeOnFromSubscription(sub: SubLike | null | undefined): string | null {
   if (!sub) return null;
   const status = String(sub.status ?? "");
   if (!["trialing", "active", "past_due"].includes(status)) return null;
-  if (sub.cancel_at_period_end || sub.pause_collection) return null;
+  if (sub.cancel_at_period_end) return null;
   const at = status === "trialing" && sub.trial_end
     ? sub.trial_end
     : sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end ?? null;
+  if (sub.pause_collection) {
+    // Paused for a cycle or two: the first renewal Stripe will actually charge. Open-ended: none.
+    const after = nextChargeAtAfterPause(typeof at === "number" ? at : null, pauseResumesAt(sub), billingIntervalSeconds(sub));
+    return after ? easternDateOf(after) : null;
+  }
   return typeof at === "number" && at > 0 ? easternDateOf(at) : null;
 }
