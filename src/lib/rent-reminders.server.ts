@@ -129,7 +129,13 @@ export async function liveStripeSnapshot(subscriptionId: string): Promise<Stripe
   const stripe: any = createStripeClient(env, { timeout: 8000 });
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
   if (!sub || sub.status === "canceled") return null;
-  const periodEnd = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end ?? null;
+  let periodEnd = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end ?? null;
+  if (sub.pause_collection) {
+    // Paused for a prepaid or held cycle: the heads-up is for the first renewal Stripe will
+    // charge, never the voided one (Lisette, Dec 31 2026). Open-ended pause: no next charge.
+    const { billingIntervalSeconds, nextChargeAtAfterPause, pauseResumesAt } = await import("@/lib/autopay-status");
+    periodEnd = nextChargeAtAfterPause(periodEnd, pauseResumesAt(sub), billingIntervalSeconds(sub));
+  }
   const invoices = await stripe.invoices.list({ subscription: subscriptionId, status: "open", limit: 10 });
   const failed = (invoices.data ?? [])
     .filter((i: any) => Number(i.attempt_count ?? 0) > 0 && Number(i.amount_due ?? 0) > 0)

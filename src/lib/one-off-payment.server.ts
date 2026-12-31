@@ -264,6 +264,12 @@ export async function recordOneOffPayment(
   } catch (err) {
     console.error("[one-off-payment] invoice out-of-band mark failed", err);
   }
+  // A rent link that paid the next autopay week (or more): autopay skips those weeks
+  // instead of charging them again (prepaid-cycle.ts). Switch Off by default. Never throws.
+  if (written.inserted && oneOffRowType(id.reason, { activeRental: match.rental.status === "active" || !!id.subscriptionId }) === "rent") {
+    const { applyPrepaidCycle } = await import("@/lib/prepaid-cycle.server");
+    await applyPrepaidCycle(admin, stripe, { rentalId: match.rental.id, paymentId: written.paymentId ?? null });
+  }
   return { status: "recorded", rentalId: match.rental.id, by: match.by, inserted: written.inserted };
 }
 
