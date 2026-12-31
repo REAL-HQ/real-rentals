@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { installChunkReloadListener, isChunkLoadError, reloadOnceForChunkError } from "../lib/chunk-reload";
 import { Toaster } from "@/components/ui/sonner";
 import { FileDropBridge } from "@/components/FileDropBridge";
 import { captureAttribution } from "@/lib/attribution";
@@ -45,6 +46,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
+    // A script file from an older build is gone: refresh once for the new build.
+    if (reloadOnceForChunkError(error)) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
@@ -60,6 +63,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
+              if (isChunkLoadError(error)) {
+                window.location.reload();
+                return;
+              }
               router.invalidate();
               reset();
             }}
@@ -174,6 +181,11 @@ function RootComponent() {
   // thank-you wizard. First-touch wins.
   useEffect(() => {
     captureAttribution();
+  }, []);
+
+  // After a publish, refresh once when an old build's script file is missing.
+  useEffect(() => {
+    installChunkReloadListener();
   }, []);
 
   return (
