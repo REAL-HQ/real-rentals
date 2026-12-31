@@ -3,7 +3,7 @@ import { etDay } from "@/lib/money-rules";
 import { bookingWeeklyRate } from "@/lib/booking-weekly-rate";
 import { waiverWeeklyFor } from "@/lib/by-vehicle-waiver";
 import type { AgreementWaiverLink } from "@/lib/owner-pnl";
-import { FLEET_INSURANCE, RENTERS_INSURANCE, fixedCostDisplayLabel } from "@/lib/insurance-labels";
+import { ACTIVE_GPS_TRACKERS, FLEET_INSURANCE, RENTERS_INSURANCE, SPARE_GPS_TRACKERS, fixedCostDisplayLabel, gpsDisplayLabel } from "@/lib/insurance-labels";
 //
 // Rows are computed live from vehicles, active rentals and the cost lines in
 // fixed_cost_items, so a new car or renter appears at once. Anything that
@@ -76,7 +76,7 @@ export const FIXED_COSTS_COPY = {
   full: "Full",
   reserveHint: "Up to $100 a month per vehicle for maintenance. It shrinks as needed, down to $0, to keep a vehicle at its goal, unless an Override sets it.",
   sections: "Sections",
-  defaultGps: "Default GPS",
+  defaultGps: ACTIVE_GPS_TRACKERS,
   defaultInsurance: "Default Insurance",
   fleetLine: "Fleet Line",
   addFleetLine: "Add Line",
@@ -135,7 +135,7 @@ export const FIXED_COSTS_COPY = {
   commercialHint: "The commercial insurance policy is split evenly across every vehicle. The policy lists no premium per vehicle.",
   gpsHint: "A tracker fee only for a vehicle with a tracker installed. Trackers not in a vehicle are spares and stay fleet overhead.",
   noGps: "No GPS",
-  spareTrackers: "Spare Trackers",
+  spareTrackers: SPARE_GPS_TRACKERS,
   spareHint: "Billed trackers beyond one per vehicle. Fleet overhead, not charged to any one vehicle.",
   afterOverhead: "After Overhead",
   override: "Override",
@@ -803,7 +803,7 @@ export function fixedCostSummary(report: { rows: FixedCostRow[]; cars: FixedCost
       const commercial = r.kind === "insurance" && r.target.scope === "fleet" ? monthly : 0;
       const renter = r.kind === "insurance" && r.target.scope !== "fleet" ? monthly : 0;
       const plate = r.vehicle?.plate ? ` ${r.vehicle.plate}` : "";
-      const label = r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`;
+      const label = r.kind === "insurance" ? fixedCostDisplayLabel(r) : (r.kind === "gps" ? gpsDisplayLabel(r.label) : null) ?? (r.label?.trim() || `${KIND_LABELS[r.kind]}${plate}`);
       return { key: r.key, kind: r.kind, label, gps: r.kind === "gps" ? monthly : 0, commercial, renter, monthly, ...(r.trackerCount !== undefined ? { trackerCount: r.trackerCount } : {}) };
     });
   const add = (f: (l: FixedCostOverheadLine) => number) => round2(overhead.reduce((sum, l) => sum + f(l), 0));

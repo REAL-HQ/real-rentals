@@ -5,7 +5,7 @@
  * Pure: no reads and no writes.
  */
 import type { FixedCostRow, FixedCostsReport } from "@/lib/fixed-costs";
-import { fixedCostDisplayLabel } from "@/lib/insurance-labels";
+import { fixedCostDisplayLabel, gpsDisplayLabel } from "@/lib/insurance-labels";
 
 export type MonthlyFixedBill = {
   key: string;
@@ -43,7 +43,9 @@ export function monthlyFixedCash(report: Pick<FixedCostsReport, "rows" | "totals
   for (const row of report.rows) {
     if (row.monthly == null || row.monthly === 0) continue;
     const original = billLabel(row);
-    const label = row.kind === "insurance" ? fixedCostDisplayLabel(row) : original;
+    const label = row.kind === "insurance" ? fixedCostDisplayLabel(row)
+      : row.kind === "gps" ? (gpsDisplayLabel(row.label) ?? gpsDisplayLabel(original) ?? original)
+      : original;
     const key = `${row.kind}:${original.toLowerCase()}`;
     const current = groups.get(key) ?? { key, label, monthlyCents: 0, dueDays: [] };
     current.monthlyCents += cents(row.monthly);
