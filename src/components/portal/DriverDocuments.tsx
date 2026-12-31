@@ -30,6 +30,7 @@ import {
   type DriverDocSection,
   type DriverDocStatus,
 } from "@/lib/driver-documents-page";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 const MAX_MB = 15;
 
@@ -316,7 +317,7 @@ function DriverDocumentModal({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-[#111114]">{file.label || file.file_name || "Document"}</span>
+                      <span className="truncate text-[13px] font-medium text-[#111114]">{hideInsuranceNames(file.label || file.file_name) || "Document"}</span>
                       {isLatest ? (
                         <span className="rounded-full border border-[rgba(76,217,100,0.30)] bg-[rgba(76,217,100,0.14)] px-2 py-0.5 text-[10.5px] font-semibold text-[#1F7F36]">Latest</span>
                       ) : (

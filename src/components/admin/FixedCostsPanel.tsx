@@ -59,6 +59,7 @@ import { closeInsuranceReminder } from "@/lib/insurance-cost-sync.functions";
 import { RenterInsuranceReminders } from "./RenterInsuranceReminders";
 import { KpiCard, type KpiCardTone } from "./KpiCard";
 import { announceReminderChanged, INSURANCE_COPY as IC, INSURANCE_REMINDER_CHANGED_EVENT, missingPolicyLabel } from "@/lib/insurance-cost-sync";
+import { fixedCostDisplayLabel } from "@/lib/insurance-labels";
 
 const money = (n: number | null | undefined) =>
   n == null ? "-" : n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -127,7 +128,7 @@ function fixedCostVehicleSort(vehicle: FixedCostCar["vehicle"] | null | undefine
 
 function lineVehicleSort(row: FixedCostRow): string {
   if (row.vehicleId) return fixedCostVehicleSort(row.vehicle);
-  return vehicleSortText({ label: withTrackerCount(row.label || C.fleetLine, row.trackerCount) });
+  return vehicleSortText({ label: withTrackerCount(fixedCostDisplayLabel(row, C.fleetLine), row.trackerCount) });
 }
 
 function goalSortLabel(car: FixedCostCar, net: CarNetRow): string | null {
@@ -278,7 +279,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
   const all = summary.total;
   // Search filters the rows of the open tab. Totals always stay full-fleet.
   const carHits = report.cars.map((_, i) => i).filter((i) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: report.cars[i].vehicle, renter: report.cars[i].renter })));
-  const rowHits = (rows: FixedCostRow[]) => rows.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter, label: r.label, provider: r.provider })));
+  const rowHits = (rows: FixedCostRow[]) => rows.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter, label: r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.label, provider: r.kind === "insurance" ? fixedCostDisplayLabel(r) : r.provider })));
   const followUps = report.insurance?.followUps ?? [];
   const notTrackedIds = new Set(followUps.filter((f) => f.notTracked).map((f) => f.rentalId));
   const noPolicyAll = report.rentersWithoutPolicy.filter((r) => matchesFixedCostSearch(query, fixedCostSearchText({ vehicle: r.vehicle, renter: r.renter })));
@@ -760,7 +761,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                         {row.vehicleId ? (
                           <LinkedVehicleCell vehicleId={row.vehicleId} size="sm" fallback={row.vehicle ? { year: row.vehicle.year, make: row.vehicle.make, model: row.vehicle.model, plate: row.vehicle.plate, vin: row.vehicle.vin } : undefined} />
                         ) : (
-                          <span className="font-medium">{withTrackerCount(row.label || C.fleetLine, row.trackerCount)}</span>
+                          <span className="font-medium">{withTrackerCount(fixedCostDisplayLabel(row, C.fleetLine), row.trackerCount)}</span>
                         )}
                       </td>
                       <td className="px-4 py-2">{row.renter ?? (row.target.scope === "rental" ? C.unnamed : "-")}</td>

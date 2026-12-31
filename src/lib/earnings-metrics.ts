@@ -48,6 +48,7 @@ import type { OwnerPnlView, PnlCarRow, PnlExpenseMonth } from "./owner-pnl-range
 import { reserveFor } from "./reserve-balance";
 import { weekEndOf } from "./earnings-week";
 import { isOnboardingVehicle, overviewMonthShare } from "./overview-car-share";
+import { FLEET_INSURANCE, RENTERS_INSURANCE } from "@/lib/insurance-labels";
 
 /** The raw amounts every figure is made of. One set per car row, per month, or per period. */
 export type MetricParts = {
@@ -594,8 +595,8 @@ export function categoryRows(view: Pick<OwnerPnlView, "current" | "fixed">, toll
   const fixedLine = view.fixed?.current ?? null;
   const rows: CategoryRow[] = view.current.expenses.map((row) => ({ key: `cat:${row.label}`, label: row.label, cents: row.cents }));
   const extra: CategoryRow[] = [
-    { key: "fixed:commercial", label: "Commercial Insurance (Fixed)", cents: fixedLine?.commercialCents ?? 0 },
-    { key: "fixed:renter", label: "Renter Insurance (Fixed)", cents: fixedLine?.renterCents ?? 0 },
+    { key: "fixed:commercial", label: `${FLEET_INSURANCE} (Fixed)`, cents: fixedLine?.commercialCents ?? 0 },
+    { key: "fixed:renter", label: `${RENTERS_INSURANCE} (Fixed)`, cents: fixedLine?.renterCents ?? 0 },
     { key: "fixed:gps", label: "GPS And Spare Trackers (Fixed)", cents: fixedLine?.gpsCents ?? 0 },
     { key: "company:fees", label: COMPANY_LINE_LABELS.fees, cents: view.current.feesCents ?? 0 },
     { key: "company:tolls", label: COMPANY_LINE_LABELS.tolls, cents: scopeTollCents(scope, tollsCents) },

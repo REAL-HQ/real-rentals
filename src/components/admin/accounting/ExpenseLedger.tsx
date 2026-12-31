@@ -17,6 +17,7 @@ import { formatDateUs } from "@/lib/fixed-costs";
 import { expenseCategoryLabel, methodLabel, money } from "./labels";
 import { Pager, SortTh, TableCard, TD, TH, toCsv } from "./TableBits";
 import type { ColumnVisibility } from "./columns";
+import { expenseDescriptionDisplay, expenseInsuranceText, expenseVendorDisplay } from "@/lib/insurance-labels";
 
 export type LedgerParams = {
   from: string | null;
@@ -151,7 +152,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   }, [read, key, refreshKey, tick, previewPage]);
 
   async function onDelete(r: ExpensePageRow) {
-    if (!confirm(`Delete this ${expenseCategoryLabel(r.category)} expense of ${money(r.amount)}?\n\n${r.description}`)) return;
+    if (!confirm(`Delete this ${expenseCategoryLabel(r.category)} expense of ${money(r.amount)}?\n\n${expenseDescriptionDisplay(r)}`)) return;
     await del({ data: { id: r.id } });
     toast.success("Deleted");
     notifyExpensesChanged(r.id);
@@ -161,7 +162,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
   // failed read for a new period never leaves the old period's rows on screen.
   const pageRows = res && resFilterKey === filterKey ? res.rows : [];
   const local = useTableSort(pageRows, {
-    description: { kind: "text", get: (r) => r.description },
+    description: { kind: "text", get: (r) => expenseDescriptionDisplay(r) },
     method: { kind: "text", get: (r) => methodLabel(r.payment_method) },
     receipt: { kind: "text", get: (r) => (r.receipt_url ? "Receipt" : "None") },
   });
@@ -208,7 +209,7 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                     key={r.id}
                     role={r.editable !== false ? "button" : r.href ? "link" : undefined}
                     tabIndex={interactive ? 0 : undefined}
-                    aria-label={r.editable !== false ? `Open Expense ${r.description}` : r.href ? `Open ${r.source_label}` : r.description}
+                    aria-label={r.editable !== false ? `Open Expense ${expenseDescriptionDisplay(r)}` : r.href ? `Open ${r.source_label}` : expenseDescriptionDisplay(r)}
                     onClick={interactive ? open : undefined}
                     onKeyDown={interactive ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } : undefined}
                     className={`border-t border-[#EDEDF0] ${interactive ? "cursor-pointer hover:bg-[#FAFAFB] focus:bg-[#FAFAFB] focus:outline-none" : ""}`}
@@ -245,12 +246,12 @@ export function ExpenseLedger({ params, columns, refreshKey, onSort, onPage, onO
                       </td>
                     )}
                     {show("description") && (
-                      <td className={`${TD} max-w-[16rem]`} title={r.status_note ? `${r.description}. ${r.status_note}` : r.description}>
+                      <td className={`${TD} max-w-[16rem]`} title={r.status_note ? `${expenseDescriptionDisplay(r)}. ${expenseInsuranceText(r, r.status_note)}` : expenseDescriptionDisplay(r)}>
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate">{r.description}</span>
+                          <span className="truncate">{expenseDescriptionDisplay(r)}</span>
                           {r.upcoming ? <span className="shrink-0 rounded-full border border-[#FDE047] bg-[#FEF9C3] px-1.5 py-px text-[11px] font-medium text-[#A16207]" data-testid="expense-upcoming-tag">Upcoming</span> : null}
                         </div>
-                        {r.status_note ? <div className="truncate text-[12px] text-[#8A8A93]">{r.status_note}</div> : null}
+                        {r.status_note ? <div className="truncate text-[12px] text-[#8A8A93]">{expenseInsuranceText(r, r.status_note)}</div> : null}
                       </td>
                     )}
                     {show("method") && <td className={`${TD} text-center whitespace-nowrap`}>{methodLabel(r.payment_method)}</td>}
@@ -323,7 +324,7 @@ export async function ledgerRows(read: (args: { data: ReturnType<typeof ledgerRe
       const cents = Math.round(r.amount * 100) - (r.repaid_cents ?? 0);
       if (r.upcoming) upcoming += cents;
       else total += cents;
-      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", expenseCategoryLabel(r.category), r.source_label ?? "Manual", r.vendor_name ?? "", r.upcoming ? r.description + " (Upcoming)" : r.description, methodLabel(r.payment_method), r.reference ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
+      rows.push([r.incurred_on, r.vehicle_label ?? "", r.vehicle_plate ?? "", r.vehicle_vin ?? "", expenseCategoryLabel(r.category), r.source_label ?? "Manual", expenseVendorDisplay(r, r.vendor_name) ?? "", r.upcoming ? expenseDescriptionDisplay(r) + " (Upcoming)" : expenseDescriptionDisplay(r), methodLabel(r.payment_method), expenseInsuranceText(r, r.reference) ?? "", r.amount.toFixed(2), r.receipt_path ? "Yes" : "No"]);
     }
     if (page >= res.pages) break;
   }

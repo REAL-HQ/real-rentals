@@ -24,6 +24,7 @@ import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { documentExpiryTone } from "@/lib/document-expiry";
 import { signedAgreementLocked } from "@/lib/signed-agreement-evidence";
 import { DRIVER_PORTAL_INTERNAL_CATEGORIES } from "@/lib/driver-portal-documents";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 const MAX_MB = 15;
 
@@ -237,7 +238,7 @@ export function DocumentVault({
                   </div>
                   <div className="text-[11.5px] text-[#77777F] mt-0.5">
                     {doc
-                      ? `${doc.file_name ?? "Document"}${fmtSize(doc.size_bytes) ? ` · ${fmtSize(doc.size_bytes)}` : ""} · Uploaded ${fmtDateTime(doc.created_at)}${
+                      ? `${hideInsuranceNames(doc.file_name) ?? "Document"}${fmtSize(doc.size_bytes) ? ` · ${fmtSize(doc.size_bytes)}` : ""} · Uploaded ${fmtDateTime(doc.created_at)}${
                           doc.expires_at ? ` · Expires ${fmtDate(doc.expires_at)}` : ""
                         }`
                       : "Not On File"}
@@ -318,7 +319,7 @@ export function DocumentVault({
                   {more.map((d) => (
                     <li key={d.id} className="flex items-center justify-between gap-3 py-2">
                       <div className="min-w-0 text-[11.5px] text-[#55555E]">
-                        <div className="truncate">{d.label || d.file_name || "Document"}</div>
+                        <div className="truncate">{hideInsuranceNames(d.label || d.file_name) || "Document"}</div>
                         <div className="mt-0.5 text-[10.5px] text-[#77777F]">
                           {fmtSize(d.size_bytes) ? `${fmtSize(d.size_bytes)} · ` : ""}Uploaded {fmtDateTime(d.created_at)}
                           {!d.visibility.includes("driver") ? " · Team Only" : ""}
@@ -350,7 +351,7 @@ export function DocumentVault({
                     {previous.map((d) => (
                       <li key={d.id} className="flex items-center justify-between gap-3 py-2">
                         <div className="min-w-0 text-[11.5px] text-[#55555E]">
-                          <div className="truncate">{d.label || d.file_name || "Document"}</div>
+                          <div className="truncate">{hideInsuranceNames(d.label || d.file_name) || "Document"}</div>
                           <div className="mt-0.5 text-[10.5px] text-[#77777F]">Uploaded {fmtDateTime(d.created_at)}</div>
                         </div>
                         {d.url ? (

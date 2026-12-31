@@ -1,6 +1,7 @@
 import { AlertTriangle, Banknote, Car, Copy, Eye, Link2 } from "lucide-react";
 import { MONEY_EVENT_LABELS, moneyOf, type FinancialExtraction, type FinancialReview, type MoneyEvent } from "@/lib/financial-docs";
 import { docClassLabel } from "@/lib/fleet-inbox";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 // Step B review: shows what a payment / receipt document says and how it relates
 // to existing records. Read-only — nothing here posts an expense or assigns a vehicle.
@@ -58,14 +59,14 @@ export function FinancialDocumentReview({ d, isManager, openFile }: { d: any; is
               {r && r.duplicates.length > 0 && (
                 <div className="rounded-lg bg-[rgba(255,59,48,0.10)] px-3 py-2 text-xs text-[#D70015] space-y-1">
                   {r.duplicates.map((x, k) => (
-                    <div key={k} className="flex gap-1.5"><Copy className="w-3.5 h-3.5 shrink-0 mt-px" /><span><b>{x.strength === "certain" ? "Duplicate" : x.strength === "likely" ? "Likely Duplicate" : "Possible Duplicate"}</b> Of {x.target.type === "expense" ? x.target.label : nameOf(x.target.id)} — {x.reason}</span></div>
+                    <div key={k} className="flex gap-1.5"><Copy className="w-3.5 h-3.5 shrink-0 mt-px" /><span><b>{x.strength === "certain" ? "Duplicate" : x.strength === "likely" ? "Likely Duplicate" : "Possible Duplicate"}</b> Of {x.target.type === "expense" ? hideInsuranceNames(x.target.label) : nameOf(x.target.id)} — {x.reason}</span></div>
                   ))}
                 </div>
               )}
               {r && r.correspondences.length > 0 && (
                 <div className="rounded-lg bg-[rgba(0,122,255,0.12)] px-3 py-2 text-xs text-[#0062CC] space-y-1">
                   {r.correspondences.map((x, k) => (
-                    <div key={k} className="flex gap-1.5"><Link2 className="w-3.5 h-3.5 shrink-0 mt-px" /><span><b>{x.relation === "partially_pays" ? "Partial Payment For" : x.relation === "same_expense" ? "Already Recorded As" : x.relation === "paid_by" ? "Paid By" : "Pays"}</b> {x.target.type === "fleet_document" ? nameOf(x.target.id) : x.target.label} — {x.reason}</span></div>
+                    <div key={k} className="flex gap-1.5"><Link2 className="w-3.5 h-3.5 shrink-0 mt-px" /><span><b>{x.relation === "partially_pays" ? "Partial Payment For" : x.relation === "same_expense" ? "Already Recorded As" : x.relation === "paid_by" ? "Paid By" : "Pays"}</b> {x.target.type === "fleet_document" ? nameOf(x.target.id) : hideInsuranceNames(x.target.label)} — {x.reason}</span></div>
                   ))}
                 </div>
               )}

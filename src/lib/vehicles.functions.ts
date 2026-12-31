@@ -11,6 +11,7 @@ import { isUsStateCode } from "@/lib/us-states";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { calendarDaysBetween, etDay, etToday } from "@/lib/money-rules";
 import { BODY_TYPES } from "@/lib/vehicle-defaults";
+import { insuranceCarrierDisplay } from "@/lib/insurance-labels";
 
 export { BODY_TYPES };
 
@@ -1775,7 +1776,7 @@ export const getVehicleShare = createServerFn({ method: "POST" })
       sections.push({
         heading: "Insurance",
         rows: rows([
-          ["Carrier", row.insurance_carrier],
+          ["Carrier", insuranceCarrierDisplay(row.insurance_carrier, "fleet")],
           ["Coverage", row.insurance_coverage],
           ["Expires", row.insurance_expires_on ? fmtDate(row.insurance_expires_on) : null],
           ...(data.includePolicyNumber

@@ -88,7 +88,7 @@ describe("ledger table column", () => {
   test("vendor stays on the details drawer, the export and the vendor filter", () => {
     const filters = readFileSync(new URL("../src/components/admin/accounting/AccountingFiltersForm.tsx", import.meta.url), "utf8");
     const fields = readFileSync(new URL("../src/components/admin/accounting/ExpenseFields.tsx", import.meta.url), "utf8");
-    expect(details).toContain('<DetailRow label="Vendor">{vendorName ?? "-"}</DetailRow>');
+    expect(details).toContain('<DetailRow label="Vendor">{expenseVendorDisplay(row, vendorName) ?? "-"}</DetailRow>');
     expect(ledgerUi).toContain('"Date", "Vehicle", "Plate", "VIN", "Category", "Source", "Vendor", "Description", "Method", "Reference", "Amount", "Receipt"');
     expect(filters).toContain('<FilterField label="Vendor">');
     expect(fields).toContain('<Field label="Vendor">');

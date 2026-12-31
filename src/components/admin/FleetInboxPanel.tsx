@@ -23,6 +23,7 @@ import { formatVehicleLabel } from "@/lib/vehicle-label";
 import { fmtDateTime } from "@/lib/date-format";
 import { FleetFileLightbox, FleetFileThumb } from "@/components/admin/FleetFilePreview";
 import { PreviewStore } from "@/lib/fleet-file-preview";
+import { vehicleFieldDisplay, hideInsuranceNames } from "@/lib/insurance-labels";
 
 const BATCH_LABEL: Record<string, string> = {
   uploading: "Uploading", processing: "Processing", ready: "Ready for Review", needs_attention: "Needs Attention",
@@ -582,8 +583,8 @@ function ProposalCard({ p, item, dec, setOne, vehicles, vehLabel, batchVehicleHi
                     </td>
                   )}
                   <td className="py-1.5 font-medium">{c.label}{c.risk === "high" && <span className="ml-1 text-[10px] text-[#D03020]">HIGH-RISK</span>}</td>
-                  {p.kind !== "new" && <td className="text-[#9A9AA3]">{c.current ?? "—"}</td>}
-                  <td className={c.kind === "conflict" ? "text-[#B45309] font-medium" : ""}>{c.proposed}{c.note ? <div className="text-[10px] text-[#B45309]">{c.note}</div> : null}</td>
+                  {p.kind !== "new" && <td className="text-[#9A9AA3]">{vehicleFieldDisplay(c.field, c.current, c.label) ?? "—"}</td>}
+                  <td className={c.kind === "conflict" ? "text-[#B45309] font-medium" : ""}>{vehicleFieldDisplay(c.field, c.proposed, c.label)}{c.note ? <div className="text-[10px] text-[#B45309]">{hideInsuranceNames(c.note)}</div> : null}</td>
                   <td>{c.confidence}</td>
                 </tr>
               ))}
@@ -594,7 +595,7 @@ function ProposalCard({ p, item, dec, setOne, vehicles, vehLabel, batchVehicleHi
               {changes.filter((c) => (HIGH_RISK.has(c.field) || c.kind === "conflict") && dec.accept.has(c.field)).map((c) => (
                 <label key={c.field} className="flex items-center gap-2 text-xs text-[#D03020]">
                   <input type="checkbox" checked={dec.confirm.has(c.field)} onChange={() => setOne({ confirm: toggle(dec.confirm, c.field) })} />
-                  I confirm changing {c.label} from {c.current ?? "blank"} to {c.proposed} based on this document
+                  I confirm changing {c.label} from {vehicleFieldDisplay(c.field, c.current, c.label) ?? "blank"} to {vehicleFieldDisplay(c.field, c.proposed, c.label)} based on this document
                 </label>
               ))}
             </div>

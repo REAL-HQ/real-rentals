@@ -41,6 +41,7 @@ import {
   type SwapHistoryEntry,
 } from "@/lib/vehicle-swap.functions";
 import { useDnc } from "@/components/admin/DncGuard";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 // Vehicle swaps for a booking (with the Swap Vehicle action) or a vehicle.
 //
@@ -576,7 +577,7 @@ function SwapInsurancePanel({ swap }: { swap: { id: string; to_vehicle_id: strin
       <p className="mt-1 text-[11px] text-[#9A9AA3]">{SWAP_INSURANCE_NOTE}</p>
       {st && st.docs.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-[12px] text-[#55555E]">
-          {st.docs.map((d) => <li key={d.id}>{d.kindLabel}{d.fileName ? ` — ${d.fileName}` : ""}</li>)}
+          {st.docs.map((d) => <li key={d.id}>{d.kindLabel}{d.fileName ? ` — ${hideInsuranceNames(d.fileName)}` : ""}</li>)}
         </ul>
       )}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -67,6 +67,7 @@ import { VehicleLifecycleDialog } from "./VehicleLifecycleDialog";
 import { fmtDate, fmtDateTime } from "@/lib/date-format";
 import { usStateOptions } from "@/lib/us-states";
 import { DANGER_BADGE_STYLE } from "@/lib/badge-tone";
+import { insuranceCarrierDisplay } from "@/lib/insurance-labels";
 
 // The vehicle as a record you read.
 //
@@ -671,7 +672,7 @@ function Insurance({ p, onEdit }: { p: Profile; onEdit: () => void }) {
         icon={<ShieldCheck className="w-4 h-4" strokeWidth={1.75} />}
         right={<EditButton show={p.canEdit} onClick={onEdit} />}
       >
-        <Row label="Carrier" value={v.insurance_carrier} />
+        <Row label="Carrier" value={insuranceCarrierDisplay(v.insurance_carrier, "fleet")} />
         <Row label="Policy Number" value={v.insurance_policy_number} mono />
         <Row label="Coverage" value={v.insurance_coverage} />
         <Row label="Expires" value={date(v.insurance_expires_on)} />

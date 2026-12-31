@@ -18,6 +18,7 @@ import {
   groupConditionPhotos,
 } from "@/lib/condition-photos";
 import { fmtDateTime } from "@/lib/date-format";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 const money = (n: number) => Number(n).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const nyToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -130,13 +131,13 @@ export function RenterPortalView({
           </p>
           <div className="mt-3 space-y-2 text-sm">
             {ins.verified ? (
-              <FileRow kind="insurance" id={ins.verified.id} label={`On file: ${ins.verified.label}`}
+              <FileRow kind="insurance" id={ins.verified.id} label={`On file: ${hideInsuranceNames(ins.verified.label, { scope: "rental" })}`}
                 sub={ins.verified.expiresOn ? `Expires ${fmtDate(ins.verified.expiresOn)}` : "On file"} previewDriverId={previewDriverId} />
             ) : (
               <div className="text-muted-foreground">Your policy will show here after we set it up.</div>
             )}
             {ins.pending ? (
-              <FileRow kind="insurance" id={ins.pending.id} label={`On file: ${ins.pending.label}`} sub="Our team is finishing this" previewDriverId={previewDriverId} />
+              <FileRow kind="insurance" id={ins.pending.id} label={`On file: ${hideInsuranceNames(ins.pending.label, { scope: "rental" })}`} sub="Our team is finishing this" previewDriverId={previewDriverId} />
             ) : null}
           </div>
           {readOnly ? (

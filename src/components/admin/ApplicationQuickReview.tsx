@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import { getApplicationQuickReview } from "@/lib/application-quick-review.functions";
 import type { QuickReview, QuickReviewDocument } from "@/lib/application-quick-review";
 import { quickReviewDocumentLink } from "@/lib/vault-signed-url";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 /**
  * Read-only. A live signed URL is the one adminListDriverDocuments already
@@ -98,7 +99,7 @@ function ApplicationQuickReviewPanel({
                     <a href={link.href} target="_blank" rel="noopener noreferrer" className="block">
                       <span className="relative block aspect-[16/10] rounded-lg border border-[#EDEDF0] bg-[#FAFAFB] overflow-hidden">
                         {image ? (
-                          <img src={link.href} alt={doc.label} className="absolute inset-0 w-full h-full object-cover" />
+                          <img src={link.href} alt={hideInsuranceNames(doc.label)} className="absolute inset-0 w-full h-full object-cover" />
                         ) : (
                           <span className="absolute inset-0 grid place-items-center text-[#9A9AA3]">
                             <FileText className="w-6 h-6" />
@@ -118,8 +119,8 @@ function ApplicationQuickReviewPanel({
                       Link Expired, Open In Documents
                     </button>
                   ) : null}
-                  <div className="mt-1.5 text-[12px] font-medium text-[#111114] leading-tight">{doc.label}</div>
-                  {doc.fileName ? <div className="text-[11px] text-[#9A9AA3] truncate">{doc.fileName}</div> : null}
+                  <div className="mt-1.5 text-[12px] font-medium text-[#111114] leading-tight">{hideInsuranceNames(doc.label)}</div>
+                  {doc.fileName ? <div className="text-[11px] text-[#9A9AA3] truncate">{hideInsuranceNames(doc.fileName)}</div> : null}
                   {doc.expiryLabel ? <div className="text-[11px] text-[#946800]">{doc.expiryLabel}</div> : null}
                 </li>
               );

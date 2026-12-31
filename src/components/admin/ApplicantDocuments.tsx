@@ -48,6 +48,7 @@ import { InternalNoteEditor } from "./InternalNoteEditor";
 import { displayTitleCase } from "@/lib/display-normalize";
 import { REQUIRED_VAULT_CATEGORIES } from "@/lib/required-docs";
 import { DANGER_BADGE_BORDERED } from "@/lib/badge-tone";
+import { hideInsuranceNames } from "@/lib/insurance-labels";
 
 // Everything an applicant sent us, in one place, grouped the way somebody
 // looking at it actually thinks.
@@ -574,7 +575,7 @@ export function ApplicantDocuments({
                               {d.url && isImageDoc(d) ? (
                                 <DocCoverThumb url={d.url} />
                               ) : d.url && isPdfDoc(d) ? (
-                                <PdfThumbnail url={d.url} label={fileName} />
+                                <PdfThumbnail url={d.url} label={d.signed_agreement ? fileName : hideInsuranceNames(fileName)} />
                               ) : (
                                 <span className="absolute inset-0 grid place-items-center text-[#9A9AA3]">
                                   <FileText className="h-4 w-4" />
@@ -583,7 +584,7 @@ export function ApplicantDocuments({
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-1">
-                                <span className="truncate text-[12px] font-medium text-[#111114]">{fileName}</span>
+                                <span className="truncate text-[12px] font-medium text-[#111114]">{d.signed_agreement ? fileName : hideInsuranceNames(fileName)}</span>
                                 {!(d.visibility ?? []).includes("driver") && <Lock className="h-3 w-3 shrink-0 text-[#77777F]" aria-label="Team Only" />}
                               </span>
                               <span className="mt-0.5 block text-[11px] text-[#55555E]">{fmtActivityStamp(d.created_at) || "—"}</span>
@@ -728,11 +729,11 @@ export function ApplicantDocuments({
               <li key={d.id} className="flex items-center gap-3 px-3 py-2 text-[12px]">
                 <FileText className="w-3.5 h-3.5 text-[#C4C4CB] shrink-0" />
                 <span className="min-w-0 flex-1 truncate text-[#55555E]">
-                  {d.label ?? d.file_name}
+                  {d.signed_agreement ? (d.label ?? d.file_name) : hideInsuranceNames(d.label ?? d.file_name)}
                 </span>
                 <span className="text-[11px] text-[#9A9AA3] shrink-0">{fmtDateTime(d.created_at)}</span>
                 <button
-                  onClick={() => openLoose(d, `${d.label ?? d.file_name} (Previous Upload)`)}
+                  onClick={() => openLoose(d, `${d.signed_agreement ? (d.label ?? d.file_name) : hideInsuranceNames(d.label ?? d.file_name)} (Previous Upload)`)}
                   className="text-[11px] font-medium text-[#55555E] hover:text-[#111114] shrink-0"
                 >
                   View
