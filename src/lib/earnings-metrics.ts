@@ -597,7 +597,7 @@ export function categoryRows(view: Pick<OwnerPnlView, "current" | "fixed">, toll
   const extra: CategoryRow[] = [
     { key: "fixed:commercial", label: `${FLEET_INSURANCE} (Fixed)`, cents: fixedLine?.commercialCents ?? 0 },
     { key: "fixed:renter", label: `${RENTERS_INSURANCE} (Fixed)`, cents: fixedLine?.renterCents ?? 0 },
-    { key: "fixed:gps", label: ALL_GPS_TRACKERS + " (Fixed)", cents: fixedLine?.gpsCents ?? 0 },
+    { key: "fixed:gps", label: ALL_GPS_TRACKERS, cents: fixedLine?.gpsCents ?? 0 },
     { key: "company:fees", label: COMPANY_LINE_LABELS.fees, cents: view.current.feesCents ?? 0 },
     { key: "company:tolls", label: COMPANY_LINE_LABELS.tolls, cents: scopeTollCents(scope, tollsCents) },
   ];

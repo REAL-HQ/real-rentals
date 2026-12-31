@@ -58,7 +58,7 @@ export type FixedCostLabelInput = {
 
 export const ACTIVE_GPS_TRACKERS = "Active GPS Trackers";
 export const SPARE_GPS_TRACKERS = "Spare GPS Trackers";
-export const ALL_GPS_TRACKERS = ACTIVE_GPS_TRACKERS + " And " + SPARE_GPS_TRACKERS;
+export const ALL_GPS_TRACKERS = "GPS Trackers";
 
 /** Display name for the two standard GPS bills. Custom GPS labels stay as entered. */
 export function gpsDisplayLabel(label: string | null | undefined): string | null {

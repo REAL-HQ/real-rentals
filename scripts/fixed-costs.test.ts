@@ -605,7 +605,7 @@ describe("Fixed Costs on the Owner P&L", () => {
 
   test("CSV carries the Fixed Costs lines only when they are on", () => {
     const csv = ownerPnlViewCsv(view());
-    for (const label of ["Fixed Costs,", "Fleet Insurance,", "Renters Insurance,", "Active GPS Trackers And Spare GPS Trackers,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
+    for (const label of ["Fixed Costs,", "Fleet Insurance,", "Renters Insurance,", "GPS Trackers,", "Reserve Set-Aside,", "Net After Reserve,", "All-Time Fixed Costs,"]) expect(csv).toContain(label);
     expect(csv).not.toContain("Maintenance Reserve");
     expect(ownerPnlViewCsv(view({ fixed: null }))).not.toContain("Fixed Costs");
   });
