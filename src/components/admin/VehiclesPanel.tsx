@@ -198,7 +198,7 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
     ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
     : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
   if (!menu) return pill;
-  return menu.status ? <StatusPillMenu v={v} menu={menu} status={menu.status}>{pill}</StatusPillMenu> : pill;
+  return menu.status ? <StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability">{pill}</StatusPillMenu> : pill;
 }
 
 /**
@@ -208,14 +208,14 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
  * dialog; Unlisted and Retired cars keep Relist / Return To Fleet.
  */
 type StatusChange = { onPick: (next: string) => void; busy?: boolean };
-function StatusPillMenu({ v, menu, status, children }: { v: VehicleListRow; menu: ListingMenu; status: StatusChange; children: ReactNode }) {
+function StatusPillMenu({ v, menu, status, name, children }: { v: VehicleListRow; menu: ListingMenu; status: StatusChange; name: string; children: ReactNode }) {
   const current = vehicleStatusMenuCurrent(v);
   const restore = vehicleStatusMenuRestore(v);
   return (
     <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label="Change Availability" disabled={menu.busy || status.busy} className="inline-flex items-center gap-0.5 rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+          <button type="button" aria-label={`Change ${name}`} disabled={menu.busy || status.busy} className="inline-flex items-center gap-0.5 rounded-full focus-visible:outline-2 focus-visible:outline-ring">
             {children}
             <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden />
           </button>
