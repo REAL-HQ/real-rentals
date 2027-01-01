@@ -21,6 +21,8 @@ import {
   chargeKindOf,
   coveredRentIds,
   money,
+  collectedFullInRange,
+  collectedRevenueInRange,
   paymentNet,
   rentalLedger,
   scheduledRent,
@@ -167,6 +169,8 @@ export type WeekCalendar = {
     collectedByKind: Record<ChargeKind, number>;
     /** Cash actually received in the week by paid date, through today, including pass-through principal. */
     cashReceived: number;
+    /** Toll, citation and ticket principal inside collected: calendar cash minus the same cash counted as revenue. */
+    collectedPassThrough: number;
     cashByKind: Record<ChargeKind, number>;
   };
 };
@@ -849,6 +853,8 @@ export function buildRangeCalendar(input: {
   for (const x of cash) cashByKind[x.kind] = money(cashByKind[x.kind] + x.amount);
   const remaining = money(days.reduce((t, d) => t + d.remaining, 0));
   const cashTotal = money(CHARGE_KINDS.reduce((t, k) => t + cashByKind[k], 0));
+  // Pass-through principal in that cash, the same rows and paid days as the Payments Collected card's tolls line.
+  const collectedPassThrough = money(Math.max(0, collectedFullInRange(payments, from, cashThrough).total - collectedRevenueInRange(payments, from, cashThrough, input.passThrough).total));
   // Collected is cash in the period, the same window as Payments Collected.
   // Projected is that cash plus what is still owed, so the three totals add up.
   const projected = money(cashTotal + remaining);
@@ -866,6 +872,7 @@ export function buildRangeCalendar(input: {
       projectedByKind,
       collectedByKind,
       cashReceived: cashTotal,
+      collectedPassThrough,
       cashByKind,
     },
   };

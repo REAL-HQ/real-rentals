@@ -284,7 +284,7 @@ export function MonthTip({ active, payload, year, side = "right", innerRef, curr
     <div ref={innerRef} className="w-max min-w-[210px] rounded-xl bg-[#111114] px-3.5 py-3 text-[12.5px] leading-[18px] text-white shadow-lg" style={side === "left" ? { transform: "translateX(-100%)" } : undefined} data-testid="earnings-hub-tip" data-side={side}>
       <div className="text-[11px] tracking-[0.08em] text-white/60">{(weekKey ? earningsWeekLabel(weekKey) : String(row.label)).toUpperCase()} {shownYear}</div>
       <div className="mt-1 flex items-baseline justify-between gap-4" data-testid="earnings-hub-tip-collected">
-        <span className="text-[11px] font-medium tracking-[0.04em] text-white/70">Collected</span>
+        <span className="text-[11px] font-medium tracking-[0.04em] text-white/70">Revenue</span>
         <b className="text-[15px] tabular-nums">{formatEarnings(collected)}</b>
       </div>
       {collectedLines.length ? (

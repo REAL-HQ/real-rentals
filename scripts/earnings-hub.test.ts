@@ -244,7 +244,7 @@ describe("header source", () => {
     expect(src).not.toMatch(/<select\b/);
     expect(filters).not.toMatch(/<select\b/);
   });
-  test("the tooltip total is Collected, and a selected month is the gray column and bold label only", () => {
+  test("the tooltip total is Revenue, and a selected month is the gray column and bold label only", () => {
     const chart = readFileSync(new URL("../src/components/admin/accounting/EarningsChart.tsx", import.meta.url), "utf8");
     expect(chart).toContain("Collected");
     // Dec 9 2026: the overlay ends at Actual Net, with no Not Included heading and no projected figures.
