@@ -222,8 +222,8 @@ ok(
   "no catalog entry claims stock status",
 );
 ok(
-  /status === "available"/.test(adapter),
-  "only a real unit marked available gets an availability note",
+  /availabilityNote: listingBadgeLabel\(vehicle\)/.test(adapter),
+  "only a real unit marked available gets an availability note (or a dated upcoming badge)",
 );
 // The detail page's JSON-LD Offer is a machine-readable availability claim.
 ok(
@@ -404,7 +404,8 @@ ok(
 console.log("\nfleet page keeps its count honest");
 
 ok(
-  /Showing <span className="font-semibold">\{filtered\.length\}<\/span>/.test(fleet),
+  /Showing <span className="font-semibold">\{[^<]*filtered\.length\}<\/span>/.test(fleet) &&
+    /filtered\.filter\(\(v\) => isAvailableNowListing\(v\)\)\.length/.test(fleet),
   "the visible count still counts live inventory only",
 );
 ok(
