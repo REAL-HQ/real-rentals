@@ -38,6 +38,6 @@ assert.match(src, />Return To Fleet<\/DropdownMenuItem>/, "retired pills can ret
 assert.match(src, /label="Unlisted"/, "archived Availability reads Unlisted");
 assert.match(src, /label="Retired"/, "retired Availability reads Retired");
 assert.doesNotMatch(src, /menu && !retired/, "Unlisted and Retired pills keep the same dropdown caret as every other status");
-assert.match(src, /return menu \? <ListingPillMenu v=\{v\} menu=\{menu\} name="Availability">/, "Availability wraps every pill, including Retired and Unlisted");
+assert.match(src, /<StatusPillMenu v=\{v\} menu=\{menu\} status=\{menu\.status\}>\{pill\}<\/StatusPillMenu>/, "Availability wraps every pill, including Retired and Unlisted");
 assert.match(src, /return menu \? <ListingPillMenu v=\{v\} menu=\{menu\} name="Readiness">/, "Readiness wraps every pill, including Unlisted");
 assert.match(src, /<ChevronDown className="h-3 w-3 text-muted-foreground"/, "every status pill menu still draws the caret");
