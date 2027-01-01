@@ -57,6 +57,7 @@ import { AccountingToolbar, FiltersButton, ONE_LINE_TOOLBAR, MoreMenu, SegmentPi
 import { AccountingFiltersForm, type FilterOptions } from "./AccountingFiltersForm";
 import { KpiCards } from "./KpiCards";
 import { EarningsHubHeader, kpisFromStatement } from "./EarningsHubHeader";
+import { revenueRenterCount } from "@/lib/revenue-renters";
 import { earningsHistorySearch, historyByRentalRows } from "@/lib/earnings-hub";
 import { buildEarningsStatement, metricsScope, scopeTollCents, scopedClosedOverdueCents } from "@/lib/earnings-metrics";
 import { earningsPageReadWindow, earningsWeekYearChoices, earningsYearChoices, isAheadScope } from "@/lib/earnings-page-scope";
@@ -652,7 +653,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
         <EarningsHubHeader
           day={day}
           kpis={!ownerFuture && earningsView && statement?.period
-            ? { ...kpisFromStatement(statement.period, { refundsCents: earningsView.current.refundsCents, reserveCents: ownerKpis(earningsView).reserveCents, cars: statement.carCounts }), ...(ownerAhead ? aheadKpiFigures(statement.period) : {}) }
+            ? { ...kpisFromStatement(statement.period, { refundsCents: earningsView.current.refundsCents, reserveCents: ownerKpis(earningsView).reserveCents, cars: statement.carCounts, revenueRenters: revenueRenterCount(earningsView.revenueLines) }), ...(ownerAhead ? aheadKpiFigures(statement.period) : {}) }
             : null}
           period={statement?.period ? { upcomingCents: statement.period.upcomingCents, overdueCents: statement.period.overdueCents, known: !!outlookRead.data } : null}
           collectionsCents={outlookRead.data ? scopedClosedOverdueCents(outlookRead.data, earningsScope) : 0}
