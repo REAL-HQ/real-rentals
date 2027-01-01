@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { collectedPassThroughCents, earningsConsistency, type ConsistencyMismatch } from "./earnings-consistency";
+import { collectedPassThroughCents, earningsConsistency, upcomingComparable, type ConsistencyMismatch } from "./earnings-consistency";
 
 export type EarningsConsistency = { ok: boolean; mismatches: ConsistencyMismatch[] };
 
@@ -215,6 +215,7 @@ async function readConsistency(data: { from: string; through: string }, userId: 
     overviewUpcomingCents: scoped?.upcomingCents ?? 0,
     paymentsUpcomingCents: Math.round(cashflow.upcoming * 100),
     upcomingPassThroughCents,
+    upcomingComparable: upcomingComparable(data.from, data.through, today),
   });
   return { ok: mismatches.length === 0, mismatches };
 }
