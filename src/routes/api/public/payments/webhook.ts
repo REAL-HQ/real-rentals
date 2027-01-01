@@ -1184,6 +1184,14 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // A separate late-fee-only invoice pays late fees, never rent: one paid late_fee row, never a rent row.
   // Before matching, so a closed rental's invoice is still applied to its own row.
   if (status === 'paid' && await settleLateFeeAddonInvoice(invoice, receipts, null)) return;
+  // A failed or unpaid late-fee add-on invoice is not rent. Its late fee is already
+  // on the rent row it belongs to (payments.late_fees), so never insert a rent row
+  // for it and never change that rent row (Damon Sykes, Jan 1 2027: add-on
+  // WTQPN3BV-0017 failed and was stored as a second $50 rent row).
+  if (status !== 'paid') {
+    const { isLateFeeAddonInvoice } = await import('@/lib/webhook-rental-sync');
+    if (isLateFeeAddonInvoice(invoice)) return;
+  }
   // 1. Stripe auto-link (PR 360): tie this customer / subscription to its
   // rental by metadata (rentalId / applicationId), then by customer id. Only
   // fills empty columns; a different subscription is never overwritten.
