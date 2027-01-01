@@ -22,25 +22,36 @@ export type ExpectedRows = {
 };
 
 export async function loadExpectedRows(supabaseAdmin: any): Promise<ExpectedRows> {
+  // The scheduled charges and toll reads do not depend on the reserved rentals: start them together
+  // (same queries, fewer round trips: Earnings speed, Dolmar t1527u). Their failures are handled below.
+  const scheduledRead = Promise.resolve(supabaseAdmin.from("scheduled_charges").select("id,rental_id,amount,charge_on,status,reason,for_date,payment_id,stripe_payment_intent_id").eq("status", "scheduled").limit(PAGE));
+  const tollsRead = Promise.resolve().then(() => supabaseAdmin.from("toll_charges").select("id,payment_id,vehicle_id,charge_type,amount,admin_fee,notes,status,agency_due_date,created_at").not("payment_id", "is", null).limit(PAGE));
+  void scheduledRead.catch(() => {});
+  void tollsRead.catch(() => {});
   const reserved = await supabaseAdmin.from("rentals").select(RESERVED_COLUMNS).in("status", [...PICKUP_HOLD_STATUSES]).limit(PAGE);
   if (reserved.error) throw new Error(reserved.error.message);
   let reservedRows = (reserved.data ?? []) as Record<string, unknown>[];
   const appIds = [...new Set(reservedRows.map((r) => (r.application_id == null ? "" : String(r.application_id))).filter(Boolean))];
-  if (appIds.length) {
-    const agreements = await supabaseAdmin.from("agreements").select("application_id,status,signed_at,sent_at,created_at,voided_at,merge_data").in("application_id", appIds).limit(PAGE);
+  // The agreements and the reserved rentals' payments both key off the reserved rows (ids and fee ids are
+  // not changed by the agreement pickup fields), so they are read together.
+  const ids = reservedRows.map((r) => String(r.id));
+  const feeIds = reservedRows.map((r) => (r.reservation_deposit_payment_id == null ? "" : String(r.reservation_deposit_payment_id))).filter(Boolean);
+  const reads = [
+    ids.length ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", ids).limit(PAGE) : null,
+    feeIds.length ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("id", feeIds).limit(PAGE) : null,
+  ];
+  const [agreements, ...paymentReads] = await Promise.all([
+    appIds.length ? supabaseAdmin.from("agreements").select("application_id,status,signed_at,sent_at,created_at,voided_at,merge_data").in("application_id", appIds).limit(PAGE) : null,
+    ...reads,
+  ]);
+  if (agreements) {
     if (!agreements.error) {
       const byApp = currentAgreementByApplication((agreements.data ?? []) as Record<string, unknown>[]);
       reservedRows = reservedRows.map((row) => attachAgreementPickup(row, row.application_id == null ? null : byApp.get(String(row.application_id)) ?? null));
     }
   }
-  const ids = reservedRows.map((r) => String(r.id));
-  const feeIds = reservedRows.map((r) => (r.reservation_deposit_payment_id == null ? "" : String(r.reservation_deposit_payment_id))).filter(Boolean);
   const byId = new Map<string, LedgerPayment>();
-  const reads = [
-    ids.length ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("rental_id", ids).limit(PAGE) : null,
-    feeIds.length ? supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).in("id", feeIds).limit(PAGE) : null,
-  ];
-  for (const res of await Promise.all(reads)) {
+  for (const res of paymentReads) {
     if (!res) continue;
     if (res.error) throw new Error(res.error.message);
     for (const row of (res.data ?? []) as Record<string, unknown>[]) {
@@ -48,7 +59,7 @@ export async function loadExpectedRows(supabaseAdmin: any): Promise<ExpectedRows
       if (p.id) byId.set(p.id, p);
     }
   }
-  const scheduled = await supabaseAdmin.from("scheduled_charges").select("id,rental_id,amount,charge_on,status,reason,for_date,payment_id,stripe_payment_intent_id").eq("status", "scheduled").limit(PAGE);
+  const scheduled = await scheduledRead;
   let scheduledCharges: ScheduledCharge[] = [];
   if (scheduled.error) {
     // 42P01 / PGRST205: the table is not installed. Anything else is a real failure.
@@ -61,7 +72,7 @@ export async function loadExpectedRows(supabaseAdmin: any): Promise<ExpectedRows
   // leaves them counted in full, as before, rather than failing the whole outlook.
   let tollCharges: TollChargeLink[] = [];
   try {
-    const tolls = await supabaseAdmin.from("toll_charges").select("id,payment_id,vehicle_id,charge_type,amount,admin_fee,notes,status,agency_due_date,created_at").not("payment_id", "is", null).limit(PAGE);
+    const tolls = await tollsRead;
     if (!tolls.error) {
       tollCharges = ((tolls.data ?? []) as Record<string, unknown>[]).map((r) => ({
         id: r.id == null ? null : String(r.id),

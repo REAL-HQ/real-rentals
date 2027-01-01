@@ -32,6 +32,11 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     span: z.enum(["month", "week", "day"]).optional(),
+    /**
+     * Month span: false leaves out weekProjectedNet so the calendar returns as soon as its own rows are in.
+     * The calendar then reads it through getWeekProjectedNet in parallel and fills the strips in when it lands.
+     */
+    projectedNet: z.boolean().optional(),
   }).parse(d ?? {}))
   .handler(async ({ data, context }): Promise<WeekCalendarResponse> => {
     const { requireManager } = await import("@/lib/roles.server");
@@ -43,11 +48,18 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
     const { from, through } = revenueRange(span, data.day ?? today);
     // A future range has no money in yet; reading through today keeps the query valid.
     const paidThrough = through < today ? through : today;
-    const { rentalRows, payments, plans, deals, passThrough } = await loadLedgerRows(supabaseAdmin, { paidFrom: from, paidThrough: paidThrough < from ? from : paidThrough });
-    // Active rentals already include every payments row. This adds a due in the
-    // range that was paid outside it (early or late) on a rental that is not active,
-    // so the strip can still apply that payment to its due. Read only.
-    const dueRows = await supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).gte("due_date", from).lt("due_date", addDays(through, 1)).limit(5000);
+    // Week Projected Net (month span) starts now and runs alongside the calendar's own reads.
+    const projectedNetRead = span === "month" && data.projectedNet !== false ? readWeekProjectedNet(from.slice(0, 7)) : null;
+    const { loadExpectedRows } = await import("@/lib/expected-charges.server");
+    // The ledger rows, the dues in range and the expected rows do not depend on each other: read them at once.
+    const [{ rentalRows, payments, plans, deals, passThrough }, dueRows, expected] = await Promise.all([
+      loadLedgerRows(supabaseAdmin, { paidFrom: from, paidThrough: paidThrough < from ? from : paidThrough }),
+      // Active rentals already include every payments row. This adds a due in the
+      // range that was paid outside it (early or late) on a rental that is not active,
+      // so the strip can still apply that payment to its due. Read only.
+      supabaseAdmin.from("payments").select(LEDGER_PAYMENT_COLUMNS).gte("due_date", from).lt("due_date", addDays(through, 1)).limit(5000),
+      loadExpectedRows(supabaseAdmin),
+    ]);
     if (dueRows.error) throw new Error(dueRows.error.message);
     if ((dueRows.data ?? []).length >= 5000) throw new Error("Too many payment rows to total. Narrow the range.");
     const byId = new Map<string, LedgerPayment>();
@@ -56,8 +68,6 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
       const p = ledgerPaymentFromRow(row);
       if (p.id && !byId.has(p.id)) byId.set(p.id, p);
     }
-    const { loadExpectedRows } = await import("@/lib/expected-charges.server");
-    const expected = await loadExpectedRows(supabaseAdmin);
     for (const p of expected.reservedPayments) if (p.id && !byId.has(p.id)) byId.set(p.id, p);
     const calendar = buildRangeCalendar({
       today,
@@ -115,14 +125,32 @@ export const getWeekCalendar = createServerFn({ method: "POST" })
         payers[a.id] = { name: (a.full_name ?? "").trim() || "Renter", applicationId: a.id, vehicleId: null };
       }
     }
-    let weekProjectedNet: MonthWeekProjectedNet | null = null;
-    if (span === "month") {
-      try {
-        const { loadMonthWeekProjectedNet } = await import("@/lib/week-projected-net.server");
-        weekProjectedNet = await loadMonthWeekProjectedNet(from.slice(0, 7));
-      } catch (error) {
-        console.error("[week-calendar] week Projected Net could not be read", error);
-      }
-    }
-    return { calendar, rentals, payers, ...(span === "month" ? { weekProjectedNet } : {}) };
+    if (!projectedNetRead) return { calendar, rentals, payers };
+    const weekProjectedNet = await projectedNetRead;
+    return { calendar, rentals, payers, weekProjectedNet };
+  });
+
+/** Week Projected Net for one month, or null when it cannot be read (never throws). */
+async function readWeekProjectedNet(month: string): Promise<MonthWeekProjectedNet | null> {
+  try {
+    const { loadMonthWeekProjectedNet } = await import("@/lib/week-projected-net.server");
+    return await loadMonthWeekProjectedNet(month);
+  } catch (error) {
+    console.error("[week-calendar] week Projected Net could not be read", error);
+    return null;
+  }
+}
+
+/**
+ * The Payments Month calendar's Week Total Projected Net strips on their own, so the calendar cells show
+ * without waiting for the P&L and outlook reads behind them. Same figures as getWeekCalendar's
+ * weekProjectedNet. Read-only.
+ */
+export const getWeekProjectedNet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).parse(d ?? {}))
+  .handler(async ({ data, context }): Promise<MonthWeekProjectedNet | null> => {
+    const { requireManager } = await import("@/lib/roles.server");
+    await requireManager(context.userId);
+    return readWeekProjectedNet(data.month);
   });

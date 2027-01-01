@@ -6,7 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { fmtDate } from "@/lib/date-format";
 import { formatPaidOn, paymentCreditNote } from "@/lib/money-rules";
 import { useEasternDay } from "@/hooks/use-eastern-day";
-import { getWeekCalendar, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
+import { getWeekCalendar, getWeekProjectedNet, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
 import {
   MONTH_DAY_ROW_CAP,
   WEEK_DAY_ROW_CAP,
@@ -166,6 +166,7 @@ export function WeekCalendarPanel({
   jumpMonth?: string | null;
 }) {
   const load = useServerFn(getWeekCalendar);
+  const loadProjectedNet = useServerFn(getWeekProjectedNet);
   const today = useEasternDay();
   const [day, setDay] = useState<string | null>(null);
   const [state, setState] = useState<WeekCalendarState>(previewData ? { status: "ready", data: previewData } : { status: "loading" });
@@ -191,11 +192,32 @@ export function WeekCalendarPanel({
         const mine = ++ticket;
         // A period change replaces the numbers. A focus refetch keeps them until the new read lands.
         if (!background) setState({ status: "loading" });
-        load({ data: { ...(day ? { day } : {}), span } })
+        // Month: the cells show as soon as the calendar rows arrive. The week Projected Net strips (P&L and
+        // outlook reads behind them) are read in parallel and filled in when they land (Dolmar t1527u).
+        const month = span === "month";
+        let projected: { value: WeekCalendarResponse["weekProjectedNet"] } | null = null;
+        let calendarIn = false;
+        if (month) {
+          loadProjectedNet({ data: { month: (day ?? today).slice(0, 7) } })
+            .catch(() => null)
+            .then((value) => {
+              projected = { value: (value ?? null) as WeekCalendarResponse["weekProjectedNet"] };
+              if (!live || !calendarIn || mine !== applied) return;
+              setState((prev) => (prev.status === "ready" ? { status: "ready", data: { ...prev.data, weekProjectedNet: projected!.value } } : prev));
+            });
+        }
+        load({ data: { ...(day ? { day } : {}), span, ...(month ? { projectedNet: false } : {}) } })
           .then((data) => {
             if (!live || mine < applied) return;
             applied = mine;
-            setState({ status: "ready", data: data as WeekCalendarResponse });
+            calendarIn = true;
+            const next = data as WeekCalendarResponse;
+            if (!month) { setState({ status: "ready", data: next }); return; }
+            // A background refresh keeps the strips on screen until the new ones land.
+            setState((prev) => ({
+              status: "ready",
+              data: { ...next, weekProjectedNet: projected ? projected.value : background && prev.status === "ready" ? prev.data.weekProjectedNet ?? null : null },
+            }));
           })
           .catch(() => {
             if (!live || mine !== ticket) return;

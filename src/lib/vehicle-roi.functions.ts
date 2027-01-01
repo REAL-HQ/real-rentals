@@ -29,6 +29,10 @@ export const getVehicleRoi = createServerFn({ method: "POST" })
       const { readLivePartnerChargesTimed } = await import("./partner-statement-read.server");
       const { readLiveOwnerPnlFeeLines } = await import("./owner-pnl-fees-read.server");
       const { readExpensePage } = await import("./accounting-expenses.functions");
+      // The toll total read runs alongside the P&L instead of after it (same reads and figures).
+      const tollsRead = readExpensePage(supabaseAdmin as never, { from: null, through: today, vehicleId: null, page: 1, pageSize: 1 }, {
+        readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
+      }).then((page) => page.tollsCents ?? 0, () => 0);
       const pnl = await runOwnerPnlView({
         enabled: true,
         userId: context.userId,
@@ -43,15 +47,7 @@ export const getVehicleRoi = createServerFn({ method: "POST" })
       if (pnl.status !== "ready" || !pnl.view) {
         return { status: "unavailable", reason: pnl.status === "unavailable" ? pnl.reason : "ROI Could Not Be Loaded.", report: null };
       }
-      let tollsCents = 0;
-      try {
-        const page = await readExpensePage(supabaseAdmin as never, { from: null, through: today, vehicleId: null, page: 1, pageSize: 1 }, {
-          readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
-        });
-        tollsCents = page.tollsCents ?? 0;
-      } catch {
-        tollsCents = 0;
-      }
+      const tollsCents = await tollsRead;
       return { status: "ready", report: buildVehicleRoi(pnl.view, tollsCents) };
     }
 
