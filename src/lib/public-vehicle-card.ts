@@ -46,7 +46,7 @@ export function inventoryCardModel(vehicle: PublicVehicle): PublicVehicleCardMod
     rangeLabel: vehicle.miles_per_tank ? `${vehicle.miles_per_tank} miles` : null,
     eligibility: uber.length > 0 ? uber.join(", ") : null,
     // Only a real unit can be in stock, and only when the back office says so.
-    // A future available_from makes it "Available Tue, Jan 5" instead.
+    // A future available_from makes it "Available: Tue, Jan 5" instead.
     availabilityNote: listingBadgeLabel(vehicle),
     availabilityUpcoming: isUpcomingListing(vehicle),
     href: { kind: "vehicle", id: vehicle.id },

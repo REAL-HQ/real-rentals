@@ -9,6 +9,7 @@ import {
   listingBadgeLabel,
   schemaAvailability,
   fleetShownCount,
+  adminUpcomingPill,
   vehicleWord,
   startBeforeAvailableFrom,
   upcomingBadgeLabel,
@@ -19,16 +20,16 @@ import { inventoryCardModel } from "../src/lib/public-vehicle-card";
 const noon = new Date("2027-01-01T17:00:00Z");
 
 describe("dated availability badge", () => {
-  test("future date shows Available Ddd, Mon D", () => {
-    expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-05" }, noon)).toBe("Available Tue, Jan 5");
-    expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-06" }, noon)).toBe("Available Wed, Jan 6");
-    expect(upcomingBadgeLabel({ status: "available", available_from: "2027-01-05" }, noon)).toBe("Available Tue, Jan 5");
+  test("future date shows Available: Ddd, Mon D", () => {
+    expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-05" }, noon)).toBe("Available: Tue, Jan 5");
+    expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-06" }, noon)).toBe("Available: Wed, Jan 6");
+    expect(upcomingBadgeLabel({ status: "available", available_from: "2027-01-05" }, noon)).toBe("Available: Tue, Jan 5");
   });
 
   test("from that day on the normal status display returns", () => {
-    expect(listingBadgeLabel({ status: "available", available_from: "2027-01-01" }, noon)).toBe("Available now");
-    expect(listingBadgeLabel({ status: "available", available_from: "2026-12-20" }, noon)).toBe("Available now");
-    expect(listingBadgeLabel({ status: "available" }, noon)).toBe("Available now");
+    expect(listingBadgeLabel({ status: "available", available_from: "2027-01-01" }, noon)).toBe("Available");
+    expect(listingBadgeLabel({ status: "available", available_from: "2026-12-20" }, noon)).toBe("Available");
+    expect(listingBadgeLabel({ status: "available" }, noon)).toBe("Available");
     // Still in maintenance after the date: no "Available now".
     expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-01" }, noon)).toBeNull();
     expect(listingBadgeLabel({ status: "maintenance" }, noon)).toBeNull();
@@ -38,7 +39,7 @@ describe("dated availability badge", () => {
     // Jan 5 2027 03:30 UTC is still Jan 4, 10:30 PM ET: Jan 5 is upcoming.
     const lateJan4 = new Date("2027-01-05T03:30:00Z");
     expect(easternTodayIso(lateJan4)).toBe("2027-01-04");
-    expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-05" }, lateJan4)).toBe("Available Tue, Jan 5");
+    expect(listingBadgeLabel({ status: "maintenance", available_from: "2027-01-05" }, lateJan4)).toBe("Available: Tue, Jan 5");
     // Jan 5 2027 05:00 UTC is Jan 5, 12:00 AM ET: the date has arrived.
     const startJan5 = new Date("2027-01-05T05:00:00Z");
     expect(easternTodayIso(startJan5)).toBe("2027-01-05");
@@ -57,10 +58,10 @@ describe("dated availability badge", () => {
   test("card model carries the dated badge", () => {
     const base = { id: "9c00f36d-ff88-4e75-9f2f-448319c6598e", make: "Ford", model: "Fusion", status: "maintenance", weekly_rate: 350 } as any;
     const upcoming = inventoryCardModel({ ...base, available_from: "2027-01-05" });
-    expect(upcoming?.availabilityNote).toBe("Available Tue, Jan 5");
+    expect(upcoming?.availabilityNote).toBe("Available: Tue, Jan 5");
     expect(upcoming?.availabilityUpcoming).toBe(true);
     const avail = inventoryCardModel({ ...base, status: "available" });
-    expect(avail?.availabilityNote).toBe("Available now");
+    expect(avail?.availabilityNote).toBe("Available");
     expect(avail?.availabilityUpcoming).toBe(false);
   });
 });
@@ -153,5 +154,30 @@ describe("fleet count plural", () => {
     const fleet = readFileSync("src/routes/fleet.index.tsx", "utf8");
     expect(fleet).toContain("vehicleWord(fleetShownCount(");
     expect(fleet).not.toContain('filtered.length === 1 ? "Vehicle"');
+  });
+});
+
+describe("admin Vehicles list upcoming pill", () => {
+  test("future available_from shows the yellow dated pill", () => {
+    expect(adminUpcomingPill({ status: "maintenance", available_from: "2027-01-05" }, noon)).toEqual({ label: "Available: Tue, Jan 5", variant: "pending" });
+    expect(adminUpcomingPill({ status: "available", available_from: "2027-01-06" }, noon)).toEqual({ label: "Available: Wed, Jan 6", variant: "pending" });
+  });
+  test("from that day on the normal status pill shows", () => {
+    expect(adminUpcomingPill({ status: "maintenance", available_from: "2027-01-01" }, noon)).toBeNull();
+    expect(adminUpcomingPill({ status: "maintenance" }, noon)).toBeNull();
+    // Jan 5 03:30 UTC is still Jan 4 in Eastern time.
+    expect(adminUpcomingPill({ status: "maintenance", available_from: "2027-01-05" }, new Date("2027-01-05T03:30:00Z"))?.label).toBe("Available: Tue, Jan 5");
+    expect(adminUpcomingPill({ status: "maintenance", available_from: "2027-01-05" }, new Date("2027-01-05T05:00:00Z"))).toBeNull();
+  });
+  test("rented, unlisted and retired cars keep their status", () => {
+    expect(adminUpcomingPill({ status: "available", available_from: "2027-01-05", on_rent: true }, noon)).toBeNull();
+    expect(adminUpcomingPill({ status: "archived", available_from: "2027-01-05", archived_at: "2026-12-01" }, noon)).toBeNull();
+    expect(adminUpcomingPill({ status: "rented", available_from: "2027-01-05" }, noon)).toBeNull();
+  });
+  test("list and cards views share the Availability pill, and the dropdown is untouched", () => {
+    const panel = readFileSync("src/components/admin/VehiclesPanel.tsx", "utf8");
+    expect(panel.match(/<Availability v=\{v\} menu=\{listingMenu\(v\)\} \/>/g)?.length).toBe(2);
+    expect(panel).toContain("adminUpcomingPill(v)");
+    expect(panel).toContain('<ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu>');
   });
 });

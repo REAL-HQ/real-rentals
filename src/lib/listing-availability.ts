@@ -2,9 +2,9 @@
  * Dated availability for public listings (vehicles.available_from).
  *
  * A car with available_from after today, counted on the Eastern calendar, is
- * "upcoming": its listing says "Available Tue, Jan 5" and it is not counted
+ * "upcoming": its listing says "Available: Tue, Jan 5" and it is not counted
  * as available now. From that day on (or with no date) the normal status
- * rules apply, and an available car says "Available now".
+ * rules apply, and an available car says "Available".
  *
  * Date-only values are compared as calendar strings, never parsed through
  * `new Date("YYYY-MM-DD")`, so nothing shifts a day around UTC midnight.
@@ -65,22 +65,22 @@ export function isAvailableNowListing(row: ListingAvailabilityInput, now: Date =
   return statusKey(row.status) === "available" && !isUpcomingListing(row, now);
 }
 
-/** "Available Tue, Jan 5" for an upcoming car, otherwise null. */
+/** "Available: Tue, Jan 5" for an upcoming car, otherwise null. */
 export function upcomingBadgeLabel(row: ListingAvailabilityInput, now: Date = new Date()): string | null {
   if (!isUpcomingListing(row, now)) return null;
   const from = availableFromIso(row)!;
   const day = fmtDateWeekday(from);
-  return day ? `Available ${day}` : null;
+  return day ? `Available: ${day}` : null;
 }
 
 /**
  * The public card badge. Upcoming cars get the dated badge, available-now
- * cars get "Available now", everything else gets no badge (as before).
+ * cars get "Available", everything else gets no badge (as before).
  */
 export function listingBadgeLabel(row: ListingAvailabilityInput, now: Date = new Date()): string | null {
   const upcoming = upcomingBadgeLabel(row, now);
   if (upcoming) return upcoming;
-  return isAvailableNowListing(row, now) ? "Available now" : null;
+  return isAvailableNowListing(row, now) ? "Available" : null;
 }
 
 /** Shown on the default "Available Now Only" fleet list: available now or upcoming. */
@@ -142,4 +142,19 @@ export function fleetShownCount<T extends ListingAvailabilityInput>(
 /** "Vehicle" for exactly one, otherwise "Vehicles". */
 export function vehicleWord(count: number): "Vehicle" | "Vehicles" {
   return count === 1 ? "Vehicle" : "Vehicles";
+}
+
+/**
+ * Admin Vehicles list pill (list and cards views). While available_from is
+ * ahead (Eastern time) the status pill reads "Available: Tue, Jan 5" in the
+ * yellow pending style. Otherwise null, and the normal status pill shows.
+ * Display only: the caret and its dropdown are unchanged.
+ */
+export function adminUpcomingPill(
+  row: ListingAvailabilityInput & { on_rent?: boolean | null; archived_at?: string | null },
+  now: Date = new Date(),
+): { label: string; variant: "pending" } | null {
+  if (row.on_rent || row.archived_at) return null;
+  const label = upcomingBadgeLabel(row, now);
+  return label ? { label, variant: "pending" } : null;
 }

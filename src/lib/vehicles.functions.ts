@@ -972,7 +972,7 @@ export const VEHICLE_SECTIONS = {
     "fuel_type",
     "description",
     "status",
-    // Dated availability for the public listing ("Available Tue, Jan 5").
+    // Dated availability for the public listing ("Available: Tue, Jan 5").
     "available_from",
     "partner_id",
     "current_odometer",

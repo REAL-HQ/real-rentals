@@ -42,6 +42,7 @@ import { displayVehicleWord } from "@/lib/display-normalize";
 import { vehiclesListModel, vehiclesListTitle } from "@/lib/vehicles-list-title";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { EmptyState } from "./ui";
+import { adminUpcomingPill } from "@/lib/listing-availability";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
 import { MAINTENANCE_DUE_ENABLED } from "@/lib/maintenance-due";
@@ -190,7 +191,12 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
     ? <VehicleStatusBadge status="retired" label="Retired" />
     : archived
     ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
-    : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
+    : (() => {
+      const upcoming = adminUpcomingPill(v);
+      return upcoming
+        ? <VehicleStatusBadge status={v.status} variant={upcoming.variant} label={upcoming.label} data-availability="upcoming" />
+        : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
+    })();
   return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
 }
 

@@ -4,7 +4,7 @@
 -- What this does, and nothing else:
 -- 1. public.vehicles.available_from: nullable date. When it is set to a day
 --    after today (Eastern time), the public listing shows the car as upcoming
---    ("Available Tue, Jan 5") instead of "Available now", and booking or
+--    ("Available: Tue, Jan 5") instead of "Available", and booking or
 --    agreement start dates before it are refused. NULL means no dated
 --    availability, exactly as before.
 -- 2. public.vehicles_public exposes available_from as its last column. The
