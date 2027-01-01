@@ -197,6 +197,38 @@ export function earningsChartRows(input: {
   });
 }
 
+/**
+ * Which bars the Earnings chart draws (Dolmar, Jan 1 2027: "dont show bars for the entire year unless
+ * 'all months' is selected. by default, only show the current and past months, not future. so when feb is
+ * selected, show Jan also"; and "dont put it in the middle...put it in the first column where that month belongs").
+ *
+ * Every slot stays on the axis, so each bar keeps its own month's (or week's) column and every label stays.
+ * Month view: a selected month ("YYYY-MM") draws bars for January of that year through the selected month;
+ * the later months of that year stay as empty slots with no bar. The default is the current month, so no
+ * future month draws a bar. All Months (null) draws every month, as before.
+ * Week view: the selected week (its Sunday, "YYYY-MM-DD") draws bars for the chart's weeks up to that week;
+ * later weeks stay as empty slots.
+ * All Years draws months of several years with no month selected, so it is unchanged.
+ * An emptied slot has every figure at 0, so it draws no bar, no hover band and no tooltip.
+ */
+export function earningsChartVisibleRows<T extends { key: string }>(rows: readonly T[], selected: string | null | undefined): T[] {
+  if (!selected) return [...rows];
+  const month = /^\d{4}-\d{2}$/.test(selected);
+  const week = /^\d{4}-\d{2}-\d{2}$/.test(selected);
+  if (!month && !week) return [...rows];
+  const year = selected.slice(0, 4);
+  const hidden = (key: string) =>
+    month
+      ? key.length === 7 && key.slice(0, 4) === year && key > selected
+      : key.length === 10 && key > selected;
+  return rows.map((row) => {
+    if (!hidden(row.key)) return row;
+    const empty: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+    for (const [field, value] of Object.entries(empty)) if (typeof value === "number") empty[field] = 0;
+    return empty as T;
+  });
+}
+
 /** Green Actual Net segment: never negative. A loss month draws $0 here. */
 export function actualNetBarCents(collectedCents: number, expensesCents: number): number {
   return Math.max(0, collectedCents - Math.max(0, expensesCents));
