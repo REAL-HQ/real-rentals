@@ -42,7 +42,9 @@ import { FadeUp } from "./FadeUp";
 import { fmtDate as formatDate } from "@/lib/date-format";
 import { APPLY_PROGRESS_ENABLED } from "@/lib/apply-progress";
 import { UPLOAD_PRECHECK_ENABLED } from "@/lib/upload-precheck";
-import { APPLY_VEHICLE_PREFILL_ENABLED } from "@/lib/apply-vehicle-prefill";
+import { APPLY_VEHICLE_PREFILL_ENABLED, storedBookingVehicle } from "@/lib/apply-vehicle-prefill";
+import { supabase } from "@/integrations/supabase/client";
+import { earliestStartIso } from "@/lib/listing-availability";
 import { APPLICATION_RESUME_ENABLED } from "@/lib/application-resume-flag";
 import { APPLICATION_LOCKED_MESSAGE, APPLICATION_LOCKED_NEXT_STEP } from "@/lib/application-edit-status";
 import { PROFILE_ALL_SET_BODY, PROFILE_ALL_SET_HEADING, PROFILE_CAR_HINT } from "@/lib/returning-applicant";
@@ -130,6 +132,7 @@ function fieldsFor(phase: Phase, s: WizardState): Record<string, unknown> {
       return {
         vehicle_size: s.vehicle_size,
         pickup_date: s.pickup_date,
+        preferred_vehicle_id: storedBookingVehicle(),
         expected_duration: s.expected_duration,
         city: s.city,
         state: s.state,
@@ -1135,8 +1138,30 @@ function RentalStep({ state, update, saving, onNext }: StepProps & { onNext: () 
   // form, not from this screen. Captured once so the note does not linger after
   // they have picked a new date themselves.
   const [carriedDate] = useState(() => Boolean(state.pickup_date));
-  const canNext = !!state.vehicle_size && !!state.pickup_date && !!state.expected_duration;
   const today = etToday();
+  // Dated availability: when the applicant came from a car's "Book This Car",
+  // days before that car's available_from cannot be picked.
+  const [carAvailableFrom, setCarAvailableFrom] = useState<string | null>(null);
+  useEffect(() => {
+    const carId = storedBookingVehicle();
+    if (!carId) return;
+    let active = true;
+    supabase
+      .from("vehicles_public")
+      .select("available_from")
+      .eq("id", carId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        setCarAvailableFrom(earliestStartIso(data as { available_from?: string | null }));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const pickupMin = carAvailableFrom && carAvailableFrom > today ? carAvailableFrom : today;
+  const pickupTooEarly = Boolean(carAvailableFrom && state.pickup_date && state.pickup_date < carAvailableFrom);
+  const canNext = !!state.vehicle_size && !!state.pickup_date && !!state.expected_duration && !pickupTooEarly;
   const place = [state.city, state.state].filter(Boolean).join(", ");
 
   return (
@@ -1203,7 +1228,8 @@ function RentalStep({ state, update, saving, onNext }: StepProps & { onNext: () 
           </span>
           <input
             type="date"
-            min={today}
+            min={pickupMin}
+            data-booking-min={pickupMin}
             value={state.pickup_date ?? ""}
             onChange={(e) => update("pickup_date", e.target.value || null)}
             className="mt-1.5 w-full min-h-11 scroll-mb-28 rounded-lg border border-border bg-white px-3 text-base"

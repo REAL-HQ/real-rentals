@@ -10,6 +10,7 @@ import { inventoryCardModel } from "@/lib/public-vehicle-card";
 import { PUBLIC_AVAILABILITY_ENABLED, isAvailableNow, publicAvailability } from "@/lib/public-availability";
 import { FLEET_FILTERS_ENABLED } from "@/lib/fleet-filters";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
+import { isAvailableNowListing, isListedByDefault, isUpcomingListing } from "@/lib/listing-availability";
 import { FadeUp } from "@/components/site/FadeUp";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -290,7 +291,9 @@ function FleetPage() {
         return (
           (make === "all" || v.make === make) &&
           categories[cat] &&
-          (!onlyAvail || v.status === "available")
+          // Default "Available Now Only" also lists upcoming cars (future
+          // available_from), which are shown but not counted as available now.
+          (!onlyAvail || isListedByDefault(v))
         );
       });
   const filtered = rows.filter((v) => !(PUBLIC_AVAILABILITY_ENABLED && availableOnly && !isAvailableNow(v)));
@@ -437,7 +440,7 @@ function FleetPage() {
             {/* "Available" only when the filter actually restricts to available
                 units. With the box unchecked this list includes rented and
                 down vehicles, and calling them available was a false claim. */}
-            Showing <span className="font-semibold">{filtered.length}</span>
+            Showing <span className="font-semibold">{FLEET_FILTERS_ENABLED !== true && onlyAvail && filtered.some((v) => isUpcomingListing(v)) ? filtered.filter((v) => isAvailableNowListing(v)).length : filtered.length}</span>
             {FLEET_FILTERS_ENABLED === true ? (fleetFilters.availableOnly ? " Available " : " ") : (onlyAvail ? " Available " : " ")}
             {filtered.length === 1 ? "Vehicle" : "Vehicles"}
           </div>
