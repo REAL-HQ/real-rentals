@@ -272,3 +272,15 @@ export function legacyPaymentsSearch(
  * Reimbursement live in the global Add menu (CREATE_ACTIONS in nav-config),
  * which opens Accounting with `add=1` on the matching subtab.
  */
+
+/**
+ * Whether an Earnings tab shows the P&L (cards, toolbar totals or the Overview report) and so needs the
+ * P&L and toll totals reads. Payments (apart from its Collected history, which lists the P&L's income
+ * lines), Performance, Pricing and ROI load their own figures and never show the P&L, so they skip those
+ * reads (Dolmar t1527u, Jan 1 2027: every Earnings tab was slow because each one also listed Stripe).
+ */
+export function accountingViewReadsPnl(view: AccountingView, paymentsOps: boolean): boolean {
+  if (view === "performance" || view === "pricing" || view === "vehicle_roi") return false;
+  if (view === "payments") return !paymentsOps;
+  return true;
+}
