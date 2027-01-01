@@ -31,6 +31,7 @@ import { earningsPageDates, earningsPageWindow } from "@/lib/earnings-page-scope
 import { buildWeeklyHub, chartWeekSpan, chartWeekStarts, earningsWeekTitle, weekStartOf } from "@/lib/earnings-week";
 import { weekChartFigures } from "@/lib/earnings-week-chart";
 import { withoutVehiclePurchaseExpenses } from "@/lib/earnings-operating";
+import { rentersLabel } from "@/lib/revenue-renters";
 import { useEarningsOutlook } from "@/lib/use-earnings-outlook";
 import { useMoneyRefreshTick, useShownPair } from "@/lib/money-refresh";
 import { EarningsChart } from "./EarningsChart";
@@ -81,10 +82,12 @@ export type EarningsKpis = {
   projectedCars?: number | null;
   /** Cars with Upcoming or Overdue rent in the period (Upcoming). Null while the outlook is unknown. */
   upcomingCars?: number | null;
+  /** Distinct renters with counted revenue in the period (Revenue). Null when unknown; the pill is hidden at 0. */
+  revenueRenters?: number | null;
 };
 
 /** The cards' figures, straight from the page's one statement. No math here: every value is a field of the shared metrics. */
-export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents: number | null; reserveCents?: number | null; cars?: CarCounts | null }): EarningsKpis {
+export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents: number | null; reserveCents?: number | null; cars?: CarCounts | null; revenueRenters?: number | null }): EarningsKpis {
   return {
     revenueCents: period.revenueCents,
     expensesCents: period.expensesCents,
@@ -95,6 +98,7 @@ export function kpisFromStatement(period: EarningsMetrics, extra: { refundsCents
     actualCars: extra.cars?.actual ?? null,
     upcomingCars: extra.cars?.upcoming ?? null,
     projectedCars: extra.cars?.projected ?? null,
+    revenueRenters: extra.revenueRenters ?? null,
   };
 }
 
@@ -535,6 +539,7 @@ export const ACTUAL_CARS_HELP = "Cars rented so far this period.";
 export const PROJECTED_CARS_HELP = "Cars rented this period, plus cars with rent still due, including reservations.";
 export const UPCOMING_CARS_HELP = "Cars with rent still due this period, including reservations.";
 export const carsLabel = (n: number) => (n === 1 ? "1 Car" : n + " Cars");
+export const REVENUE_RENTERS_HELP = "Renters with revenue this period.";
 
 function KpiRow({
   allYears = false,
@@ -588,7 +593,8 @@ function KpiRow({
   const showOverdue = overdue != null && overdue !== 0;
   const detailLines = 1;
   // Any count on screen: every card then keeps the narrow count line (see KpiCard).
-  const anyCount = !loading && (kpis?.actualCars != null || kpis?.upcomingCars != null || kpis?.projectedCars != null);
+  const revenueRenters = !loading && kpis?.revenueRenters != null && kpis.revenueRenters > 0 ? kpis.revenueRenters : null;
+  const anyCount = !loading && (kpis?.actualCars != null || kpis?.upcomingCars != null || kpis?.projectedCars != null || revenueRenters != null);
   return (
     <div className={KPI_ROW_CONTAINER_CLASS} data-testid="earnings-kpis-container">
     <div className={KPI_ROW_GRID_CLASS} data-testid="earnings-kpis">
@@ -600,6 +606,7 @@ function KpiRow({
         value={loading ? null : money(scoped.grossCents, !loading && !kpis)}
         loading={loading}
         detailSlot={showOverdue ? detailLines : false} countSlot={anyCount}
+        renters={revenueRenters}
       />
       <KpiCard id="expenses" label="Expenses" tone="red" help={EXPENSES_HELP} value={loading ? null : money(scoped.expensesCents, !loading && !kpis)} loading={loading} detailSlot={showOverdue ? detailLines : false} countSlot={anyCount} />
       <KpiCard
@@ -652,7 +659,10 @@ function KpiCard({
   detailSlot = false,
   count = null,
   countSlot = false,
+  renters = null,
 }: {
+  /** Revenue card: distinct renters behind the Revenue number. Shown like the Cars pill. */
+  renters?: number | null;
   /** True when any card in the row shows a count, so a card without one still keeps the narrow count line. */
   countSlot?: boolean;
   /** How many cars are behind this card's number. */
@@ -720,6 +730,7 @@ function KpiCard({
         <>
           <HelpTip label={label} help={help} color={palette.title} />
           {count ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-cars-title"><CarCount n={count.n} help={count.help} filled={false} tone={cardTone} /></span> : null}
+          {renters ? <span className={"ml-auto hidden shrink-0 @[1120px]:block"} data-testid="earnings-kpi-renters-title"><CarCount n={renters} help={REVENUE_RENTERS_HELP} filled={false} tone={cardTone} label={rentersLabel(renters)} testId="earnings-kpi-renters" /></span> : null}
         </>
       }
       icon={Icon}
@@ -738,6 +749,7 @@ function KpiCard({
           {countSlot ? (
             <div className={KPI_DETAIL_LINE_CLASS + " @[1120px]:hidden"} data-kpi-count-slot="true">
               {count ? <span data-testid="earnings-kpi-cars-line"><CarCount n={count.n} help={count.help} filled={false} tone={cardTone} plain /></span> : null}
+              {renters ? <span data-testid="earnings-kpi-renters-line"><CarCount n={renters} help={REVENUE_RENTERS_HELP} filled={false} tone={cardTone} plain label={rentersLabel(renters)} testId="earnings-kpi-renters" /></span> : null}
             </div>
           ) : null}
         </>
@@ -771,9 +783,9 @@ function OverdueLine({ cents, help, onOpen }: { cents: number; help: string; onO
 }
 
 /** "7 Cars": a small count. Tap or hover says what it counts. On the filled card it is dark on a light tint; on a pastel card it uses that card's own tint, text and border. */
-function CarCount({ n, help, filled, tone, plain = false }: { n: number; help: string; filled: boolean; tone?: KpiCardTone; plain?: boolean }) {
+function CarCount({ n, help, filled, tone, plain = false, label: labelText, testId = "earnings-kpi-cars" }: { n: number; help: string; filled: boolean; tone?: KpiCardTone; plain?: boolean; label?: string; testId?: string }) {
   const [open, setOpen] = useState(false);
-  const label = carsLabel(n);
+  const label = labelText ?? carsLabel(n);
   const palette = tone ? KPI_CARD_TONES[tone] : null;
   const pill = filled
     ? { background: "rgba(17,17,20,0.12)", color: STATUS_ON_FILL }
@@ -791,7 +803,7 @@ function CarCount({ n, help, filled, tone, plain = false }: { n: number; help: s
             aria-label={label}
             style={plain ? text : pill}
             className={plain ? "whitespace-nowrap text-[12px] font-semibold leading-4 tabular-nums" : `inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-none tabular-nums${filled || !palette ? "" : " border"}`}
-            data-testid="earnings-kpi-cars"
+            data-testid={testId}
           >
             {label}
           </button>
