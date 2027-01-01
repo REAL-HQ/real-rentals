@@ -197,6 +197,29 @@ export function earningsChartRows(input: {
   });
 }
 
+/**
+ * Which bars the Earnings chart draws (Dolmar, Jan 1 2027: "dont show bars for the entire year unless
+ * 'all months' is selected. by default, only show the current and past months, not future. so when feb is
+ * selected, show Jan also").
+ *
+ * Month view: a selected month ("YYYY-MM") draws January of that year through the selected month. The default
+ * is the current month, so no future month is drawn. All Months (null) draws every month, as before.
+ * Week view: the selected week (its Sunday, "YYYY-MM-DD") draws the chart's weeks up to that week. Week mode
+ * has no All choice, and the chart never holds a week after the current one.
+ * All Years draws months of several years with no month selected, so it is unchanged.
+ */
+export function earningsChartVisibleRows<T extends { key: string }>(rows: readonly T[], selected: string | null | undefined): T[] {
+  if (!selected) return [...rows];
+  if (/^\d{4}-\d{2}$/.test(selected)) {
+    const year = selected.slice(0, 4);
+    return rows.filter((row) => !(row.key.length === 7 && row.key.slice(0, 4) === year && row.key > selected));
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(selected)) {
+    return rows.filter((row) => !(row.key.length === 10 && row.key > selected));
+  }
+  return [...rows];
+}
+
 /** Green Actual Net segment: never negative. A loss month draws $0 here. */
 export function actualNetBarCents(collectedCents: number, expensesCents: number): number {
   return Math.max(0, collectedCents - Math.max(0, expensesCents));

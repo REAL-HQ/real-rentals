@@ -18,6 +18,7 @@ import {
   chartScale,
   chartTopSegment,
   earningsChartRows,
+  earningsChartVisibleRows,
   formatAxis,
   formatEarnings,
   formatNegative,
@@ -118,7 +119,9 @@ export function EarningsChart({
   currentMonth?: string | null;
   onSelectMonth?: (month: string) => void;
 }) {
-  const data = useMemo(() => earningsChartRows({ hub, outlook, expensesByMonth, metricsByMonth }), [hub, outlook, expensesByMonth, metricsByMonth]);
+  const allRows = useMemo(() => earningsChartRows({ hub, outlook, expensesByMonth, metricsByMonth }), [hub, outlook, expensesByMonth, metricsByMonth]);
+  // Jan through the selected month (or week), unless All Months is selected: earningsChartVisibleRows.
+  const data = useMemo(() => earningsChartVisibleRows(allRows, selectedMonth), [allRows, selectedMonth]);
   const scale = chartScale(Math.max(0, ...data.map(chartBarTopCents)));
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
