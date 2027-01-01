@@ -120,7 +120,8 @@ export function EarningsChart({
   onSelectMonth?: (month: string) => void;
 }) {
   const allRows = useMemo(() => earningsChartRows({ hub, outlook, expensesByMonth, metricsByMonth }), [hub, outlook, expensesByMonth, metricsByMonth]);
-  // Jan through the selected month (or week), unless All Months is selected: earningsChartVisibleRows.
+  // Bars only for Jan through the selected month (or up to the selected week), unless All Months is selected;
+  // later slots stay on the axis, empty, so each bar keeps its own column: earningsChartVisibleRows.
   const data = useMemo(() => earningsChartVisibleRows(allRows, selectedMonth), [allRows, selectedMonth]);
   const scale = chartScale(Math.max(0, ...data.map(chartBarTopCents)));
   const box = useRef<HTMLDivElement>(null);
