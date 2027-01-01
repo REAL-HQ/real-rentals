@@ -10,7 +10,7 @@ import { inventoryCardModel } from "@/lib/public-vehicle-card";
 import { PUBLIC_AVAILABILITY_ENABLED, isAvailableNow, publicAvailability } from "@/lib/public-availability";
 import { FLEET_FILTERS_ENABLED } from "@/lib/fleet-filters";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
-import { isAvailableNowListing, isListedByDefault, isUpcomingListing } from "@/lib/listing-availability";
+import { fleetShownCount, isListedByDefault, vehicleWord } from "@/lib/listing-availability";
 import { FadeUp } from "@/components/site/FadeUp";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -440,9 +440,9 @@ function FleetPage() {
             {/* "Available" only when the filter actually restricts to available
                 units. With the box unchecked this list includes rented and
                 down vehicles, and calling them available was a false claim. */}
-            Showing <span className="font-semibold">{FLEET_FILTERS_ENABLED !== true && onlyAvail && filtered.some((v) => isUpcomingListing(v)) ? filtered.filter((v) => isAvailableNowListing(v)).length : filtered.length}</span>
+            Showing <span className="font-semibold">{fleetShownCount(filtered, FLEET_FILTERS_ENABLED === true ? fleetFilters.availableOnly : onlyAvail)}</span>
             {FLEET_FILTERS_ENABLED === true ? (fleetFilters.availableOnly ? " Available " : " ") : (onlyAvail ? " Available " : " ")}
-            {filtered.length === 1 ? "Vehicle" : "Vehicles"}
+            {vehicleWord(fleetShownCount(filtered, FLEET_FILTERS_ENABLED === true ? fleetFilters.availableOnly : onlyAvail))}
           </div>
         </FadeUp>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">

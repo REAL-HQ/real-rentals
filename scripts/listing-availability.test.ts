@@ -8,6 +8,8 @@ import {
   isUpcomingListing,
   listingBadgeLabel,
   schemaAvailability,
+  fleetShownCount,
+  vehicleWord,
   startBeforeAvailableFrom,
   upcomingBadgeLabel,
 } from "../src/lib/listing-availability";
@@ -81,7 +83,7 @@ describe("upcoming vs available counts", () => {
   test("fleet page and homepage use those rules", () => {
     const fleet = readFileSync("src/routes/fleet.index.tsx", "utf8");
     expect(fleet).toContain("!onlyAvail || isListedByDefault(v)");
-    expect(fleet).toContain("filtered.filter((v) => isAvailableNowListing(v)).length");
+    expect(fleet).toContain("fleetShownCount(filtered,");
     const home = readFileSync("src/routes/index.tsx", "utf8");
     expect(home).toContain("isAvailableNowListing(");
   });
@@ -125,5 +127,31 @@ describe("booking and agreement start blocking", () => {
     ]) {
       expect(readFileSync(f, "utf8")).toMatch(/availableFromStartRefusal|assertStartOnOrAfterAvailableFrom/);
     }
+  });
+});
+
+describe("fleet count plural", () => {
+  const avail = { status: "available", available_from: null };
+  const up1 = { status: "maintenance", available_from: "2027-01-05" };
+  const up2 = { status: "maintenance", available_from: "2027-01-06" };
+  const label = (rows: Array<{ status: string; available_from: string | null }>, only = true) => {
+    const n = fleetShownCount(rows, only, noon);
+    return `Showing ${n} ${only ? "Available " : ""}${vehicleWord(n)}`;
+  };
+  test("one available now plus upcoming reads Vehicle", () => {
+    expect(label([avail, up1, up2, up1])).toBe("Showing 1 Available Vehicle");
+  });
+  test("several available now reads Vehicles", () => {
+    expect(label([avail, avail, up1])).toBe("Showing 2 Available Vehicles");
+  });
+  test("no upcoming keeps counting every card", () => {
+    expect(label([avail])).toBe("Showing 1 Available Vehicle");
+    expect(label([avail, avail])).toBe("Showing 2 Available Vehicles");
+    expect(label([avail, up1], false)).toBe("Showing 2 Vehicles");
+  });
+  test("fleet page uses the shown count for the plural", () => {
+    const fleet = readFileSync("src/routes/fleet.index.tsx", "utf8");
+    expect(fleet).toContain("vehicleWord(fleetShownCount(");
+    expect(fleet).not.toContain('filtered.length === 1 ? "Vehicle"');
   });
 });

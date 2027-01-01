@@ -122,3 +122,24 @@ export function availableFromRefusal(row: ListingAvailabilityInput): string {
   const from = availableFromIso(row);
   return from ? `Available From ${fmtDateWeekday(from)}` : "Available From";
 }
+
+/**
+ * The number the fleet page prints in "Showing N ...". With the default
+ * "Available Now Only" filter and upcoming cars in the list, it counts only
+ * cars available now; otherwise it counts every card shown.
+ */
+export function fleetShownCount<T extends ListingAvailabilityInput>(
+  filtered: T[],
+  availableOnly: boolean,
+  now: Date = new Date(),
+): number {
+  if (availableOnly && filtered.some((v) => isUpcomingListing(v, now))) {
+    return filtered.filter((v) => isAvailableNowListing(v, now)).length;
+  }
+  return filtered.length;
+}
+
+/** "Vehicle" for exactly one, otherwise "Vehicles". */
+export function vehicleWord(count: number): "Vehicle" | "Vehicles" {
+  return count === 1 ? "Vehicle" : "Vehicles";
+}

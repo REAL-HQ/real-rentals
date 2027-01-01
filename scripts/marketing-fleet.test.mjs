@@ -404,8 +404,8 @@ ok(
 console.log("\nfleet page keeps its count honest");
 
 ok(
-  /Showing <span className="font-semibold">\{[^<]*filtered\.length\}<\/span>/.test(fleet) &&
-    /filtered\.filter\(\(v\) => isAvailableNowListing\(v\)\)\.length/.test(fleet),
+  /Showing <span className="font-semibold">\{fleetShownCount\(filtered,/.test(fleet) || /Showing <span className="font-semibold">\{filtered\.length\}<\/span>/.test(fleet) &&
+    /fleetShownCount\(filtered,/.test(fleet),
   "the visible count still counts live inventory only",
 );
 ok(
