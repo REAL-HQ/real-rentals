@@ -8,7 +8,7 @@ import { representativePhoto, type PublicVehicleCardModel } from "@/lib/marketin
 import { inventoryCardModel, type PublicVehicle } from "@/lib/public-vehicle-card";
 import { VehicleSpecGrid, fuelDisplay } from "@/components/site/VehicleSpecGrid";
 import { VEHICLE_DETAIL_PAGE_ENABLED } from "@/lib/vehicle-detail";
-import { PUBLIC_OVERLAY_AVAILABLE, PUBLIC_OVERLAY_FUEL } from "@/lib/public-overlay-badges";
+import { PUBLIC_OVERLAY_AVAILABLE, PUBLIC_OVERLAY_FUEL, PUBLIC_OVERLAY_PENDING } from "@/lib/public-overlay-badges";
 
 /**
  * One merchandising card.
@@ -48,7 +48,10 @@ export function VehicleCard({ model }: { model: PublicVehicleCardModel }) {
         {/* Only rendered when inventory proves it. A representative type is
             never "in stock" — see marketing-fleet.ts. */}
         {model.availabilityNote && (
-          <span className={`absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${PUBLIC_OVERLAY_AVAILABLE}`}>
+          <span
+            data-availability={model.availabilityUpcoming ? "upcoming" : "now"}
+            className={`absolute top-2 left-2 z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] ${model.availabilityUpcoming ? PUBLIC_OVERLAY_PENDING : PUBLIC_OVERLAY_AVAILABLE}`}
+          >
             <BadgeCheck className="w-3 h-3" strokeWidth={2} />
             {model.availabilityNote}
           </span>
