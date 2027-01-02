@@ -194,9 +194,10 @@ describe("every assignment entry point is wired", () => {
   test("team can edit the date from the pill or the status menu, and the save refuses a date after the assigned start", () => {
     const panel = src("src/components/admin/VehiclesPanel.tsx");
     expect(panel).toContain('data-testid="available-from-pill"');
-    expect(panel).toContain('data-testid="available-from-menu-item"');
-    expect(panel).toContain(">\n          Clear\n");
-    expect(panel).toContain('intended: ["available_from"]');
+    // Jan 2 2027: the separate Available From item is gone; Available opens the date box.
+    expect(panel).not.toContain('data-testid="available-from-menu-item"');
+    expect(src("src/components/admin/AvailableDateEditor.tsx")).toContain("Clear");
+    expect(src("src/lib/vehicles.functions.ts")).toContain("planAvailableChoice(before, data.day, easternTodayIso())");
     const vf = src("src/lib/vehicles.functions.ts");
     expect(vf).toContain("earliestAssignedStart(supabaseAdmin, data.id)");
     // Available From alone is Coordinator+ (the whole team); anything else is Manager+.

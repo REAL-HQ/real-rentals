@@ -21,6 +21,7 @@ import {
   Check,
   CircleAlert,
   Building2,
+
 } from "lucide-react";
 import {
   updateVehicleSections,
@@ -32,6 +33,7 @@ import { getVehicleFinance, saveVehicleFinance } from "@/lib/vehicle-finance.fun
 import { readStoredExperience } from "@/lib/experience";
 import { checkVin, normalizeVin } from "@/lib/vin";
 import { Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
+import { StatusChoiceWithAvailable } from "./AvailableDateEditor";
 import { MicroLabel } from "./ui";
 import { fmtDateTime } from "@/lib/date-format";
 import { usStateOptions } from "@/lib/us-states";
@@ -470,18 +472,17 @@ export function VehicleEditorDrawer({
 
             <Sub>Operations</Sub>
             <Grid>
-              <Choice
-                label="Status"
+              <StatusChoiceWithAvailable
+                id={String(v.id)}
                 value={str("status")}
-                onChange={(x) => set("identity", "status", x)}
-                vehicleStatus
+                availableFrom={day("available_from")}
                 options={VEHICLE_STATUSES.map((s) => ({ value: s.value, label: s.label }))}
+                onChange={(x) => set("identity", "status", x)}
+                onApply={(status, from) => {
+                  if (status !== null) set("identity", "status", status);
+                  set("identity", "available_from", from);
+                }}
                 hint="Taking a car out of the fleet is refused while a rental is active."
-              />
-              <DateInput
-                label="Available From"
-                value={day("available_from")}
-                onChange={(x) => set("identity", "available_from", x)}
               />
               <NumberField
                 label="Odometer"

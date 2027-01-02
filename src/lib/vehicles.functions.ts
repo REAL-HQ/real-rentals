@@ -1606,6 +1606,57 @@ export const updateVehicleSection = createServerFn({ method: "POST" })
   });
 
 /**
+ * The single "Available" choice (Vehicles status menu, Cards, profile editor).
+ * `day` is the picked date, or null to clear a future date. The server works
+ * out the change (src/lib/available-choice.ts): today makes the car Available
+ * now and clears available_from (Reserved and Pending Reservation keep their
+ * status), a later day keeps the status and sets available_from, and an
+ * earlier day is refused. Coordinator and up, like editing Available From.
+ * Writes through applySection, so the rental-ready rules, the assigned Start
+ * Date rule and the audit entry are the same as the editor.
+ */
+export const setVehicleAvailability = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        day: z.string().max(10).nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<SectionResult> => {
+    const actor = await requireStaff(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { planAvailableChoice } = await import("@/lib/available-choice");
+    const { easternTodayIso } = await import("@/lib/listing-availability");
+    const { data: before } = await supabaseAdmin
+      .from("vehicles")
+      .select("id,status,available_from,archived_at")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!before) return { ok: false, error: "That vehicle no longer exists." };
+    const status = String(before.status ?? "").toLowerCase();
+    if (before.archived_at || ["archived", "retired", "sold", "rented"].includes(status)) {
+      return { ok: false, error: "This car's availability can't be changed here." };
+    }
+    const { count } = await supabaseAdmin
+      .from("rentals")
+      .select("id", { count: "exact", head: true })
+      .eq("vehicle_id", data.id)
+      .eq("status", "active");
+    if ((count ?? 0) > 0) return { ok: false, error: "This vehicle is on an active rental. End the rental first." };
+    const plan = planAvailableChoice(before, data.day, easternTodayIso());
+    if (!plan.ok) return { ok: false, error: plan.error, field: "available_from" };
+    return applySection(supabaseAdmin, actor, {
+      id: data.id,
+      section: "identity",
+      values: plan.values,
+      intended: plan.intended,
+    });
+  });
+
+/**
  * Save several sections at once, for the whole-vehicle editor.
  *
  * Sections apply in order and the first failure stops the run, naming the
