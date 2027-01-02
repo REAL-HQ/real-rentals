@@ -123,8 +123,10 @@ function alreadyLateFee(items: readonly any[], rentalId: string, dueDate: string
  * same missed rent's late fee a second time. Void and uncollectible add-ons do
  * not count.
  */
-async function existingAddonLateFees(stripe: StripeLike, customerId: string, rentalId: string, dueDate: string): Promise<number> {
+async function existingAddonLateFees(stripe: StripeLike, customerId: string, rentalId: string, dueDate: string): Promise<number | null> {
   if (!stripe.invoices?.list) return 0;
+  // A failed lookup returns null (unknown), never 0: treating it as "no add-on yet" raised a
+  // second full late-fee invoice on top of an open one. The caller then adds nothing.
   try {
     const listed = await stripe.invoices.list({ customer: customerId, limit: 100 });
     let total = 0;
@@ -138,8 +140,9 @@ async function existingAddonLateFees(stripe: StripeLike, customerId: string, ren
       total = r2(total + Math.max(0, Number(inv.total ?? inv.amount_due ?? 0) / 100));
     }
     return total;
-  } catch {
-    return 0;
+  } catch (err: any) {
+    console.error("[invoice-sync] add-on late fee lookup failed; no late fee added", String(err?.message ?? err ?? ""));
+    return null;
   }
 }
 
@@ -323,8 +326,9 @@ export async function syncInvoiceAdjustments(
   const wantFees = r2(Math.max(0, input.lateFeesOwed));
   const itemsOnInvoice = alreadyLateFee(allItems, input.rentalId, input.dueDate, input.throughDate, String(invoice.id), invoice.number ? String(invoice.number) : null);
   const addonFees = await existingAddonLateFees(stripe, input.customerId, input.rentalId, input.dueDate);
-  const haveFees = r2(itemsOnInvoice + addonFees);
-  const feeDelta = r2(Math.max(0, wantFees - haveFees));
+  const haveFees = r2(itemsOnInvoice + (addonFees ?? 0));
+  // Add-on lookup failed: hold. Never bill a late fee we cannot prove is not billed already.
+  const feeDelta = addonFees == null ? 0 : r2(Math.max(0, wantFees - haveFees));
 
   if (feeDelta > 0.004) {
     const metadata = {

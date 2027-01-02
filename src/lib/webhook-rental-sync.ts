@@ -65,6 +65,35 @@ export function lateFeeAddonRentalId(invoice: any): string | null {
   return UUID.test(id) ? id : null;
 }
 
+/** The rent week (YYYY-MM-DD) a late-fee add-on invoice bills fees for (metadata due_date). */
+export function lateFeeAddonDueDate(invoice: any): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(invoice?.metadata?.due_date ?? ""));
+  if (m) return m[1]!;
+  const lines: any[] = Array.isArray(invoice?.lines?.data) ? invoice.lines.data : [];
+  for (const l of lines) {
+    const x = /^(\d{4}-\d{2}-\d{2})/.exec(String(l?.metadata?.due_date ?? ""));
+    if (x) return x[1]!;
+  }
+  return null;
+}
+
+/**
+ * Which row, among one rental's rows for the add-on's rent week, holds the fee the add-on
+ * invoice collects: an open late_fee row split off when the rent was paid first (the fee on
+ * its own row), else the open rent row whose late_fees hold it. Never a paid, void, waived or
+ * refunded row, and never a row another invoice already settled. Null when none qualifies.
+ */
+export function pickLateFeeAddonTarget(rows: readonly any[], invoiceId: string): any | null {
+  const closed = new Set(["paid", "refunded", "void", "waived", "collections"]);
+  const open = (rows ?? []).filter((r) => r && !closed.has(String(r.status ?? "").toLowerCase()));
+  const feeRows = open.filter((r) => String(r.type ?? "") === "late_fee" && (!r.stripe_invoice_id || String(r.stripe_invoice_id) === invoiceId) && Number(r.amount ?? 0) > 0);
+  if (feeRows.length) return feeRows[0];
+  const rentRows = open
+    .filter((r) => String(r.type ?? "rent") === "rent" && Number(r.late_fees ?? 0) > 0.004)
+    .sort((a, b) => Number(b.late_fees ?? 0) - Number(a.late_fees ?? 0));
+  return rentRows[0] ?? null;
+}
+
 /** Dollars a paid late-fee add-on invoice collected. */
 export function lateFeeAddonPaidDollars(invoice: any): number {
   const cents = Number(invoice?.amount_paid ?? 0) || Number(invoice?.total ?? 0) || Number(invoice?.amount_due ?? 0);
