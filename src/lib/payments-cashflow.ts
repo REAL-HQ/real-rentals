@@ -134,7 +134,7 @@ function upcomingPassThroughFor(args: {
     return due >= today && due <= monthThrough;
   }))) {
     const got = collectedOn(p);
-    if (!got || got.day < args.monthFrom || got.day > today) continue;
+    if (!got || got.day > today) continue;
     if (chargeKindOf(p) === "deposit") continue;
     includedPassThrough -= passThroughCentsOf(p, Math.round(got.net * 100), index);
   }
@@ -362,7 +362,8 @@ export function buildPaymentsCashflowSummary(input: {
     const bal = p.balanceDue == null || p.balanceDue === "" ? Number(p.amount ?? 0) : Number(p.balanceDue);
     if (bal > 0.004) upcoming += bal;
   }
-  // Subtract prepaid rent (and other charges that were counted as Upcoming) already collected.
+  // Subtract prepaid rent (and other charges that were counted as Upcoming) already collected, whenever it
+  // was paid: a week due this month and paid last month (Lisette's Jan 1 week, paid Dec 31) is not Upcoming.
   // Reservation Fees and deposits were never Upcoming, so they are left out of this subtraction.
   const collectedTowardUpcoming = collectedFullInRange(
     ledgerPayments.filter((p) => {
@@ -371,7 +372,7 @@ export function buildPaymentsCashflowSummary(input: {
       const due = String(p.dueDate ?? "").slice(0, 10);
       return due >= today && due <= month.through;
     }),
-    month.from,
+    "0000-01-01",
     today,
   ).total;
   upcoming = money(Math.max(0, upcoming - collectedTowardUpcoming));

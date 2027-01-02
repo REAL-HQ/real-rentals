@@ -26,7 +26,22 @@ export type ConsistencyInput = {
   paymentsUpcomingCents: number;
   /** Pass-through principal inside Payments Upcoming. Overview Upcoming counts only our fee. */
   upcomingPassThroughCents?: number;
+  /**
+   * Payments Upcoming is always today's month, from today to month end. Overview Upcoming is the period in view.
+   * They describe the same money only when the period runs from today (or earlier) through the end of today's month.
+   * False for a past month or year, a future period, and a week: then the Upcoming check is skipped.
+   */
+  upcomingComparable?: boolean;
 };
+
+/** True when the period in view holds all of Payments Upcoming: it starts on or before today and ends on or after today's month end. */
+export function upcomingComparable(from: string, through: string, today: string): boolean {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(from) || !day.test(through) || !day.test(today)) return false;
+  const lastDay = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+  const monthEnd = today.slice(0, 7) + "-" + String(lastDay).padStart(2, "0");
+  return from <= today && through >= monthEnd;
+}
 
 import { paymentPassThrough, type PassThroughIndex } from "./pass-through";
 
@@ -75,7 +90,7 @@ export function earningsConsistency(input: ConsistencyInput): ConsistencyMismatc
   if (!near(input.calendarCashCents, input.paymentsCollectedCents)) {
     out.push({ check: "Collected", detail: "Calendar cash does not match Payments Collected." });
   }
-  if (!near(input.overviewUpcomingCents + (input.upcomingPassThroughCents ?? 0), input.paymentsUpcomingCents)) {
+  if (input.upcomingComparable !== false && !near(input.overviewUpcomingCents + (input.upcomingPassThroughCents ?? 0), input.paymentsUpcomingCents)) {
     out.push({ check: "Upcoming", detail: "Overview Upcoming plus pass-through principal does not equal Payments Upcoming." });
   }
   return out;

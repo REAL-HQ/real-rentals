@@ -164,7 +164,7 @@ describe("the chart and its overlay", () => {
     const row = { label: "Nov", month: "2026-11", total: 500_000, rent: 450_000, reservation: 30_000, reimbursements: 20_000, other: 0, upcoming: 120_000, overdue: 35_000, expenses: 210_000 };
     const html = renderToStaticMarkup(<MonthTip active payload={[{ payload: row }]} currentMonth="2026-12" />);
     expect(html).toContain("NOV 2026");
-    expect(text(html, "earnings-hub-tip-collected")).toBe("Collected $5,000");
+    expect(text(html, "earnings-hub-tip-collected")).toBe("Revenue $5,000");
     // Expenses: one red line, shown as a negative, right after the Collected block.
     expect(text(html, "earnings-hub-tip-expenses")).toBe("Expenses \u2212$2,100");
     expect(html.slice(html.indexOf('data-testid="earnings-hub-tip-expenses"'))).toContain(`style="color:${STATUS_COLORS.red}">\u2212$2,100<`);
@@ -193,7 +193,7 @@ describe("the chart and its overlay", () => {
     expect(past).not.toContain("Upcoming");
     expect(past).not.toContain("Overdue");
     // Nov 2026 as shown live: $6,660 collected, \u2212$3,485, Actual Net $3,175.
-    expect(text(past, "earnings-hub-tip-collected")).toBe("Collected $6,660");
+    expect(text(past, "earnings-hub-tip-collected")).toBe("Revenue $6,660");
     expect(text(past, "earnings-hub-tip-expenses")).toBe("Expenses \u2212$3,485");
     expect(text(past, "earnings-hub-tip-actual-net")).toBe("Actual Net $3,175");
     const onlyOverdue = renderToStaticMarkup(<MonthTip active payload={[{ payload: { ...base, month: "2026-12", label: "Dec", upcoming: 0, overdue: 95_000 } }]} currentMonth="2026-12" />);
@@ -228,7 +228,7 @@ describe("the chart and its overlay", () => {
     expect(html).not.toContain("Other");
     const rentOnly = { label: "Dec", month: "2026-12", total: 249_423, rent: 249_423, reservation: 0, reimbursements: 0, other: 0, upcoming: 815_000, overdue: 10_000, expenses: 81_372 };
     const only = renderToStaticMarkup(<MonthTip active payload={[{ payload: rentOnly }]} currentMonth="2026-12" />);
-    expect(text(only, "earnings-hub-tip-collected")).toBe("Collected $2,494");
+    expect(text(only, "earnings-hub-tip-collected")).toBe("Revenue $2,494");
     expect(text(only, "earnings-hub-tip-rent")).toBe("Rent $2,494");
     expect(only).not.toContain("Reservations");
     expect(only).not.toContain("Incidentals");
