@@ -207,6 +207,8 @@ export type PublicVehicleCardModel = {
    * than implying stock it cannot prove.
    */
   availabilityNote: string | null;
+  /** True for a real unit whose available_from is still in the future. */
+  availabilityUpcoming?: boolean;
   href: PublicVehicleHref;
   ctaHref: string;
 };

@@ -375,6 +375,14 @@ export async function activateRentalCore(
       return { ok: false, blockers: [{ code: "end_date_past_cap", message: RENTAL_END_PAST_CAP_ERROR } as any] };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // A start before the car's available_from is refused. Not overridable.
+    {
+      const { availableFromStartRefusal } = await import("@/lib/available-from.server");
+      const refusal = await availableFromStartRefusal(supabaseAdmin, data.vehicleId, data.startDate);
+      if (refusal)
+        return { ok: false, blockers: [{ code: "start_before_available_from", message: `Start Date is before ${refusal}.` } as any] };
+    }
+
     const readiness = await evaluateReadiness(supabaseAdmin, data.applicationId, data.vehicleId);
 
     // Hard blockers (double-booking, no email, already active, vehicle not

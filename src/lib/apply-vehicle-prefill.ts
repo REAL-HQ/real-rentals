@@ -70,3 +70,31 @@ export function storedPreferredVehicle(): string | null {
   const trimmed = value?.trim() ?? "";
   return trimmed.length > 0 ? trimmed : null;
 }
+
+/**
+ * Dated availability: the car from /apply?vehicle= is remembered for this tab
+ * so the wizard's pickup date can refuse days before that car's available_from.
+ * Separate key from the prefill panel, which stays behind its own flag.
+ */
+const BOOKING_KEY = "rr.apply.booking-vehicle";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function rememberBookingVehicle(id: string | null | undefined) {
+  if (typeof sessionStorage === "undefined") return;
+  const v = (id ?? "").trim();
+  try {
+    if (UUID_RE.test(v)) sessionStorage.setItem(BOOKING_KEY, v.toLowerCase());
+  } catch {
+    // Storage blocked: the pickup date simply has no car-specific minimum.
+  }
+}
+
+export function storedBookingVehicle(): string | null {
+  if (typeof sessionStorage === "undefined") return null;
+  try {
+    const v = (sessionStorage.getItem(BOOKING_KEY) ?? "").trim();
+    return UUID_RE.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}

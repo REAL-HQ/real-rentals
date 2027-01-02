@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shield, Wrench, Infinity as InfinityIcon, Briefcase, ArrowRight, CalendarDays, FileText, Zap, ClipboardCheck, KeyRound, DollarSign, Users, MapPin, LifeBuoy, ScanSearch, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isAvailableNowListing } from "@/lib/listing-availability";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { VehicleCard } from "@/components/site/VehicleCard";
 import { MARKETING_FLEET, catalogCardModel, liveAvailabilityNote } from "@/lib/marketing-fleet";
@@ -137,15 +138,26 @@ function Index() {
     let cancelled = false;
     (async () => {
       try {
-        const { data, error } = await supabase
+        let result = await supabase
           .from("vehicles_public")
-          .select("body_type")
+          .select("body_type,status,available_from")
           .eq("status", "available");
+        // Before the available_from migration the column is missing; fall
+        // back to the plain status read.
+        if (result.error) {
+          result = (await supabase
+            .from("vehicles_public")
+            .select("body_type")
+            .eq("status", "available")) as unknown as typeof result;
+        }
         // A failure here is not a page failure. The grid has already
         // rendered; we simply say nothing about availability.
+        const { data, error } = result;
         if (cancelled || error || !data) return;
         const tally: Record<string, number> = {};
-        for (const row of data) {
+        for (const row of data as Array<{ body_type: string | null; status?: string | null; available_from?: string | null }>) {
+          // Upcoming cars (future available_from) are not available now.
+          if (!isAvailableNowListing({ status: row.status ?? "available", available_from: row.available_from ?? null })) continue;
           const key = row.body_type;
           if (key) tally[key] = (tally[key] ?? 0) + 1;
         }
