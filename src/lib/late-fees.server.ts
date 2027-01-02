@@ -130,6 +130,26 @@ export function computeLateFee(args: {
   };
 }
 
+/**
+ * Late fees a renter already paid on their own (a paid late-fee add-on invoice row, marker
+ * late_fee_addon:<invoice>), per "rental_id|due_date". The webhook takes a paid add-on off the
+ * rent row's late_fees (#917), so the sweep must count it as already charged: otherwise the
+ * next run sees fewer fees than the policy target and bills the paid days again
+ * (Arielle Thomas C6WCE3BE-0007, Jan 2 2027).
+ */
+export function settledAddonLateFees(rows: readonly any[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows ?? []) {
+    if (!r || String(r.type ?? "") !== "late_fee" || String(r.status ?? "") !== "paid") continue;
+    if (!String(r.notes ?? "").includes("late_fee_addon:")) continue;
+    const amt = Number(r.amount ?? 0);
+    if (!r.rental_id || !r.due_date || !(amt > 0)) continue;
+    const k = `${r.rental_id}|${String(r.due_date).slice(0, 10)}`;
+    out.set(k, round2((out.get(k) ?? 0) + amt));
+  }
+  return out;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -277,6 +297,12 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
       forgivenBy.set(k, round2((forgivenBy.get(k) ?? 0) + Number(f.amount)));
     }
   }
+  // Late fees already paid on their own (add-on invoice) count as charged for their week.
+  let addonPaidBy = new Map<string, number>();
+  if (rentalIds.length) {
+    const ap = await supabaseAdmin.from("payments").select("rental_id,due_date,amount,status,type,notes").in("rental_id", rentalIds).eq("type", "late_fee").eq("status", "paid");
+    addonPaidBy = settledAddonLateFees((ap?.error ? [] : ap?.data ?? []) as any[]);
+  }
   // Rent already paid toward a week on another row (a Payment Link, a cash payment) settles it,
   // and a daily rent plan replaces the weekly rows due on or after its start: no fee on either.
   let paidRentBy = new Map<string, StandingPayment[]>();
@@ -365,7 +391,7 @@ export async function applyLateFees(today?: string, opts: { admin?: any; now?: D
         policy,
         dueDate: p.due_date as string,
         today: asOf,
-        alreadyCharged: Number(p.late_fees ?? 0),
+        alreadyCharged: round2(Number(p.late_fees ?? 0) + (p.rental_id ? addonPaidBy.get(`${p.rental_id}|${String(p.due_date).slice(0, 10)}`) ?? 0 : 0)),
         appliedThrough: (p.late_fee_applied_through as string | null) ?? null,
         excludedDays: excluded.days,
         forgivenAmount: p.rental_id ? forgivenBy.get(`${p.rental_id}|${String(p.due_date).slice(0, 10)}`) ?? 0 : 0,
