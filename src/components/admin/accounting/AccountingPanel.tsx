@@ -72,6 +72,7 @@ import { WeekCalendarPanel } from "./WeekCalendar";
 import { FleetPerformancePanel } from "./FleetPerformancePanel";
 import { PricingPanel } from "./PricingPanel";
 import { VehicleRoiPanel } from "./VehicleRoiPanel";
+import { TaxPanel } from "./TaxPanel";
 import { MonthlyFixedCard } from "./MonthlyFixedCard";
 import { withoutVehiclePurchaseExpenses } from "@/lib/earnings-operating";
 import { PaymentsPanel } from "../PaymentsPanel";
@@ -687,6 +688,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
       {state.view === "performance" && <FleetPerformancePanel refreshKey={refreshKey} />}
       {state.view === "pricing" && <PricingPanel refreshKey={refreshKey} />}
       {state.view === "vehicle_roi" && <VehicleRoiPanel refreshKey={refreshKey} />}
+      {state.view === "tax" && <TaxPanel />}
       {state.view === "payments" && (
         <PaymentsWorkspace
           sub={search.sub === "charges" || search.sub === "deposits" ? search.sub : "ledger"}
@@ -710,7 +712,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
           <button type="button" className="font-medium text-[#111114] underline decoration-[#A3A3AB] underline-offset-4" onClick={() => go({ view: "payments", sub: undefined })}>Ledger</button>
         </p>
       )}
-      {state.view !== "performance" && state.view !== "pricing" && state.view !== "vehicle_roi" && !paymentsOps && (<>
+      {state.view !== "performance" && state.view !== "pricing" && state.view !== "vehicle_roi" && state.view !== "tax" && !paymentsOps && (<>
       <AccountingToolbar
         wrapRight={carPeriodOn}
         oneLine={ownerOverview}
