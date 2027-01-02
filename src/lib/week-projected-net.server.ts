@@ -22,7 +22,23 @@ export async function loadMonthWeekProjectedNet(
   // A past month reads its own days; the current month and any look-ahead month read the current month,
   // the same read the Earnings look-ahead uses.
   const past = month < currentMonth;
-  const res = await runOwnerPnlView({
+  const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
+  const { loadRentPauses } = await import("@/lib/rent-pause.server");
+  const { loadExpectedRows } = await import("@/lib/expected-charges.server");
+  const { buildEarningsOutlookAhead } = await import("@/lib/earnings-outlook");
+  const { earningsLookaheadEnd } = await import("@/lib/earnings-hub");
+  const { readExpenseTollTotals } = await import("@/lib/accounting-expenses.functions");
+  // The P&L, the ledger rows (then their Stripe pauses), the expected rows and the toll totals do not depend
+  // on each other: read them at once instead of one after another. Same inputs, same figures.
+  const ledgerRead = loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today })
+    .then(async (rows) => ({ rows, rentPauses: await loadRentPauses(rows.rentalRows, today) }));
+  const expectedRead = loadExpectedRows(supabaseAdmin);
+  const tollFrom = month + "-01";
+  const tollThrough = past ? lastDayOf(month) : today;
+  const tollsRead = (!past && month === currentMonth) || past
+    ? readExpenseTollTotals(supabaseAdmin as never, { from: tollFrom, through: tollThrough } as never)
+    : null;
+  const pnlRead = runOwnerPnlView({
     enabled: true,
     userId: "week-projected-net",
     tier: "owner",
@@ -34,20 +50,15 @@ export async function loadMonthWeekProjectedNet(
     readFeeLines: (window) => readLiveOwnerPnlFeeLines(window, 45_000),
     loadFixed: async () => (await import("@/lib/fixed-costs.server")).loadFixedPnlBasis(),
   });
+  // Nothing is left unobserved if one read fails first (the caller turns any failure into null).
+  for (const p of [ledgerRead, expectedRead, tollsRead]) void p?.catch(() => {});
+  const res = await pnlRead;
   if (res.status !== "ready" || !res.view) return null;
-
-  const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
-  const { loadRentPauses } = await import("@/lib/rent-pause.server");
-  const { loadExpectedRows } = await import("@/lib/expected-charges.server");
-  const { buildEarningsOutlookAhead } = await import("@/lib/earnings-outlook");
-  const { earningsLookaheadEnd } = await import("@/lib/earnings-hub");
-  const { rentalRows, payments, plans, deals } = await loadLedgerRows(supabaseAdmin, {
-    paidFrom: weekStartOf(today),
-    paidThrough: today,
-  });
-  const rentPauses = await loadRentPauses(rentalRows, today);
-  const { reservedRows, reservedPayments, scheduledCharges, tollCharges } =
-    await loadExpectedRows(supabaseAdmin);
+  const [{ rows: { rentalRows, payments, plans, deals }, rentPauses }, { reservedRows, reservedPayments, scheduledCharges, tollCharges }, tolls] = await Promise.all([
+    ledgerRead,
+    expectedRead,
+    tollsRead,
+  ]);
   const outlook = buildEarningsOutlookAhead(
     {
       today,
@@ -66,11 +77,7 @@ export async function loadMonthWeekProjectedNet(
 
   let tollsCents: number | null = 0;
   let tollsByDay: Record<string, number> | null = null;
-  if ((!past && month === currentMonth) || past) {
-    const { readExpenseTollTotals } = await import("@/lib/accounting-expenses.functions");
-    const from = month + "-01";
-    const through = past ? lastDayOf(month) : today;
-    const tolls = await readExpenseTollTotals(supabaseAdmin as never, { from, through } as never);
+  if (tolls) {
     tollsCents = tolls.tollsCents ?? 0;
     tollsByDay = tolls.tollsByDay ?? null;
   }

@@ -16,13 +16,16 @@ export const getEarningsOutlook = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadLedgerRows } = await import("@/lib/ledger-rows.server");
     const today = ledgerToday();
-    const { rentalRows, payments, plans, deals } = await loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today });
     // Paused weekly subscriptions (Stripe pause_collection), so a paused week is not projected.
     const { loadRentPauses } = await import("@/lib/rent-pause.server");
-    const rentPauses = await loadRentPauses(rentalRows, today);
     // Reserved rentals and scheduled one-off charges: expected, not on an active schedule yet.
     const { loadExpectedRows } = await import("@/lib/expected-charges.server");
-    const { reservedRows, reservedPayments, scheduledCharges, tollCharges } = await loadExpectedRows(supabaseAdmin);
+    // The ledger rows (then their pauses) and the expected rows are independent: read them at once.
+    const [{ rentalRows, payments, plans, deals, rentPauses }, { reservedRows, reservedPayments, scheduledCharges, tollCharges }] = await Promise.all([
+      loadLedgerRows(supabaseAdmin, { paidFrom: weekStartOf(today), paidThrough: today })
+        .then(async (rows) => ({ ...rows, rentPauses: await loadRentPauses(rows.rentalRows, today) })),
+      loadExpectedRows(supabaseAdmin),
+    ]);
     // Through the look-ahead end (Dec 31 of the year holding today + 12 months) so the months ahead are projected.
     return buildEarningsOutlookAhead({ today, rentalRows, payments, dailyPlans: plans, rentPauses, reservedRows, reservedPayments, scheduledCharges, tollCharges, deals }, earningsLookaheadEnd(today));
   });
