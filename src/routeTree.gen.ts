@@ -62,6 +62,7 @@ import { Route as ApiPublicFleetApplicantDecisionRouteImport } from './routes/ap
 import { Route as ApiPublicFleetApplicantsRouteImport } from './routes/api/public/fleet/applicants'
 import { Route as ApiPublicFleetAssignVehicleRouteImport } from './routes/api/public/fleet/assign-vehicle'
 import { Route as ApiPublicFleetBackgroundReportRouteImport } from './routes/api/public/fleet/background-report'
+import { Route as ApiPublicFleetChargeCardRouteImport } from './routes/api/public/fleet/charge-card'
 import { Route as ApiPublicFleetContactStatusRouteImport } from './routes/api/public/fleet/contact-status'
 import { Route as ApiPublicFleetCreditsRouteImport } from './routes/api/public/fleet/credits'
 import { Route as ApiPublicFleetCustomPaymentLinkRouteImport } from './routes/api/public/fleet/custom-payment-link'
@@ -387,6 +388,12 @@ const ApiPublicFleetBackgroundReportRoute =
     path: '/api/public/fleet/background-report',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicFleetChargeCardRoute =
+  ApiPublicFleetChargeCardRouteImport.update({
+    id: '/api/public/fleet/charge-card',
+    path: '/api/public/fleet/charge-card',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicFleetContactStatusRoute =
   ApiPublicFleetContactStatusRouteImport.update({
     id: '/api/public/fleet/contact-status',
@@ -700,6 +707,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/charge-card': typeof ApiPublicFleetChargeCardRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/credits': typeof ApiPublicFleetCreditsRoute
   '/api/public/fleet/custom-payment-link': typeof ApiPublicFleetCustomPaymentLinkRoute
@@ -800,6 +808,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/charge-card': typeof ApiPublicFleetChargeCardRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/credits': typeof ApiPublicFleetCreditsRoute
   '/api/public/fleet/custom-payment-link': typeof ApiPublicFleetCustomPaymentLinkRoute
@@ -901,6 +910,7 @@ export interface FileRoutesById {
   '/api/public/fleet/applicants': typeof ApiPublicFleetApplicantsRoute
   '/api/public/fleet/assign-vehicle': typeof ApiPublicFleetAssignVehicleRoute
   '/api/public/fleet/background-report': typeof ApiPublicFleetBackgroundReportRoute
+  '/api/public/fleet/charge-card': typeof ApiPublicFleetChargeCardRoute
   '/api/public/fleet/contact-status': typeof ApiPublicFleetContactStatusRoute
   '/api/public/fleet/credits': typeof ApiPublicFleetCreditsRoute
   '/api/public/fleet/custom-payment-link': typeof ApiPublicFleetCustomPaymentLinkRoute
@@ -1003,6 +1013,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/charge-card'
     | '/api/public/fleet/contact-status'
     | '/api/public/fleet/credits'
     | '/api/public/fleet/custom-payment-link'
@@ -1103,6 +1114,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/charge-card'
     | '/api/public/fleet/contact-status'
     | '/api/public/fleet/credits'
     | '/api/public/fleet/custom-payment-link'
@@ -1203,6 +1215,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/applicants'
     | '/api/public/fleet/assign-vehicle'
     | '/api/public/fleet/background-report'
+    | '/api/public/fleet/charge-card'
     | '/api/public/fleet/contact-status'
     | '/api/public/fleet/credits'
     | '/api/public/fleet/custom-payment-link'
@@ -1304,6 +1317,7 @@ export interface RootRouteChildren {
   ApiPublicFleetApplicantsRoute: typeof ApiPublicFleetApplicantsRoute
   ApiPublicFleetAssignVehicleRoute: typeof ApiPublicFleetAssignVehicleRoute
   ApiPublicFleetBackgroundReportRoute: typeof ApiPublicFleetBackgroundReportRoute
+  ApiPublicFleetChargeCardRoute: typeof ApiPublicFleetChargeCardRoute
   ApiPublicFleetContactStatusRoute: typeof ApiPublicFleetContactStatusRoute
   ApiPublicFleetCreditsRoute: typeof ApiPublicFleetCreditsRoute
   ApiPublicFleetCustomPaymentLinkRoute: typeof ApiPublicFleetCustomPaymentLinkRoute
@@ -1724,6 +1738,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetBackgroundReportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/charge-card': {
+      id: '/api/public/fleet/charge-card'
+      path: '/api/public/fleet/charge-card'
+      fullPath: '/api/public/fleet/charge-card'
+      preLoaderRoute: typeof ApiPublicFleetChargeCardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/contact-status': {
       id: '/api/public/fleet/contact-status'
       path: '/api/public/fleet/contact-status'
@@ -2096,6 +2117,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetApplicantsRoute: ApiPublicFleetApplicantsRoute,
   ApiPublicFleetAssignVehicleRoute: ApiPublicFleetAssignVehicleRoute,
   ApiPublicFleetBackgroundReportRoute: ApiPublicFleetBackgroundReportRoute,
+  ApiPublicFleetChargeCardRoute: ApiPublicFleetChargeCardRoute,
   ApiPublicFleetContactStatusRoute: ApiPublicFleetContactStatusRoute,
   ApiPublicFleetCreditsRoute: ApiPublicFleetCreditsRoute,
   ApiPublicFleetCustomPaymentLinkRoute: ApiPublicFleetCustomPaymentLinkRoute,

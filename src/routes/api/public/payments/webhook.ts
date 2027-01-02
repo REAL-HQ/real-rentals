@@ -597,7 +597,12 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
   const overlapHit = manualIds.some((id) => claimedIds.has(id));
   void changed;
 
-  if (status === 'failed' && rentalId) {
+  // A FLEET card charge (fleet-charge-card.server.ts) that declines is reported to FLEET, not the
+  // renter: no renter failure notice, and a toll / fee decline never marks the rental past due
+  // (renter status is rent only).
+  const fleetCharge = pi?.metadata?.source === 'fleet_charge';
+  const rentLike = reason === 'rent' || reason === 'late_fee' || isRentLinkReason(reason);
+  if (status === 'failed' && rentalId && (!fleetCharge || rentLike)) {
     const today = easternDateOf(Math.floor((webhookDeps.now ?? new Date()).getTime() / 1000));
     const dueRows = claimedIds.size
       ? ((await admin.from('payments').select('due_date').in('id', [...claimedIds])).data ?? [])
@@ -645,6 +650,8 @@ async function upsertPaymentFromPaymentIntent(pi: any, status: 'paid' | 'failed'
         });
         await holdIfHeld(admin, card, notice('card_expiring'));
       }
+    } else if (fleetCharge) {
+      console.info('[payments] FLEET card charge declined: no renter notice', { rental: rentalId });
     } else {
       const { activePaymentPause } = await import('@/lib/payment-text-pause.server');
       const pause = await activePaymentPause(admin, rentalId);
