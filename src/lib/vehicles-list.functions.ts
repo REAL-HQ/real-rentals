@@ -11,6 +11,7 @@ import {
   VEHICLE_LIST_PAGE_SIZE,
   vehicleSortOrders,
   ON_RENT_STATUS_FILTER,
+  KEYS_TRACKER_FILTER,
   summarizeVehicleFleetStats,
   type ReadinessBand,
   type ReadinessCounts,
@@ -18,13 +19,14 @@ import {
   type VehicleListResult,
 } from "@/lib/vehicles-list";
 import { activeRentalVehicleIds } from "@/lib/fleet-summary";
+import { isKeysTrackerNotReady, KEYS_TRACKER_COLUMNS, type KeysTrackerFacts } from "@/lib/vehicle-keys-tracker";
 import { OPEN_SWAP_STATUSES, VEHICLE_SWAPS_TABLE, vehicleSwapNotices, type OpenSwapRow, type VehicleSwapNotice } from "@/lib/vehicle-swap";
 import { chooseVehicleThumbnailPaths, vehicleListThumbnailKey, type VehicleThumbnailMedia } from "@/lib/vehicle-thumbnail";
 
 // Vehicles List 1: one page of list columns, server-searched/filtered/sorted.
 // Only list columns are selected — never finance, title or acquisition data.
 const LIST_COLUMNS =
-  "id,unit_number,year,make,model,trim,fuel_type,color,license_plate,vin,status,archived_at,body_type,weekly_rate,partner_id,photos,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on";
+  "id,unit_number,year,make,model,trim,fuel_type,color,license_plate,vin,status,archived_at,body_type,weekly_rate,partner_id,photos,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on,key_count";
 
 /**
  * Just enough of every car in scope to grade it, for the fleet-wide chips and
@@ -37,7 +39,7 @@ const LIST_COLUMNS =
  * a migration, so the cap stays and `readinessPartial` says when it bit rather
  * than quietly reporting a number that is only mostly true.
  */
-const READINESS_COLUMNS = "id,year,make,model,vin,weekly_rate,status,archived_at";
+const READINESS_COLUMNS = `id,year,make,model,vin,weekly_rate,status,archived_at,${KEYS_TRACKER_COLUMNS}`;
 const READINESS_SWEEP_MAX = 2000;
 
 /**
@@ -89,7 +91,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         body: z.string().max(40).optional().default("all"),
         partner: z.string().max(40).optional().default("all"),
         sort: z.string().max(20).optional().default("unit"),
-        /** all | listed | listing_ready | unlisted | retired | rental_ready | not_ready */
+        /** all | listed | listing_ready | unlisted | retired | rental_ready | not_ready | keys_tracker */
         ready: z.string().max(20).optional().default("all"),
         page: z.number().int().min(1).max(100000).optional().default(1),
         pageSize: z.number().int().min(1).max(100).optional().default(VEHICLE_LIST_PAGE_SIZE),
@@ -174,12 +176,19 @@ export const listVehicles = createServerFn({ method: "POST" })
     grade(sweepRows);
     if (data.status === "all") grade(inactiveRows);
 
+    // Keys and tracker (display only): working-fleet cars only, never archived or retired.
+    const keysTrackerIds = sweepRows
+      .slice(0, READINESS_SWEEP_MAX)
+      .filter((r) => !["archived", "retired"].includes(String(r.status ?? "")) && isKeysTrackerNotReady(r as KeysTrackerFacts))
+      .map((r) => String(r.id));
+    const keysTrackerNotReady = keysTrackerIds.length;
+
     // Selecting Unlisted or Retired from the normal view has to bring those
     // rows back. Hiding them and then filtering to their ids would return nothing.
     const pageVisibility = (ready === "unlisted" || ready === "retired") && data.status === "all" ? "include" : "hide";
     let query = scoped(supabaseAdmin.from("vehicles").select(LIST_COLUMNS, { count: "exact" }), pageVisibility);
     if (ready !== "all") {
-      const matching = [...bandOf].filter(([, b]) => b === ready).map(([id]) => id);
+      const matching = ready === KEYS_TRACKER_FILTER ? keysTrackerIds : [...bandOf].filter(([, b]) => b === ready).map(([id]) => id);
       // An empty `in` list is not a filter PostgREST will take, and the answer
       // is known anyway.
       if (!matching.length) {
@@ -192,6 +201,7 @@ export const listVehicles = createServerFn({ method: "POST" })
           ...options,
           readinessCounts,
           readinessPartial,
+          keysTrackerNotReady,
         };
       }
       query = query.in("id", matching);
@@ -278,6 +288,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         fuel_type: r.fuel_type ?? null,
         color: r.color,
         license_plate: r.license_plate,
+        key_count: r.key_count ?? null,
         vin: r.vin,
         status: r.status,
         archived_at: r.archived_at ?? null,
@@ -298,5 +309,6 @@ export const listVehicles = createServerFn({ method: "POST" })
       ...options,
       readinessCounts,
       readinessPartial,
+      keysTrackerNotReady,
     };
   });
