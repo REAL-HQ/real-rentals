@@ -632,6 +632,8 @@ export type VehicleProfile = {
   profileContext: { docKinds: string[]; maintenanceCount: number; inspectionCount: number; photoCount: number; title: { documentOnFile: boolean; metadataRecorded: boolean } };
   alerts: Array<{ what: string; expires_on: string; days: number }>;
   nextService: { item: string; due_date: string | null; due_mileage: number | null } | null;
+  /** The Default GPS monthly rate per tracker (Fixed Costs). Null when no line is set. */
+  trackerMonthlyRate?: number | null;
   /** Manager and Owner only. Absent — not zeroed — for a Coordinator. */
   financials: {
     revenue: number;
@@ -909,6 +911,12 @@ export const getVehicleProfile = createServerFn({ method: "POST" })
           }
         : null,
       financials,
+      trackerMonthlyRate: await (async () => {
+        // Tracker Health: the per-tracker rate for Tracker Cost on the Tracker tab. Read only.
+        const { perTrackerMonthly } = await import("@/lib/tracker-health");
+        const { data: lines } = await supabaseAdmin.from("fixed_cost_items").select("kind,scope,label,amount,frequency,active").eq("kind", "gps");
+        return perTrackerMonthly((lines ?? []) as never);
+      })(),
       readinessFacts: await (async () => {
         // Read-only lookups; no finance/title data. Each is a narrow per-vehicle query.
         const [insp, sched, iss, inc] = await Promise.all([

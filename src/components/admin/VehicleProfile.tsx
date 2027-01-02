@@ -49,6 +49,7 @@ import { VehiclePrepCard } from "./VehiclePrepCard";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { KeysTrackerPills } from "./KeysTrackerPills";
+import { sinceLabel, trackerHealth, trackerMonthlyCost } from "@/lib/tracker-health";
 import { Row, TwoCol, Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { VehicleEditDrawer } from "./VehicleEditDrawer";
@@ -780,6 +781,7 @@ function Gps({ p, onEdit }: { p: Profile; onEdit: () => void }) {
         <Row label="IMEI" value={v.gps_imei} mono />
         <Row label="SIM" value={v.gps_sim} mono />
         <Row label="Installed" value={date(v.gps_installed_on)} />
+        <Row label="Tracker Cost" value={trackerCostLabel(v, p.trackerMonthlyRate)} />
         <Row
           label="Tracking Link"
           value={
@@ -809,6 +811,7 @@ function Gps({ p, onEdit }: { p: Profile; onEdit: () => void }) {
         title="Last Reported"
         subtitle="Written by a provider adapter, never by this app"
         icon={<Satellite className="w-4 h-4" strokeWidth={1.75} />}
+        right={<TrackerHealthPill v={v} />}
       >
         <Row label="Last Ping" value={when(v.gps_last_ping_at)} />
         <Row
@@ -822,12 +825,31 @@ function Gps({ p, onEdit }: { p: Profile; onEdit: () => void }) {
         <Row label="Geofence" value={titleCase(v.gps_geofence_status)} />
         {!v.gps_last_ping_at && (
           <div className="mt-3 text-[11px] text-[#9A9AA3]">
-            No adapter is reporting yet. Empty here means nothing has been received — not that the
-            car is stationary.
+            No report received yet.
           </div>
         )}
       </SectionCard>
     </div>
+  );
+}
+
+/** "$13.95/mo" with a tracker installed, "None" without one. */
+function trackerCostLabel(v: Record<string, any>, rate: number | null | undefined): string | null {
+  const cost = trackerMonthlyCost(v, rate);
+  if (cost === 0) return "None";
+  if (cost == null) return null;
+  return `$${cost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo`;
+}
+
+/** Online (green) or Offline (red) once a provider has reported. Nothing before the first report. */
+function TrackerHealthPill({ v }: { v: Record<string, any> }) {
+  const h = trackerHealth(v);
+  if (h.state !== "online" && h.state !== "offline") return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" data-testid="tracker-health" data-state={h.state}>
+      <VehicleStatusBadge variant={h.state === "online" ? "success" : "attention"} label={h.label} />
+      <span className="text-[11px] text-[#9A9AA3]">{sinceLabel(h.hoursSince)}</span>
+    </span>
   );
 }
 
