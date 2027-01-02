@@ -38,7 +38,7 @@ export async function switchReservationVehicleCore(
 ): Promise<SwitchResult> {
   const { data: rental, error: rErr } = await admin
     .from("rentals")
-    .select("id,status,vehicle_id,application_id,weekly_rate")
+    .select("id,status,vehicle_id,application_id,weekly_rate,start_date")
     .eq("id", data.rentalId)
     .maybeSingle();
   if (rErr) throw new Error(rErr.message);
@@ -57,7 +57,14 @@ export async function switchReservationVehicleCore(
   if (!next) throw new Error("Vehicle Not Found.");
   if (next.archived_at) throw new Error("That Vehicle Is Archived.");
   const nextStatus = String(next.status ?? "").toLowerCase();
-  if (!(SWITCH_TARGET_STATUSES as readonly string[]).includes(nextStatus)) {
+  // Dated availability: a future-dated car can be switched in when the
+  // reservation's pickup is on or after its Available From date.
+  const { futureAssignRefusal } = await import("@/lib/future-assign.server");
+  const { FUTURE_HOLD_FROM_STATUSES } = await import("@/lib/future-assign");
+  const dated = await futureAssignRefusal(admin, { vehicleId: data.newVehicleId, start: (rental as { start_date?: string | null }).start_date ?? null, ignoreRentalId: rental.id });
+  if (dated.error) throw new Error(dated.error);
+  const targetStatuses: string[] = dated.future ? [...SWITCH_TARGET_STATUSES, ...FUTURE_HOLD_FROM_STATUSES] : [...SWITCH_TARGET_STATUSES];
+  if (!targetStatuses.includes(nextStatus)) {
     throw new Error("That Vehicle Is Not Available.");
   }
   const { data: busy, error: bErr } = await admin
@@ -100,7 +107,7 @@ export async function switchReservationVehicleCore(
     .from("vehicles")
     .update({ status: "reserved" })
     .eq("id", data.newVehicleId)
-    .in("status", [...SWITCH_TARGET_STATUSES])
+    .in("status", targetStatuses)
     .select("id");
   if (hErr || !held?.length) {
     await admin

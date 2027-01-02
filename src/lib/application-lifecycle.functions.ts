@@ -109,6 +109,15 @@ export const updateApplicationLifecycle = createServerFn({ method: "POST" })
         await assertStartOnOrAfterAvailableFrom(supabaseAdmin, carId, String(start).slice(0, 10));
       }
     }
+    // Dated availability: assigning a car checks the Start Date already on file.
+    if (typeof data.patch.vehicle_id === "string" && data.patch.vehicle_id !== (before as { vehicle_id?: string | null }).vehicle_id && data.patch.contract_start_date === undefined) {
+      const { data: onFile } = await supabaseAdmin.from("applications").select("contract_start_date").eq("id", data.id).maybeSingle();
+      const start = (onFile as { contract_start_date?: string | null } | null)?.contract_start_date ?? null;
+      if (start) {
+        const { assertStartOnOrAfterAvailableFrom } = await import("@/lib/available-from.server");
+        await assertStartOnOrAfterAvailableFrom(supabaseAdmin, data.patch.vehicle_id, String(start).slice(0, 10));
+      }
+    }
     const closing = data.patch.status === "closed" && before.status !== "closed";
     const reopening = before.status === "closed" && !!data.patch.status && data.patch.status !== "closed";
     if (data.patch.status && data.patch.status !== before.status) {

@@ -27,6 +27,7 @@ import type { FixTarget } from "@/lib/next-step";
 import { Button } from "@/components/ui/button";
 import { CHECKLIST_EVIDENCE_ENABLED, type EvidencePresentationMap, type EvidenceProjection, type EvidenceField } from "@/lib/checklist-evidence";
 import { ChecklistExceptionFields } from "./ChecklistExceptionFields";
+import { defaultStartForVehicle } from "@/lib/future-assign";
 
 type VehicleLite = {
   id: string;
@@ -206,7 +207,12 @@ export function ActivateRentalDialog({
               <VehicleCombobox
                 vehicles={selectable as any}
                 value={vehicleId || null}
-                onChange={(id) => setVehicleId(id ?? "")}
+                onChange={(id) => {
+                  setVehicleId(id ?? "");
+                  // Dated availability: default the Start Date to the car's Available From day.
+                  const v = id ? (selectable as Array<{ id: string; status?: string | null; available_from?: string | null }>).find((x) => x.id === id) : null;
+                  if (v) setStartDate((cur: string) => defaultStartForVehicle(v, cur) || cur);
+                }}
                 placeholder="Select A Vehicle…"
                 allowNone={false}
                 aria-label="Vehicle"

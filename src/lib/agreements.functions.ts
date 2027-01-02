@@ -553,7 +553,14 @@ async function swapVehicleForAgreement(admin: any, applicationId: string, vehicl
   if (rental.vehicle_id === vehicleId || rental.vehicle_id !== swap.fromVehicleId) throw new Error("The swap agreement must name a different car than the rental's current one.");
   const { data: v, error: vErr } = await admin.from("vehicles").select("id,status,archived_at").eq("id", vehicleId).maybeSingle();
   if (vErr) throw new Error(vErr.message);
-  if (!v || v.archived_at || v.status !== "available") throw new Error("The replacement car must be Available.");
+  if (!v || v.archived_at) throw new Error("The replacement car must be Available.");
+  if (v.status !== "available") {
+    // A future-dated car (Available: Tue, Jan 5) may be named on a swap agreement now.
+    const { isFutureAssignable } = await import("@/lib/future-assign");
+    const { loadAssignVehicle } = await import("@/lib/future-assign.server");
+    const dated = await loadAssignVehicle(admin, vehicleId).catch(() => null);
+    if (!dated || !isFutureAssignable(dated)) throw new Error("The replacement car must be Available.");
+  }
   if (swap.swapId) {
     const { VEHICLE_SWAPS_TABLE } = await import("@/lib/vehicle-swap");
     const { data: row, error: sErr } = await admin.from(VEHICLE_SWAPS_TABLE).select("id,rental_id,to_vehicle_id,from_vehicle_id,status").eq("id", swap.swapId).maybeSingle();

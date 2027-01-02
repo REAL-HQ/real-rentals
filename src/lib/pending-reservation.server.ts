@@ -130,10 +130,25 @@ export async function hasIssuedInsuranceCard(admin: Admin, applicationId: string
 }
 
 async function setVehicleStatus(admin: Admin, vehicleId: string, status: "pending_reservation" | "reserved" | "available", from: string[]) {
+  // Dated availability: a car held ahead of its Available From date may still
+  // be in Maintenance or Unavailable. Holding it takes it off the listing.
+  if (status !== "available") from = [...from, ...(await futureHoldFrom(admin, vehicleId))];
   const { aroundCapacityChange } = await import("@/lib/fleet-capacity.server");
   await aroundCapacityChange(admin, vehicleId, () =>
     admin.from("vehicles").update({ status }).eq("id", vehicleId).in("status", from),
   );
+}
+
+/** Extra statuses a hold may move from: Maintenance, Unavailable, Needs Setup while the car is future-dated. */
+async function futureHoldFrom(admin: Admin, vehicleId: string): Promise<string[]> {
+  try {
+    const { data, error } = await admin.from("vehicles").select("id,status,archived_at,available_from").eq("id", vehicleId).maybeSingle();
+    if (error || !data) return [];
+    const { FUTURE_HOLD_FROM_STATUSES, isFutureAssignable } = await import("@/lib/future-assign");
+    return isFutureAssignable(data) ? [...FUTURE_HOLD_FROM_STATUSES] : [];
+  } catch {
+    return [];
+  }
 }
 
 async function linkFee(admin: Admin, rentalId: string, paymentId: string | null) {
@@ -271,7 +286,9 @@ export async function holdVehicleForPaidReservationFee(
     .maybeSingle();
   if (!vehicle || vehicle.archived_at) return null;
   const vStatus = String(vehicle.status ?? "").toLowerCase();
-  if (NOT_FREE_VEHICLE.includes(vStatus) || isForSaleVehicleStatus(vStatus)) return null;
+  // A future-dated car (Available: Tue, Jan 5) in Unavailable can still be held.
+  const futureDated = (await futureHoldFrom(admin, vehicleId)).length > 0;
+  if ((NOT_FREE_VEHICLE.includes(vStatus) && !(futureDated && vStatus === "unavailable")) || isForSaleVehicleStatus(vStatus)) return null;
   const busy = await admin
     .from("rentals")
     .select("id")

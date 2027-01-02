@@ -17,6 +17,7 @@ import { displayTitleCase, displayVehicleWord } from "@/lib/display-normalize";
 import { VehiclePickerPhoto, type EnlargedPhoto } from "./VehiclePickerPhoto";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { futureAssignPill } from "@/lib/future-assign";
 import {
   formatVehicleLabel,
   vehicleMatchesQuery,
@@ -24,7 +25,12 @@ import {
 } from "@/lib/vehicle-label";
 import { vehicleCellParts } from "@/lib/vehicle-cell";
 
-export type VehicleComboboxVehicle = VehicleLabelSource & { id: string };
+export type VehicleComboboxVehicle = VehicleLabelSource & { id: string; available_from?: string | null };
+
+/** Yellow "Available: Tue, Jan 5" for a future-dated car staff can assign now, otherwise null. */
+function upcomingPill(v: VehicleComboboxVehicle): string | null {
+  return futureAssignPill({ status: v.status ?? null, available_from: v.available_from ?? null });
+}
 
 type Props = {
   vehicles: VehicleComboboxVehicle[];
@@ -64,6 +70,10 @@ export function VehicleCombobox({
   const [enlarged, setEnlarged] = React.useState<EnlargedPhoto | null>(null);
 
   const selected = value ? vehicles.find((v) => v.id === value) : null;
+  // A wider Status column when a dated pill ("Available: Tue, Jan 5") is listed.
+  const anyUpcoming = vehicles.some((v) => upcomingPill(v));
+  const gridCols = anyUpcoming ? "grid-cols-[1rem_3rem_minmax(0,1fr)_9.5rem]" : "grid-cols-[1rem_3rem_minmax(0,1fr)_5.5rem]";
+  const statusText = (v: VehicleComboboxVehicle) => upcomingPill(v) ?? displayTitleCase(v.status ?? "");
   const filtered = React.useMemo(
     () => vehicles.filter((v) => vehicleMatchesQuery(v, q)),
     [vehicles, q],
@@ -95,7 +105,7 @@ export function VehicleCombobox({
         >
           {photoColumns && selected ? <VehiclePickerPhoto vehicleId={selected.id} /> : null}
           <span className={cn("min-w-0 flex-1 truncate", !selected && "text-muted-foreground")}>
-            {selected ? formatVehicleLabel(photoColumns ? { ...selected, unit_number: null, status: displayTitleCase(selected.status ?? "") } : selected) : placeholder}
+            {selected ? formatVehicleLabel(photoColumns ? { ...selected, unit_number: null, status: statusText(selected) } : { ...selected, status: upcomingPill(selected) ?? selected.status }) : placeholder}
           </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </Button>
@@ -121,7 +131,7 @@ export function VehicleCombobox({
             placeholder="Search Plate, VIN, Unit, Make…"
             aria-label="Search Vehicles"
           />
-          {photoColumns ? <div aria-hidden="true" className="mx-1 grid grid-cols-[1rem_3rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-border px-2 py-2 text-[10px] font-semibold text-muted-foreground">
+          {photoColumns ? <div aria-hidden="true" className={cn("mx-1 grid items-center gap-2 border-b border-border px-2 py-2 text-[10px] font-semibold text-muted-foreground", gridCols)}>
             <span /><span>Photo</span><span>Vehicle · Plate · VIN</span><span>Status</span>
           </div> : null}
           <CommandList>
@@ -142,14 +152,15 @@ export function VehicleCombobox({
                 </CommandItem>
               ) : null}
               {filtered.map((v) => {
-                const label = formatVehicleLabel(photoColumns ? { ...v, unit_number: null, status: displayTitleCase(v.status ?? "") } : v);
+                const pill = upcomingPill(v);
+                const label = formatVehicleLabel(photoColumns ? { ...v, unit_number: null, status: statusText(v) } : { ...v, status: pill ?? v.status });
                 const parts = vehicleCellParts({ year: v.year, make: displayVehicleWord(v.make ?? "") || v.make, model: displayVehicleWord(v.model ?? "") || v.model, plate: v.license_plate, vin: v.vin });
                 return (
                   <CommandItem
                     key={v.id}
                     value={v.id}
                     aria-label={label}
-                    className={photoColumns ? "grid min-h-14 grid-cols-[1rem_3rem_minmax(0,1fr)_5.5rem] gap-2 border-b border-border/50 py-2 last:border-b-0 data-[selected=true]:bg-muted data-[selected=true]:text-popover-foreground" : undefined}
+                    className={photoColumns ? cn("grid min-h-14 gap-2 border-b border-border/50 py-2 last:border-b-0 data-[selected=true]:bg-muted data-[selected=true]:text-popover-foreground", gridCols) : undefined}
                     onSelect={() => {
                       onChange(v.id);
                       setOpen(false);
@@ -165,7 +176,9 @@ export function VehicleCombobox({
                         <span className="block break-words text-[12px] font-medium">{parts.title}</span>
                         <span className="block break-words text-[11px] tabular-nums text-muted-foreground">{parts.detailLine}</span>
                       </span>
-                      <VehicleStatusBadge status={v.status} className="max-w-full px-1.5 text-[10px]" />
+                      {pill
+                        ? <VehicleStatusBadge status={v.status} variant="pending" label={pill} data-availability="upcoming" className="max-w-full px-1.5 text-[10px]" />
+                        : <VehicleStatusBadge status={v.status} className="max-w-full px-1.5 text-[10px]" />}
                     </> : <span className="truncate">{label}</span>}
                   </CommandItem>
                 );

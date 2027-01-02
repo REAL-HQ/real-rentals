@@ -72,6 +72,7 @@ import { listStalledApplications, type StalledApplicationRow } from "@/lib/stall
 import { StalledApplications } from "./StalledApplications";
 import type { Application, DriverScreening as DriverScreeningRow, Vehicle } from "./types";
 import { toast } from "sonner";
+import { defaultStartForVehicle } from "@/lib/future-assign";
 import { AttributionDetails } from "./AttributionDetails";
 import { useServerFn } from "@tanstack/react-start";
 import { staffReservationFeeLink } from "@/lib/agreements.functions";
@@ -297,7 +298,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { fmtActivityStamp, fmtDate, fmtDateTime } from "@/lib/date-format";
+import { fmtActivityStamp, fmtDate, fmtDateTime, fmtDateWeekday } from "@/lib/date-format";
 import { DocumentsExpiringList } from "./DocumentsExpiring";
 import { FleetNeedsStaffBanner } from "./FleetNeedsStaffBanner";
 import { DANGER_BADGE, DANGER_BADGE_BORDERED } from "@/lib/badge-tone";
@@ -2532,7 +2533,7 @@ function DriverDetail({
   // before approval, Move Forward (Manager/Owner) once approved, then who/when.
   const termsAgreementSigned = agreementSignedForTerms || rentalActive;
   const termsConfirmedRow = termsConfirmedRequirement(staffTerms, { approved, agreementSigned: termsAgreementSigned });
-  const termsVehicles = useMemo(() => vehicles.filter((v: any) => !isForSaleVehicleStatus(v.status)).map((v: any) => ({ id: String(v.id), unit_number: v.unit_number ?? null, year: v.year ?? null, make: v.make ?? null, model: v.model ?? null, license_plate: v.license_plate ?? v.plate ?? null, vin: v.vin ?? null, status: v.status ?? null })), [vehicles]);
+  const termsVehicles = useMemo(() => vehicles.filter((v: any) => !isForSaleVehicleStatus(v.status)).map((v: any) => ({ id: String(v.id), unit_number: v.unit_number ?? null, year: v.year ?? null, make: v.make ?? null, model: v.model ?? null, license_plate: v.license_plate ?? v.plate ?? null, vin: v.vin ?? null, status: v.status ?? null, available_from: v.available_from ?? null })), [vehicles]);
   function renderChecklistEvidence(key: ActivationRequirementKey) {
     if (key === "terms_confirmed") {
       if (!isManager) return null;
@@ -3508,7 +3509,14 @@ function DriverDetail({
                   <VehiclePicker
                     vehicles={vehicles.filter((v) => !isForSaleVehicleStatus(v.status))}
                     value={driver.vehicle_id}
-                    onChange={(id) => onUpdate({ vehicle_id: id })}
+                    onChange={(id) => {
+                      // Dated availability: a future-dated car moves an empty or earlier Start Date to its Available From day.
+                      const picked = id ? (vehicles as any[]).find((v) => v.id === id) : null;
+                      const cur = String((driver as { contract_start_date?: string | null }).contract_start_date ?? "").slice(0, 10);
+                      const next = picked ? defaultStartForVehicle(picked, cur) : cur;
+                      if (next && next !== cur) toast.info(`Start Date Set To ${fmtDateWeekday(next)}`);
+                      onUpdate({ vehicle_id: id, ...(next && next !== cur ? { contract_start_date: next } : {}) } as any);
+                    }}
                   />
                 </Card>
                 </div>

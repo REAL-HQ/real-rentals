@@ -1270,7 +1270,7 @@ function Admin() {
             )}
             {tab === "dnc" && <DncPanel canRemove={tierAllows(tier, "manager")} />}
             {tab === "add_drivers" && tierAllows(tier, "manager") && <AddDriverRequestsPanel />}
-            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} canManageListing={tierAllows(tier, "manager")} onFleetTotal={onVehiclesFleetTotal} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
+            {tab === "vehicles" && <VehiclesPanel autoOpenAdd={urlAdd} openId={urlRecordId} canSeeMaintenanceDue={tierAllows(tier, "manager")} canManageListing={tierAllows(tier, "manager")} canEditAvailableFrom={tierAllows(tier, "coordinator")} onFleetTotal={onVehiclesFleetTotal} listState={{ q: search?.q, status: search?.vstatus, body: search?.body, partner: search?.partner, sort: search?.sort, page: search?.page, view: search?.view, ready: search?.ready }} />}
             {tab === "bookings" && (
               <BookingsWorkspace
                 openId={urlRecordId}

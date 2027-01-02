@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireStaff, requireManager, type Actor } from "@/lib/roles.server";
+import { isAvailableFromOnlyEdit } from "@/lib/future-assign";
 import { logAudit, diffFields } from "@/lib/audit";
 import { checkVin, normalizeVin } from "@/lib/vin";
 import { notReadyMessage, hasValidRate } from "@/lib/vehicle-readiness";
@@ -1311,6 +1312,16 @@ async function applySection(
       .maybeSingle();
     if (!before) return { ok: false, error: "That vehicle no longer exists." };
 
+    // Dated availability: on a car already assigned ahead (a reservation,
+    // hold, or Approved applicant's terms), Available From may not move past
+    // that Start Date. Clearing it is always allowed.
+    if (typeof patch.available_from === "string" && patch.available_from !== (before as { available_from?: string | null }).available_from) {
+      const { earliestAssignedStart } = await import("@/lib/future-assign.server");
+      const { availableFromEditRefusal } = await import("@/lib/future-assign");
+      const refusal = availableFromEditRefusal(patch.available_from, await earliestAssignedStart(supabaseAdmin, data.id));
+      if (refusal) return { ok: false, error: refusal, field: "available_from" };
+    }
+
     // A status field in a drawer is still a way out of the fleet, so it has to
     // obey the same rule as the Archive button rather than being a quieter
     // route around it: a car on an active rental cannot leave, because the
@@ -1567,7 +1578,12 @@ export const updateVehicleSection = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }): Promise<SectionResult> => {
-    const actor = await requireManager(context.userId);
+    // The whole team (Coordinator+) may set or clear Available From; every
+    // other field, including Available From mixed with anything else, stays
+    // Manager+. Same applySection path, so the same audit entry is written.
+    const actor = isAvailableFromOnlyEdit(data.section, data.values)
+      ? await requireStaff(context.userId)
+      : await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return applySection(supabaseAdmin, actor, {
       id: data.id,

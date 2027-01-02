@@ -91,10 +91,18 @@ export function vehicleLabel(v: any): string {
  * ended longest ago (never rented counts as earliest), then the oldest in
  * the fleet, then id, so the order is stable.
  */
-export async function assignableVehicles(admin: Admin, opts: { exceptApplicationId?: string } = {}) {
-  const v = await admin.from("vehicles").select(VEHICLE_SELECT).eq("status", "available").is("archived_at", null).limit(200);
+export async function assignableVehicles(admin: Admin, opts: { exceptApplicationId?: string; includeUpcoming?: boolean } = {}) {
+  // includeUpcoming: also future-dated cars (Available: Tue, Jan 5), listed
+  // after every car available now, with available_from set. Before the
+  // available_from migration the column read fails and only Available cars list.
+  const { FUTURE_HOLD_FROM_STATUSES, isFutureAssignable } = await import("@/lib/future-assign");
+  let v = opts.includeUpcoming
+    ? await admin.from("vehicles").select(`${VEHICLE_SELECT},available_from`).in("status", ["available", ...FUTURE_HOLD_FROM_STATUSES]).is("archived_at", null).limit(200)
+    : await admin.from("vehicles").select(VEHICLE_SELECT).eq("status", "available").is("archived_at", null).limit(200);
+  if (v.error && opts.includeUpcoming) v = await admin.from("vehicles").select(VEHICLE_SELECT).eq("status", "available").is("archived_at", null).limit(200);
   if (v.error) throw new Error("Could not read vehicles.");
-  const cars = ((v.data ?? []) as any[]).filter((c) => Number(c.weekly_rate) > 0);
+  const cars = ((v.data ?? []) as any[]).filter((c) => Number(c.weekly_rate) > 0 && (c.status === "available" ? !isFutureAssignable(c) || !!opts.includeUpcoming : isFutureAssignable(c)));
+  const upcoming = (c: any) => (isFutureAssignable(c) ? String(c.available_from).slice(0, 10) : "");
   if (!cars.length) return [];
   const ids = cars.map((c) => c.id);
   // First To Pay: other Approved applicants with this car on an agreement do
@@ -111,7 +119,7 @@ export async function assignableVehicles(admin: Admin, opts: { exceptApplication
   }
   return cars
     .filter((c) => !busy.has(c.id))
-    .sort((a, b) => (lastEnd.get(a.id) ?? "").localeCompare(lastEnd.get(b.id) ?? "") || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || String(a.id).localeCompare(String(b.id)))
+    .sort((a, b) => upcoming(a).localeCompare(upcoming(b)) || (lastEnd.get(a.id) ?? "").localeCompare(lastEnd.get(b.id) ?? "") || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || String(a.id).localeCompare(String(b.id)))
     .map((c) => ({
       vehicle_id: c.id,
       vehicle: vehicleLabel(c),
@@ -120,6 +128,7 @@ export async function assignableVehicles(admin: Admin, opts: { exceptApplication
       weekly_rate: Number(c.weekly_rate),
       deposit: c.deposit == null ? 0 : Number(c.deposit),
       available_since: lastEnd.get(c.id) ?? null,
+      available_from: upcoming(c) || null,
     }));
 }
 
@@ -133,7 +142,7 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
 
   if (action === "list") {
     try {
-      return fleetJson(200, { ok: true, vehicles: await assignableVehicles(admin) });
+      return fleetJson(200, { ok: true, vehicles: await assignableVehicles(admin, { includeUpcoming: true }) });
     } catch {
       return fleetJson(503, { ok: false, error: "Database unavailable." });
     }
@@ -209,7 +218,7 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
 
   let cars: Awaited<ReturnType<typeof assignableVehicles>>;
   try {
-    cars = await assignableVehicles(admin, { exceptApplicationId: leadId });
+    cars = await assignableVehicles(admin, { exceptApplicationId: leadId, includeUpcoming: true });
   } catch {
     return fleetJson(503, { ok: false, error: "Database unavailable." });
   }
@@ -220,6 +229,11 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
     const same = await admin.from("vehicles").select(VEHICLE_SELECT).eq("id", app.vehicle_id).maybeSingle();
     const v = same.data;
     const patch: Record<string, unknown> = {};
+    if (startDate) {
+      const { availableFromStartRefusal } = await import("@/lib/available-from.server");
+      const refusal = await availableFromStartRefusal(admin, app.vehicle_id, startDate);
+      if (refusal) return fleetJson(409, { ok: false, error: `start_date is before this car's ${refusal}. Nothing was changed.` });
+    }
     if (startDate && String(app.contract_start_date ?? "") !== startDate) patch.contract_start_date = startDate;
     let surcharge = 0;
     if (quote !== null && v && Number(v.weekly_rate) > 0) {
@@ -256,7 +270,8 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
     });
   }
 
-  const car = wanted ? cars.find((c) => c.vehicle_id === wanted) : cars[0];
+  // With no car named, only a car available now is picked; a future-dated car must be named.
+  const car = wanted ? cars.find((c) => c.vehicle_id === wanted) : cars.find((c) => !c.available_from);
   if (!car) {
     const error = wanted ? "That car is not free to assign (held for a renter who paid, rented, not Available, or no listed rate)." : "No car is free to assign right now.";
     return fleetJson(409, { ok: false, error, vehicles: cars.slice(0, 5) });
@@ -266,6 +281,15 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
   if (!price.ok) return price.response;
   const patch: Record<string, unknown> = { vehicle_id: car.vehicle_id, weekly_rent: price.weekly, deposit_amount: car.deposit };
   if (startDate) patch.contract_start_date = startDate;
+  if (car.available_from) {
+    // Dated availability: the start is on or after the car's Available From
+    // day (an empty start defaults to it), and the car must be Rental Ready.
+    const start = startDate ?? (app.contract_start_date ? String(app.contract_start_date).slice(0, 10) : car.available_from);
+    const { futureAssignRefusal } = await import("@/lib/future-assign.server");
+    const dated = await futureAssignRefusal(admin, { vehicleId: car.vehicle_id, start, skipHeldCheck: true }, now);
+    if (dated.error) return fleetJson(409, { ok: false, error: `${dated.error} Nothing was changed.`, available_from: car.available_from });
+    if (!startDate && !app.contract_start_date) patch.contract_start_date = car.available_from;
+  }
   // Conditional: only while the applicant still has no car.
   const up = await admin.from("applications").update(patch).eq("id", leadId).is("vehicle_id", null).eq("status", "approved").select("id");
   if (up.error) {
@@ -303,9 +327,10 @@ export async function handleFleetAssignVehicle(request: Request, deps: AssignDep
     insurance_surcharge_weekly: price.surcharge,
     insurance_quote_monthly: quote,
     deposit: car.deposit,
-    start_date: startDate,
-    quote_text: await quoteFor(admin, deps, { vehicle: car.vehicle, weekly: price.weekly, surcharge: price.surcharge, deposit: car.deposit, startDate }),
-    next: startDate
+    start_date: (patch.contract_start_date as string | undefined) ?? startDate,
+    ...(car.available_from ? { available_from: car.available_from } : {}),
+    quote_text: await quoteFor(admin, deps, { vehicle: car.vehicle, weekly: price.weekly, surcharge: price.surcharge, deposit: car.deposit, startDate: (patch.contract_start_date as string | undefined) ?? startDate }),
+    next: (patch.contract_start_date as string | undefined) ?? startDate
       ? "Text the terms (car, weekly rate, deposit, start date) and send the agreement after a YES."
       : "Send start_date (a day with an open pickup slot) before the agreement: the agreement prints the start date.",
   });
