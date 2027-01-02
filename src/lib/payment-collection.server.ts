@@ -53,8 +53,8 @@ export async function attemptKey(ids: string[], attempt: number): Promise<string
 }
 
 export type CollectResult =
-  | { ok: true; paymentIntentId: string; status: "paid" | "pending"; paymentIds: string[] }
-  | { error: string; paymentIds: string[]; outcome: "failed" | "unconfirmed" | "busy" };
+  | { ok: true; paymentIntentId: string; status: "paid" | "pending"; paymentIds: string[]; chargeId?: string | null }
+  | { error: string; paymentIds: string[]; outcome: "failed" | "unconfirmed" | "busy"; declineCode?: string | null; paymentIntentId?: string | null };
 
 /**
  * What the driver portal shows and what Pay Now collects, computed once so the two always agree.
@@ -194,14 +194,15 @@ export async function collectRows(
       .in("id", ids)
       .eq("status", "pending")
       .eq("attempt_count", attempt);
-    return { ok: true, paymentIntentId: pi.id, status: paid ? "paid" : "pending", paymentIds: ids };
+    const chargeId = typeof pi.latest_charge === "string" ? pi.latest_charge : ((pi.latest_charge as any)?.id ?? null);
+    return { ok: true, paymentIntentId: pi.id, status: paid ? "paid" : "pending", paymentIds: ids, chargeId };
   } catch (e: any) {
     const message = getStripeErrorMessage(e);
     const piId: string | null = e?.raw?.payment_intent?.id ?? e?.payment_intent?.id ?? null;
     if (!stripeDefinitelyNotCharged(e)) {
       // Unknown outcome: stays pending (Processing). Never failed, so nothing offers a new attempt.
       if (single && piId) await mine().update({ stripe_payment_intent_id: piId }).eq("id", ids[0]).eq("status", "pending").eq("attempt_count", attempt);
-      return { error: message, paymentIds: ids, outcome: "unconfirmed" };
+      return { error: message, paymentIds: ids, outcome: "unconfirmed", paymentIntentId: piId };
     }
     await mine()
       .update({
@@ -212,7 +213,8 @@ export async function collectRows(
       .in("id", ids)
       .eq("status", "pending")
       .eq("attempt_count", attempt);
-    return { error: message, paymentIds: ids, outcome: "failed" };
+    const declineCode: string | null = e?.decline_code ?? e?.raw?.decline_code ?? e?.code ?? e?.raw?.code ?? null;
+    return { error: message, paymentIds: ids, outcome: "failed", declineCode, paymentIntentId: piId };
   }
 }
 
