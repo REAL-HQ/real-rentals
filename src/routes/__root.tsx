@@ -104,6 +104,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Weekly car rentals for Uber, Lyft, DoorDash and gig drivers in Tampa, FL. Insurance included, unlimited miles, maintenance included, no deposit, and fast approval.",
       },
       { name: "author", content: "REAL RENTALS" },
+      // Installable app (Add to Home Screen). No service worker: admin data
+      // always comes fresh from the network.
+      { name: "theme-color", content: "#D03020" },
+      { name: "application-name", content: "Real Rentals" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Real Rentals" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { property: "og:title", content: "Weekly Car Rentals for Uber, Lyft & DoorDash in Tampa, FL | REAL RENTALS" },
       {
         property: "og:description",
@@ -133,6 +141,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
