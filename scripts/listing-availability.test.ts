@@ -174,10 +174,10 @@ describe("admin Vehicles list upcoming pill", () => {
     expect(adminUpcomingPill({ status: "archived", available_from: "2027-01-05", archived_at: "2026-12-01" }, noon)).toBeNull();
     expect(adminUpcomingPill({ status: "rented", available_from: "2027-01-05" }, noon)).toBeNull();
   });
-  test("list and cards views share the Availability pill, and the dropdown is untouched", () => {
+  test("list and cards views share the Availability pill, and the status dropdown is kept", () => {
     const panel = readFileSync("src/components/admin/VehiclesPanel.tsx", "utf8");
     expect(panel.match(/<Availability v=\{v\} menu=\{listingMenu\(v\)\} \/>/g)?.length).toBe(2);
     expect(panel).toContain("adminUpcomingPill(v)");
-    expect(panel).toContain('<ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu>');
+    expect(panel).toContain('<StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability">{pill}</StatusPillMenu>');
   });
 });
