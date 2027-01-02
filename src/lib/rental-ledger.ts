@@ -1117,6 +1117,62 @@ export function scheduledWeekRentAmount(args: {
 }
 
 /**
+ * Late fees stored on open weekly rent rows (payments.late_fees) due in [from, through], for an active rental.
+ * The ledger (Bookings, Overview, profiles) already owes them as a "Late Fee" charge on the row's due date
+ * (Damon Sykes, Dec 31 2026: $350 rent + $100 late fee = $450), so the calendar and expectedInRange count them too.
+ *
+ * Left out, so a fee is never counted twice or brought back:
+ * - closed rentals (their balances are the return balance or Collections: Heather Bell's $100),
+ * - paid, void, waived, refunded and Collections rows,
+ * - rows under a payment deal or a late-fee deal (their fees are scheduled on the deal date),
+ * - daily-plan days (the billed day already includes its late fees),
+ * - a fee that also has its own late_fee row for the same rent week, even a void one: that row carries it,
+ *   and a void row means it was settled or dropped (Damon's $200 for the Dec 10 week, row 9c66b2bf, void).
+ */
+export function rentRowLateFeesInRange(args: {
+  rental: LedgerRental;
+  payments: readonly LedgerPayment[];
+  from: string;
+  through: string;
+  dailyPlan?: DailyRentPlan | null;
+  /**
+   * The rental's rows before deal filtering. An active deal takes the late_fee row it carries off the
+   * rows the calendar reads, so the "own late_fee row" check reads these instead (Damon's $200, Dec 15).
+   */
+  feeRows?: readonly LedgerPayment[] | null;
+}): { id: string | null; date: string; amount: number }[] {
+  const status = String(args.rental.status ?? "active").trim().toLowerCase();
+  if (status !== "active") return [];
+  const plan = args.dailyPlan ?? null;
+  const mine = args.payments.filter((p) => !p.rentalId || p.rentalId === args.rental.id);
+  const out: { id: string | null; date: string; amount: number }[] = [];
+  for (const p of mine) {
+    if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
+    if (COLLECTED_STATUSES.has(statusOf(p))) continue;
+    const fees = money(Math.max(0, n(p.lateFees)));
+    if (fees <= 0.004) continue;
+    const bal = p.balanceDue == null || p.balanceDue === "" ? n(p.amount) + fees : n(p.balanceDue);
+    if (bal <= 0.004) continue;
+    const fee = money(Math.min(fees, bal));
+    const d = ymd(p.dueDate);
+    if (!d || d < args.from || d > args.through) continue;
+    if (plan && d >= plan.startsOn && (!plan.endsOn || d <= plan.endsOn)) continue;
+    const notes = String(p.notes ?? "");
+    if (paymentDealDue(p) || /\[(payment-deal|late-fee-deal)\b/.test(notes)) continue;
+    const pool = args.feeRows ? args.feeRows.filter((q) => !q.rentalId || q.rentalId === args.rental.id) : mine;
+    const ownRow = pool.some((q) => {
+      if (q === p || String(q.type ?? "").toLowerCase() !== "late_fee") return false;
+      const qd = ymd(q.dueDate);
+      if (qd && qd >= d && qd <= addDaysISO(d, 21)) return true;
+      return String(q.notes ?? "").includes(d) || String(q.reason ?? "").includes(d);
+    });
+    if (ownRow) continue;
+    out.push({ id: p.id ?? null, date: d, amount: fee });
+  }
+  return out;
+}
+
+/**
  * Money expected in [from, through] for one rental: scheduled rent plus one-off
  * charges (fees, tolls, other) due in the window that are not void, waived or
  * in Collections. Reservation Fees are credited to week 1 rent, so they are
@@ -1186,6 +1242,10 @@ export function expectedInRange(args: {
     if (deal < args.from || deal > args.through) continue;
     byKind.rent = money(byKind.rent + rent);
     byKind.fee = money(byKind.fee + fees);
+  }
+  // Late fees on open weekly rent rows, on the row's due date (same items as the week calendar).
+  for (const f of rentRowLateFeesInRange({ rental: args.rental, payments: mine, from: args.from, through: args.through, dailyPlan: plan, feeRows: args.payments })) {
+    byKind.fee = money(byKind.fee + f.amount);
   }
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;

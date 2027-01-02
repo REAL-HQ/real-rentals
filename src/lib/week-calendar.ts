@@ -25,6 +25,7 @@ import {
   collectedRevenueInRange,
   paymentNet,
   rentalLedger,
+  rentRowLateFeesInRange,
   scheduledRent,
   scheduledWeekRentAmount,
   type ChargeKind,
@@ -208,6 +209,8 @@ export function expectedItemsInRange(args: {
   from: string;
   through: string;
   dailyPlan?: DailyRentPlan | null;
+  /** Rows before deal filtering, for the rent-row late fee "own late_fee row" check. */
+  feeRows?: readonly LedgerPayment[] | null;
 }): ScheduledDraft[] {
   const { rental, from, through } = args;
   const payments = withoutSupersededCharges(args.payments);
@@ -270,6 +273,11 @@ export function expectedItemsInRange(args: {
     if (deal < from || deal > through) continue;
     if (rent > 0.004) out.push({ key: `${rental.id}:deal-rent:${p.id ?? deal}`, rentalId: rental.id, date: deal, kind: "rent", label: "Rent", amount: rent, paymentId: p.id ?? null });
     if (fees > 0.004) out.push({ key: `${rental.id}:deal-fees:${p.id ?? deal}`, rentalId: rental.id, date: deal, kind: "fee", label: "Late Fee", amount: fees, paymentId: p.id ?? null });
+  }
+
+  // Late fees stored on open weekly rent rows, on the row's due date (same items expectedInRange counts).
+  for (const f of rentRowLateFeesInRange({ rental, payments: mine, from, through, dailyPlan: plan, feeRows: args.feeRows ?? args.payments })) {
+    out.push({ key: `${rental.id}:row-fees:${f.id ?? f.date}`, rentalId: rental.id, date: f.date, kind: "fee", label: "Late Fee", amount: f.amount, paymentId: f.id });
   }
 
   // One-off charges due in the window.
@@ -588,7 +596,7 @@ export function scheduledItemsForRental(input: {
   const paidRent = rows.filter((p) => chargeKindOf(p) === "rent" && statusOf(p) === "paid" && n(p.amount) > 0.004);
   const dealMovedOpen = openDealMovedRows(live, rental.id, rowsById);
   const items: WeekScheduledItem[] = [];
-  for (const item of expectedItemsInRange({ rental, payments: rows, from, through, dailyPlan: plan })) {
+  for (const item of expectedItemsInRange({ rental, payments: rows, from, through, dailyPlan: plan, feeRows: filtered })) {
     const status = statusFor(item, { today, rows: rowsById, covered, paidRent, nextRentDue: ledger.nextRentDue, plan, dealMovedOpen });
     const row = item.paymentId ? rowsById.get(item.paymentId) : undefined;
     const chargeFailed = !!row && (statusOf(row) === "failed" || !!String(row.failureReason ?? "").trim());

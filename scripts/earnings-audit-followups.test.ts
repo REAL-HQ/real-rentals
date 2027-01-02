@@ -193,7 +193,7 @@ describe("audit follow-ups", () => {
   test("booking payment status follows the open row, and due today stays Due Today", async () => {
     const { derivePaymentStatus } = await import("../src/lib/driver-payment-status");
     const rental = { id: "r1", status: "active", deposit_amount: null, deposit_held: null, deposit_status: null, deposit_refund_amount: null };
-    expect(derivePaymentStatus([rental], [{ rental_id: "r1", type: "toll", amount: 403.02, balance_due: 403.02, net_collected: 0, refunded_amount: 0, status: "pending", due_date: "2026-12-20" }], new Date("2026-12-25T16:00:00Z"))).toBe("overdue");
+    expect(derivePaymentStatus([rental], [{ rental_id: "r1", type: "toll", amount: 403.02, balance_due: 403.02, net_collected: 0, refunded_amount: 0, status: "pending", due_date: "2026-12-20" }], new Date("2026-12-25T16:00:00Z"))).toBe("not_due"); // rent only: an unpaid toll never makes the renter Overdue (Dolmar, Dec 30 2026)
     expect(derivePaymentStatus([rental], [{ rental_id: "r1", type: "rent", amount: 50, balance_due: 50, net_collected: 0, refunded_amount: 0, status: "failed", due_date: "2026-12-25" }], new Date("2026-12-25T16:00:00Z"))).toBe("due_today");
   });
 
