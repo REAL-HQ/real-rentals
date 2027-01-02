@@ -170,7 +170,12 @@ export type RentalBillingState = {
   stripeSubscriptionId?: string | null;
   /** A daily rent plan is in force (app_settings.daily_rent_plans): no late fee, no automatic weekly reminder. */
   dailyPlan?: { rate: number; startsOn: string } | null;
-  /** Net balance due after credits and deals (renter-balance.ts). Reminders quote this, never the raw weekly rate. */
+  /**
+   * The rent amount this reminder quotes (rent-reminders.server.ts reminderRentQuote):
+   * Stripe owing: the failed rent invoice's own amount due (what its link pays, including a
+   * late fee synced onto that invoice); otherwise the rent for the week, after credits and deals.
+   * Never the whole balance: tolls, tickets, violations and standalone late-fee invoices are not in it.
+   */
   netDue?: number | null;
   /**
    * The week starting dueDate is already paid (rent-period-covered.ts): an early or
