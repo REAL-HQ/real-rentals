@@ -58,13 +58,13 @@ function RentalMilesTable({ report }: { report: MileageReport }) {
     <div className="overflow-x-auto rounded-lg border border-[#EDEDF0]">
       <table className="w-full text-[13px]" data-testid="mileage-rentals">
         <thead className="bg-[#FAFAFB]"><tr>
-          <th className={`${TH} text-left`}>Renter</th><th className={TH}>Start</th><th className={TH}>End</th>
+          <th className={TH}>Renter</th><th className={TH}>Start</th><th className={TH}>End</th>
           <th className={TH}>Pickup Odometer</th><th className={TH}>Return Odometer</th><th className={TH}>Fuel</th><th className={TH}>Miles</th>
         </tr></thead>
         <tbody>
           {report.stints.map((s) => (
             <tr key={s.rentalId + (s.start ?? "")} className="border-t border-[#F1F1F4]">
-              <td className="px-3 py-2 text-left align-top whitespace-nowrap font-medium">{s.renter ?? "Unknown"}</td>
+              <td className="px-3 py-2 text-center align-top whitespace-nowrap font-medium">{s.renter ?? "Unknown"}</td>
               <td className={TD}>{day(s.start)}</td>
               <td className={TD}>{s.end ? day(s.end) : "Current"}</td>
               <td className={TD}>{num(s.startOdometer)}</td>
@@ -86,7 +86,7 @@ function YearMilesTable({ report }: { report: MileageReport }) {
     <div className="overflow-x-auto rounded-lg border border-[#EDEDF0]">
       <table className="w-full text-[13px]" data-testid="mileage-years">
         <thead className="bg-[#FAFAFB]"><tr>
-          <th className={TH}>Year</th><th className={TH}>Miles</th><th className={TH}>Renter Miles</th><th className={`${TH} text-left`}>Renters</th>
+          <th className={TH}>Year</th><th className={TH}>Miles</th><th className={TH}>Renter Miles</th><th className={TH}>Renters</th>
         </tr></thead>
         <tbody>
           {years.map((y) => {
@@ -98,7 +98,7 @@ function YearMilesTable({ report }: { report: MileageReport }) {
                 <td className={TD}>{y}</td>
                 <td className={TD}>{row?.miles != null ? <>{num(row.miles)}{row.estimated ? <div className="text-[11px] text-[#9A9AA3]">Est.</div> : null}</> : "-"}</td>
                 <td className={TD}>{renters.length ? num(renterTotal) : "-"}</td>
-                <td className="px-3 py-2 text-left align-top">
+                <td className="px-3 py-2 text-center align-top">
                   {renters.length ? renters.map((r) => <div key={r.renter} className="whitespace-nowrap">{r.renter} <span className="tabular-nums text-[#6B6B75]">{num(r.miles)}</span></div>) : "-"}
                 </td>
               </tr>
